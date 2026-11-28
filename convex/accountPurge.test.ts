@@ -141,7 +141,7 @@ describe('an account above one batch', () => {
     expect(await t.run((ctx) => ctx.db.get(aliceId))).toBeNull()
   })
 
-  test('loses its watches in the first step and cancels its queued sends', async () => {
+  test('loses its watches and TVs in the first step and cancels its queued sends', async () => {
     const { t, aliceId, bobId } = await people()
     const at = Date.now() + 24 * 60 * 60 * 1000
     await t.run(async (ctx) => {
@@ -154,6 +154,13 @@ describe('an account above one batch', () => {
         keyHash: 'hash',
         installId: 'watch',
         createdAt: 1,
+      })
+      await ctx.db.insert('tvGrants', {
+        userId: aliceId,
+        keyHash: 'tv-hash',
+        name: 'Woonkamer',
+        createdAt: 1,
+        lastSeenAt: 1,
       })
       await ctx.db.insert('pushDevices', {
         userId: aliceId,
@@ -198,7 +205,8 @@ describe('an account above one batch', () => {
 
     await step(t, aliceId)
     expect(await count(t, 'watchDevices')).toBe(0)
-    expect(await count(t, 'scheduledNotifications')).toBe(103)
+    expect(await count(t, 'tvGrants')).toBe(0)
+    expect(await count(t, 'scheduledNotifications')).toBe(104)
 
     // The sends are a day away, so none fires before its step cancels it.
     for (let i = 0; i < 10; i += 1) {

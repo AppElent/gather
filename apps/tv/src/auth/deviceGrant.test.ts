@@ -160,13 +160,17 @@ describe('the device grant', () => {
 
 describe('the swap for a Convex token', () => {
   const site = 'https://basic-ibex-235.convex.site'
-  const swap = (reply: [number, unknown, Record<string, string>?]) => {
+  const swap = (
+    reply: [number, unknown, Record<string, string>?],
+    tv: { name: string } | { tvKey: string } = { tvKey: 'gtv_key' },
+  ) => {
     const { config, calls } = scripted(reply)
     return {
       calls,
       result: exchangeForConvexToken(
         { convexSiteUrl: site, fetch: config.fetch, now: config.now },
         'clerk_at',
+        tv,
       ),
     }
   }
@@ -180,17 +184,38 @@ describe('the swap for a Convex token', () => {
       kind: 'token',
       token: 'cvx',
       expiresAt: 1_000_000 + 3_600_000,
+      tvKey: null,
     })
     expect(calls[0].url).toBe(`${site}/tv/v1/token`)
     expect(calls[0].headers.get('authorization')).toBe('Bearer clerk_at')
+  })
+
+  test('names a new TV, and reads the key it is handed once (APP-1006)', async () => {
+    const bodies: unknown[] = []
+    const fetch: typeof globalThis.fetch = async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)))
+      return Response.json({ access_token: 'cvx', expires_in: 60, tv_key: 'gtv_new' })
+    }
+    const config = { convexSiteUrl: site, fetch, now: () => 0 }
+    expect(
+      await exchangeForConvexToken(config, 'clerk_at', { name: 'Woonkamer' }),
+    ).toMatchObject({ kind: 'token', tvKey: 'gtv_new' })
+    await exchangeForConvexToken(config, 'clerk_at', { tvKey: 'gtv_new' })
+    expect(bodies).toEqual([{ name: 'Woonkamer' }, { tv_key: 'gtv_new' }])
   })
 
   test('reads a refusal', async () => {
     expect(await swap([401, { error: 'invalid_token' }]).result).toEqual({
       kind: 'invalid-token',
     })
+    expect(await swap([401, { error: 'revoked' }]).result).toEqual({
+      kind: 'revoked',
+    })
     expect(await swap([403, { error: 'no_account' }]).result).toEqual({
       kind: 'no-account',
+    })
+    expect(await swap([403, { error: 'too_many_tvs' }]).result).toEqual({
+      kind: 'too-many-tvs',
     })
     expect(
       await swap([429, { error: 'rate_limited' }, { 'retry-after': '12' }]).result,

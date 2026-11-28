@@ -6,6 +6,7 @@ import { Route } from '../../routes/_app/account'
 // The Account page with its other panels left out: what is pinned here is that
 // the page carries the way to the portal.
 vi.mock('./SignedInDevices', () => ({ SignedInDevices: () => null }))
+vi.mock('./SignedInTvs', () => ({ SignedInTvs: () => null }))
 vi.mock('./AccountDeleteSettings', () => ({
   AccountDeleteSettings: () => null,
 }))

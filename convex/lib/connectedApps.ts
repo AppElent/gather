@@ -9,6 +9,7 @@
  */
 import type { Auth, UserIdentity } from 'convex/server'
 import { ConvexError } from 'convex/values'
+import type { DatabaseReader } from '../_generated/server'
 
 export const MCP_READ_SCOPE = 'gather:read'
 export const MCP_WRITE_SCOPE = 'gather:write'
@@ -22,6 +23,28 @@ export const CONNECTED_APP_READ_ONLY =
 /** What any connected app is told at the account and Group administration. */
 export const CONNECTED_APP_REFUSED =
   'Connected apps cannot do this. Use the Gather app.'
+
+/** The claim naming a TV token's `tvGrants` row (APP-1006). */
+export const TV_GRANT_CLAIM = 'grant'
+
+/**
+ * Whether the TV behind this identity is still signed in (APP-1006): its
+ * token names a `tvGrants` row that still exists and belongs to the same
+ * Clerk user. Signing the TV out deletes the row, so its token stops working
+ * at once, and its live queries re-run without it. A token from before
+ * grants existed names none.
+ */
+async function tvGrantStands(
+  db: DatabaseReader,
+  identity: UserIdentity,
+): Promise<boolean> {
+  const claim = identity[TV_GRANT_CLAIM]
+  const grantId = typeof claim === 'string' ? db.normalizeId('tvGrants', claim) : null
+  const grant = grantId && (await db.get(grantId))
+  if (!grant) return false
+  const user = await db.get(grant.userId)
+  return user?.clerkId === identity.subject
+}
 
 /**
  * Whether the identity is a Gather TV token: one this deployment signed
@@ -66,6 +89,7 @@ export async function isConnectedApp(ctx: { auth: Auth }): Promise<boolean> {
  */
 export async function getGatedIdentity(ctx: {
   auth: Auth
+  db?: DatabaseReader
 }): Promise<UserIdentity | null> {
   const identity = await ctx.auth.getUserIdentity()
   const scopes = identity && connectedAppScopes(identity)
@@ -74,6 +98,11 @@ export async function getGatedIdentity(ctx: {
     throw new ConvexError(CONNECTED_APP_NO_ACCESS)
   if ('runMutation' in ctx && !scopes.has(MCP_WRITE_SCOPE))
     throw new ConvexError(CONNECTED_APP_READ_ONLY)
+  // A TV signed out from the phone or web stands for nobody (APP-1006): the
+  // call reads as signed out, so `users.me` answers null and the TV swaps
+  // again, which its gone key refuses. Without a database to check, refused.
+  if (isTvIdentity(identity) && !(ctx.db && (await tvGrantStands(ctx.db, identity))))
+    return null
   return identity
 }
 

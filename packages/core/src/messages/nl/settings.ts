@@ -46,6 +46,19 @@ export const settings = {
       'Je ingelogde apparaten konden niet worden geladen of gewijzigd. Probeer het opnieuw.',
   },
 
+  signedInTvs: {
+    title: 'Gather TV',
+    description: 'Tv’s die je huishoudens kunnen zien. Ze kunnen niets wijzigen.',
+    detail: 'Ingelogd {signedIn} · Laatst gebruikt {lastUsed}',
+    today: 'vandaag',
+    signOut: 'Uitloggen',
+    revokeTitle: 'Uitloggen op {tv}?',
+    revokeBody:
+      'De tv ziet je huishoudens meteen niet meer. Opnieuw inloggen kan met de QR-code op de tv.',
+    failed: 'Kon je tv’s niet laden of wijzigen. Probeer het opnieuw.',
+    unnamed: 'Apple TV',
+  },
+
   dataExport: {
     title: 'Je gegevens exporteren',
     description:

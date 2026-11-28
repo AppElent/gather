@@ -14,6 +14,7 @@ export const tv = {
     expired: 'This code has expired.',
     denied: 'Sign-in was cancelled on the phone.',
     noAccount: 'That account does not use Gather yet. Open Gather on your phone first.',
+    tooManyTvs: 'You already have 10 TVs signed in. Sign one out on your phone.',
     failed: 'Signing in did not work. Check the internet connection and try again.',
     newCode: 'Get a new code',
   },

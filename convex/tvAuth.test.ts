@@ -203,16 +203,32 @@ async function seed() {
       provider: 'local',
       order: 0,
     })
-    return { userId, groupId, listId }
+    // The TV the identities below stand for (APP-1006).
+    const grantId = await ctx.db.insert('tvGrants', {
+      userId,
+      keyHash: 'seeded-tv',
+      name: 'Woonkamer',
+      createdAt: Date.now(),
+      lastSeenAt: Date.now(),
+    })
+    return { userId, groupId, listId, grantId }
   })
   return { t, ...ids }
 }
 
-const mintArgs = () => ({
+type Grant =
+  | { kind: 'new'; keyHash: string; name: string }
+  | { kind: 'existing'; keyHash: string }
+
+const mintArgs = (
+  grant: Grant = { kind: 'new', keyHash: 'new-tv', name: 'Woonkamer' },
+) => ({
   subject: person.subject,
   clientId: TV_CLIENT,
   clerkExpiresAt: now() + 24 * 3600,
+  grant,
 })
+const existing = (keyHash = 'seeded-tv'): Grant => ({ kind: 'existing', keyHash })
 
 describe('the token Convex signs for the TV', () => {
   test('says gather-tv, the person, the TV client and gather:read only', async () => {
@@ -232,6 +248,86 @@ describe('the token Convex signs for the TV', () => {
       scope: 'gather:read',
     })
     expect(payload.exp! - payload.iat!).toBeLessThanOrEqual(TV_TOKEN_MAX_SECONDS)
+    // It names the new TV's row, which keeps the hash and the name.
+    const row = await t.run((ctx) =>
+      ctx.db
+        .query('tvGrants')
+        .withIndex('by_key_hash', (q) => q.eq('keyHash', 'new-tv'))
+        .first(),
+    )
+    expect(row).toMatchObject({ name: 'Woonkamer' })
+    expect(payload.grant).toBe(row?._id)
+  })
+
+  test('a TV that sends its key back keeps its row', async () => {
+    const { t, grantId } = await seed()
+    const answer = await t.mutation(internal.tvAuth.mint, mintArgs(existing()))
+    if (!answer.ok) throw new Error(answer.reason)
+    const { payload } = await jwtVerify(
+      answer.token,
+      createLocalJWKSet((await t.jwks()) as never),
+      { issuer: DEPLOYMENT, audience: TV_AUDIENCE },
+    )
+    expect(payload.grant).toBe(grantId)
+    expect(await t.run((ctx) => ctx.db.query('tvGrants').collect())).toHaveLength(1)
+  })
+
+  test("a signed-out TV, or somebody else's key, is revoked", async () => {
+    const { t, grantId } = await seed()
+    expect(
+      await t.mutation(internal.tvAuth.mint, mintArgs(existing('no-such-key'))),
+    ).toEqual({ ok: false, reason: 'revoked' })
+    await t.run(async (ctx) => {
+      const other = await ctx.db.insert('users', {
+        clerkId: 'user_tv_bob',
+        name: 'Bob',
+        email: 'bob@example.com',
+      })
+      await ctx.db.patch(grantId, { userId: other })
+    })
+    expect(await t.mutation(internal.tvAuth.mint, mintArgs(existing()))).toEqual({
+      ok: false,
+      reason: 'revoked',
+    })
+  })
+
+  test('ten TVs at most; the eleventh is refused and nothing is added', async () => {
+    const { t } = await seed()
+    for (let i = 1; i < 10; i++)
+      expect(
+        await t.mutation(
+          internal.tvAuth.mint,
+          mintArgs({ kind: 'new', keyHash: `tv-${i}`, name: '' }),
+        ),
+      ).toMatchObject({ ok: true })
+    expect(
+      await t.mutation(
+        internal.tvAuth.mint,
+        mintArgs({ kind: 'new', keyHash: 'tv-11', name: 'Keuken' }),
+      ),
+    ).toEqual({ ok: false, reason: 'too-many-tvs' })
+    const rows = await t.run((ctx) => ctx.db.query('tvGrants').collect())
+    expect(rows).toHaveLength(10)
+    // One that sent no name is called Apple TV.
+    expect(rows.filter((row) => row.name === 'Apple TV')).toHaveLength(9)
+    // A TV already signed in still swaps.
+    expect(await t.mutation(internal.tvAuth.mint, mintArgs(existing()))).toMatchObject({
+      ok: true,
+    })
+  })
+
+  test('the last swap is written at most every ten minutes', async () => {
+    const { t, grantId } = await seed()
+    const long = Date.now() - 11 * 60_000
+    const recent = Date.now() - 60_000
+    await t.run((ctx) => ctx.db.patch(grantId, { lastSeenAt: recent }))
+    await t.mutation(internal.tvAuth.mint, mintArgs(existing()))
+    expect((await t.run((ctx) => ctx.db.get(grantId)))?.lastSeenAt).toBe(recent)
+    await t.run((ctx) => ctx.db.patch(grantId, { lastSeenAt: long }))
+    await t.mutation(internal.tvAuth.mint, mintArgs(existing()))
+    expect((await t.run((ctx) => ctx.db.get(grantId)))?.lastSeenAt).toBeGreaterThan(
+      recent,
+    )
   })
 
   test('not before the Clerk token runs out', async () => {
@@ -266,10 +362,12 @@ describe('the token Convex signs for the TV', () => {
   test('not more than thirty an hour for one person', async () => {
     const { t } = await seed()
     for (let i = 0; i < 30; i++)
-      expect(await t.mutation(internal.tvAuth.mint, mintArgs())).toMatchObject({
+      expect(
+        await t.mutation(internal.tvAuth.mint, mintArgs(existing())),
+      ).toMatchObject({
         ok: true,
       })
-    expect(await t.mutation(internal.tvAuth.mint, mintArgs())).toMatchObject({
+    expect(await t.mutation(internal.tvAuth.mint, mintArgs(existing()))).toMatchObject({
       ok: false,
       reason: 'rate-limited',
     })
@@ -279,23 +377,54 @@ describe('the token Convex signs for the TV', () => {
 describe('a TV identity only reads', () => {
   // What Convex hands a function for a token tvAuth.mint signed. Even forged
   // claims (gather:write, no client_id) do not make it write.
+  let grant = ''
   const tv = (claims: Record<string, unknown> = {}) => ({
     ...person,
     issuer: DEPLOYMENT,
     client_id: TV_CLIENT,
     scope: 'gather:read',
+    grant,
     ...claims,
   })
+  const seedTv = async () => {
+    const seeded = await seed()
+    grant = seeded.grantId
+    return seeded
+  }
 
   test('reads the household', async () => {
-    const { t } = await seed()
+    const { t } = await seedTv()
     expect(
       await t.withIdentity(tv()).query(api.notes.list, { groupSlug: 'tv-home' }),
     ).toEqual([])
   })
 
+  test('stands for nobody once the TV is signed out (APP-1006)', async () => {
+    const { t, grantId } = await seedTv()
+    expect(await t.withIdentity(tv()).query(api.users.me, {})).toMatchObject({
+      name: person.name,
+    })
+    await t.run((ctx) => ctx.db.delete(grantId))
+    expect(await t.withIdentity(tv()).query(api.users.me, {})).toBeNull()
+    await expect(
+      t.withIdentity(tv()).query(api.notes.list, { groupSlug: 'tv-home' }),
+    ).rejects.toThrow('Not authenticated')
+  })
+
+  test("a token naming no row, a bad one, or another person's, stands for nobody", async () => {
+    const { t, grantId } = await seedTv()
+    for (const claims of [
+      { grant: undefined },
+      { grant: 'not-an-id' },
+      { subject: 'user_tv_bob' },
+    ])
+      expect(await t.withIdentity(tv(claims)).query(api.users.me, {})).toBeNull()
+    // The row exists, so only the subject was wrong.
+    expect(await t.run((ctx) => ctx.db.get(grantId))).not.toBeNull()
+  })
+
   test('is refused on a mutation, whatever scope or client it claims', async () => {
-    const { t } = await seed()
+    const { t } = await seedTv()
     for (const claims of [
       {},
       { scope: 'gather:read gather:write' },
@@ -312,7 +441,7 @@ describe('a TV identity only reads', () => {
   })
 
   test('cannot run an action, which could write', async () => {
-    const { t, listId } = await seed()
+    const { t, listId } = await seedTv()
     await expect(
       t
         .withIdentity(tv())
@@ -321,7 +450,7 @@ describe('a TV identity only reads', () => {
   })
 
   test('never reaches administration', async () => {
-    const { t } = await seed()
+    const { t } = await seedTv()
     await expect(
       t.withIdentity(tv()).query(api.groups.inviteCode, { slug: 'tv-home' }),
     ).rejects.toThrow(CONNECTED_APP_REFUSED)
@@ -404,10 +533,13 @@ describe('POST /tv/v1/token', () => {
   const swap = (
     t: Awaited<ReturnType<typeof seed>>['t'],
     authorization?: string,
+    body: unknown = { name: 'Woonkamer' },
   ) =>
     t.fetch('/tv/v1/token', {
       method: 'POST',
       headers: authorization ? { authorization } : {},
+      // null: no body at all, as a TV from before keys sends.
+      body: body === null ? undefined : JSON.stringify(body),
     })
 
   test('answers not_configured until the TV client is set', async () => {
@@ -431,6 +563,63 @@ describe('POST /tv/v1/token', () => {
       { issuer: DEPLOYMENT, audience: TV_AUDIENCE },
     )
     expect(payload.scope).toBe('gather:read')
+  })
+
+  test('hands a new TV its key once, and takes it back on the next swap', async () => {
+    const { t } = await seed()
+    configure()
+    const token = `Bearer ${await clerkToken()}`
+    const first = await (await swap(t, token, { name: '  Woonkamer\n' })).json()
+    expect(first.tv_key).toMatch(/^gtv_[0-9a-f]{64}$/)
+    const rows = await t.run((ctx) => ctx.db.query('tvGrants').collect())
+    const added = rows.find((row) => row.keyHash !== 'seeded-tv')
+    // Only the hash is kept, and the name as the list shows it.
+    expect(added).toMatchObject({ name: 'Woonkamer' })
+    expect(JSON.stringify(rows)).not.toContain(first.tv_key)
+
+    const again = await swap(t, token, { tv_key: first.tv_key })
+    expect(again.status).toBe(200)
+    const body = await again.json()
+    expect(body.tv_key).toBeUndefined()
+    const { payload } = await jwtVerify(
+      body.access_token,
+      createLocalJWKSet((await t.jwks()) as never),
+      { issuer: DEPLOYMENT, audience: TV_AUDIENCE },
+    )
+    expect(payload.grant).toBe(added?._id)
+  })
+
+  test('answers revoked for a signed-out TV, a bad key, and a TV from before keys', async () => {
+    const { t } = await seed()
+    configure()
+    const token = `Bearer ${await clerkToken()}`
+    const { tv_key: key } = await (await swap(t, token)).json()
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query('tvGrants').collect())
+        await ctx.db.delete(row._id)
+    })
+    for (const body of [
+      { tv_key: key },
+      { tv_key: 'gtv_short' },
+      { tv_key: key, name: 'Woonkamer' },
+      null,
+      {},
+      'not json',
+    ]) {
+      const response = await swap(t, token, body)
+      expect(response.status).toBe(401)
+      expect(await response.json()).toEqual({ error: 'revoked' })
+    }
+  })
+
+  test('answers too_many_tvs for an eleventh TV', async () => {
+    const { t } = await seed()
+    configure()
+    const token = `Bearer ${await clerkToken()}`
+    for (let i = 1; i < 10; i++) expect((await swap(t, token)).status).toBe(200)
+    const response = await swap(t, token)
+    expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ error: 'too_many_tvs' })
   })
 
   test('refuses no token, the id_token and another client the same way', async () => {
@@ -473,8 +662,10 @@ describe('POST /tv/v1/token', () => {
     const { t } = await seed()
     configure()
     const token = `Bearer ${await clerkToken()}`
-    for (let i = 0; i < 30; i++) expect((await swap(t, token)).status).toBe(200)
-    const response = await swap(t, token)
+    const { tv_key: key } = await (await swap(t, token)).json()
+    for (let i = 1; i < 30; i++)
+      expect((await swap(t, token, { tv_key: key })).status).toBe(200)
+    const response = await swap(t, token, { tv_key: key })
     expect(response.status).toBe(429)
     expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0)
     expect(await response.json()).toEqual({ error: 'rate_limited' })

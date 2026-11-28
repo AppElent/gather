@@ -80,7 +80,8 @@ everything user-owned belongs to a Group or to a person
   record of the login's Apple user ids, mirrored for web Apple revocation, an
   identifier like the Clerk id the file never writes), and `watchDevices`
   (`bookkeeping`: a paired watch's key hash and session, a way in rather than
-  something the person wrote). Tasks in a Notion- or
+  something the person wrote), and `tvGrants` (`bookkeeping`: a signed-in
+  TV's key hash and name, APP-1006). Tasks in a Notion- or
   Todoist-backed list live in that service and are not in the file.
 - **Bounded reads, assembled on the client.** `dataExport.manifest` names the
   tables and Groups; `dataExport.page` returns at most `PAGE_SIZE` rows of one

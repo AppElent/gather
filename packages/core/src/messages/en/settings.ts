@@ -54,6 +54,20 @@ export const settings = {
     failed: 'Could not load or change your signed-in devices. Try again.',
   },
 
+  /** Gather TVs signed in to the account, under Signed-in devices (APP-1006). */
+  signedInTvs: {
+    title: 'Gather TV',
+    description: 'TVs that can see your households. They cannot change anything.',
+    detail: 'Signed in {signedIn} · Last used {lastUsed}',
+    today: 'today',
+    signOut: 'Sign out',
+    revokeTitle: 'Sign out of {tv}?',
+    revokeBody:
+      'The TV loses access to your households right away. It can sign in again with the QR code on the TV.',
+    failed: 'Could not load or change your TVs. Try again.',
+    unnamed: 'Apple TV',
+  },
+
   /**
    * "Export your data" — on the web's Account page and the phone's Account
    * screen. What it holds back is stated before the button, because it is

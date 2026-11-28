@@ -4,6 +4,7 @@
  * swap the tokens for a read-only Convex one (ADR-0053).
  */
 import { fmt } from '@gather/core/i18n'
+import Constants from 'expo-constants'
 import { useCallback, useEffect, useState } from 'react'
 import { Text, useWindowDimensions, View } from 'react-native'
 import {
@@ -20,7 +21,10 @@ import { useColors } from '../theme'
 type State =
   | { kind: 'starting' }
   | { kind: 'waiting'; code: DeviceCode }
-  | { kind: 'ended'; reason: 'expired' | 'denied' | 'no-account' | 'failed' }
+  | {
+      kind: 'ended'
+      reason: 'expired' | 'denied' | 'no-account' | 'too-many-tvs' | 'failed'
+    }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -48,7 +52,8 @@ export function SignInScreen() {
           setState({ kind: 'ended', reason: result.kind })
           return
         }
-        const signedIn = await session.signIn(result.tokens)
+        // The name tvOS gives this TV, shown under Devices (APP-1006).
+        const signedIn = await session.signIn(result.tokens, Constants.deviceName ?? '')
         if (signedIn !== 'signed-in' && !abort.signal.aborted)
           setState({ kind: 'ended', reason: signedIn })
       } catch {
@@ -142,7 +147,7 @@ export function SignInScreen() {
         ) : (
           <View style={{ gap: scale * 2, padding: scale * 4, alignSelf: 'stretch' }}>
             <Text style={{ fontSize: scale * 1.8, color: colors.ink }}>
-              {words[state.reason === 'no-account' ? 'noAccount' : state.reason]}
+              {words[ENDED[state.reason]]}
             </Text>
             <TvButton label={words.newCode} onPress={newCode} scale={scale} />
           </View>
@@ -151,6 +156,14 @@ export function SignInScreen() {
     </View>
   )
 }
+
+const ENDED = {
+  expired: 'expired',
+  denied: 'denied',
+  'no-account': 'noAccount',
+  'too-many-tvs': 'tooManyTvs',
+  failed: 'failed',
+} as const
 
 /** The address without `https://`, as a person types it. */
 function displayUrl(url: string): string {

@@ -712,6 +712,31 @@ export default defineSchema({
     .index('by_group', ['groupId']),
 
   /**
+   * A Gather TV signed in to a Member's account (APP-1006, ADR-0053,
+   * `tvGrants.ts`, `designs/tv/APP-1006-data-model.md`). Personal, no
+   * `groupId`: a TV reads every Group its Member is in.
+   *
+   * `keyHash` is the SHA-256 of the TV key, which `POST /tv/v1/token` returns
+   * once on the first swap and never stores. Every later swap sends the key,
+   * and every TV token names this row in its `grant` claim, which
+   * `getGatedIdentity` checks on each call. `name` is the TV's own name (at
+   * most 60 characters). `lastSeenAt` is the last swap, written at most every
+   * ten minutes. At most ten per Member.
+   *
+   * There is no `revokedAt`: signing a TV out deletes the row, and so does
+   * deleting the account. The export leaves it out as bookkeeping.
+   */
+  tvGrants: defineTable({
+    userId: v.id('users'),
+    keyHash: v.string(),
+    name: v.string(),
+    createdAt: v.number(),
+    lastSeenAt: v.number(),
+  })
+    .index('by_key_hash', ['keyHash'])
+    .index('by_user', ['userId']),
+
+  /**
    * A push notification waiting for its time, keyed by the caller's
    * `dedupeKey` (APP-298, `lib/notifications.ts`). One row per (person, key):
    * scheduling the key again replaces the job, and `generation` makes a job

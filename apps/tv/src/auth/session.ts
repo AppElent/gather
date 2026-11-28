@@ -3,7 +3,9 @@
  * the keychain, and the short-lived Convex token they are swapped for. Convex
  * asks for a token through `convexToken`; this refreshes the Clerk token
  * silently, swaps it again when the Convex one runs out, and signs out when
- * Clerk or Convex no longer accept the grant.
+ * Clerk or Convex no longer accept the grant. The TV key Convex hands out on
+ * the first swap (APP-1006) is kept with the Clerk tokens and sent on every
+ * later swap; signing the TV out on the phone or the web makes Convex refuse it.
  */
 import {
   type ClerkTokens,
@@ -12,17 +14,52 @@ import {
   type GrantConfig,
   refreshClerkTokens,
   revokeClerkToken,
+  type TvCredential,
 } from './deviceGrant'
 
+/** What the keychain holds. `tvKey` is null for a sign-in from before keys. */
+export type StoredSession = { tokens: ClerkTokens; tvKey: string | null }
+
+function isTokens(value: unknown): value is ClerkTokens {
+  if (!value || typeof value !== 'object') return false
+  const tokens = value as Record<string, unknown>
+  return (
+    typeof tokens.accessToken === 'string' &&
+    (tokens.refreshToken === null || typeof tokens.refreshToken === 'string') &&
+    typeof tokens.expiresAt === 'number'
+  )
+}
+
+/**
+ * The keychain item (`secureStore.ts`): the Clerk token fields and `tvKey`, as
+ * one JSON object. One from before TV keys reads with `tvKey` null.
+ */
+export function readStoredSession(raw: string | null): StoredSession | null {
+  if (!raw) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!isTokens(parsed)) return null
+  const { accessToken, refreshToken, expiresAt } = parsed
+  const tvKey = (parsed as { tvKey?: unknown }).tvKey
+  return {
+    tokens: { accessToken, refreshToken, expiresAt },
+    tvKey: typeof tvKey === 'string' && tvKey ? tvKey : null,
+  }
+}
+
 export type SessionStore = {
-  load(): Promise<ClerkTokens | null>
-  save(tokens: ClerkTokens): Promise<void>
+  load(): Promise<StoredSession | null>
+  save(session: { tokens: ClerkTokens; tvKey: string }): Promise<void>
   clear(): Promise<void>
 }
 
 export type SessionStatus = 'loading' | 'signed-out' | 'signed-in'
 
-export type SignInResult = 'signed-in' | 'no-account' | 'failed'
+export type SignInResult = 'signed-in' | 'no-account' | 'too-many-tvs' | 'failed'
 
 /** A token this close to expiring is renewed first. */
 const MARGIN_MS = 60_000
@@ -47,6 +84,7 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 export class TvSession {
   status: SessionStatus = 'loading'
   private clerk: ClerkTokens | null = null
+  private tvKey: string | null = null
   private convex: { token: string; expiresAt: number } | null = null
   private pending: Promise<string | null> | null = null
   /**
@@ -80,23 +118,32 @@ export class TvSession {
   }
 
   async restore(): Promise<void> {
-    let tokens: ClerkTokens | null = null
+    let stored: StoredSession | null = null
     try {
-      tokens = await this.deps.store.load()
+      stored = await this.deps.store.load()
     } catch {
       // An unreadable keychain item is a signed-out TV.
     }
-    this.clerk = tokens
-    this.setStatus(tokens ? 'signed-in' : 'signed-out')
+    if (stored && !stored.tvKey) {
+      // Signed in before TV keys (APP-1006): Convex no longer swaps for it.
+      this.clerk = stored.tokens
+      await this.signOut()
+      return
+    }
+    this.clerk = stored?.tokens ?? null
+    this.tvKey = stored?.tvKey ?? null
+    this.setStatus(stored ? 'signed-in' : 'signed-out')
   }
 
   /**
    * Keep the device grant's tokens, if Convex accepts them for this person.
    * Anything short of that revokes them at Clerk: the person signs in again.
+   * `name` is the TV's own, shown under Devices on the phone and the web.
    */
-  async signIn(tokens: ClerkTokens): Promise<SignInResult> {
+  async signIn(tokens: ClerkTokens, name: string): Promise<SignInResult> {
     const epoch = ++this.epoch
-    let swapped = await this.trySwap(tokens.accessToken)
+    const credential = { name }
+    let swapped = await this.trySwap(tokens.accessToken, credential)
     for (
       let attempt = 1;
       attempt < SIGN_IN_ATTEMPTS && (!swapped || swapped.kind === 'retry-later');
@@ -110,19 +157,23 @@ export class TvSession {
           SIGN_IN_MAX_WAIT_MS,
         ),
       )
-      swapped = await this.trySwap(tokens.accessToken)
+      swapped = await this.trySwap(tokens.accessToken, credential)
     }
-    if (epoch !== this.epoch || swapped?.kind !== 'token') {
+    if (epoch !== this.epoch || swapped?.kind !== 'token' || !swapped.tvKey) {
       await this.revoke(tokens)
-      return swapped?.kind === 'no-account' ? 'no-account' : 'failed'
+      return swapped?.kind === 'no-account' || swapped?.kind === 'too-many-tvs'
+        ? swapped.kind
+        : 'failed'
     }
+    const tvKey = swapped.tvKey
     try {
-      await this.deps.store.save(tokens)
+      await this.deps.store.save({ tokens, tvKey })
     } catch {
       await this.revoke(tokens)
       return 'failed'
     }
     this.clerk = tokens
+    this.tvKey = tvKey
     this.convex = { token: swapped.token, expiresAt: swapped.expiresAt }
     this.setStatus('signed-in')
     return 'signed-in'
@@ -132,11 +183,21 @@ export class TvSession {
     this.epoch++
     const tokens = this.clerk
     this.clerk = null
+    this.tvKey = null
     this.convex = null
     this.pending = null
     await this.deps.store.clear().catch(() => {})
     this.setStatus('signed-out')
     if (tokens) await this.revoke(tokens)
+  }
+
+  /**
+   * Convex answered that this TV stands for nobody (APP-1006): it was signed
+   * out on the phone or the web, which makes its token stop working at once.
+   * Swap again now; Convex refuses the key, and the TV signs out.
+   */
+  async recheck(): Promise<void> {
+    if (this.status === 'signed-in') await this.convexToken(true)
   }
 
   /**
@@ -175,16 +236,22 @@ export class TvSession {
   }
 
   private async renewOnce(epoch: number): Promise<Renewal> {
+    // The key of this sign-in, read before anything waits.
+    const tvKey = this.tvKey
     try {
       let clerk = await this.freshClerk(epoch, false)
       if (!clerk) return NONE
-      let swapped = await this.swap(clerk.accessToken)
+      if (!tvKey) {
+        await this.signOutIf(epoch)
+        return NONE
+      }
+      let swapped = await this.swap(clerk.accessToken, { tvKey })
       if (epoch !== this.epoch) return NONE
       if (swapped.kind === 'invalid-token') {
         // Clerk's token was refused before its time: refresh it once.
         clerk = await this.freshClerk(epoch, true)
         if (!clerk) return NONE
-        swapped = await this.swap(clerk.accessToken)
+        swapped = await this.swap(clerk.accessToken, { tvKey })
         if (epoch !== this.epoch) return NONE
       }
       if (swapped.kind === 'token') {
@@ -193,6 +260,9 @@ export class TvSession {
       }
       if (swapped.kind === 'retry-later')
         return { kind: 'retry', afterMs: swapped.retryAfterMs }
+      // Revoked (signed out on the phone or the web), no account, or a Clerk
+      // token still refused after a refresh: sign out, which also ends the
+      // grant at Clerk.
       await this.signOutIf(epoch)
       return NONE
     } catch {
@@ -220,7 +290,8 @@ export class TvSession {
       return null
     }
     this.clerk = refreshed.tokens
-    await this.deps.store.save(refreshed.tokens)
+    if (this.tvKey)
+      await this.deps.store.save({ tokens: refreshed.tokens, tvKey: this.tvKey })
     return refreshed.tokens
   }
 
@@ -228,7 +299,7 @@ export class TvSession {
     if (epoch === this.epoch) await this.signOut()
   }
 
-  private swap(accessToken: string): Promise<ExchangeResult> {
+  private swap(accessToken: string, tv: TvCredential): Promise<ExchangeResult> {
     return exchangeForConvexToken(
       {
         convexSiteUrl: this.deps.convexSiteUrl,
@@ -236,13 +307,17 @@ export class TvSession {
         now: this.deps.grant.now,
       },
       accessToken,
+      tv,
     )
   }
 
   /** The swap, or null when Convex could not be reached. */
-  private async trySwap(accessToken: string): Promise<ExchangeResult | null> {
+  private async trySwap(
+    accessToken: string,
+    tv: TvCredential,
+  ): Promise<ExchangeResult | null> {
     try {
-      return await this.swap(accessToken)
+      return await this.swap(accessToken, tv)
     } catch {
       return null
     }

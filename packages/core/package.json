@@ -38,6 +38,7 @@
     "./meal-preferences": "./src/mealPreferences.ts",
     "./member-names": "./src/memberNames.ts",
     "./messages": "./src/messages.ts",
+    "./signed-in-tvs": "./src/signedInTvs.ts",
     "./module-arrangement": "./src/moduleArrangement.ts",
     "./module-tints": "./src/moduleTints.ts",
     "./modules": "./src/modules.ts",

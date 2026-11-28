@@ -744,6 +744,8 @@ const USER_REFERENCES: {
   pushDevices: { userId: 'repoint' },
   // Two rows for one watch fold into one when it is paired again.
   watchDevices: { userId: 'repoint' },
+  // A TV key is random per sign-in, so two accounts never hold the same one.
+  tvGrants: { userId: 'repoint' },
   // Two rows for one key fold back into one at the next schedule or send
   // (`lib/notifications.ts`), so the merge only repoints them.
   scheduledNotifications: { userId: 'repoint' },

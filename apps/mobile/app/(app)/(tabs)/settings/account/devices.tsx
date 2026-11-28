@@ -9,6 +9,8 @@
  * Revoking is permanent and asks first, naming the device
  * (`apps/mobile/DESIGN_SYSTEM.md`). The list is Clerk's and is fetched rather
  * than subscribed to, so it reloads after a revoke instead of hoping.
+ *
+ * Gather TVs signed in to the account follow in their own card (APP-1006).
  */
 import { useSession, useUser } from '@clerk/expo'
 import { useMutation } from 'convex/react'
@@ -26,6 +28,7 @@ import { readThrown } from '../../../../../src/auth/clerkErrors'
 import { AuthError } from '../../../../../src/components/AuthError'
 import { SettingsCard } from '../../../../../src/components/SettingsCard'
 import { api } from '../../../../../src/convex/api'
+import { SignedInTvsCard } from '../../../../../src/features/account/tvs/signed-in-tvs-card'
 import { confirmDestructive } from '../../../../../src/feedback/confirmDestructive'
 import { fmt, useI18n } from '../../../../../src/i18n'
 import { TYPE, useTokens } from '../../../../../src/theme/tokens'
@@ -175,6 +178,8 @@ export default function Devices() {
           ))
         )}
       </SettingsCard>
+
+      <SignedInTvsCard onError={setError} />
     </ScrollView>
   )
 }

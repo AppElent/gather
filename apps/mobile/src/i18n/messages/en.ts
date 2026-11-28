@@ -628,6 +628,9 @@ export const en = {
       revokeBody: 'That device has to sign in again.',
     },
 
+    /** Gather TVs signed in to the account, under Devices (APP-1006). */
+    tvs: coreEn.settings.signedInTvs,
+
     /** Changing the picture. It is Clerk's, not the household's storage. */
     picture: {
       change: 'Change photo',

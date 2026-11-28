@@ -90,6 +90,10 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   the rows that name it, an account merge repoints them, and an account being
   deleted is refused before its rows are gone ([watch API](watch-api.md)). The
   rate limiter's counters keep the bare row ids, which then point at nothing.
+- **A signed-in TV goes with its person** (`tvGrants`, APP-1006):
+  `finishAccount` deletes the rows in its first step, with the watches. They
+  are personal, so deleting or leaving a Group leaves them; the TV just stops
+  showing that Group. An account merge repoints them.
 - **A queued send that names a Group goes with the Group.** `destroyGroup`
   and its steps cancel every `scheduledNotifications` row whose payload names
   the Group, by the `by_group` index, and
