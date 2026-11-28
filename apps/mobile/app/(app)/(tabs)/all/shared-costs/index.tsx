@@ -1,3 +1,3 @@
-import { SplitScreen } from '../../../../../src/modules/finances/SplitScreen'
+import { PotsScreen } from '../../../../../src/modules/finances/PotsScreen'
 
-export default SplitScreen
+export default PotsScreen

@@ -404,6 +404,43 @@ async function household(t: Harness): Promise<Household> {
       transfers: [],
       totalCents: 10,
     })
+    const potId = await ctx.db.insert('expensePots', {
+      groupId: household,
+      name: 'Weekend',
+      status: 'open',
+      createdBy: alice,
+      createdAt: 0,
+    })
+    const potParticipant = await ctx.db.insert('potParticipants', {
+      groupId: household,
+      potId,
+      party: { userId: bob, name: 'Bob' },
+      order: 0,
+    })
+    await ctx.db.insert('potExpenses', {
+      groupId: household,
+      potId,
+      description: 'Dinner',
+      amountCents: 10,
+      date: '2026-11-14',
+      paidBy: potParticipant,
+      category: 'food',
+      split: {
+        mode: 'equal',
+        parts: [{ participantId: potParticipant, owedCents: 10 }],
+      },
+      createdBy: alice,
+      updatedBy: alice,
+      updatedAt: 0,
+    })
+    await ctx.db.insert('potHistory', {
+      groupId: household,
+      potId,
+      at: 0,
+      by: { userId: alice, name: 'Alice' },
+      kind: 'potCreated',
+      summary: 'Weekend',
+    })
     const holdingId = await ctx.db.insert('holdings', {
       groupId: household,
       createdByUserId: alice,
