@@ -83,30 +83,3 @@ export async function notifyAssignee(
     target: { type: 'task', id: taskId },
   })
 }
-
-/**
- * Take a departing Member off every task they had in this Group, and the
- * notices they had not opened yet. Tasks they gave others stay given.
- */
-export async function unassignFromGroup(
-  ctx: MutationCtx,
-  userId: Id<'users'>,
-  groupId: Id<'groups'>,
-): Promise<void> {
-  const assigned = await ctx.db
-    .query('tasks')
-    .withIndex('by_assignee', (q) => q.eq('assigneeId', userId))
-    .collect()
-  const listGroups = new Map<Id<'taskLists'>, Id<'groups'> | null>()
-  for (const task of assigned) {
-    if (!listGroups.has(task.listId)) {
-      const list = await ctx.db.get(task.listId)
-      listGroups.set(task.listId, list?.groupId ?? null)
-    }
-    if (listGroups.get(task.listId) !== groupId) continue
-    await ctx.db.patch(task._id, {
-      assigneeId: undefined,
-      assignmentNotice: undefined,
-    })
-  }
-}

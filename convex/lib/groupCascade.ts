@@ -41,10 +41,16 @@ import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import type { GroupScopedTable } from './groupAccess'
 import { cancelJob } from './notifications'
-import { charge, drain, newPurgePage, type PurgePage, pauseMs } from './purgePage'
-import { unassignFromGroup } from './taskAssignee'
+import {
+  charge,
+  drain,
+  isSpent,
+  newPurgePage,
+  type PurgePage,
+  pauseMs,
+} from './purgePage'
 import { revokeAfterCommit } from './taskProviders/revoke'
-import { cancelSend, dropMemberReminders } from './taskReminders'
+import { cancelSend } from './taskReminders'
 import { deleteWatchDevices } from './watchDevices'
 
 /**
@@ -960,9 +966,401 @@ export async function destroyGroup(
   await purgeGroupPage(ctx, groupId, group.imageId ? [group.imageId] : [])
 }
 
+
+/** Where a paged walk over an index stopped: the last row it visited. */
+export interface DetachMark {
+  at: number
+  id: string
+}
+
+/** The walks taking a Member out of a Group goes through, in order. */
+export const DETACH_PHASES = [
+  'reminders',
+  'costs',
+  'scenarios',
+  'potParticipants',
+  'potHistory',
+  'meals',
+  'staples',
+  'assignments',
+  'events',
+] as const
+export type DetachPhase = (typeof DETACH_PHASES)[number]
+
 /**
- * Take a departing member out of the places a Group stores them as more
- * than a byline.
+ * Where taking a Member out of a Group stopped (APP-881). `after` is the last
+ * row a flat walk visited, or the last parent a nested one finished;
+ * `parentId` and `inner` say how far into the next parent it got.
+ */
+export interface DetachCursor {
+  phase: DetachPhase
+  after?: DetachMark
+  parentId?: string
+  inner?: DetachMark
+}
+
+type Row = { _id: string; _creationTime: number }
+
+const markOf = (row: Row): DetachMark => ({ at: row._creationTime, id: row._id })
+
+/**
+ * Visit these rows, from just after `after`, until the page is spent. The
+ * mark of the last row visited comes back while any may be left; `null`
+ * means the walk is done. At least one row is visited, so every step moves.
+ *
+ * `rows` start at `after.at` (`gte('_creationTime', …)`) in index order, so
+ * rows of that same moment up to and including `after.id` were visited
+ * already and are skipped.
+ */
+async function walk<T extends Row>(
+  page: PurgePage,
+  rows: AsyncIterable<T>,
+  after: DetachMark | undefined,
+  visit: (row: T) => Promise<void>,
+): Promise<DetachMark | null> {
+  let skipping = after !== undefined
+  for await (const row of rows) {
+    if (skipping && after && row._creationTime === after.at) {
+      if (row._id === after.id) skipping = false
+      continue
+    }
+    skipping = false
+    charge(page, row)
+    await visit(row)
+    if (isSpent(page)) return markOf(row)
+  }
+  return null
+}
+
+/**
+ * The same over parents whose children are walked one parent at a time:
+ * `children` walks one parent's from `inner`, the way `walk` does.
+ */
+async function walkNested<P extends Row>(
+  page: PurgePage,
+  parents: AsyncIterable<P>,
+  cursor: DetachCursor,
+  children: (parent: P, inner: DetachMark | undefined) => Promise<DetachMark | null>,
+): Promise<DetachCursor | null> {
+  const { phase, after } = cursor
+  let skipping = after !== undefined
+  let finished = after
+  for await (const parent of parents) {
+    if (skipping && after && parent._creationTime === after.at) {
+      if (parent._id === after.id) skipping = false
+      continue
+    }
+    skipping = false
+    charge(page, parent)
+    const inner = parent._id === cursor.parentId ? cursor.inner : undefined
+    const stopped = await children(parent, inner)
+    if (stopped)
+      return { phase, after: finished, parentId: parent._id, inner: stopped }
+    finished = markOf(parent)
+    if (isSpent(page)) return { phase, after: finished }
+  }
+  return null
+}
+
+/**
+ * One walk of `detachPage`. `null` means it is done; otherwise the page is
+ * spent and the cursor says where the next step goes on.
+ */
+async function detachPhase(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  groupId: Id<'groups'>,
+  cursor: DetachCursor,
+  page: PurgePage,
+): Promise<DetachCursor | null> {
+  const { phase, after } = cursor
+  const flat = (mark: DetachMark | null) => (mark ? { phase, after: mark } : null)
+
+  switch (phase) {
+    // A reminder for them goes, with its queued send (APP-305).
+    case 'reminders':
+      return walkNested(
+        page,
+        ctx.db
+          .query('taskLists')
+          .withIndex('by_group', (q) =>
+            after
+              ? q.eq('groupId', groupId).gte('_creationTime', after.at)
+              : q.eq('groupId', groupId),
+          ),
+        cursor,
+        (list, inner) =>
+          walk(
+            page,
+            ctx.db
+              .query('tasks')
+              .withIndex('by_list', (q) =>
+                inner
+                  ? q.eq('listId', list._id).gte('_creationTime', inner.at)
+                  : q.eq('listId', list._id),
+              ),
+            inner,
+            async (task) => {
+              if (task.reminder?.userId !== userId) return
+              await cancelSend(ctx, task)
+              await ctx.db.patch(task._id, { reminder: undefined })
+            },
+          ),
+      )
+
+    // A cost split naming them is cleared.
+    case 'costs':
+      return flat(
+        await walk(
+          page,
+          ctx.db
+            .query('recurringCosts')
+            .withIndex('by_group', (q) =>
+              after
+                ? q.eq('groupId', groupId).gte('_creationTime', after.at)
+                : q.eq('groupId', groupId),
+            ),
+          after,
+          async (cost) => {
+            if (!cost.split?.some((share) => share.userId === userId)) return
+            await ctx.db.patch(cost._id, { split: undefined })
+          },
+        ),
+      )
+
+    // A saved split scenario keeps their name and loses their id.
+    case 'scenarios':
+      return flat(
+        await walk(
+          page,
+          ctx.db
+            .query('splitScenarios')
+            .withIndex('by_group', (q) =>
+              after
+                ? q.eq('groupId', groupId).gte('_creationTime', after.at)
+                : q.eq('groupId', groupId),
+            ),
+          after,
+          async (scenario) => {
+            const anonymise = <P extends { userId?: Id<'users'>; name: string }>(
+              party: P,
+            ): P =>
+              party.userId === userId ? { ...party, userId: undefined } : party
+            const names = [
+              ...scenario.payments.map((p) => p.party),
+              ...scenario.participants,
+              ...scenario.owed.map((o) => o.party),
+              ...scenario.transfers.flatMap((t) => [t.from, t.to]),
+            ]
+            if (!names.some((party) => party.userId === userId)) return
+            await ctx.db.patch(scenario._id, {
+              payments: scenario.payments.map((p) => ({
+                ...p,
+                party: anonymise(p.party),
+              })),
+              participants: scenario.participants.map(anonymise),
+              owed: scenario.owed.map((o) => ({
+                ...o,
+                party: anonymise(o.party),
+              })),
+              transfers: scenario.transfers.map((t) => ({
+                ...t,
+                from: anonymise(t.from),
+                to: anonymise(t.to),
+              })),
+            })
+          },
+        ),
+      )
+
+    // A pot keeps a former Member by the name they had, so its balances still
+    // add up and its history still reads (ADR-0048); only the id goes.
+    case 'potParticipants':
+      return flat(
+        await walk(
+          page,
+          ctx.db
+            .query('potParticipants')
+            .withIndex('by_group', (q) =>
+              after
+                ? q.eq('groupId', groupId).gte('_creationTime', after.at)
+                : q.eq('groupId', groupId),
+            ),
+          after,
+          async (participant) => {
+            if (participant.party.userId !== userId) return
+            await ctx.db.patch(participant._id, {
+              party: { name: participant.party.name },
+            })
+          },
+        ),
+      )
+
+    case 'potHistory':
+      return flat(
+        await walk(
+          page,
+          ctx.db
+            .query('potHistory')
+            .withIndex('by_group', (q) =>
+              after
+                ? q.eq('groupId', groupId).gte('_creationTime', after.at)
+                : q.eq('groupId', groupId),
+            ),
+          after,
+          async (line) => {
+            if (line.by.userId !== userId) return
+            await ctx.db.patch(line._id, { by: { name: line.by.name } })
+          },
+        ),
+      )
+
+    // A Planned meal's eaters drop them; the meal stays.
+    case 'meals':
+      return flat(
+        await walk(
+          page,
+          ctx.db
+            .query('plannedDinners')
+            .withIndex('by_group', (q) =>
+              after
+                ? q.eq('groupId', groupId).gte('_creationTime', after.at)
+                : q.eq('groupId', groupId),
+            ),
+          after,
+          async (meal) => {
+            if (!meal.eaterIds?.includes(userId)) return
+            await ctx.db.patch(meal._id, {
+              eaterIds: meal.eaterIds.filter((id) => id !== userId),
+            })
+          },
+        ),
+      )
+
+    // A staple they kept (APP-681) no longer names them; it stays.
+    case 'staples':
+      return flat(
+        await walk(
+          page,
+          ctx.db
+            .query('groceryStaples')
+            .withIndex('by_group', (q) =>
+              after
+                ? q.eq('groupId', groupId).gte('_creationTime', after.at)
+                : q.eq('groupId', groupId),
+            ),
+          after,
+          async (staple) => {
+            if (!staple.keptBy?.includes(userId)) return
+            await ctx.db.patch(staple._id, {
+              keptBy: staple.keptBy.filter((id) => id !== userId),
+            })
+          },
+        ),
+      )
+
+    // A task they were responsible for goes back to nobody (APP-302), with
+    // any notice they had not opened. Tasks they gave others stay given.
+    case 'assignments': {
+      const listGroups = new Map<Id<'taskLists'>, Id<'groups'> | null>()
+      return flat(
+        await walk(
+          page,
+          ctx.db
+            .query('tasks')
+            .withIndex('by_assignee', (q) =>
+              after
+                ? q.eq('assigneeId', userId).gte('_creationTime', after.at)
+                : q.eq('assigneeId', userId),
+            ),
+          after,
+          async (task) => {
+            if (!listGroups.has(task.listId)) {
+              const list = await ctx.db.get(task.listId)
+              if (list) charge(page, list)
+              listGroups.set(task.listId, list?.groupId ?? null)
+            }
+            if (listGroups.get(task.listId) !== groupId) return
+            await ctx.db.patch(task._id, {
+              assigneeId: undefined,
+              assignmentNotice: undefined,
+            })
+          },
+        ),
+      )
+    }
+
+    // A calendar event drops them from its assignees; the event stays, and
+    // its `revision` moves so an open editor still holding the old list gets
+    // a conflict rather than writing it back (APP-407).
+    case 'events':
+      return walkNested(
+        page,
+        ctx.db
+          .query('calendars')
+          .withIndex('by_group', (q) =>
+            after
+              ? q.eq('groupId', groupId).gte('_creationTime', after.at)
+              : q.eq('groupId', groupId),
+          ),
+        cursor,
+        (calendar, inner) =>
+          walk(
+            page,
+            ctx.db
+              .query('calendarEvents')
+              .withIndex('by_calendar', (q) =>
+                inner
+                  ? q
+                      .eq('calendarId', calendar._id)
+                      .gte('_creationTime', inner.at)
+                  : q.eq('calendarId', calendar._id),
+              ),
+            inner,
+            async (event) => {
+              if (!event.assigneeIds?.includes(userId)) return
+              await ctx.db.patch(event._id, {
+                assigneeIds: event.assigneeIds.filter((id) => id !== userId),
+                revision: (event.revision ?? 0) + 1,
+              })
+            },
+          ),
+      )
+  }
+}
+
+/**
+ * Go through the walks from `cursor` until the page is spent. `null` means
+ * the Member is out of every one.
+ */
+async function detachPage(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  groupId: Id<'groups'>,
+  cursor: DetachCursor,
+  page: PurgePage,
+): Promise<DetachCursor | null> {
+  const start = DETACH_PHASES.indexOf(cursor.phase)
+  for (let i = start; i < DETACH_PHASES.length; i += 1) {
+    const at = i === start ? cursor : { phase: DETACH_PHASES[i] }
+    const stopped = await detachPhase(ctx, userId, groupId, at, page)
+    if (stopped) return stopped
+    const next = DETACH_PHASES[i + 1]
+    if (next && isSpent(page)) return { phase: next }
+  }
+  return null
+}
+
+/**
+ * Take a departing Member out of the places a Group stores them as more
+ * than a byline, whether they leave or delete their account.
+ *
+ * Their watches paired to the Group and their meal-preference default go at
+ * once. The rest is a walk over the Group's rows, a page per transaction
+ * (APP-881): the first page here, beside the caller's deletion of the
+ * membership, the rest in `cascade.detachMember` steps. Access goes with the
+ * membership, so nothing waits on those steps but the household's view of
+ * who is in it.
  *
  * A **cost split** is refused on save unless it adds to a hundred and names
  * only current members (`recurringCosts.validateSplit`), so a split with one
@@ -970,126 +1368,25 @@ export async function destroyGroup(
  * is not this function's business to invent a new one. It is cleared, and the
  * cost goes back to being undivided until somebody says how it should be.
  *
- * A **meal-preference default** for them is dropped: it was about a Member.
- *
  * A **saved split scenario** is the opposite: it is immutable on purpose and
  * already stores each party's name beside their id precisely so it keeps
  * reading after somebody leaves. So only the id goes.
  *
- * A **Planned meal's eaters** drop the person; the meal stays.
- *
  * A **pot participant** and a pot history line keep the name and lose the id,
  * as a saved split does: the pot has to keep adding up (ADR-0048).
  *
- * A **staple** they added after its maker did (`keptBy`, APP-681) drops them;
- * the staple stays.
- *
- * A **task** they were responsible for goes back to nobody (APP-302), with
- * any notice they had not opened.
- *
- * A **task reminder** for them goes, with its queued send (APP-305).
- *
- * A **calendar event** on one of the Group's calendars drops them from its
- * assignees; the event stays, and its `revision` moves so an open editor
- * still holding the old list gets a conflict rather than writing it back
- * (APP-407).
+ * The other walks are in `detachPhase`.
  */
 export async function detachFromGroup(
   ctx: MutationCtx,
   userId: Id<'users'>,
   groupId: Id<'groups'>,
-) {
-  await dropMemberReminders(ctx, userId, groupId)
+): Promise<void> {
   await deleteWatchDevices(
     ctx,
     userId,
     (device) => device.groupId === groupId,
   )
-
-  const costs = await ctx.db
-    .query('recurringCosts')
-    .withIndex('by_group', (q) => q.eq('groupId', groupId))
-    .collect()
-  for (const cost of costs) {
-    if (!cost.split?.some((share) => share.userId === userId)) continue
-    await ctx.db.patch(cost._id, { split: undefined })
-  }
-
-  const scenarios = await ctx.db
-    .query('splitScenarios')
-    .withIndex('by_group', (q) => q.eq('groupId', groupId))
-    .collect()
-  for (const scenario of scenarios) {
-    const anonymise = <P extends { userId?: Id<'users'>; name: string }>(
-      party: P,
-    ): P => (party.userId === userId ? { ...party, userId: undefined } : party)
-    const names = [
-      ...scenario.payments.map((p) => p.party),
-      ...scenario.participants,
-      ...scenario.owed.map((o) => o.party),
-      ...scenario.transfers.flatMap((t) => [t.from, t.to]),
-    ]
-    if (!names.some((party) => party.userId === userId)) continue
-    await ctx.db.patch(scenario._id, {
-      payments: scenario.payments.map((p) => ({
-        ...p,
-        party: anonymise(p.party),
-      })),
-      participants: scenario.participants.map(anonymise),
-      owed: scenario.owed.map((o) => ({ ...o, party: anonymise(o.party) })),
-      transfers: scenario.transfers.map((t) => ({
-        ...t,
-        from: anonymise(t.from),
-        to: anonymise(t.to),
-      })),
-    })
-  }
-
-  // A pot keeps a former Member by the name they had, so its balances still
-  // add up and its history still reads (ADR-0048); only the id goes, and
-  // the payment link they set, which can name them or their bank (APP-325).
-  const participants = await ctx.db
-    .query('potParticipants')
-    .withIndex('by_group', (q) => q.eq('groupId', groupId))
-    .collect()
-  for (const participant of participants) {
-    if (participant.party.userId !== userId) continue
-    await ctx.db.patch(participant._id, {
-      party: { name: participant.party.name },
-      paymentLink: undefined,
-    })
-  }
-  const potLines = await ctx.db
-    .query('potHistory')
-    .withIndex('by_group', (q) => q.eq('groupId', groupId))
-    .collect()
-  for (const line of potLines) {
-    if (line.by.userId !== userId) continue
-    await ctx.db.patch(line._id, { by: { name: line.by.name } })
-  }
-
-  // Who eats along with a Planned meal names Members; a former one leaves it.
-  const meals = await ctx.db
-    .query('plannedDinners')
-    .withIndex('by_group', (q) => q.eq('groupId', groupId))
-    .collect()
-  for (const meal of meals) {
-    if (!meal.eaterIds?.includes(userId)) continue
-    await ctx.db.patch(meal._id, {
-      eaterIds: meal.eaterIds.filter((id) => id !== userId),
-    })
-  }
-
-  const staples = await ctx.db
-    .query('groceryStaples')
-    .withIndex('by_group', (q) => q.eq('groupId', groupId))
-    .collect()
-  for (const staple of staples) {
-    if (!staple.keptBy?.includes(userId)) continue
-    await ctx.db.patch(staple._id, {
-      keptBy: staple.keptBy.filter((id) => id !== userId),
-    })
-  }
 
   // A meal-preference default speaks of a Member; somebody who left has none.
   const preferences = await ctx.db
@@ -1103,25 +1400,28 @@ export async function detachFromGroup(
       ),
     })
   }
-  await unassignFromGroup(ctx, userId, groupId)
 
-  // Events hang off a calendar, so the Group's calendars are the way in.
-  const calendars = await ctx.db
-    .query('calendars')
-    .withIndex('by_group', (q) => q.eq('groupId', groupId))
-    .collect()
-  for (const calendar of calendars) {
-    const events = await ctx.db
-      .query('calendarEvents')
-      .withIndex('by_calendar', (q) => q.eq('calendarId', calendar._id))
-      .collect()
-    for (const event of events) {
-      if (!event.assigneeIds?.includes(userId)) continue
-      await ctx.db.patch(event._id, {
-        assigneeIds: event.assigneeIds.filter((id) => id !== userId),
-        revision: (event.revision ?? 0) + 1,
-      })
-    }
+  await detachStep(ctx, userId, groupId, { phase: DETACH_PHASES[0] })
+}
+
+/**
+ * One page of taking a Member out of a Group, and the next step scheduled
+ * while any is left.
+ */
+export async function detachStep(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  groupId: Id<'groups'>,
+  cursor: DetachCursor,
+): Promise<void> {
+  const page = newPurgePage()
+  const next = await detachPage(ctx, userId, groupId, cursor, page)
+  if (next) {
+    await ctx.scheduler.runAfter(pauseMs(page), internal.cascade.detachMember, {
+      userId,
+      groupId,
+      cursor: next,
+    })
   }
   // And off the occurrences edited on their own (APP-330).
   const exceptions = await ctx.db
