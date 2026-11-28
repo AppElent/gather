@@ -64,8 +64,9 @@ Project decisions below select implementations and explain deviations from share
 | `apps/tv/` | Apple TV Expo app on `react-native-tvos`; read [its README](apps/tv/README.md) before adding a dependency ([ADR-0052](docs/adr/0052-gather-tv-is-its-own-app-on-the-phones-app-store-record.md)) |
 | `packages/core/` | `@gather/core`: dependency-free domain code, Module metadata, message trees, photo presets ([ADR-0016](docs/adr/0016-shared-code-crosses-as-a-package-with-no-dependencies.md)) |
 
-One Vitest run covers these except `apps/tv/`, plus the repo scripts (`vitest.config.ts`
-projects `web`, `convex`, `core`, `mobile`, `scripts`); root `pnpm typecheck` covers everything but `docs/standards`, and checks Convex code again with `convex/tsconfig.json`, as the deploy does.
+One Vitest run covers these, plus the repo scripts (`vitest.config.ts`
+projects `web`, `convex`, `core`, `mobile`, `tv`, `scripts`; `tv` covers
+`apps/tv/src`, which runs in Node without the TV); root `pnpm typecheck` covers everything but `docs/standards`, and checks Convex code again with `convex/tsconfig.json`, as the deploy does.
 Run the [project checks](docs/runbooks/verification.md) for every affected target.
 
 ## Domain documentation

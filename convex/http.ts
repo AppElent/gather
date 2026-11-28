@@ -21,12 +21,16 @@
  *
  * `/watch/v1/*` (APP-653) is what a paired Apple Watch calls with its key
  * (`lib/watchHttp.ts`, `docs/contracts/watch-api.md`).
+ *
+ * `POST /tv/v1/token` (APP-644) swaps Gather TV's Clerk device-grant token for
+ * a read-only Convex token (`lib/tvHttp.ts`, ADR-0053).
  */
 import { httpRouter } from 'convex/server'
 import { internal } from './_generated/api'
 import { httpAction } from './_generated/server'
 import { verifiedAppleUserIds } from './lib/clerkUsers'
 import { svixHeaders, verifySvix } from './lib/svix'
+import { tvToken } from './lib/tvHttp'
 import { changes, read } from './lib/watchHttp'
 
 /** Far above any Clerk event; a bigger body is not one, and is not hashed. */
@@ -131,5 +135,7 @@ http.route({
 http.route({ path: '/watch/v1/today', method: 'GET', handler: read('today') })
 http.route({ path: '/watch/v1/cards', method: 'GET', handler: read('cards') })
 http.route({ path: '/watch/v1/changes', method: 'POST', handler: changes })
+// Gather TV swaps its Clerk device-grant token here (APP-644, `lib/tvHttp.ts`).
+http.route({ path: '/tv/v1/token', method: 'POST', handler: tvToken })
 
 export default http

@@ -105,6 +105,27 @@ export const ENTRIES = [
       },
     },
   },
+  {
+    key: 'tvClerkClientId',
+    infisicalKey: 'tv-clerk-client-id',
+    description:
+      "Client ID of Gather TV's Clerk OAuth app (device grant, APP-644, ADR-0053). Convex swaps only that client's access tokens at POST /tv/v1/token; the TV sends it in the device authorization request. Public: it travels in that request. Optional, so a deploy never fails on it: without it the route answers 503 and the TV cannot sign in.",
+    optional: true,
+    secret: false,
+    lands: {
+      'convex-functions': {
+        name: 'TV_CLERK_CLIENT_ID',
+        // Not `preview`: the TV never points at a per-PR backend.
+        environments: ['local', 'production'],
+      },
+      // A TV development build reads the phone's local env file
+      // (apps/tv/app.config.ts): same Convex deployment, same Clerk instance.
+      'expo-local': {
+        name: 'EXPO_PUBLIC_TV_CLERK_CLIENT_ID',
+        environments: ['local'],
+      },
+    },
+  },
 
   // ---------- Convex ----------
   {

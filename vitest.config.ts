@@ -61,6 +61,15 @@ export default defineConfig({
       },
       {
         test: {
+          name: 'tv',
+          environment: 'node',
+          globals: true,
+          include: ['apps/tv/src/**/*.test.{ts,tsx}'],
+          exclude,
+        },
+      },
+      {
+        test: {
           name: 'scripts',
           environment: 'node',
           globals: true,

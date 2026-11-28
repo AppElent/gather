@@ -336,7 +336,8 @@ describe('picking channels', () => {
 })
 
 describe('reading', () => {
-  test('imports history, then reads only the new hours', async () => {
+  // A year of hours per channel: about a second alone, past 5 s on a busy CI runner.
+  test('imports history, then reads only the new hours', { timeout: 30_000 }, async () => {
     const seeded = await seed()
     await signIn(seeded)
     await seeded.as.action(api.energyEnelogic.connect, {

@@ -2,14 +2,31 @@
 
 The Apple TV app: a separate Expo app on `react-native-tvos`, sharing
 `@gather/core` and the Convex API ([ADR-0052](../../docs/adr/0052-gather-tv-is-its-own-app-on-the-phones-app-store-record.md)).
-It holds a placeholder screen; sign-in and the dashboard follow (APP-641).
+It signs in with the phone and shows who is signed in; the dashboard follows
+(APP-641).
+
+## Sign-in
+
+The TV shows a QR code; the Member scans it, signs in on the phone and allows
+Gather TV. The TV then swaps Clerk's token for a read-only Convex one at
+`POST /tv/v1/token` ([ADR-0053](../../docs/adr/0053-the-tv-signs-in-with-the-phone-and-only-reads.md)).
+The code is in `src/auth/`: `deviceGrant.ts` speaks to Clerk and the swap,
+`session.ts` keeps the tokens (keychain, this device only) and renews them.
+Someone who never opened Gather on the phone or web gets "no account" and is
+signed out.
 
 ## Run on an Apple TV simulator
 
 ```sh
+pnpm env:apply local --only file        # apps/mobile/.env.local, which the TV reads too
 pnpm --filter @gather/tv run prebuild   # writes ios/ (git-ignored)
 pnpm --filter @gather/tv run ios        # builds and starts Metro on port 8094
 ```
+
+The development build reads the Convex URL, Clerk's publishable key and
+`EXPO_PUBLIC_TV_CLERK_CLIENT_ID` from `apps/mobile/.env.local`
+([environment](../../docs/runbooks/environment.md)); without them it shows what
+is missing instead of signing in.
 
 ## EAS profiles
 

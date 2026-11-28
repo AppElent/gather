@@ -1,5 +1,6 @@
 /**
- * The boundary for connected apps: MCP clients holding a Clerk OAuth token.
+ * The boundary for connected apps: MCP clients holding a Clerk OAuth token,
+ * and Gather TV holding a token this deployment signed (ADR-0053).
  *
  * Convex trusts those tokens directly (`auth.config.ts`), so anything holding
  * one can call any public function, not only the ones the MCP endpoint wraps.
@@ -23,10 +24,24 @@ export const CONNECTED_APP_REFUSED =
   'Connected apps cannot do this. Use the Gather app.'
 
 /**
+ * Whether the identity is a Gather TV token: one this deployment signed
+ * itself (`tvAuth.mint`, ADR-0053). Only the TV's tokens are signed here.
+ */
+export function isTvIdentity(identity: UserIdentity): boolean {
+  const issuer = process.env.CONVEX_CLOUD_URL?.replace(/\/$/, '')
+  return (
+    issuer !== undefined && identity.issuer.replace(/\/$/, '') === issuer
+  )
+}
+
+/**
  * The scopes of a Clerk OAuth token, or null for the app's own session token.
  * OAuth access tokens carry `client_id`; the app's `convex` template does not.
+ * A TV token reads only, whatever its claims say: a token this deployment
+ * signed never stands for the app's own session.
  */
 export function connectedAppScopes(identity: UserIdentity): Set<string> | null {
+  if (isTvIdentity(identity)) return new Set([MCP_READ_SCOPE])
   if (typeof identity.client_id !== 'string') return null
   // The same two claim shapes the Worker reads (src/lib/mcp/auth.ts).
   const scopes = new Set<string>()
