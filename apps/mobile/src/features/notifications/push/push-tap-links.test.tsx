@@ -25,6 +25,8 @@ vi.mock('../../../shell/pendingGroupLink', () => ({
   rememberGroupLink: state.remember,
 }))
 vi.mock('@gather/core/notifications', () => ({
+  accountNoticeLink: (data: { url?: string }) =>
+    data.url === '/settings/account/devices' ? data.url : null,
   notificationLink: () => 'the link',
 }))
 
@@ -46,4 +48,26 @@ test('a tap closes an open sheet first, then opens its record', async () => {
   await settle()
   expect(state.remember).toHaveBeenCalledExactlyOnceWith('the link')
   expect(state.navigate).toHaveBeenCalledExactlyOnceWith('/open-notification')
+})
+
+test('a new-TV notice opens Devices, without a Group handoff (APP-1008)', async () => {
+  state.remember.mockClear()
+  state.navigate.mockClear()
+  mount(<PushTapLinks />)
+  state.tap({
+    actionIdentifier: 'default',
+    notification: {
+      date: 2,
+      request: {
+        identifier: 'n2',
+        content: { data: { url: '/settings/account/devices' } },
+      },
+    },
+  })
+  await settle()
+  await settle()
+  expect(state.remember).not.toHaveBeenCalled()
+  expect(state.navigate).toHaveBeenCalledExactlyOnceWith(
+    '/settings/account/devices',
+  )
 })
