@@ -19,6 +19,7 @@ import { settings } from './settings'
 import { shell } from './shell'
 import { tasks } from './tasks'
 import { tastings } from './tastings'
+import { tv } from './tv'
 
 export const nl = {
   common,
@@ -41,4 +42,5 @@ export const nl = {
   auth,
   privacy,
   mcpViews,
+  tv,
 } satisfies Messages

@@ -18,6 +18,7 @@ import { settings } from './settings'
 import { shell } from './shell'
 import { tasks } from './tasks'
 import { tastings } from './tastings'
+import { tv } from './tv'
 
 /**
  * One area per surface, plus two that cut across them.
@@ -46,6 +47,7 @@ export const en = {
   auth,
   privacy,
   mcpViews,
+  tv,
 }
 
 /**

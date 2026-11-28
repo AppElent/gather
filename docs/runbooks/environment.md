@@ -98,6 +98,21 @@ the manifest and `.env.example`, not here.
   (APP-392). Per-PR preview backends get none. Optional: without it the route refuses every request
   (503), a login deleted in another app leaves Gather's data behind, and web
   Apple revocation refuses every code (nothing is deleted).
+- `TV_CLERK_CLIENT_ID` (Convex) and `EXPO_PUBLIC_TV_CLERK_CLIENT_ID` (the TV
+  development build), both from Infisical `tv-clerk-client-id`, name Gather
+  TV's Clerk OAuth app: a public client with the device grant and the
+  `gather:read` scope ([ADR-0053](../adr/0053-the-tv-signs-in-with-the-phone-and-only-reads.md)).
+  The value is public. Infisical `dev` holds the development app
+  ("Gather TV dev"). Optional: without it `POST /tv/v1/token` answers 503 and
+  the TV cannot sign in. Per-PR preview backends get none. The TV development
+  build reads `apps/mobile/.env.local` (`apps/tv/app.config.ts`), so
+  `pnpm env:apply local --only file` covers it. Production waits for Eric:
+  1. In Clerk production, create an OAuth application for Gather TV: public
+     client, device authorization grant on, scopes `openid profile
+     gather:read offline_access` (never `gather:write`).
+  2. Put its client ID in Infisical `prod` as `tv-clerk-client-id`.
+  3. `pnpm env:apply production --only convex`.
+  4. The TV's store build env (EAS for the TV project) is APP-648.
 
 ## Verify
 

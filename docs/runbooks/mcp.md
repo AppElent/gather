@@ -49,6 +49,9 @@ authorization server, and the client registers (CIMD) and signs in with PKCE.
    client could call it directly: without `gather:write`, mutations and actions
    refuse an OAuth identity. Account deletion, Group deletion, role changes,
    leaving or joining a Group, and the invite code refuse every OAuth identity.
+   Gather TV's identity (issuer the deployment itself, audience `gather-tv`)
+   goes through the same gate and is always read-only
+   ([ADR-0053](../adr/0053-the-tv-signs-in-with-the-phone-and-only-reads.md)).
 
 Browser `Origin`s are limited to claude.ai, claude.com, chatgpt.com, the app's
 own origin, and localhost against a local server. Server-side clients send none.
