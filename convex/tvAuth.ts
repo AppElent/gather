@@ -23,7 +23,10 @@ export const tvLimits = new RateLimiter(components.rateLimiter, {
   tvTokens: { kind: 'token bucket', rate: 30, period: HOUR, capacity: 30 },
 })
 
-/** A TV's last swap is written at most this often, so its queries rarely re-run. */
+/**
+ * A TV's last swap is written at most this often. A TV swaps about hourly, so
+ * this mostly guards against retries; each write re-runs the TV's queries.
+ */
 const SEEN_EVERY_MS = 10 * 60_000
 
 export const mint = internalMutation({
