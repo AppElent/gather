@@ -1,3 +1,4 @@
+import { MODULE_TINTS } from '@gather/core/module-tints'
 import { useColorScheme } from 'react-native'
 
 /**
@@ -31,4 +32,23 @@ export type Colors = (typeof COLORS)['light']
 
 export function useColors(): Colors {
   return COLORS[useColorScheme() === 'light' ? 'light' : 'dark']
+}
+
+/**
+ * The Module tints the dashboard's panels wear (`@gather/core/module-tints`):
+ * Agenda and Tasks are home, Meals and Groceries kitchen.
+ */
+export function useTints() {
+  return MODULE_TINTS[useColorScheme() === 'light' ? 'light' : 'dark']
+}
+
+/** The soft shadow under a focused element: deeper on the dark ground. */
+export function useFocusShadow(unit: number) {
+  const dark = useColorScheme() !== 'light'
+  return {
+    shadowColor: '#000000',
+    shadowOpacity: dark ? 0.6 : 0.25,
+    shadowRadius: 24 * unit,
+    shadowOffset: { width: 0, height: 24 * unit },
+  }
 }

@@ -143,6 +143,7 @@ import type * as taskLists from "../taskLists.js";
 import type * as taskSections from "../taskSections.js";
 import type * as tasks from "../tasks.js";
 import type * as tastings from "../tastings.js";
+import type * as tv from "../tv.js";
 import type * as tvAuth from "../tvAuth.js";
 import type * as tvGrants from "../tvGrants.js";
 import type * as users from "../users.js";
@@ -292,6 +293,7 @@ declare const fullApi: ApiFromModules<{
   taskSections: typeof taskSections;
   tasks: typeof tasks;
   tastings: typeof tastings;
+  tv: typeof tv;
   tvAuth: typeof tvAuth;
   tvGrants: typeof tvGrants;
   users: typeof users;

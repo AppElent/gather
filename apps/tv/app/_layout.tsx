@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router'
 import { Text, View } from 'react-native'
 import { TvAuthProvider, useTvConfig } from '../src/auth/TvAuthProvider'
+import { CurrentGroupProvider } from '../src/group/CurrentGroup'
 import { useMessages } from '../src/i18n'
 import { useColors } from '../src/theme'
 
@@ -9,7 +10,9 @@ export default function RootLayout() {
   if (!config) return <Unconfigured />
   return (
     <TvAuthProvider config={config}>
-      <Stack screenOptions={{ headerShown: false }} />
+      <CurrentGroupProvider>
+        <Stack screenOptions={{ headerShown: false }} />
+      </CurrentGroupProvider>
     </TvAuthProvider>
   )
 }
