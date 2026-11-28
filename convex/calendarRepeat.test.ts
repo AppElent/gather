@@ -260,6 +260,127 @@ describe('repeating events (APP-330)', () => {
     ).rejects.toThrow('calendar:scope-not-allowed')
   })
 
+  test('this event only moves one occurrence to another day, whatever order the rule’s keys came in', async () => {
+    const s = await seed()
+    await swim(s)
+    const [, second] = await november(s)
+    await s.as.mutation(
+      api.calendar.updateEvent,
+      editOf(second, {
+        scope: 'this',
+        date: '2026-11-12',
+        repeat: { ends: { never: true }, weekdays: [2], every: 1, unit: 'week' },
+      }),
+    )
+    expect((await november(s)).map((e) => e.date)).toEqual([
+      '2026-11-03',
+      '2026-11-12',
+      '2026-11-17',
+      '2026-11-24',
+    ])
+  })
+
+  test('a series edit from a moved occurrence leaves the series where it was', async () => {
+    const s = await seed()
+    await swim(s)
+    const [, second] = await november(s)
+    await s.as.mutation(
+      api.calendar.updateEvent,
+      editOf(second, { scope: 'this', date: '2026-11-11' }),
+    )
+    const [, moved] = await november(s)
+    await s.as.mutation(
+      api.calendar.updateEvent,
+      editOf(moved, { scope: 'series', title: 'Swimming' }),
+    )
+    expect((await november(s)).map((e) => [e.date, e.title])).toEqual([
+      ['2026-11-03', 'Swimming'],
+      ['2026-11-11', 'Swim'],
+      ['2026-11-17', 'Swimming'],
+      ['2026-11-24', 'Swimming'],
+    ])
+  })
+
+  test('a moved series takes its exceptions along', async () => {
+    const s = await seed()
+    const id = await swim(s)
+    await s.as.mutation(api.calendar.removeCalendarEvent, {
+      groupSlug: slug,
+      id,
+      occurrenceDate: '2026-11-17',
+      scope: 'this',
+    })
+    const [first] = await november(s)
+    await s.as.mutation(
+      api.calendar.updateEvent,
+      editOf(first, { scope: 'series', date: '2026-11-04' }),
+    )
+    expect((await november(s)).map((e) => e.date)).toEqual([
+      '2026-11-04',
+      '2026-11-11',
+      '2026-11-25',
+    ])
+  })
+
+  test('this and following moved to another day keeps the series on that day', async () => {
+    const s = await seed()
+    await swim(s)
+    const [, , third] = await november(s)
+    await s.as.mutation(
+      api.calendar.updateEvent,
+      editOf(third, { scope: 'following', date: '2026-11-18' }),
+    )
+    expect((await november(s)).map((e) => e.date)).toEqual([
+      '2026-11-03',
+      '2026-11-10',
+      '2026-11-18',
+      '2026-11-25',
+    ])
+  })
+
+  test('a series ending on a date keeps its last occurrence when it moves', async () => {
+    const s = await seed()
+    const id = await swim(s)
+    await s.t.run((ctx) =>
+      ctx.db.patch(id, { repeat: { ...weekly, ends: { until: '2026-11-17' } } }),
+    )
+    const [, , third] = await november(s)
+    await s.as.mutation(
+      api.calendar.updateEvent,
+      editOf(third, { scope: 'series', date: '2026-11-18' }),
+    )
+    expect((await november(s)).map((e) => e.date)).toEqual([
+      '2026-11-04',
+      '2026-11-11',
+      '2026-11-18',
+    ])
+  })
+
+  test('one day of a multi-day series can be made a single day', async () => {
+    const s = await seed()
+    await s.as.mutation(api.calendar.addCalendarEvent, {
+      groupSlug: slug,
+      calendarId: s.calendar,
+      title: 'Camp',
+      date: '2026-11-03',
+      endDate: '2026-11-04',
+      repeat: weekly,
+      idempotencyKey: crypto.randomUUID(),
+    })
+    const [, second] = await november(s)
+    await s.as.mutation(
+      api.calendar.updateEvent,
+      editOf(second, { scope: 'this', endDate: null }),
+    )
+    const list = await november(s)
+    expect(list.map((e) => e.endDate ?? e.date)).toEqual([
+      '2026-11-04',
+      '2026-11-10',
+      '2026-11-18',
+      '2026-11-25',
+    ])
+  })
+
   test('an installed phone’s edit, without the new fields, keeps the rule', async () => {
     const s = await seed()
     const id = await swim(s)

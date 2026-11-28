@@ -1,3 +1,4 @@
+import { addDays } from '@gather/core/civil-date'
 import type { EventRepeat } from '@gather/core/event-repeat'
 import { z } from 'zod'
 import { api } from '../../../../convex/_generated/api'
@@ -336,7 +337,17 @@ export const calendarTools = [
           : current.calendarId,
         title: changes.title ?? current.title,
         date: changes.date ?? current.date,
-        endDate: pick(changes.endDate, current.endDate ?? null),
+        // Left out, the end moves with `date`: this event's (or this
+        // occurrence's own) length stays.
+        endDate:
+          changes.endDate !== undefined
+            ? changes.endDate
+            : current.endDate
+              ? addDays(
+                  changes.date ?? current.date,
+                  daysBetween(current.date, current.endDate),
+                )
+              : null,
         repeat:
           changes.repeat === undefined
             ? (current.repeat ?? null)

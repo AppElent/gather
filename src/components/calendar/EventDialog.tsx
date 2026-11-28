@@ -351,7 +351,13 @@ export function EventDialog({
                     value={values.date}
                     onChange={(e) => {
                       const moved = moveDate(values, e.target.value)
-                      set(custom ? { ...moved, repeat: values.repeat } : moved)
+                      // An occurrence moves on its own; its series' rule
+                      // stays, so "This event only" is still offered.
+                      set(
+                        custom || occurrence
+                          ? { ...moved, repeat: values.repeat }
+                          : moved,
+                      )
                     }}
                     className={inputClass}
                   />

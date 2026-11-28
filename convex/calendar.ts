@@ -3,6 +3,7 @@ import { addDays, daysBetween, isoWeekday } from '@gather/core/civil-date'
 import {
   type EventRepeat,
   isOccurrence,
+  normalizeEventRepeat,
   occurrencesBefore,
   splitRepeat,
 } from '@gather/core/event-repeat'
@@ -269,6 +270,14 @@ export const updateEvent = mutation({
       !isOccurrence(series.repeat!, series.date, occurrenceDate)
     )
       calendarError('not-an-occurrence')
+    // How far the edit moved the occurrence from the day it showed on: a
+    // moved one's override date, not the day it fell on.
+    const shown =
+      occurrenceDate === undefined
+        ? undefined
+        : ((await exceptionAt(ctx, series._id, occurrenceDate))?.override
+            ?.date ?? occurrenceDate)
+    const shift = shown === undefined ? 0 : daysBetween(shown, args.date)
     const endDate =
       args.endDate === undefined
         ? series.endDate
@@ -277,22 +286,22 @@ export const updateEvent = mutation({
         : args.endDate
     const repeatChanged =
       args.repeat !== undefined &&
-      JSON.stringify(args.repeat ?? null) !==
-        JSON.stringify(series.repeat ?? null)
+      !sameRepeat(args.repeat, series.repeat ?? null, series.date)
     const fields = {
       ...args,
       calendarId: destination.doc._id,
       endDate,
       repeat: args.repeat === undefined ? series.repeat : args.repeat,
     }
-    validateEventFields(fields)
+    const scope = occurrenceDate === undefined ? 'series' : (args.scope ?? 'series')
+    // One occurrence is checked on its own; a series as it is stored, below.
+    if (scope === 'this') validateEventFields({ ...fields, repeat: null })
     await validateAssignees(
       ctx,
       destination.group._id,
       args.assigneeIds,
       series.assigneeIds ?? [],
     )
-    const scope = occurrenceDate === undefined ? 'series' : (args.scope ?? 'series')
     const first =
       occurrenceDate !== undefined &&
       occurrencesBefore(series.repeat!, series.date, occurrenceDate) === 0
@@ -305,7 +314,9 @@ export const updateEvent = mutation({
         override: {
           title: stored.title,
           date: stored.date,
-          endDate: stored.endDate,
+          // Its own last day, even the first: one day of a multi-day series
+          // stays one day.
+          endDate: stored.endDate ?? stored.date,
           allDay: stored.allDay,
           startMinutes: stored.startMinutes,
           endMinutes: stored.endMinutes,
@@ -319,17 +330,35 @@ export const updateEvent = mutation({
       return { id: series._id, revision }
     }
 
+    // A moved series keeps falling on the days it had, that much later, and
+    // its exceptions move with it.
+    const rekey = shift !== 0 && !repeatChanged
+
     if (scope === 'following' && !first) {
-      const next = storedEventFields(fields)
+      const start = addDays(occurrenceDate!, shift)
+      const next = storedEventFields({
+        ...fields,
+        date: start,
+        endDate: endDate ? addDays(start, daysBetween(args.date, endDate)) : null,
+      })
       if (fields.repeat && !next.repeat) calendarError('invalidRepeat')
-      const { before, after } = splitRepeat(
+      const split = splitRepeat(
         series.repeat!,
         series.date,
         occurrenceDate!,
         repeatChanged && next.repeat ? next.repeat : series.repeat!,
       )
+      const after = rekey
+        ? shiftedRepeat(split.after, occurrenceDate!, start)
+        : split.after
+      validateEventFields({
+        ...fields,
+        date: start,
+        endDate: next.endDate ?? null,
+        repeat: next.repeat ? after : null,
+      })
       await ctx.db.patch(series._id, {
-        repeat: before,
+        repeat: split.before,
         revision: currentRevision + 1,
       })
       const id = await ctx.db.insert('calendarEvents', {
@@ -344,7 +373,11 @@ export const updateEvent = mutation({
         if (exception.occurrenceDate < occurrenceDate!) continue
         if (exception.occurrenceDate === occurrenceDate)
           await ctx.db.delete(exception._id)
-        else await ctx.db.patch(exception._id, { eventId: id })
+        else
+          await ctx.db.patch(exception._id, {
+            eventId: id,
+            ...(rekey ? shiftedException(exception, shift) : {}),
+          })
       }
       return { id, revision: 0 }
     }
@@ -353,8 +386,6 @@ export const updateEvent = mutation({
     // series by as many days as it moved that occurrence, and keeps the
     // exceptions (gather#227 is open on whether a series edit should drop
     // them; this keeps them).
-    const shift =
-      occurrenceDate === undefined ? 0 : daysBetween(occurrenceDate, args.date)
     const date =
       occurrenceDate === undefined ? args.date : addDays(series.date, shift)
     const seriesFields = {
@@ -388,9 +419,44 @@ export const updateEvent = mutation({
     const revision = unchanged ? currentRevision : currentRevision + 1
     if (!unchanged)
       await ctx.db.patch(current.event._id, { ...patch, revision })
+    if (rekey && series.repeat)
+      for (const exception of await exceptionsOf(ctx, series._id))
+        await ctx.db.patch(exception._id, shiftedException(exception, shift))
     return { id: current.event._id, revision }
   },
 })
+
+/** Whether `next` is the stored rule, whatever order its keys came in. */
+function sameRepeat(
+  next: EventRepeat | null,
+  stored: EventRepeat | null,
+  start: string,
+) {
+  const normalized = next ? normalizeEventRepeat(next, start) : null
+  return canonical(normalized) === canonical(stored)
+}
+
+const canonical = (value: unknown) =>
+  JSON.stringify(value, (_, each) =>
+    each && typeof each === 'object' && !Array.isArray(each)
+      ? Object.fromEntries(
+          Object.entries(each).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : each,
+  )
+
+/** An exception moved with its series, by `days`. */
+function shiftedException(exception: Doc<'calendarEventExceptions'>, days: number) {
+  const override = exception.override
+  return {
+    occurrenceDate: addDays(exception.occurrenceDate, days),
+    override: override && {
+      ...override,
+      date: override.date && addDays(override.date, days),
+      endDate: override.endDate && addDays(override.endDate, days),
+    },
+  }
+}
 
 /**
  * A rule moved with its series: weekly days and a monthly day follow the
@@ -403,6 +469,20 @@ function shiftedRepeat(
   to: string,
 ): EventRepeat {
   const days = daysBetween(from, to)
+  // Its last day moves too, so the last occurrence is kept.
+  const ends =
+    'until' in repeat.ends
+      ? { until: addDays(repeat.ends.until, days) }
+      : repeat.ends
+  return { ...shiftedDays(repeat, from, to, days), ends }
+}
+
+function shiftedDays(
+  repeat: EventRepeat,
+  from: string,
+  to: string,
+  days: number,
+): EventRepeat {
   if (repeat.unit === 'week' && repeat.weekdays)
     return {
       ...repeat,

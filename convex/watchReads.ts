@@ -11,7 +11,6 @@
 import {
   filterCalendarEvents,
   orderForDay,
-  timesOnDate,
 } from '@gather/core/calendar'
 import { addDays, compareIsoDates } from '@gather/core/civil-date'
 import {
@@ -26,7 +25,7 @@ import { bySmartOrder, inSmartList } from '@gather/core/smart-lists'
 import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { internalQuery, type QueryCtx } from './_generated/server'
-import { occurrencesIn } from './lib/calendar'
+import { clockOnDate, occurrencesIn } from './lib/calendar'
 import { isGroceryList, OPEN_ITEMS_SCAN_LIMIT } from './lib/groceryCategories'
 import { completionDay, withEverChecked } from './lib/taskRepeat'
 import {
@@ -114,13 +113,16 @@ async function eventsOn(
   )
     .slice(0, WATCH_ROWS)
     .map((event) => {
-      const times = timesOnDate(event, date)
+      const times = clockOnDate(event, date)
       return {
         id: event.id,
         title: event.title,
         allDay: event.allDay,
         startMinutes: times?.startMinutes,
-        endMinutes: times ? Math.min(times.endMinutes, 1439) : undefined,
+        endMinutes:
+          times?.endMinutes === undefined
+            ? undefined
+            : Math.min(times.endMinutes, 1439),
         location: event.location,
         color: event.color,
       }

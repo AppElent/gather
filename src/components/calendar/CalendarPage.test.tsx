@@ -574,6 +574,24 @@ describe('multi-day and repeating events (APP-330, 331)', () => {
     expect(lastSearch()).toEqual({ day: DAY, event: 's1:2026-11-24' })
   })
 
+  test('one occurrence moves to another day and keeps its series’ rule', async () => {
+    state.events = [swim]
+    renderInGroup(<CalendarPage day={DAY} event="s1:2026-11-24" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    type('Start date', '2026-11-26')
+    save()
+    const ask = screen.getByRole('alertdialog')
+    fireEvent.click(within(ask).getByRole('button', { name: 'This event only' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls('calendar:updateEvent')).toEqual([
+      expect.objectContaining({
+        date: '2026-11-26',
+        repeat: weekly,
+        scope: 'this',
+      }),
+    ])
+  })
+
   test('another rule is never one occurrence’s', () => {
     state.events = [swim]
     renderInGroup(<CalendarPage day={DAY} event="s1:2026-11-24" />)

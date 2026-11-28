@@ -4,7 +4,7 @@
  *
  * Planned meals live in `plannedDinners` (ADR-0027).
  */
-import { eventDays, timesOnDate } from '@gather/core/calendar'
+import { eventDays } from '@gather/core/calendar'
 import { addDays, isIsoDate } from '@gather/core/civil-date'
 import { isEveningEvent, MEAL_SLOTS } from '@gather/core/meal-planner'
 import { ConvexError, v } from 'convex/values'
@@ -15,7 +15,7 @@ import {
   type QueryCtx,
   query,
 } from './_generated/server'
-import { occurrencesIn } from './lib/calendar'
+import { clockOnDate, occurrencesIn } from './lib/calendar'
 import { rejectConnectedApps } from './lib/connectedApps'
 import {
   isVisibleToGroups,
@@ -131,13 +131,7 @@ async function eveningEventsIn(
   ).flat()
   return occurrences.flatMap((event) =>
     eventDays(event, from, addDays(to, 1)).flatMap((date) => {
-      // A start without an end reads as all-day in the calendar, but the
-      // planner has always counted it from its start, on its own day.
-      const startOnly =
-        event.startMinutes !== undefined && event.endMinutes === undefined
-      const times = startOnly
-        ? { startMinutes: event.startMinutes, endMinutes: undefined }
-        : timesOnDate(event, date)
+      const times = clockOnDate(event, date)
       const day = {
         _id: event._id,
         date,

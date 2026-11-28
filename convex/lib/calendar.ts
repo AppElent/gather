@@ -8,6 +8,7 @@ import {
   hasCalendarErrors,
   MAX_EVENT_SPAN_DAYS,
   normalizeCalendarEvent,
+  timesOnDate,
   validateCalendarFields,
 } from '@gather/core/calendar'
 import { addDays, compareIsoDates } from '@gather/core/civil-date'
@@ -339,6 +340,17 @@ export async function occurrenceOf(
     addDays(exception?.override?.date ?? occurrenceDate, 1),
   ).filter((each) => each.occurrenceDate === occurrenceDate)
   return occurrence ?? null
+}
+
+/**
+ * An occurrence's times on one of its days, for the meal planner and the
+ * watch. A start without an end reads as all-day in the calendar, but both
+ * have always shown it from its start, on its own day.
+ */
+export function clockOnDate(event: CalendarEvent, date: string) {
+  if (event.startMinutes !== undefined && event.endMinutes === undefined)
+    return { startMinutes: event.startMinutes, endMinutes: undefined }
+  return timesOnDate(event, date)
 }
 
 export async function exceptionAt(
