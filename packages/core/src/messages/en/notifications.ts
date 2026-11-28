@@ -20,6 +20,15 @@ export const notifications = {
     dated: '{name} gave you a task: {title}, {date}',
     someone: 'Someone',
   },
+  /**
+   * A Gather TV signed in to your account (APP-1008, ADR-0053 § Device-code
+   * phishing): a security notice, always sent. `{name}` is the TV's name as
+   * Devices shows it; a tap opens Devices.
+   */
+  tvSignedIn: {
+    title: 'New TV signed in',
+    body: 'A new TV signed in to your account: {name}',
+  },
   /** A due day in a push, as `{weekday} {day} {month}`: "Sat 21 Nov". */
   short: {
     weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],

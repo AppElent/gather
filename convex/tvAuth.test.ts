@@ -14,7 +14,7 @@ import {
   jwtVerify,
   SignJWT,
 } from 'jose'
-import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { seedGroup, seedMember, testConvex } from '../test/convexHarness'
 import { api, internal } from './_generated/api'
 import {
@@ -708,5 +708,123 @@ describe('POST /tv/v1/token', () => {
     } finally {
       logged.mockRestore()
     }
+  })
+})
+
+/**
+ * "A new TV signed in to your account" (APP-1008, ADR-0053 § Device-code
+ * phishing), asserted at Expo's door: what `sendPush` posts.
+ */
+describe('the push when a new TV signs in', () => {
+  async function withPhones(locales: readonly ('en' | 'nl')[]) {
+    const seeded = await seed()
+    await seeded.t.run(async (ctx) => {
+      for (const [index, locale] of locales.entries())
+        await ctx.db.insert('pushDevices', {
+          userId: seeded.userId,
+          token: `ExponentPushToken[phone-${index}]`,
+          platform: 'ios',
+          locale,
+          updatedAt: Date.now(),
+        })
+    })
+    const sent: { to: string; title: string; body: string; data: unknown }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body))
+        if (!url.endsWith('/push/send')) return Response.json({ data: {} })
+        sent.push(...body)
+        return Response.json({
+          data: body.map((_: unknown, i: number) => ({ status: 'ok', id: `t${i}` })),
+        })
+      }),
+    )
+    const drain = () => seeded.t.finishAllScheduledFunctions(vi.runAllTimers)
+    return { ...seeded, sent, drain }
+  }
+
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  test('reaches every phone, in its Language, naming the TV and opening Devices', async () => {
+    const { t, sent, drain } = await withPhones(['en', 'nl'])
+    await t.mutation(
+      internal.tvAuth.mint,
+      mintArgs({ kind: 'new', keyHash: 'kitchen-tv', name: 'Keuken' }),
+    )
+    await drain()
+    expect(sent).toEqual([
+      expect.objectContaining({
+        to: 'ExponentPushToken[phone-0]',
+        title: 'New TV signed in',
+        body: 'A new TV signed in to your account: Keuken',
+        data: { url: '/settings/account/devices' },
+      }),
+      expect.objectContaining({
+        to: 'ExponentPushToken[phone-1]',
+        title: 'Nieuwe tv ingelogd',
+        body: 'Er is een nieuwe tv ingelogd op je account: Keuken',
+        data: { url: '/settings/account/devices' },
+      }),
+    ])
+  })
+
+  test('a TV without a name of its own is named as Devices names it', async () => {
+    const { t, sent, drain } = await withPhones(['en'])
+    await t.mutation(
+      internal.tvAuth.mint,
+      mintArgs({ kind: 'new', keyHash: 'nameless', name: '  ' }),
+    )
+    await drain()
+    expect(sent.map((m) => m.body)).toEqual([
+      'A new TV signed in to your account: Apple TV',
+    ])
+  })
+
+  test('again for a TV signed in anew after it was signed out', async () => {
+    const { t, sent, drain, grantId } = await withPhones(['en'])
+    await t.run((ctx) => ctx.db.delete(grantId))
+    expect(await t.mutation(internal.tvAuth.mint, mintArgs(existing()))).toEqual({
+      ok: false,
+      reason: 'revoked',
+    })
+    await t.mutation(
+      internal.tvAuth.mint,
+      mintArgs({ kind: 'new', keyHash: 'again', name: 'Woonkamer' }),
+    )
+    await drain()
+    expect(sent).toHaveLength(1)
+  })
+
+  test('whatever the switches and Group mutes say: it is a security notice', async () => {
+    const { t, sent, drain, userId } = await withPhones(['en'])
+    await t.run(async (ctx) => {
+      await ctx.db.patch(userId, {
+        notificationSwitches: {
+          taskReminders: false,
+          taskAssignments: false,
+          eventReminders: false,
+          eventAssignments: false,
+        },
+      })
+      for (const membership of await ctx.db.query('memberships').collect())
+        await ctx.db.patch(membership._id, { notificationsMuted: true })
+    })
+    await t.mutation(internal.tvAuth.mint, mintArgs())
+    await drain()
+    expect(sent).toHaveLength(1)
+  })
+
+  test('not for a TV that swaps again, nor for one refused', async () => {
+    const { t, sent, drain } = await withPhones(['en'])
+    await t.mutation(internal.tvAuth.mint, mintArgs(existing()))
+    await t.mutation(internal.tvAuth.mint, mintArgs(existing('no-such-key')))
+    await t.mutation(internal.tvAuth.mint, {
+      ...mintArgs(),
+      clerkExpiresAt: now(),
+    })
+    await drain()
+    expect(sent).toEqual([])
   })
 })

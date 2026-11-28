@@ -145,6 +145,19 @@ export function notificationLink(
   return { groupSlug, segments }
 }
 
+/**
+ * Where an account notice opens (APP-1008): the phone's Devices screen. An
+ * account notice is about the person, not a Group, so it carries this fixed
+ * path instead of a `/g/<slug>/…` one, and the phone opens nothing else.
+ */
+export const DEVICES_PATH = '/settings/account/devices'
+
+/** The account screen a notification's data names, or null for any other. */
+export function accountNoticeLink(data: unknown): typeof DEVICES_PATH | null {
+  if (!data || typeof data !== 'object') return null
+  return (data as { url?: unknown }).url === DEVICES_PATH ? DEVICES_PATH : null
+}
+
 /** An Expo push token as Expo issues it. */
 const EXPO_PUSH_TOKEN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{1,200}\]$/
 

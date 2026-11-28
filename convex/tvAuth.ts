@@ -11,6 +11,7 @@ import { components } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { internalMutation } from './_generated/server'
 import { MCP_READ_SCOPE, TV_GRANT_CLAIM } from './lib/connectedApps'
+import { notifyTvSignedIn } from './lib/notifications'
 import { getUserByClerkId } from './lib/sharing'
 import { MAX_TVS, TV_AUDIENCE, tvName, tvTokenLifetime } from './lib/tvAuth'
 
@@ -103,13 +104,17 @@ export const mint = internalMutation({
       if (now - existing.lastSeenAt >= SEEN_EVERY_MS)
         await ctx.db.patch(existing._id, { lastSeenAt: now })
     } else {
+      const name = tvName(grant.kind === 'new' ? grant.name : '')
       grantId = await ctx.db.insert('tvGrants', {
         userId: user._id,
         keyHash: grant.keyHash,
-        name: tvName(grant.kind === 'new' ? grant.name : ''),
+        name,
         createdAt: now,
         lastSeenAt: now,
       })
+      // Every new TV, so one signed in again after a sign-out is seen too
+      // (APP-1008, ADR-0053 § Device-code phishing).
+      await notifyTvSignedIn(ctx, user._id, name)
     }
 
     const token = await ctx.auth.signJwt({

@@ -31,6 +31,7 @@ import { fmt } from '@gather/core/i18n'
 import { en, nl } from '@gather/core/messages'
 import {
   assignmentBody,
+  DEVICES_PATH,
   mayNotify,
   type NotificationKind,
   notificationPath,
@@ -199,6 +200,41 @@ export async function queueDelivery(
       ? { categoryId: TASK_REMINDER_CATEGORY }
       : {}),
   }))
+  await ctx.scheduler.runAfter(0, internal.notifications.sendPush, {
+    messages,
+  })
+  return messages.length
+}
+
+/**
+ * Tell this person's phones a new Gather TV signed in to their account
+ * (APP-1008). An account notice, not a Group's: no switch or Group mute
+ * silences it, because a TV sign-in they did not make (ADR-0053 § Device-code
+ * phishing) is what it is there to show. A tap opens Devices, where the TV
+ * can be signed out. Each phone reads it in its own Language.
+ */
+export async function notifyTvSignedIn(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  tvName: string,
+): Promise<number> {
+  const user = await ctx.db.get(userId)
+  if (!user || user.deletedAt) return 0
+  const devices = await ctx.db
+    .query('pushDevices')
+    .withIndex('by_user', (q) => q.eq('userId', userId))
+    .collect()
+  if (devices.length === 0) return 0
+  const messages: PushMessage[] = devices.map((device) => {
+    const words = MESSAGES[device.locale].notifications.tvSignedIn
+    return {
+      to: device.token,
+      title: words.title,
+      body: fmt(words.body, { name: tvName }),
+      data: { url: DEVICES_PATH },
+      sound: 'default',
+    }
+  })
   await ctx.scheduler.runAfter(0, internal.notifications.sendPush, {
     messages,
   })
