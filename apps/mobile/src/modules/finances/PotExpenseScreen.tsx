@@ -9,6 +9,7 @@
 
 import { localIsoDate, localMidnight } from '@gather/core/civil-date'
 import {
+  MAX_POT_SHARES,
   POT_CATEGORIES,
   type PotCategory,
   type PotSplitMode,
@@ -385,6 +386,7 @@ function Editor({ pot, expense }: { pot: Pot; expense?: Expense }) {
                     accessibilityLabel={fmt(words.moreShares, {
                       name: p.name,
                     })}
+                    disabled={count >= MAX_POT_SHARES}
                     onPress={() =>
                       setShares((current) => ({ ...current, [id]: count + 1 }))
                     }

@@ -170,6 +170,13 @@ describe('potSplitProblem', () => {
     ).toBe('bad-shares')
     expect(
       potSplitProblem({
+        ...base,
+        mode: 'shares',
+        parts: [{ participantId: 'anne', shares: 101 }],
+      }),
+    ).toBe('bad-shares')
+    expect(
+      potSplitProblem({
         amountCents: 0,
         paidBy: 'anne',
         mode: 'equal',

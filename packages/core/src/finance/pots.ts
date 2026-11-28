@@ -26,6 +26,9 @@ export type PotCategory = (typeof POT_CATEGORIES)[number]
 
 /** Equally, by shares (2:1), or by exact amounts. */
 export const POT_SPLIT_MODES = ['equal', 'shares', 'exact'] as const
+
+/** The most shares one participant can hold, so share maths stays finite. */
+export const MAX_POT_SHARES = 100
 export type PotSplitMode = (typeof POT_SPLIT_MODES)[number]
 
 /** What a pot's history line records. `settled` and later arrive with APP-325. */
@@ -116,7 +119,8 @@ export function potSplitProblem(input: PotSplitInput): PotSplitProblem | null {
       (part) =>
         part.shares !== undefined &&
         Number.isInteger(part.shares) &&
-        part.shares >= 1,
+        part.shares >= 1 &&
+        part.shares <= MAX_POT_SHARES,
     )
     if (!valid) return 'bad-shares'
   }
