@@ -248,6 +248,27 @@ describe('save, export credit and charge (APP-634)', () => {
     })
   })
 
+  test('an old phone starting a new contract from a split one keeps its split', async () => {
+    const { t } = await seedSite()
+    const as = t.withIdentity(bob)
+    const split = {
+      ...DYNAMIC_TERMS,
+      exportFeeEurPerKwh: -0.045,
+      exportCreditEurPerKwh: 0.07,
+      exportChargeEurPerKwh: 0.115,
+    }
+    await as.mutation(api.energyContracts.save, { ...HOME, terms: split })
+    const { exportCreditEurPerKwh, exportChargeEurPerKwh, ...old } = split
+    const id = await as.mutation(api.energyContracts.save, {
+      ...HOME,
+      terms: { ...old, validFrom: '2026-07-01' },
+    })
+    expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({
+      exportCreditEurPerKwh: 0.07,
+      exportChargeEurPerKwh: 0.115,
+    })
+  })
+
   test('refuses a negative credit or charge', async () => {
     const { t } = await seedSite()
     for (const terms of [

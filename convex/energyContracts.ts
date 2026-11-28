@@ -28,11 +28,17 @@ function perKwh(value: number): number {
   return Math.round(value * 1e6) / 1e6
 }
 
+/** A fee as a phone from before the split shows it: to 5 decimals. */
+function shownFee(value: number): number {
+  return Math.round(value * 1e5) / 1e5
+}
+
 /**
  * The export credit and charge a save stores, and the signed fee beside them
  * (APP-634, expand phase). A phone from before the split sends only the fee:
- * when it is what the edited contract already nets to, that contract keeps
- * its split; otherwise its sign picks credit or charge.
+ * when it is what the contract its form started from (the edited one, or the
+ * latest for a new one) already nets to, that split is kept; otherwise its
+ * sign picks credit or charge.
  */
 function exportFieldsOf(
   sent: EnergyContractTerms,
@@ -43,7 +49,7 @@ function exportFieldsOf(
     sent.exportChargeEurPerKwh !== undefined
       ? energyExportTerms(sent)
       : current &&
-          perKwh(energyExportFee(current)) === perKwh(sent.exportFeeEurPerKwh)
+          shownFee(energyExportFee(current)) === shownFee(sent.exportFeeEurPerKwh)
         ? energyExportTerms(current)
         : energyExportTerms({ exportFeeEurPerKwh: sent.exportFeeEurPerKwh })
   return {
@@ -112,10 +118,15 @@ export const save = mutation({
     const current = args.contractId
       ? contracts.find((each) => each._id === args.contractId)
       : undefined
+    // A new contract's form starts from the latest one.
+    const latestContract = contracts.reduce<(typeof contracts)[number] | undefined>(
+      (found, each) => (!found || each.validFrom > found.validFrom ? each : found),
+      undefined,
+    )
     const supplierName = args.terms.supplierName?.trim().slice(0, SUPPLIER_LIMIT)
     const terms = {
       ...args.terms,
-      ...exportFieldsOf(args.terms, current),
+      ...exportFieldsOf(args.terms, args.contractId ? current : latestContract),
       supplierName: supplierName || undefined,
       fixedTariffs: args.terms.kind === 'fixed' ? args.terms.fixedTariffs : undefined,
       monthlyFixedCents: Math.round(args.terms.monthlyFixedCents),
