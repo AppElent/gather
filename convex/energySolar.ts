@@ -22,7 +22,10 @@ import { energyRefusal } from '@gather/core/refusals'
 import { ConvexError, v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { type QueryCtx, query } from './_generated/server'
-import { energyAssetTermsValidator } from './lib/energy'
+import {
+  energyAssetKindValidator,
+  energyAssetTermsValidator,
+} from './lib/energy'
 import {
   computeEnergyRange,
   firstHourOf,
@@ -33,6 +36,13 @@ import {
 import { requireGroupBySlug } from './lib/groupAccess'
 
 const nullableNumber = v.union(v.number(), v.null())
+
+/** What each asset's own channels measured on a day (APP-1011). */
+const assetKwhValidator = v.object({
+  assetId: v.string(),
+  kind: energyAssetKindValidator,
+  kwh: v.number(),
+})
 
 const batteryDayValidator = v.object({
   chargeKwh: v.number(),
@@ -55,6 +65,7 @@ const solarDayValidator = v.object({
   /** What the roof and the battery earned; null without a price or a figure. */
   solarEur: nullableNumber,
   batteryEur: nullableNumber,
+  assetKwh: v.optional(v.array(assetKwhValidator)),
 })
 
 const paybackDayValidator = v.object({
@@ -64,6 +75,7 @@ const paybackDayValidator = v.object({
   /** Whether solar, or the battery, had figures that day. */
   solarMeasured: v.boolean(),
   batteryMeasured: v.boolean(),
+  assetKwh: v.optional(v.array(assetKwhValidator)),
 })
 
 const overviewValidator = v.union(
@@ -197,6 +209,7 @@ async function solarDays(
     const { battery: each } = day
     return {
       ...day,
+      assetKwh: range.assetKwh[index] ?? [],
       solarEur: solarEur(
         day,
         range.days[index]?.exportKwh ?? 0,

@@ -17,6 +17,7 @@ import {
   amsterdamDayOf,
   amsterdamDayStart,
   DEFAULT_ENERGY_PRICE_PROVIDER,
+  type EnergyAssetKwh,
   type EnergyByTariff,
   type EnergyContractTerms,
   type EnergyCost,
@@ -24,6 +25,7 @@ import {
   type EnergyElectricityPrice,
   type EnergySolarDay,
   type EnergySolarHour,
+  energyAssetShares,
   energyContractOn,
   energyDayCost,
   energyDayFixedCost,
@@ -490,6 +492,8 @@ export interface EnergyRange {
    * no price yet still has it; null when its electricity has none (APP-920).
    */
   exportCents: (number | null)[]
+  /** Per day, only with `solar`: what each asset's own channels measured. */
+  assetKwh: EnergyAssetKwh[][]
 }
 
 /**
@@ -508,7 +512,14 @@ export async function computeEnergyRange(
   const first = days[0]
   const last = days[days.length - 1]
   if (!first || !last) {
-    return { days: [], hours: [], contracts: [], solarDays: [], exportCents: [] }
+    return {
+      days: [],
+      hours: [],
+      contracts: [],
+      solarDays: [],
+      exportCents: [],
+      assetKwh: [],
+    }
   }
   const start = amsterdamDayStart(first)
   const end = amsterdamDayStart(addDays(last, 1))
@@ -637,6 +648,10 @@ export async function computeEnergyRange(
   }
 
   const twice = countedTwice(hourly)
+  // What each solar and battery channel adds to a day, for payback (APP-1011).
+  const channelDays = new Map(
+    days.map((day) => [day, new Map<Id<'energyChannels'>, number>()]),
+  )
   for (const { channel, intervals } of hourly) {
     for (const interval of intervals) {
       const at = interval.hourStart
@@ -673,6 +688,10 @@ export async function computeEnergyRange(
         )
       if (dayBucket && channel.kind !== 'batterySoc' && !typed) {
         addTo(dayBucket, channel, interval.amount, interval.estimated)
+        if (channel.kind === 'solar' || channel.kind === 'batteryDischarge') {
+          const own = channelDays.get(amsterdamDayOf(at))
+          own?.set(channel._id, (own.get(channel._id) ?? 0) + interval.amount)
+        }
       }
       const hourBucket = hourBuckets.get(at)
       if (hourBucket && !typed) {
@@ -826,7 +845,21 @@ export async function computeEnergyRange(
       ).map((cost) => cost?.exportCents ?? null)
     : []
 
-  return { days: result, hours, contracts, solarDays, exportCents }
+  const byId = new Map(channels.map(({ channel }) => [channel._id, channel]))
+  const assetKwh = options.solar
+    ? days.map((day) =>
+        energyAssetShares(
+          [...(channelDays.get(day) ?? [])].flatMap(([channelId, kwh]) => {
+            const channel = byId.get(channelId)
+            return channel
+              ? [{ kind: channel.kind, assetId: channel.assetId, kwh }]
+              : []
+          }),
+        ),
+      )
+    : []
+
+  return { days: result, hours, contracts, solarDays, exportCents, assetKwh }
 }
 
 /** The first hour any of `channels` has a figure for. */

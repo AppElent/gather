@@ -81,7 +81,7 @@ Indexes `by_site`, `by_site_kind` (a month reads only the manual source, APP-921
 | `tariff` | `'t1' \| 't2'` | no | Split meters only |
 | `unit` | `'kWh' \| 'm3' \| 'percent'` | yes | Unit |
 | `externalRef` | `v.string()` | no | HA statistic id, Enelogic measuring point, HomeWizard serial |
-| `assetId` | `v.id('energyAssets')` | no | Solar array or battery it belongs to |
+| `assetId` | `v.id('energyAssets')` | no | Solar array or battery it belongs to; set by itself with one of a kind, picked under Sources with two or more (APP-1011) |
 | `retiredAt` | `v.number()` | no | Meter swap: the old channel stops, a new one starts |
 
 Indexes `by_site`, `by_source`.

@@ -105,6 +105,64 @@ describe('a sensor that stopped reporting (APP-728)', () => {
       ['s:gas', false],
     ])
   })
+
+  test('two assets of a kind give each of its channels a row and an Asset row', () => {
+    const assets = [
+      { _id: 'roof', kind: 'solar' as const, name: 'Roof' },
+      { _id: 'shed', kind: 'solar' as const, name: 'Shed' },
+      { _id: 'home', kind: 'battery' as const, name: 'Home battery' },
+    ]
+    const rows = energyChannelRows(
+      [
+        { _id: 'c1', sourceId: 's', kind: 'solar', statisticId: 'sensor.inv1', assetId: 'roof' },
+        { _id: 'c2', sourceId: 's', kind: 'solar', statisticId: 'sensor.inv2' },
+        { _id: 'c3', sourceId: 's', kind: 'batteryCharge', statisticId: 'sensor.in' },
+        { _id: 'c4', sourceId: 's', kind: 'batteryDischarge', statisticId: 'sensor.out' },
+      ],
+      en.energy,
+      [],
+      assets,
+    )
+    const options = [
+      { _id: 'roof', name: 'Roof' },
+      { _id: 'shed', name: 'Shed' },
+    ]
+    expect(rows).toEqual([
+      {
+        key: 'c1',
+        sourceId: 's',
+        stale: false,
+        name: en.energy.channels.solar,
+        detail: 'sensor.inv1',
+        asset: { channelId: 'c1', assetId: 'roof', options },
+      },
+      {
+        key: 'c2',
+        sourceId: 's',
+        stale: false,
+        name: en.energy.channels.solar,
+        detail: 'sensor.inv2',
+        asset: { channelId: 'c2', assetId: null, options },
+      },
+      // One battery: its two directions stay one row, with no Asset row.
+      { key: 's:batteryCharge', sourceId: 's', stale: false, name: en.energy.sources.battery },
+    ])
+  })
+
+  test('an asset of another kind is no choice', () => {
+    const [row] = energyChannelRows(
+      [{ _id: 'c1', sourceId: 's', kind: 'solar', assetId: 'home' }],
+      en.energy,
+      [],
+      [
+        { _id: 'roof', kind: 'solar', name: 'Roof' },
+        { _id: 'shed', kind: 'solar', name: 'Shed' },
+        { _id: 'home', kind: 'battery', name: 'Home battery' },
+      ],
+    )
+    expect(row?.asset?.assetId).toBeNull()
+    expect(row?.detail).toBeUndefined()
+  })
 })
 
 describe('distinctPeakOf', () => {

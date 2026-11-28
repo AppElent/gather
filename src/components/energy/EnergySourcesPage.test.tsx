@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { renderInGroup } from '../app/testing'
@@ -6,9 +6,15 @@ import { EnergySourcesPage } from './EnergySourcesPage'
 
 /** Sources (APP-495): each with its state in words; connecting is for admins. */
 
-const state = vi.hoisted(() => ({ list: undefined as unknown }))
+const state = vi.hoisted(() => ({
+  list: undefined as unknown,
+  save: vi.fn(async (_args: unknown) => null),
+}))
 
-vi.mock('convex/react', () => ({ useQuery: () => state.list }))
+vi.mock('convex/react', () => ({
+  useQuery: () => state.list,
+  useMutation: () => state.save,
+}))
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to }: { children: ReactNode; to: string }) => (
@@ -17,7 +23,12 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 vi.mock('../../../convex/_generated/api', () => ({
-  api: { energySources: { list: 'energySources:list' } },
+  api: {
+    energySources: {
+      list: 'energySources:list',
+      setChannelAsset: 'energySources:setChannelAsset',
+    },
+  },
 }))
 
 const source = {
@@ -36,6 +47,7 @@ const list = {
   homeAssistantAddress: null,
   sources: [source],
   channels: [{ _id: 'c1', sourceId: 'ha', kind: 'gas' }],
+  assets: [] as { _id: string; kind: string; name: string }[],
 }
 const hrefs = () =>
   screen.getAllByRole('link').map((link) => link.getAttribute('href'))
@@ -49,6 +61,44 @@ afterEach(() => {
 })
 
 describe('EnergySourcesPage', () => {
+  test('with two roofs each inverter says whose it is, and picking saves (APP-1011)', () => {
+    state.save.mockClear()
+    state.list = {
+      ...list,
+      channels: [
+        { _id: 'c1', sourceId: 'ha', kind: 'solar', statisticId: 'sensor.inv1', assetId: 'roof' },
+        { _id: 'c2', sourceId: 'ha', kind: 'solar', statisticId: 'sensor.inv2' },
+        { _id: 'c3', sourceId: 'ha', kind: 'gas' },
+      ],
+      assets: [
+        { _id: 'roof', kind: 'solar', name: 'Dak' },
+        { _id: 'shed', kind: 'solar', name: 'Schuur' },
+      ],
+    }
+    renderInGroup(<EnergySourcesPage />)
+    const pickers = screen.getAllByRole('combobox', { name: 'Belongs to' })
+    expect(pickers).toHaveLength(2)
+    expect(pickers[0]).toHaveDisplayValue('Dak')
+    expect(pickers[1]).toHaveDisplayValue('Choose')
+    expect(screen.getByText('sensor.inv2')).toBeInTheDocument()
+    fireEvent.change(pickers[1] as HTMLElement, { target: { value: 'shed' } })
+    expect(state.save).toHaveBeenCalledWith({
+      groupSlug: expect.any(String),
+      channelId: 'c2',
+      assetId: 'shed',
+    })
+  })
+
+  test('one asset of a kind asks nothing', () => {
+    state.list = {
+      ...list,
+      channels: [{ _id: 'c1', sourceId: 'ha', kind: 'solar', assetId: 'roof' }],
+      assets: [{ _id: 'roof', kind: 'solar', name: 'Dak' }],
+    }
+    renderInGroup(<EnergySourcesPage />, { locale: 'nl' })
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
+
   test('a connected source says when it was read and opens its connection', () => {
     state.list = list
     renderInGroup(<EnergySourcesPage />, { locale: 'nl' })

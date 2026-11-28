@@ -565,6 +565,107 @@ describe('assets', () => {
     }
   })
 
+  test('says which panels a channel measures, and payback shares by it (APP-1011)', async () => {
+    const { t, siteId } = await seedHours(FULL)
+    // A second inverter on the same Home Assistant: 1 kWh at noon.
+    const [first, second] = await t.run(async (ctx) => {
+      const solar = await ctx.db
+        .query('energyChannels')
+        .withIndex('by_site', (q) => q.eq('siteId', siteId))
+        .filter((q) => q.eq(q.field('kind'), 'solar'))
+        .first()
+      if (!solar) throw new Error('no solar channel')
+      const { _id, _creationTime, ...rest } = solar
+      const second = await ctx.db.insert('energyChannels', {
+        ...rest,
+        externalRef: 'sensor.inverter_2',
+      })
+      await ctx.db.insert('energyIntervals', {
+        groupId: solar.groupId,
+        channelId: second,
+        hourStart: amsterdamDayHours(DAY)[12] as number,
+        amount: 1,
+        estimated: false,
+      })
+      return [_id, second]
+    })
+    const roof = await save(t)
+    const shed = await save(t, { asset: { ...ROOF, name: 'Schuur' } })
+    const listed = async () =>
+      (await t.withIdentity(alice).query(api.energySources.list, HOME))
+        ?.channels.filter((each) => each.kind === 'solar')
+        .map((each) => each.assetId ?? null)
+    // One roof tied both; the second roof is nobody's until somebody says.
+    expect(await listed()).toEqual([roof, roof])
+    const list = await t.withIdentity(alice).query(api.energySources.list, HOME)
+    expect(list?.assets.map((each) => each.name)).toEqual(['Dak', 'Schuur'])
+
+    await t.withIdentity(bob).mutation(api.energySources.setChannelAsset, {
+      ...HOME,
+      channelId: second,
+      assetId: shed,
+    })
+    expect(await listed()).toEqual([roof, shed])
+    const payback = await t
+      .withIdentity(bob)
+      .query(api.energySolar.paybackMonth, MONTH)
+    expect(payback?.find((each) => each.day === DAY)?.assetKwh).toEqual([
+      { assetId: roof, kind: 'solar', kwh: 3 },
+      { assetId: shed, kind: 'solar', kwh: 1 },
+    ])
+    expect(first).not.toBe(second)
+  })
+
+  test('a channel takes only an asset of its kind, on its own site', async () => {
+    const { t, siteId } = await seedHours(FULL)
+    const roof = await save(t)
+    const battery = await t.withIdentity(bob).mutation(api.energyAssets.save, {
+      ...HOME,
+      asset: { kind: 'battery', name: 'Accu', capacityKwh: 10 },
+      today: DAY,
+    })
+    const channelOf = (kind: Kind) =>
+      t.run(async (ctx) => {
+        const channel = await ctx.db
+          .query('energyChannels')
+          .withIndex('by_site', (q) => q.eq('siteId', siteId))
+          .filter((q) => q.eq(q.field('kind'), kind))
+          .first()
+        if (!channel) throw new Error(`no ${kind} channel`)
+        return channel._id
+      })
+    const solar = await channelOf('solar')
+    const set = (
+      channelId: Id<'energyChannels'>,
+      assetId: Id<'energyAssets'>,
+      person = bob,
+      group: { groupSlug: string } = HOME,
+    ) =>
+      t
+        .withIdentity(person)
+        .mutation(api.energySources.setChannelAsset, {
+          ...group,
+          channelId,
+          assetId,
+        })
+    await expect(set(solar, battery)).rejects.toThrow('notFound')
+    await expect(set(await channelOf('gridImport'), roof)).rejects.toThrow(
+      'notFound',
+    )
+    await expect(set(solar, roof, carol)).rejects.toThrow()
+    await t.run(async (ctx) => {
+      const other = await ctx.db
+        .query('groups')
+        .filter((q) => q.eq(q.field('slug'), 'other'))
+        .first()
+      const user = await ctx.db.query('users').first()
+      if (other && user) await insertSite(ctx, other._id, user._id)
+    })
+    await expect(set(solar, roof, carol, OTHER)).rejects.toThrow('notFound')
+    await t.run((ctx) => ctx.db.patch(solar, { retiredAt: Date.now() }))
+    await expect(set(solar, roof)).rejects.toThrow('notFound')
+  })
+
   test('keeps twenty at most', async () => {
     const { t } = await seedHours(FULL)
     for (let index = 0; index < 20; index++) await save(t)
