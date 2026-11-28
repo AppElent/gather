@@ -91,8 +91,21 @@ export function useNoteEditor(
   const selection = useRef<Selection>({ start: 0, end: 0 })
   const [shown, setShown] = useState<Selection>(selection.current)
   /** A selection the field is told to take, once, after an edit moved it. */
-  const [forced, setForced] = useState<Selection | null>(null)
-  const [typing, setTyping] = useState<CharStyle | null>(null)
+  const [forced, setForcedState] = useState<Selection | null>(null)
+  const forcedRef = useRef<Selection | null>(null)
+  const setForced = useCallback((next: Selection | null) => {
+    forcedRef.current = next
+    setForcedState(next)
+  }, [])
+  /** The field's own text as it last reported it. */
+  const native = useRef<string | null>(null)
+  const [typing, setTypingState] = useState<CharStyle | null>(null)
+  /** The same, for events that arrive before the next render. */
+  const typingRef = useRef<CharStyle | null>(null)
+  const setTyping = useCallback((next: CharStyle | null) => {
+    typingRef.current = next
+    setTypingState(next)
+  }, [])
   const typed = useRef(false)
   /** A prompt is up: the field losing focus to it does not end editing. */
   const prompting = useRef(false)
@@ -102,7 +115,7 @@ export function useNoteEditor(
     if (!forced) return
     const timer = setTimeout(() => setForced(null), 250)
     return () => clearTimeout(timer)
-  }, [forced])
+  }, [forced, setForced])
 
   const latest = useRef({ onChange, onDone })
   latest.current = { onChange, onDone }
@@ -121,16 +134,20 @@ export function useNoteEditor(
       known.current = body
       latest.current.onChange(body)
     }
-  }, [])
+  }, [setForced])
 
   function onChangeText(next: string) {
+    // iOS reports a keystroke twice; the second time it may still hold the
+    // text from before this editor's own change, which is not a new edit.
+    if (next === native.current) return
+    native.current = next
     typed.current = true
     setForced(null)
     const change = applyTextChange(
       docRef.current,
       next,
       selection.current,
-      typing,
+      typingRef.current,
     )
     commit(change.doc, change.selection)
   }
@@ -138,13 +155,23 @@ export function useNoteEditor(
   function onSelectionChange(event: TextInputSelectionChangeEvent) {
     const next = event.nativeEvent.selection
     const was = selection.current
+    const told = forcedRef.current
+    if (told) {
+      // Until the field takes the caret it was told, it reports where its
+      // own caret was before this editor's change.
+      if (told.start !== next.start || told.end !== next.end) return
+      setForced(null)
+    }
     selection.current = next
     setShown(next)
-    if (forced && forced.start === next.start && forced.end === next.end)
-      setForced(null)
-    // The style chosen for what is typed next lasts while typing goes on.
+    // The style chosen for what is typed next lasts while typing goes on,
+    // and while the field only reports the caret where it already was.
+    const stayed = next.start === was.start && next.end === was.end
     if (typed.current) typed.current = false
-    else if (next.start !== next.end || next.start !== was.start + 1)
+    else if (
+      !stayed &&
+      (next.start !== next.end || next.start !== was.start + 1)
+    )
       setTyping(null)
   }
 
@@ -160,7 +187,7 @@ export function useNoteEditor(
 
   function link() {
     const at = selection.current
-    const current = formatsAt(docRef.current, at, typing).link
+    const current = formatsAt(docRef.current, at, typingRef.current).link
     const answered = () => {
       prompting.current = false
       input.current?.focus()
@@ -238,9 +265,18 @@ export function useNoteEditor(
     onChangeText,
     onSelectionChange,
     bold: () =>
-      act(toggleStyle(docRef.current, selection.current, 'bold', typing)),
+      act(
+        toggleStyle(docRef.current, selection.current, 'bold', typingRef.current),
+      ),
     italic: () =>
-      act(toggleStyle(docRef.current, selection.current, 'italic', typing)),
+      act(
+        toggleStyle(
+          docRef.current,
+          selection.current,
+          'italic',
+          typingRef.current,
+        ),
+      ),
     heading: () => act(toggleHeading(docRef.current, selection.current)),
     list: (kind: ListKind) =>
       act(toggleList(docRef.current, selection.current, kind)),

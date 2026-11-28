@@ -50,6 +50,14 @@ vi.mock('react-native', async () => {
       element.addEventListener('select', selected)
       return () => element.removeEventListener('select', selected)
     }, [])
+    // A caret the field is told to take is reported back, as on the phone.
+    const told = props.selection as { start: number; end: number } | undefined
+    useLayoutEffect(() => {
+      if (told)
+        (latest.current.onSelectionChange as (e: unknown) => void)({
+          nativeEvent: { selection: told },
+        })
+    }, [told])
     // The field shows the text of its styled children, as on the phone.
     useLayoutEffect(() => {
       if (field.current && shown.current)
@@ -288,4 +296,25 @@ test('a plain note opens and, untouched, is never written', async () => {
   expect(changes).toEqual([])
   typeInto(input, `${input.value}!`)
   expect(changes).toEqual(['Wifi: see fridge\n- milk\n* bread\n2 * 3!'])
+})
+
+test('a keystroke the field reports twice is one edit', async () => {
+  const { container } = mount(<Harness initial="- [ ] Sunscreen" />)
+  act(() =>
+    container
+      .querySelector<HTMLElement>('[data-testid="note-body-read"] span')
+      ?.click(),
+  )
+  await settle()
+  const input = field(container) as HTMLTextAreaElement
+  const typed = `${input.value}\n`
+  typeInto(input, typed)
+  expect(changes.at(-1)).toBe('- [ ] Sunscreen\n- [ ] ')
+  // iOS repeats the keystroke with its text from before the new box.
+  typeInto(input, typed)
+  expect(changes.at(-1)).toBe('- [ ] Sunscreen\n- [ ] ')
+  // Then it takes the box, and Return on the empty box ends the list.
+  typeInto(input, '☐ Sunscreen\n☐ ')
+  typeInto(input, '☐ Sunscreen\n☐ \n')
+  expect(changes.at(-1)).toBe('- [ ] Sunscreen\n')
 })
