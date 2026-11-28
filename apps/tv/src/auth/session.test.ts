@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { ClerkTokens } from './deviceGrant'
-import { type SessionStore, TvSession } from './session'
+import { readStoredSession, type SessionStore, type StoredSession, TvSession } from './session'
 
 const HOUR = 3_600_000
 const SITE = 'https://dev.convex.site'
@@ -18,17 +18,20 @@ function tv(
   routes: Record<string, Reply[]>,
   onSleep: (sleeps: number[]) => void | Promise<void> = () => {},
   store: Partial<SessionStore> = {},
+  storedKey: string | null = 'gtv_key',
 ) {
   let clock = 10_000_000
-  let saved = stored
+  let saved: StoredSession | null = stored && { tokens: stored, tvKey: storedKey }
   const requests: string[] = []
+  /** What each swap sent as its body. */
+  const swaps: unknown[] = []
   const sleeps: number[] = []
   const session = new TvSession({
     convexSiteUrl: SITE,
     store: {
       load: async () => saved,
-      save: async (tokens) => {
-        saved = tokens
+      save: async (session) => {
+        saved = session
       },
       clear: async () => {
         saved = null
@@ -56,6 +59,7 @@ function tv(
               ? `${path} ${body.get('token')}`
               : path,
         )
+        if (path === 'convex:/tv/v1/token') swaps.push(JSON.parse(String(init?.body)))
         const next = routes[path]?.shift()
         if (!next) throw new TypeError('Network request failed')
         const [status, json] = typeof next === 'function' ? await next() : next
@@ -68,7 +72,9 @@ function tv(
     requests,
     sleeps,
     routes,
-    saved: () => saved,
+    swaps,
+    /** The keychain item as one object: the token fields and the TV key. */
+    saved: () => saved && { ...saved.tokens, tvKey: saved.tvKey },
     tick: (ms: number) => (clock += ms),
     now: () => clock,
   }
@@ -79,21 +85,50 @@ const tokens = (expiresAt: number, refreshToken: string | null = 'rt'): ClerkTok
   refreshToken,
   expiresAt,
 })
-const convexToken = (token = 'cvx'): Reply => [
+const convexToken = (token = 'cvx', tvKey?: string): Reply => [
   200,
-  { access_token: token, token_type: 'Bearer', expires_in: 3600 },
+  { access_token: token, token_type: 'Bearer', expires_in: 3600, tv_key: tvKey },
 ]
+/** The first swap's answer: a token and the new TV's key. */
+const firstSwap = (token = 'cvx') => convexToken(token, 'gtv_new')
 
 describe('signing in', () => {
-  test('keeps the tokens once Convex accepts them', async () => {
-    const t = tv(null, { 'convex:/tv/v1/token': [convexToken()] })
+  test('keeps the tokens and the TV key once Convex accepts them', async () => {
+    const t = tv(null, { 'convex:/tv/v1/token': [firstSwap()] })
     await t.session.restore()
     expect(t.session.status).toBe('signed-out')
-    expect(await t.session.signIn(tokens(t.now() + 24 * HOUR))).toBe('signed-in')
+    expect(await t.session.signIn(tokens(t.now() + 24 * HOUR), 'Woonkamer')).toBe('signed-in')
     expect(t.session.status).toBe('signed-in')
-    expect(t.saved()).toMatchObject({ accessToken: 'at' })
+    expect(t.saved()).toMatchObject({ accessToken: 'at', tvKey: 'gtv_new' })
     expect(await t.session.convexToken(false)).toBe('cvx')
     expect(t.requests).toEqual(['convex:/tv/v1/token'])
+    // The first swap names the TV; the key goes on every later one.
+    t.tick(HOUR)
+    t.routes['convex:/tv/v1/token'] = [convexToken('later')]
+    expect(await t.session.convexToken(false)).toBe('later')
+    expect(t.swaps).toEqual([{ name: 'Woonkamer' }, { tv_key: 'gtv_new' }])
+  })
+
+  test('ten TVs signed in already: nothing kept, the grant revoked', async () => {
+    const t = tv(null, {
+      'convex:/tv/v1/token': [[403, { error: 'too_many_tvs' }]],
+      'clerk:/oauth/token/revoke': [[200, {}]],
+    })
+    await t.session.restore()
+    expect(await t.session.signIn(tokens(t.now() + HOUR), 'Woonkamer')).toBe('too-many-tvs')
+    expect(t.session.status).toBe('signed-out')
+    expect(t.saved()).toBeNull()
+    expect(t.requests).toContain('clerk:/oauth/token/revoke rt')
+  })
+
+  test('a swap that hands out no key is not a sign-in', async () => {
+    const t = tv(null, {
+      'convex:/tv/v1/token': [convexToken()],
+      'clerk:/oauth/token/revoke': [[200, {}]],
+    })
+    await t.session.restore()
+    expect(await t.session.signIn(tokens(t.now() + HOUR), 'Woonkamer')).toBe('failed')
+    expect(t.saved()).toBeNull()
   })
 
   test('someone without a Gather account: nothing kept, the grant revoked', async () => {
@@ -102,7 +137,7 @@ describe('signing in', () => {
       'clerk:/oauth/token/revoke': [[200, {}]],
     })
     await t.session.restore()
-    expect(await t.session.signIn(tokens(t.now() + HOUR))).toBe('no-account')
+    expect(await t.session.signIn(tokens(t.now() + HOUR), 'Woonkamer')).toBe('no-account')
     expect(t.session.status).toBe('signed-out')
     expect(t.saved()).toBeNull()
     expect(t.requests).toContain('clerk:/oauth/token/revoke rt')
@@ -110,10 +145,10 @@ describe('signing in', () => {
 
   test('Convex busy right after the phone confirmed: tries again', async () => {
     const t = tv(null, {
-      'convex:/tv/v1/token': [[429, { error: 'rate_limited' }], convexToken()],
+      'convex:/tv/v1/token': [[429, { error: 'rate_limited' }], firstSwap()],
     })
     await t.session.restore()
-    expect(await t.session.signIn(tokens(t.now() + HOUR))).toBe('signed-in')
+    expect(await t.session.signIn(tokens(t.now() + HOUR), 'Woonkamer')).toBe('signed-in')
     expect(t.sleeps).toHaveLength(1)
   })
 
@@ -123,7 +158,7 @@ describe('signing in', () => {
       'clerk:/oauth/token/revoke': [[200, {}]],
     })
     await t.session.restore()
-    expect(await t.session.signIn(tokens(t.now() + HOUR))).toBe('failed')
+    expect(await t.session.signIn(tokens(t.now() + HOUR), 'Woonkamer')).toBe('failed')
     expect(t.session.status).toBe('signed-out')
     expect(t.saved()).toBeNull()
     expect(t.requests).toContain('clerk:/oauth/token/revoke rt')
@@ -133,7 +168,7 @@ describe('signing in', () => {
     const t = tv(
       null,
       {
-        'convex:/tv/v1/token': [convexToken()],
+        'convex:/tv/v1/token': [firstSwap()],
         'clerk:/oauth/token/revoke': [[200, {}]],
       },
       undefined,
@@ -144,7 +179,7 @@ describe('signing in', () => {
       },
     )
     await t.session.restore()
-    expect(await t.session.signIn(tokens(t.now() + HOUR))).toBe('failed')
+    expect(await t.session.signIn(tokens(t.now() + HOUR), 'Woonkamer')).toBe('failed')
     expect(t.session.status).toBe('signed-out')
     expect(await t.session.convexToken(false)).toBeNull()
     expect(t.requests).toContain('clerk:/oauth/token/revoke rt')
@@ -257,13 +292,13 @@ describe('staying signed in', () => {
           await late
           return [403, { error: 'no_account' }]
         },
-        convexToken('b'),
+        firstSwap('b'),
       ],
     })
     await t.session.restore()
     const stale = t.session.convexToken(false)
     await t.session.signOut()
-    expect(await t.session.signIn(tokens(t.now() + HOUR))).toBe('signed-in')
+    expect(await t.session.signIn(tokens(t.now() + HOUR), 'Woonkamer')).toBe('signed-in')
     release()
     expect(await stale).toBeNull()
     expect(t.session.status).toBe('signed-in')
@@ -272,6 +307,46 @@ describe('staying signed in', () => {
 })
 
 describe('signed out', () => {
+  test('when the TV was signed out on the phone or the web (APP-1006)', async () => {
+    const t = tv(tokens(10_000_000 + 24 * HOUR), {
+      'convex:/tv/v1/token': [convexToken('one'), [401, { error: 'revoked' }]],
+      'clerk:/oauth/token/revoke': [[200, {}]],
+    })
+    await t.session.restore()
+    expect(await t.session.convexToken(false)).toBe('one')
+    // Convex said the TV stands for nobody; the swap it asks is refused.
+    await t.session.recheck()
+    expect(t.session.status).toBe('signed-out')
+    expect(t.saved()).toBeNull()
+    // No Clerk refresh first: the key is gone, not the Clerk token.
+    expect(t.requests).toEqual([
+      'convex:/tv/v1/token',
+      'convex:/tv/v1/token',
+      'clerk:/oauth/token/revoke rt',
+    ])
+  })
+
+  test('a sign-in from before TV keys signs out on start', async () => {
+    const t = tv(
+      tokens(10_000_000 + 24 * HOUR),
+      { 'clerk:/oauth/token/revoke': [[200, {}]] },
+      undefined,
+      {},
+      null,
+    )
+    await t.session.restore()
+    expect(t.session.status).toBe('signed-out')
+    expect(t.saved()).toBeNull()
+    expect(t.requests).toEqual(['clerk:/oauth/token/revoke rt'])
+  })
+
+  test('recheck does nothing when signed out', async () => {
+    const t = tv(null, {})
+    await t.session.restore()
+    await t.session.recheck()
+    expect(t.requests).toEqual([])
+  })
+
   test('when the grant was revoked at Clerk', async () => {
     const t = tv(tokens(10_000_000 + 10_000), {
       'clerk:/oauth/token': [[400, { error: 'invalid_grant' }]],
@@ -308,5 +383,25 @@ describe('signed out', () => {
     await t.session.restore()
     await t.session.signOut()
     expect(t.saved()).toBeNull()
+  })
+})
+
+describe('the keychain item', () => {
+  const at = { accessToken: 'at', refreshToken: 'rt', expiresAt: 1 }
+
+  test('reads the tokens and the TV key', () => {
+    expect(readStoredSession(JSON.stringify({ ...at, tvKey: 'gtv_key' }))).toEqual({
+      tokens: at,
+      tvKey: 'gtv_key',
+    })
+  })
+
+  test('one from before TV keys has none', () => {
+    expect(readStoredSession(JSON.stringify(at))).toEqual({ tokens: at, tvKey: null })
+  })
+
+  test('anything else is no session', () => {
+    for (const raw of [null, '', 'not json', '{}', JSON.stringify({ accessToken: 1 })])
+      expect(readStoredSession(raw)).toBeNull()
   })
 })

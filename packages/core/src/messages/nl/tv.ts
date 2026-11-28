@@ -12,6 +12,7 @@ export const tv = {
     expired: 'Deze code is verlopen.',
     denied: 'Inloggen is op de telefoon geannuleerd.',
     noAccount: 'Dit account gebruikt Gather nog niet. Open Gather eerst op je telefoon.',
+    tooManyTvs: 'Je hebt al 10 tv’s ingelogd. Log er een uit op je telefoon.',
     failed: 'Inloggen is niet gelukt. Controleer de internetverbinding en probeer het opnieuw.',
     newCode: 'Nieuwe code',
   },

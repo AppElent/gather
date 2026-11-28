@@ -198,7 +198,7 @@ async function finishAccount(
   userId: Id<'users'>,
 ) {
   const page = newPurgePage()
-  // Their watches' keys first (APP-653): they are credentials.
+  // Their watches' and TVs' keys first (APP-653, APP-1006): credentials.
   const empty =
     (await drain(
       ctx,
@@ -206,6 +206,14 @@ async function finishAccount(
       'watchDevices',
       ctx.db
         .query('watchDevices')
+        .withIndex('by_user', (q) => q.eq('userId', userId)),
+    )) &&
+    (await drain(
+      ctx,
+      page,
+      'tvGrants',
+      ctx.db
+        .query('tvGrants')
         .withIndex('by_user', (q) => q.eq('userId', userId)),
     )) &&
     (await drain(

@@ -1,7 +1,7 @@
 ---
 type: decision
 description: Read before changing how Gather TV signs in, what its token may do, the `/tv/v1/token` route, or the `gather-tv` provider in `convex/auth.config.ts`.
-version: 1.0.0
+version: 1.1.0
 status: accepted
 date: 2026-11-28
 ---
@@ -49,10 +49,16 @@ on the deployment's `.convex.site` origin (`convex/lib/tvHttp.ts`), which:
 3. refuses a Clerk user without a Gather account, or whose account is being
    deleted (`403 no_account`), and more than 30 tokens an hour per person
    (`429` with `Retry-After`);
-4. signs a token of its own with `ctx.auth.signJwt` (`convex/tvAuth.ts`):
+4. finds the TV (APP-1006): the first swap after the QR sign-in sends the TV's
+   own name and gets a new `tvGrants` row and a random TV key, returned once
+   as `tv_key` (only its SHA-256 is stored); every later swap sends the key,
+   and a key with no row, or another person's, is `401 revoked`, as is a body
+   with neither. At most ten TVs per person (`403 too_many_tvs`);
+5. signs a token of its own with `ctx.auth.signJwt` (`convex/tvAuth.ts`):
    ES256, issuer the deployment (`CONVEX_CLOUD_URL`), audience `gather-tv`,
-   `sub` the Clerk user, `client_id`, `scope: gather:read`, and a lifetime of
-   an hour or what is left of the Clerk token, whichever is shorter.
+   `sub` the Clerk user, `client_id`, `scope: gather:read`, `grant` (the
+   `tvGrants` row), and a lifetime of an hour or what is left of the Clerk
+   token, whichever is shorter.
 
 `auth.config.ts` trusts that one issuer and audience, against the deployment's
 own JWKS. Every provider there names an `applicationID`, and none is the TV's
@@ -60,8 +66,9 @@ client ID (`convex/tvAuth.test.ts`).
 
 The TV refreshes the Clerk token silently with its refresh token, and swaps it
 again whenever Convex asks for a token or the last one is about to expire.
-Only Clerk refusing the refresh token (`invalid_grant`), a 401 after a fresh
-refresh, or `403 no_account` signs the TV out. Anything else (offline, a 5xx,
+Only Clerk refusing the refresh token (`invalid_grant`), `401 revoked`, an
+`invalid_token` 401 after a fresh refresh, or `403 no_account` signs the TV
+out. Anything else (offline, a 5xx,
 `429`, Clerk's keys unreadable, answered `503 unavailable`) makes it wait and
 try again, backing off: Convex reads a missing token as signed out and does
 not ask again, so the TV never answers it with none while still signed in.
@@ -72,28 +79,37 @@ not ask again, so the TV never answers it with none while still signed in.
 `gather:read`, whatever its claims say, so a TV identity is a read-only
 connected app: no mutation, no action, nothing that `rejectConnectedApps`
 keeps in the app, and no invite code. The minted token says `gather:read` too;
-the gate does not depend on it.
+the gate does not depend on it. `getGatedIdentity` also reads the token's
+`grant` row on every call and treats a TV whose row is gone, or belongs to
+someone else, as signed out (APP-1006).
 
 ## Revocation
 
+- **Sign out on the phone or the web** (APP-1006): Devices lists each signed-in
+  TV with its name, when it signed in and when it was last used (phone:
+  Settings › Account › Devices; web: Account › Signed-in devices), and its Sign
+  out deletes the `tvGrants` row (`tvGrants.revoke`). Access ends at once:
+  `getGatedIdentity` refuses the TV's token on its next call, and its live
+  queries re-run without it, so `users.me` answers null and the TV swaps
+  again, which `401 revoked` answers; the TV signs out and revokes its Clerk
+  refresh token too.
 - **Sign out on the TV** deletes the keychain item and revokes the refresh
-  token at Clerk (best effort).
+  token at Clerk (best effort). Its `tvGrants` row stays in the list until it
+  is signed out there too.
 - **On Clerk**, revoking the TV's refresh token (Clerk's
   `/oauth/token/revoke`, which Sign out calls, or the Backend API's
   `oauthApplications.revokeToken`) ends the grant and stops the next refresh.
   Clerk's documentation names no page where a person lists or revokes the
   apps they allowed, and the revoke calls need the token itself, which only
-  the TV holds. Neither Gather app lists connected apps yet; until one does
-  (APP-644 leftover), a TV that cannot sign itself out is cut off by
-  deleting the Gather account, or when Clerk lets its refresh token expire.
-- **Deleting the Gather account** stops the next swap: `tvAuth.mint` refuses a
-  missing or deleted user.
+  the TV holds, which is why Gather keeps its own grant.
+- **Deleting the Gather account** deletes its `tvGrants` and stops the next
+  swap: `tvAuth.mint` refuses a missing or deleted user.
 
-Clerk cannot revoke a JWT access token, the swap checks only its signature
-and expiry, and a Clerk access token lives 24 hours. So after
-revocation at Clerk a TV can still swap until that token runs out, and each
-swap lives up to an hour: the worst case is about 25 hours of read access.
-Deleting the account cuts it to the Convex token's remaining hour.
+A Clerk access token lives 24 hours and Clerk cannot revoke it. Gather's
+own grant is what ends access: signing a TV out on the phone or the web ends
+it at once. Revoking only at Clerk leaves the TV its Clerk access token, so it
+can still swap with its key until that token runs out, about 25 hours at
+worst.
 
 ## Device-code phishing
 
@@ -103,8 +119,15 @@ TV and send the QR code or user code to someone, asking them to "confirm"
 Groups, kept up by the refresh token until it is revoked. Clerk's consent
 page names the app and what it reads ("Read your Gather household data"),
 and it is the only defence: the grant cannot tell a TV in the room from one
-elsewhere. Writing stays out of reach either way. Revoking at Clerk or
-deleting the account ends it, as above.
+elsewhere. Writing stays out of reach either way.
+
+The phished "TV" shows up under Devices and can be signed out there, which
+ends its access at once. Gather cannot revoke the Clerk refresh token it
+holds, though: the holder can sign in again as a new TV (one swap without a
+key), which then shows up in the list again. Only Clerk's expiry of the
+refresh token or deleting the account ends it for good. A push "A new TV
+signed in to your account" would make this visible right away; it is not
+built.
 
 ## Keys and impersonation
 

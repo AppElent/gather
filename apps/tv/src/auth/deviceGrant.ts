@@ -217,21 +217,37 @@ export async function revokeClerkToken(
 }
 
 export type ExchangeResult =
-  | { kind: 'token'; token: string; expiresAt: number }
+  /** `tvKey` only on a new TV's first swap; keep it to swap again (APP-1006). */
+  | { kind: 'token'; token: string; expiresAt: number; tvKey: string | null }
   /** The Clerk token was refused: refresh it, or sign in again. */
   | { kind: 'invalid-token' }
+  /** This TV was signed out on the phone or the web, or holds no key: sign in again. */
+  | { kind: 'revoked' }
   /** A Clerk user who never opened Gather, or whose account is going. */
   | { kind: 'no-account' }
+  /** Ten TVs are signed in already; one must be signed out on the phone first. */
+  | { kind: 'too-many-tvs' }
   | { kind: 'retry-later'; retryAfterMs: number }
+
+/**
+ * Which TV is asking (APP-1006): its own name on the first swap after the QR
+ * sign-in, the key Convex handed it on every later one.
+ */
+export type TvCredential = { name: string } | { tvKey: string }
 
 /** Swap a Clerk access token for a read-only Convex one (`convex/lib/tvHttp.ts`). */
 export async function exchangeForConvexToken(
   config: { convexSiteUrl: string; fetch: Fetch; now: () => number },
   clerkAccessToken: string,
+  tv: TvCredential,
 ): Promise<ExchangeResult> {
   const response = await config.fetch(`${config.convexSiteUrl}/tv/v1/token`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${clerkAccessToken}` },
+    headers: {
+      authorization: `Bearer ${clerkAccessToken}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify('tvKey' in tv ? { tv_key: tv.tvKey } : { name: tv.name }),
   })
   const body = await readJson(response)
   if (response.ok && typeof body.access_token === 'string') {
@@ -240,11 +256,15 @@ export async function exchangeForConvexToken(
       kind: 'token',
       token: body.access_token,
       expiresAt: config.now() + expiresIn * 1000,
+      tvKey: typeof body.tv_key === 'string' && body.tv_key ? body.tv_key : null,
     }
   }
-  if (response.status === 401) return { kind: 'invalid-token' }
+  if (response.status === 401)
+    return body.error === 'revoked' ? { kind: 'revoked' } : { kind: 'invalid-token' }
   if (response.status === 403 && body.error === 'no_account')
     return { kind: 'no-account' }
+  if (response.status === 403 && body.error === 'too_many_tvs')
+    return { kind: 'too-many-tvs' }
   // 429, 5xx, 503 not_configured, or anything a proxy answered: try later.
   const retryAfter = Number(response.headers.get('retry-after'))
   return {

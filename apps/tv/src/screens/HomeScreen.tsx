@@ -4,6 +4,7 @@
  */
 import { fmt } from '@gather/core/i18n'
 import { useQuery } from 'convex/react'
+import { useEffect } from 'react'
 import { Text, useWindowDimensions, View } from 'react-native'
 import { useTvAuth } from '../auth/TvAuthProvider'
 import { TvButton } from '../components/TvButton'
@@ -18,6 +19,11 @@ export function HomeScreen() {
   const colors = useColors()
   const scale = useWindowDimensions().width / 100
   const me = useQuery(api.users.me)
+  // Null while signed in: the TV was signed out on the phone or the web
+  // (APP-1006), or the account is going. Swapping again signs it out.
+  useEffect(() => {
+    if (me === null) void session.recheck()
+  }, [me, session])
   return (
     <View
       style={{

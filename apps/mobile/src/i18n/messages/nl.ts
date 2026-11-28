@@ -432,6 +432,8 @@ export const nl = {
       revokeBody: 'Dat apparaat moet opnieuw inloggen.',
     },
 
+    tvs: coreNl.settings.signedInTvs,
+
     picture: {
       change: 'Foto wijzigen',
       take: 'Foto maken',
