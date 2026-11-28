@@ -59,6 +59,16 @@ async function weekly(
       unit: 'pak',
       repeat: { mode: 'fixed', unit: 'week', every: 1 },
     })
+    // Checked once before, so it waits for its date (APP-988).
+    const list = await ctx.db.get(listId)
+    await ctx.db.insert('taskCompletions', {
+      groupId: list!.groupId,
+      taskId: item,
+      completedBy: aliceId,
+      completedAt: Date.now(),
+      completedOn: dueDate,
+      nextDueDate: dueDate,
+    })
     const sub = await ctx.db.insert('tasks', {
       listId,
       parentTaskId: item,

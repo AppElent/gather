@@ -64,7 +64,7 @@ test('a repeating item checked off stays, drawn checked, until its date (APP-520
   const start = shoppingIds(new Set(), [due], TODAY)
   expect([...start]).toEqual(['koffie'])
   // Checked: it moved on a week and is still open.
-  const moved = { ...due, dueDate: '2026-12-04' }
+  const moved = { ...due, dueDate: '2026-12-04', everChecked: true }
   expect(shoppingIds(start, [moved], TODAY)).toBe(start)
   expect(shoppingRows(start, [moved], TODAY)).toEqual([
     { ...moved, done: true },

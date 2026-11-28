@@ -138,6 +138,21 @@ const task = (t: Harness, listId: Id<'taskLists'>, title: string, extra = {}) =>
     })
   })
 
+/** A completion of a repeating task, so it counts as checked (APP-988). */
+const checked = (t: Harness, taskId: Id<'tasks'>) =>
+  t.run(async (ctx) => {
+    const row = (await ctx.db.get(taskId))!
+    const list = (await ctx.db.get(row.listId))!
+    await ctx.db.insert('taskCompletions', {
+      groupId: list.groupId,
+      taskId,
+      completedBy: row.createdBy,
+      completedAt: Date.now(),
+      completedOn: '2020-01-01',
+      nextDueDate: row.dueDate ?? '2020-01-01',
+    })
+  })
+
 const watches = (t: Harness) =>
   t.run((ctx) => ctx.db.query('watchDevices').collect())
 
@@ -575,8 +590,14 @@ describe('reading', () => {
     const { t, groceries } = await setup()
     const repeat = { mode: 'afterDone', every: 1, unit: 'week' } as const
     await task(t, groceries, 'melk')
-    await task(t, groceries, 'koffie', { repeat, dueDate: '2999-01-01' })
-    await task(t, groceries, 'brood', { repeat, dueDate: '2020-01-01' })
+    await checked(
+      t,
+      await task(t, groceries, 'koffie', { repeat, dueDate: '2999-01-01' }),
+    )
+    await checked(
+      t,
+      await task(t, groceries, 'brood', { repeat, dueDate: '2020-01-01' }),
+    )
     const { key } = await pair(t)
     expect(await (await get(t, 'groceries', key)).json()).toMatchObject({
       sections: [{ items: [{ title: 'melk' }, { title: 'brood' }] }],
@@ -593,10 +614,13 @@ describe('reading', () => {
     const zone = (await t.run((ctx) => ctx.db.get(home)))?.timeZone
     const repeat = { mode: 'afterDone', every: 1, unit: 'week' } as const
     await task(t, groceries, 'melk')
-    await task(t, groceries, 'koffie', {
-      repeat,
-      dueDate: completionDay(undefined, zone, later),
-    })
+    await checked(
+      t,
+      await task(t, groceries, 'koffie', {
+        repeat,
+        dueDate: completionDay(undefined, zone, later),
+      }),
+    )
     const { key } = await pair(t)
     const keyHash = await hashWatchKey(key)
     const read = async (at: number) => {

@@ -158,6 +158,7 @@ test('a repeating item waiting for its next date is picked to come forward, not 
     ...openMelk,
     repeat: { mode: 'fixed', unit: 'week', every: 1 },
     dueDate: '2026-11-27',
+    everChecked: true,
   }
   const typed = await pick('2 pak me', [waiting])
   expect(typed.text).toContain('+2 packs')

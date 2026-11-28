@@ -81,6 +81,7 @@ import {
   movedDays,
   moveReminder,
   purgeCompletionsOfTask,
+  withEverChecked,
 } from './lib/taskRepeat'
 import { knownSectionId } from './lib/taskSections'
 
@@ -120,7 +121,9 @@ export const listByList = query({
       .query('tasks')
       .withIndex('by_list', (q) => q.eq('listId', args.listId))
       .collect()
-    return rows.sort(byOpenThenOrder)
+    // APP-988: whether a repeating item was ever checked, so a grocery list
+    // keeps a new one on until its first check. Older apps ignore it.
+    return (await withEverChecked(ctx, rows)).sort(byOpenThenOrder)
   },
 })
 
@@ -243,7 +246,9 @@ export const openCounts = query({
           // A grocery list's repeating item checked off waits for its next
           // due date off the list (APP-520), so it is not counted as open.
           const onList = isGroceryList(group, list)
-            ? open.filter((task) => onShoppingList(task, today))
+            ? (await withEverChecked(ctx, open)).filter((task) =>
+                onShoppingList(task, today),
+              )
             : open
           return {
             listId: list._id,
@@ -959,7 +964,8 @@ export const bringForward = mutation({
     )
     if (!isGroceryList(group, list))
       throw new ConvexError(taskRefusal('not-grocery-list'))
-    return await bringItemForward(ctx, group, task, groupToday(group))
+    const [item] = await withEverChecked(ctx, [task])
+    return await bringItemForward(ctx, group, item, groupToday(group))
   },
 })
 

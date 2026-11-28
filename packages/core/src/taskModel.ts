@@ -116,6 +116,12 @@ export interface Task {
   repeatText?: string
   /** When it was checked (APP-310); absent when open or checked before. */
   doneAt?: number
+  /**
+   * A repeating task completed at least once (APP-988), as `tasks.listByList`
+   * reads it from its completions; absent until then, and from a server
+   * before it. A grocery item waits off the list only once it is set.
+   */
+  everChecked?: boolean
   /** The Member responsible (APP-302); absent is nobody. */
   assigneeId?: string
   /**
@@ -196,6 +202,7 @@ export interface TaskRow {
   category?: GroceryAisle
   repeat?: TaskRepeat
   doneAt?: number
+  everChecked?: boolean
   assigneeId?: string
   assignmentNotice?: { by: string; at: number }
   reminder?: TaskReminder
@@ -222,6 +229,7 @@ export function taskFromRow(row: TaskRow): Task {
     category: row.category,
     repeat: row.repeat,
     doneAt: row.doneAt,
+    everChecked: row.everChecked,
     assigneeId: row.assigneeId,
     assignmentNotice: row.assignmentNotice,
     reminder: row.reminder,
@@ -297,6 +305,7 @@ export function toggled<T extends TaskRow>(
     return {
       ...task,
       dueDate: nextDueDate(task.repeat, { dueDate: task.dueDate, today }),
+      everChecked: true,
     }
   }
   return {
