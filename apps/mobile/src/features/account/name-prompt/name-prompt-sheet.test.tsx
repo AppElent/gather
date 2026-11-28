@@ -219,6 +219,25 @@ describe('NamePromptSheet', () => {
     again.unmount()
   })
 
+  test('closing it while a save fails does not mark the account asked', async () => {
+    let reject: (error: Error) => void = () => {}
+    update.mockReturnValue(
+      new Promise((_, r) => {
+        reject = r
+      }),
+    )
+    const view = mount(<NamePromptSheet />)
+    type(view, 'Noor')
+    press(view, 'name-prompt-save')
+    act(() => state.closeSheet())
+    await act(async () => {
+      reject(new Error('offline'))
+      await settle()
+    })
+    expect(updateMetadata).not.toHaveBeenCalled()
+    view.unmount()
+  })
+
   test('a share closing every sheet is not an answer', () => {
     const view = mount(<NamePromptSheet />)
     act(() => {

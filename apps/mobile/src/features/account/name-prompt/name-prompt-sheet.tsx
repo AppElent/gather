@@ -63,7 +63,8 @@ function NamePromptContent({ onAnswered }: { onAnswered: () => void }) {
       })
 
   const later = () => {
-    if (!settled.current) void markAsked()
+    // Dragged away mid-save: the save decides (a failed one asks again).
+    if (!settled.current && !busy) void markAsked()
     settled.current = true
     onAnswered()
   }

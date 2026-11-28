@@ -24,10 +24,6 @@ export const settings = {
   },
 
   /**
-   * The way to the AppElent account portal, on the web's Account page and the
-   * phone's Account screen. `title`, `description` and `newTab` are the web's.
-   */
-  /**
    * The sheet that asks an account with no name for one, once, on the first
    * open of either app (APP-665). The name is what the Group's Members see;
    * without it they see "Member".
@@ -43,6 +39,10 @@ export const settings = {
     failed: 'Your name could not be saved. Try again.',
   },
 
+  /**
+   * The way to the AppElent account portal, on the web's Account page and the
+   * phone's Account screen. `title`, `description` and `newTab` are the web's.
+   */
   accountPortal: {
     title: 'AppElent account',
     description:
