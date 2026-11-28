@@ -3,6 +3,7 @@ import { energyChannelName } from '@gather/core/energy-present'
 import { useNavigate } from '@tanstack/react-router'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
+import { Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useId, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { fmt, plural, useI18n } from '../../lib/i18n'
@@ -11,6 +12,7 @@ import { Breadcrumbs } from '../app/Breadcrumbs'
 import { useConfirmAction } from '../app/ConfirmAction'
 import { SurfaceCard } from '../app/ShellPrimitives'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
+import { type AddedChannel, EnergyAddStatisticDialog } from './EnergyAddStatisticDialog'
 import {
   FIELD,
   PRIMARY,
@@ -24,8 +26,9 @@ type Tested = FunctionReturnType<typeof api.energyHomeAssistant.test>
 
 /**
  * Connecting Home Assistant (APP-495, design section 9), for admins: the
- * address and token, then one switch per channel its Energy dashboard names.
- * The stored token never comes back here: left empty, it is kept.
+ * address and token, then one switch per channel its Energy dashboard names,
+ * and the statistics an admin added beside them (APP-720). The stored token
+ * never comes back here: left empty, it is kept.
  */
 export function EnergyConnectPage() {
   const group = useRequiredCurrentGroup()
@@ -95,6 +98,7 @@ function ConnectForm({
   const [history, setHistory] = useState(!connected)
   const [busy, setBusy] = useState<'test' | 'connect' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
 
   // The stored token is for the stored address only.
   const connection = {
@@ -105,6 +109,7 @@ function ConnectForm({
   const stale = () => {
     setTested(null)
     setError(null)
+    setAdding(false)
   }
 
   const runTest = async (event: FormEvent) => {
@@ -160,6 +165,35 @@ function ConnectForm({
           }
         : current,
     )
+
+  const add = (channel: AddedChannel) => {
+    setAdding(false)
+    setError(null)
+    setTested((current) =>
+      current
+        ? {
+            ...current,
+            proposals: [
+              ...current.proposals,
+              { ...channel, available: true, on: true, suppliedBy: null, added: true },
+            ],
+          }
+        : current,
+    )
+  }
+  const remove = (at: number) =>
+    setTested((current) =>
+      current
+        ? {
+            ...current,
+            proposals: current.proposals.filter((_, index) => index !== at),
+          }
+        : current,
+    )
+  // Each row keeps its index in `proposals`, which `change` and `remove` take.
+  const rows = tested?.proposals.map((proposal, index) => ({ proposal, index }))
+  const dashboardRows = rows?.filter((each) => !each.proposal.added) ?? []
+  const addedRows = rows?.filter((each) => each.proposal.added) ?? []
 
   return (
     <>
@@ -222,7 +256,7 @@ function ConnectForm({
           {tested ? (
             <p role="status" className="m-0 text-sm font-semibold">
               {tested.hasDashboard
-                ? plural(locale, tested.proposals.length, {
+                ? plural(locale, dashboardRows.length, {
                     one: fmt(copy.tested.one, { version: tested.version }),
                     other: fmt(copy.tested.other, { version: tested.version }),
                   })
@@ -235,26 +269,50 @@ function ConnectForm({
         </p>
       </form>
 
-      {tested && tested.proposals.length > 0 ? (
+      {tested ? (
         <section className="grid gap-2">
           <h3 className="m-0 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
             {copy.stepChannels}
           </h3>
+          {dashboardRows.length > 0 ? (
+            <>
+              <div className="shell-card grid divide-y divide-[var(--hair)] overflow-hidden p-0">
+                {dashboardRows.map(({ proposal, index }) => (
+                  <ChannelRow
+                    // A proposal keeps its place while its sensor changes.
+                    // biome-ignore lint/suspicious/noArrayIndexKey: fixed order
+                    key={index}
+                    proposal={proposal}
+                    statistics={tested.statistics}
+                    onChange={(patch) => change(index, patch)}
+                  />
+                ))}
+              </div>
+              <p className="m-0 text-sm text-[var(--muted)]">
+                {channelsHint(tested, words)}
+              </p>
+            </>
+          ) : null}
+          <h4 className="m-0 mt-2 text-sm font-semibold">{copy.added}</h4>
           <div className="shell-card grid divide-y divide-[var(--hair)] overflow-hidden p-0">
-            {tested.proposals.map((proposal, index) => (
+            {addedRows.map(({ proposal, index }) => (
               <ChannelRow
-                // A proposal keeps its place while its sensor changes.
-                // biome-ignore lint/suspicious/noArrayIndexKey: fixed order
-                key={index}
+                key={proposal.statisticId}
                 proposal={proposal}
                 statistics={tested.statistics}
                 onChange={(patch) => change(index, patch)}
+                onRemove={() => remove(index)}
               />
             ))}
+            <button
+              type="button"
+              className="flex min-h-12 items-center gap-2 px-4 text-left text-base font-semibold text-[var(--accent-text)]"
+              onClick={() => setAdding(true)}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              {copy.add}
+            </button>
           </div>
-          <p className="m-0 text-sm text-[var(--muted)]">
-            {channelsHint(tested, words)}
-          </p>
           <SurfaceCard className="flex items-center justify-between gap-3">
             <span className="grid">
               <span className="text-base">{copy.history}</span>
@@ -281,7 +339,7 @@ function ConnectForm({
         </p>
       ) : null}
 
-      {tested && tested.proposals.length > 0 ? (
+      {tested ? (
         <div>
           <button
             type="button"
@@ -324,6 +382,13 @@ function ConnectForm({
         </div>
       ) : null}
       {dialog}
+      {tested && adding ? (
+        <EnergyAddStatisticDialog
+          tested={tested}
+          onAdd={add}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
     </>
   )
 }
@@ -333,7 +398,9 @@ function channelsHint(
   tested: Tested,
   words: ReturnType<typeof useI18n>['messages']['energy'],
 ): string {
-  const supplied = tested.proposals.find((each) => each.suppliedBy && !each.on)
+  const supplied = tested.proposals.find(
+    (each) => !each.added && each.suppliedBy && !each.on,
+  )
   return [
     words.connect.channelsHint,
     supplied
@@ -351,10 +418,13 @@ function ChannelRow({
   proposal,
   statistics,
   onChange,
+  onRemove,
 }: {
   proposal: Tested['proposals'][number]
   statistics: Tested['statistics']
   onChange: (patch: Partial<Tested['proposals'][number]>) => void
+  /** An added row is removed rather than switched off. */
+  onRemove?: () => void
 }) {
   const { messages } = useI18n()
   const copy = messages.energy.connect
@@ -410,13 +480,24 @@ function ChannelRow({
           </span>
         ) : null}
       </div>
-      <Switch
-        on={proposal.on}
-        onChange={(on) => onChange({ on })}
-        label={fmt(copy.readChannel, { name })}
-        describedBy={note ? `${id}-note` : undefined}
-        disabled={!proposal.available && !proposal.on}
-      />
+      {onRemove ? (
+        <button
+          type="button"
+          aria-label={fmt(copy.remove, { name })}
+          onClick={onRemove}
+          className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-pill)] text-[var(--muted)] hover:bg-[var(--surface-2)]"
+        >
+          <Trash2 className="size-4" aria-hidden="true" />
+        </button>
+      ) : (
+        <Switch
+          on={proposal.on}
+          onChange={(on) => onChange({ on })}
+          label={fmt(copy.readChannel, { name })}
+          describedBy={note ? `${id}-note` : undefined}
+          disabled={!proposal.available && !proposal.on}
+        />
+      )}
     </div>
   )
 }

@@ -5,6 +5,8 @@ import {
   energyReadingOverdue,
   energySourceProblemValue,
   energyStatisticStale,
+  haAddChoices,
+  haAddProblem,
   hourlyAmountsFromSums,
   hourlyLevels,
   readEnergySourceProblem,
@@ -136,6 +138,82 @@ describe('what the Energy dashboard proposes', () => {
     for (const prefs of [null, [], {}, { energy_sources: 'x' }, { energy_sources: [null, 3] }]) {
       expect(energyProposals(prefs, [])).toEqual([])
     }
+  })
+})
+
+describe('adding a statistic outside the dashboard (APP-720)', () => {
+  const kwh = { measure: 'energy' } as const
+  const rows = [
+    { kind: 'gridImport', tariff: 't1', statisticId: 'sensor.t1', on: true },
+    { kind: 'gridImport', tariff: 't2', statisticId: 'sensor.t2', on: true },
+    { kind: 'gas', statisticId: 'sensor.gas', on: false },
+  ] as const
+  test('a fitting, unused statistic can be added', () => {
+    expect(
+      haAddProblem({ kind: 'solar', statisticId: 'sensor.pv' }, kwh, rows),
+    ).toBeNull()
+    expect(
+      haAddProblem(
+        { kind: 'gridExport', tariff: 't1', statisticId: 'sensor.e1' },
+        kwh,
+        rows,
+      ),
+    ).toBeNull()
+  })
+  test('a statistic already listed is used, even when it is off', () => {
+    expect(
+      haAddProblem({ kind: 'solar', statisticId: 'sensor.t1' }, kwh, rows),
+    ).toBe('used')
+    expect(
+      haAddProblem({ kind: 'gas', statisticId: 'sensor.gas' }, { measure: 'volume' }, rows),
+    ).toBe('used')
+  })
+  test('another unit, or no statistic, does not fit', () => {
+    expect(
+      haAddProblem({ kind: 'gas', statisticId: 'sensor.pv' }, kwh, rows),
+    ).toBe('unit')
+    expect(
+      haAddProblem({ kind: 'batterySoc', statisticId: 'sensor.x' }, undefined, rows),
+    ).toBe('unit')
+  })
+  test('a total never sits beside off-peak and normal, and only the grid has tariffs', () => {
+    expect(
+      haAddProblem({ kind: 'gridImport', statisticId: 'sensor.total' }, kwh, rows),
+    ).toBe('mixed')
+    expect(
+      haAddProblem(
+        { kind: 'solar', tariff: 't1', statisticId: 'sensor.pv' },
+        kwh,
+        rows,
+      ),
+    ).toBe('mixed')
+    // A row that is off is not read, so it does not mix.
+    expect(
+      haAddProblem(
+        { kind: 'gridImport', statisticId: 'sensor.total' },
+        kwh,
+        rows.map((each) => ({ ...each, on: false })),
+      ),
+    ).toBeNull()
+  })
+  test('the sheet lists what fits first, finds by id or name, and says why the rest cannot', () => {
+    const statistics = [
+      { id: 'sensor.t1', name: 'Import T1', measure: 'energy' },
+      { id: 'sensor.water', name: null, measure: 'volume' },
+      { id: 'sensor.pv_2', name: 'Garage roof', measure: 'energy' },
+    ] as const
+    const listed = (query: string) =>
+      haAddChoices(statistics, { kind: 'solar' }, rows, query).map((each) => [
+        each.statistic.id,
+        each.problem,
+      ])
+    expect(listed('')).toEqual([
+      ['sensor.pv_2', null],
+      ['sensor.t1', 'used'],
+      ['sensor.water', 'unit'],
+    ])
+    expect(listed(' garage ')).toEqual([['sensor.pv_2', null]])
+    expect(listed('T1')).toEqual([['sensor.t1', 'used']])
   })
 })
 

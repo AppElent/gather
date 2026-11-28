@@ -224,6 +224,82 @@ export function haStatisticFits(
   return statistic.measure === wanted
 }
 
+/** Only a grid meter has tariffs: off-peak and normal. */
+export function energyKindHasTariffs(kind: EnergyChannelKind): boolean {
+  return kind === 'gridImport' || kind === 'gridExport'
+}
+
+type ChannelChoice = {
+  kind: EnergyChannelKind
+  tariff?: EnergyTariff
+  statisticId: string
+}
+
+/**
+ * Why a statistic cannot be added as this channel (APP-720), or null when it
+ * can. `rows` are the channels already listed; `on` says which are read. The
+ * server refuses the same on saving (`checkChoices`, `haStatisticFits`).
+ */
+export function haAddProblem(
+  channel: ChannelChoice,
+  statistic: Pick<HaStatistic, 'measure'> | undefined,
+  rows: readonly (ChannelChoice & { on: boolean })[],
+): 'used' | 'unit' | 'mixed' | null {
+  if (rows.some((each) => each.statisticId === channel.statisticId)) {
+    return 'used'
+  }
+  if (!statistic || !haStatisticFits(statistic, channel.kind)) return 'unit'
+  return haAddMixes(channel, rows) ? 'mixed' : null
+}
+
+/**
+ * Whether a channel of this kind and tariff would count energy twice beside
+ * the rows that are read: a total beside off-peak or normal, or a tariff
+ * where there are none.
+ */
+export function haAddMixes(
+  channel: { kind: EnergyChannelKind; tariff?: EnergyTariff },
+  rows: readonly (Omit<ChannelChoice, 'statisticId'> & { on: boolean })[],
+): boolean {
+  if (channel.tariff && !energyKindHasTariffs(channel.kind)) return true
+  return rows.some(
+    (each) =>
+      each.on &&
+      energyChannelsOverlap(each, channel) &&
+      each.tariff !== channel.tariff,
+  )
+}
+
+/**
+ * The statistics the add sheet lists for a kind and tariff, found by id or
+ * name: every one, each with why it cannot be picked, if so. A mix is said
+ * once for the whole choice, not per row, so it is left out here.
+ */
+export function haAddChoices<S extends HaStatistic>(
+  statistics: readonly S[],
+  channel: { kind: EnergyChannelKind; tariff?: EnergyTariff },
+  rows: readonly (ChannelChoice & { on: boolean })[],
+  query: string,
+): { statistic: S; problem: 'used' | 'unit' | null }[] {
+  const wanted = query.trim().toLowerCase()
+  return statistics
+    .filter(
+      (each) =>
+        !wanted ||
+        each.id.toLowerCase().includes(wanted) ||
+        Boolean(each.name?.toLowerCase().includes(wanted)),
+    )
+    .map((statistic) => {
+      const problem = haAddProblem(
+        { ...channel, statisticId: statistic.id },
+        statistic,
+        rows,
+      )
+      return { statistic, problem: problem === 'mixed' ? null : problem }
+    })
+    .sort((a, b) => Number(a.problem !== null) - Number(b.problem !== null))
+}
+
 // -- The Energy dashboard's preferences -------------------------------------------
 
 export interface HaProposal {
