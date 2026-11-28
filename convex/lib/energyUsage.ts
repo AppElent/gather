@@ -29,6 +29,7 @@ import {
   energyContractOn,
   energyDayCost,
   energyDayFixedCost,
+  energyExportTerms,
   energyHourImportPrice,
   energyNetMetering,
   energySolarDay,
@@ -976,6 +977,13 @@ function netEachMonth(
     months.set(key, [...(months.get(key) ?? []), index])
   })
   for (const indexes of months.values()) {
+    const first = days[indexes[0] as number] as (typeof days)[number]
+    const contract = energyContractOn(contracts, first.day)
+    // Only a dynamic contract's export earns its credit and pays its charge.
+    const exportChargeEurPerKwh =
+      contract?.kind === 'dynamic'
+        ? energyExportTerms(contract).chargeEurPerKwh
+        : 0
     const costs = energyNetMetering(
       indexes.map((index) => {
         const day = days[index] as (typeof days)[number]
@@ -983,6 +991,7 @@ function netEachMonth(
           importKwh: day.importKwh,
           exportKwh: day.exportKwh,
           cost: day.cost as EnergyCost,
+          exportChargeEurPerKwh,
         }
       }),
     )

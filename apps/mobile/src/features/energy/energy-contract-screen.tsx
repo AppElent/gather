@@ -16,6 +16,7 @@ import {
   checkEnergyContract,
   ENERGY_NET_METERING_ENDS,
   type EnergyContractTerms,
+  energyExportTerms,
   parseMeterReading,
 } from '@gather/core/energy'
 import { formatEnergyDate } from '@gather/core/energy-present'
@@ -47,7 +48,8 @@ type Kind = 'dynamic' | 'fixed'
 
 type AmountKey =
   | 'importMarkup'
-  | 'exportFee'
+  | 'exportCredit'
+  | 'exportCharge'
   | 'energyTax'
   | 't2'
   | 't1'
@@ -61,7 +63,14 @@ type AmountKey =
 
 /** The amounts each kind of contract needs; the others may stay blank. */
 const REQUIRED: Record<Kind, readonly AmountKey[]> = {
-  dynamic: ['importMarkup', 'exportFee', 'energyTax', 'monthlyFixed', 'vat'],
+  dynamic: [
+    'importMarkup',
+    'exportCredit',
+    'exportCharge',
+    'energyTax',
+    'monthlyFixed',
+    'vat',
+  ],
   fixed: ['t2', 't1', 'tariffExport', 'energyTax', 'monthlyFixed', 'vat'],
 }
 
@@ -248,12 +257,17 @@ function ContractForm({
       const value = amount(key)
       return value === undefined ? undefined : Math.round(value * 100)
     }
+    const exportCredit = kind === 'dynamic' ? (amount('exportCredit') ?? 0) : 0
+    const exportCharge = kind === 'dynamic' ? (amount('exportCharge') ?? 0) : 0
     const terms: EnergyContractTerms = {
       validFrom,
       kind,
       supplierName: supplier.trim() || undefined,
       importMarkupEurPerKwh: kind === 'dynamic' ? (amount('importMarkup') ?? 0) : 0,
-      exportFeeEurPerKwh: kind === 'dynamic' ? (amount('exportFee') ?? 0) : 0,
+      // Installed phones from before APP-634 read the signed fee.
+      exportFeeEurPerKwh: exportCredit - exportCharge,
+      exportCreditEurPerKwh: exportCredit,
+      exportChargeEurPerKwh: exportCharge,
       energyTaxEurPerKwh: amount('energyTax') ?? 0,
       gasMarkupEurPerM3: kind === 'dynamic' ? amount('gasMarkup') : undefined,
       gasTaxEurPerM3: amount('gasTax'),
@@ -366,7 +380,8 @@ function ContractForm({
           {kind === 'dynamic'
             ? [
                 row('importMarkup', c.importMarkup, c.unitKwh),
-                row('exportFee', c.exportFee, c.unitKwh, c.exportFeeHint),
+                row('exportCredit', c.exportCredit, c.unitKwh, c.exportCreditHint),
+                row('exportCharge', c.exportCharge, c.unitKwh, c.exportChargeHint),
                 row('energyTax', c.energyTax, c.unitKwh),
               ]
             : [
@@ -457,9 +472,11 @@ function initialTexts(
     value === undefined ? '' : editableNumber(value, locale, decimalsOf(value, max))
   const euros = (cents: number | undefined) =>
     cents === undefined ? '' : editableNumber(cents / 100, locale, 2)
+  const exportTerms = terms ? energyExportTerms(terms) : undefined
   return {
     importMarkup: text(terms?.importMarkupEurPerKwh),
-    exportFee: text(terms?.exportFeeEurPerKwh),
+    exportCredit: text(exportTerms?.creditEurPerKwh),
+    exportCharge: text(exportTerms?.chargeEurPerKwh),
     energyTax: text(terms?.energyTaxEurPerKwh),
     t2: text(terms?.fixedTariffs?.t2),
     t1: text(terms?.fixedTariffs?.t1),

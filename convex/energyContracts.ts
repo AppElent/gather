@@ -8,7 +8,12 @@
  *
  * Group-scoped like every Energy function (ADR-0031).
  */
-import { checkEnergyContract } from '@gather/core/energy'
+import {
+  checkEnergyContract,
+  type EnergyContractTerms,
+  energyExportFee,
+  energyExportTerms,
+} from '@gather/core/energy'
 import { energyRefusal } from '@gather/core/refusals'
 import { ConvexError, v } from 'convex/values'
 import { mutation, query } from './_generated/server'
@@ -17,6 +22,36 @@ import { primarySiteOf } from './lib/energyUsage'
 import { requireGroupBySlug } from './lib/groupAccess'
 
 const SUPPLIER_LIMIT = 60
+
+/** Euros per kWh to a millionth, so credit minus charge has no float tail. */
+function perKwh(value: number): number {
+  return Math.round(value * 1e6) / 1e6
+}
+
+/**
+ * The export credit and charge a save stores, and the signed fee beside them
+ * (APP-634, expand phase). A phone from before the split sends only the fee:
+ * when it is what the edited contract already nets to, that contract keeps
+ * its split; otherwise its sign picks credit or charge.
+ */
+function exportFieldsOf(
+  sent: EnergyContractTerms,
+  current: EnergyContractTerms | undefined,
+) {
+  const split =
+    sent.exportCreditEurPerKwh !== undefined ||
+    sent.exportChargeEurPerKwh !== undefined
+      ? energyExportTerms(sent)
+      : current &&
+          perKwh(energyExportFee(current)) === perKwh(sent.exportFeeEurPerKwh)
+        ? energyExportTerms(current)
+        : energyExportTerms({ exportFeeEurPerKwh: sent.exportFeeEurPerKwh })
+  return {
+    exportCreditEurPerKwh: split.creditEurPerKwh,
+    exportChargeEurPerKwh: split.chargeEurPerKwh,
+    exportFeeEurPerKwh: perKwh(split.creditEurPerKwh - split.chargeEurPerKwh),
+  }
+}
 
 /** The site's contracts, newest first. `null` while the Group has no address. */
 export const list = query({
@@ -39,9 +74,18 @@ export const list = query({
       .withIndex('by_site_validFrom', (q) => q.eq('siteId', site._id))
       .order('desc')
       .collect()
-    return contracts.map(
-      ({ _id, _creationTime, groupId, siteId, ...terms }) => ({ _id, terms }),
-    )
+    return contracts.map(({ _id, _creationTime, groupId, siteId, ...terms }) => {
+      // A contract the backfill has not reached yet still shows both fields.
+      const split = energyExportTerms(terms)
+      return {
+        _id,
+        terms: {
+          ...terms,
+          exportCreditEurPerKwh: split.creditEurPerKwh,
+          exportChargeEurPerKwh: split.chargeEurPerKwh,
+        },
+      }
+    })
   },
 })
 
@@ -61,9 +105,17 @@ export const save = mutation({
     const { group } = await requireGroupBySlug(ctx, args.groupSlug)
     const site = await primarySiteOf(ctx, group._id)
     if (!site) throw new ConvexError(energyRefusal('notFound'))
+    const contracts = await ctx.db
+      .query('energyContracts')
+      .withIndex('by_site_validFrom', (q) => q.eq('siteId', site._id))
+      .collect()
+    const current = args.contractId
+      ? contracts.find((each) => each._id === args.contractId)
+      : undefined
     const supplierName = args.terms.supplierName?.trim().slice(0, SUPPLIER_LIMIT)
     const terms = {
       ...args.terms,
+      ...exportFieldsOf(args.terms, current),
       supplierName: supplierName || undefined,
       fixedTariffs: args.terms.kind === 'fixed' ? args.terms.fixedTariffs : undefined,
       monthlyFixedCents: Math.round(args.terms.monthlyFixedCents),
@@ -75,16 +127,11 @@ export const save = mutation({
     if (checkEnergyContract(terms)) {
       throw new ConvexError(energyRefusal('contractInvalid'))
     }
-    const contracts = await ctx.db
-      .query('energyContracts')
-      .withIndex('by_site_validFrom', (q) => q.eq('siteId', site._id))
-      .collect()
     const others = contracts.filter((each) => each._id !== args.contractId)
     if (others.some((each) => each.validFrom === terms.validFrom)) {
       throw new ConvexError(energyRefusal('contractDateTaken'))
     }
     if (args.contractId) {
-      const current = contracts.find((each) => each._id === args.contractId)
       const latest = others.every((each) => each.validFrom < (current?.validFrom ?? ''))
       // Only the latest contract is edited, and it stays the latest.
       if (

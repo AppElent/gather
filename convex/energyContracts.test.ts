@@ -8,7 +8,7 @@ import {
   insertSite,
   seedEnergyGroups,
 } from '../test/energyUsageFixture'
-import { api } from './_generated/api'
+import { api, internal } from './_generated/api'
 
 /**
  * Energy contracts (APP-494): new tariffs are a new contract from their own
@@ -169,6 +169,98 @@ describe('save', () => {
   })
 })
 
+describe('save, export credit and charge (APP-634)', () => {
+  test('stores both and writes the fee as credit minus charge', async () => {
+    const { t } = await seedSite()
+    const id = await t.withIdentity(bob).mutation(api.energyContracts.save, {
+      ...HOME,
+      terms: {
+        ...DYNAMIC_TERMS,
+        exportFeeEurPerKwh: 0,
+        exportCreditEurPerKwh: 0.07,
+        exportChargeEurPerKwh: 0.115,
+      },
+    })
+    const row = await t.run((ctx) => ctx.db.get(id))
+    expect(row).toMatchObject({
+      exportCreditEurPerKwh: 0.07,
+      exportChargeEurPerKwh: 0.115,
+      exportFeeEurPerKwh: -0.045,
+    })
+  })
+
+  test('a phone from before the split sends a fee: its sign picks credit or charge', async () => {
+    const { t } = await seedSite()
+    const as = t.withIdentity(bob)
+    const costs = await as.mutation(api.energyContracts.save, {
+      ...HOME,
+      terms: { ...DYNAMIC_TERMS, exportFeeEurPerKwh: -0.02 },
+    })
+    expect(await t.run((ctx) => ctx.db.get(costs))).toMatchObject({
+      exportCreditEurPerKwh: 0,
+      exportChargeEurPerKwh: 0.02,
+      exportFeeEurPerKwh: -0.02,
+    })
+    const earns = await as.mutation(api.energyContracts.save, {
+      ...HOME,
+      terms: { ...DYNAMIC_TERMS, validFrom: '2026-06-01', exportFeeEurPerKwh: 0.03 },
+    })
+    expect(await t.run((ctx) => ctx.db.get(earns))).toMatchObject({
+      exportCreditEurPerKwh: 0.03,
+      exportChargeEurPerKwh: 0,
+      exportFeeEurPerKwh: 0.03,
+    })
+  })
+
+  test('an old phone editing a split contract keeps the split while the fee is unchanged', async () => {
+    const { t } = await seedSite()
+    const as = t.withIdentity(bob)
+    const split = {
+      ...DYNAMIC_TERMS,
+      exportFeeEurPerKwh: -0.045,
+      exportCreditEurPerKwh: 0.07,
+      exportChargeEurPerKwh: 0.115,
+    }
+    const id = await as.mutation(api.energyContracts.save, { ...HOME, terms: split })
+    // The old phone sends what it read back, without the two fields.
+    const { exportCreditEurPerKwh, exportChargeEurPerKwh, ...old } = split
+    await as.mutation(api.energyContracts.save, {
+      ...HOME,
+      contractId: id,
+      terms: { ...old, vatPercent: 9 },
+    })
+    expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({
+      vatPercent: 9,
+      exportCreditEurPerKwh: 0.07,
+      exportChargeEurPerKwh: 0.115,
+      exportFeeEurPerKwh: -0.045,
+    })
+    // A changed fee replaces the split.
+    await as.mutation(api.energyContracts.save, {
+      ...HOME,
+      contractId: id,
+      terms: { ...old, exportFeeEurPerKwh: 0.01 },
+    })
+    expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({
+      exportCreditEurPerKwh: 0.01,
+      exportChargeEurPerKwh: 0,
+      exportFeeEurPerKwh: 0.01,
+    })
+  })
+
+  test('refuses a negative credit or charge', async () => {
+    const { t } = await seedSite()
+    for (const terms of [
+      { ...DYNAMIC_TERMS, exportCreditEurPerKwh: -0.01, exportChargeEurPerKwh: 0 },
+      { ...DYNAMIC_TERMS, exportCreditEurPerKwh: 0, exportChargeEurPerKwh: -0.01 },
+    ]) {
+      await expect(
+        t.withIdentity(bob).mutation(api.energyContracts.save, { ...HOME, terms }),
+      ).rejects.toThrow(/contractInvalid/)
+    }
+  })
+})
+
 describe('list', () => {
   test('newest first, with the terms and without owner fields', async () => {
     const { t, homeId, siteId } = await seedSite()
@@ -191,7 +283,13 @@ describe('list', () => {
       '2026-04-01',
       '2026-01-01',
     ])
-    expect(list?.[0]?.terms).toEqual({ ...DYNAMIC_TERMS, validFrom: '2026-09-01' })
+    // DYNAMIC_TERMS predates the split: its fee −0.01 is listed as the charge.
+    expect(list?.[0]?.terms).toEqual({
+      ...DYNAMIC_TERMS,
+      validFrom: '2026-09-01',
+      exportCreditEurPerKwh: 0,
+      exportChargeEurPerKwh: 0.01,
+    })
     expect(list?.[0]?.terms).not.toHaveProperty('groupId')
   })
 
@@ -205,5 +303,79 @@ describe('list', () => {
       t.withIdentity(carol).query(api.energyContracts.list, HOME),
     ).rejects.toThrow()
     await expect(t.query(api.energyContracts.list, HOME)).rejects.toThrow()
+  })
+})
+
+describe('backfillExportCreditCharge (APP-634)', () => {
+  test('splits each old fee by its sign, dry first, and leaves split contracts alone', async () => {
+    const { t, homeId, siteId } = await seedSite()
+    const ids = await t.run(async (ctx) => ({
+      earns: await insertContract(ctx, homeId, siteId, {
+        ...DYNAMIC_TERMS,
+        exportFeeEurPerKwh: 0.03,
+      }),
+      costs: await insertContract(ctx, homeId, siteId, {
+        ...DYNAMIC_TERMS,
+        validFrom: '2026-03-01',
+        exportFeeEurPerKwh: -0.01,
+      }),
+      none: await insertContract(ctx, homeId, siteId, {
+        ...FIXED_TERMS,
+        validFrom: '2026-05-01',
+      }),
+      split: await insertContract(ctx, homeId, siteId, {
+        ...DYNAMIC_TERMS,
+        validFrom: '2026-07-01',
+        exportFeeEurPerKwh: -0.045,
+        exportCreditEurPerKwh: 0.07,
+        exportChargeEurPerKwh: 0.115,
+      }),
+    }))
+    const run = internal.maintenance.backfillExportCreditCharge
+
+    const dry = await t.mutation(run, {})
+    expect(dry).toMatchObject({ apply: false, scanned: 4, missing: 3, more: false })
+    const untouched = await t.run((ctx) => ctx.db.get(ids.earns))
+    expect(untouched?.exportCreditEurPerKwh).toBeUndefined()
+
+    // Pages by cursor.
+    let cursor: string | null = null
+    let more = true
+    while (more) {
+      const page: { more: boolean; cursor: string } = await t.mutation(run, {
+        apply: true,
+        cursor,
+        batch: 2,
+      })
+      more = page.more
+      cursor = page.cursor
+    }
+
+    const rows = await t.run(async (ctx) => ({
+      earns: await ctx.db.get(ids.earns),
+      costs: await ctx.db.get(ids.costs),
+      none: await ctx.db.get(ids.none),
+      split: await ctx.db.get(ids.split),
+    }))
+    expect(rows.earns).toMatchObject({
+      exportFeeEurPerKwh: 0.03,
+      exportCreditEurPerKwh: 0.03,
+      exportChargeEurPerKwh: 0,
+    })
+    expect(rows.costs).toMatchObject({
+      exportFeeEurPerKwh: -0.01,
+      exportCreditEurPerKwh: 0,
+      exportChargeEurPerKwh: 0.01,
+    })
+    expect(rows.none).toMatchObject({
+      exportFeeEurPerKwh: 0,
+      exportCreditEurPerKwh: 0,
+      exportChargeEurPerKwh: 0,
+    })
+    expect(rows.split).toMatchObject({
+      exportCreditEurPerKwh: 0.07,
+      exportChargeEurPerKwh: 0.115,
+    })
+    expect(await t.mutation(run, {})).toMatchObject({ missing: 0 })
   })
 })

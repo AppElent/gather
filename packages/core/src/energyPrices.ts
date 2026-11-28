@@ -13,6 +13,7 @@ import {
   amsterdamDayOf,
   amsterdamDayStart,
   type EnergyContractTerms,
+  energyExportFee,
 } from './energyUsage'
 
 const HOUR_MS = 3_600_000
@@ -356,9 +357,12 @@ export function energyImportPrice(
 /** What a kWh sent back earns; negative is what it costs. */
 export function energyExportPrice(
   marketEurPerKwh: number,
-  terms: Pick<PriceTerms, 'exportFeeEurPerKwh'>,
+  terms: Pick<
+    EnergyContractTerms,
+    'exportFeeEurPerKwh' | 'exportCreditEurPerKwh' | 'exportChargeEurPerKwh'
+  >,
 ): number {
-  return marketEurPerKwh + terms.exportFeeEurPerKwh
+  return marketEurPerKwh + energyExportFee(terms)
 }
 
 /** The four parts of an all-in price, which add up to it. */

@@ -1,4 +1,4 @@
-import { ENERGY_ASSET_KIND_OF } from '@gather/core/energy'
+import { ENERGY_ASSET_KIND_OF, energyExportTerms } from '@gather/core/energy'
 import type {
   AnyDataModel,
   GenericDatabaseWriter,
@@ -186,6 +186,66 @@ export const backfillDoneAt = internalMutation({
     if (apply)
       for (const task of missing)
         await ctx.db.patch(task._id, { doneAt: task._creationTime })
+    return {
+      apply,
+      scanned: page.page.length,
+      missing: missing.length,
+      more: !page.isDone,
+      cursor: page.continueCursor,
+    }
+  },
+})
+
+/**
+ * Splits each energy contract's signed export fee into its export credit and
+ * export charge (APP-634, expand phase): above 0 it becomes the credit, below
+ * 0 the charge as a positive number, 0 sets both to 0. Credit minus charge is
+ * the old fee, so no computed cost changes. A contract that already has either
+ * field is left alone, so re-running is safe. `exportFeeEurPerKwh` stays:
+ * installed phones still read it, and every save keeps writing it.
+ *
+ * Pages through `energyContracts` by `cursor`. Dry unless `{ apply: true }`;
+ * run it until `more` is false, then run the dry pass again from the start and
+ * confirm every page reports `missing` zero.
+ */
+const EXPORT_SPLIT_BATCH = 200
+
+export const backfillExportCreditCharge = internalMutation({
+  args: {
+    apply: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    // Rows per call, at most the default; tests use a small one to page.
+    batch: v.optional(v.number()),
+  },
+  returns: v.object({
+    apply: v.boolean(),
+    scanned: v.number(),
+    missing: v.number(),
+    more: v.boolean(),
+    cursor: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    const apply = args.apply ?? false
+    const numItems = Math.max(
+      1,
+      Math.min(EXPORT_SPLIT_BATCH, Math.floor(args.batch ?? EXPORT_SPLIT_BATCH)),
+    )
+    const page = await ctx.db
+      .query('energyContracts')
+      .paginate({ numItems, cursor: args.cursor ?? null })
+    const missing = page.page.filter(
+      (contract) =>
+        contract.exportCreditEurPerKwh === undefined &&
+        contract.exportChargeEurPerKwh === undefined,
+    )
+    if (apply)
+      for (const contract of missing) {
+        const split = energyExportTerms(contract)
+        await ctx.db.patch(contract._id, {
+          exportCreditEurPerKwh: split.creditEurPerKwh,
+          exportChargeEurPerKwh: split.chargeEurPerKwh,
+        })
+      }
     return {
       apply,
       scanned: page.page.length,

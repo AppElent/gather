@@ -20,6 +20,8 @@ import {
   energyCostPeriod,
   energyDayCost,
   energyDayFixedCost,
+  energyExportFee,
+  energyExportTerms,
   energyMonthCost,
   energyMonthDays,
   energyNetMetering,
@@ -576,5 +578,115 @@ describe('energySwapDefault', () => {
   test('any other meter is just itself, and an unknown one nothing', () => {
     expect(energySwapDefault(meters, 'gas')).toEqual(['gas'])
     expect(energySwapDefault(meters, 'nope')).toEqual([])
+  })
+})
+
+describe('export credit and charge (APP-634)', () => {
+  test('a contract from before the split reads its fee by its sign', () => {
+    expect(energyExportTerms({ exportFeeEurPerKwh: 0.03 })).toEqual({
+      creditEurPerKwh: 0.03,
+      chargeEurPerKwh: 0,
+    })
+    expect(energyExportTerms({ exportFeeEurPerKwh: -0.01 })).toEqual({
+      creditEurPerKwh: 0,
+      chargeEurPerKwh: 0.01,
+    })
+    expect(energyExportTerms({ exportFeeEurPerKwh: 0 })).toEqual({
+      creditEurPerKwh: 0,
+      chargeEurPerKwh: 0,
+    })
+  })
+
+  test('the two fields win over the fee once either is set', () => {
+    const terms = {
+      exportFeeEurPerKwh: 0.5,
+      exportCreditEurPerKwh: 0.07,
+      exportChargeEurPerKwh: 0.115,
+    }
+    expect(energyExportTerms(terms)).toEqual({
+      creditEurPerKwh: 0.07,
+      chargeEurPerKwh: 0.115,
+    })
+    expect(energyExportFee(terms)).toBeCloseTo(-0.045)
+    expect(energyExportFee({ exportFeeEurPerKwh: 0, exportChargeEurPerKwh: 0.02 })).toBe(-0.02)
+  })
+
+  test('a negative credit or charge cannot be saved', () => {
+    expect(checkEnergyContract({ ...DYNAMIC, exportCreditEurPerKwh: -0.01 })).toBe(
+      'invalidAmount',
+    )
+    expect(checkEnergyContract({ ...DYNAMIC, exportChargeEurPerKwh: -0.01 })).toBe(
+      'invalidAmount',
+    )
+    expect(
+      checkEnergyContract({ ...DYNAMIC, exportCreditEurPerKwh: 0, exportChargeEurPerKwh: 0 }),
+    ).toBeNull()
+  })
+
+  const sunnyHour = (contract: EnergyContractTerms) =>
+    energyDayCost(
+      use({
+        importKwh: { t1: 0, t2: 0, single: 0 },
+        exportKwh: { t1: 0, t2: 0, single: 10 },
+        gasM3: null,
+        hours: [{ importKwh: 0, exportKwh: 10, marketEurPerKwh: 0.1 }],
+      }),
+      contract,
+    )
+
+  test('export earns the market price plus the credit, minus the charge', () => {
+    // 10 kWh × (0.10 + 0.07 − 0.115) = 0.55 € → −55 ct
+    expect(
+      sunnyHour({ ...DYNAMIC, exportCreditEurPerKwh: 0.07, exportChargeEurPerKwh: 0.115 })
+        ?.exportCents,
+    ).toBe(-55)
+  })
+
+  test('a contract from before the split costs the same once backfilled', () => {
+    const before = sunnyHour(DYNAMIC)
+    const after = sunnyHour({ ...DYNAMIC, ...splitOf(DYNAMIC) })
+    // 10 kWh × (0.10 − 0.01) → −90 ct, either way.
+    expect(before?.exportCents).toBe(-90)
+    expect(after).toEqual(before)
+  })
+
+  function splitOf(terms: EnergyContractTerms) {
+    const split = energyExportTerms(terms)
+    return {
+      exportCreditEurPerKwh: split.creditEurPerKwh,
+      exportChargeEurPerKwh: split.chargeEurPerKwh,
+    }
+  }
+
+  test('with net metering the netted kWh earn the import price, and still pay the charge', () => {
+    const cost = (importCents: number, exportCents: number) => ({
+      ...ZERO_ENERGY_COST,
+      importCents,
+      exportCents,
+      totalCents: importCents + exportCents,
+    })
+    // 10 kWh bought at 40 ct; 10 kWh sold at 10 + 7 − 11.5 = 5.5 ct.
+    const [, sunny] = energyNetMetering([
+      { importKwh: 10, exportKwh: 0, cost: cost(400, 0), exportChargeEurPerKwh: 0.115 },
+      { importKwh: 0, exportKwh: 10, cost: cost(0, -55), exportChargeEurPerKwh: 0.115 },
+    ])
+    // Netted at 40 ct, less the 11.5 ct charge: 10 × 28.5 = 285 ct.
+    expect(sunny?.exportCents).toBe(-285)
+  })
+
+  test('with net metering the surplus above import earns the credit and pays the charge', () => {
+    const cost = (importCents: number, exportCents: number) => ({
+      ...ZERO_ENERGY_COST,
+      importCents,
+      exportCents,
+      totalCents: importCents + exportCents,
+    })
+    // 10 kWh bought at 40 ct; 15 kWh sold at 5.5 ct (82.5 → 83 ct).
+    const [, sunny] = energyNetMetering([
+      { importKwh: 10, exportKwh: 0, cost: cost(400, 0), exportChargeEurPerKwh: 0.115 },
+      { importKwh: 0, exportKwh: 15, cost: cost(0, -83), exportChargeEurPerKwh: 0.115 },
+    ])
+    // 10 netted at 40 − 11.5 = 285 ct, 5 at 10 + 7 − 11.5 = 27.5 ct: 312.5 → 313 ct.
+    expect(sunny?.exportCents).toBe(-313)
   })
 })

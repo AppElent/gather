@@ -237,7 +237,15 @@ export interface EnergyContractTerms {
   kind: 'dynamic' | 'fixed'
   supplierName?: string
   importMarkupEurPerKwh: number
+  /**
+   * Credit minus charge (APP-634): what installed phones from before the split
+   * read. Every save writes it from the two fields below.
+   */
   exportFeeEurPerKwh: number
+  /** Terugleververgoeding: what the supplier pays per exported kWh, ≥ 0. */
+  exportCreditEurPerKwh?: number
+  /** Terugleverkosten: what the supplier charges per exported kWh, ≥ 0. */
+  exportChargeEurPerKwh?: number
   energyTaxEurPerKwh: number
   gasMarkupEurPerM3?: number
   gasTaxEurPerM3?: number
@@ -261,6 +269,44 @@ export function energyContractOn<T extends { validFrom: string }>(
   return found
 }
 
+/**
+ * A contract's export credit and charge (APP-634). A contract saved before the
+ * split has only the signed `exportFeeEurPerKwh`: above 0 it is the credit,
+ * below 0 the charge. The backfill writes the same split.
+ */
+export function energyExportTerms(
+  terms: Pick<
+    EnergyContractTerms,
+    'exportFeeEurPerKwh' | 'exportCreditEurPerKwh' | 'exportChargeEurPerKwh'
+  >,
+): { creditEurPerKwh: number; chargeEurPerKwh: number } {
+  if (
+    terms.exportCreditEurPerKwh !== undefined ||
+    terms.exportChargeEurPerKwh !== undefined
+  ) {
+    return {
+      creditEurPerKwh: terms.exportCreditEurPerKwh ?? 0,
+      chargeEurPerKwh: terms.exportChargeEurPerKwh ?? 0,
+    }
+  }
+  const fee = terms.exportFeeEurPerKwh
+  return {
+    creditEurPerKwh: fee > 0 ? fee : 0,
+    chargeEurPerKwh: fee < 0 ? -fee : 0,
+  }
+}
+
+/** What an exported kWh earns on top of the market price: credit minus charge. */
+export function energyExportFee(
+  terms: Pick<
+    EnergyContractTerms,
+    'exportFeeEurPerKwh' | 'exportCreditEurPerKwh' | 'exportChargeEurPerKwh'
+  >,
+): number {
+  const { creditEurPerKwh, chargeEurPerKwh } = energyExportTerms(terms)
+  return creditEurPerKwh - chargeEurPerKwh
+}
+
 export type EnergyContractProblem = 'invalidDate' | 'invalidAmount' | 'needsTariffs'
 
 /** Why a contract cannot be saved, or null. */
@@ -272,6 +318,8 @@ export function checkEnergyContract(
   const amounts = [
     terms.importMarkupEurPerKwh,
     terms.exportFeeEurPerKwh,
+    terms.exportCreditEurPerKwh,
+    terms.exportChargeEurPerKwh,
     terms.energyTaxEurPerKwh,
     terms.gasMarkupEurPerM3,
     terms.gasTaxEurPerM3,
@@ -283,6 +331,8 @@ export function checkEnergyContract(
     return 'invalidAmount'
   }
   const nonNegative = [
+    terms.exportCreditEurPerKwh,
+    terms.exportChargeEurPerKwh,
     terms.energyTaxEurPerKwh,
     terms.gasTaxEurPerM3,
     terms.monthlyFixedCents,
@@ -417,8 +467,8 @@ export function energyDayFixedCost(
  *   T2), or a dynamic contract's market price plus markup, plus energy tax,
  *   all plus VAT. Hourly data is priced hour by hour.
  * - Export earns the export price (a fixed tariff, or market price plus the
- *   contract's export fee), excl. VAT. Net metering is not a day's matter:
- *   `energyNetMetering` nets a whole month.
+ *   contract's export credit minus its export charge), excl. VAT. Net
+ *   metering is not a day's matter: `energyNetMetering` nets a whole month.
  * - Gas: tariff or market price plus markup, plus gas tax, plus VAT.
  * - Fixed costs per day are the month's share, the tax credit the year's,
  *   both plus VAT.
@@ -461,6 +511,7 @@ export function energyDayCost(
       },
     ]
     importEur = 0
+    const exportFee = energyExportFee(contract)
     let exportValue = 0
     for (const hour of priced) {
       if (hour.importKwh !== 0) {
@@ -471,7 +522,7 @@ export function energyDayCost(
       if (hour.exportKwh !== 0) {
         if (hour.marketEurPerKwh === null) return null
         exportValue +=
-          hour.exportKwh * (hour.marketEurPerKwh + contract.exportFeeEurPerKwh)
+          hour.exportKwh * (hour.marketEurPerKwh + exportFee)
       }
     }
     exportEurPerKwh = exportTotal > 0 ? exportValue / exportTotal : 0
@@ -515,6 +566,12 @@ export interface EnergyNetDay {
   importKwh: number
   exportKwh: number
   cost: EnergyCost
+  /**
+   * The contract's export charge per kWh, already in `cost.exportCents`.
+   * Netting does not take it away: export pays it with net metering too
+   * (APP-634).
+   */
+  exportChargeEurPerKwh?: number
 }
 
 /**
@@ -523,14 +580,22 @@ export interface EnergyNetDay {
  * earning the export price, so a sunny day offsets a grey one. The credit is
  * floored at zero so netting never adds cost when export earns more than
  * import, and shared over the days by what each exported so the days still
- * add up to the period. Returns each day's cost with net metering, in order.
+ * add up to the period. The export charge is not netted: every exported kWh
+ * still pays it (APP-634). Returns each day's cost with net metering, in order.
  */
 export function energyNetMetering(days: readonly EnergyNetDay[]): EnergyCost[] {
   const importKwh = days.reduce((total, day) => total + day.importKwh, 0)
   const exportKwh = days.reduce((total, day) => total + day.exportKwh, 0)
   if (importKwh <= 0 || exportKwh <= 0) return days.map((day) => day.cost)
   const importCents = days.reduce((total, day) => total + day.cost.importCents, 0)
-  const earnedCents = -days.reduce((total, day) => total + day.cost.exportCents, 0)
+  // What export earned before its charge: netting replaces that, not the charge.
+  const earnedCents = days.reduce(
+    (total, day) =>
+      total -
+      day.cost.exportCents +
+      day.exportKwh * (day.exportChargeEurPerKwh ?? 0) * 100,
+    0,
+  )
   const netted = Math.min(importKwh, exportKwh)
   const creditCents = Math.max(
     0,

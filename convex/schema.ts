@@ -1283,8 +1283,16 @@ export default defineSchema({
     kind: energyContractKindValidator,
     supplierName: v.optional(v.string()),
     importMarkupEurPerKwh: v.number(),
-    /** Export compensation (+) or export cost (−). */
+    /**
+     * Export credit minus export charge, signed. Kept while installed phones
+     * from before APP-634 read it; every save writes it from the two fields
+     * below (docs/migrations/README.md, `energyContracts.exportFeeEurPerKwh`).
+     */
     exportFeeEurPerKwh: v.number(),
+    /** Terugleververgoeding: what the supplier pays per exported kWh, ≥ 0. */
+    exportCreditEurPerKwh: v.optional(v.number()),
+    /** Terugleverkosten: what the supplier charges per exported kWh, ≥ 0. */
+    exportChargeEurPerKwh: v.optional(v.number()),
     energyTaxEurPerKwh: v.number(),
     gasMarkupEurPerM3: v.optional(v.number()),
     gasTaxEurPerM3: v.optional(v.number()),

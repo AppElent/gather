@@ -4,6 +4,7 @@ import {
   checkEnergyContract,
   ENERGY_NET_METERING_ENDS,
   type EnergyContractTerms,
+  energyExportTerms,
 } from '@gather/core/energy'
 import { formatEnergyDate } from '@gather/core/energy-present'
 import { useMutation, useQuery } from 'convex/react'
@@ -34,7 +35,8 @@ interface Draft {
   supplierName: string
   validFrom: string
   importMarkup: string
-  exportFee: string
+  exportCredit: string
+  exportCharge: string
   energyTax: string
   tariffT1: string
   tariffT2: string
@@ -53,7 +55,8 @@ const EMPTY_DRAFT: Draft = {
   supplierName: '',
   validFrom: '',
   importMarkup: '',
-  exportFee: '',
+  exportCredit: '',
+  exportCharge: '',
   energyTax: '',
   tariffT1: '',
   tariffT2: '',
@@ -77,12 +80,14 @@ function typed(value: number | undefined, locale: string): string {
 function draftOf(terms: EnergyContractTerms, locale: string): Draft {
   const euros = (cents: number | undefined) =>
     cents === undefined ? '' : typed(cents / 100, locale)
+  const exportTerms = energyExportTerms(terms)
   return {
     kind: terms.kind,
     supplierName: terms.supplierName ?? '',
     validFrom: terms.validFrom,
     importMarkup: typed(terms.importMarkupEurPerKwh, locale),
-    exportFee: typed(terms.exportFeeEurPerKwh, locale),
+    exportCredit: typed(exportTerms.creditEurPerKwh, locale),
+    exportCharge: typed(exportTerms.chargeEurPerKwh, locale),
     energyTax: typed(terms.energyTaxEurPerKwh, locale),
     tariffT1: typed(terms.fixedTariffs?.t1, locale),
     tariffT2: typed(terms.fixedTariffs?.t2, locale),
@@ -116,7 +121,8 @@ function termsOf(
   const fixed = draft.kind === 'fixed'
   const numbers = {
     importMarkup: fixed ? 0 : required(draft.importMarkup),
-    exportFee: fixed ? 0 : required(draft.exportFee),
+    exportCredit: fixed ? 0 : required(draft.exportCredit),
+    exportCharge: fixed ? 0 : required(draft.exportCharge),
     energyTax: required(draft.energyTax),
     vat: required(draft.vat),
     monthlyFixed: required(draft.monthlyFixed),
@@ -134,7 +140,11 @@ function termsOf(
     kind: draft.kind,
     supplierName: draft.supplierName.trim() || undefined,
     importMarkupEurPerKwh: numbers.importMarkup as number,
-    exportFeeEurPerKwh: numbers.exportFee as number,
+    // Installed phones from before APP-634 read the signed fee.
+    exportFeeEurPerKwh:
+      (numbers.exportCredit as number) - (numbers.exportCharge as number),
+    exportCreditEurPerKwh: numbers.exportCredit as number,
+    exportChargeEurPerKwh: numbers.exportCharge as number,
     energyTaxEurPerKwh: numbers.energyTax as number,
     gasMarkupEurPerM3: fixed ? undefined : optional(draft.gasMarkup),
     gasTaxEurPerM3: optional(draft.gasTax),
@@ -436,7 +446,18 @@ function ContractForm({
         ) : (
           <>
             {amount('importMarkup', copy.importMarkup, copy.unitKwh)}
-            {amount('exportFee', copy.exportFee, copy.unitKwh, copy.exportFeeHint)}
+            {amount(
+              'exportCredit',
+              copy.exportCredit,
+              copy.unitKwh,
+              copy.exportCreditHint,
+            )}
+            {amount(
+              'exportCharge',
+              copy.exportCharge,
+              copy.unitKwh,
+              copy.exportChargeHint,
+            )}
           </>
         )}
         {amount('energyTax', copy.energyTax, copy.unitKwh)}
