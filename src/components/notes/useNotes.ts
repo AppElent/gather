@@ -56,6 +56,16 @@ export function useNotesList() {
   }
 }
 
+/** Recently deleted (APP-346); undefined while it loads. */
+export function useDeletedNotes() {
+  const { slug: groupSlug } = useRequiredCurrentGroup()
+  return useQuery(api.notes.listDeleted, { groupSlug })
+}
+
+export type DeletedNoteRow = NonNullable<
+  ReturnType<typeof useDeletedNotes>
+>['notes'][number]
+
 /** Undefined while it loads, null when the Group has no such note. */
 export function useNote(noteId: string | undefined): Note | null | undefined {
   const { slug: groupSlug } = useRequiredCurrentGroup()
@@ -75,6 +85,9 @@ export function useNoteActions() {
   const create = useMutation(api.notes.create)
   const update = useMutation(api.notes.update)
   const remove = useMutation(api.notes.remove)
+  const restore = useMutation(api.notes.restore)
+  const destroy = useMutation(api.notes.deleteForGood)
+  const empty = useMutation(api.notes.emptyDeleted)
   // Kept until a create succeeds, so a retry answers with the same note.
   const createKey = useRef<string | null>(null)
 
@@ -98,7 +111,11 @@ export function useNoteActions() {
       create({ groupSlug, ...fields, idempotencyKey }),
     togglePin: (note: Pick<Note, '_id' | 'pinned'>) =>
       update({ noteId: note._id, groupSlug, pinned: !note.pinned }),
+    /** Into Recently deleted (APP-346), with any unsaved text of this browser's. */
     remove: (noteId: Id<'notes'>) =>
       deleteWithDraft(draftKey(noteId), () => remove({ noteId, groupSlug })),
+    restore: (noteId: Id<'notes'>) => restore({ noteId, groupSlug }),
+    deleteForGood: (noteId: Id<'notes'>) => destroy({ noteId, groupSlug }),
+    emptyDeleted: () => empty({ groupSlug }),
   }
 }

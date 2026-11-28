@@ -19,6 +19,14 @@ crons.daily(
   {},
 )
 
+// Notes deleted more than 30 days ago leave Recently deleted for good (APP-346).
+crons.daily(
+  'purge deleted notes',
+  { hourUTC: 4, minuteUTC: 7 },
+  internal.notes.purgeExpired,
+  {},
+)
+
 // Plan mijn week's proposals are kept for 24 hours (APP-319).
 crons.hourly(
   'sweep expired meal plan drafts',

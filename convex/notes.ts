@@ -1,7 +1,15 @@
+import { NOTE_KEEP_MS } from '@gather/core/notes'
 import { paginationOptsValidator } from 'convex/server'
-import { v } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
+import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
-import { mutation, type QueryCtx, query } from './_generated/server'
+import {
+  internalMutation,
+  type MutationCtx,
+  mutation,
+  type QueryCtx,
+  query,
+} from './_generated/server'
 import { findInGroup, requireGroupBySlug, requireInGroup } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import {
@@ -56,13 +64,60 @@ function withEditors(ctx: QueryCtx, me: Id<'users'>) {
   }
 }
 
-/** A Group's notes, most recently changed first. */
+/** A Group's notes, most recently changed first; never a deleted one. */
 function newestNotes(ctx: QueryCtx, groupId: Id<'groups'>) {
   return ctx.db
     .query('notes')
     .withIndex('by_group_and_updatedAt', (q) => q.eq('groupId', groupId))
     .order('desc')
+    .filter((q) => q.eq(q.field('deletedAt'), undefined))
 }
+
+/**
+ * A Group's deleted notes, most recently deleted first (APP-346); `before`
+ * keeps those deleted earlier than it. Every deletion time is after 0, and a
+ * note that is not deleted has none, which the index sorts before every number.
+ */
+function deletedNotes(
+  ctx: QueryCtx,
+  groupId: Id<'groups'>,
+  before = Number.POSITIVE_INFINITY,
+) {
+  return ctx.db
+    .query('notes')
+    .withIndex('by_group_and_deletedAt', (q) =>
+      q.eq('groupId', groupId).gt('deletedAt', 0).lt('deletedAt', before),
+    )
+    .order('desc')
+}
+
+/**
+ * A deleted note in the addressed Group, or the same refusal as for a note
+ * that is not there: a note that is not deleted cannot be destroyed from
+ * Recently deleted, and one already purged is gone.
+ */
+async function requireDeleted(
+  ctx: QueryCtx,
+  groupSlug: string,
+  noteId: Id<'notes'>,
+) {
+  const found = await requireInGroup(ctx, groupSlug, noteId, 'Note not found')
+  if (found.doc.deletedAt === undefined)
+    throw new ConvexError('Note not found')
+  return found
+}
+
+/**
+ * Deletes a note for good. Every path that destroys a note but the Group
+ * cascade comes here: deleting it for good, emptying Recently deleted, and the
+ * daily purge.
+ */
+async function destroyNote(ctx: MutationCtx, note: Doc<'notes'>) {
+  await ctx.db.delete(note._id)
+}
+
+/** The most Recently deleted lists, and the most one Empty step destroys. */
+const DELETED_PAGE = 200
 
 /**
  * @deprecated Reads every note, up to `READ_BYTES` of the newest (APP-805). Kept
@@ -177,7 +232,9 @@ export const get = query({
       return null
     }
     const found = await findInGroup(ctx, args.groupSlug, id)
-    return found ? await withEditors(ctx, found.user._id)(found.doc) : null
+    // A deleted note is in Recently deleted only (APP-346).
+    if (!found || found.doc.deletedAt !== undefined) return null
+    return await withEditors(ctx, found.user._id)(found.doc)
   },
 })
 
@@ -309,6 +366,8 @@ export const update = mutation({
       args.noteId,
       'Note not found',
     )
+    // A deleted note takes no edits until it is restored (APP-346).
+    if (doc.deletedAt !== undefined) throw new ConvexError('Note not found')
     // Only a changed title or body is an edit (APP-789). Pinning is not: it
     // leaves the note's place in Recent and its "edited by" line alone.
     const edited =
@@ -346,10 +405,183 @@ export const update = mutation({
   },
 })
 
+/**
+ * Deletes a note into Recently deleted (APP-346): it is hidden everywhere else,
+ * any Member can restore it for 30 days, and the daily purge then destroys it.
+ * Deleting it again changes nothing, so a second tap keeps its first time.
+ * Installed phones from before APP-346 call this too, and get the same.
+ */
 export const remove = mutation({
   args: { groupSlug: v.string(), noteId: v.id('notes') },
+  returns: v.null(),
   handler: async (ctx, args) => {
-    await requireInGroup(ctx, args.groupSlug, args.noteId, 'Note not found')
-    await ctx.db.delete(args.noteId)
+    const { doc, user } = await requireInGroup(
+      ctx,
+      args.groupSlug,
+      args.noteId,
+      'Note not found',
+    )
+    if (doc.deletedAt !== undefined) return null
+    await patchNote(ctx, doc, { deletedAt: Date.now(), deletedBy: user._id })
+    return null
+  },
+})
+
+/**
+ * Recently deleted (APP-346): the Group's deleted notes, most recently deleted
+ * first, with who deleted each, by name. Every Member sees the same list.
+ * Bounded at `DELETED_PAGE` notes and `READ_BYTES`; `more` says there are
+ * others behind them.
+ */
+export const listDeleted = query({
+  args: { groupSlug: v.string() },
+  returns: v.object({
+    notes: v.array(
+      v.object({
+        _id: v.id('notes'),
+        title: v.string(),
+        deletedAt: v.number(),
+        /** Null when that account no longer exists. */
+        deletedByName: v.union(v.string(), v.null()),
+        deletedByMe: v.boolean(),
+      }),
+    ),
+    more: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
+    const notes = await takeNotes(deletedNotes(ctx, group._id), {
+      count: DELETED_PAGE + 1,
+      bytes: READ_BYTES,
+    })
+    const shown = notes.slice(0, DELETED_PAGE)
+    const names = new Map<Id<'users'>, Promise<string | null>>()
+    const nameOf = (id: Id<'users'>) => {
+      let name = names.get(id)
+      if (!name) {
+        name = ctx.db.get(id).then((found) => found?.name ?? null)
+        names.set(id, name)
+      }
+      return name
+    }
+    return {
+      notes: await Promise.all(
+        shown.map(async (note) => ({
+          _id: note._id,
+          title: note.title,
+          deletedAt: note.deletedAt ?? 0,
+          deletedByName: note.deletedBy ? await nameOf(note.deletedBy) : null,
+          deletedByMe: note.deletedBy === user._id,
+        })),
+      ),
+      more: notes.length > shown.length,
+    }
+  },
+})
+
+/** Puts a deleted note back where it was, as it was (APP-346). */
+export const restore = mutation({
+  args: { groupSlug: v.string(), noteId: v.id('notes') },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { doc } = await requireInGroup(
+      ctx,
+      args.groupSlug,
+      args.noteId,
+      'Note not found',
+    )
+    if (doc.deletedAt === undefined) return null
+    await patchNote(ctx, doc, { deletedAt: undefined, deletedBy: undefined })
+    return null
+  },
+})
+
+/** Deletes one note in Recently deleted for good (APP-346). */
+export const deleteForGood = mutation({
+  args: { groupSlug: v.string(), noteId: v.id('notes') },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { doc } = await requireDeleted(ctx, args.groupSlug, args.noteId)
+    await destroyNote(ctx, doc)
+    return null
+  },
+})
+
+/**
+ * Empties Recently deleted (APP-346): every note deleted before now, for good.
+ * A page at a time; a Group with more goes on in `emptyDeletedStep`.
+ */
+export const emptyDeleted = mutation({
+  args: { groupSlug: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { group } = await requireGroupBySlug(ctx, args.groupSlug)
+    await emptyPage(ctx, group._id, Date.now() + 1)
+    return null
+  },
+})
+
+export const emptyDeletedStep = internalMutation({
+  args: { groupId: v.id('groups'), before: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if (!(await ctx.db.get(args.groupId))) return null
+    await emptyPage(ctx, args.groupId, args.before)
+    return null
+  },
+})
+
+/**
+ * Destroys one page of a Group's notes deleted before `before`. Whether the
+ * count or the bytes ended the page, the next step reads on, until one finds
+ * nothing.
+ */
+async function emptyPage(
+  ctx: MutationCtx,
+  groupId: Id<'groups'>,
+  before: number,
+) {
+  const page = await takeNotes(deletedNotes(ctx, groupId, before), {
+    count: DELETED_PAGE,
+    bytes: READ_BYTES,
+  })
+  for (const note of page) await destroyNote(ctx, note)
+  if (page.length > 0)
+    await ctx.scheduler.runAfter(0, internal.notes.emptyDeletedStep, {
+      groupId,
+      before,
+    })
+}
+
+/** Groups the daily purge looks at per step. */
+const PURGE_GROUPS = 100
+
+/**
+ * The daily purge (APP-346), run by `crons.ts`: every note deleted more than
+ * 30 days ago is destroyed. A page of Groups per step; a Group with expired
+ * notes gets its own steps (`emptyDeletedStep`), so one large Group does not
+ * hold up the rest. Running it again finds nothing more to do.
+ */
+export const purgeExpired = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const before = Date.now() - NOTE_KEEP_MS
+    const page = await ctx.db
+      .query('groups')
+      .paginate({ cursor: args.cursor ?? null, numItems: PURGE_GROUPS })
+    for (const group of page.page) {
+      const expired = await deletedNotes(ctx, group._id, before).first()
+      if (expired)
+        await ctx.scheduler.runAfter(0, internal.notes.emptyDeletedStep, {
+          groupId: group._id,
+          before,
+        })
+    }
+    if (!page.isDone)
+      await ctx.scheduler.runAfter(0, internal.notes.purgeExpired, {
+        cursor: page.continueCursor,
+      })
+    return null
   },
 })

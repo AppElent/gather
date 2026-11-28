@@ -8,9 +8,13 @@ export const Route = createFileRoute('/_app/notes/')({
   component: NotesRoute,
   validateSearch: (
     search: Record<string, unknown>,
-  ): { note?: string; new?: true } => ({
+  ): { note?: string; deleted?: true; new?: true } => ({
     ...(typeof search.note === 'string' && search.note
       ? { note: search.note }
+      : {}),
+    // Recently deleted in the panel (APP-346).
+    ...(search.deleted === true || search.deleted === 'true'
+      ? { deleted: true as const }
       : {}),
     ...validateNewSearch(search),
   }),
@@ -22,6 +26,7 @@ function NotesRoute() {
   return (
     <NotesPage
       noteId={search.note}
+      deleted={search.deleted}
       startCreating={search.new}
       onCreateStarted={() =>
         void navigate({

@@ -195,14 +195,18 @@ export async function findNotes(
       ctx.db
         .query('notes')
         .withIndex('by_group_and_updatedAt', (q) => q.eq('groupId', groupId))
-        .order('desc'),
+        .order('desc')
+        .filter((q) => q.eq(q.field('deletedAt'), undefined)),
       { count: RECENT_NOTES, bytes: RECENT_BYTES },
     ),
   ])
-  // One unfilled note can come from both of the old indexes.
+  // One unfilled note can come from both of the old indexes. A deleted note is
+  // in Recently deleted only (APP-346).
   const candidates = [
     ...new Map(
-      [...byText, ...unfilled].map((note) => [note._id, note] as const),
+      [...byText, ...unfilled]
+        .filter((note) => note.deletedAt === undefined)
+        .map((note) => [note._id, note] as const),
     ).values(),
   ]
   const titled = new Map<Id<'notes'>, boolean>()

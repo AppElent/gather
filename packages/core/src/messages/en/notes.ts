@@ -16,8 +16,43 @@ export const notes = {
   /** A note edited today says so rather than giving the date. */
   today: 'Today',
   showMore: 'Show more notes',
-  deleteTitle: 'Delete “{title}”?',
-  deleteBody: 'This cannot be undone.',
+  /** Recently deleted (APP-346): a deleted note is kept 30 days, then purged. */
+  deleted: {
+    /** The bar after a delete, with its Undo. */
+    toast: '“{title}” deleted',
+    undo: 'Undo',
+    restored: '“{title}” restored',
+    title: 'Recently deleted',
+    /** The row under the notes list. */
+    count: {
+      one: '{count} note · kept 30 days',
+      other: '{count} notes · kept 30 days',
+    },
+    intro:
+      'Notes stay here for 30 days, then they are gone for good. Everyone in {group} sees them.',
+    daysLeft: { one: '{count} day left', other: '{count} days left' },
+    byYou: 'Deleted by you · {left}',
+    byName: 'Deleted by {name} · {left}',
+    /** The account that deleted it no longer exists. */
+    bySomeone: 'Deleted · {left}',
+    /** The row's action sheet: who deleted it, and when. */
+    onDayByYou: 'Deleted by you on {date}.',
+    onDayByName: 'Deleted by {name} on {date}.',
+    onDay: 'Deleted on {date}.',
+    restore: 'Restore',
+    deleteForGood: 'Delete for good',
+    deleteForGoodTitle: 'Delete “{title}” for good?',
+    /** Empties the whole list, after a confirmation. */
+    empty: 'Empty',
+    emptyLabel: 'Empty Recently deleted',
+    emptyTitle: 'Empty Recently deleted?',
+    emptyBody: {
+      one: 'The note is deleted for good. This cannot be undone.',
+      other: 'All {count} notes are deleted for good. This cannot be undone.',
+    },
+    none: 'Nothing was deleted in the last 30 days.',
+    failed: 'That did not work. Try again.',
+  },
   /** The web's list and editor (APP-351). */
   web: {
     /** The large title of one note's own page. */

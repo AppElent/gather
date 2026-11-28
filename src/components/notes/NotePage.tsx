@@ -47,7 +47,7 @@ export function NotePage({ noteId }: { noteId: string }) {
             key={note._id}
             note={note}
             onTogglePin={() => void commands.togglePin(note)}
-            onDelete={() => commands.confirmDelete(note, back)}
+            onDelete={() => void commands.remove(note, back)}
             onOpen={(id) => void navigate(linkTo('note', { noteId: id }))}
           />
         ) : (

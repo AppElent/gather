@@ -759,7 +759,7 @@ const USER_REFERENCES: {
   },
   taskCompletions: { completedBy: 'repoint' },
   groceryCategoryOverrides: { updatedBy: 'repoint' },
-  notes: { createdBy: 'repoint', updatedBy: 'repoint' },
+  notes: { createdBy: 'repoint', updatedBy: 'repoint', deletedBy: 'repoint' },
   mealEntries: { createdBy: 'repoint' },
   plannedDinners: { eaterIds: 'repoint' },
   pantryEntries: { createdBy: 'repoint' },

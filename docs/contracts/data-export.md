@@ -63,6 +63,9 @@ everything user-owned belongs to a Group or to a person
   metadata so the file records that the connection exists.
 - **A note's search text stays out** (APP-701): `notes.searchText` repeats its
   title and body for the search index, so it is an omitted column.
+- **Recently deleted notes go out** (APP-346): a note in Recently deleted is
+  still the Group's, so it is in the file with its `deletedAt` and, as a name,
+  its `deletedBy`.
 - **Energy goes out with its Group, prices stay in** (ADR-0051). Addresses,
   contracts, sources, channels, assets, readings and hourly intervals are
   Group content. `energyPrices` is excluded as reference data: a market price

@@ -446,24 +446,117 @@ describe('the note', () => {
     })
   })
 
-  test('delete asks, deletes and closes', async () => {
+  test('delete asks nothing, closes, and says so with an Undo (APP-346)', async () => {
     renderInGroup(<NotesPage noteId="n3" />)
     const editor = within(screen.getByTestId('note-editor'))
     fireEvent.click(editor.getByRole('button', { name: 'Actions for Gifts' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete note' }))
-    expect(screen.getByRole('dialog', { name: 'Delete “Gifts”?' })).toBeVisible()
-    expect(callsOf('notes:remove')).toEqual([])
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(state.navigated).toHaveLength(1))
     expect(callsOf('notes:remove')).toEqual([
       { noteId: 'n3', groupSlug: 'jansen-household' },
     ])
+    const bar = screen.getByText('“Gifts” deleted').closest('[role="status"]')
+    if (!(bar instanceof HTMLElement)) throw new Error('no bar')
+    fireEvent.click(within(bar).getByRole('button', { name: 'Undo' }))
+    expect(callsOf('notes:restore')).toEqual([
+      { noteId: 'n3', groupSlug: 'jansen-household' },
+    ])
+  })
+
+  test("its own page's delete hands the Undo to the list", async () => {
+    const page = renderInGroup(<NotePage noteId="n3" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Gifts' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete note' }))
+    await waitFor(() => expect(state.navigated).toHaveLength(1))
+    page.unmount()
+    renderInGroup(<NotesPage />)
+    expect(screen.getByText('“Gifts” deleted')).toBeVisible()
   })
 
   test('its own page has the way back and one h1', () => {
     renderInGroup(<NotePage noteId="n1" />)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(body()).toHaveValue('Wifi body\nsecond')
+  })
+})
+
+describe('Recently deleted (APP-346)', () => {
+  const day = 24 * 60 * 60 * 1000
+  const deletedNote = (id: string, title: string, more: object = {}) => ({
+    _id: id,
+    title,
+    deletedAt: Date.now() - day,
+    deletedByName: 'Nora',
+    deletedByMe: false,
+    ...more,
+  })
+  beforeEach(() => {
+    state.queries['notes:listDeleted'] = {
+      more: false,
+      notes: [
+        deletedNote('d1', 'Old groceries', { deletedByMe: true }),
+        deletedNote('d2', 'Garden ideas', { deletedAt: Date.now() - 28 * day }),
+      ],
+    }
+  })
+
+  test('a row under the list leads there, with how many', () => {
+    renderInGroup(<NotesPage />)
+    const link = screen.getByRole('link', { name: /Recently deleted/ })
+    expect(link).toHaveAttribute('href', '/notes?deleted=true')
+    expect(link.closest('li')).toHaveTextContent('2 notes · kept 30 days')
+  })
+
+  test('no row while nothing is deleted', () => {
+    state.queries['notes:listDeleted'] = { more: false, notes: [] }
+    renderInGroup(<NotesPage />)
+    expect(screen.queryByRole('link', { name: /Recently deleted/ })).toBeNull()
+  })
+
+  test('lists who deleted each and the days left, and restores', async () => {
+    renderInGroup(<NotesPage deleted />)
+    const list = within(screen.getByRole('list', { name: 'Recently deleted' }))
+    expect(list.getByText('Deleted by you · 29 days left')).toBeVisible()
+    expect(list.getByText('Deleted by Nora · 2 days left')).toBeVisible()
+    fireEvent.click(
+      list.getByRole('button', { name: 'Restore: Old groceries' }),
+    )
+    await waitFor(() =>
+      expect(callsOf('notes:restore')).toEqual([
+        { noteId: 'd1', groupSlug: 'jansen-household' },
+      ]),
+    )
+    expect(await screen.findByText('“Old groceries” restored')).toBeVisible()
+  })
+
+  test('deletes one for good, and empties all, each after asking', async () => {
+    renderInGroup(<NotesPage deleted />)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete for good: Garden ideas' }),
+    )
+    const dialog = screen.getByRole('dialog', {
+      name: 'Delete “Garden ideas” for good?',
+    })
+    expect(callsOf('notes:deleteForGood')).toEqual([])
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete for good' }))
+    await waitFor(() =>
+      expect(callsOf('notes:deleteForGood')).toEqual([
+        { noteId: 'd2', groupSlug: 'jansen-household' },
+      ]),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Empty Recently deleted' }))
+    const empty = screen.getByRole('dialog', { name: 'Empty Recently deleted?' })
+    expect(empty).toHaveTextContent('All 2 notes are deleted for good.')
+    fireEvent.click(
+      within(empty).getByRole('button', { name: 'Empty Recently deleted' }),
+    )
+    await waitFor(() =>
+      expect(callsOf('notes:emptyDeleted')).toEqual([
+        { groupSlug: 'jansen-household' },
+      ]),
+    )
   })
 })
 
