@@ -36,6 +36,8 @@ export const energyState = {
   confirms: [] as { title: string; onConfirm: () => void }[],
   navListeners: {} as Record<string, Set<() => void>>,
   fieldClears: [] as string[],
+  /** The route's search params (`useLocalSearchParams`). */
+  params: {} as Record<string, string>,
 }
 
 export function resetEnergyState() {
@@ -51,6 +53,7 @@ export function resetEnergyState() {
   energyState.confirms = []
   energyState.navListeners = {}
   energyState.fieldClears = []
+  energyState.params = {}
 }
 
 /** The calls made to one mutation, by its `module:fn` name. */
@@ -296,9 +299,11 @@ const InsetRow = ({
 }
 const Segmented = ({
   options,
+  value,
   onChange,
 }: {
   options: { value: string; label: string }[]
+  value?: string
   onChange: (value: string) => void
 }) =>
   createElement(
@@ -311,6 +316,7 @@ const Segmented = ({
           type: 'button',
           key: option.value,
           'data-testid': `segment-${option.value}`,
+          'aria-selected': option.value === value,
           onClick: () => onChange(option.value),
         },
         option.label,
@@ -457,13 +463,18 @@ export const routerMock = () => ({
   Stack,
   useRouter: () => router,
   useNavigation: () => navigation,
+  useLocalSearchParams: () => energyState.params,
 })
-const recorded = (name: string) => async (args: unknown) => {
-  energyState.calls.push({ name, args })
-  if (energyState.refuse) {
-    throw Object.assign(new Error('refused'), { data: energyState.refuse })
+const recorded = (name: string) => {
+  const call = async (args: unknown) => {
+    energyState.calls.push({ name, args })
+    if (energyState.refuse) {
+      throw Object.assign(new Error('refused'), { data: energyState.refuse })
+    }
+    return name in energyState.actions ? energyState.actions[name] : 'id1'
   }
-  return name in energyState.actions ? energyState.actions[name] : 'id1'
+  // An optimistic update is the server's answer arriving early; tests set it.
+  return Object.assign(call, { withOptimisticUpdate: () => call })
 }
 export const convexReactMock = () => ({
   useMutation: recorded,

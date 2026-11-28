@@ -19,11 +19,8 @@ import {
   type EnergyPriceSlot,
   energyContractOn,
   energyDayQuarters,
-  energyImportPrice,
-  energyPriceHours,
   energyPriceNeedsKey,
   energyPriceScope,
-  netMeteringOn,
 } from '@gather/core/energy'
 import { energyRefusal } from '@gather/core/refusals'
 import { ConvexError, v } from 'convex/values'
@@ -37,12 +34,14 @@ import {
   type QueryCtx,
   query,
 } from './_generated/server'
+import { announceTomorrow } from './energyCheapestPush'
 import { rejectConnectedApps } from './lib/connectedApps'
 import {
   energyCarrierValidator,
   energyPriceFeedStatusValidator,
   energyPriceProviderValidator,
 } from './lib/energy'
+import { priceDay } from './lib/energyPriceDay'
 import {
   accountPrices,
   firstAccountPrice,
@@ -197,77 +196,6 @@ async function lastGoodFetch(ctx: QueryCtx, feed: Doc<'energyPriceFeeds'>) {
   if (feed.lastFetchedAt === undefined) return null
   if (feed.status !== 'ok') return feed.lastFetchedAt
   return Math.max(feed.lastFetchedAt, (await newestPriceAt(ctx, feed)) ?? 0)
-}
-
-async function priceDay(
-  ctx: QueryCtx,
-  feed: Doc<'energyPriceFeeds'> | null,
-  contracts: readonly Doc<'energyContracts'>[],
-  day: string,
-) {
-  const start = amsterdamDayStart(day)
-  const end = amsterdamDayStart(addDays(day, 1))
-  const found = energyContractOn(contracts, day)
-  const contract = found?.kind === 'dynamic' ? found : undefined
-  const market = async (provider: MarketPriceProvider) =>
-    energyPriceHours(
-      day,
-      await marketPrices(ctx, provider, 'electricity', start, end),
-    )
-  const netted = contract ? netMeteringOn(contract, day) : false
-  const exportFeeEurPerKwh =
-    contract && !netted ? contract.exportFeeEurPerKwh : null
-
-  if (feed?.scope === 'account') {
-    const [own, known] = await Promise.all([
-      accountPrices(ctx, feed._id, start, end),
-      market(DEFAULT_ENERGY_PRICE_PROVIDER),
-    ])
-    const hours = energyPriceHours(day, own)
-    if (!hours) return null
-    return {
-      day,
-      provider: feed.provider,
-      basis: 'allIn' as const,
-      terms: null,
-      exportFeeEurPerKwh,
-      hours: hours.map((hour, index) => ({
-        start: hour.start,
-        price: hour.eurPerUnit,
-        market: known?.[index]?.eurPerUnit ?? null,
-      })),
-    }
-  }
-
-  let provider: MarketPriceProvider =
-    feed?.provider === 'entsoe' ? 'entsoe' : DEFAULT_ENERGY_PRICE_PROVIDER
-  let hours = await market(provider)
-  if (!hours && provider !== DEFAULT_ENERGY_PRICE_PROVIDER) {
-    provider = DEFAULT_ENERGY_PRICE_PROVIDER
-    hours = await market(provider)
-  }
-  if (!hours) return null
-  return {
-    day,
-    provider,
-    basis: contract ? ('allIn' as const) : ('market' as const),
-    terms: contract
-      ? {
-          supplierName: contract.supplierName ?? null,
-          importMarkupEurPerKwh: contract.importMarkupEurPerKwh,
-          energyTaxEurPerKwh: contract.energyTaxEurPerKwh,
-          vatPercent: contract.vatPercent,
-        }
-      : null,
-    exportFeeEurPerKwh,
-    hours: hours.map((hour) => ({
-      start: hour.start,
-      price: contract
-        ? energyImportPrice(hour.eurPerUnit, contract)
-        : hour.eurPerUnit,
-      market: hour.eurPerUnit,
-    })),
-  }
 }
 
 // -- The price source ---------------------------------------------------------------
@@ -509,7 +437,18 @@ export const storeDay = internalMutation({
         ? completeGasDay(day, args.slots)
         : completeElectricityDay(day, args.slots)
     if (!whole) return 'incomplete' as const
-    await upsert(ctx, { provider, feedId: account?.feedId, carrier, day }, whole)
+    const completed = await upsert(
+      ctx,
+      { provider, feedId: account?.feedId, carrier, day },
+      whole,
+    )
+    if (
+      completed &&
+      carrier === 'electricity' &&
+      day === addDays(amsterdamDayOf(Date.now()), 1)
+    ) {
+      await announceTomorrow(ctx, provider, account?.feedId, day)
+    }
     return 'stored' as const
   },
 })
@@ -523,7 +462,7 @@ async function upsert(
     day: string
   },
   slots: readonly EnergyPriceSlot[],
-) {
+): Promise<boolean> {
   const { provider, feedId, carrier, day } = row
   const start = amsterdamDayStart(day)
   const end = amsterdamDayStart(addDays(day, 1))
@@ -556,6 +495,8 @@ async function upsert(
       })
     }
   }
+  // Whether the day was not whole before: the first time it is all in.
+  return existing.length < slots.length
 }
 
 /** What a fetch came to, for one feed that still holds the key it used. */

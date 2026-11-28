@@ -11,6 +11,7 @@ import {
   cheapestEnergyBlock,
   ENERGY_PRICE_PROVIDER_NAMES,
   ENERGY_PRICES_EXPECTED,
+  type EnergyCheapestPush,
   type EnergyPriceBlock,
   type EnergyPriceHour,
   type EnergyPriceProblem,
@@ -484,4 +485,41 @@ export function energyTomorrowLine(now: number, words: EnergyWords): string {
   return fmt(words.prices.tomorrowExpected, {
     time: `${hour}:${String(minute).padStart(2, '0')}`,
   })
+}
+
+/**
+ * The cheapest-hours push (APP-499): the Member's block of the day's cheapest
+ * hours and, when they asked for it, the hours the market price is below zero.
+ * Null when the day has no such block. Rendered by the server in the
+ * Language of the phone it goes to.
+ */
+export function energyCheapestPushMessage(
+  prices: Pick<EnergyPriceDay, 'day' | 'hours'>,
+  setting: EnergyCheapestPush,
+  words: EnergyWords,
+  locale: string,
+): { title: string; body: string } | null {
+  const copy = words.cheapestPush
+  const block = cheapestEnergyBlock(prices.hours, setting.blockHours)
+  if (!block) return null
+  const parts = [
+    fmt(copy.body, { price: formatEnergyPrice(block.average, locale) }),
+  ]
+  const below = setting.includeNegative
+    ? negativeEnergyWindows(prices.hours, null)
+    : []
+  if (below.length > 0) {
+    const windows = below
+      .map((window) => {
+        const range = windowOf(window, prices.day, locale)
+        return `${range.from}–${range.to}`
+      })
+      .join(', ')
+    parts.push(fmt(copy.bodyNegative, { windows }))
+  }
+  parts.push(copy.tap)
+  return {
+    title: fmt(copy.title, windowOf(block, prices.day, locale)),
+    body: parts.join(' '),
+  }
 }

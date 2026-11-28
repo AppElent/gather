@@ -253,7 +253,7 @@ function SiteHome({
   const needsFirstReading =
     hasSources && typedMeters === 0 && !hourly && !connected
   const open = (
-    path: `/all/energy/${'usage' | 'costs' | 'readings' | 'contract' | 'sources' | 'connect' | 'prices' | 'solar'}`,
+    path: `/all/energy/${'usage' | 'costs' | 'readings' | 'contract' | 'sources' | 'connect' | 'prices' | 'solar' | 'settings'}`,
   ) => router.push(moduleHref(path))
 
   const cost = usage?.totals.cost
@@ -421,6 +421,14 @@ function SiteHome({
           subtitle={words.sources.homeRowSub}
           chevron
           onPress={() => open('/all/energy/sources')}
+        />
+        <InsetRow
+          key="settings"
+          testID="energy-row-settings"
+          title={words.cheapestPush.homeRow}
+          subtitle={words.cheapestPush.homeRowSub}
+          chevron
+          onPress={() => open('/all/energy/settings')}
         />
       </InsetList>
       {prices?.today ? (
