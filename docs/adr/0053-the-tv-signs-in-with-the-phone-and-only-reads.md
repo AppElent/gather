@@ -79,13 +79,18 @@ the gate does not depend on it.
 - **Sign out on the TV** deletes the keychain item and revokes the refresh
   token at Clerk (best effort).
 - **On Clerk**, revoking the TV's refresh token (Clerk's
-  `/oauth/token/revoke`, or removing the grant at Clerk) stops the next
-  refresh.
+  `/oauth/token/revoke`, which Sign out calls, or the Backend API's
+  `oauthApplications.revokeToken`) ends the grant and stops the next refresh.
+  Clerk's documentation names no page where a person lists or revokes the
+  apps they allowed, and the revoke calls need the token itself, which only
+  the TV holds. Neither Gather app lists connected apps yet; until one does
+  (APP-644 leftover), a TV that cannot sign itself out is cut off by
+  deleting the Gather account, or when Clerk lets its refresh token expire.
 - **Deleting the Gather account** stops the next swap: `tvAuth.mint` refuses a
   missing or deleted user.
 
-The swap checks the Clerk access token's signature and expiry, not whether
-Clerk has since revoked it, and a Clerk access token lives 24 hours. So after
+Clerk cannot revoke a JWT access token, the swap checks only its signature
+and expiry, and a Clerk access token lives 24 hours. So after
 revocation at Clerk a TV can still swap until that token runs out, and each
 swap lives up to an hour: the worst case is about 25 hours of read access.
 Deleting the account cuts it to the Convex token's remaining hour.
