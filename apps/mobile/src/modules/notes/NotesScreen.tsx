@@ -34,7 +34,7 @@ import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { NativeContextMenu } from '../../components/NativeContextMenu'
 import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
-import { fmt, plural, useI18n } from '../../i18n'
+import { fmt, useI18n } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
@@ -43,6 +43,7 @@ import { ModuleHeaderButtons } from '../../ui/module-header-buttons'
 import { SectionLabel } from '../../ui/section-label'
 import { useUndoToast } from '../../ui/undo-toast'
 import { AddNote } from './AddNoteComposer'
+import { deletedCount } from './deletedCount'
 import { useDeletedNotice } from './notesActions'
 import { noteWhen, preview } from './noteText'
 import {
@@ -242,11 +243,7 @@ export function Notes() {
               <Pressable
                 testID="notes-recently-deleted"
                 accessibilityRole="button"
-                accessibilityLabel={`${t.notes.deleted.title}, ${plural(
-                  locale,
-                  deleted.notes.length,
-                  t.notes.deleted.count,
-                )}`}
+                accessibilityLabel={`${t.notes.deleted.title}, ${deletedCount(deleted, t, locale)}`}
                 onPress={() => router.push('/all/notes/deleted')}
                 style={({ pressed }) => [
                   styles.trash,
@@ -260,11 +257,7 @@ export function Notes() {
                     {t.notes.deleted.title}
                   </Text>
                   <Text style={[styles.notePreview, { color: tokens.muted }]}>
-                    {plural(
-                      locale,
-                      deleted.notes.length,
-                      t.notes.deleted.count,
-                    )}
+                    {deletedCount(deleted, t, locale)}
                   </Text>
                 </View>
                 <UI_ICONS.ChevronRight

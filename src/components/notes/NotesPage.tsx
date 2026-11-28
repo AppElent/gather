@@ -18,7 +18,7 @@ import { inputClass } from '../recipes/fields'
 import { type DeletedNote, useDeletedNotice } from './deletedNotice'
 import { NoteEditor, NoteNotice } from './NoteEditor'
 import { NoteRow } from './NoteRow'
-import { RecentlyDeletedPanel } from './RecentlyDeletedPanel'
+import { deletedCount, RecentlyDeletedPanel } from './RecentlyDeletedPanel'
 import { useNotice } from './UndoNotice'
 import { useNoteCommands } from './useNoteCommands'
 import {
@@ -252,7 +252,7 @@ export function NotesPage({
               <Trash2 className="size-5 text-[var(--muted)]" aria-hidden="true" />
             }
             title={words.deleted.title}
-            footnote={plural(locale, deleted.notes.length, words.deleted.count)}
+            footnote={deletedCount(deleted, messages, locale)}
             link={deletedLink}
             selected={isDesktop && showDeleted}
             chevron={false}

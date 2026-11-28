@@ -58,7 +58,17 @@ export function RecentlyDeleted() {
       },
       (index) => {
         if (index === 0) restore(note)
-        if (index === 1) actions.deleteForGood(note.id).catch(failed)
+        // It cannot be undone, so it asks first, as the web does.
+        if (index === 1)
+          confirmDestructive({
+            title: fmt(words.deleteForGoodTitle, { title: titleOf(note) }),
+            message: words.emptyBody.one,
+            confirm: words.deleteForGood,
+            cancel: t.common.actions.cancel,
+            onConfirm: () => {
+              actions.deleteForGood(note.id).catch(failed)
+            },
+          })
       },
     )
 
@@ -66,7 +76,9 @@ export function RecentlyDeleted() {
   const empty = () =>
     confirmDestructive({
       title: words.emptyTitle,
-      message: plural(locale, count, words.emptyBody),
+      message: deleted?.more
+        ? fmt(words.emptyBodyMore, { count })
+        : plural(locale, count, words.emptyBody),
       confirm: words.emptyLabel,
       cancel: t.common.actions.cancel,
       onConfirm: () => {

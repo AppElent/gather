@@ -42,16 +42,23 @@ export function noteSearchText({ title, body }: NoteText): string {
 
 /**
  * The notes a query answers, in its order, until there are `count` of them or
- * they come to `bytes` as stored: the note that crosses the bound is the last.
+ * the notes read come to `bytes` as stored: the note that crosses the bound is
+ * the last read. `live` leaves out deleted notes (APP-346) but still counts
+ * their bytes, because Convex charges every note read against the query's
+ * limit, kept or not; a `.filter` on the query would hide them from the count.
  */
 export async function takeNotes(
   notes: AsyncIterable<Doc<'notes'>>,
-  { count = Number.POSITIVE_INFINITY, bytes }: { count?: number; bytes: number },
+  {
+    count = Number.POSITIVE_INFINITY,
+    bytes,
+    live = false,
+  }: { count?: number; bytes: number; live?: boolean },
 ): Promise<Doc<'notes'>[]> {
   const taken: Doc<'notes'>[] = []
   let read = 0
   for await (const note of notes) {
-    taken.push(note)
+    if (!live || note.deletedAt === undefined) taken.push(note)
     read += getDocumentSize(note)
     if (taken.length >= count || read >= bytes) break
   }
@@ -195,9 +202,8 @@ export async function findNotes(
       ctx.db
         .query('notes')
         .withIndex('by_group_and_updatedAt', (q) => q.eq('groupId', groupId))
-        .order('desc')
-        .filter((q) => q.eq(q.field('deletedAt'), undefined)),
-      { count: RECENT_NOTES, bytes: RECENT_BYTES },
+        .order('desc'),
+      { count: RECENT_NOTES, bytes: RECENT_BYTES, live: true },
     ),
   ])
   // One unfilled note can come from both of the old indexes. A deleted note is

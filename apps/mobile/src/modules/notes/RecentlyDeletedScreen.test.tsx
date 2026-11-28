@@ -187,8 +187,13 @@ test("a row's sheet restores or deletes for good", () => {
     'Cancel',
   ])
   state.sheet?.pick(0)
-  state.sheet?.pick(1)
   state.sheet?.pick(2)
+  expect(state.calls).toEqual([['restore', 'b']])
+  // Delete for good asks first.
+  state.sheet?.pick(1)
+  expect(state.confirm?.title).toBe('Delete “Garden ideas” for good?')
+  expect(state.calls).toEqual([['restore', 'b']])
+  state.confirm?.onConfirm()
   expect(state.calls).toEqual([
     ['restore', 'b'],
     ['deleteForGood', 'b'],
@@ -198,7 +203,7 @@ test("a row's sheet restores or deletes for good", () => {
 
 test('Empty asks first, then empties', () => {
   const view = mount(<RecentlyDeleted />)
-  const header = mount(<>{state.headerRight?.()}</>)
+  const header = mount(<div>{state.headerRight?.()}</div>)
   ;(header.container.querySelector('[data-testid="notes-deleted-empty"]') as HTMLElement).click()
   expect(state.confirm).toMatchObject({
     title: 'Empty Recently deleted?',
@@ -207,6 +212,18 @@ test('Empty asks first, then empties', () => {
   expect(state.calls).toEqual([])
   state.confirm?.onConfirm()
   expect(state.calls).toEqual([['empty']])
+  header.unmount()
+  view.unmount()
+})
+
+test('a cut list says so in the Empty confirmation', () => {
+  state.deleted = { ...(state.deleted as object), more: true }
+  const view = mount(<RecentlyDeleted />)
+  const header = mount(<div>{state.headerRight?.()}</div>)
+  ;(header.container.querySelector('[data-testid="notes-deleted-empty"]') as HTMLElement).click()
+  expect(state.confirm?.message).toBe(
+    'All 2+ notes are deleted for good. This cannot be undone.',
+  )
   header.unmount()
   view.unmount()
 })

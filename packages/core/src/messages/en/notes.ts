@@ -28,6 +28,8 @@ export const notes = {
       one: '{count} note · kept 30 days',
       other: '{count} notes · kept 30 days',
     },
+    /** More are deleted than the list shows. */
+    countMore: '{count}+ notes · kept 30 days',
     intro:
       'Notes stay here for 30 days, then they are gone for good. Everyone in {group} sees them.',
     daysLeft: { one: '{count} day left', other: '{count} days left' },
@@ -50,6 +52,8 @@ export const notes = {
       one: 'The note is deleted for good. This cannot be undone.',
       other: 'All {count} notes are deleted for good. This cannot be undone.',
     },
+    emptyBodyMore:
+      'All {count}+ notes are deleted for good. This cannot be undone.',
     none: 'Nothing was deleted in the last 30 days.',
     failed: 'That did not work. Try again.',
   },

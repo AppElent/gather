@@ -61,7 +61,9 @@ export function RecentlyDeletedPanel({
             onClick={() =>
               confirm({
                 title: words.emptyTitle,
-                body: plural(locale, count, words.emptyBody),
+                body: deleted?.more
+                  ? fmt(words.emptyBodyMore, { count })
+                  : plural(locale, count, words.emptyBody),
                 confirmLabel: words.emptyLabel,
                 run: () => actions.emptyDeleted(),
               })
@@ -128,6 +130,19 @@ export function RecentlyDeletedPanel({
       )}
     </div>
   )
+}
+
+/** "12 notes · kept 30 days", or "200+ notes …" when the list is cut. */
+export function deletedCount(
+  deleted: { notes: unknown[]; more: boolean },
+  messages: Messages,
+  locale: string,
+): string {
+  const words = messages.notes.deleted
+  const count = deleted.notes.length
+  return deleted.more
+    ? fmt(words.countMore, { count })
+    : plural(locale, count, words.count)
 }
 
 /** "Deleted by Anne · 12 days left". */

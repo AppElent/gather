@@ -1,6 +1,6 @@
 import { NOTE_KEEP_MS } from '@gather/core/notes'
 import { paginationOptsValidator } from 'convex/server'
-import { ConvexError, v } from 'convex/values'
+import { ConvexError, getDocumentSize, v } from 'convex/values'
 import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import {
@@ -10,6 +10,7 @@ import {
   type QueryCtx,
   query,
 } from './_generated/server'
+import { rejectConnectedApps } from './lib/connectedApps'
 import { findInGroup, requireGroupBySlug, requireInGroup } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import {
@@ -64,13 +65,16 @@ function withEditors(ctx: QueryCtx, me: Id<'users'>) {
   }
 }
 
-/** A Group's notes, most recently changed first; never a deleted one. */
+/**
+ * A Group's notes, most recently changed first, deleted ones among them: read
+ * it through `takeNotes` with `live`, which counts the deleted notes' bytes
+ * against the bound while it leaves them out (APP-346).
+ */
 function newestNotes(ctx: QueryCtx, groupId: Id<'groups'>) {
   return ctx.db
     .query('notes')
     .withIndex('by_group_and_updatedAt', (q) => q.eq('groupId', groupId))
     .order('desc')
-    .filter((q) => q.eq(q.field('deletedAt'), undefined))
 }
 
 /**
@@ -129,6 +133,7 @@ export const list = query({
   handler: async (ctx, args) => {
     const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
     const notes = await takeNotes(newestNotes(ctx, group._id), {
+      live: true,
       bytes: READ_BYTES,
     })
     // A note shows who last touched it, by name — never the id.
@@ -180,7 +185,10 @@ export const listPage = query({
   }),
   handler: async (ctx, args) => {
     const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
-    const newest = newestNotes(ctx, group._id)
+    // `maximumBytesRead` counts the deleted notes the filter skips.
+    const newest = newestNotes(ctx, group._id).filter((q) =>
+      q.eq(q.field('deletedAt'), undefined),
+    )
     const result = await (args.pinnedOnly
       ? newest.filter((q) => q.eq(q.field('pinned'), true))
       : args.unpinnedOnly
@@ -209,6 +217,7 @@ export const listPinned = query({
   handler: async (ctx, args) => {
     const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
     const notes = await takeNotes(newestNotes(ctx, group._id), {
+      live: true,
       bytes: READ_BYTES,
     })
     return await Promise.all(
@@ -256,6 +265,7 @@ export const picker = query({
   handler: async (ctx, args) => {
     const { group } = await requireGroupBySlug(ctx, args.groupSlug)
     const notes = await takeNotes(newestNotes(ctx, group._id), {
+      live: true,
       count: PICKER_NOTES,
       bytes: READ_BYTES,
     })
@@ -455,6 +465,10 @@ export const listDeleted = query({
       bytes: READ_BYTES,
     })
     const shown = notes.slice(0, DELETED_PAGE)
+    // The byte bound can end the read before the count does; then there may
+    // be more as well.
+    const bytes = notes.reduce((sum, note) => sum + getDocumentSize(note), 0)
+    const more = notes.length > shown.length || bytes >= READ_BYTES
     const names = new Map<Id<'users'>, Promise<string | null>>()
     const nameOf = (id: Id<'users'>) => {
       let name = names.get(id)
@@ -474,7 +488,7 @@ export const listDeleted = query({
           deletedByMe: note.deletedBy === user._id,
         })),
       ),
-      more: notes.length > shown.length,
+      more,
     }
   },
 })
@@ -496,11 +510,15 @@ export const restore = mutation({
   },
 })
 
-/** Deletes one note in Recently deleted for good (APP-346). */
+/**
+ * Deletes one note in Recently deleted for good (APP-346). In the app only: a
+ * connected app may delete a note, which can be restored, but never destroy one.
+ */
 export const deleteForGood = mutation({
   args: { groupSlug: v.string(), noteId: v.id('notes') },
   returns: v.null(),
   handler: async (ctx, args) => {
+    await rejectConnectedApps(ctx)
     const { doc } = await requireDeleted(ctx, args.groupSlug, args.noteId)
     await destroyNote(ctx, doc)
     return null
@@ -509,12 +527,14 @@ export const deleteForGood = mutation({
 
 /**
  * Empties Recently deleted (APP-346): every note deleted before now, for good.
- * A page at a time; a Group with more goes on in `emptyDeletedStep`.
+ * A page at a time; a Group with more goes on in `emptyDeletedStep`. In the app
+ * only, as `deleteForGood`.
  */
 export const emptyDeleted = mutation({
   args: { groupSlug: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
+    await rejectConnectedApps(ctx)
     const { group } = await requireGroupBySlug(ctx, args.groupSlug)
     await emptyPage(ctx, group._id, Date.now() + 1)
     return null
@@ -553,8 +573,11 @@ async function emptyPage(
     })
 }
 
-/** Groups the daily purge looks at per step. */
-const PURGE_GROUPS = 100
+/**
+ * Groups the daily purge looks at per step. Each look reads one note, up to
+ * 1 MiB, so a step stays well under a mutation's 16 MiB of reads.
+ */
+const PURGE_GROUPS = 10
 
 /**
  * The daily purge (APP-346), run by `crons.ts`: every note deleted more than

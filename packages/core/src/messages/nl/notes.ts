@@ -24,6 +24,7 @@ export const notes = {
       one: '{count} notitie · 30 dagen bewaard',
       other: '{count} notities · 30 dagen bewaard',
     },
+    countMore: '{count}+ notities · 30 dagen bewaard',
     intro:
       'Notities blijven hier 30 dagen en verdwijnen dan voorgoed. Iedereen in {group} ziet ze.',
     daysLeft: { one: 'nog {count} dag', other: 'nog {count} dagen' },
@@ -44,6 +45,8 @@ export const notes = {
       other:
         'Alle {count} notities worden definitief verwijderd. Dit kan niet ongedaan worden gemaakt.',
     },
+    emptyBodyMore:
+      'Alle {count}+ notities worden definitief verwijderd. Dit kan niet ongedaan worden gemaakt.',
     none: 'De afgelopen 30 dagen is niets verwijderd.',
     failed: 'Dat lukte niet. Probeer het opnieuw.',
   },

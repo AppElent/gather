@@ -14,6 +14,7 @@ import {
 } from '../test/convexHarness'
 import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
+import { CONNECTED_APP_REFUSED } from './lib/connectedApps'
 
 const DAY = 24 * 60 * 60 * 1000
 const NOW = Date.UTC(2026, 10, 28, 12)
@@ -243,6 +244,26 @@ describe('Recently deleted', () => {
     ).rejects.toThrow(/Note not found/)
   })
 
+  test('a connected app may delete and restore, but never destroy', async () => {
+    const { t, add } = await household()
+    const noteId = await add('Wifi code')
+    const app = t.withIdentity({
+      ...alice,
+      client_id: 'mcp-client',
+      scope: 'gather:read gather:write',
+    })
+    await app.mutation(api.notes.remove, { groupSlug, noteId })
+    await expect(
+      app.mutation(api.notes.deleteForGood, { groupSlug, noteId }),
+    ).rejects.toThrow(CONNECTED_APP_REFUSED)
+    await expect(
+      app.mutation(api.notes.emptyDeleted, { groupSlug }),
+    ).rejects.toThrow(CONNECTED_APP_REFUSED)
+    expect(await stored(t, noteId)).not.toBeNull()
+    await app.mutation(api.notes.restore, { groupSlug, noteId })
+    expect((await stored(t, noteId))?.deletedAt).toBeUndefined()
+  })
+
   test('emptying destroys every deleted note, page after page, and no other', async () => {
     const { t, asAlice, asBob, home, aliceId } = await household()
     const many = 450
@@ -314,6 +335,34 @@ describe('the daily purge', () => {
     await settle(t)
     expect(await stored(t, recent)).toBeNull()
     expect(await stored(t, live)).not.toBeNull()
+  })
+
+  test('reaches every Group, page after page of them', async () => {
+    const { t, aliceId } = await household()
+    const old = await t.run(async (ctx) => {
+      const ids: Id<'notes'>[] = []
+      for (let i = 0; i < 25; i++) {
+        const groupId = await seedGroup(ctx, {
+          name: `Purge ${i}`,
+          slug: `purge-${i}`,
+        })
+        ids.push(
+          await ctx.db.insert('notes', {
+            groupId,
+            title: `Old ${i}`,
+            body: '',
+            createdBy: aliceId,
+            updatedAt: 0,
+            deletedAt: NOW - 40 * DAY,
+            deletedBy: aliceId,
+          }),
+        )
+      }
+      return ids
+    })
+    await t.mutation(internal.notes.purgeExpired, {})
+    await settle(t)
+    for (const id of old) expect(await stored(t, id)).toBeNull()
   })
 
   test('is in the cron list', async () => {
