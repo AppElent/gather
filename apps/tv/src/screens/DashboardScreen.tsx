@@ -3,6 +3,8 @@
  * this week, live through one Convex subscription (`tv.dashboard`). The
  * household switcher top right is the only thing the remote can focus.
  */
+
+import type { GroceryUnit } from '@gather/core/groceries'
 import { fmt } from '@gather/core/i18n'
 import { useConvexConnectionState, useQuery } from 'convex/react'
 import { useRouter } from 'expo-router'
@@ -18,6 +20,8 @@ import {
   groceryAmount,
   groupClock,
   mealsView,
+  type TvEvent,
+  type TvMeal,
   taskMeta,
 } from '../dashboard/model'
 import { useLocale, useMessages } from '../i18n'
@@ -66,20 +70,59 @@ function useOfflineSince<T>(data: T | undefined, label: string): string | null {
   return offline ? lastAnswer.current : null
 }
 
+/** What `tv.dashboard` answers, as the view reads it. */
+export interface DashboardData {
+  today: string
+  events: TvEvent[]
+  meals: TvMeal[]
+  groceries: {
+    listName: string
+    items: { id: string; title: string; quantity?: number; unit?: GroceryUnit }[]
+    more: number
+  } | null
+  tasks: { id: string; title: string; dueDate: string; assignee?: string }[]
+  moreTasks: number
+}
+
 export function DashboardScreen({ group }: { group: DashboardGroup }) {
   const router = useRouter()
-  const colors = useColors()
-  const tints = useTints()
-  const locale = useLocale()
-  const messages = useMessages()
-  const words = messages.tv.dashboard
-  const u = useWindowDimensions().width / 1920
   const clock = useGroupClock(group.timeZone)
   const data = useQuery(api.tv.dashboard, {
     groupSlug: group.slug,
     today: clock.today,
   })
   const offlineSince = useOfflineSince(data, clock.label)
+  return (
+    <DashboardView
+      group={group}
+      clock={clock}
+      data={data}
+      offlineSince={offlineSince}
+      onSwitchGroup={() => router.push('/picker')}
+    />
+  )
+}
+
+/** The dashboard as drawn, from an answer of `tv.dashboard` (undefined while loading). */
+export function DashboardView({
+  group,
+  clock,
+  data,
+  offlineSince,
+  onSwitchGroup,
+}: {
+  group: DashboardGroup
+  clock: { today: string; minutes: number; label: string }
+  data: DashboardData | undefined
+  offlineSince: string | null
+  onSwitchGroup: () => void
+}) {
+  const colors = useColors()
+  const tints = useTints()
+  const locale = useLocale()
+  const messages = useMessages()
+  const words = messages.tv.dashboard
+  const u = useWindowDimensions().width / 1920
   const today = data?.today ?? clock.today
   const events = data?.events ?? []
   const rows = agendaRows(events, today, clock.minutes, words)
@@ -125,7 +168,7 @@ export function DashboardScreen({ group }: { group: DashboardGroup }) {
             unit={u}
             label={words.switchGroup}
             restBackground={colors.surface}
-            onPress={() => router.push('/picker')}
+            onPress={onSwitchGroup}
             style={{
               height: 72 * u,
               paddingHorizontal: 32 * u,
@@ -229,7 +272,7 @@ export function DashboardScreen({ group }: { group: DashboardGroup }) {
         </Panel>
 
         <View style={{ flex: 2, gap: 32 * u }}>
-          <View style={{ flex: 1, flexDirection: 'row', gap: 32 * u }}>
+          <View style={{ flex: 1.6, flexDirection: 'row', gap: 32 * u }}>
             <Panel
               unit={u}
               colors={colors}
@@ -250,7 +293,9 @@ export function DashboardScreen({ group }: { group: DashboardGroup }) {
                   >
                     <Text style={text(26, { color: colors.muted })}>{words.tonight}</Text>
                     <Text
-                      numberOfLines={2}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.7}
                       style={text(40, { fontWeight: '700', lineHeight: 48 * u })}
                     >
                       {meals.tonight.title}
