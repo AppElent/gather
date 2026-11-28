@@ -330,3 +330,13 @@ describe('replacing a meter (APP-721)', () => {
     view.unmount()
   })
 })
+
+test('the address opens its sheet, for every Member (APP-579)', () => {
+  energyState.queries['energySources:list'] = { ...list, canManage: false }
+  const view = mount(createElement(EnergySourcesScreen))
+  const row = byTestId('energy-address-row')
+  expect(row?.textContent).toContain('Thuis')
+  row?.click()
+  expect(energyState.pushes).toEqual(['/all/energy/address'])
+  view.unmount()
+})

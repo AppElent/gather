@@ -124,8 +124,9 @@ function Sources({ list }: { list: SourceList }) {
   const enelogic = list.sources.some((each) => each.kind === 'enelogic')
   const openEnelogic = () =>
     void openWebPage(ENELOGIC_WEB_URL, t.errors.openPageFailed)
-  const open = (path: '/all/energy/readings' | '/all/energy/connect') =>
-    router.push(moduleHref(path))
+  const open = (
+    path: '/all/energy/readings' | '/all/energy/connect' | '/all/energy/address',
+  ) => router.push(moduleHref(path))
   const [swapping, setSwapping] = useState<Id<'energyChannels'> | null>(null)
   const [swapped, setSwapped] = useState(false)
   const number = (value: number) =>
@@ -353,6 +354,20 @@ function Sources({ list }: { list: SourceList }) {
             key="homeWizard"
             title={copy.homeWizard}
             subtitle={copy.homeWizardSoon}
+          />
+        </InsetList>
+      </View>
+
+      <View style={styles.section}>
+        <SectionLabel>{words.address.title}</SectionLabel>
+        <InsetList testID="energy-address">
+          <InsetRow
+            key="address"
+            testID="energy-address-row"
+            title={list.siteName}
+            subtitle={words.address.rowSub}
+            chevron
+            onPress={() => open('/all/energy/address')}
           />
         </InsetList>
       </View>

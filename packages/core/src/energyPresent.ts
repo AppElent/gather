@@ -644,3 +644,77 @@ export * from './energyPricePresent'
 
 // -- Solar and battery (APP-496) ----------------------------------------------------
 export * from './energySolarPresent'
+
+/** What removing an address deletes, as `energy.removal` counts it (APP-579). */
+export interface EnergyRemoval {
+  name: string
+  sources: string[]
+  channels: number
+  hours: { count: number; more: boolean }
+  readings: { count: number; more: boolean }
+  contracts: number
+  priceFeed: boolean
+  solar: number
+  batteries: number
+}
+
+/**
+ * The confirmation's list of what goes with the address (APP-579): one line
+ * per kind of data it has, in the design's order, and none for what it has
+ * not. Counts read in the reader's language ("41.280").
+ */
+export function energyRemovalLines(
+  removal: EnergyRemoval,
+  words: EnergyWords,
+  locale: string,
+): string[] {
+  const copy = words.address
+  const count = (
+    value: number,
+    forms: { one: string; other: string },
+  ): string =>
+    fmt(value === 1 ? forms.one : forms.other, {
+      count: formatEnergyNumber(value, locale, 0),
+    })
+  const capped = (
+    figure: { count: number; more: boolean },
+    forms: { one: string; other: string },
+    more: string,
+  ) =>
+    figure.more
+      ? fmt(more, { count: formatEnergyNumber(figure.count, locale, 0) })
+      : count(figure.count, forms)
+  const lines: string[] = []
+  if (removal.sources.length > 0) {
+    lines.push(
+      fmt(count(removal.sources.length, copy.sources), {
+        names: removal.sources.join(', '),
+      }),
+    )
+  }
+  if (removal.channels > 0) {
+    lines.push(
+      fmt(copy.channelsWith, {
+        channels: count(removal.channels, copy.channels),
+        hours: capped(removal.hours, copy.hours, copy.hoursMore),
+        readings: capped(removal.readings, copy.readings, copy.readingsMore),
+      }),
+    )
+  }
+  if (removal.contracts > 0) {
+    const contracts = count(removal.contracts, copy.contracts)
+    lines.push(
+      removal.priceFeed ? fmt(copy.contractsAndFeed, { contracts }) : contracts,
+    )
+  } else if (removal.priceFeed) {
+    lines.push(copy.feedOnly)
+  }
+  if (removal.solar > 0 && removal.batteries > 0) {
+    lines.push(copy.solarAndBattery)
+  } else if (removal.solar > 0) {
+    lines.push(copy.solarOnly)
+  } else if (removal.batteries > 0) {
+    lines.push(copy.batteryOnly)
+  }
+  return lines
+}
