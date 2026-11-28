@@ -644,7 +644,7 @@ describe('removing the address (APP-579)', () => {
     expect(overview).toMatchObject({ site: { name: 'Nieuw' }, sources: [] })
   })
 
-  test('a year of hours goes a page at a time, and the count stops at its cap', async () => {
+  test('three years of hours go a page at a time, and the count stops at its cap', async () => {
     const limited = convexTest({ schema, modules, transactionLimits: true })
     const ids = await limited.run(async (ctx) => {
       const aliceId = await ctx.db.insert('users', {

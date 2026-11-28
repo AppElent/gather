@@ -2,8 +2,9 @@
  * Energy: what a Group's home uses, produces and pays (APP-491, ADR-0051).
  *
  * The Module's shell (APP-492): the Group's address and the source it starts
- * with, and renaming or removing that address (APP-579). Readings, usage, contracts, Home Assistant and prices each have their
- * own `energy*.ts` beside this file.
+ * with, and renaming or removing that address (APP-579). Readings, usage,
+ * contracts, Home Assistant and prices each have their own `energy*.ts`
+ * beside this file.
  *
  * Every function is Group-scoped and authorises through the Group the caller
  * names (ADR-0031). A House or site in another Group answers like one that

@@ -330,7 +330,6 @@ export const energy = {
     nextYear: 'Next year',
     costNotAvailable: 'Not available yet',
   },
-  /** Where the figures come from (section 8). */
   /** Renaming or removing the address (APP-579). */
   address: {
     title: 'Address',
@@ -363,6 +362,7 @@ export const energy = {
     solarOnly: 'Solar panels',
     batteryOnly: 'Battery',
   },
+  /** Where the figures come from (section 8). */
   sources: {
     title: 'Sources',
     summary: '{sources} · {channels}',
