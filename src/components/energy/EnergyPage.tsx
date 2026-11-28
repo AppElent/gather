@@ -1,4 +1,8 @@
-import { checkEnergySiteName, ENERGY_LIMITS } from '@gather/core/energy'
+import {
+  checkEnergySiteName,
+  ENERGY_LIMITS,
+  energySolarSocLatest,
+} from '@gather/core/energy'
 import {
   type EnergySourceState,
   energyHomeBattery,
@@ -117,8 +121,10 @@ function SiteHome({
     api.energyUsage.day,
     hourly ? { groupSlug, day: today, today } : 'skip',
   )
-  const solarOrBattery =
-    hourly && (period.channels.solar || period.channels.battery)
+  // A charge level alone has a battery to show too (APP-973).
+  const battery =
+    period?.channels.battery === true || period?.channels.batterySoc === true
+  const solarOrBattery = hourly && (period.channels.solar || battery)
   const solar = useQuery(
     api.energySolar.month,
     solarOrBattery ? { groupSlug, month, today } : 'skip',
@@ -206,10 +212,11 @@ function SiteHome({
         )
       ) : null}
 
-      {period?.channels.battery && day ? (
+      {battery && day ? (
         <BatteryHomeCard
           period={day}
           today={solar?.days.find((each) => each.day === today)}
+          monthSoc={solar ? energySolarSocLatest(solar.days) : null}
           now={now}
         />
       ) : null}
@@ -282,10 +289,12 @@ function SiteHome({
 function BatteryHomeCard({
   period,
   today,
+  monthSoc,
   now,
 }: {
   period: EnergyPeriod
   today: EnergySolarMonth['days'][number] | undefined
+  monthSoc: number | null
   now: number
 }) {
   const { messages, locale } = useI18n()
@@ -296,6 +305,7 @@ function BatteryHomeCard({
     now,
     messages.energy,
     locale,
+    monthSoc,
   )
   if (!card.state && card.percent === null && !card.value) return null
   return (

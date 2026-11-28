@@ -50,6 +50,8 @@ const solarDayValidator = v.object({
   consumptionKwh: nullableNumber,
   ownKwh: nullableNumber,
   battery: v.union(batteryDayValidator, v.null()),
+  /** The day's latest measured charge level in percent (APP-973). */
+  socPercent: nullableNumber,
   /** What the roof and the battery earned; null without a price or a figure. */
   solarEur: nullableNumber,
   batteryEur: nullableNumber,

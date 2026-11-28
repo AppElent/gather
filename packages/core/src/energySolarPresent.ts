@@ -458,13 +458,18 @@ export function energyPaybackText(
 
 // -- Home ----------------------------------------------------------------------------------
 
-/** Home's battery card: what it does now, how full it is, what it earned. */
+/**
+ * Home's battery card: what it does now, how full it is, what it earned.
+ * `monthSoc` is the month's last charge level, shown until today has one
+ * (APP-973).
+ */
 export function energyHomeBattery(
   hours: readonly EnergySolarChartHour[],
   today: EnergySolarDay | undefined,
   now: number,
   words: EnergyWords,
   locale: string,
+  monthSoc: number | null = null,
 ): { state: string | null; percent: number | null; value: string | null; label: string } {
   const copy = words.solar
   // An hour or two is how far behind Home Assistant runs; older is not "now".
@@ -494,7 +499,7 @@ export function energyHomeBattery(
           },
         )
       : null
-  const percent = energySocNow(hours)
+  const percent = energySocNow(hours) ?? monthSoc
   const battery = today?.battery
   const eur =
     battery && battery.chargeEur !== null && battery.dischargeEur !== null

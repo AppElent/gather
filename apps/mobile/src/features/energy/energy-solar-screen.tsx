@@ -11,6 +11,7 @@ import {
   type EnergySolarTotals,
   energyMonthOf,
   energyPayback,
+  energySolarSocLatest,
   energySolarTotals,
 } from '@gather/core/energy'
 import {
@@ -220,13 +221,16 @@ function Figures({
   const { t } = useI18n()
   const words = t.energy
   const period = useQuery(api.energyUsage.day, { groupSlug, day: today, today })
-  const totals = energySolarTotals(
-    range === 'today' ? data.days.filter((each) => each.day === today) : data.days,
-  )
-  // The charge level is the battery's now, so the month shows it too (APP-922).
+  const days =
+    range === 'today' ? data.days.filter((each) => each.day === today) : data.days
+  const totals = energySolarTotals(days)
+  // The charge level is the battery's now, so the month shows it too (APP-922),
+  // and the month's last one stands in until today has an hour (APP-973).
   const todayHours = period?.hours ?? null
-  const percent =
-    data.batterySoc && todayHours ? energySocNow(todayHours) : null
+  const percent = data.batterySoc
+    ? ((todayHours ? energySocNow(todayHours) : null) ??
+      energySolarSocLatest(days))
+    : null
   if (totals.producedKwh === null && totals.battery === null && percent === null) {
     // A site that measures only the charge level waits for today's hours.
     if (data.batterySoc && period === undefined) return null

@@ -171,6 +171,42 @@ test('a charge level alone shows the battery, today and this month (APP-922)', a
   view.unmount()
 })
 
+test('a charge level alone shows its month before today has an hour (APP-973)', async () => {
+  const empty = {
+    producedKwh: null,
+    selfUsedKwh: null,
+    returnedKwh: null,
+    selfUsedEur: null,
+    consumptionKwh: null,
+    ownKwh: null,
+    battery: null,
+    solarEur: null,
+    batteryEur: null,
+  }
+  energyState.queries['energySolar:month'] = solarMonth({
+    solar: false,
+    battery: false,
+    batterySoc: true,
+    firstDay: null,
+    days: [
+      { day: '2026-11-22', ...empty, socPercent: 52 },
+      { day: TODAY, ...empty, socPercent: null },
+    ],
+  })
+  energyState.queries['energyUsage:day'] = usagePeriod({
+    days: [TODAY],
+    lastDay: TODAY,
+    hasHourly: true,
+    channels: { batterySoc: true },
+    hours: [],
+  })
+  const view = open()
+  expect(document.body.textContent).toContain('No figures for today yet.')
+  await click('segment-month')
+  expect(byTestId('energy-solar-battery')?.textContent).toContain('52%')
+  view.unmount()
+})
+
 test('typed readings: why there is nothing, and no zeros', () => {
   energyState.queries['energySolar:month'] = solarMonth({
     status: 'noHourly',

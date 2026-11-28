@@ -150,6 +150,34 @@ describe('EnergySolarPage', () => {
     expect(screen.getByRole('region', { name: 'Battery' })).toHaveTextContent('64%')
   })
 
+  test('a charge level alone shows its month before today has an hour (APP-973)', () => {
+    const empty = {
+      producedKwh: null,
+      selfUsedKwh: null,
+      returnedKwh: null,
+      selfUsedEur: null,
+      consumptionKwh: null,
+      ownKwh: null,
+      battery: null,
+      solarEur: null,
+      batteryEur: null,
+    }
+    state.solar = solarMonth({
+      solar: false,
+      battery: false,
+      firstDay: null,
+      days: [
+        { day: '2026-11-19', ...empty, socPercent: 52 },
+        { day: '2026-11-20', ...empty, socPercent: null },
+      ],
+    })
+    state.day = { ...batteryDay(), hours: [] }
+    renderInGroup(<EnergySolarPage />)
+    expect(screen.getByText('No figures for today yet.')).toBeVisible()
+    fireEvent.click(screen.getByRole('tab', { name: 'November' }))
+    expect(screen.getByRole('region', { name: 'Battery' })).toHaveTextContent('52%')
+  })
+
   test('earnings without a price say they are not known', () => {
     const month = solarMonth()
     const day = month.days[0]

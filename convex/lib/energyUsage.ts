@@ -900,6 +900,7 @@ function solarHours(
       solarKwh: bucket.solar ?? off(at),
       chargeKwh: bucket.charge,
       dischargeKwh: bucket.discharge,
+      socPercent: bucket.socCount ? bucket.socSum / bucket.socCount : null,
       importPrice: energyHourImportPrice(
         contract as EnergyContractTerms | undefined,
         prices.electricity(at, at + HOUR_MS),
