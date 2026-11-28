@@ -363,6 +363,10 @@ export const energy = {
     adminsConnect: 'Only admins of the Group can connect Home Assistant.',
     tariffs: '{name} (off-peak, normal)',
     battery: 'Battery charged and discharged',
+    /** With two assets of a kind: which one a channel measures (APP-1011). */
+    asset: 'Belongs to',
+    assetNone: 'Choose',
+    pickAsset: 'Which panels or battery does {name} measure?',
     problems: {
       unreachable: 'Home Assistant does not answer.',
       notHomeAssistant: 'The address does not answer as Home Assistant.',

@@ -1,19 +1,28 @@
 import {
+  type EnergyChannelRow,
   energyChannelRows,
   energyManualLine,
   energySourceLine,
   energyStaleStatistics,
 } from '@gather/core/energy-present'
-import { useQuery } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
-import type { ReactNode } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
+import type { Id } from '../../../convex/_generated/dataModel'
 import { fmt, plural, useI18n } from '../../lib/i18n'
 import { linkTo } from '../../lib/links'
 import { Breadcrumbs } from '../app/Breadcrumbs'
 import { SurfaceCard } from '../app/ShellPrimitives'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
-import { energyTrail, NavRow, RowList, ValueRow } from './energyShared'
+import {
+  energyTrail,
+  FIELD,
+  NavRow,
+  RowList,
+  useEnergyRefusal,
+  ValueRow,
+} from './energyShared'
 
 type SourceList = NonNullable<FunctionReturnType<typeof api.energySources.list>>
 
@@ -60,6 +69,7 @@ function Sources({ list }: { list: SourceList }) {
     list.channels,
     words,
     list.sources.flatMap(energyStaleStatistics),
+    list.assets,
   )
   const homeAssistant = list.sources.some(
     (each) => each.kind === 'homeAssistant',
@@ -115,15 +125,32 @@ function Sources({ list }: { list: SourceList }) {
           <p className="m-0 text-sm text-[var(--muted)]">{copy.channelsNone}</p>
         ) : (
           <RowList>
-            {rows.map((row) => (
-              <ValueRow
-                key={row.key}
-                label={row.name}
-                sub={row.stale ? copy.channelStale : undefined}
-                danger={row.stale}
-                value={label.get(row.sourceId) ?? ''}
-              />
-            ))}
+            {rows.map((row) => {
+              const sub = [row.detail, row.stale ? copy.channelStale : null]
+                .filter(Boolean)
+                .join(' · ')
+              const channel = (
+                <ValueRow
+                  key={row.key}
+                  label={row.name}
+                  sub={sub || undefined}
+                  danger={row.stale}
+                  value={label.get(row.sourceId) ?? ''}
+                />
+              )
+              return row.asset ? (
+                <div key={row.key} data-testid={`energy-channel-${row.key}`}>
+                  {channel}
+                  <AssetPicker
+                    // The sensor tells two channels of one kind apart.
+                    name={row.detail ?? row.name}
+                    asset={row.asset}
+                  />
+                </div>
+              ) : (
+                channel
+              )
+            })}
           </RowList>
         )}
         <p className="m-0 text-sm text-[var(--muted)]">{copy.channelsNote}</p>
@@ -166,6 +193,75 @@ function Sources({ list }: { list: SourceList }) {
         </RowList>
       </Section>
     </>
+  )
+}
+
+/**
+ * Which panels or battery a channel measures, when the site has more than one
+ * of its kind (APP-1011). The same list picker as the house on the Energy
+ * form; picking saves.
+ */
+function AssetPicker({
+  name,
+  asset,
+}: {
+  name: string
+  asset: NonNullable<
+    EnergyChannelRow<Id<'energyChannels'>, Id<'energyAssets'>>['asset']
+  >
+}) {
+  const group = useRequiredCurrentGroup()
+  const { messages } = useI18n()
+  const copy = messages.energy.sources
+  const refusal = useEnergyRefusal()
+  const save = useMutation(api.energySources.setChannelAsset)
+  const [error, setError] = useState<string | null>(null)
+  const ids = useId()
+
+  const pick = async (id: string) => {
+    const assetId = asset.options.find((each) => each._id === id)?._id
+    if (!assetId || assetId === asset.assetId) return
+    setError(null)
+    try {
+      await save({ groupSlug: group.slug, channelId: asset.channelId, assetId })
+    } catch (caught) {
+      setError(refusal(caught))
+    }
+  }
+
+  return (
+    <div className="grid gap-1 px-4 pb-3">
+      <label className="flex items-center justify-between gap-3">
+        <span className="text-sm text-[var(--muted)]">{copy.asset}</span>
+        <select
+          className={`${FIELD} max-w-60`}
+          value={asset.assetId ?? ''}
+          aria-description={fmt(copy.pickAsset, { name })}
+          aria-describedby={error ? `${ids}-error` : undefined}
+          onChange={(event) => void pick(event.target.value)}
+        >
+          {asset.assetId === null ? (
+            <option value="" disabled>
+              {copy.assetNone}
+            </option>
+          ) : null}
+          {asset.options.map((each) => (
+            <option key={each._id} value={each._id}>
+              {each.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error ? (
+        <p
+          id={`${ids}-error`}
+          role="alert"
+          className="m-0 text-sm text-[var(--danger)]"
+        >
+          {error}
+        </p>
+      ) : null}
+    </div>
   )
 }
 

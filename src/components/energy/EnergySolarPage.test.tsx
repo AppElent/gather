@@ -161,6 +161,7 @@ describe('EnergySolarPage', () => {
       battery: null,
       solarEur: null,
       batteryEur: null,
+      assetKwh: [],
     }
     state.solar = solarMonth({
       solar: false,

@@ -339,6 +339,9 @@ export const energy = {
     adminsConnect: 'Alleen beheerders van de Groep kunnen Home Assistant koppelen.',
     tariffs: '{name} (dal, normaal)',
     battery: 'Batterij geladen en ontladen',
+    asset: 'Hoort bij',
+    assetNone: 'Kies',
+    pickAsset: 'Welke panelen of batterij meet {name}?',
     problems: {
       unreachable: 'Home Assistant antwoordt niet.',
       notHomeAssistant: 'Op het adres antwoordt geen Home Assistant.',

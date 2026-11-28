@@ -419,6 +419,8 @@ function Assets({
   const copy = messages.energy.solar
   const payback = useEnergyPaybackDays(groupSlug, data, today)
   const all = data.assets.map((each) => each.asset)
+  // With ids, payback shares a day by what each asset measured (APP-1011).
+  const owned = data.assets.map(({ _id, asset }) => ({ ...asset, id: _id }))
   const anyPrice = all.some((asset) => asset.purchaseCents !== undefined)
   const days = payback?.days ?? []
   return (
@@ -433,7 +435,7 @@ function Assets({
             data.status === 'ok' && payback
               ? energyPaybackText(
                   asset,
-                  energyPayback(asset, all, days),
+                  energyPayback(owned[index] ?? asset, owned, days),
                   messages.energy,
                   locale,
                 )

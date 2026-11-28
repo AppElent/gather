@@ -495,6 +495,8 @@ function Assets({
   const words = t.energy
   const payback = useEnergyPaybackDays(groupSlug, data, today)
   const all = data.assets.map((each) => each.asset)
+  // With ids, payback shares a day by what each asset measured (APP-1011).
+  const owned = data.assets.map(({ _id, asset }) => ({ ...asset, id: _id }))
   const anyPrice = all.some((asset) => asset.purchaseCents !== undefined)
   const shown = data.status === 'ok'
   return (
@@ -503,12 +505,12 @@ function Assets({
         {anyPrice && shown ? words.solar.payback : words.solar.assets}
       </SectionLabel>
       <InsetList testID="energy-assets">
-        {data.assets.map(({ _id, asset }) => {
+        {data.assets.map(({ _id, asset }, index) => {
           const text =
             shown && payback
               ? energyPaybackText(
                   asset,
-                  energyPayback(asset, all, payback.days),
+                  energyPayback(owned[index] ?? asset, owned, payback.days),
                   words,
                   locale,
                 )

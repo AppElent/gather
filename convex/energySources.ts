@@ -9,6 +9,7 @@
  * internal functions only, to the action that puts it on the socket.
  */
 import {
+  ENERGY_ASSET_KIND_OF,
   ENERGY_CHANNEL_ORDER,
   energyChannelsOverlap,
   energyChannelUnit,
@@ -28,6 +29,7 @@ import {
 } from './_generated/server'
 import { rejectConnectedApps } from './lib/connectedApps'
 import {
+  energyAssetKindValidator,
   energyChannelKindValidator,
   energySourceKindValidator,
   energySourceStatusValidator,
@@ -40,7 +42,7 @@ import {
   mostChannelsInAMonth,
 } from './lib/energyChannelLimit'
 import { reconcileManualChannels } from './lib/energyManual'
-import { primarySiteOf } from './lib/energyUsage'
+import { primarySiteOf, siteAssets } from './lib/energyUsage'
 import { requireGroupBySlug } from './lib/groupAccess'
 
 const HOUR_MS = 3_600_000
@@ -125,6 +127,16 @@ export const list = query({
           kind: energyChannelKindValidator,
           tariff: v.optional(energyTariffValidator),
           statisticId: v.optional(v.string()),
+          /** The solar panels or battery it measures (APP-1011). */
+          assetId: v.optional(v.id('energyAssets')),
+        }),
+      ),
+      /** The site's assets, so a channel can say whose it is. */
+      assets: v.array(
+        v.object({
+          _id: v.id('energyAssets'),
+          kind: energyAssetKindValidator,
+          name: v.string(),
         }),
       ),
     }),
@@ -133,7 +145,10 @@ export const list = query({
     const { group, role } = await requireGroupBySlug(ctx, args.groupSlug)
     const site = await primarySiteOf(ctx, group._id)
     if (!site) return null
-    const { sources, channels } = await siteRows(ctx, site._id)
+    const [{ sources, channels }, assets] = await Promise.all([
+      siteRows(ctx, site._id),
+      siteAssets(ctx, site._id),
+    ])
     const canManage = role === 'admin'
     return {
       siteName: site.name,
@@ -179,8 +194,50 @@ export const list = query({
         kind: each.kind,
         tariff: each.tariff,
         statisticId: each.externalRef,
+        assetId: each.assetId,
       })),
+      assets: assets.map(({ _id, kind, name }) => ({ _id, kind, name })),
     }
+  },
+})
+
+/**
+ * Say which of the site's panels or batteries a channel measures (APP-1011),
+ * for a site with more than one of a kind. Any Member, as for the assets
+ * themselves. Refused as not found when either is not this site's, the
+ * channel is retired, or the asset is of another kind.
+ */
+export const setChannelAsset = mutation({
+  args: {
+    groupSlug: v.string(),
+    channelId: v.id('energyChannels'),
+    assetId: v.id('energyAssets'),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    // Stays in the app (ADR-0046).
+    await rejectConnectedApps(ctx)
+    const { group } = await requireGroupBySlug(ctx, args.groupSlug)
+    const site = await primarySiteOf(ctx, group._id)
+    const [channel, asset] = await Promise.all([
+      ctx.db.get(args.channelId),
+      ctx.db.get(args.assetId),
+    ])
+    if (
+      !site ||
+      !channel ||
+      !asset ||
+      channel.siteId !== site._id ||
+      asset.siteId !== site._id ||
+      channel.retiredAt !== undefined ||
+      ENERGY_ASSET_KIND_OF[channel.kind] !== asset.kind
+    ) {
+      throw new ConvexError(energyRefusal('notFound'))
+    }
+    if (channel.assetId !== asset._id) {
+      await ctx.db.patch(channel._id, { assetId: asset._id })
+    }
+    return null
   },
 })
 

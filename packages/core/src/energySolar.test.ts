@@ -5,6 +5,7 @@ import {
   type EnergyPaybackDay,
   type EnergySolarHour,
   energyAssetFromText,
+  energyAssetShares,
   energyBatteryModes,
   energyHourImportPrice,
   energyModeRuns,
@@ -222,6 +223,48 @@ describe('payback', () => {
     expect(energyPayback(second, all, days)?.earnedCents).toBe(50)
     const unsized = [roof, { ...second, peakWatt: undefined }]
     expect(energyPayback(roof, unsized, days)?.earnedCents).toBe(300)
+  })
+
+  test('two of a kind share by what each one measured (APP-1011)', () => {
+    const a = { ...roof, id: 'a' }
+    const b = { ...roof, id: 'b', peakWatt: 1000 }
+    const measured = (kwhA: number, kwhB: number) =>
+      energyAssetShares([
+        { kind: 'solar', assetId: 'a', kwh: kwhA },
+        { kind: 'solar', assetId: 'b', kwh: kwhB },
+        { kind: 'gridImport', kwh: 5 },
+      ])
+    const days = [
+      day('2026-01-01', { assetKwh: measured(1, 3) }),
+      // Nothing measured: by size again.
+      day('2026-01-02', { assetKwh: measured(0, 0) }),
+    ]
+    expect(energyPayback(a, [a, b], days)?.earnedCents).toBe(50 + 150)
+    expect(energyPayback(b, [a, b], days)?.earnedCents).toBe(150 + 50)
+  })
+
+  test('a roof without a channel of its own leaves the kind to size', () => {
+    // Two roofs on one inverter: its one sensor stays tied to the first roof.
+    const a = { ...roof, id: 'a' }
+    const b = { ...roof, id: 'b', peakWatt: 1000 }
+    const days = [
+      day('2026-01-01', {
+        assetKwh: energyAssetShares([{ kind: 'solar', assetId: 'a', kwh: 4 }]),
+      }),
+    ]
+    expect(energyPayback(a, [a, b], days)?.earnedCents).toBe(150)
+    expect(energyPayback(b, [a, b], days)?.earnedCents).toBe(50)
+  })
+
+  test('a channel of no asset leaves its kind to size', () => {
+    expect(
+      energyAssetShares([
+        { kind: 'solar', assetId: 'a', kwh: 1 },
+        { kind: 'solar', kwh: 2 },
+        { kind: 'batteryDischarge', assetId: 'home', kwh: 1 },
+        { kind: 'batteryCharge', kwh: 4 },
+      ]),
+    ).toEqual([{ assetId: 'home', kind: 'battery', kwh: 1 }])
   })
 
   test('without a price or a day there is nothing to say', () => {
