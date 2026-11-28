@@ -97,6 +97,37 @@ vi.mock('../../theme/tokens', () => ({
   TYPE: new Proxy({}, { get: () => ({}) }),
   useTokens: () => new Proxy({}, { get: (_, key) => String(key) }),
 }))
+// The body's editor has its own tests (`NoteBody.test.tsx`, `richText.test.ts`);
+// here it is a field that hands the screen Markdown, as it does on the phone.
+vi.mock('./NoteBody', async () => {
+  const React = await import('react')
+  type Editor = {
+    markdown: string
+    onChange: (next: string) => void
+    onDone: () => void
+  }
+  return {
+    useNoteEditor: (
+      markdown: string,
+      onChange: (next: string) => void,
+      onDone: () => void,
+    ): Editor & { editing: boolean } => ({
+      markdown,
+      onChange,
+      onDone,
+      editing: false,
+    }),
+    NoteBody: ({ editor }: { editor: Editor }) =>
+      React.createElement('textarea', {
+        'data-testid': 'note-body',
+        value: editor.markdown,
+        onChange: (event: { target: { value: string } }) =>
+          editor.onChange(event.target.value),
+        onBlur: editor.onDone,
+      }),
+    NoteFormatBar: () => null,
+  }
+})
 vi.mock('../../observability/report', () => ({
   reportError: (error: unknown) => state.reported.push(error),
 }))

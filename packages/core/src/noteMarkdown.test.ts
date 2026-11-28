@@ -1,0 +1,197 @@
+import { describe, expect, test } from 'vitest'
+import {
+  noteLinkFromInput,
+  noteLinkUrl,
+  noteMarkdownText,
+  notePreview,
+  parseInline,
+  parseNoteLine,
+  parseNoteMarkdown,
+  toggleNoteCheck,
+  writeInlineMarkdown,
+  writeNoteLine,
+  writeNoteMarkdown,
+} from './noteMarkdown'
+
+describe('reading a line', () => {
+  test.each([
+    ['## Packing', { kind: 'heading', level: 2 }],
+    ['# Title', { kind: 'heading', level: 1 }],
+    ['- milk', { kind: 'bullet', indent: '' }],
+    ['* milk', { kind: 'bullet', indent: '' }],
+    ['• milk', { kind: 'bullet', indent: '' }],
+    ['  - milk', { kind: 'bullet', indent: '  ' }],
+    ['3. eggs', { kind: 'number', number: 3, delim: '.' }],
+    ['3) eggs', { kind: 'number', number: 3, delim: ')' }],
+    ['- [ ] jackets', { kind: 'check', checked: false }],
+    ['- [x] jackets', { kind: 'check', checked: true }],
+    ['* [X] jackets', { kind: 'check', checked: true }],
+    ['☑ jackets', { kind: 'check', checked: true }],
+    ['#hashtag', { kind: 'paragraph' }],
+    ['-5 degrees', { kind: 'paragraph' }],
+    ['**bold** start', { kind: 'paragraph' }],
+    ['2021 was a year', { kind: 'paragraph' }],
+  ])('%s', (line, expected) => {
+    expect(parseNoteLine(line)).toMatchObject(expected)
+  })
+})
+
+describe('inline marks', () => {
+  test('bold, italic, both, and a link', () => {
+    expect(
+      parseInline('a **b** *c* ***d*** [e](https://x.nl) _f_'),
+    ).toEqual([
+      { text: 'a ' },
+      { text: 'b', bold: true },
+      { text: ' ' },
+      { text: 'c', italic: true },
+      { text: ' ' },
+      { text: 'd', bold: true, italic: true },
+      { text: ' ' },
+      { text: 'e', href: 'https://x.nl' },
+      { text: ' ' },
+      { text: 'f', italic: true },
+    ])
+  })
+
+  test('italic inside bold, bold inside a link', () => {
+    expect(parseInline('**a *b* c**')).toEqual([
+      { text: 'a ', bold: true },
+      { text: 'b', bold: true, italic: true },
+      { text: ' c', bold: true },
+    ])
+    expect(parseInline('[**t**](https://x.nl)')).toEqual([
+      { text: 't', bold: true, href: 'https://x.nl' },
+    ])
+  })
+
+  test.each([
+    '2 * 3 = 6',
+    'snake_case_name',
+    'C:\\Users\\anne',
+    'a * b * c',
+    '[not a link]',
+    '[x](has space)',
+    '**unclosed',
+    'mail me: anne_b@example.com',
+  ])('%s stays literal', (text) => {
+    expect(parseInline(text)).toEqual([{ text }])
+  })
+
+  test('an escape is literal', () => {
+    expect(parseInline('\\*not\\*')).toEqual([{ text: '*not*' }])
+  })
+})
+
+describe('writing', () => {
+  test('writes as typed where that reads back the same', () => {
+    expect(writeInlineMarkdown([{ text: '2 * 3' }])).toBe('2 * 3')
+    expect(writeInlineMarkdown([{ text: '*not*' }])).toBe('\\*not\\*')
+  })
+
+  test('keeps white space outside a mark', () => {
+    expect(
+      writeInlineMarkdown([{ text: 'a ' }, { text: 'bold ', bold: true }, { text: 'b' }]),
+    ).toBe('a **bold** b')
+  })
+
+  test('a paragraph that looks like a list is escaped', () => {
+    const line = writeNoteLine({ kind: 'paragraph', spans: [{ text: '- not' }] })
+    expect(parseNoteLine(line)).toEqual({ kind: 'paragraph', spans: [{ text: '- not' }] })
+    const numbered = writeNoteLine({ kind: 'paragraph', spans: [{ text: '1. not' }] })
+    expect(parseNoteLine(numbered).kind).toBe('paragraph')
+  })
+
+  test.each([
+    '## Packing',
+    '- [ ] Rain jackets',
+    '- [x] Sunscreen',
+    '1. Rent bikes',
+    '- Dinner at **Paal 17**',
+    'Everything for the **Texel weekend**. Tickets: [here](https://x.nl)',
+    '***both***',
+  ])('%s reads back the same', (line) => {
+    expect(writeNoteLine(parseNoteLine(line))).toBe(line)
+  })
+
+  test('lines nobody changed are written as they were', () => {
+    const before = '* milk\n\\- literal\nC:\\Users\\x\n  1) a'
+    const blocks = parseNoteMarkdown(before)
+    expect(writeNoteMarkdown(blocks, before)).toBe(before)
+    blocks.push({ kind: 'bullet', indent: '', spans: [{ text: 'bread' }] })
+    expect(writeNoteMarkdown(blocks, before)).toBe(`${before}\n- bread`)
+  })
+})
+
+describe('plain text', () => {
+  const plain = [
+    'Grandma’s wifi password: see fridge',
+    '- milk',
+    '- bread',
+    'Call the plumber after 9',
+    '',
+    '2 * 3, file_name.txt, C:\\temp',
+  ].join('\n')
+
+  test('opens and saves unchanged', () => {
+    expect(writeNoteMarkdown(parseNoteMarkdown(plain), plain)).toBe(plain)
+  })
+
+  test('its words are what search reads', () => {
+    expect(noteMarkdownText('## Packing\n- [ ] **Rain** jackets\n[tickets](https://x.nl)')).toBe(
+      'Packing\nRain jackets\ntickets',
+    )
+    const words = 'Call the plumber after 9\n2 * 3, file_name.txt'
+    expect(noteMarkdownText(words)).toBe(words)
+  })
+
+  test('a preview is the first line with words, without Markdown', () => {
+    expect(notePreview('\n## \n## Texel **weekend**\nmore')).toBe('Texel weekend')
+    expect(notePreview('   ')).toBe('')
+  })
+})
+
+describe('ticking', () => {
+  test('flips one line and leaves the rest', () => {
+    const body = '* [ ] a\n- [x] b\n☐ c\nd'
+    expect(toggleNoteCheck(body, 0)).toBe('* [x] a\n- [x] b\n☐ c\nd')
+    expect(toggleNoteCheck(body, 1)).toBe('* [ ] a\n- [ ] b\n☐ c\nd')
+    expect(toggleNoteCheck(body, 2)).toBe('* [ ] a\n- [x] b\n☑ c\nd')
+    expect(toggleNoteCheck(body, 3)).toBe(body)
+    expect(toggleNoteCheck(body, 9)).toBe(body)
+  })
+})
+
+describe('links', () => {
+  test.each([
+    ['https://x.nl/a', 'https://x.nl/a'],
+    ['www.x.nl', 'https://www.x.nl'],
+    ['mailto:a@b.nl', 'mailto:a@b.nl'],
+    ['tel:+31612345678', 'tel:+31612345678'],
+    ['javascript:alert(1)', null],
+    ['gather://notes/1', null],
+    ['x.nl', null],
+  ])('%s opens as %s', (href, url) => {
+    expect(noteLinkUrl(href)).toBe(url)
+  })
+
+  test.each([
+    ['https://x.nl/a_(b)', 'https://x.nl/a_%28b%29'],
+    ['x.nl/tickets', 'https://x.nl/tickets'],
+    [' anne@example.com ', 'mailto:anne@example.com'],
+    ['+31 6 1234 5678', 'tel:+31612345678'],
+    ['mailto:a@b.nl', 'mailto:a@b.nl'],
+    ['javascript:alert(1)', null],
+    ['two words', null],
+    ['', null],
+  ])('typed %j links to %s', (input, url) => {
+    expect(noteLinkFromInput(input)).toBe(url)
+  })
+})
+
+test('a long line of unclosed marks reads in linear time', () => {
+  const line = '*a '.repeat(30_000)
+  const started = performance.now()
+  expect(noteMarkdownText(line)).toBe(line)
+  expect(performance.now() - started).toBeLessThan(1000)
+})

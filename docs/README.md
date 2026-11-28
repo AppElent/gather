@@ -21,7 +21,7 @@ Design studies: [designs/](../designs/).
 
 ## Decisions
 
-A new ADR takes the number after the highest (0054 next).
+A new ADR takes the number after the highest (0055 next).
 
 | ID | Decision | Status | Domain | Key implementation references |
 | --- | --- | --- | --- | --- |
@@ -78,3 +78,4 @@ A new ADR takes the number after the highest (0054 next).
 | [0051](adr/0051-energy-reads-outside-sources-and-never-controls-the-home.md) | Energy reads outside sources, and never controls the home | accepted | energy | `convex/energy.ts`, `convex/schema.ts`, ADR-0020, ADR-0025 |
 | [0052](adr/0052-gather-tv-is-its-own-app-on-the-phones-app-store-record.md) | Gather TV is its own app, on the phone's App Store record | accepted | TV | `apps/tv/`, `scripts/tv-isolation.test.ts`, ADR-0029, ADR-0045 |
 | [0053](adr/0053-the-tv-signs-in-with-the-phone-and-only-reads.md) | The TV signs in with the phone and only reads | accepted | TV, auth | `apps/tv/src/auth/`, `convex/tvAuth.ts`, `convex/lib/tvHttp.ts`, `convex/auth.config.ts`, `convex/lib/connectedApps.ts`, ADR-0046, ADR-0052 |
+| [0054](adr/0054-a-note-body-is-markdown-one-line-per-block.md) | A note's body is Markdown, one line per block | accepted | notes | `packages/core/src/noteMarkdown.ts`, `apps/mobile/src/modules/notes/NoteBody.tsx`, `convex/lib/noteSearch.ts`, ADR-0029 |

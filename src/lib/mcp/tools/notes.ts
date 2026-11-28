@@ -22,7 +22,7 @@ const body = z
   .string()
   .meta({ maxLength: NOTE_MAX_CHARS })
   .describe(
-    `Plain text or Markdown. Title and body together hold at most ${NOTE_MAX_CHARS} characters.`,
+    `Markdown, which Gather shows formatted: "## " headings, **bold**, *italic*, [links](https://…), "- " and "1. " lists and "- [ ] " checklist lines; every line break is kept. Plain text is fine. Title and body together hold at most ${NOTE_MAX_CHARS} characters.`,
   )
 
 function publicNote(note: {

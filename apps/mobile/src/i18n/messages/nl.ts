@@ -850,8 +850,25 @@ export const nl = {
     unpin: 'Losmaken',
     delete: 'Notitie verwijderen',
     deleteTitle: '“{title}” verwijderen?',
-    formatting:
-      'De opmaakbalk is getekend, niet aangesloten: dit prototype gaat over de vorm.',
+    format: {
+      bar: 'Opmaak',
+      heading: 'Kop',
+      bold: 'Vet',
+      italic: 'Cursief',
+      bullets: 'Lijst',
+      numbers: 'Genummerde lijst',
+      checklist: 'Afvinklijst',
+      link: 'Link',
+      linkTitle: 'Link',
+      linkMessage: 'Een webadres, e-mailadres of telefoonnummer.',
+      linkAdd: 'Link toevoegen',
+      linkRemove: 'Link weghalen',
+      linkCancel: 'Annuleer',
+      linkInvalid:
+        'Dat is geen webadres, e-mailadres of telefoonnummer, dus er is geen link toegevoegd.',
+      done: 'Klaar',
+      check: 'Afvinken',
+    },
     today: 'Vandaag',
     deleteBody: 'Dit kan niet ongedaan worden gemaakt.',
     notSaved:
