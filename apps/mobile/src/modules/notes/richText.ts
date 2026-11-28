@@ -176,6 +176,12 @@ export function lineStarts(text: string): number[] {
 /** The editor's text as a body. */
 export function toMarkdown(doc: RichDoc): string {
   const starts = lineStarts(doc.text)
+  // A paragraph written as `1\. text` shows as `1. text`; it stays a paragraph.
+  const paragraphs = new Set(
+    parseNoteMarkdown(doc.source)
+      .filter((block) => block.kind === 'paragraph')
+      .map((block) => block.spans.map((span) => span.text).join('')),
+  )
   const blocks: NoteBlock[] = starts.map((start, index) => {
     const end = index + 1 < starts.length ? starts[index + 1] - 1 : doc.text.length
     const line = doc.text.slice(start, end)
@@ -187,7 +193,7 @@ export function toMarkdown(doc: RichDoc): string {
         spans: spansOf(doc.text, doc.styles, start, end),
       }
     const marker = lineMarker(line)
-    if (!marker)
+    if (!marker || (marker.kind === 'number' && paragraphs.has(line)))
       return { kind: 'paragraph', spans: spansOf(doc.text, doc.styles, start, end) }
     const spans = spansOf(doc.text, doc.styles, start + marker.end, end)
     switch (marker.kind) {

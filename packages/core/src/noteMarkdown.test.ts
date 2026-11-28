@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
+  type NoteBlock,
+  type NoteSpan,
   noteLinkFromInput,
   noteLinkUrl,
   noteMarkdownText,
@@ -89,6 +91,33 @@ describe('writing', () => {
     expect(writeInlineMarkdown([{ text: '*not*' }])).toBe('\\*not\\*')
   })
 
+  test('every mix of bold, italic and a link reads back the same', () => {
+    const marks: Omit<NoteSpan, 'text'>[] = []
+    for (const bold of [false, true])
+      for (const italic of [false, true])
+        for (const href of [undefined, 'https://x.nl'])
+          marks.push({
+            ...(bold ? { bold: true } : {}),
+            ...(italic ? { italic: true } : {}),
+            ...(href ? { href } : {}),
+          })
+    const key = (spans: NoteSpan[]) =>
+      spans.map((s) => `${s.text}|${s.bold ?? ''}|${s.italic ?? ''}|${s.href ?? ''}`).join(' ')
+    const lost: string[] = []
+    const check = (spans: NoteSpan[]) => {
+      const written = writeInlineMarkdown(spans)
+      if (spans.length > 1 && key(parseInline(written)) !== key(spans)) lost.push(written)
+      if (spans.length === 3) return
+      for (const mark of marks) {
+        const last = spans.at(-1)
+        if (last && key([{ ...last, text: '' }]) === key([{ text: '', ...mark }])) continue
+        check([...spans, { text: 'abc'[spans.length], ...mark }])
+      }
+    }
+    check([])
+    expect(lost).toEqual([])
+  })
+
   test('keeps white space outside a mark', () => {
     expect(
       writeInlineMarkdown([{ text: 'a ' }, { text: 'bold ', bold: true }, { text: 'b' }]),
@@ -112,6 +141,14 @@ describe('writing', () => {
     '***both***',
   ])('%s reads back the same', (line) => {
     expect(writeNoteLine(parseNoteLine(line))).toBe(line)
+  })
+
+  test('a bullet whose text starts like a checkbox stays a bullet', () => {
+    const line = writeNoteLine({ kind: 'bullet', indent: '', spans: [{ text: '[x] done' }] })
+    expect(parseNoteLine(line)).toEqual({ kind: 'bullet', indent: '', spans: [{ text: '[x] done' }] })
+    const link: NoteBlock = { kind: 'bullet', indent: '', spans: [{ text: 'x', href: 'https://a.b' }] }
+    expect(writeNoteLine(link)).toBe('- [x](https://a.b)')
+    expect(parseNoteLine(writeNoteLine(link))).toEqual(link)
   })
 
   test('lines nobody changed are written as they were', () => {

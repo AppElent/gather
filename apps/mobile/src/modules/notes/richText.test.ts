@@ -52,6 +52,12 @@ describe('a body in the editor', () => {
     expect(toMarkdown(fromMarkdown(body))).toBe(body)
   })
 
+  test('an escaped number stays a paragraph when another line changes', () => {
+    const doc = fromMarkdown('1\\. lit\nb')
+    const { doc: typed } = type(doc, at(doc.text.length), '!')
+    expect(toMarkdown(typed)).toBe('1\\. lit\nb!')
+  })
+
   test('only the line that changed is rewritten', () => {
     const body = '* milk\nC:\\temp\\*'
     const doc = fromMarkdown(body)

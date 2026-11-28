@@ -318,3 +318,26 @@ test('a keystroke the field reports twice is one edit', async () => {
   typeInto(input, '☐ Sunscreen\n☐ \n')
   expect(changes.at(-1)).toBe('- [ ] Sunscreen\n')
 })
+
+test('after the toolbar changed the text, the same text typed again is an edit', async () => {
+  const { container } = mount(<Harness initial="y" />)
+  act(() =>
+    container
+      .querySelector<HTMLElement>('[data-testid="note-body-read"] span')
+      ?.click(),
+  )
+  await settle()
+  const input = field(container) as HTMLTextAreaElement
+  select(input, 0, 1)
+  typeInto(input, 'x')
+  act(() =>
+    container
+      .querySelector<HTMLButtonElement>('[aria-label="Bulleted list"]')
+      ?.click(),
+  )
+  expect(changes.at(-1)).toBe('- x')
+  // Select all and type x: the field reports what it reported before.
+  select(input, 0, input.value.length)
+  typeInto(input, 'x')
+  expect(changes.at(-1)).toBe('x')
+})

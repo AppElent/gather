@@ -22,8 +22,12 @@ its syntax ([design](../../designs/notes/notes_final.md),
 - Gather's Markdown is a small, line-based subset, read and written by
   `@gather/core/note-markdown` on every client and in Convex: `#`–`######`
   headings (the editor writes `##`), `**bold**`, `*italic*` (also `_`, not
-  inside a word), `[text](address)`, `-`/`*`/`+` bullets, `1.`/`1)` numbers
-  and `- [ ]`/`- [x]` checklist lines. Anything else is literal text.
+  inside a word, and `__bold__` where bold and italic overlap),
+  `[text](address)`, `-`/`*`/`+` bullets, `1.`/`1)` numbers and
+  `- [ ]`/`- [x]` checklist lines. The editor's own glyphs read the same way
+  (`•` a bullet, `☐`/`☑` a checklist line), so text copied out of the editor
+  pastes back as it was; Gather writes them as `-` and `- [ ]`. Anything else
+  is literal text.
 - One line is one block. A single line break is a line break, as it always
   was in a note; this is CommonMark's hard-break reading, not its soft wrap.
   A renderer elsewhere (the web, an agent) reads the body with breaks on.

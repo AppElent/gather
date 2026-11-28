@@ -82,8 +82,14 @@ export function useNoteEditor(
   docRef.current = doc
   /** The body this editor last made or took, to tell an edit from elsewhere. */
   const known = useRef(markdown)
+  /**
+   * The field's own text as it last reported it, until this editor changes
+   * the text itself: only a repeat of that report is not a new edit.
+   */
+  const native = useRef<string | null>(null)
   if (markdown !== known.current) {
     known.current = markdown
+    native.current = null
     const next = fromMarkdown(markdown)
     docRef.current = next
     setDoc(next)
@@ -97,8 +103,6 @@ export function useNoteEditor(
     forcedRef.current = next
     setForcedState(next)
   }, [])
-  /** The field's own text as it last reported it. */
-  const native = useRef<string | null>(null)
   const [typing, setTypingState] = useState<CharStyle | null>(null)
   /** The same, for events that arrive before the next render. */
   const typingRef = useRef<CharStyle | null>(null)
@@ -176,6 +180,7 @@ export function useNoteEditor(
   }
 
   function act(edit: Edit) {
+    native.current = null
     commit(edit.doc, edit.selection)
     setTyping(edit.typing)
     haptics.selectionChanged()
@@ -287,6 +292,7 @@ export function useNoteEditor(
       if (next === known.current) return
       haptics.selectionChanged()
       known.current = next
+      native.current = null
       const made = fromMarkdown(next)
       docRef.current = made
       setDoc(made)

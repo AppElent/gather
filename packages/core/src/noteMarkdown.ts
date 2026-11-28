@@ -246,25 +246,57 @@ function wrap(text: string, mark: string) {
   return core === '' ? text : `${lead}${mark}${core}${mark}${trail}`
 }
 
-function emphasis(spans: NoteSpan[], escape: (text: string) => string) {
+/**
+ * How bold and italic are written: with `**`/`*` or `__`/`_`, and with
+ * neighbouring bold runs in one mark or each in its own, `**` and `__` in
+ * turn so two marks never touch.
+ */
+type Markers = { bold: string; italic: string; group: boolean }
+const MARKERS: Markers[] = [true, false].flatMap((group) =>
+  ['**', '__'].flatMap((bold) =>
+    ['*', '_'].map((italic) => ({ bold, italic, group })),
+  ),
+)
+
+function emphasis(
+  spans: NoteSpan[],
+  escape: (text: string) => string,
+  marks: Markers,
+) {
   let out = ''
   let i = 0
+  let runs = 0
   while (i < spans.length) {
     const bold = spans[i].bold === true
     let j = i
     let inner = ''
-    while (j < spans.length && (spans[j].bold === true) === bold) {
+    while (
+      j < spans.length &&
+      (spans[j].bold === true) === bold &&
+      (marks.group || j === i)
+    ) {
       const text = escape(spans[j].text)
-      inner += spans[j].italic ? wrap(text, '*') : text
+      inner += spans[j].italic ? wrap(text, marks.italic) : text
       j += 1
     }
-    out += bold ? wrap(inner, '**') : inner
+    const mark =
+      marks.group || runs % 2 === 0
+        ? marks.bold
+        : marks.bold === '**'
+          ? '__'
+          : '**'
+    if (bold) runs += 1
+    out += bold ? wrap(inner, mark) : inner
     i = j
   }
   return out
 }
 
-function writeInline(spans: NoteSpan[], escape: (text: string) => string) {
+function writeInline(
+  spans: NoteSpan[],
+  escape: (text: string) => string,
+  marks: Markers,
+) {
   let out = ''
   let i = 0
   while (i < spans.length) {
@@ -272,7 +304,7 @@ function writeInline(spans: NoteSpan[], escape: (text: string) => string) {
     let j = i
     while (j < spans.length && spans[j].href === href) j += 1
     const run = spans.slice(i, j).map(({ href: _, ...rest }) => rest)
-    const text = emphasis(run, escape)
+    const text = emphasis(run, escape, marks)
     out += href === undefined ? text : `[${text}](${href})`
     i = j
   }
@@ -284,9 +316,14 @@ function writeInline(spans: NoteSpan[], escape: (text: string) => string) {
  * so `2 * 3` stays `2 * 3`; escaped where it would not.
  */
 export function writeInlineMarkdown(spans: NoteSpan[]): string {
-  const plain = writeInline(spans, (text) => text)
-  if (spansEqual(parseInline(plain), spans)) return plain
-  return writeInline(spans, escapeText)
+  // Bold and italic that overlap without nesting can need `__` or `_` to
+  // read back, so each set of markers is tried, unescaped and then escaped.
+  for (const escape of [(text: string) => text, escapeText])
+    for (const marks of MARKERS) {
+      const written = writeInline(spans, escape, marks)
+      if (spansEqual(parseInline(written), spans)) return written
+    }
+  return writeInline(spans, escapeText, MARKERS[0])
 }
 
 function blockEqual(a: NoteBlock, b: NoteBlock) {
@@ -307,7 +344,8 @@ export function writeNoteLine(block: NoteBlock): string {
     case 'heading':
       return `${'#'.repeat(block.level)} ${text}`
     case 'bullet':
-      return `${block.indent}- ${text}`
+      // A bullet whose text starts like a checkbox keeps it as text.
+      return `${block.indent}- ${text.replace(/^\[([ xX])\](?= |$)/, '\\[$1]')}`
     case 'number':
       return `${block.indent}${block.number}${block.delim} ${text}`
     case 'check':
