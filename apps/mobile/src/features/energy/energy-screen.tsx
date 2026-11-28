@@ -25,6 +25,7 @@ import {
   ENERGY_LIMITS,
   energyMonthDays,
   energyMonthOf,
+  energySolarSocLatest,
 } from '@gather/core/energy'
 import {
   energyHomeBattery,
@@ -225,9 +226,12 @@ function SiteHome({
     api.energyUsage.day,
     usage?.hasHourly ? { groupSlug, day: today, today } : 'skip',
   )
+  // A charge level alone has a battery to show too (APP-973).
+  const battery =
+    usage?.channels.battery === true || usage?.channels.batterySoc === true
   const solar = useQuery(
     api.energySolar.month,
-    usage?.hasHourly && (usage.channels.solar || usage.channels.battery)
+    usage?.hasHourly && (usage.channels.solar || battery)
       ? { groupSlug, month, today }
       : 'skip',
   )
@@ -329,10 +333,11 @@ function SiteHome({
         />
       ) : null}
 
-      {usage?.channels.battery && hours ? (
+      {battery && hours ? (
         <BatteryHomeCard
           hours={hours.hours}
           today={solar?.days.find((each) => each.day === today)}
+          monthSoc={solar ? energySolarSocLatest(solar.days) : null}
           now={now}
           onPress={() => open('/all/energy/solar')}
         />
@@ -431,18 +436,27 @@ function SiteHome({
 function BatteryHomeCard({
   hours,
   today,
+  monthSoc,
   now,
   onPress,
 }: {
   hours: Parameters<typeof energyHomeBattery>[0]
   today: EnergySolarMonth['days'][number] | undefined
+  monthSoc: number | null
   now: number
   onPress: () => void
 }) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
   const words = t.energy
-  const card = energyHomeBattery(hours, today, now, words, locale)
+  const card = energyHomeBattery(
+    hours,
+    today,
+    now,
+    words,
+    locale,
+    monthSoc,
+  )
   if (!card.state && card.percent === null && !card.value) return null
   return (
     <Pressable

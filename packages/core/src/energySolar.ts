@@ -161,6 +161,8 @@ export interface EnergySolarHour {
   dischargeKwh: number | null
   /** What a kWh from the grid cost, all-in. */
   importPrice: number | null
+  /** The hour's average charge level in percent; null or absent without one. */
+  socPercent?: number | null
 }
 
 export interface EnergyBatteryDay {
@@ -184,6 +186,8 @@ export interface EnergySolarDay {
   consumptionKwh: number | null
   ownKwh: number | null
   battery: EnergyBatteryDay | null
+  /** The day's latest measured charge level in percent, or null (APP-973). */
+  socPercent: number | null
 }
 
 /**
@@ -237,7 +241,30 @@ export function energySolarDay(
     consumptionKwh: complete ? Math.max(0, consumption) : null,
     ownKwh: complete ? Math.max(0, consumption - imported) : null,
     battery: batteryDay(hours),
+    socPercent: latestSoc(hours),
   }
+}
+
+/** The latest measured charge level of hours or days in order, or null. */
+function latestSoc(
+  items: readonly { socPercent?: number | null }[],
+): number | null {
+  for (let index = items.length - 1; index >= 0; index--) {
+    const percent = items[index]?.socPercent
+    if (percent !== null && percent !== undefined) return percent
+  }
+  return null
+}
+
+/**
+ * The charge level a month of days last measured, so a site that measures
+ * only the charge level shows it before today has an hour (APP-973).
+ */
+export function energySolarSocLatest(
+  days: readonly Pick<EnergySolarDay, 'socPercent'>[],
+): number | null {
+  const percent = latestSoc(days)
+  return percent === null ? null : Math.min(100, Math.max(0, percent))
 }
 
 /**

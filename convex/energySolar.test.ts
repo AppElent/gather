@@ -2,6 +2,7 @@ import {
   amsterdamDayHours,
   energyMonthDays,
   energyPaybackDayOf,
+  energySolarSocLatest,
 } from '@gather/core/energy'
 import { describe, expect, test } from 'vitest'
 import { alice, bob, carol } from '../test/convexHarness'
@@ -238,6 +239,20 @@ describe('a month', () => {
       firstDay: null,
     })
     expect(month?.days).toHaveLength(20)
+  })
+
+  test('a charge level alone shows its month before today has an hour (APP-973)', async () => {
+    const { t } = await seedHours({ batterySoc: { 3: 60, 18: 45 } })
+    // The day after its hours: today has no charge level yet.
+    const month = await t
+      .withIdentity(bob)
+      .query(api.energySolar.month, { ...MONTH, today: '2026-11-21' })
+    const days = month?.days ?? []
+    expect(days).toHaveLength(21)
+    expect(days.find((each) => each.day === DAY)?.socPercent).toBe(45)
+    expect(days.find((each) => each.day === '2026-11-21')?.socPercent).toBeNull()
+    expect(days.find((each) => each.day === '2026-11-19')?.socPercent).toBeNull()
+    expect(energySolarSocLatest(days)).toBe(45)
   })
 
   test('is for members of the Group', async () => {
