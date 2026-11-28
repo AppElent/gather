@@ -24,11 +24,6 @@ export const TV_AUDIENCE = 'gather-tv'
 /** The longest a TV token lives. `signJwt` allows an hour at most. */
 export const TV_TOKEN_MAX_SECONDS = 60 * 60
 
-/** The issuer of TV tokens: this deployment, as `signJwt` sets it. */
-export function tvIssuer(): string | undefined {
-  return process.env.CONVEX_CLOUD_URL
-}
-
 /** Why a Clerk token was not swapped. Only the kind reaches the TV. */
 export type DeviceTokenRefusal =
   | 'invalid-token'
