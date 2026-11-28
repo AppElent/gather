@@ -50,6 +50,9 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   before may keep a `defaultGroupId` that points at nothing; nothing opens it.
 - `tasks`, `calendarEvents` and `babyEvents` hang off a parent rather than a
   Group, so each is deleted inside its parent's entry.
+- `calendarEventExceptions` (APP-330) carry a `groupId` as well as their
+  event: a deleted Group drains them by `by_group` ahead of its calendars, and
+  a deleted calendar drains each event's exceptions with the event.
 - **Deleting one list, calendar or child** (APP-878) deletes the parent row,
   then its children a page per transaction: the first page with the parent,
   the rest in `cascade.purgeChildren` steps. Nothing reaches them meanwhile,

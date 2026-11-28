@@ -67,6 +67,9 @@ vi.mock('../../theme/tokens', () => ({
 }))
 vi.mock('./calendarDraft', () => ({ isDraftDirty: () => state.dirty }))
 vi.mock('./useCalendarEditor', () => ({ useCalendarEditor: () => state }))
+vi.mock('./CalendarRepeatField', () => ({
+  useRepeatSummary: () => ({ summary: () => 'Weekly' }),
+}))
 vi.mock('./CalendarEditor', () => ({
   CalendarEditor: ({ onClose }: Props) => {
     state.closeEditor = onClose as () => void

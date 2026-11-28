@@ -768,6 +768,7 @@ const USER_REFERENCES: {
   groceryStaples: { createdBy: 'repoint', keptBy: 'repoint' },
   calendars: { createdBy: 'repoint' },
   calendarEvents: { createdBy: 'repoint', assigneeIds: 'repoint' },
+  calendarEventExceptions: { override: 'repoint' },
   integrationConnections: { connectedBy: 'repoint' },
   babyEvents: { loggedBy: 'repoint' },
   houses: { createdByUserId: 'repoint' },

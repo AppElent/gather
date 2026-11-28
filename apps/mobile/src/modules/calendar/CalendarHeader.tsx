@@ -4,6 +4,7 @@ import {
   type CalendarPerson,
   type CalendarView,
   visibleMarksForDate,
+  weekBars,
 } from '@gather/core/calendar'
 import { monthGrid, weekOf } from '@gather/core/civil-date'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -93,6 +94,53 @@ function DayMarks({
   )
 }
 
+/**
+ * A multi-day event's bar along the foot of a week row (APP-331): rounded
+ * where it starts and ends, cut off where it runs on into another week.
+ */
+function WeekBars({ bars }: { bars: ReturnType<typeof weekBars> }) {
+  const tokens = useTokens('home')
+  if (bars.length === 0) return null
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {bars.map((bar, lane) => (
+        <View
+          key={bar.event.id}
+          testID={`calendar-bar-${bar.event.id}`}
+          style={[
+            styles.bar,
+            {
+              bottom: 1 + lane * 5,
+              left: `${(bar.start * 100) / 7}%`,
+              width: `${(bar.length * 100) / 7}%`,
+            },
+          ]}
+        >
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: tokens.tintOf(bar.event.color).fill,
+              borderTopLeftRadius: bar.continuesBefore ? 0 : 2,
+              borderBottomLeftRadius: bar.continuesBefore ? 0 : 2,
+              borderTopRightRadius: bar.continuesAfter ? 0 : 2,
+              borderBottomRightRadius: bar.continuesAfter ? 0 : 2,
+              marginLeft: bar.continuesBefore ? 0 : 6,
+              marginRight: bar.continuesAfter ? 0 : 6,
+            }}
+          />
+        </View>
+      ))}
+    </View>
+  )
+}
+
+/** A week row's bars, and the events left to mark day by day. */
+function rowOf(week: readonly (string | null)[], events: readonly CalendarEvent[]) {
+  const bars = weekBars(week, events)
+  const barred = new Set(bars.map((bar) => bar.event.id))
+  return { bars, marked: events.filter((event) => !barred.has(event.id)) }
+}
+
 function MonthDays({
   activeDate,
   today,
@@ -115,11 +163,13 @@ function MonthDays({
       <WeekdayStrip locale={locale} />
       <View style={styles.rowsClip}>
       <Animated.View style={rowsStyle}>
-      {grid.map((week, index) => (
+      {grid.map((week, index) => {
+        const row = rowOf(week, events)
+        return (
         <View key={index} style={styles.week}>
           {week.map((date, column) => {
             if (!date) return <View key={column} style={styles.day} />
-            const marks = visibleMarksForDate(date, events, people)
+            const marks = visibleMarksForDate(date, row.marked, people)
             const selected = date === activeDate
             const isToday = date === today
             return (
@@ -164,8 +214,10 @@ function MonthDays({
               </Pressable>
             )
           })}
+          <WeekBars bars={row.bars} />
         </View>
-      ))}
+        )
+      })}
       </Animated.View>
       </View>
     </View>
@@ -185,6 +237,7 @@ function WeekDays({
   const tokens = useTokens('home')
   const { locale } = useI18n()
   const dates = weekOf(activeDate)
+  const row = rowOf(dates, events)
   return (
     <View testID="calendar-week-grid">
       <WeekdayStrip locale={locale} />
@@ -192,7 +245,7 @@ function WeekDays({
         {dates.map((date) => {
           const selected = date === activeDate
           const isToday = date === today
-          const marks = visibleMarksForDate(date, events, people)
+          const marks = visibleMarksForDate(date, row.marked, people)
           return (
             <Pressable
               key={date}
@@ -235,6 +288,7 @@ function WeekDays({
             </Pressable>
           )
         })}
+        <WeekBars bars={row.bars} />
       </View>
     </View>
   )
@@ -606,6 +660,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dayText: { ...TYPE.bodyStrong, ...TABULAR },
+  bar: { position: 'absolute', height: 4 },
   marks: { flexDirection: 'row', minHeight: 13, alignItems: 'center', gap: 1 },
   mark: { ...TYPE.footnoteStrong },
   more: { ...TYPE.footnoteStrong, ...TABULAR },

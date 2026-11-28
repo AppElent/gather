@@ -6,12 +6,19 @@ import {
   agendaFrom,
   agendaRange,
   agendaStep,
+  eventStart,
+  eventsOn,
+  eventTime,
+  eventWhen,
   isReadOnlySource,
+  monthBars,
   monthsNeeded,
   monthTitle,
   monthWeeks,
+  readEventRef,
   readSelection,
   readView,
+  weekdayName,
   writeView,
 } from './calendarView'
 
@@ -139,5 +146,103 @@ describe('the remembered view', () => {
     })
     expect(() => writeView('week')).not.toThrow()
     expect(readView()).toBeNull()
+  })
+})
+
+describe('multi-day and repeating events (APP-330, 331)', () => {
+  const holiday = normalizeCalendarEvent({
+    id: 'h',
+    calendarId: 'c',
+    title: 'Holiday',
+    date: '2026-11-20',
+    endDate: '2026-11-24',
+    allDay: true,
+  })
+  const night = normalizeCalendarEvent({
+    id: 'n',
+    calendarId: 'c',
+    title: 'Night shift',
+    date: '2026-11-26',
+    endDate: '2026-11-27',
+    allDay: false,
+    startMinutes: 1320,
+    endMinutes: 360,
+  })
+
+  test('a span is on every day of the agenda, a night on both', () => {
+    const days = agendaDays(
+      [holiday, night],
+      { from: '2026-11-22', toExclusive: '2026-11-28' },
+      '2026-11-01',
+    )
+    expect(days.map(({ date, events }) => [date, events.map((e) => e.id)])).toEqual([
+      ['2026-11-22', ['h']],
+      ['2026-11-23', ['h']],
+      ['2026-11-24', ['h']],
+      ['2026-11-26', ['n']],
+      ['2026-11-27', ['n']],
+    ])
+    expect(eventsOn([holiday, night], '2026-11-21').map((e) => e.id)).toEqual([
+      'h',
+    ])
+  })
+
+  test('a night reads its times on each day, and as a range', () => {
+    expect(eventTime(night, 'all day', '2026-11-26')).toBe('22:00–24:00')
+    expect(eventTime(night, 'all day', '2026-11-27')).toBe('00:00–06:00')
+    expect(eventStart(night, 'all day', '2026-11-27')).toBe('00:00')
+    expect(eventWhen(night, 'en-GB', 'all day')).toBe(
+      'Thu 26 Nov 22:00 – Fri 27 Nov 06:00',
+    )
+    expect(eventWhen(holiday, 'en-GB', 'all day')).toBe(
+      'Fri 20 Nov – Tue 24 Nov',
+    )
+  })
+
+  test('the month draws a span as bars, cut off where a week ends', () => {
+    const [, , , first, second] = monthWeeks('2026-11-24')
+    expect(first[0]).toBe('2026-11-16')
+    expect(monthBars(first, [holiday, night])).toEqual([
+      expect.objectContaining({
+        start: 4,
+        span: 3,
+        lane: 0,
+        continues: false,
+        continuesAfter: true,
+      }),
+    ])
+    expect(monthBars(second, [holiday, night])).toEqual([
+      expect.objectContaining({
+        event: holiday,
+        start: 0,
+        span: 2,
+        lane: 0,
+        continues: true,
+        continuesAfter: false,
+      }),
+      expect.objectContaining({ event: night, start: 3, span: 2, lane: 0 }),
+    ])
+  })
+
+  test('bars that overlap take rows of their own', () => {
+    const overlap = { ...holiday, id: 'o', date: '2026-11-23' }
+    const [, , , , week] = monthWeeks('2026-11-24')
+    expect(monthBars(week, [holiday, overlap]).map((bar) => bar.lane)).toEqual([
+      0, 1,
+    ])
+  })
+
+  test('an occurrence is named by its series and the date it fell on', () => {
+    expect(readEventRef('abc:2026-11-10')).toEqual({
+      id: 'abc',
+      occurrenceDate: '2026-11-10',
+    })
+    expect(readEventRef('abc')).toEqual({ id: 'abc' })
+    expect(readEventRef('abc:nope')).toEqual({ id: 'abc:nope' })
+  })
+
+  test('weekdays are named Monday first', () => {
+    expect(weekdayName(1, 'en')).toBe('Monday')
+    expect(weekdayName(7, 'nl', 'short')).toBe('zo')
   })
 })

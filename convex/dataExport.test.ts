@@ -279,6 +279,20 @@ async function household(t: Harness): Promise<Household> {
       createdBy: alice,
       assigneeIds: [bob, carol],
     })
+    // A repeating one with one occurrence cancelled (APP-330).
+    const swimId = await ctx.db.insert('calendarEvents', {
+      calendarId,
+      title: 'Swimming',
+      date: '2026-10-20',
+      createdBy: alice,
+      repeat: { unit: 'week', every: 1, weekdays: [2], ends: { never: true } },
+    })
+    await ctx.db.insert('calendarEventExceptions', {
+      groupId: household,
+      eventId: swimId,
+      occurrenceDate: '2026-10-27',
+      cancelled: true,
+    })
 
     // The baby log, with a photo on a memory.
     const babyId = await ctx.db.insert('babies', {

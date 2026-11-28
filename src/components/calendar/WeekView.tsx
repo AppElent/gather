@@ -2,12 +2,19 @@ import type { CalendarEvent } from '@gather/core/calendar'
 import { weekOf } from '@gather/core/civil-date'
 import { Link } from '@tanstack/react-router'
 import { useI18n } from '../../lib/i18n'
-import { dayTitle, eventStart, eventsOn, eventTime, weekdayShort } from './calendarView'
+import {
+  dayTitle,
+  eventStart,
+  eventsOn,
+  eventTime,
+  weekdayShort,
+} from './calendarView'
 import { COLOR_TINT } from './colors'
-import type { EventRowContext } from './EventRow'
+import { type EventRowContext, RepeatMark, useEventMarks } from './EventRow'
 
 /**
- * Seven days with their events stacked by time, no hour grid. Columns from
+ * Seven days with their events stacked by time, no hour grid. A multi-day
+ * event is on each of its days, with its times on that day (APP-331). Columns from
  * `lg`; below it seven columns are too narrow to read, so the days stack.
  */
 export function WeekView({
@@ -26,6 +33,7 @@ export function WeekView({
 }) {
   const { locale, messages } = useI18n()
   const words = messages.calendar
+  const marks = useEventMarks()
   return (
     <div
       data-week=""
@@ -67,17 +75,30 @@ export function WeekView({
               {dayEvents.map((event) => (
                 <li key={event.id} className="min-w-0">
                   <Link
-                    {...linkOf(event)}
+                    {...linkOf(event, date)}
                     data-event={event.id}
-                    aria-label={`${event.title}, ${eventTime(event, words.web.allDayRow)}, ${subtitleOf(event)}`}
+                    aria-label={[
+                      event.title,
+                      eventTime(event, words.web.allDayRow, date),
+                      ...marks(event, date),
+                      subtitleOf(event),
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
                     aria-current={openId === event.id ? 'true' : undefined}
                     className={`grid min-h-11 min-w-0 content-center rounded-lg px-2 py-1 text-[var(--ink)] no-underline lg:min-h-0 ${COLOR_TINT[event.color]}`}
                   >
                     <span className="truncate text-[11px] leading-4 tabular-nums">
-                      {eventStart(event, words.web.allDayRow)}
+                      {eventStart(event, words.web.allDayRow, date)}
                     </span>
                     <span className="line-clamp-2 text-footnote font-semibold break-words">
                       {event.title}
+                      {event.repeat ? (
+                        <>
+                          {' '}
+                          <RepeatMark />
+                        </>
+                      ) : null}
                     </span>
                   </Link>
                 </li>

@@ -97,6 +97,16 @@ function purgeChildren(
         ctx.db
           .query('calendarEvents')
           .withIndex('by_calendar', (q) => q.eq('calendarId', parent.id)),
+        // A repeating event's exceptions go ahead of it (APP-330).
+        (event) =>
+          drain(
+            ctx,
+            page,
+            'calendarEventExceptions',
+            ctx.db
+              .query('calendarEventExceptions')
+              .withIndex('by_event_date', (q) => q.eq('eventId', event._id)),
+          ),
       )
     case 'babies':
       return drain(
@@ -386,6 +396,17 @@ const GROUP_CONTENT: {
             .query('babyEvents')
             .withIndex('by_baby', (q) => q.eq('babyId', baby._id)),
         ),
+    ),
+
+  // Ahead of the calendars, as `taskCompletions` are of the tasks (APP-330).
+  calendarEventExceptions: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'calendarEventExceptions',
+      ctx.db
+        .query('calendarEventExceptions')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
     ),
 
   calendars: (ctx, groupId, page) =>
@@ -919,5 +940,20 @@ export async function detachFromGroup(
         revision: (event.revision ?? 0) + 1,
       })
     }
+  }
+  // And off the occurrences edited on their own (APP-330).
+  const exceptions = await ctx.db
+    .query('calendarEventExceptions')
+    .withIndex('by_group', (q) => q.eq('groupId', groupId))
+    .collect()
+  for (const exception of exceptions) {
+    const override = exception.override
+    if (!override?.assigneeIds?.includes(userId)) continue
+    await ctx.db.patch(exception._id, {
+      override: {
+        ...override,
+        assigneeIds: override.assigneeIds.filter((id) => id !== userId),
+      },
+    })
   }
 }

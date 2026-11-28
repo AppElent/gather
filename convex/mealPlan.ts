@@ -4,7 +4,8 @@
  *
  * Planned meals live in `plannedDinners` (ADR-0027).
  */
-import { isIsoDate } from '@gather/core/civil-date'
+import { eventDays, timesOnDate } from '@gather/core/calendar'
+import { addDays, isIsoDate } from '@gather/core/civil-date'
 import { isEveningEvent, MEAL_SLOTS } from '@gather/core/meal-planner'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
@@ -14,6 +15,7 @@ import {
   type QueryCtx,
   query,
 } from './_generated/server'
+import { occurrencesIn } from './lib/calendar'
 import { rejectConnectedApps } from './lib/connectedApps'
 import {
   isVisibleToGroups,
@@ -118,26 +120,35 @@ async function eveningEventsIn(
     .query('calendars')
     .withIndex('by_group', (q) => q.eq('groupId', groupId))
     .collect()
-  const events = (
+  // Every occurrence of a repeating event and every day of a multi-day one
+  // (APP-330, 331), with its times on that day.
+  const occurrences = (
     await Promise.all(
       calendars.map((calendar) =>
-        ctx.db
-          .query('calendarEvents')
-          .withIndex('by_calendar_date', (q) =>
-            q.eq('calendarId', calendar._id).gte('date', from).lte('date', to),
-          )
-          .collect(),
+        occurrencesIn(ctx, calendar, from, addDays(to, 1)),
       ),
     )
   ).flat()
-  return events.filter(isEveningEvent).map((event) => ({
-    _id: event._id,
-    date: event.date,
-    title: event.title,
-    startMinutes: event.startMinutes,
-    endMinutes: event.endMinutes,
-    assigneeIds: event.assigneeIds ?? [],
-  }))
+  return occurrences.flatMap((event) =>
+    eventDays(event, from, addDays(to, 1)).flatMap((date) => {
+      // A start without an end reads as all-day in the calendar, but the
+      // planner has always counted it from its start, on its own day.
+      const startOnly =
+        event.startMinutes !== undefined && event.endMinutes === undefined
+      const times = startOnly
+        ? { startMinutes: event.startMinutes, endMinutes: undefined }
+        : timesOnDate(event, date)
+      const day = {
+        _id: event._id,
+        date,
+        title: event.title,
+        startMinutes: times?.startMinutes,
+        endMinutes: times?.endMinutes,
+        assigneeIds: event.assigneeIds,
+      }
+      return isEveningEvent(day) ? [day] : []
+    }),
+  )
 }
 
 /** Everything a week of the planner draws, read by index. */

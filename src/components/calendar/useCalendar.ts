@@ -25,7 +25,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { useErrorMessage } from '../../lib/errorMessage'
 import { useMessages } from '../../lib/i18n'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
-import { isReadOnlySource } from './calendarView'
+import { isReadOnlySource, readEventRef } from './calendarView'
 
 export interface WebCalendar {
   id: Id<'calendars'>
@@ -102,8 +102,8 @@ export type ReportEvents = (
 ) => void
 
 /**
- * The events of some months, one paginated query per calendar and month as on
- * the phone. Render a `CalendarEventSource` for each of `sources`.
+ * The events of some months, one query per calendar and month. Render a
+ * `CalendarEventSource` for each of `sources`.
  */
 export function useCalendarEvents(
   {
@@ -171,6 +171,11 @@ export function useCalendarEvents(
 
 const EMPTY: Record<string, CalendarEvent[]> = {}
 
+/**
+ * One calendar's events in one month, repeating ones expanded and multi-day
+ * ones that run into it included, as the server works them out (APP-330,
+ * 331). The month is complete once the answer is in.
+ */
 export function CalendarEventSource({
   source: { sourceKey, calendar, month },
   toExclusive,
@@ -181,57 +186,58 @@ export function CalendarEventSource({
   onEvents: ReportEvents
 }) {
   const { slug: groupSlug } = useRequiredCurrentGroup()
-  const page = usePaginatedQuery(
-    api.calendar.listEvents,
-    { groupSlug, calendarId: calendar.id, from: month, toExclusive },
-    { initialNumItems: PAGE },
-  )
+  const occurrences = useQuery(api.calendar.listOccurrences, {
+    groupSlug,
+    calendarId: calendar.id,
+    from: month,
+    toExclusive,
+  })
   const { name: calendarName, color } = calendar
   useEffect(() => {
     onEvents(
       sourceKey,
-      page.results.map((event) =>
+      (occurrences ?? []).map((event) =>
         normalizeCalendarEvent({ ...event, calendarName, color }),
       ),
-      page.status === 'Exhausted',
+      occurrences !== undefined,
     )
-  }, [calendarName, color, onEvents, page.results, page.status, sourceKey])
-  useEffect(() => {
-    if (page.status === 'CanLoadMore') page.loadMore(PAGE)
-  }, [page])
+  }, [calendarName, color, occurrences, onEvents, sourceKey])
   return null
 }
 
 /**
- * One event by its id: `undefined` while it loads, `null` when it is gone, in
- * another Group, or the address never named one. Read with `useQueries`, which
- * hands a refusal back instead of throwing the whole page away.
+ * One event by what `?event=` names, a stored event or one occurrence of a
+ * series: `undefined` while it loads, `null` when it is gone, cancelled, in
+ * another Group, or the address never named one. Read with `useQueries`,
+ * which hands a refusal back instead of throwing the whole page away.
  */
 export function useCalendarEvent(
-  id: string | undefined,
+  ref: string | undefined,
 ): CalendarEvent | null | undefined {
   const { slug: groupSlug } = useRequiredCurrentGroup()
-  const queries = useMemo(
-    (): Parameters<typeof useQueries>[0] =>
-      id
-        ? {
-            event: {
-              query: api.calendar.getCalendarEvent,
-              args: { groupSlug, id: id as Id<'calendarEvents'> },
-            },
-          }
-        : {},
-    [groupSlug, id],
-  )
+  const queries = useMemo((): Parameters<typeof useQueries>[0] => {
+    if (!ref) return {}
+    const { id, occurrenceDate } = readEventRef(ref)
+    return {
+      event: {
+        query: api.calendar.getCalendarEvent,
+        args: {
+          groupSlug,
+          id: id as Id<'calendarEvents'>,
+          ...(occurrenceDate ? { occurrenceDate } : {}),
+        },
+      },
+    }
+  }, [groupSlug, ref])
   const { event } = useQueries(queries) as { event?: unknown }
   return useMemo(() => {
-    if (!id) return null
+    if (!ref) return null
     if (event === undefined) return undefined
     if (event === null || event instanceof Error) return null
     return normalizeCalendarEvent(
       event as Parameters<typeof normalizeCalendarEvent>[0],
     )
-  }, [event, id])
+  }, [event, ref])
 }
 
 /** The calendar writes that are one press, with the error they end in. */

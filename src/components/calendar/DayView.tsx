@@ -39,7 +39,7 @@ export function DayView({
       {events.length > 0 ? (
         <ul className="m-0 list-none rounded-2xl bg-[var(--ground)] p-0">
           {events.map((event) => (
-            <EventRow key={event.id} event={event} {...row} />
+            <EventRow key={event.id} event={event} date={date} {...row} />
           ))}
         </ul>
       ) : (

@@ -8,8 +8,10 @@ import {
 } from './lib/babyEvents'
 import {
   calendarColorValidator,
+  calendarOverrideValidator,
   calendarPeopleFilterValidator,
   calendarViewValidator,
+  eventRepeatValidator,
 } from './lib/calendar'
 import {
   energyAssetKindValidator,
@@ -602,13 +604,42 @@ export default defineSchema({
     location: v.optional(v.string()),
     notes: v.optional(v.string()),
     revision: v.optional(v.number()),
+    // The last day (APP-331); absent is the same day as `date`. A night shift
+    // is `date` Thu, `startMinutes` 1320, `endDate` Fri, `endMinutes` 360.
+    // Installed phones before this read only `date` and see the first day.
+    endDate: v.optional(v.string()),
+    // How it repeats (APP-330); absent does not. Occurrences are worked out
+    // per window (`lib/calendar.ts`); only exceptions are stored.
+    repeat: v.optional(eventRepeatValidator),
   })
     .index('by_calendar', ['calendarId'])
     .index('by_calendar_date', ['calendarId', 'date'])
+    // Multi-day events by their last day, so a window finds the ones that
+    // started before it and run into it.
+    .index('by_calendar_end', ['calendarId', 'endDate'])
+    // The repeating ones, which a window reads whatever their first date.
+    .index('by_calendar_repeat', ['calendarId', 'repeat.unit'])
     .searchIndex('search_title', {
       searchField: 'title',
       filterFields: ['calendarId', 'createdBy'],
     }),
+
+  /**
+   * One occurrence of a repeating event that differs from its series
+   * (APP-330): cancelled ("delete this event only") or edited ("this event
+   * only"), keyed by the date it originally fell on. It goes with its event.
+   * `groupId` is the event's calendar's Group, so the Group cascade and the
+   * export reach it by index, as `taskCompletions` are.
+   */
+  calendarEventExceptions: defineTable({
+    groupId: v.id('groups'),
+    eventId: v.id('calendarEvents'),
+    occurrenceDate: v.string(),
+    cancelled: v.optional(v.boolean()),
+    override: v.optional(calendarOverrideValidator),
+  })
+    .index('by_event_date', ['eventId', 'occurrenceDate'])
+    .index('by_group', ['groupId']),
 
   integrationConnections: defineTable({
     groupId: v.id('groups'),

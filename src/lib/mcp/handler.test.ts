@@ -782,12 +782,14 @@ describe('Gather MCP endpoint', () => {
       calendarId: 'cal_1',
       title: 'Dentist',
       date: '2026-11-20',
+      endDate: null,
       allDay: false,
       startMinutes: 630,
       endMinutes: 660,
       assigneeIds: ['user_a'],
       location: 'Main St',
       notes: null,
+      repeat: null,
     })
   })
 
@@ -1117,24 +1119,21 @@ describe('Gather MCP endpoint', () => {
         isDone: true,
         continueCursor: '',
       }),
-      'calendar:listEvents': () => ({
-        page: [
-          {
-            _id: 'event_1',
-            calendarId: 'cal_1',
-            calendarName: 'Family',
-            title: 'Dentist',
-            date: '2026-11-19',
-            allDay: false,
-            startMinutes: 540,
-            endMinutes: 600,
-            location: '',
-            notes: '',
-          },
-        ],
-        isDone: true,
-        continueCursor: '',
-      }),
+      'calendar:listOccurrences': () => [
+        {
+          _id: 'event_1',
+          id: 'event_1',
+          calendarId: 'cal_1',
+          calendarName: 'Family',
+          title: 'Dentist',
+          date: '2026-11-19',
+          allDay: false,
+          startMinutes: 540,
+          endMinutes: 600,
+          location: '',
+          notes: '',
+        },
+      ],
     })
     const out = await callTool(backend, 'show_week_agenda', {
       groupId: 'group_home',

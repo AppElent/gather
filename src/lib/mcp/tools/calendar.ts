@@ -1,3 +1,4 @@
+import type { EventRepeat } from '@gather/core/event-repeat'
 import { z } from 'zod'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
@@ -25,15 +26,89 @@ const MAX_EVENTS = 500
 
 export type Event = {
   _id: string
+  id: string
   calendarId: string
   calendarName: string
   title: string
   date: string
+  endDate?: string
   allDay: boolean
   startMinutes?: number
   endMinutes?: number
   location: string
   notes: string
+  repeat?: EventRepeat
+  occurrenceDate?: string
+}
+
+/** The longest window one `listOccurrences` read covers. */
+const WINDOW_DAYS = 62
+
+/** How an event repeats, as tools take and return it (APP-330). */
+const repeatRule = z
+  .object({
+    unit: z.enum(['day', 'week', 'month', 'year']),
+    every: z.number().int().min(1).max(99).default(1),
+    weekdays: z
+      .array(z.number().int().min(1).max(7))
+      .optional()
+      .describe('Weekly only: Monday 1 to Sunday 7; the start\'s weekday if left out'),
+    monthRule: z
+      .union([
+        z.object({ day: z.number().int().min(1).max(31) }),
+        z.object({
+          nth: z.union([
+            z.literal(1),
+            z.literal(2),
+            z.literal(3),
+            z.literal(4),
+            z.literal(-1),
+          ]),
+          weekday: z.number().int().min(1).max(7),
+        }),
+        z.object({ last: z.literal(true) }),
+      ])
+      .optional()
+      .describe(
+        'Monthly only: on day N (months without it are skipped), on the nth weekday (-1 the last), or on the last day. The start\'s day if left out.',
+      ),
+    until: day.optional().describe('Last day it may fall on, inclusive'),
+    count: z.number().int().min(1).max(999).optional().describe('How many times'),
+  })
+  .describe('How the event repeats. Without until or count it repeats forever.')
+
+function storedRepeat(
+  rule: z.infer<typeof repeatRule>,
+  date: string,
+): EventRepeat {
+  if (rule.until && rule.count)
+    throw new ToolInputError('Give until or count, not both.')
+  const weekday = ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1
+  return {
+    unit: rule.unit,
+    every: rule.every,
+    ...(rule.unit === 'week' ? { weekdays: rule.weekdays ?? [weekday] } : {}),
+    ...(rule.unit === 'month' && rule.monthRule
+      ? { monthRule: rule.monthRule }
+      : {}),
+    ends: rule.until
+      ? { until: rule.until }
+      : rule.count
+        ? { count: rule.count }
+        : { never: true },
+  }
+}
+
+function publicRepeat(repeat: EventRepeat | undefined) {
+  if (!repeat) return undefined
+  return publicDoc({
+    unit: repeat.unit,
+    every: repeat.every,
+    weekdays: repeat.weekdays,
+    monthRule: repeat.monthRule,
+    until: 'until' in repeat.ends ? repeat.ends.until : undefined,
+    count: 'count' in repeat.ends ? repeat.ends.count : undefined,
+  })
 }
 
 /** An event as tools return it: times as HH:MM, empty text left out. */
@@ -44,11 +119,14 @@ function publicEvent(event: Event) {
     calendar: event.calendarName,
     title: event.title,
     date: event.date,
+    endDate: event.endDate,
     allDay: event.allDay,
     start: event.allDay ? undefined : clockOf(event.startMinutes),
     end: event.allDay ? undefined : clockOf(event.endMinutes),
     location: event.location || undefined,
     notes: event.notes || undefined,
+    repeat: publicRepeat(event.repeat),
+    occurrenceDate: event.occurrenceDate,
   })
 }
 
@@ -64,6 +142,11 @@ export async function calendarsOf(context: ToolContext, slug: string) {
   return page.page
 }
 
+/**
+ * One calendar's events on the days of `[from, toExclusive)`, repeating ones
+ * expanded and multi-day ones that run into the range included, read a window
+ * at a time.
+ */
 export async function eventsOf(
   context: ToolContext,
   slug: string,
@@ -72,25 +155,31 @@ export async function eventsOf(
   toExclusive: string,
   room: number,
 ) {
-  const events: Event[] = []
-  let cursor: string | null = null
-  while (events.length < room) {
-    const page: {
-      page: Event[]
-      isDone: boolean
-      continueCursor: string
-    } = await context.backend.query(api.calendar.listEvents, {
-      groupSlug: slug,
-      calendarId,
-      from,
-      toExclusive,
-      paginationOpts: { numItems: 100, cursor },
-    })
-    events.push(...page.page)
-    if (page.isDone) break
-    cursor = page.continueCursor
+  const byId = new Map<string, Event>()
+  for (
+    let start = from;
+    start < toExclusive && byId.size < room;
+    start = shiftDay(start, WINDOW_DAYS)
+  ) {
+    const end = shiftDay(start, WINDOW_DAYS)
+    const page: Event[] = await context.backend.query(
+      api.calendar.listOccurrences,
+      {
+        groupSlug: slug,
+        calendarId,
+        from: start,
+        toExclusive: end < toExclusive ? end : toExclusive,
+      },
+    )
+    for (const event of page) byId.set(event.id, event)
   }
-  return events.slice(0, room)
+  return [...byId.values()].slice(0, room)
+}
+
+function shiftDay(date: string, days: number) {
+  const at = new Date(`${date}T00:00:00Z`)
+  at.setUTCDate(at.getUTCDate() + days)
+  return at.toISOString().slice(0, 10)
 }
 
 export const calendarTools = [
@@ -115,7 +204,7 @@ export const calendarTools = [
   defineTool({
     name: 'list_events',
     title: 'List events',
-    description: `List a Group's calendar events from one day up to, not including, another, at most ${MAX_RANGE_DAYS} days apart. Leave calendarId out for every calendar. Times are local HH:MM.`,
+    description: `List a Group's calendar events from one day up to, not including, another, at most ${MAX_RANGE_DAYS} days apart. Leave calendarId out for every calendar. Times are local HH:MM. A repeating event is listed once per occurrence, each with its occurrenceDate; a multi-day event (endDate) is listed when any of its days is in the range.`,
     access: 'read',
     input: {
       groupId,
@@ -154,7 +243,7 @@ export const calendarTools = [
     name: 'create_event',
     title: 'Create event',
     description:
-      'Add an event to one of a Group\'s calendars. Leave start and end out for an all-day event.',
+      'Add an event to one of a Group\'s calendars. Leave start and end out for an all-day event. endDate makes it run over several days; a timed event may end earlier on the clock on a later day (a night shift, 22:00 to 06:00 the next day). repeat makes it repeat.',
     access: 'write',
     input: {
       groupId,
@@ -162,16 +251,19 @@ export const calendarTools = [
       idempotencyKey,
       title: z.string().min(1).max(200),
       date: day,
+      endDate: day.optional().describe('Last day, YYYY-MM-DD; the same day if left out'),
       start: clockTime.optional(),
       end: clockTime.optional(),
       location: z.string().max(500).optional(),
       notes: z.string().max(5000).optional(),
+      repeat: repeatRule.optional(),
     },
-    async run({ groupId, calendarId, start, end, ...input }, context) {
+    async run({ groupId, calendarId, start, end, repeat, ...input }, context) {
       const id = await context.backend.mutation(api.calendar.addCalendarEvent, {
         groupSlug: await groupSlug(context, groupId),
         calendarId: asId<'calendars'>(calendarId),
         ...input,
+        repeat: repeat ? storedRepeat(repeat, input.date) : undefined,
         startMinutes: start === undefined ? undefined : minutesOf(start),
         endMinutes: end === undefined ? undefined : minutesOf(end),
         allDay: start === undefined && end === undefined,
@@ -183,7 +275,7 @@ export const calendarTools = [
     name: 'update_event',
     title: 'Update event',
     description:
-      'Change an event. Only the fields you pass change. Set allDay true to drop its times; start, end, location or notes set to null are cleared. calendarId moves it to another calendar of the same Group.',
+      'Change an event. Only the fields you pass change. Set allDay true to drop its times; start, end, endDate, repeat, location or notes set to null are cleared. calendarId moves it to another calendar of the same Group. For one occurrence of a repeating event pass its occurrenceDate (from list_events) and a scope: this (that occurrence only), following (it and every later one), or series (all of them, the default).',
     access: 'write',
     annotations: { idempotentHint: true },
     input: {
@@ -192,18 +284,25 @@ export const calendarTools = [
       calendarId: z.string().min(1).optional(),
       title: z.string().min(1).max(200).optional(),
       date: day.optional(),
+      endDate: day.nullable().optional(),
       allDay: z.boolean().optional(),
       start: clockTime.nullable().optional(),
       end: clockTime.nullable().optional(),
       location: z.string().max(500).nullable().optional(),
       notes: z.string().max(5000).nullable().optional(),
+      repeat: repeatRule.nullable().optional(),
+      occurrenceDate: day.optional(),
+      scope: z.enum(['this', 'following', 'series']).optional(),
     },
-    async run({ groupId, eventId, ...changes }, context) {
+    async run(
+      { groupId, eventId, occurrenceDate, scope, ...changes },
+      context,
+    ) {
       const slug = await groupSlug(context, groupId)
       const id = asId<'calendarEvents'>(eventId)
       const current = await context.backend.query(
         api.calendar.getCalendarEvent,
-        { groupSlug: slug, id },
+        { groupSlug: slug, id, occurrenceDate },
       )
       if (!current) throw new ToolInputError(NOT_FOUND)
       const pick = <T>(next: T | null | undefined, now: T) =>
@@ -237,6 +336,15 @@ export const calendarTools = [
           : current.calendarId,
         title: changes.title ?? current.title,
         date: changes.date ?? current.date,
+        endDate: pick(changes.endDate, current.endDate ?? null),
+        repeat:
+          changes.repeat === undefined
+            ? (current.repeat ?? null)
+            : changes.repeat === null
+              ? null
+              : storedRepeat(changes.repeat, changes.date ?? current.date),
+        occurrenceDate: current.occurrenceDate,
+        scope,
         allDay,
         startMinutes: allDay ? null : startMinutes,
         endMinutes: allDay ? null : endMinutes,

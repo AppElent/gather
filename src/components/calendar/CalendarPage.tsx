@@ -1,4 +1,8 @@
-import type { CalendarEvent, CalendarView } from '@gather/core/calendar'
+import {
+  type CalendarEvent,
+  type CalendarView,
+  eventCoversDate,
+} from '@gather/core/calendar'
 import { addDays, addMonths, monthStart } from '@gather/core/civil-date'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -102,8 +106,12 @@ export function CalendarPage({
     isDesktop
       ? go({ day: date })
       : void navigate(linkTo('calendarDay', { date }))
-  // An event's own day, also when the address names none or it has moved.
-  const eventDay = event?.date ?? day
+  // An event's own day, also when the address names none or it has moved;
+  // the day it was opened from while it is still on that day (APP-331).
+  const eventDay =
+    event && !(selectedDay && eventCoversDate(event, selectedDay))
+      ? event.date
+      : day
   const closeEvent = () => go({ day: eventDay })
 
   const editing = useCalendarEditing({
@@ -173,11 +181,13 @@ export function CalendarPage({
   }, [eventId, editing.isOpen])
 
   const row: EventRowContext = {
-    linkOf: (item: CalendarEvent): AppLink =>
+    // The day it was opened from stays selected: a holiday's third day, or
+    // this week's swimming lesson of a series (APP-330, 331).
+    linkOf: (item: CalendarEvent, date: string): AppLink =>
       isDesktop
         ? {
             ...linkTo('calendar'),
-            search: { day: item.date, event: item.id },
+            search: { day: date, event: item.id },
           }
         : linkTo('calendarEvent', { eventId: item.id }),
     subtitleOf: useEventSubtitle(calendars, people),

@@ -20,12 +20,33 @@ vi.mock('../../i18n', () => ({
     t: { calendar: {}, common: { actions: {} } },
   }),
 }))
-vi.mock('./CalendarEditorCard', () => ({ CalendarEditorCard: () => null }))
+const card = vi.hoisted(() => ({ props: null as Record<string, () => void> | null }))
+const scope = vi.hoisted(() => ({
+  asked: [] as string[],
+  answer: 'this' as 'this' | 'following' | 'series',
+}))
+vi.mock('./eventScope', () => ({
+  askEventScope: (kind: string, _t: unknown, onScope: (s: string) => void) => {
+    scope.asked.push(kind)
+    onScope(scope.answer)
+  },
+}))
+vi.mock('./CalendarEditorCard', () => ({
+  CalendarEditorCard: (props: Record<string, () => void>) => {
+    card.props = props
+    return null
+  },
+}))
 vi.mock('./CalendarEditorSheet', () => ({ CalendarEditorSheet: () => null }))
 vi.mock('./calendarDraft', () => ({ validateDraft: () => ({}) }))
 
-function editor(presentation: 'card' | 'sheet', draft: object | null) {
+function editor(
+  presentation: 'card' | 'sheet',
+  draft: object | null,
+  asks: { asksScope?: boolean; asksDeleteScope?: boolean } = {},
+) {
   const controller = {
+    ...asks,
     draft,
     presentation,
     dismiss: vi.fn(),
@@ -76,4 +97,32 @@ test('a card that is gone is no longer listed', () => {
   const view = mount(element)
   view.unmount()
   expect(hasOpenSheets()).toBe(false)
+})
+
+test('saving or deleting an occurrence asks which ones it is for (APP-330)', () => {
+  scope.asked = []
+  const { controller, element } = editor(
+    'card',
+    { values: { title: 'Swim' } },
+    { asksScope: true, asksDeleteScope: true },
+  )
+  const view = mount(element)
+  scope.answer = 'following'
+  card.props?.onSave()
+  expect(controller.save).toHaveBeenCalledWith('following')
+  scope.answer = 'this'
+  card.props?.onDelete()
+  expect(controller.delete).toHaveBeenCalledWith('this')
+  expect(scope.asked).toEqual(['save', 'delete'])
+  view.unmount()
+})
+
+test('a single event saves without asking', () => {
+  scope.asked = []
+  const { controller, element } = editor('card', { values: { title: 'Dentist' } })
+  const view = mount(element)
+  card.props?.onSave()
+  expect(controller.save).toHaveBeenCalledWith()
+  expect(scope.asked).toEqual([])
+  view.unmount()
 })
