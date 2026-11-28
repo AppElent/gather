@@ -447,8 +447,9 @@ export function energyPaybackDayOf(day: {
 
 /**
  * Each asset's measured share of its kind on a day, from the amounts of the
- * channels tied to it. A kind is left out when one of its channels with an
- * amount belongs to no asset, so payback shares that kind by size.
+ * channels tied to it; an asset with a channel that measured nothing has 0. A
+ * kind is left out when one of its channels with an amount belongs to no
+ * asset, so payback shares that kind by size.
  */
 export function energyAssetShares(
   channels: readonly {
@@ -463,9 +464,9 @@ export function energyAssetShares(
   for (const channel of channels) {
     if (channel.kind !== 'solar' && channel.kind !== 'batteryDischarge') continue
     const kind = ENERGY_ASSET_KIND_OF[channel.kind]
-    if (!kind || channel.kwh === 0) continue
+    if (!kind) continue
     if (channel.assetId === undefined) {
-      untied.add(kind)
+      if (channel.kwh !== 0) untied.add(kind)
       continue
     }
     const own = byAsset.get(channel.assetId)
@@ -515,21 +516,22 @@ function sizeShare(
 }
 
 /**
- * By what each asset of the kind measured that day, or null when the day does
- * not say: no ids, a channel of no asset, or nothing measured.
+ * By what each asset of the kind running that day measured, or null when the
+ * day does not say: no ids, a channel of no asset, a running asset without a
+ * channel of its own (two roofs on one inverter), or nothing measured.
  */
 function measuredShare(
   asset: EnergyPaybackAsset,
-  assets: readonly EnergyPaybackAsset[],
+  running: readonly EnergyPaybackAsset[],
   day: EnergyPaybackDay,
 ): number | null {
   if (asset.id === undefined || !day.assetKwh) return null
-  const ids = new Set(
-    assets.filter((each) => each.kind === asset.kind).map((each) => each.id),
-  )
+  const ids = new Set(running.map((each) => each.id))
   const ofKind = day.assetKwh.filter(
     (each) => each.kind === asset.kind && ids.has(each.assetId),
   )
+  const tied = new Set(ofKind.map((each) => each.assetId))
+  if ([...ids].some((id) => id === undefined || !tied.has(id))) return null
   const total = ofKind.reduce((sum, each) => sum + each.kwh, 0)
   if (total <= 0) return null
   const own = ofKind.find((each) => each.assetId === asset.id)?.kwh ?? 0
@@ -572,7 +574,7 @@ export function energyPayback<T extends EnergyPaybackAsset>(
         each.kind === asset.kind &&
         (!each.installedOn || each.installedOn <= day.day),
     )
-    earned += eur * (measuredShare(asset, assets, day) ?? sizeShare(asset, running))
+    earned += eur * (measuredShare(asset, running, day) ?? sizeShare(asset, running))
     if (!since || day.day < since) since = day.day
   }
   if (!firstMeasured) return null

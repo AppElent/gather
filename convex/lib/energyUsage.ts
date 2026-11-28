@@ -848,13 +848,14 @@ export async function computeEnergyRange(
   const byId = new Map(channels.map(({ channel }) => [channel._id, channel]))
   const assetKwh = options.solar
     ? days.map((day) =>
+        // Every channel, also one that measured nothing that day, so an asset
+        // with a channel of its own is told apart from one without.
         energyAssetShares(
-          [...(channelDays.get(day) ?? [])].flatMap(([channelId, kwh]) => {
-            const channel = byId.get(channelId)
-            return channel
-              ? [{ kind: channel.kind, assetId: channel.assetId, kwh }]
-              : []
-          }),
+          [...byId.values()].map((channel) => ({
+            kind: channel.kind,
+            assetId: channel.assetId,
+            kwh: channelDays.get(day)?.get(channel._id) ?? 0,
+          })),
         ),
       )
     : []

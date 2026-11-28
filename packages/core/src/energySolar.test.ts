@@ -243,6 +243,19 @@ describe('payback', () => {
     expect(energyPayback(b, [a, b], days)?.earnedCents).toBe(150 + 50)
   })
 
+  test('a roof without a channel of its own leaves the kind to size', () => {
+    // Two roofs on one inverter: its one sensor stays tied to the first roof.
+    const a = { ...roof, id: 'a' }
+    const b = { ...roof, id: 'b', peakWatt: 1000 }
+    const days = [
+      day('2026-01-01', {
+        assetKwh: energyAssetShares([{ kind: 'solar', assetId: 'a', kwh: 4 }]),
+      }),
+    ]
+    expect(energyPayback(a, [a, b], days)?.earnedCents).toBe(150)
+    expect(energyPayback(b, [a, b], days)?.earnedCents).toBe(50)
+  })
+
   test('a channel of no asset leaves its kind to size', () => {
     expect(
       energyAssetShares([
