@@ -8,6 +8,7 @@ import { EmptyState } from '../app/EmptyState'
 import { InsetList, InsetRow } from '../app/InsetList'
 import { ListLoadingState } from '../app/ListDetailLayout'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
+import { useMediaQuery } from '../app/useMediaQuery'
 import type { Notice } from './UndoNotice'
 import { type DeletedNoteRow, useDeletedNotes, useNoteActions } from './useNotes'
 
@@ -36,6 +37,8 @@ export function RecentlyDeletedPanel({
   const titleOf = (note: DeletedNoteRow) =>
     note.title.trim() || messages.notes.untitled
   const count = deleted?.notes.length ?? 0
+  // Tailwind's `sm`: from here a row fits its title, line and both buttons.
+  const roomy = useMediaQuery('(min-width: 640px)')
 
   const restore = async (note: DeletedNoteRow) => {
     try {
@@ -84,6 +87,43 @@ export function RecentlyDeletedPanel({
         <InsetList label={words.title}>
           {deleted.notes.map((note) => {
             const left = noteDaysLeft(note.deletedAt, now)
+            const buttons = (
+            <span
+              className={
+                roomy ? 'flex shrink-0 gap-1' : 'mt-2 flex flex-wrap gap-1'
+              }
+            >
+              <button
+                type="button"
+                aria-label={`${words.restore}: ${titleOf(note)}`}
+                className={buttonClass.small}
+                onClick={() => void restore(note)}
+              >
+                {words.restore}
+              </button>
+              <button
+                type="button"
+                aria-label={`${words.deleteForGood}: ${titleOf(note)}`}
+                // `!`: `small` sets ink, and the stylesheet's order
+                // would keep it.
+                className={`${buttonClass.small} text-[var(--danger)]!`}
+                onClick={() =>
+                  confirm({
+                    title: fmt(words.deleteForGoodTitle, {
+                      title: titleOf(note),
+                    }),
+                    body: messages.notes.deleted.emptyBody.one,
+                    confirmLabel: words.deleteForGood,
+                    run: () => actions.deleteForGood(note._id),
+                  })
+                }
+              >
+                {words.deleteForGood}
+              </button>
+            </span>
+            )
+            // A narrow panel puts the buttons under the line, so the title
+            // keeps the row's width.
             return (
               <InsetRow
                 key={note._id}
@@ -94,36 +134,10 @@ export function RecentlyDeletedPanel({
                 }
                 footnote={deletedLine(note, left, messages, locale)}
                 footnoteTone={left < NOTE_FEW_DAYS_LEFT ? 'danger' : 'muted'}
-                controls={
-                  <span className="flex shrink-0 gap-1">
-                    <button
-                      type="button"
-                      aria-label={`${words.restore}: ${titleOf(note)}`}
-                      className={buttonClass.small}
-                      onClick={() => void restore(note)}
-                    >
-                      {words.restore}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`${words.deleteForGood}: ${titleOf(note)}`}
-                      className={`${buttonClass.small} text-[var(--danger)]`}
-                      onClick={() =>
-                        confirm({
-                          title: fmt(words.deleteForGoodTitle, {
-                            title: titleOf(note),
-                          }),
-                          body: messages.notes.deleted.emptyBody.one,
-                          confirmLabel: words.deleteForGood,
-                          run: () => actions.deleteForGood(note._id),
-                        })
-                      }
-                    >
-                      {words.deleteForGood}
-                    </button>
-                  </span>
-                }
-              />
+                controls={roomy ? buttons : undefined}
+              >
+                {roomy ? null : buttons}
+              </InsetRow>
             )
           })}
         </InsetList>
