@@ -2,7 +2,7 @@
  * The JavaScript face of the local WatchConnectivity module (APP-654). iOS
  * only; elsewhere, and in a build without the module, every call reports
  * `supported: false` and sends nothing. Build the context with
- * `src/watch/watch-context.ts`.
+ * `src/features/watch/pairing/watch-pairing-context.ts`.
  */
 import { type EventSubscription, type NativeModule, requireOptionalNativeModule } from 'expo'
 

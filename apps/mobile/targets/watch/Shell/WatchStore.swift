@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Network
 import SwiftUI
@@ -34,9 +35,17 @@ final class WatchStore: ObservableObject {
   private let transport: HTTPTransport
   private let monitor = NWPathMonitor()
   private var refreshing = false
+  /// A refresh asked for while one ran: it runs once more after it.
+  private var refreshAgain = false
+  /// Moves on every new key and every wipe. Work that started under another
+  /// pairing drops its answer instead of caching, showing or wiping with it.
+  private var epoch = 0
   private var pausedUntil: Date?
 
-  private static let revokedFlag = "watch.revoked"
+  /// A hash of the key the server refused. The phone's last context still
+  /// holds that key and WatchConnectivity hands it over on every launch, so
+  /// the watch must not pair with it again.
+  private static let revokedKey = "watch.revokedKey"
   private static let modulesSnapshot = "_modules"
   /// The `/watch/v1/modules` answer version this build reads.
   private static let modulesVersion = 1
@@ -48,7 +57,7 @@ final class WatchStore: ObservableObject {
     self.transport = transport
     pairing = KeyStore.load()
     phase =
-      pairing != nil ? .ready : UserDefaults.standard.bool(forKey: Self.revokedFlag) ? .revoked : .notPaired
+      pairing != nil ? .ready : UserDefaults.standard.string(forKey: Self.revokedKey) != nil ? .revoked : .notPaired
     groupName = pairing?.groupName
     Task { await loadCopies() }
     watchNetwork()
@@ -61,20 +70,25 @@ final class WatchStore: ObservableObject {
     case .ignored:
       return
     case .unpaired:
-      Task { await wipe(phase: .notPaired) }
+      let asked = epoch
+      Task { await wipe(phase: .notPaired, asked: asked) }
     case .paired(let next):
       if next == pairing { return }
+      if Self.hash(next.key) == UserDefaults.standard.string(forKey: Self.revokedKey) { return }
       let sameKey = next.key == pairing?.key
+      if !sameKey { epoch += 1 }
+      let mine = epoch
       Task {
         // A new key may stand for another Group: nothing of the old one stays.
         if !sameKey { await wipeLocal() }
+        guard epoch == mine else { return }
         do {
           try KeyStore.save(next)
         } catch {
           NSLog("[watch] could not keep the key: \(error)")
           return
         }
-        UserDefaults.standard.removeObject(forKey: Self.revokedFlag)
+        UserDefaults.standard.removeObject(forKey: Self.revokedKey)
         pairing = next
         groupName = next.groupName ?? groupName
         if !sameKey {
@@ -92,40 +106,58 @@ final class WatchStore: ObservableObject {
   /// Sends the outbox, then reads the start list. Called on launch, when the
   /// app comes to the front, on reconnect, and by "Try again".
   func refresh() async {
-    guard let pairing, !refreshing else { return }
+    if refreshing {
+      refreshAgain = true
+      return
+    }
+    guard let pairing else { return }
     if let pausedUntil, pausedUntil > Date() { return }
     refreshing = true
-    defer { refreshing = false }
+    await refresh(pairing)
+    refreshing = false
+    if refreshAgain {
+      refreshAgain = false
+      await refresh()
+    }
+  }
+
+  private func refresh(_ pairing: Pairing) async {
+    let started = epoch
     let client = WatchClient(pairing: pairing, transport: transport)
     if await flush(client) == .keyRevoked { return await wipe(phase: .revoked) }
+    guard epoch == started else { return }
     do {
       let data = try await client.get("modules")
+      guard epoch == started else { return }
       let list = try JSONDecoder().decode(ModuleList.self, from: data)
       guard list.version == Self.modulesVersion else { throw WatchAPIError.failed(status: 200) }
       try? await cache.save(Self.modulesSnapshot, version: list.version, data: data)
+      guard epoch == started else { return }
       show(list, at: Date())
       isOffline = false
       failedWithoutCopy = false
       phase = .ready
     } catch let error as WatchAPIError {
-      handle(error)
+      if epoch == started { handle(error) }
     } catch {
-      handle(.failed(status: 0))
+      if epoch == started { handle(.failed(status: 0)) }
     }
   }
 
   /// A Module's answer: from the server, cached for next time.
   func fetch(_ module: any WatchModule) async throws -> Snapshot {
     guard let pairing else { throw WatchAPIError.keyRevoked }
+    let started = epoch
     do {
       let data = try await WatchClient(pairing: pairing, transport: transport).get(module.snapshotPath)
+      guard epoch == started else { throw CancellationError() }
       let version = Self.answerVersion(data) ?? module.versions.lowerBound
       guard module.versions.contains(version) else { throw WatchAPIError.failed(status: 200) }
       try? await cache.save(module.id, version: version, data: data)
       isOffline = false
       return Snapshot(data: data, version: version, fetchedAt: Date())
     } catch let error as WatchAPIError {
-      handle(error)
+      if epoch == started { handle(error) }
       throw error
     }
   }
@@ -165,9 +197,12 @@ final class WatchStore: ObservableObject {
 
   private var refusals: [String: @MainActor (ChangeResult) -> Void] = [:]
 
-  /// Sends the outbox; returns why it stopped, if it did.
+  /// Sends the outbox; returns why it stopped, if it did. Nil when the
+  /// pairing changed meanwhile: that answer was for another key.
   private func flush(_ client: WatchClient) async -> WatchAPIError? {
+    let started = epoch
     let outcome = await outbox.flush { changes in try await client.send(changes) }
+    guard epoch == started else { return nil }
     for result in outcome.applied { if let key = result.key { refusals[key] = nil } }
     for result in outcome.rejected {
       if let key = result.key, let undo = refusals.removeValue(forKey: key) { undo(result) }
@@ -183,7 +218,8 @@ final class WatchStore: ObservableObject {
   private func handle(_ error: WatchAPIError) {
     switch error {
     case .keyRevoked:
-      Task { await wipe(phase: .revoked) }
+      let asked = epoch
+      Task { await wipe(phase: .revoked, asked: asked) }
     case .rateLimited(let seconds):
       pausedUntil = Date().addingTimeInterval(seconds)
     case .offline, .failed:
@@ -196,16 +232,24 @@ final class WatchStore: ObservableObject {
   }
 
   /// The key is gone: delete it, every copy and the outbox.
-  private func wipe(phase next: Phase) async {
+  /// `asked`: the epoch when the wipe was asked for; a key that arrived
+  /// since then is newer than the reason for the wipe, so it stays.
+  private func wipe(phase next: Phase, asked: Int? = nil) async {
+    if let asked, asked != epoch { return }
+    let key = pairing?.key
+    epoch += 1
+    let mine = epoch
     KeyStore.delete()
     pairing = nil
-    await wipeLocal()
-    groupName = nil
-    if next == .revoked {
-      UserDefaults.standard.set(true, forKey: Self.revokedFlag)
-    } else {
-      UserDefaults.standard.removeObject(forKey: Self.revokedFlag)
+    if next == .revoked, let key {
+      UserDefaults.standard.set(Self.hash(key), forKey: Self.revokedKey)
+    } else if next != .revoked {
+      UserDefaults.standard.removeObject(forKey: Self.revokedKey)
     }
+    await wipeLocal()
+    // A new key arrived while wiping: it owns the screen now.
+    guard epoch == mine else { return }
+    groupName = nil
     phase = next
   }
 
@@ -250,6 +294,10 @@ final class WatchStore: ObservableObject {
       }
     }
     monitor.start(queue: DispatchQueue(label: "watch.network"))
+  }
+
+  private static func hash(_ key: String) -> String {
+    SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
   }
 
   /// The `version` of an answer.

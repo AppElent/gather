@@ -59,7 +59,9 @@ public actor Outbox {
 
   /// Sends what waits, oldest first, until the outbox is empty or a call
   /// fails. A taken or finally refused change leaves the outbox; a change
-  /// answered `watch:failed`, or one the answer does not mention, stays.
+  /// answered `watch:failed`, or one the answer does not mention, stays for
+  /// up to `maxAttempts` flushes. A batch refused as a whole (400, 413) is
+  /// sent again one change at a time, and the change refused alone is dropped.
   public func flush(_ send: @Sendable ([Change]) async throws -> [ChangeResult]) async -> Outcome {
     var outcome = Outcome()
     guard !flushing else {
@@ -69,11 +71,25 @@ public actor Outbox {
     flushing = true
     defer { flushing = false }
     let started = generation
+    // Drops to one change at a time after the server refused a whole batch
+    // as malformed or too large, to find the change that it refuses.
+    var size = Self.batchSize
     while !entries.isEmpty {
-      let batch = Array(entries.prefix(Self.batchSize))
+      let batch = Array(entries.prefix(size))
       let results: [ChangeResult]
       do {
         results = try await send(batch.map(\.change))
+      } catch WatchAPIError.failed(let status) where status == 400 || status == 413 {
+        guard generation == started else { break }
+        if size > 1 {
+          size = 1
+          continue
+        }
+        // This one change is refused for good; the ones behind it go on.
+        outcome.rejected.append(ChangeResult(key: batch[0].change.key, ok: false, kind: "watch:bad-request"))
+        entries.removeFirst()
+        try? save()
+        continue
       } catch let error as WatchAPIError {
         outcome.stoppedBy = error
         break
@@ -87,19 +103,16 @@ public actor Outbox {
       var keep: [Entry] = []
       var retry = false
       for var entry in batch {
-        guard let result = byKey[entry.change.key] else {
-          keep.append(entry)
-          retry = true
-          continue
-        }
-        if result.ok {
+        let result = byKey[entry.change.key]
+        if let result, result.ok {
           outcome.applied.append(result)
-        } else if result.isRetryable, entry.attempts + 1 < Self.maxAttempts {
+        } else if result?.isRetryable ?? true, entry.attempts + 1 < Self.maxAttempts {
+          // Asked again, or not mentioned in the answer.
           entry.attempts += 1
           keep.append(entry)
           retry = true
         } else {
-          outcome.rejected.append(result)
+          outcome.rejected.append(result ?? ChangeResult(key: entry.change.key, ok: false, kind: "watch:failed"))
         }
       }
       // Changes queued while the batch was out stay behind it.

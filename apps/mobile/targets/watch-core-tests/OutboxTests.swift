@@ -127,8 +127,31 @@ final class OutboxTests: XCTestCase {
   func testAChangeTheAnswerDoesNotMentionStays() async throws {
     let outbox = Outbox(file: file)
     try await outbox.enqueue(kind: "grocery.check", fields: check("a"))
-    let outcome = await outbox.flush { _ in [] }
+    var outcome = await outbox.flush { _ in [] }
     XCTAssertEqual(outcome.remaining, 1)
+    for _ in 1..<Outbox.maxAttempts { outcome = await outbox.flush { _ in [] } }
+    XCTAssertEqual(outcome.remaining, 0, "not for ever")
+    XCTAssertEqual(outcome.rejected.count, 1)
+  }
+
+  func testABatchRefusedAsAWholeIsSentOneByOneAndTheBadChangeDropped() async throws {
+    let outbox = Outbox(file: file)
+    let good = try await outbox.enqueue(kind: "grocery.check", fields: check("a"))
+    let bad = try await outbox.enqueue(kind: "grocery.add", fields: ["text": .string("too long")])
+    let after = try await outbox.enqueue(kind: "grocery.check", fields: check("b"))
+    let sent = Sent()
+    let outcome = await outbox.flush { changes in
+      await sent.record(changes)
+      if changes.contains(where: { $0.key == bad.key }) { throw WatchAPIError.failed(status: 413) }
+      return changes.map { ChangeResult(key: $0.key, ok: true) }
+    }
+    let sizes = await sent.batches.map(\.count)
+    XCTAssertEqual(sizes, [3, 1, 1, 1])
+    XCTAssertEqual(outcome.applied.map(\.key), [good.key, after.key])
+    XCTAssertEqual(outcome.rejected.map(\.key), [bad.key])
+    XCTAssertEqual(outcome.rejected.first?.kind, "watch:bad-request")
+    XCTAssertNil(outcome.stoppedBy)
+    XCTAssertEqual(outcome.remaining, 0)
   }
 
   func testBatchesOfFifty() async throws {
