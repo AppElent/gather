@@ -185,7 +185,11 @@ function Sources({ list }: { list: SourceList }) {
                   subtitleTone={row.stale ? 'danger' : 'muted'}
                 >
                   {row.asset ? (
-                    <AssetPicker name={row.name} asset={row.asset} />
+                    <AssetPicker
+                      // The sensor tells two channels of one kind apart.
+                      name={row.detail ?? row.name}
+                      asset={row.asset}
+                    />
                   ) : null}
                 </InsetRow>
               )
