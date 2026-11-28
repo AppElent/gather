@@ -50,7 +50,14 @@ test('every public action resolves a gated identity first', () => {
 
 test('only tvAuth.ts signs tokens, and every one of them reads only (ADR-0053)', () => {
   const signers = sources(root)
-    .filter((file) => /\.auth\.signJwt\(/.test(readFileSync(file, 'utf8')))
+    // Any use outside comments, so `const { signJwt } = ctx.auth` counts too.
+    .filter((file) =>
+      /\bsignJwt\b/.test(
+        readFileSync(file, 'utf8')
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/\/\/.*$/gm, ''),
+      ),
+    )
     .map((file) => path.relative(root, file))
   expect(signers).toEqual(['tvAuth.ts'])
 })

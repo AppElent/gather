@@ -10,6 +10,7 @@ import {
   generateKeyPair,
   type JSONWebKeySet,
   type JWTPayload,
+  errors as joseErrors,
   jwtVerify,
   SignJWT,
 } from 'jose'
@@ -56,7 +57,13 @@ const now = () => Math.floor(Date.now() / 1000)
 /** A Clerk OAuth access token as the device grant returns one. */
 function clerkToken(
   claims: JWTPayload = {},
-  options: { typ?: string; key?: CryptoKey; alg?: string; exp?: number } = {},
+  options: {
+    typ?: string
+    key?: CryptoKey
+    alg?: string
+    exp?: number
+    issuer?: string
+  } = {},
 ) {
   return new SignJWT({
     client_id: TV_CLIENT,
@@ -68,7 +75,7 @@ function clerkToken(
       kid: 'clerk',
       typ: options.typ ?? 'at+jwt',
     })
-    .setIssuer(CLERK)
+    .setIssuer(options.issuer ?? CLERK)
     .setSubject(typeof claims.sub === 'string' ? claims.sub : person.subject)
     .setIssuedAt()
     .setExpirationTime(options.exp ?? now() + 24 * 3600)
@@ -101,9 +108,11 @@ describe('which Clerk tokens the TV may swap', () => {
       .setExpirationTime(now() + 3600)
       .sign(clerkKey)
     expect(await verify(idToken)).toEqual({ ok: false, refusal: 'invalid-token' })
-    // Even with typ forged to at+jwt, it names no TV client.
+    // Even with typ forged to at+jwt, it has an audience and no TV client.
     const forged = await clerkToken({ client_id: undefined, aud: [TV_CLIENT] })
-    expect(await verify(forged)).toEqual({ ok: false, refusal: 'wrong-client' })
+    expect(await verify(forged)).toEqual({ ok: false, refusal: 'invalid-token' })
+    const noClient = await clerkToken({ client_id: undefined })
+    expect(await verify(noClient)).toEqual({ ok: false, refusal: 'wrong-client' })
   })
 
   test('not another OAuth app on the shared Clerk instance', async () => {
@@ -111,6 +120,27 @@ describe('which Clerk tokens the TV may swap', () => {
       ok: false,
       refusal: 'wrong-client',
     })
+  })
+
+  test('not one issued for a resource: a device-grant token has no audience', async () => {
+    for (const aud of ['https://foundry.example/mcp', ['convex'], TV_CLIENT])
+      expect(await verify(await clerkToken({ aud }))).toEqual({
+        ok: false,
+        refusal: 'invalid-token',
+      })
+  })
+
+  test("Clerk's keys unreadable is an outage, not a bad token", async () => {
+    const outage = verifyDeviceToken(await clerkToken(), {
+      issuer: CLERK,
+      clientId: TV_CLIENT,
+      keys: async () => {
+        throw new joseErrors.JOSEError(
+          'Expected 200 OK from the JSON Web Key Set HTTP response',
+        )
+      },
+    })
+    await expect(outage).rejects.toThrow('Expected 200 OK')
   })
 
   test('not without gather:read', async () => {
@@ -224,6 +254,13 @@ describe('the token Convex signs for the TV', () => {
       ok: false,
       reason: 'no-account',
     })
+  })
+
+  test('a Clerk token in its last second is expired, not a missing account', async () => {
+    const { t } = await seed()
+    expect(
+      await t.mutation(internal.tvAuth.mint, { ...mintArgs(), clerkExpiresAt: now() }),
+    ).toEqual({ ok: false, reason: 'expired' })
   })
 
   test('not more than thirty an hour for one person', async () => {
@@ -346,14 +383,21 @@ describe('auth.config.ts', () => {
 })
 
 describe('POST /tv/v1/token', () => {
-  function configure() {
-    vi.stubEnv('CLERK_JWT_ISSUER_DOMAIN', `${CLERK}/`)
+  /**
+   * `jwks`: what Clerk's JWKS endpoint answers. jose caches the keys per
+   * issuer, so a test with other keys needs its own issuer.
+   */
+  function configure(
+    jwks: () => Response = () => Response.json(clerkJwks),
+    issuer = CLERK,
+  ) {
+    vi.stubEnv('CLERK_JWT_ISSUER_DOMAIN', `${issuer}/`)
     vi.stubEnv('TV_CLERK_CLIENT_ID', TV_CLIENT)
     const realFetch = globalThis.fetch
     vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
       String(input instanceof Request ? input.url : input) ===
-      `${CLERK}/.well-known/jwks.json`
-        ? Promise.resolve(Response.json(clerkJwks))
+      `${issuer}/.well-known/jwks.json`
+        ? Promise.resolve(jwks())
         : realFetch(input, init),
     )
   }
@@ -414,5 +458,36 @@ describe('POST /tv/v1/token', () => {
       `Bearer ${await clerkToken({ sub: 'user_stranger' })}`,
     )
     expect(response.status).toBe(403)
+    expect(await response.json()).toEqual({ error: 'no_account' })
+  })
+
+  test('answers no_account once the account is being deleted', async () => {
+    const { t, userId } = await seed()
+    configure()
+    await t.run((ctx) => ctx.db.patch(userId, { deletedAt: Date.now() }))
+    const response = await swap(t, `Bearer ${await clerkToken()}`)
+    expect(response.status).toBe(403)
+  })
+
+  test('answers rate_limited with Retry-After past thirty an hour', async () => {
+    const { t } = await seed()
+    configure()
+    const token = `Bearer ${await clerkToken()}`
+    for (let i = 0; i < 30; i++) expect((await swap(t, token)).status).toBe(200)
+    const response = await swap(t, token)
+    expect(response.status).toBe(429)
+    expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(await response.json()).toEqual({ error: 'rate_limited' })
+  })
+
+  // A 401 would make the TV sign out and revoke its grant.
+  test("never answers invalid_token when Clerk's keys cannot be read", async () => {
+    const { t } = await seed()
+    const down = 'https://clerk-down.tv-test.example'
+    configure(() => new Response('upstream down', { status: 503 }), down)
+    const response = await swap(t, `Bearer ${await clerkToken({}, { issuer: down })}`)
+    expect(response.status).toBe(503)
+    expect(response.headers.get('retry-after')).toBe('30')
+    expect(await response.json()).toEqual({ error: 'unavailable' })
   })
 })

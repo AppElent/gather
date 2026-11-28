@@ -141,15 +141,18 @@ export async function pollDeviceToken(
       return { kind: 'denied' }
     case 'expired_token':
       return { kind: 'expired' }
-    default:
-      throw new DeviceGrantError(`token endpoint answered ${response.status}`)
   }
+  // Clerk busy or briefly down: the code on the phone is still good.
+  if (response.status === 429) return { kind: 'slow-down' }
+  if (response.status >= 500) return { kind: 'pending' }
+  throw new DeviceGrantError(`token endpoint answered ${response.status}`)
 }
 
 /**
  * Poll until the phone confirms, the person cancels, or the code expires.
  * Waits `interval` between polls and five seconds more after each
- * `slow_down`. A network failure waits and tries again, like a pending one.
+ * `slow_down` (or 429). A network failure or a 5xx waits and tries again,
+ * like a pending one.
  */
 export async function waitForApproval(
   config: GrantConfig & { sleep: (ms: number) => Promise<void> },
@@ -240,7 +243,9 @@ export async function exchangeForConvexToken(
     }
   }
   if (response.status === 401) return { kind: 'invalid-token' }
-  if (response.status === 403) return { kind: 'no-account' }
+  if (response.status === 403 && body.error === 'no_account')
+    return { kind: 'no-account' }
+  // 429, 5xx, 503 not_configured, or anything a proxy answered: try later.
   const retryAfter = Number(response.headers.get('retry-after'))
   return {
     kind: 'retry-later',

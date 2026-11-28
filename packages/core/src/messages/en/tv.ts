@@ -13,8 +13,8 @@ export const tv = {
     starting: 'Getting a code…',
     expired: 'This code has expired.',
     denied: 'Sign-in was cancelled on the phone.',
-    noAccount: 'That account has no household in Gather yet. Open Gather on your phone first.',
-    failed: 'Gather could not reach the internet.',
+    noAccount: 'That account does not use Gather yet. Open Gather on your phone first.',
+    failed: 'Signing in did not work. Check the internet connection and try again.',
     newCode: 'Get a new code',
   },
   home: {

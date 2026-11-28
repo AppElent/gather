@@ -38,7 +38,7 @@ pnpm verify
 pnpm build
 ```
 
-`pnpm test` runs the `web`, `convex`, `core`, `mobile` and `scripts` Vitest
+`pnpm test` runs the `web`, `convex`, `core`, `mobile`, `tv` and `scripts` Vitest
 projects; `scripts` holds the feature-manifest route-drift check.
 CI (`.github/workflows/ci.yml`) runs `env:check`,
 `node scripts/check-project.mjs --strict`, `pnpm verify` and `pnpm build` on

@@ -41,12 +41,14 @@ let it write.
 So the TV never shows Convex a Clerk token. It sends it to `POST /tv/v1/token`
 on the deployment's `.convex.site` origin (`convex/lib/tvHttp.ts`), which:
 
-1. verifies it against Clerk's JWKS: RS256, Clerk's issuer, not expired,
-   `typ: at+jwt` (an id_token is `JWT`);
+1. verifies it against Clerk's JWKS: RS256, Clerk's issuer, not expired
+   (30 seconds of clock skew allowed), `typ: at+jwt` (an id_token is `JWT`),
+   and no `aud` (one with an audience was issued for another resource);
 2. requires `client_id` to equal `TV_CLERK_CLIENT_ID` and the scope to contain
    `gather:read`;
 3. refuses a Clerk user without a Gather account, or whose account is being
-   deleted (`403 no_account`), and more than 30 tokens an hour per person;
+   deleted (`403 no_account`), and more than 30 tokens an hour per person
+   (`429` with `Retry-After`);
 4. signs a token of its own with `ctx.auth.signJwt` (`convex/tvAuth.ts`):
    ES256, issuer the deployment (`CONVEX_CLOUD_URL`), audience `gather-tv`,
    `sub` the Clerk user, `client_id`, `scope: gather:read`, and a lifetime of
@@ -58,6 +60,11 @@ client ID (`convex/tvAuth.test.ts`).
 
 The TV refreshes the Clerk token silently with its refresh token, and swaps it
 again whenever Convex asks for a token or the last one is about to expire.
+Only Clerk refusing the refresh token (`invalid_grant`), a 401 after a fresh
+refresh, or `403 no_account` signs the TV out. Anything else (offline, a 5xx,
+`429`, Clerk's keys unreadable, answered `503 unavailable`) makes it wait and
+try again, backing off: Convex reads a missing token as signed out and does
+not ask again, so the TV never answers it with none while still signed in.
 
 ## The TV only reads
 
@@ -82,6 +89,17 @@ Clerk has since revoked it, and a Clerk access token lives 24 hours. So after
 revocation at Clerk a TV can still swap until that token runs out, and each
 swap lives up to an hour: the worst case is about 25 hours of read access.
 Deleting the account cuts it to the Convex token's remaining hour.
+
+## Device-code phishing
+
+The TV's client ID is public, so anyone can start a device grant for Gather
+TV and send the QR code or user code to someone, asking them to "confirm"
+(RFC 8628 § 5.4). Whoever approves it gives the sender read access to their
+Groups, kept up by the refresh token until it is revoked. Clerk's consent
+page names the app and what it reads ("Read your Gather household data"),
+and it is the only defence: the grant cannot tell a TV in the room from one
+elsewhere. Writing stays out of reach either way. Revoking at Clerk or
+deleting the account ends it, as above.
 
 ## Keys and impersonation
 

@@ -29,7 +29,9 @@ export const CONNECTED_APP_REFUSED =
  */
 export function isTvIdentity(identity: UserIdentity): boolean {
   const issuer = process.env.CONVEX_CLOUD_URL?.replace(/\/$/, '')
-  return issuer !== undefined && identity.issuer === issuer
+  return (
+    issuer !== undefined && identity.issuer.replace(/\/$/, '') === issuer
+  )
 }
 
 /**

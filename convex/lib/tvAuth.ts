@@ -50,11 +50,33 @@ function scopesOf(payload: JWTPayload): Set<string> {
 }
 
 /**
+ * What jose throws for a token that is bad in itself. Anything else (Clerk's
+ * JWKS unreachable, answering 5xx or not JSON) is ours, not the caller's: it
+ * must not read as "sign in again", or a Clerk outage signs every TV out.
+ */
+const TOKEN_ERRORS = [
+  joseErrors.JWTClaimValidationFailed,
+  joseErrors.JWTExpired,
+  joseErrors.JWTInvalid,
+  joseErrors.JWSInvalid,
+  joseErrors.JWSSignatureVerificationFailed,
+  joseErrors.JOSEAlgNotAllowed,
+  joseErrors.JOSENotSupported,
+  joseErrors.JWKSNoMatchingKey,
+  joseErrors.JWKSMultipleMatchingKeys,
+]
+
+/** Clock skew allowed between Clerk and Convex, in seconds. */
+const CLOCK_TOLERANCE_SECONDS = 30
+
+/**
  * Check a Clerk OAuth access token from the TV's device grant: Clerk's
  * signature (RS256) and issuer, not expired, `typ: at+jwt` (so never an
- * id_token, which has the client ID as its audience and no `client_id`), the
- * TV's own OAuth client, and a Gather scope. `gather:write` is ignored: the TV
- * token says `gather:read` whatever Clerk granted.
+ * id_token, which has the client ID as its audience and no `client_id`), no
+ * audience (a device-grant token has none; one with an audience was issued
+ * for another resource), the TV's own OAuth client, and a Gather scope.
+ * `gather:write` is ignored: the TV token says `gather:read` whatever Clerk
+ * granted. Throws when Clerk's keys cannot be read.
  */
 export async function verifyDeviceToken(
   token: string,
@@ -67,19 +89,16 @@ export async function verifyDeviceToken(
       algorithms: ['RS256'],
       typ: 'at+jwt',
       requiredClaims: ['sub', 'exp'],
+      clockTolerance: CLOCK_TOLERANCE_SECONDS,
     }))
   } catch (error) {
-    // A bad token is the caller's; anything else (Clerk's JWKS unreachable)
-    // is ours to hear about.
-    if (
-      !(error instanceof joseErrors.JOSEError) ||
-      error instanceof joseErrors.JWKSTimeout
-    )
-      throw error
-    return { ok: false, refusal: 'invalid-token' }
+    if (TOKEN_ERRORS.some((kind) => error instanceof kind))
+      return { ok: false, refusal: 'invalid-token' }
+    throw error
   }
   if (typeof payload.sub !== 'string' || !payload.sub)
     return { ok: false, refusal: 'invalid-token' }
+  if (payload.aud !== undefined) return { ok: false, refusal: 'invalid-token' }
   if (payload.client_id !== options.clientId)
     return { ok: false, refusal: 'wrong-client' }
   if (!scopesOf(payload).has(MCP_READ_SCOPE))

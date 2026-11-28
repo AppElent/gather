@@ -109,7 +109,9 @@ the manifest and `.env.example`, not here.
   `pnpm env:apply local --only file` covers it. Production waits for Eric:
   1. In Clerk production, create an OAuth application for Gather TV: public
      client, device authorization grant on, scopes `openid profile
-     gather:read offline_access` (never `gather:write`).
+     gather:read offline_access` (never `gather:write`). The instance must
+     issue JWT access tokens (OAuth settings), as development does: the swap
+     verifies a JWT, and an opaque token gets 401.
   2. Put its client ID in Infisical `prod` as `tv-clerk-client-id`.
   3. `pnpm env:apply production --only convex`.
   4. The TV's store build env (EAS for the TV project) is APP-648.

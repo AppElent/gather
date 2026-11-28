@@ -33,6 +33,7 @@ export const mint = internalMutation({
   returns: v.union(
     v.object({ ok: v.literal(true), token: v.string(), expiresIn: v.number() }),
     v.object({ ok: v.literal(false), reason: v.literal('no-account') }),
+    v.object({ ok: v.literal(false), reason: v.literal('expired') }),
     v.object({
       ok: v.literal(false),
       reason: v.literal('rate-limited'),
@@ -45,6 +46,10 @@ export const mint = internalMutation({
     const user = await getUserByClerkId(ctx, subject)
     if (!user || user.deletedAt)
       return { ok: false as const, reason: 'no-account' as const }
+    const expiresIn = tvTokenLifetime(clerkExpiresAt, Date.now())
+    // The HTTP route refuses an expired Clerk token first; this is the last
+    // second of one (or within its clock tolerance). The TV refreshes it.
+    if (expiresIn < 1) return { ok: false as const, reason: 'expired' as const }
     const limited = await tvLimits.limit(ctx, 'tvTokens', { key: user._id })
     if (!limited.ok)
       return {
@@ -52,11 +57,6 @@ export const mint = internalMutation({
         reason: 'rate-limited' as const,
         retryAfterMs: limited.retryAfter,
       }
-    const expiresIn = tvTokenLifetime(clerkExpiresAt, Date.now())
-    // The HTTP route refuses an expired Clerk token first; this is the last
-    // second of one.
-    if (expiresIn < 1)
-      return { ok: false as const, reason: 'no-account' as const }
     const token = await ctx.auth.signJwt({
       claims: {
         aud: TV_AUDIENCE,

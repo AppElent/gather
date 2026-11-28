@@ -7,6 +7,7 @@
  */
 import {
   type ClerkTokens,
+  type ExchangeResult,
   exchangeForConvexToken,
   type GrantConfig,
   refreshClerkTokens,
@@ -25,21 +26,47 @@ export type SignInResult = 'signed-in' | 'no-account' | 'failed'
 
 /** A token this close to expiring is renewed first. */
 const MARGIN_MS = 60_000
+/** The first wait while Clerk or Convex cannot be reached, doubling after. */
+const FIRST_RETRY_MS = 2_000
+const MAX_RETRY_MS = 5 * 60_000
+/** Right after the phone confirmed, a few quick tries before giving up. */
+const SIGN_IN_ATTEMPTS = 3
+const SIGN_IN_MAX_WAIT_MS = 10_000
+
+type Renewal =
+  | { kind: 'token'; token: string }
+  /** Signed out, or the session it was for has ended. */
+  | { kind: 'none' }
+  /** Clerk or Convex could not answer; the grant still stands. */
+  | { kind: 'retry'; afterMs: number | null }
+
+const NONE: Renewal = { kind: 'none' }
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 export class TvSession {
   status: SessionStatus = 'loading'
   private clerk: ClerkTokens | null = null
   private convex: { token: string; expiresAt: number } | null = null
   private pending: Promise<string | null> | null = null
+  /**
+   * Which sign-in the tokens belong to. Sign-in and sign-out move it on, so a
+   * renewal still under way for an earlier one changes nothing.
+   */
+  private epoch = 0
   private readonly listeners = new Set<() => void>()
+  private readonly sleep: (ms: number) => Promise<void>
 
   constructor(
     private readonly deps: {
       grant: GrantConfig
       convexSiteUrl: string
       store: SessionStore
+      sleep?: (ms: number) => Promise<void>
     },
-  ) {}
+  ) {
+    this.sleep = deps.sleep ?? wait
+  }
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener)
@@ -63,22 +90,46 @@ export class TvSession {
     this.setStatus(tokens ? 'signed-in' : 'signed-out')
   }
 
-  /** Keep the device grant's tokens, if Convex accepts them for this person. */
+  /**
+   * Keep the device grant's tokens, if Convex accepts them for this person.
+   * Anything short of that revokes them at Clerk: the person signs in again.
+   */
   async signIn(tokens: ClerkTokens): Promise<SignInResult> {
-    const swapped = await this.swap(tokens.accessToken)
-    if (swapped.kind === 'no-account') {
-      await this.revoke(tokens)
-      return 'no-account'
+    const epoch = ++this.epoch
+    let swapped = await this.trySwap(tokens.accessToken)
+    for (
+      let attempt = 1;
+      attempt < SIGN_IN_ATTEMPTS && (!swapped || swapped.kind === 'retry-later');
+      attempt++
+    ) {
+      await this.sleep(
+        Math.min(
+          swapped?.kind === 'retry-later'
+            ? swapped.retryAfterMs
+            : FIRST_RETRY_MS * attempt,
+          SIGN_IN_MAX_WAIT_MS,
+        ),
+      )
+      swapped = await this.trySwap(tokens.accessToken)
     }
-    if (swapped.kind !== 'token') return 'failed'
+    if (epoch !== this.epoch || swapped?.kind !== 'token') {
+      await this.revoke(tokens)
+      return swapped?.kind === 'no-account' ? 'no-account' : 'failed'
+    }
+    try {
+      await this.deps.store.save(tokens)
+    } catch {
+      await this.revoke(tokens)
+      return 'failed'
+    }
     this.clerk = tokens
     this.convex = { token: swapped.token, expiresAt: swapped.expiresAt }
-    await this.deps.store.save(tokens)
     this.setStatus('signed-in')
     return 'signed-in'
   }
 
   async signOut(): Promise<void> {
+    this.epoch++
     const tokens = this.clerk
     this.clerk = null
     this.convex = null
@@ -88,7 +139,11 @@ export class TvSession {
     if (tokens) await this.revoke(tokens)
   }
 
-  /** What Convex's `fetchAccessToken` answers; null when there is none. */
+  /**
+   * What Convex's `fetchAccessToken` answers; null once signed out. While
+   * Clerk or Convex cannot be reached it waits and tries again rather than
+   * answer null: Convex treats null as signed out and does not ask again.
+   */
   convexToken(forceRefresh: boolean): Promise<string | null> {
     const now = this.deps.grant.now()
     if (
@@ -97,58 +152,83 @@ export class TvSession {
       this.convex.expiresAt - now > MARGIN_MS
     )
       return Promise.resolve(this.convex.token)
-    this.pending ??= this.renew().finally(() => {
-      this.pending = null
-    })
+    if (!this.pending) {
+      const pending = this.renew().finally(() => {
+        if (this.pending === pending) this.pending = null
+      })
+      this.pending = pending
+    }
     return this.pending
   }
 
   private async renew(): Promise<string | null> {
+    const epoch = this.epoch
+    for (let attempt = 0; ; attempt++) {
+      const renewal = await this.renewOnce(epoch)
+      if (renewal.kind === 'token') return renewal.token
+      if (renewal.kind === 'none') return null
+      await this.sleep(
+        renewal.afterMs ?? Math.min(FIRST_RETRY_MS * 2 ** attempt, MAX_RETRY_MS),
+      )
+      if (epoch !== this.epoch) return null
+    }
+  }
+
+  private async renewOnce(epoch: number): Promise<Renewal> {
     try {
-      let clerk = await this.freshClerk(false)
-      if (!clerk) return null
+      let clerk = await this.freshClerk(epoch, false)
+      if (!clerk) return NONE
       let swapped = await this.swap(clerk.accessToken)
+      if (epoch !== this.epoch) return NONE
       if (swapped.kind === 'invalid-token') {
         // Clerk's token was refused before its time: refresh it once.
-        clerk = await this.freshClerk(true)
-        if (!clerk) return null
+        clerk = await this.freshClerk(epoch, true)
+        if (!clerk) return NONE
         swapped = await this.swap(clerk.accessToken)
+        if (epoch !== this.epoch) return NONE
       }
       if (swapped.kind === 'token') {
         this.convex = { token: swapped.token, expiresAt: swapped.expiresAt }
-        return swapped.token
+        return { kind: 'token', token: swapped.token }
       }
-      if (swapped.kind === 'retry-later') return null
-      await this.signOut()
-      return null
+      if (swapped.kind === 'retry-later')
+        return { kind: 'retry', afterMs: swapped.retryAfterMs }
+      await this.signOutIf(epoch)
+      return NONE
     } catch {
-      // Offline: no token this time; Convex asks again when it reconnects.
-      return null
+      // Offline, or Clerk answering 5xx: the grant still stands.
+      return epoch === this.epoch ? { kind: 'retry', afterMs: null } : NONE
     }
   }
 
   /** The Clerk tokens, refreshed when about to expire or when forced. */
-  private async freshClerk(force: boolean): Promise<ClerkTokens | null> {
+  private async freshClerk(
+    epoch: number,
+    force: boolean,
+  ): Promise<ClerkTokens | null> {
     const clerk = this.clerk
-    if (!clerk) return null
+    if (!clerk || epoch !== this.epoch) return null
     if (!force && clerk.expiresAt - this.deps.grant.now() > MARGIN_MS) return clerk
     if (!clerk.refreshToken) {
-      await this.signOut()
+      await this.signOutIf(epoch)
       return null
     }
     const refreshed = await refreshClerkTokens(this.deps.grant, clerk.refreshToken)
+    if (epoch !== this.epoch) return null
     if (refreshed.kind === 'signed-out') {
-      await this.signOut()
+      await this.signOutIf(epoch)
       return null
     }
-    // Signed out while the refresh was under way.
-    if (this.clerk !== clerk) return null
     this.clerk = refreshed.tokens
     await this.deps.store.save(refreshed.tokens)
     return refreshed.tokens
   }
 
-  private swap(accessToken: string) {
+  private async signOutIf(epoch: number) {
+    if (epoch === this.epoch) await this.signOut()
+  }
+
+  private swap(accessToken: string): Promise<ExchangeResult> {
     return exchangeForConvexToken(
       {
         convexSiteUrl: this.deps.convexSiteUrl,
@@ -157,6 +237,15 @@ export class TvSession {
       },
       accessToken,
     )
+  }
+
+  /** The swap, or null when Convex could not be reached. */
+  private async trySwap(accessToken: string): Promise<ExchangeResult | null> {
+    try {
+      return await this.swap(accessToken)
+    } catch {
+      return null
+    }
   }
 
   private async revoke(tokens: ClerkTokens) {

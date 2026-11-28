@@ -98,6 +98,13 @@ describe('the device grant', () => {
     expect(kinds).toEqual(['pending', 'slow-down', 'denied', 'expired', 'approved'])
   })
 
+  test('Clerk busy or down keeps the code alive; a broken request ends it', async () => {
+    const { config } = scripted([502, {}], [429, {}], [400, { error: 'invalid_client' }])
+    expect(await pollDeviceToken(config, code())).toEqual({ kind: 'pending' })
+    expect(await pollDeviceToken(config, code())).toEqual({ kind: 'slow-down' })
+    await expect(pollDeviceToken(config, code())).rejects.toThrow('answered 400')
+  })
+
   test('does not poll a code past its expiry', async () => {
     const { config, calls, tick } = scripted()
     tick(600_000)
@@ -188,5 +195,16 @@ describe('the swap for a Convex token', () => {
     expect(
       await swap([429, { error: 'rate_limited' }, { 'retry-after': '12' }]).result,
     ).toEqual({ kind: 'retry-later', retryAfterMs: 12_000 })
+  })
+
+  test('only a 403 that says no_account signs the TV out', async () => {
+    expect(await swap([403, { error: 'forbidden' }]).result).toEqual({
+      kind: 'retry-later',
+      retryAfterMs: 30_000,
+    })
+    expect(await swap([500, {}]).result).toEqual({
+      kind: 'retry-later',
+      retryAfterMs: 30_000,
+    })
   })
 })

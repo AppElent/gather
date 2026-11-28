@@ -5,8 +5,9 @@
  *
  * Send `Authorization: Bearer <Clerk access token>`. Answers are JSON with
  * `cache-control: no-store`: `{ access_token, token_type, expires_in }`, or
- * `{ error }` with 401 `invalid_token` (sign in again), 403 `no_account`, 429
- * `rate_limited` with `Retry-After`, or 503 `not_configured`.
+ * `{ error }` with 401 `invalid_token` (refresh, or sign in again), 403
+ * `no_account`, 429 `rate_limited` with `Retry-After`, 503 `not_configured`,
+ * or 503 `unavailable` with `Retry-After` when Clerk's keys cannot be read.
  */
 import { internal } from '../_generated/api'
 import { httpAction } from '../_generated/server'
@@ -50,11 +51,18 @@ export const tvToken = httpAction(async (ctx, request) => {
   const token = bearerToken(request.headers.get('authorization'))
   if (!token) return invalidToken()
 
-  const verified = await verifyDeviceToken(token, {
-    issuer,
-    clientId,
-    keys: clerkJwks(issuer),
-  })
+  let verified: Awaited<ReturnType<typeof verifyDeviceToken>>
+  try {
+    verified = await verifyDeviceToken(token, {
+      issuer,
+      clientId,
+      keys: clerkJwks(issuer),
+    })
+  } catch (error) {
+    // Clerk's keys could not be read: not the TV's fault, so not a 401.
+    console.error('tv token: cannot read Clerk keys', error)
+    return json(503, { error: 'unavailable' }, { 'retry-after': '30' })
+  }
   if (!verified.ok) return invalidToken()
 
   const answer = await ctx.runMutation(internal.tvAuth.mint, {
@@ -68,6 +76,7 @@ export const tvToken = httpAction(async (ctx, request) => {
       token_type: 'Bearer',
       expires_in: answer.expiresIn,
     })
+  if (answer.reason === 'expired') return invalidToken()
   if (answer.reason === 'rate-limited')
     return json(
       429,
