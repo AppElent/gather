@@ -24,6 +24,17 @@ export const settings = {
     },
   },
 
+  namePrompt: {
+    title: 'Hoe mogen we je noemen?',
+    description:
+      'Andere leden van je Groepen zien deze naam. Je kunt hem later wijzigen onder Account.',
+    label: 'Je naam',
+    save: 'Opslaan',
+    later: 'Later',
+    required: 'Vul een naam in, of kies Later.',
+    failed: 'Je naam kon niet worden opgeslagen. Probeer het opnieuw.',
+  },
+
   accountPortal: {
     title: 'AppElent-account',
     description:

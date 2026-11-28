@@ -80,7 +80,7 @@ export default function Account() {
         <Row
           icon={UI_ICONS.User}
           label={t.account.name}
-          value={name}
+          value={name || (user ? t.account.noName : undefined)}
           href="/settings/account/name"
           first
           disabled={locked}

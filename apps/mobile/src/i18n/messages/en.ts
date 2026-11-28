@@ -580,6 +580,11 @@ export const en = {
     /** The row that opens the AppElent account portal in the in-app browser. */
     portal: coreEn.settings.accountPortal,
 
+    /** The once-per-account sheet that asks an account with no name (APP-665). */
+    namePrompt: coreEn.settings.namePrompt,
+    /** The Name row's value when the account has none. */
+    noName: 'Not set',
+
     /** Changing the name Clerk holds. Both halves, because Clerk stores both. */
     editName: {
       title: 'Name',

@@ -27,6 +27,22 @@ export const settings = {
    * The way to the AppElent account portal, on the web's Account page and the
    * phone's Account screen. `title`, `description` and `newTab` are the web's.
    */
+  /**
+   * The sheet that asks an account with no name for one, once, on the first
+   * open of either app (APP-665). The name is what the Group's Members see;
+   * without it they see "Member".
+   */
+  namePrompt: {
+    title: 'What should we call you?',
+    description:
+      'Other members of your Groups see this name. You can change it later under Account.',
+    label: 'Your name',
+    save: 'Save',
+    later: 'Later',
+    required: 'Enter a name, or choose Later.',
+    failed: 'Your name could not be saved. Try again.',
+  },
+
   accountPortal: {
     title: 'AppElent account',
     description:
