@@ -33,7 +33,9 @@
  * person is left signed in and untold (APP-746). With nobody signed in, what
  * this phone kept still goes (APP-771, APP-797), even when Clerk holds a
  * second session it has not activated (APP-873): only the phone is cleared
- * then, and no session is ended.
+ * then, and no session is ended. For Gather's data only, the person is then
+ * told their data is gone (APP-955): the confirmed session may still be in
+ * the client and come back as a fresh, empty account.
  *
  * The stranded state is held in memory, so it lasts while the app is open and
  * signed in. Quitting the app, or Clerk ending the session, loses it.
@@ -293,7 +295,14 @@ export function AccountDeleteProvider({
         if (!sameAccount(account)) {
           // Nobody signed in: this phone still forgets the account (APP-771),
           // also beside a session Clerk has not activated (APP-873).
-          if (nobodyActive()) forgetAccount()
+          if (nobodyActive()) {
+            forgetAccount()
+            // The confirmed session can still be in the client beside that
+            // one, and come back as a fresh, empty account. Ending it by id
+            // could end the other one, so the person is told instead
+            // (APP-955).
+            if (!nobodySignedIn(account)) onGatherDataDeleted()
+          }
           return standDown()
         }
         setState({ step: 'signingOut' })
@@ -306,6 +315,7 @@ export function AccountDeleteProvider({
       clerk,
       sameAccount,
       nobodyActive,
+      nobodySignedIn,
       deleteAccount,
       revokeApple,
       deleteLogin,
