@@ -490,4 +490,32 @@ describe('POST /tv/v1/token', () => {
     expect(response.headers.get('retry-after')).toBe('30')
     expect(await response.json()).toEqual({ error: 'unavailable' })
   })
+
+  test('answers 500 unavailable, logged once, when signing throws', async () => {
+    // No rate limiter component registered, so mint throws mid-swap.
+    vi.stubEnv('CONVEX_CLOUD_URL', DEPLOYMENT)
+    const t = testConvex()
+    await t.run((ctx) =>
+      ctx.db.insert('users', {
+        clerkId: person.subject,
+        name: person.name,
+        email: person.email,
+      }),
+    )
+    configure()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const response = await swap(t, `Bearer ${await clerkToken()}`)
+      expect(response.status).toBe(500)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(response.headers.get('retry-after')).toBe('30')
+      expect(await response.json()).toEqual({ error: 'unavailable' })
+      const unexpected = logged.mock.calls.filter(
+        ([message]) => message === 'tv token: unexpected error',
+      )
+      expect(unexpected).toHaveLength(1)
+    } finally {
+      logged.mockRestore()
+    }
+  })
 })

@@ -7,10 +7,11 @@
  * `cache-control: no-store`: `{ access_token, token_type, expires_in }`, or
  * `{ error }` with 401 `invalid_token` (refresh, or sign in again), 403
  * `no_account`, 429 `rate_limited` with `Retry-After`, 503 `not_configured`,
- * or 503 `unavailable` with `Retry-After` when Clerk's keys cannot be read.
+ * 503 `unavailable` with `Retry-After` when Clerk's keys cannot be read, or
+ * 500 `unavailable` with `Retry-After` when anything else throws (APP-1007).
  */
 import { internal } from '../_generated/api'
-import { httpAction } from '../_generated/server'
+import { type ActionCtx, httpAction } from '../_generated/server'
 import { clerkJwks, verifyDeviceToken } from './tvAuth'
 
 /** Far above a Clerk access token; a longer one is not one, and is not parsed. */
@@ -41,7 +42,7 @@ const invalidToken = () =>
     { 'www-authenticate': 'Bearer error="invalid_token"' },
   )
 
-export const tvToken = httpAction(async (ctx, request) => {
+async function swapToken(ctx: ActionCtx, request: Request) {
   const issuer = process.env.CLERK_JWT_ISSUER_DOMAIN?.replace(/\/$/, '')
   const clientId = process.env.TV_CLERK_CLIENT_ID
   if (!issuer || !clientId) {
@@ -86,4 +87,14 @@ export const tvToken = httpAction(async (ctx, request) => {
       },
     )
   return json(403, { error: 'no_account' })
+}
+
+export const tvToken = httpAction(async (ctx, request) => {
+  try {
+    return await swapToken(ctx, request)
+  } catch (error) {
+    // Never a 401: the TV would sign out and revoke its grant over our fault.
+    console.error('tv token: unexpected error', error)
+    return json(500, { error: 'unavailable' }, { 'retry-after': '30' })
+  }
 })
