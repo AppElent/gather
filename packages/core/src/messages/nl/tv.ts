@@ -49,7 +49,6 @@ export const tv = {
     late: { one: '1 dag te laat', other: '{count} dagen te laat' },
     moreTasks: '+ {count} meer',
     offline: 'Geen verbinding. Dit is de stand van {time}.',
-    loadFailed: 'Dit huishouden kon niet laden. Kies een ander.',
   },
   home: {
     signedInAs: 'Ingelogd als {name}',

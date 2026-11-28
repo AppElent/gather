@@ -1,6 +1,7 @@
 /**
  * The Group this TV shows, kept in the keychain under its slug (APP-647).
- * Signing out forgets it, so the next person to sign in picks their own.
+ * Sign out on the picker forgets it; a choice left behind by any other sign-out
+ * is ignored unless the next person is a Member of that Group (`chosenGroup`).
  */
 import * as SecureStore from 'expo-secure-store'
 import {

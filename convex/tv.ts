@@ -175,12 +175,20 @@ async function dinners(ctx: QueryCtx, groupId: Id<'groups'>, today: string) {
   return meals.sort((a, b) => compareIsoDates(a.date, b.date))
 }
 
-/** The open items of the Group's grocery list, in its aisle order. */
-async function groceries(ctx: QueryCtx, group: Doc<'groups'>, today: string) {
-  if (!group.groceryListId) return null
-  const list = await ctx.db.get(group.groceryListId)
-  if (!list || list.groupId !== group._id || list.provider !== 'local')
-    return null
+/**
+ * The open items of the Group's first grocery list, in its aisle order: the
+ * list a phone opens before it remembers one (`openGroceryList`).
+ */
+async function groceries(
+  ctx: QueryCtx,
+  group: Doc<'groups'>,
+  lists: Doc<'taskLists'>[],
+  today: string,
+) {
+  const list = lists
+    .filter((list) => list.provider === 'local' && isGroceryList(group, list))
+    .sort((a, b) => a.order - b.order)[0]
+  if (!list) return null
   const open = (
     await ctx.db
       .query('tasks')
@@ -214,13 +222,10 @@ async function groceries(ctx: QueryCtx, group: Doc<'groups'>, today: string) {
 async function dueTasks(
   ctx: QueryCtx,
   group: Doc<'groups'>,
+  lists: Doc<'taskLists'>[],
   today: string,
   names: Map<string, string>,
 ) {
-  const lists = await ctx.db
-    .query('taskLists')
-    .withIndex('by_group', (q) => q.eq('groupId', group._id))
-    .collect()
   const perList = await Promise.all(
     lists
       .filter(
@@ -276,11 +281,15 @@ export const dashboard = query({
     const { group } = await requireGroupBySlug(ctx, args.groupSlug)
     const today = completionDay(args.today, group.timeZone)
     const names = await memberNames(ctx, group._id)
+    const lists = await ctx.db
+      .query('taskLists')
+      .withIndex('by_group', (q) => q.eq('groupId', group._id))
+      .collect()
     const [events, meals, list, due] = await Promise.all([
       agenda(ctx, group._id, today, names),
       dinners(ctx, group._id, today),
-      groceries(ctx, group, today),
-      dueTasks(ctx, group, today, names),
+      groceries(ctx, group, lists, today),
+      dueTasks(ctx, group, lists, today, names),
     ])
     return { today, events, meals, groceries: list, ...due }
   },

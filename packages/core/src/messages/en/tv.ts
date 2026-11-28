@@ -51,7 +51,6 @@ export const tv = {
     late: { one: '1 day late', other: '{count} days late' },
     moreTasks: '+ {count} more',
     offline: 'No connection. This is how it was at {time}.',
-    loadFailed: 'This household could not load. Choose another one.',
   },
   home: {
     signedInAs: 'Signed in as {name}',

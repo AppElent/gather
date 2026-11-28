@@ -80,7 +80,6 @@ async function seed() {
       order: 0,
       kind: 'groceries',
     })
-    await ctx.db.patch(groupId, { groceryListId: groceries })
     const item = (title: string, order: number, extra: Record<string, unknown> = {}) =>
       ctx.db.insert('tasks', { listId: groceries, title, done: false, createdBy: noor, order, ...extra })
     const basil = await item('Basilicum', 0, { category: 'produce', quantity: 1, unit: 'bos' })
