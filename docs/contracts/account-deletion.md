@@ -205,11 +205,12 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   during the purge unmounts the provider, so a next person never sees it.
   Signing out and the "data deleted" alert after the purge never reach
   another session (APP-746). With no session left, the phone's local cleanup
-  still runs, without the alert (APP-771). Deleting Gather's data only, with
-  no session active but a second one Clerk has not activated in the client,
-  the cleanup runs and the "data deleted" alert is shown: the confirmed
-  session may come back as a fresh, empty account, and it is not ended by id,
-  because that could end the second one (APP-873, APP-955). A session Clerk is switching to, or
+  still runs, without the alert (APP-771). The one exception: deleting
+  Gather's data only with no session active but another one listed that
+  Clerk has not activated, the cleanup runs and the alert is shown, because
+  the confirmed session may come back as a fresh, empty account. No session
+  is ended by id, which could end the other one (APP-873, APP-955). A
+  session Clerk is switching to, or
   holds without having activated it, counts as another session (APP-797).
   Signing out, here and anywhere in the phone app, ends only that session: a
   second session on the phone stays (APP-824).

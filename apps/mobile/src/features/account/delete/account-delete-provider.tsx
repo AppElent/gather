@@ -145,7 +145,8 @@ export interface AccountDeleteProviderProps {
   /** Drawn in place of `children` once the purge has started. */
   underway: (value: AccountDeleteValue) => ReactNode
   /** Says Gather's data is gone and the login still works elsewhere, once
-   * this phone has signed out. Something that outlives this provider (an
+   * this phone has signed out, or forgotten the account beside a session
+   * Clerk has not activated (APP-955). Something that outlives this provider (an
    * alert), since signing out unmounts it. */
   onGatherDataDeleted: () => void
 }
@@ -297,8 +298,8 @@ export function AccountDeleteProvider({
           // also beside a session Clerk has not activated (APP-873).
           if (nobodyActive()) {
             forgetAccount()
-            // The confirmed session can still be in the client beside that
-            // one, and come back as a fresh, empty account. Ending it by id
+            // Another session is listed, and the confirmed one may be too,
+            // to come back as a fresh, empty account. Ending a session by id
             // could end the other one, so the person is told instead
             // (APP-955).
             if (!nobodySignedIn(account)) onGatherDataDeleted()
