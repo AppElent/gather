@@ -49,6 +49,7 @@ const coffee = {
   done: false,
   repeat: { mode: 'afterDone', every: 1, unit: 'week' },
   dueDate: '2026-11-28',
+  everChecked: true,
 }
 
 test('an open screen sees the waiting item come back at midnight', () => {

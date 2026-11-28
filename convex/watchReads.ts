@@ -27,7 +27,7 @@ import type { Doc } from './_generated/dataModel'
 import { internalQuery, type QueryCtx } from './_generated/server'
 import { normalizedEvent } from './lib/calendar'
 import { isGroceryList, OPEN_ITEMS_SCAN_LIMIT } from './lib/groceryCategories'
-import { completionDay } from './lib/taskRepeat'
+import { completionDay, withEverChecked } from './lib/taskRepeat'
 import {
   resolveWatch,
   type WatchCaller,
@@ -68,8 +68,8 @@ async function onGroceryList(
   list: Doc<'taskLists'>,
   today: string,
 ) {
-  return (await openGroceries(ctx, list)).filter((task) =>
-    onShoppingList(task, today),
+  return (await withEverChecked(ctx, await openGroceries(ctx, list))).filter(
+    (task) => onShoppingList(task, today),
   )
 }
 

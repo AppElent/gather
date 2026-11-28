@@ -159,8 +159,8 @@ describe('the list', () => {
     state.queries['tasks:listByList'] = () => [
       SOAP,
       MILK,
-      task('t4', 'Koffie', { repeat, dueDate: '2999-01-01' }),
-      task('t5', 'Thee', { repeat, dueDate: '2020-01-01' }),
+      task('t4', 'Koffie', { repeat, dueDate: '2999-01-01', everChecked: true }),
+      task('t5', 'Thee', { repeat, dueDate: '2020-01-01', everChecked: true }),
     ]
     renderInGroup(<GroceriesPage />)
     expect(screen.getByText('3 items on Supermarkt')).toBeTruthy()
@@ -299,7 +299,13 @@ describe('adding', () => {
     const repeat = { mode: 'fixed', every: 1, unit: 'week' }
     state.queries['tasks:listByList'] = () => [
       SOAP,
-      task('t1', 'Melk', { quantity: 2, unit: 'pak', repeat, dueDate: '2999-01-01' }),
+      task('t1', 'Melk', {
+        quantity: 2,
+        unit: 'pak',
+        repeat,
+        dueDate: '2999-01-01',
+        everChecked: true,
+      }),
     ]
     renderInGroup(<GroceriesPage />)
     type('3 pak mel')

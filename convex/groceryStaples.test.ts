@@ -369,6 +369,16 @@ describe('staples', () => {
           dueDate: '2026-11-27',
           repeat: { mode: 'fixed', unit: 'week', every: 1 },
         })
+        // Checked once before, so it waits for its date (APP-988).
+        await ctx.db.insert('taskCompletions', {
+          groupId: (await ctx.db.get(groceries))!.groupId,
+          taskId: item,
+          completedBy: aliceId,
+          completedAt: Date.now(),
+          completedOn: '2026-11-20',
+          previousDueDate: '2026-11-20',
+          nextDueDate: '2026-11-27',
+        })
         const sub = await ctx.db.insert('tasks', {
           listId: groceries,
           parentTaskId: item,

@@ -131,9 +131,9 @@ describe('a list of its own aisle order (APP-313)', () => {
       aisleCounts(
         [
           { category: 'produce', done: false },
-          { category: 'produce', done: false, repeat, dueDate: '2026-12-04' },
-          { category: 'drinks', done: false, repeat, dueDate: '2026-12-04' },
-          { category: 'bakery', done: false, repeat, dueDate: '2026-11-27' },
+          { category: 'produce', done: false, repeat, dueDate: '2026-12-04', everChecked: true },
+          { category: 'drinks', done: false, repeat, dueDate: '2026-12-04', everChecked: true },
+          { category: 'bakery', done: false, repeat, dueDate: '2026-11-27', everChecked: true },
         ],
         '2026-11-27',
       ),
@@ -146,18 +146,35 @@ describe('a repeating item checked off (APP-520)', () => {
   const today = '2026-11-27'
 
   test('waits off the list until its next due date', () => {
-    const moved = { done: false, repeat, dueDate: '2026-12-04' }
+    const moved = { done: false, repeat, dueDate: '2026-12-04', everChecked: true }
     expect(waitsToRepeat(moved, today)).toBe(true)
     expect(onShoppingList(moved, today)).toBe(false)
   })
 
   test('is back on the list the day it is due, and after', () => {
     for (const dueDate of ['2026-11-27', '2026-11-20']) {
-      expect(onShoppingList({ done: false, repeat, dueDate }, today)).toBe(true)
+      expect(
+        onShoppingList({ done: false, repeat, dueDate, everChecked: true }, today),
+      ).toBe(true)
     }
     expect(
-      onShoppingList({ done: false, repeat, dueDate: '2026-12-04' }, '2026-12-04'),
+      onShoppingList(
+        { done: false, repeat, dueDate: '2026-12-04', everChecked: true },
+        '2026-12-04',
+      ),
     ).toBe(true)
+  })
+
+  test('one never checked is on the list, even when its first date is later (APP-988)', () => {
+    const saturdays = { mode: 'fixed', every: 1, unit: 'week', weekdays: [6] }
+    const added = { done: false, repeat: saturdays, dueDate: '2026-11-28' }
+    expect(waitsToRepeat(added, '2026-11-25')).toBe(false)
+    expect(onShoppingList(added, '2026-11-25')).toBe(true)
+    expect(aisleCounts([{ ...added, category: 'produce' }], '2026-11-25')).toEqual({
+      produce: 1,
+    })
+    // Checked once, it waits for its next date.
+    expect(onShoppingList({ ...added, everChecked: true }, '2026-11-25')).toBe(false)
   })
 
   test('an item that does not repeat stays on the list whatever its date', () => {

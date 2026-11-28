@@ -82,19 +82,31 @@ export function inCheckedSection(
   return checkedClearedAt === null || (task.doneAt ?? 0) > checkedClearedAt
 }
 
+/** As much of an item as tells whether it is on the list today. */
+export interface ShoppingListItem {
+  done: boolean
+  repeat?: unknown
+  dueDate?: string
+  /**
+   * Completed at least once (APP-988): `tasks.listByList` reads it from the
+   * item's completions. Absent is never.
+   */
+  everChecked?: boolean
+}
+
 /**
  * Whether a repeating item waits off the list for its next due date
  * (APP-520). Checking one moves its due date on and keeps it open, as a
  * repeating task does; on a grocery list it then leaves the open items until
  * that day, rather than coming straight back as if the check did nothing.
+ * One never checked stays on the list, even when its first date is later
+ * (APP-988): "every Saturday" added on a Wednesday is to buy now.
  * `today` is the Group's calendar day, `YYYY-MM-DD`.
  */
-export function waitsToRepeat(
-  task: { done: boolean; repeat?: unknown; dueDate?: string },
-  today: string,
-): boolean {
+export function waitsToRepeat(task: ShoppingListItem, today: string): boolean {
   return (
     !task.done &&
+    task.everChecked === true &&
     task.repeat !== undefined &&
     task.repeat !== null &&
     task.dueDate !== undefined &&
@@ -103,21 +115,13 @@ export function waitsToRepeat(
 }
 
 /** Whether an item stands among a grocery list's open items today. */
-export function onShoppingList(
-  task: { done: boolean; repeat?: unknown; dueDate?: string },
-  today: string,
-): boolean {
+export function onShoppingList(task: ShoppingListItem, today: string): boolean {
   return !task.done && !waitsToRepeat(task, today)
 }
 
 /** How many open items each aisle holds, for the Aisles screen. */
 export function aisleCounts(
-  tasks: readonly {
-    category?: string
-    done: boolean
-    repeat?: unknown
-    dueDate?: string
-  }[],
+  tasks: readonly (ShoppingListItem & { category?: string })[],
   today: string,
 ): Partial<Record<GroceryAisle, number>> {
   const counts: Partial<Record<GroceryAisle, number>> = {}

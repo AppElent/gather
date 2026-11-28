@@ -319,8 +319,15 @@ describe('repeating tasks (APP-303)', () => {
       taskId: 'bins' as Id<'tasks'>,
       today: '2026-11-19',
     })
+    // Checked now, so a grocery item waits off the list at once (APP-988).
     expect(written).toEqual([
-      [expect.objectContaining({ done: false, dueDate: '2026-11-28' })],
+      [
+        expect.objectContaining({
+          done: false,
+          dueDate: '2026-11-28',
+          everChecked: true,
+        }),
+      ],
     ])
   })
 

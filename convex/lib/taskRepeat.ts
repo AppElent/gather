@@ -23,7 +23,7 @@ import {
 } from '@gather/core/task-repeat'
 import { ConvexError } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
-import type { MutationCtx } from '../_generated/server'
+import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { reopenSubtasks, shiftSubtaskDates } from './subtasks'
 import { shiftedReminder, syncSend } from './taskReminders'
 
@@ -176,6 +176,28 @@ export function isRepeating(
   task: Doc<'tasks'>,
 ): task is Doc<'tasks'> & { repeat: TaskRepeat } {
   return task.repeat !== undefined
+}
+
+/**
+ * The rows, each open repeating one marked `everChecked` once it has a
+ * completion (APP-988): a grocery item waits off the list for its next date
+ * only after it was checked, not when its first date is later. One indexed
+ * read per open repeating row; the others are left as they are.
+ */
+export async function withEverChecked<T extends Doc<'tasks'>>(
+  ctx: QueryCtx,
+  rows: readonly T[],
+): Promise<(T & { everChecked?: true })[]> {
+  return await Promise.all(
+    rows.map(async (row) => {
+      if (row.done || row.repeat === undefined) return row
+      const completion = await ctx.db
+        .query('taskCompletions')
+        .withIndex('by_task', (q) => q.eq('taskId', row._id))
+        .first()
+      return completion ? { ...row, everChecked: true as const } : row
+    }),
+  )
 }
 
 /** A task's completions, newest first. */

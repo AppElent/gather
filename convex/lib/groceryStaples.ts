@@ -23,7 +23,12 @@ import {
   OPEN_ITEMS_SCAN_LIMIT,
 } from './groceryCategories'
 import { shiftSubtaskDates } from './subtasks'
-import { completionDay, movedDays, moveReminder } from './taskRepeat'
+import {
+  completionDay,
+  movedDays,
+  moveReminder,
+  withEverChecked,
+} from './taskRepeat'
 
 /** The longest staple name a Member may type. */
 export const STAPLE_NAME_MAX = 200
@@ -51,12 +56,14 @@ export async function findStaple(
  * (`docs/standards/convex.md`, APP-428).
  */
 async function openItemsOn(ctx: QueryCtx, listId: Id<'taskLists'>) {
-  return await ctx.db
+  const items = await ctx.db
     .query('tasks')
     .withIndex('by_list_and_done', (q) =>
       q.eq('listId', listId).eq('done', false),
     )
     .take(OPEN_ITEMS_SCAN_LIMIT)
+  // Whether each repeating one was checked yet decides if it waits (APP-988).
+  return await withEverChecked(ctx, items)
 }
 
 /**
@@ -107,7 +114,7 @@ export async function writableGroceryList(
 export async function bringForward(
   ctx: MutationCtx,
   group: Doc<'groups'>,
-  item: Doc<'tasks'>,
+  item: Doc<'tasks'> & { everChecked?: true },
   today: string,
 ): Promise<boolean> {
   if (!waitsToRepeat(item, today)) return false
