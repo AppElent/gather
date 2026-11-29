@@ -193,8 +193,6 @@ describe('reads of a Group full of the longest notes', () => {
   test.each([
     ['every note', {}, NOTES],
     ['the unpinned', { unpinnedOnly: true }, NOTES - 2],
-    // The two oldest: past any bound of the one-shot listPinned.
-    ['the pinned', { pinnedOnly: true }, 2],
   ])('listPage reaches %s, a bounded page at a time', async (_, args, count) => {
     const { me } = await full({ pinned: (index) => index < 2 })
     const seen: string[] = []
@@ -213,6 +211,21 @@ describe('reads of a Group full of the longest notes', () => {
     expect(pages).toBeGreaterThan(1)
     expect(new Set(seen).size).toBe(count)
     expect(seen).toHaveLength(count)
+  })
+
+  // The two oldest are pinned: past the newest bytes any one read may take,
+  // and still found at once, because only pinned notes are read (APP-761).
+  test('the old pinned notes come in one read, past every unpinned one', async () => {
+    const { me } = await full({ pinned: (index) => index < 2 })
+    const result = await me.query(api.notes.listPage, {
+      groupSlug,
+      pinnedOnly: true,
+      paginationOpts: { numItems: 100, cursor: null },
+    })
+    expect(result.page.map((note) => note.title)).toEqual(['Kaart 1', 'Kaart 0'])
+    expect(result.isDone).toBe(true)
+    const pinned = await me.query(api.notes.listPinned, { groupSlug })
+    expect(pinned.map((note) => note.title)).toEqual(['Kaart 1', 'Kaart 0'])
   })
 
   test('a client cannot raise the bound', async () => {
