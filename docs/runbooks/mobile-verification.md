@@ -169,6 +169,17 @@ xcrun simctl io <watch udid> screenshot watch.png
   (`gw_` and 64 zeros) shows the revoked screen.
 - `simctl pair_activate` between two watches leaves the phone's session
   inactive until the phone app relaunched (APP-652).
+- To see a Module offline without a server, pair with a well-formed key and
+  `siteUrl` `https://gather.invalid`, then write its last answer into the
+  app's data container (`xcrun simctl get_app_container <watch udid>
+  com.appelent.gather.dev.watchkitapp data`) as
+  `Library/Application Support/snapshots/<module>.json`:
+  `{ "data": <base64 of the answer>, "version": 1, "fetchedAt": <seconds since 2001> }`.
+  The start list's copy is `modules.json` (the cache drops the `_`). Build
+  with `CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=`: an
+  unsigned app cannot keep the key in the Keychain. `simctl spawn <watch udid>
+  defaults write com.appelent.gather.dev.watchkitapp watch.lastModule today`
+  reopens on that Module, since nothing can tap the watch simulator here.
 - Delete the simulators you made when done (`xcrun simctl delete <udid>`).
 
 ### Build numbers

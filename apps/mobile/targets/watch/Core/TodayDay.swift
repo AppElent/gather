@@ -1,0 +1,199 @@
+import Foundation
+
+/// `GET /watch/v1/today` (APP-656): the Group's day as the server answers it,
+/// in the Group's own calendar day and clock. The watch draws it as is, also
+/// from the last copy when offline.
+public struct TodayDay: Codable, Equatable, Sendable {
+  public struct Event: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let title: String
+    public let allDay: Bool
+    /// Minutes after midnight in the Group's time zone, on this day.
+    public let startMinutes: Int?
+    public let endMinutes: Int?
+    public let location: String?
+    public let calendarName: String?
+
+    public init(
+      id: String, title: String, allDay: Bool, startMinutes: Int? = nil, endMinutes: Int? = nil,
+      location: String? = nil, calendarName: String? = nil
+    ) {
+      self.id = id
+      self.title = title
+      self.allDay = allDay
+      self.startMinutes = startMinutes
+      self.endMinutes = endMinutes
+      self.location = location
+      self.calendarName = calendarName
+    }
+  }
+
+  public struct Task: Codable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public let title: String
+    public let listName: String
+    /// Sent back as `occurrence` with `task.done` when the task repeats.
+    public let dueDate: String?
+    public let overdue: Bool
+    public let repeats: Bool
+    public let note: String?
+
+    public init(
+      id: String, title: String, listName: String, dueDate: String?, overdue: Bool, repeats: Bool,
+      note: String? = nil
+    ) {
+      self.id = id
+      self.title = title
+      self.listName = listName
+      self.dueDate = dueDate
+      self.overdue = overdue
+      self.repeats = repeats
+      self.note = note
+    }
+  }
+
+  public struct Meal: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    /// `breakfast`, `lunch` or `dinner`; the watch says it in its own language.
+    public let slot: String
+    public let title: String
+
+    public init(id: String, slot: String, title: String) {
+      self.id = id
+      self.slot = slot
+      self.title = title
+    }
+  }
+
+  public let version: Int
+  /// The Group's calendar day, `YYYY-MM-DD`.
+  public let date: String
+  public let timeZone: String?
+  public let events: [Event]
+  public let tasks: [Task]
+  public let meals: [Meal]
+  public let tomorrow: Event?
+
+  public init(
+    version: Int = 1, date: String, timeZone: String? = nil, events: [Event] = [], tasks: [Task] = [],
+    meals: [Meal] = [], tomorrow: Event? = nil
+  ) {
+    self.version = version
+    self.date = date
+    self.timeZone = timeZone
+    self.events = events
+    self.tasks = tasks
+    self.meals = meals
+    self.tomorrow = tomorrow
+  }
+
+  /// The tasks still to show: one marked done on the watch leaves the list at
+  /// once, while its change waits in the outbox and after.
+  public func openTasks(hiding done: [TaskDone]) -> [Task] {
+    tasks.filter { task in !done.contains { $0.matches(task) } }
+  }
+
+  /// Nothing left to show today, so the screen says what tomorrow starts with.
+  public func isEmpty(hiding done: [TaskDone]) -> Bool {
+    events.isEmpty && meals.isEmpty && openTasks(hiding: done).isEmpty
+  }
+
+  /// False when this copy is of another day than the Group's today: the watch
+  /// was offline over midnight.
+  public func isCurrent(now: Date) -> Bool {
+    Self.isoDate(now, timeZone: timeZone) == date
+  }
+
+  /// `YYYY-MM-DD` of a moment in a time zone; the Group's, else the watch's.
+  public static func isoDate(_ moment: Date, timeZone: String?) -> String {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
+    let parts = calendar.dateComponents([.year, .month, .day], from: moment)
+    return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+  }
+}
+
+/// How a task's due day reads: overdue is a word, in the danger colour.
+public enum DueWord: Equatable, Sendable {
+  case none
+  /// Due the day before the Group's today.
+  case yesterday
+  /// Due earlier than that.
+  case overdue
+
+  public init(_ task: TodayDay.Task, on date: String) {
+    guard task.overdue, let due = task.dueDate else {
+      self = .none
+      return
+    }
+    self = DueWord.dayBefore(date) == due ? .yesterday : .overdue
+  }
+
+  static func dayBefore(_ date: String) -> String? {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let parts = date.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3,
+      let day = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
+      let before = calendar.date(byAdding: .day, value: -1, to: day)
+    else { return nil }
+    return TodayDay.isoDate(before, timeZone: "UTC")
+  }
+}
+
+/// A task marked done on the watch: the `task.done` change it sends, and the
+/// row it hides. A repeating task is hidden at the due date shown only, so
+/// its next occurrence still appears when that is due today too.
+public struct TaskDone: Equatable, Hashable, Sendable {
+  public static let kind = "task.done"
+
+  public let taskId: String
+  public let repeats: Bool
+  /// The due date shown, for a repeating task.
+  public let occurrence: String?
+
+  public init(_ task: TodayDay.Task) {
+    taskId = task.id
+    repeats = task.repeats
+    occurrence = task.repeats ? task.dueDate : nil
+  }
+
+  /// A `task.done` change waiting in the outbox.
+  public init?(_ change: Change) {
+    guard change.kind == Self.kind, let taskId = change.fields["taskId"]?.string else { return nil }
+    self.taskId = taskId
+    let occurrence = change.fields["occurrence"]
+    repeats = occurrence != nil
+    self.occurrence = occurrence?.string
+  }
+
+  /// The change's fields (`docs/contracts/watch-api.md`): `occurrence` only
+  /// for a repeating task, so it moves on once.
+  public var fields: [String: JSONValue] {
+    var fields: [String: JSONValue] = ["taskId": .string(taskId)]
+    if repeats { fields["occurrence"] = occurrence.map(JSONValue.string) ?? .null }
+    return fields
+  }
+
+  public func matches(_ task: TodayDay.Task) -> Bool {
+    task.id == taskId && (!repeats || task.dueDate == occurrence)
+  }
+}
+
+public enum ClockTime {
+  /// Minutes after midnight as the watch's locale writes a time ("10:30",
+  /// "10:30 AM"); they already are the Group's clock, so no zone moves them.
+  public static func text(_ minutes: Int, locale: Locale = .current) -> String {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let clamped = min(max(minutes, 0), 24 * 60 - 1)
+    let moment = Date(timeIntervalSince1970: TimeInterval(clamped * 60))
+    let formatter = DateFormatter()
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.locale = locale
+    formatter.dateStyle = .none
+    formatter.timeStyle = .short
+    return formatter.string(from: moment)
+  }
+}

@@ -195,6 +195,12 @@ final class WatchStore: ObservableObject {
     }
   }
 
+  /// The changes of a kind still waiting in the outbox, so a Module keeps
+  /// showing them after a restart while offline.
+  func waiting(_ kind: String) async -> [Change] {
+    await outbox.pending.filter { $0.kind == kind }
+  }
+
   private var refusals: [String: @MainActor (ChangeResult) -> Void] = [:]
 
   /// Sends the outbox; returns why it stopped, if it did. Nil when the
@@ -279,6 +285,9 @@ final class WatchStore: ObservableObject {
     groupName = list.group.name
     modules = visible(list.modules)
     updatedAt = date
+    // A refresh on launch can fail before the copy is read; with a copy the
+    // footer says offline instead of the error screen (APP-656).
+    failedWithoutCopy = false
   }
 
   private func visible(_ entries: [ModuleEntry]) -> [ModuleEntry] {

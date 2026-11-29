@@ -176,6 +176,28 @@
         }
       }
     },
+    "All day": {
+      "comment": "An appointment without a time, on Today.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hele dag"
+          }
+        }
+      }
+    },
+    "Breakfast": {
+      "comment": "A meal's slot on Today.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ontbijt"
+          }
+        }
+      }
+    },
     "Cards": {
       "comment": "Start-list row: the Loyalty cards Module.",
       "localizations": {
@@ -183,6 +205,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kaarten"
+          }
+        }
+      }
+    },
+    "Copy of %@": {
+      "comment": "Under Today when the copy is of an earlier day (offline over midnight). The argument is that day, e.g. Sat 28 Nov.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie van %@"
+          }
+        }
+      }
+    },
+    "Dinner": {
+      "comment": "A meal's slot on Today.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diner"
+          }
+        }
+      }
+    },
+    "Done": {
+      "comment": "The large button on a task's detail: marks it done.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klaar"
           }
         }
       }
@@ -246,6 +301,17 @@
         }
       }
     },
+    "Lunch": {
+      "comment": "A meal's slot on Today.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lunch"
+          }
+        }
+      }
+    },
     "Not on the watch yet": {
       "comment": "A Module whose watch screens have not been built yet.",
       "localizations": {
@@ -264,6 +330,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niet bijgewerkt"
+          }
+        }
+      }
+    },
+    "Nothing more for today": {
+      "comment": "Today with no appointments, tasks or meals left.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niets meer voor vandaag"
           }
         }
       }
@@ -342,6 +419,39 @@
         }
       }
     },
+    "Opens the task": {
+      "comment": "VoiceOver hint on a task row on Today.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opent de taak"
+          }
+        }
+      }
+    },
+    "Overdue": {
+      "comment": "A task due before yesterday, in the danger colour.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te laat"
+          }
+        }
+      }
+    },
+    "Repeats": {
+      "comment": "On a task's detail: the task repeats.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herhaalt"
+          }
+        }
+      }
+    },
     "This watch is unlinked": {
       "comment": "Key revoked: after unpairing, signing out or leaving the Group. The local copy was wiped.",
       "localizations": {
@@ -364,6 +474,28 @@
         }
       }
     },
+    "Tomorrow: %@": {
+      "comment": "Empty Today: tomorrow's first appointment, all day.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Morgen: %@"
+          }
+        }
+      }
+    },
+    "Tomorrow: %@ at %@": {
+      "comment": "Empty Today: tomorrow's first appointment and its time.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Morgen: %1$@ om %2$@"
+          }
+        }
+      }
+    },
     "Try again": {
       "comment": "The error screen's button.",
       "localizations": {
@@ -371,6 +503,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opnieuw"
+          }
+        }
+      }
+    },
+    "Yesterday": {
+      "comment": "A task due yesterday, in the danger colour.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gisteren"
           }
         }
       }
