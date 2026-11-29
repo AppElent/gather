@@ -115,12 +115,30 @@ export function useCalendarData(
       const same = kept.key === overlayKey
       const next = same ? { ...kept.months } : {}
       let changed = !same
-      ;[before, current, after].forEach((answer, index) => {
+      const live = [before, current, after]
+      live.forEach((answer, index) => {
         if (!answer || next[months[index]] === answer) return
         next[months[index]] = answer
         changed = true
       })
-      return changed ? { key: overlayKey, months: next } : kept
+      if (!changed) return kept
+      // A record a live month answered leaves every other kept month, so
+      // it cannot come back on its old day once it is deleted or undated.
+      const liveIds = new Set<string>()
+      for (const answer of live)
+        for (const row of [...(answer?.meals ?? []), ...(answer?.tasks ?? [])])
+          liveIds.add(row.id)
+      for (const [month, answer] of Object.entries(next)) {
+        if (months.includes(month)) continue
+        const meals = answer.meals.filter((meal) => !liveIds.has(meal.id))
+        const tasks = answer.tasks.filter((task) => !liveIds.has(task.id))
+        if (
+          meals.length !== answer.meals.length ||
+          tasks.length !== answer.tasks.length
+        )
+          next[month] = { meals, tasks }
+      }
+      return { key: overlayKey, months: next }
     })
   }, [after, before, current, months, overlayKey])
   const overlay = useMemo(() => {
