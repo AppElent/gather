@@ -257,6 +257,39 @@ describe('a photo line (APP-349)', () => {
     expect(toMarkdown(next)).toBe('Packing\nBeach\nDone')
   })
 
+  test('backspace at its start never joins the line above into the photo', () => {
+    const heading = fromMarkdown('## Title\n![](note-image:aaa)')
+    const start = 'Title\n'.length
+    const kept = type(heading, { start: start - 1, end: start }, '')
+    expect(toMarkdown(kept.doc)).toBe('## Title\n![](note-image:aaa)')
+    expect(kept.selection).toEqual({ start: start - 1, end: start - 1 })
+
+    const two = fromMarkdown('![](note-image:aaa)\n![](note-image:bbb)')
+    const second = '📷 \n'.length
+    const both = type(two, { start: second - 1, end: second }, '')
+    expect(toMarkdown(both.doc)).toBe(
+      '![](note-image:aaa)\n![](note-image:bbb)',
+    )
+    // Delete at a photo line's end does not pull the next line in either.
+    const after = fromMarkdown('![](note-image:aaa)\nDone')
+    const pulled = type(after, { start: 3, end: 4 }, '')
+    expect(toMarkdown(pulled.doc)).toBe('![](note-image:aaa)\nDone')
+  })
+
+  test('backspace at its start takes an empty line above away', () => {
+    const doc = fromMarkdown('Packing\n\n![](note-image:aaa)')
+    const start = 'Packing\n\n'.length
+    const next = type(doc, { start: start - 1, end: start }, '')
+    expect(toMarkdown(next.doc)).toBe('Packing\n![](note-image:aaa)')
+  })
+
+  test('backspace on an empty line below a photo takes that line away', () => {
+    const doc = fromMarkdown('![](note-image:aaa)\n\nDone')
+    const next = type(doc, { start: 3, end: 4 }, '')
+    expect(toMarkdown(next.doc)).toBe('![](note-image:aaa)\nDone')
+    expect(next.selection).toEqual({ start: 3, end: 3 })
+  })
+
   test('a photo address is not a link to the toolbar', () => {
     const doc = fromMarkdown(body)
     expect(formatsAt(doc, at('Packing\n📷 Be'.length), null).link).toBeNull()

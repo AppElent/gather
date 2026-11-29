@@ -441,6 +441,21 @@ export function applyTextChange(
     }
   }
 
+  // A photo's line is never joined with another (APP-349): backspace at its
+  // start takes an empty line above away, and otherwise only moves the cursor.
+  if (inserted === '' && removed === '\n') {
+    const nextEnd = line + 2 < starts.length ? starts[line + 2] - 1 : old.length
+    const nextText = old.slice(start + 1, nextEnd)
+    const intoPhoto = imageOfLine(doc, nextText, start + 1)
+    const fromPhoto = imageOfLine(doc, lineText, lineStart)
+    // An empty line next to a photo goes, as any empty line does.
+    if ((intoPhoto && lineText === '') || (fromPhoto && nextText === '')) {
+      const made = replaceRange(doc, start, start + 1, '')
+      return { doc: made, selection: { start, end: start } }
+    }
+    if (intoPhoto || fromPhoto) return { doc, selection: { start, end: start } }
+  }
+
   // Backspace over a photo's marker takes the photo out (APP-349); its
   // caption stays, as text.
   if (inserted === '' && end <= lineEnd) {

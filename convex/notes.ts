@@ -10,7 +10,7 @@ import {
   type QueryCtx,
   query,
 } from './_generated/server'
-import { rejectConnectedApps } from './lib/connectedApps'
+import { isConnectedApp, rejectConnectedApps } from './lib/connectedApps'
 import { findInGroup, requireGroupBySlug, requireInGroup } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import {
@@ -431,7 +431,13 @@ export const update = mutation({
       ...(edited ? { updatedBy: user._id, updatedAt } : {}),
     })
     // A photo whose line this save took out goes, row and file (APP-349).
-    if (args.body !== undefined && args.body !== doc.body)
+    // Not for a connected app, which deletes nothing (docs/runbooks/mcp.md):
+    // the photo stays until its line is back or the note is destroyed.
+    if (
+      args.body !== undefined &&
+      args.body !== doc.body &&
+      !(await isConnectedApp(ctx))
+    )
       await releaseUnreferenced(ctx, doc, doc.body, args.body)
     return { status: 'saved' as const, updatedAt }
   },

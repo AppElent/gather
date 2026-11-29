@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when connecting to, operating, or changing the Gather MCP server.
-version: 1.5.0
+version: 1.6.0
 ---
 
 # Gather MCP
@@ -93,7 +93,7 @@ Rules for every tool:
   person themself in the app (APP-996), nothing is written and the tool
   answers an error naming the newer version, so the agent reads it again
   before deciding (APP-994).
-- There are no delete tools. People delete in the app.
+- There are no delete tools. People delete in the app. An `update_note` that leaves out a photo line deletes no photo (APP-349); the photo stays until its line is back or the note is destroyed.
 - Recipes shared into a Group can be read there but changed only from their
   home Group. Task lists that live in Notion or Todoist are listed but their
   tasks are not readable here.

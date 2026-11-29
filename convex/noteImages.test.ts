@@ -210,6 +210,22 @@ describe('a photo goes with its line', () => {
     expect(await fileExists(h.t, storageId)).toBe(true)
   })
 
+  test('a connected app’s save without the line deletes nothing', async () => {
+    const h = await household()
+    const noteId = await h.note()
+    const { storageId } = await addPhoto(h, noteId)
+    await h.t
+      .withIdentity({
+        ...alice,
+        client_id: 'client_claude',
+        scope: 'gather:read gather:write',
+      })
+      .mutation(api.notes.update, { groupSlug, noteId, body: 'Rewritten' })
+    expect(await body(h.t, noteId)).toBe('Rewritten')
+    expect(await rows(h.t)).toHaveLength(1)
+    expect(await fileExists(h.t, storageId)).toBe(true)
+  })
+
   test('a line naming another note’s photo deletes nothing of it', async () => {
     const h = await household()
     const first = await h.note(groupSlug, 'First')

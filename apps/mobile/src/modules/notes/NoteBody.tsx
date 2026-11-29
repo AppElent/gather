@@ -122,6 +122,25 @@ export function useNoteEditor(
   /** A prompt is up: the field losing focus to it does not end editing. */
   const prompting = useRef(false)
   const input = useRef<TextInputInstance>(null)
+  /**
+   * Bumped when the field's text is an edit this editor refused (a photo's
+   * line joined with another). The field is made again, as the native field
+   * keeps its own text when what it is given is unchanged, and takes the
+   * keyboard back; losing it meanwhile does not end editing.
+   */
+  const [redraw, setRedraw] = useState(0)
+  const redrawing = useRef(false)
+  useEffect(() => {
+    if (redraw === 0) return
+    input.current?.focus()
+    const at = selection.current
+    input.current?.setSelection(at.start, at.end)
+    // The old field's blur can come after the new one's focus.
+    const timer = setTimeout(() => {
+      redrawing.current = false
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [redraw])
 
   useEffect(() => {
     if (!forced) return
@@ -161,6 +180,11 @@ export function useNoteEditor(
       selection.current,
       typingRef.current,
     )
+    if (change.doc === docRef.current && next !== change.doc.text) {
+      native.current = null
+      redrawing.current = true
+      setRedraw((n) => n + 1)
+    }
     commit(change.doc, change.selection)
   }
 
@@ -246,6 +270,7 @@ export function useNoteEditor(
   return {
     editing,
     doc,
+    redraw,
     formats,
     forced,
     input,
@@ -270,7 +295,7 @@ export function useNoteEditor(
       setEditing(true)
     },
     onBlur() {
-      if (prompting.current) return
+      if (prompting.current || redrawing.current) return
       setEditing(false)
       setTyping(null)
       latest.current.onDone()
@@ -721,6 +746,7 @@ export function NoteBody({
 
   return (
     <TextInput
+      key={editor.redraw}
       testID="note-body"
       ref={input}
       onChangeText={editor.onChangeText}
