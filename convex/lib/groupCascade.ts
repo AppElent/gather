@@ -163,6 +163,18 @@ async function purgeEnergySite(
       ctx.db
         .query('energySources')
         .withIndex('by_site', (q) => q.eq('siteId', siteId)),
+      // APP-498: a HomeWizard source's paired meters, and where they were.
+      (source) =>
+        drain(
+          ctx,
+          page,
+          'energyHomeWizardDevices',
+          ctx.db
+            .query('energyHomeWizardDevices')
+            .withIndex('by_source_serial', (q) =>
+              q.eq('sourceId', source._id),
+            ),
+        ),
     )) &&
     (await drain(
       ctx,

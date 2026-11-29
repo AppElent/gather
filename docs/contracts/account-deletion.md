@@ -85,7 +85,8 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
 - **Removing an Energy address** (APP-579, admins only, never through a
   connected app) deletes the address, then every row with its `siteId` a
   page per transaction (`cascade.purgeChildren`): the sources and price feeds
-  with their tokens and keys first, then each channel after its readings and
+  with their tokens and keys first (a HomeWizard source after its paired
+  meters, APP-498), then each channel after its readings and
   hours, then the panels, battery and contracts. A feed's account prices go
   after it (`cascade.purgeAccountPrices`). Every Energy read resolves the
   address first, so nothing reaches the rest meanwhile and the Module shows
