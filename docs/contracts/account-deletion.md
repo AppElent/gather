@@ -164,7 +164,8 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   membership goes in the leaving transaction (or in the account's step for
   that Group), with the Group's watches and meal-preference default and a
   first page of the walk over its tasks, costs, scenarios, pot
-  participants and history, meals, staples and events. The rest goes a page per step (`cascade.detachMember`, the
+  participants and history, meals, staples, events and edited
+  occurrences. The rest goes a page per step (`cascade.detachMember`, the
   same 500 rows or about 2 MiB, read or written), each step going on from
   the row the last one stopped at. Access does not wait for it: everything
   resolves a membership first. A step stops when the Group is gone or the

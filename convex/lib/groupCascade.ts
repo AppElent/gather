@@ -984,6 +984,7 @@ export const DETACH_PHASES = [
   'staples',
   'assignments',
   'events',
+  'eventExceptions',
 ] as const
 export type DetachPhase = (typeof DETACH_PHASES)[number]
 
@@ -1326,6 +1327,32 @@ async function detachPhase(
             },
           ),
       )
+
+    // And off the occurrences edited on their own (APP-330).
+    case 'eventExceptions':
+      return flat(
+        await walk(
+          page,
+          ctx.db
+            .query('calendarEventExceptions')
+            .withIndex('by_group', (q) =>
+              after
+                ? q.eq('groupId', groupId).gte('_creationTime', after.at)
+                : q.eq('groupId', groupId),
+            ),
+          after,
+          async (exception) => {
+            const override = exception.override
+            if (!override?.assigneeIds?.includes(userId)) return
+            await ctx.db.patch(exception._id, {
+              override: {
+                ...override,
+                assigneeIds: override.assigneeIds.filter((id) => id !== userId),
+              },
+            })
+          },
+        ),
+      )
   }
 }
 
@@ -1421,21 +1448,6 @@ export async function detachStep(
       userId,
       groupId,
       cursor: next,
-    })
-  }
-  // And off the occurrences edited on their own (APP-330).
-  const exceptions = await ctx.db
-    .query('calendarEventExceptions')
-    .withIndex('by_group', (q) => q.eq('groupId', groupId))
-    .collect()
-  for (const exception of exceptions) {
-    const override = exception.override
-    if (!override?.assigneeIds?.includes(userId)) continue
-    await ctx.db.patch(exception._id, {
-      override: {
-        ...override,
-        assigneeIds: override.assigneeIds.filter((id) => id !== userId),
-      },
     })
   }
 }

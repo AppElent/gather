@@ -231,6 +231,16 @@ test('every walk goes on from where the page stopped', async () => {
     }
   })
   await seedEvents(h, h.calendarId, 600)
+  await t.run(async (ctx) => {
+    const [event] = await ctx.db.query('calendarEvents').take(1)
+    for (let i = 0; event && i < 600; i += 1)
+      await ctx.db.insert('calendarEventExceptions', {
+        groupId: homeId,
+        eventId: event._id,
+        occurrenceDate: `2027-${i}`,
+        override: { assigneeIds: [aliceId, bobId] },
+      })
+  })
 
   await t.withIdentity(alice).mutation(api.groups.leaveGroup, {
     groupId: homeId,
@@ -253,6 +263,10 @@ test('every walk goes on from where the page stopped', async () => {
     history: (await ctx.db.query('potHistory').collect()).filter(
       (line) => line.by.userId || line.by.name !== 'Alice',
     ).length,
+    exceptions: (await ctx.db.query('calendarEventExceptions').collect())
+      .filter((e) => e.override?.assigneeIds?.includes(aliceId)).length,
+    exceptionsForBob: (await ctx.db.query('calendarEventExceptions').collect())
+      .filter((e) => e.override?.assigneeIds?.includes(bobId)).length,
   }))
   expect(left).toEqual({
     tasks: 0,
@@ -260,6 +274,8 @@ test('every walk goes on from where the page stopped', async () => {
     staples: 0,
     participants: 0,
     history: 0,
+    exceptions: 0,
+    exceptionsForBob: 600,
   })
   expect(await assigned(h, h.calendarId)).toEqual({ alice: 0, bob: 600 })
 }, 60_000)
