@@ -73,8 +73,10 @@ export function useSendNoteLines(group: AmbientGroup) {
             group,
             pick: { id: destination.listId },
           })
-          if (result.ok !== true)
-            return { ok: false, sent, error: new Error(result.ok === false ? result.problem : 'Asked for a list') }
+          if (result.ok !== true) {
+            const why = result.ok === false ? result.problem : 'Asked for a list'
+            return { ok: false, sent, error: new Error(why) }
+          }
           href = result.href
           sent += 1
         } catch (error) {
