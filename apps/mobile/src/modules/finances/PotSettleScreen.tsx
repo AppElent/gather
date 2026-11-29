@@ -12,7 +12,7 @@ import { dayIn } from '@gather/core/civil-date'
 import { paymentLinkOrNull } from '@gather/core/finance'
 import { useMutation } from 'convex/react'
 import { Stack } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Linking, StyleSheet, Switch, Text, View } from 'react-native'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { NativeSheet } from '../../components/NativeSheet'
@@ -23,6 +23,7 @@ import { useGroup } from '../../group/GroupProvider'
 import { fmt, plural, useI18n } from '../../i18n'
 import { showAlert } from '../../observability/native-presentation'
 import { TYPE } from '../../theme/tokens'
+import { useSheetResume } from '../../ui/sheet-drafts'
 import { useUndoToast } from '../../ui/undo-toast'
 import { TransferButton, TransferRow } from './potUi'
 import { shortLink, transferOffer } from './potView'
@@ -321,9 +322,26 @@ function PaymentLinkSheet({
   const { groupSlug, text } = useFinances()
   const words = text.pots
   const setPaymentLink = useMutation(api.pots.setPaymentLink)
-  const { attempt, failure } = useFinanceWrite()
+  const { attempt, failure, writes } = useFinanceWrite()
   const [link, setLink] = useState(participant.paymentLink ?? '')
   const [everywhere, setEverywhere] = useState(participant.linkEverywhere)
+  // A share closed the sheet: open on what was typed (APP-622).
+  const resume = useSheetResume({
+    place: 'finances:pots:link',
+    open: participant._id,
+    values: { link, everywhere },
+    restore: (was) => {
+      setLink(was.link)
+      setEverywhere(was.everywhere)
+    },
+    writes,
+  })
+  const resumed = useRef(false)
+  useEffect(() => {
+    if (resumed.current) return
+    resumed.current = true
+    resume(participant._id)
+  }, [resume, participant._id])
 
   const typed = link.trim()
   const valid = typed === '' || paymentLinkOrNull(typed) !== null

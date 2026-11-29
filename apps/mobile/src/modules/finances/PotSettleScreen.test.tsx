@@ -97,6 +97,7 @@ vi.mock('../../components/NativeSheet', async () => {
       React.createElement('section', { 'aria-label': title }, children),
   }
 })
+vi.mock('../../ui/sheet-drafts', () => ({ useSheetResume: () => () => false }))
 vi.mock('../../ui/undo-toast', () => ({
   useUndoToast: () => ({
     show: (toast: (typeof state.toasts)[number]) => state.toasts.push(toast),
