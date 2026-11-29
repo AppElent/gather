@@ -71,3 +71,26 @@ test('keeps the meals of months it read after the active date moves on', () => {
     '2026-12-01',
   ])
 })
+
+test('a task that moved into a live month shows only there', () => {
+  const seen: { data?: CalendarConnectedData } = {}
+  const Probe = ({ date }: { date: string }) => {
+    seen.data = useCalendarData('home', date)
+    return null
+  }
+  for (const month of ['2026-10-01', '2026-11-01', '2026-12-01'])
+    loaded.add(month)
+  view = mount(createElement(Probe, { date: '2026-11-15' }))
+  // The October meal's id now answers in February, a live month.
+  loaded.add('2027-02-01')
+  answers.set('2027-02-01', {
+    meals: [{ id: 'm-2026-10-01', date: '2027-02-01', title: 'Pizza' }],
+    tasks: [],
+  })
+  view.rerender(createElement(Probe, { date: '2027-01-15' }))
+  expect([...(seen.data?.overlay?.keys() ?? [])].sort()).toEqual([
+    '2026-11-01',
+    '2026-12-01',
+    '2027-02-01',
+  ])
+})

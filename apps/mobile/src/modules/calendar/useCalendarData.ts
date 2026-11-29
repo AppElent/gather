@@ -125,22 +125,19 @@ export function useCalendarData(
   }, [after, before, current, months, overlayKey])
   const overlay = useMemo(() => {
     if (!overlayOn) return undefined
-    const meals: OverlayMeal[] = []
-    const tasks: OverlayTask[] = []
+    // By id, kept months first: a task whose due date moved into a live
+    // month shows only there, not also on its old day.
+    const meals = new Map<string, OverlayMeal>()
+    const tasks = new Map<string, OverlayTask>()
     const kept = keptOverlay.key === overlayKey ? keptOverlay.months : {}
-    const answers: Record<string, OverlayAnswer | undefined> = {
-      ...kept,
-      [months[0]]: before ?? kept[months[0]],
-      [months[1]]: current ?? kept[months[1]],
-      [months[2]]: after ?? kept[months[2]],
-    }
-    for (const answer of Object.values(answers)) {
+    const live = [before, current, after]
+    for (const answer of [...Object.values(kept), ...live]) {
       if (!answer) continue
-      meals.push(...answer.meals)
-      tasks.push(...answer.tasks)
+      for (const meal of answer.meals) meals.set(meal.id, meal)
+      for (const task of answer.tasks) tasks.set(task.id, task)
     }
-    return overlayDays(meals, tasks)
-  }, [after, before, current, keptOverlay, months, overlayKey, overlayOn])
+    return overlayDays([...meals.values()], [...tasks.values()])
+  }, [after, before, current, keptOverlay, overlayKey, overlayOn])
   const pages = calendars.results
   const sources = useMemo(
     () =>
