@@ -1175,7 +1175,8 @@ async function detachPhase(
       )
 
     // A pot keeps a former Member by the name they had, so its balances still
-    // add up and its history still reads (ADR-0048); only the id goes.
+    // add up and its history still reads (ADR-0048); only the id goes, and
+    // the payment link they set, which can name them or their bank (APP-325).
     case 'potParticipants':
       return flat(
         await walk(
@@ -1192,6 +1193,7 @@ async function detachPhase(
             if (participant.party.userId !== userId) return
             await ctx.db.patch(participant._id, {
               party: { name: participant.party.name },
+              paymentLink: undefined,
             })
           },
         ),

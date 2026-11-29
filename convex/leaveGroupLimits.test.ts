@@ -182,6 +182,7 @@ test('every walk goes on from where the page stopped', async () => {
         groupId: homeId,
         potId,
         party: { userId: aliceId, name: 'Alice' },
+        paymentLink: 'https://tikkie.me/pay/Alice/1',
         order: i,
       })
       await ctx.db.insert('potHistory', {
@@ -258,7 +259,7 @@ test('every walk goes on from where the page stopped', async () => {
       (staple) => staple.keptBy?.includes(aliceId),
     ).length,
     participants: (await ctx.db.query('potParticipants').collect()).filter(
-      (p) => p.party.userId || p.party.name !== 'Alice',
+      (p) => p.party.userId || p.paymentLink || p.party.name !== 'Alice',
     ).length,
     history: (await ctx.db.query('potHistory').collect()).filter(
       (line) => line.by.userId || line.by.name !== 'Alice',
