@@ -88,7 +88,7 @@ export type ModulePath =
   | `/all/shared-costs${'' | '/pot' | '/expense' | '/history' | '/settle' | '/split'}`
   | `/all/savings-goals${'' | '/goal'}`
   | `/all/loyalty-cards${'' | '/card' | '/new' | '/edit'}`
-  | `/all/energy${'' | '/usage' | '/costs' | '/readings' | '/contract' | '/sources' | '/connect' | '/prices' | '/price-source' | '/solar' | '/asset' | '/settings'}`
+  | `/all/energy${'' | '/usage' | '/costs' | '/readings' | '/contract' | '/sources' | '/connect' | '/prices' | '/price-source' | '/solar' | '/asset' | '/address' | '/settings'}`
   | `/settings/labs/finance${
       | ''
       | '/house'

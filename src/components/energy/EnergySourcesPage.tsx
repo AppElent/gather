@@ -17,6 +17,7 @@ import { Breadcrumbs } from '../app/Breadcrumbs'
 import { RowMenu } from '../app/RowMenu'
 import { SurfaceCard } from '../app/ShellPrimitives'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
+import { EnergyAddressSection } from './EnergyAddress'
 import { EnergySwapMeterDialog } from './EnergySwapMeterDialog'
 import {
   energyTrail,
@@ -58,7 +59,10 @@ export function EnergySourcesPage() {
           </SurfaceCard>
         </>
       ) : (
-        <Sources list={list} />
+        <>
+          <Sources list={list} />
+          <EnergyAddressSection groupSlug={group.slug} groupName={group.name} />
+        </>
       )}
     </div>
   )

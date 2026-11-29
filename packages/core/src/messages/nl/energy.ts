@@ -315,6 +315,36 @@ export const energy = {
     nextYear: 'Volgend jaar',
     costNotAvailable: 'Nog niet beschikbaar',
   },
+  address: {
+    title: 'Adres',
+    rowSub: 'Naam en gekoppeld huis',
+    nameHint: 'Zo heet het adres in Energie, bijvoorbeeld Thuis of Vakantiehuis.',
+    houseHint:
+      'Uit Financiën › Huizen. Optioneel; koppelt de energiekosten aan dat huis.',
+    save: 'Bewaar',
+    saving: 'Bewaren…',
+    remove: 'Adres verwijderen',
+    oneAddress: 'Je groep heeft één adres. Meer adressen komen later.',
+    adminsRemove: 'Alleen beheerders van de Groep kunnen het adres verwijderen.',
+    removeTitle: '{name} verwijderen?',
+    removeBody:
+      'Dit wist voor iedereen in {group} alle energiedata van dit adres. Dat kan niet ongedaan worden gemaakt.',
+    removeConfirm: 'Verwijder {name} en de data',
+    gone: 'Dit adres is er niet meer.',
+    sources: { one: '1 bron ({names})', other: '{count} bronnen ({names})' },
+    channels: { one: '1 kanaal', other: '{count} kanalen' },
+    channelsWith: '{channels} met {hours} en {readings}',
+    hours: { one: '1 uurwaarde', other: '{count} uurwaarden' },
+    hoursMore: 'meer dan {count} uurwaarden',
+    readings: { one: '1 meterstand', other: '{count} meterstanden' },
+    readingsMore: 'meer dan {count} meterstanden',
+    contracts: { one: '1 contract', other: '{count} contracten' },
+    contractsAndFeed: '{contracts} en de prijsbron',
+    feedOnly: 'De prijsbron',
+    solarAndBattery: 'Zonnepanelen en batterij',
+    solarOnly: 'Zonnepanelen',
+    batteryOnly: 'Batterij',
+  },
   sources: {
     title: 'Bronnen',
     summary: '{sources} · {channels}',
@@ -757,5 +787,6 @@ export const energy = {
     tooManySwaps: 'Dit adres heeft al 24 vervangen meters.',
     readingBeforeSwap:
       'Deze meter is na die dag geplaatst. Zijn standen beginnen op de dag van de vervanging.',
+    siteExists: 'Deze Groep heeft al een adres.',
   },
 } satisfies Messages['energy']

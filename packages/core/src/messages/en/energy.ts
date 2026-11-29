@@ -339,6 +339,38 @@ export const energy = {
     nextYear: 'Next year',
     costNotAvailable: 'Not available yet',
   },
+  /** Renaming or removing the address (APP-579). */
+  address: {
+    title: 'Address',
+    rowSub: 'Name and linked house',
+    nameHint:
+      'What Energy calls this address, for example Home or Holiday home.',
+    houseHint:
+      'From Finances › Houses. Optional; links the energy costs to that house.',
+    save: 'Save',
+    saving: 'Saving…',
+    remove: 'Remove address',
+    oneAddress: 'Your group has one address. More addresses come later.',
+    adminsRemove: 'Only admins of the Group can remove the address.',
+    removeTitle: 'Remove {name}?',
+    removeBody:
+      'This deletes all energy data of this address for everyone in {group}. It cannot be undone.',
+    removeConfirm: 'Remove {name} and its data',
+    gone: 'This address is not there any more.',
+    sources: { one: '1 source ({names})', other: '{count} sources ({names})' },
+    channels: { one: '1 channel', other: '{count} channels' },
+    channelsWith: '{channels} with {hours} and {readings}',
+    hours: { one: '1 hourly value', other: '{count} hourly values' },
+    hoursMore: 'more than {count} hourly values',
+    readings: { one: '1 meter reading', other: '{count} meter readings' },
+    readingsMore: 'more than {count} meter readings',
+    contracts: { one: '1 contract', other: '{count} contracts' },
+    contractsAndFeed: '{contracts} and the price source',
+    feedOnly: 'The price source',
+    solarAndBattery: 'Solar panels and battery',
+    solarOnly: 'Solar panels',
+    batteryOnly: 'Battery',
+  },
   /** Where the figures come from (section 8). */
   sources: {
     title: 'Sources',
@@ -795,5 +827,6 @@ export const energy = {
     tooManySwaps: 'This address already has 24 replaced meters.',
     readingBeforeSwap:
       'This meter was placed after that day. Its readings start on the day of the replacement.',
+    siteExists: 'This Group already has an address.',
   } satisfies Record<EnergyRefusalCode, string>,
 }

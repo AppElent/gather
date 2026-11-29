@@ -91,8 +91,8 @@ export const purgeGroup = internalMutation({
 })
 
 /**
- * Delete the rest of a deleted list's tasks, calendar's events or child's log,
- * a page per step (APP-878).
+ * Delete the rest of a deleted list's tasks, calendar's events, child's log or
+ * Energy address's rows, a page per step (APP-878, APP-579).
  */
 export const purgeChildren = internalMutation({
   args: {
@@ -100,6 +100,7 @@ export const purgeChildren = internalMutation({
       v.object({ table: v.literal('taskLists'), id: v.id('taskLists') }),
       v.object({ table: v.literal('calendars'), id: v.id('calendars') }),
       v.object({ table: v.literal('babies'), id: v.id('babies') }),
+      v.object({ table: v.literal('energySites'), id: v.id('energySites') }),
     ),
     storageIds: v.array(v.id('_storage')),
   },

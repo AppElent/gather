@@ -6,6 +6,7 @@ import {
   energyHomeHasProblem,
   energyHomeSourceLine,
   energyHomeSources,
+  energyRemovalLines,
   energySourceLine,
   energyStaleStatistics,
   highestCostDay,
@@ -13,6 +14,7 @@ import {
   signedDifference,
 } from './energyPresent'
 import { en } from './messages/en'
+import { nl } from './messages/nl'
 
 const kwh = (size: number) => `${size.toFixed(0)} kWh`
 
@@ -194,5 +196,74 @@ describe('highestUsageSlot', () => {
     expect(peak([10, 10, 10])).toBeNull()
     expect(peak([10, 10.001, 9.999])).toBeNull()
     expect(peak([10])).toBeNull()
+  })
+})
+
+describe('what removing an address lists (APP-579)', () => {
+  const full = {
+    name: 'Thuis',
+    sources: ['Home Assistant', 'Meterstanden'],
+    channels: 7,
+    hours: { count: 41_280, more: false },
+    readings: { count: 96, more: false },
+    contracts: 3,
+    priceFeed: true,
+    solar: 1,
+    batteries: 1,
+  }
+
+  test('reads as the design does, counts in the reader’s language', () => {
+    expect(energyRemovalLines(full, nl.energy, 'nl-NL')).toEqual([
+      '2 bronnen (Home Assistant, Meterstanden)',
+      '7 kanalen met 41.280 uurwaarden en 96 meterstanden',
+      '3 contracten en de prijsbron',
+      'Zonnepanelen en batterij',
+    ])
+    expect(energyRemovalLines(full, en.energy, 'en-GB')[1]).toBe(
+      '7 channels with 41,280 hourly values and 96 meter readings',
+    )
+  })
+
+  test('says "more than" past what it counted', () => {
+    const lines = energyRemovalLines(
+      { ...full, hours: { count: 20_000, more: true } },
+      en.energy,
+      'en-GB',
+    )
+    expect(lines[1]).toBe(
+      '7 channels with more than 20,000 hourly values and 96 meter readings',
+    )
+  })
+
+  test('leaves out what the address does not have', () => {
+    expect(
+      energyRemovalLines(
+        {
+          ...full,
+          sources: ['Meterstanden'],
+          channels: 0,
+          contracts: 0,
+          priceFeed: true,
+          batteries: 0,
+        },
+        en.energy,
+        'en-GB',
+      ),
+    ).toEqual(['1 source (Meterstanden)', 'The price source', 'Solar panels'])
+    expect(
+      energyRemovalLines(
+        {
+          ...full,
+          sources: [],
+          channels: 0,
+          contracts: 1,
+          priceFeed: false,
+          solar: 0,
+          batteries: 0,
+        },
+        en.energy,
+        'en-GB',
+      ),
+    ).toEqual(['1 contract'])
   })
 })

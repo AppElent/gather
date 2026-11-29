@@ -49,12 +49,14 @@ import { deleteWatchDevices } from './watchDevices'
 
 /**
  * A parent whose children are found only through it, and go with it: a list's
- * tasks, a calendar's events, a child's log.
+ * tasks, a calendar's events, a child's log, an Energy address's sources,
+ * channels, values, contracts, price feed, panels and battery (APP-579).
  */
 export type ChildParent =
   | { table: 'taskLists'; id: Id<'taskLists'> }
   | { table: 'calendars'; id: Id<'calendars'> }
   | { table: 'babies'; id: Id<'babies'> }
+  | { table: 'energySites'; id: Id<'energySites'> }
 
 /**
  * Delete a page of a parent's children. True means none are left.
@@ -117,7 +119,90 @@ function purgeChildren(
           .query('babyEvents')
           .withIndex('by_baby', (q) => q.eq('babyId', parent.id)),
       )
+    case 'energySites':
+      return purgeEnergySite(ctx, parent.id, page)
   }
+}
+
+/**
+ * A page of a removed address's rows (APP-579), in the Group cascade's order:
+ * the sources and price feeds with their tokens and keys first, then each
+ * channel after its readings and hours, then the panels, battery and
+ * contracts. A feed's account prices go a page at a time after it
+ * (`cascade.purgeAccountPrices`), as with a Group.
+ */
+async function purgeEnergySite(
+  ctx: MutationCtx,
+  siteId: Id<'energySites'>,
+  page: PurgePage,
+): Promise<boolean> {
+  return (
+    (await drain(
+      ctx,
+      page,
+      'energySources',
+      ctx.db
+        .query('energySources')
+        .withIndex('by_site', (q) => q.eq('siteId', siteId)),
+    )) &&
+    (await drain(
+      ctx,
+      page,
+      'energyPriceFeeds',
+      ctx.db
+        .query('energyPriceFeeds')
+        .withIndex('by_site', (q) => q.eq('siteId', siteId)),
+      async (feed) => {
+        await ctx.scheduler.runAfter(0, internal.cascade.purgeAccountPrices, {
+          feedId: feed._id,
+        })
+        return true
+      },
+    )) &&
+    (await drain(
+      ctx,
+      page,
+      'energyChannels',
+      ctx.db
+        .query('energyChannels')
+        .withIndex('by_site', (q) => q.eq('siteId', siteId)),
+      async (channel) =>
+        (await drain(
+          ctx,
+          page,
+          'energyReadings',
+          ctx.db
+            .query('energyReadings')
+            .withIndex('by_channel_at', (q) => q.eq('channelId', channel._id)),
+        )) &&
+        (await drain(
+          ctx,
+          page,
+          'energyIntervals',
+          ctx.db
+            .query('energyIntervals')
+            .withIndex('by_channel_hour', (q) =>
+              q.eq('channelId', channel._id),
+            ),
+        )),
+    )) &&
+    (await drain(
+      ctx,
+      page,
+      'energyAssets',
+      ctx.db
+        .query('energyAssets')
+        .withIndex('by_site', (q) => q.eq('siteId', siteId)),
+    )) &&
+    (await drain(
+      ctx,
+      page,
+      'energyContracts',
+      ctx.db
+        .query('energyContracts')
+        .withIndex('by_site_validFrom', (q) => q.eq('siteId', siteId)),
+    ))
+  )
 }
 
 /**

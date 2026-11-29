@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock('convex/react', () => ({
-  useQuery: () => state.list,
+  useQuery: (name: string) => (name === 'energy:address' ? null : state.list),
   useMutation: () => state.save,
 }))
 
@@ -29,6 +29,7 @@ vi.mock('../../../convex/_generated/api', () => ({
       setChannelAsset: 'energySources:setChannelAsset',
     },
     energyReadings: { swapMeter: 'energyReadings:swapMeter' },
+    energy: { address: 'energy:address' },
   },
 }))
 

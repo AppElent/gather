@@ -202,6 +202,8 @@ export const ENERGY_REFUSAL_CODES = [
   'swapBeforeReading',
   'tooManySwaps',
   'readingBeforeSwap',
+  // APP-579: one address per Group, for now.
+  'siteExists',
 ] as const
 export type EnergyRefusalCode = (typeof ENERGY_REFUSAL_CODES)[number]
 
