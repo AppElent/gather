@@ -179,3 +179,25 @@ test('disconnecting asks first', async () => {
   ])
   view.unmount()
 })
+
+test('when one meter does not pair, the others are saved and the screen says why', async () => {
+  const native = network()
+  const answer = native.request
+  native.request = async (request) => {
+    if (request.ip === '192.168.1.43') throw new Error('unreachable')
+    return answer(request)
+  }
+  const view = mount(createElement(EnergyHomeWizardScreen, { native }))
+  await settle()
+  byTestId('energy-homewizard-pair')?.click()
+  await settle()
+  expect(callsTo('energyHomeWizard:pair')).toEqual([
+    expect.objectContaining({ devices: [expect.objectContaining({ serial: '5c2fafabcdef' })] }),
+  ])
+  expect(energyState.backs).toBe(0)
+  expect(document.body.textContent).toContain(en.energy.homeWizard.unreachable)
+  expect(byTestId('energy-homewizard-meter-5c2fafabcdef')?.textContent).toContain(
+    en.energy.homeWizard.paired,
+  )
+  view.unmount()
+})

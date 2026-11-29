@@ -7,6 +7,7 @@ import type {
 } from '../../../../modules/homewizard-local'
 import { pairHomeWizard, readHomeWizard, readPairedMeters } from './homewizard-client'
 
+const SERIAL = '5c2fafabcdef'
 const CERT = 'ab'.repeat(32)
 const TOKEN = 'A1B2C3D4E5F6A7B8C9D0E1F2A3B4C5D6'
 const MEASUREMENT = {
@@ -63,7 +64,7 @@ function clock() {
 describe('pairHomeWizard', () => {
   test('asks until the button is pressed, then reads with the new token and certificate', async () => {
     const { native, requests } = meter({ presses: 3 })
-    const outcome = await pairHomeWizard(native, '192.168.1.42', clock())
+    const outcome = await pairHomeWizard(native, { ip: '192.168.1.42', serial: SERIAL }, clock())
     expect(outcome).toEqual({
       kind: 'paired',
       meter: {
@@ -80,20 +81,22 @@ describe('pairHomeWizard', () => {
     // Pairing has no certificate to pin yet; reading pins the one it saw.
     expect(requests[0]).toMatchObject({ method: 'POST', body: '{"name":"local/gather"}' })
     expect(requests[0]?.certificate).toBeUndefined()
+    // The certificate must name the serial Bonjour found.
+    expect(requests[0]?.serial).toBe(SERIAL)
     expect(requests.at(-1)).toMatchObject({ path: '/api/measurement', certificate: CERT })
   })
 
   test('gives up after 30 seconds without the button', async () => {
     const { native, requests } = meter({ presses: 1000 })
-    expect(await pairHomeWizard(native, '192.168.1.42', clock())).toEqual({ kind: 'timedOut' })
+    expect(await pairHomeWizard(native, { ip: '192.168.1.42', serial: SERIAL }, clock())).toEqual({ kind: 'timedOut' })
     expect(requests).toHaveLength(30)
   })
 
   test('a meter that does not answer, or stops being asked', async () => {
     const { native } = meter()
-    expect(await pairHomeWizard(native, '192.168.1.9', clock())).toEqual({ kind: 'unreachable' })
+    expect(await pairHomeWizard(native, { ip: '192.168.1.9', serial: SERIAL }, clock())).toEqual({ kind: 'unreachable' })
     expect(
-      await pairHomeWizard(native, '192.168.1.42', { ...clock(), cancelled: () => true }),
+      await pairHomeWizard(native, { ip: '192.168.1.42', serial: SERIAL }, { ...clock(), cancelled: () => true }),
     ).toEqual({ kind: 'cancelled' })
   })
 })

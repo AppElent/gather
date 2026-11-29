@@ -28,6 +28,8 @@ export type HomeWizardRequest = {
   body?: string
   /** The paired certificate's SHA-256; left out only while pairing. */
   certificate?: string
+  /** While pairing: the serial found, which the certificate must name. */
+  serial?: string
   timeoutMs?: number
 }
 

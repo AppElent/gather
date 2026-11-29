@@ -217,7 +217,10 @@ export const pair = mutation({
         ip,
         counters,
       })),
+      rebase: true,
     })
+    // Read just now, so Sources says so and the reader's first read waits.
+    await ctx.db.patch(sourceId, { lastSyncedAt: now })
     return null
   },
 })
@@ -305,7 +308,13 @@ export const ingestLocal = mutation({
       devices.push({ serial, ip: device.ip, counters: cleanCounters(device.counters) })
     }
     if (devices.length === 0) return null
-    await storeCounters(ctx, { sourceId: source._id, userId: user._id, now, devices })
+    await storeCounters(ctx, {
+      sourceId: source._id,
+      userId: user._id,
+      now,
+      devices,
+      rebase: false,
+    })
     await ctx.db.patch(source._id, {
       status: 'ok',
       lastSyncedAt: now,
@@ -341,6 +350,8 @@ async function storeCounters(
     userId: Id<'users'>
     now: number
     devices: { serial: string; ip: string; counters: HomeWizardCounters }[]
+    /** Pairing may set a lower counter (a replaced meter); a read may not. */
+    rebase: boolean
   },
 ) {
   const channels = (
@@ -372,6 +383,9 @@ async function storeCounters(
         .order('desc')
         .first()
       if (last && last.at >= args.now) continue
+      // A lower counter is a late or garbled read: keep the baseline, or the
+      // next read counts the same stretch again.
+      if (last && value < last.value && !args.rebase) continue
       if (last) {
         const spread = homeWizardHours(last, { at: args.now, value })
         for (const hour of spread.hours) {

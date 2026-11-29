@@ -42,6 +42,8 @@ struct RequestOptions: Record {
   @Field var body: String? = nil
   /** SHA-256 of the certificate paired with; absent only while pairing. */
   @Field var certificate: String? = nil
+  /** While pairing: the serial Bonjour found, which the certificate must name. */
+  @Field var serial: String? = nil
   @Field var timeoutMs: Double = 5000
 }
 
@@ -73,7 +75,7 @@ enum LocalRequest {
       request.httpBody = body.data(using: .utf8)
     }
 
-    let trust = PinnedTrust(pinned: options.certificate)
+    let trust = PinnedTrust(pinned: options.certificate, serial: options.serial)
     let configuration = URLSessionConfiguration.ephemeral
     configuration.timeoutIntervalForRequest = request.timeoutInterval
     configuration.timeoutIntervalForResource = request.timeoutInterval
@@ -98,11 +100,22 @@ enum LocalRequest {
 
 final class PinnedTrust: NSObject, URLSessionDelegate, @unchecked Sendable {
   let pinned: String?
-  private(set) var seen: String?
-  private(set) var refused = false
+  let serial: String?
+  /** The delegate queue writes these, the request reads them after it. */
+  private let lock = NSLock()
+  private var _seen: String?
+  private var _refused = false
+  var seen: String? { lock.withLock { _seen } }
+  var refused: Bool { lock.withLock { _refused } }
 
-  init(pinned: String?) {
+  init(pinned: String?, serial: String?) {
     self.pinned = pinned?.lowercased()
+    self.serial = serial?.lowercased()
+  }
+
+  private func refuse(_ completionHandler: (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+    lock.withLock { _refused = true }
+    completionHandler(.cancelAuthenticationChallenge, nil)
   }
 
   func urlSession(
@@ -115,24 +128,24 @@ final class PinnedTrust: NSObject, URLSessionDelegate, @unchecked Sendable {
           let chain = SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate],
           let leaf = chain.first
     else {
-      refused = true
-      completionHandler(.cancelAuthenticationChallenge, nil)
+      refuse(completionHandler)
       return
     }
     let fingerprint = SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
       .map { String(format: "%02x", $0) }
       .joined()
-    seen = fingerprint
+    lock.withLock { _seen = fingerprint }
     let accepted: Bool
     if let pinned {
       accepted = fingerprint == pinned
     } else {
-      let subject = (SecCertificateCopySubjectSummary(leaf) as String?) ?? ""
+      // Pairing: a HomeWizard appliance, and the one Bonjour found
+      // (`appliance/<type>/<serial>`).
+      let subject = ((SecCertificateCopySubjectSummary(leaf) as String?) ?? "").lowercased()
       accepted = subject.hasPrefix("appliance/")
-    }
+        && (serial.map { subject.hasSuffix("/\($0)") } ?? false)    }
     guard accepted else {
-      refused = true
-      completionHandler(.cancelAuthenticationChallenge, nil)
+      refuse(completionHandler)
       return
     }
     completionHandler(.useCredential, URLCredential(trust: serverTrust))

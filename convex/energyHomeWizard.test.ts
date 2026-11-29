@@ -299,6 +299,14 @@ describe('ingestLocal', () => {
       devices: [{ serial: P1, ip: '192.168.1.42', counters: { energy_import_t1_kwh: 3 } }],
     })
     expect(await hours(t)).toEqual([])
+    // The lower counter left the baseline alone: the next read counts from 1000.
+    vi.setSystemTime(NOW + 20 * 60_000)
+    await admin.mutation(api.energyHomeWizard.ingestLocal, {
+      ...HOME,
+      devices: [{ serial: P1, ip: '192.168.1.42', counters: { energy_import_t1_kwh: 1000.5 } }],
+    })
+    const t1 = (await hours(t)).filter((each) => each.channel === 'gridImport:t1')
+    expect(t1.reduce((sum, each) => sum + each.amount, 0)).toBeCloseTo(0.5, 9)
     await expect(
       t.withIdentity(carol).mutation(api.energyHomeWizard.ingestLocal, {
         ...HOME,

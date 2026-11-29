@@ -58,7 +58,7 @@ function json(response: HomeWizardResponse): unknown {
  */
 export async function pairHomeWizard(
   native: HomeWizardLocal,
-  ip: string,
+  meter: { ip: string; serial: string },
   options: {
     cancelled?: () => boolean
     now?: () => number
@@ -73,7 +73,8 @@ export async function pairHomeWizard(
     let response: HomeWizardResponse
     try {
       response = await native.request({
-        ip,
+        ip: meter.ip,
+        serial: meter.serial,
         method: 'POST',
         path: '/api/user',
         body: JSON.stringify({ name: USER_NAME }),
@@ -88,7 +89,7 @@ export async function pairHomeWizard(
         : undefined
     if (typeof token === 'string' && response.certificate) {
       const counters = await readHomeWizard(native, {
-        ip,
+        ip: meter.ip,
         token,
         certificate: response.certificate,
       })

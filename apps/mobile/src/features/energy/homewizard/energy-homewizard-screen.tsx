@@ -141,8 +141,11 @@ function PairFlow({
     } catch {
       denied = false
     }
+    // Only local API v2 pairs with the button; older firmware is left out.
     const meters = found
-      .filter((each) => homeWizardProduct(each.productType) !== null)
+      .filter(
+        (each) => each.api === 'v2' && homeWizardProduct(each.productType) !== null,
+      )
       .map((each) => ({ ...each, known: knownRef.current.has(each.serial) }))
     setChosen(
       new Set(meters.filter((each) => !each.known).map((each) => each.serial)),
@@ -174,30 +177,39 @@ function PairFlow({
     stopped.current = false
     setProblem(null)
     const done: (Meter & PairedMeter)[] = []
+    let failed: string | null = null
     for (const meter of meters) {
       setNow(Date.now())
       setStep({ kind: 'pairing', meter, until: Date.now() + HOMEWIZARD_PAIR_MS })
-      const outcome = await pairHomeWizard(native, meter.ip, {
+      const outcome = await pairHomeWizard(native, meter, {
         cancelled: () => stopped.current,
       })
       if (outcome.kind === 'cancelled') return
       if (outcome.kind !== 'paired') {
-        haptics.actionFailed()
-        setProblem(outcome.kind === 'timedOut' ? copy.timedOut : copy.unreachable)
-        setStep({
-          kind: 'found',
-          meters: meters.map((each) => ({
-            ...each,
-            known: each.known || done.some((one) => one.serial === each.serial),
-          })),
-          denied: false,
-        })
-        if (done.length === 0) return
+        failed = outcome.kind === 'timedOut' ? copy.timedOut : copy.unreachable
         break
       }
       done.push({ ...meter, ...outcome.meter })
     }
-    if (done.length === 0) return
+    // A meter that did not pair keeps the screen open with why; those that
+    // did are saved and read as paired.
+    const stay = () => {
+      haptics.actionFailed()
+      setProblem(failed)
+      setChosen(new Set())
+      setStep({
+        kind: 'found',
+        meters: step.kind === 'found' ? step.meters.map((each) => ({
+          ...each,
+          known: each.known || done.some((one) => one.serial === each.serial),
+        })) : meters,
+        denied: false,
+      })
+    }
+    if (done.length === 0) {
+      stay()
+      return
+    }
     setStep({ kind: 'saving' })
     try {
       await pair({
@@ -211,8 +223,11 @@ function PairFlow({
           counters: each.counters,
         })),
       })
-      haptics.itemSaved()
-      router.back()
+      if (failed) stay()
+      else {
+        haptics.itemSaved()
+        router.back()
+      }
     } catch (caught) {
       refused(caught)
       void search()
