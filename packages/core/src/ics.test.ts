@@ -281,6 +281,16 @@ describe('importIcs: edge cases', () => {
       feed('DTSTART:20261130T233000Z', 'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU;COUNT=4'),
     )
     expect(moved.events[0]!.repeat).toBeUndefined()
+    // Monthly on the 31st, moved to the 1st.
+    const monthEnd = imported(feed('DTSTART:20270131T233000Z', 'RRULE:FREQ=MONTHLY;COUNT=3'))
+    expect(monthEnd.events[0]!.date).toBe('2027-02-01')
+    expect(monthEnd.events[0]!.repeat).toBeUndefined()
+  })
+
+  test('a calendar cut off before its end is not a calendar', () => {
+    expect(
+      parseIcs(['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:x', 'DTSTART;VALUE=DATE:20261201'].join('\r\n')),
+    ).toBeNull()
   })
 
   test('a timed series ends the day before when its cutoff is earlier in the day', () => {

@@ -66,6 +66,8 @@ export function parseIcs(text: string): ParsedIcs | null {
   // VALARM's.
   const stack: string[] = []
   let current: Partial<IcsEvent> & { exdates: IcsTime[] } = { exdates: [] }
+  // A feed cut off mid-way is not a calendar: taking it would empty one.
+  let closed = false
   for (const line of lines) {
     const property = parseLine(line)
     if (!property) continue
@@ -77,6 +79,7 @@ export function parseIcs(text: string): ParsedIcs | null {
     }
     if (name === 'END') {
       const ended = stack.pop()
+      if (ended === 'VCALENDAR' && stack.length === 0) closed = true
       if (ended === 'VEVENT') {
         if (current.uid && current.start)
           events.push({
@@ -140,6 +143,7 @@ export function parseIcs(text: string): ParsedIcs | null {
         break
     }
   }
+  if (!closed) return null
   return { events, calendarTimeZone }
 }
 
@@ -655,7 +659,15 @@ class Reader {
         break
       case 'MONTHLY': {
         if (rule.BYMONTH) return null
-        if (shift !== 0 && (rule.BYMONTHDAY || byDay.length > 0)) return null
+        // A moved day past the 28th skips other months than the source's.
+        if (
+          shift !== 0 &&
+          (rule.BYMONTHDAY ||
+            byDay.length > 0 ||
+            Number(sourceDay!.slice(8)) > 28 ||
+            Number(date.slice(8)) > 28)
+        )
+          return null
         if (rule.BYMONTHDAY) {
           // Friday the 13th: Gather cannot hold both at once.
           if (rule.BYMONTHDAY.includes(',') || byDay.length > 0) return null
