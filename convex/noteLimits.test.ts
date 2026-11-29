@@ -132,13 +132,17 @@ describe('the most a note holds', () => {
       searchText: 'Old\nshort',
     })
     await me.mutation(api.notes.remove, { groupSlug, noteId })
-    expect(await stored(noteId)).toBe(null)
+    expect((await stored(noteId))?.deletedAt).toEqual(expect.any(Number))
   })
 
-  test('a note over the limit can be deleted as it is', async () => {
+  test('a note over the limit can be deleted, restored and destroyed as it is', async () => {
     const { me, add, stored } = await seed()
     const noteId = await add({ title: 'Old', body: 'a'.repeat(900_000) })
     await me.mutation(api.notes.remove, { groupSlug, noteId })
+    await me.mutation(api.notes.restore, { groupSlug, noteId })
+    expect((await stored(noteId))?.deletedAt).toBeUndefined()
+    await me.mutation(api.notes.remove, { groupSlug, noteId })
+    await me.mutation(api.notes.deleteForGood, { groupSlug, noteId })
     expect(await stored(noteId)).toBe(null)
   })
 })

@@ -315,3 +315,29 @@ test('a battery shows its state on the home, and a site without one does not', (
   expect(energyState.pushes).toEqual(['/all/energy/solar'])
   battery.unmount()
 })
+
+test('a charge level alone shows the battery on the home, from the month (APP-973)', () => {
+  energyState.queries['energy:overview'] = withAddress
+  energyState.queries['energyReadings:form'] = { channels: [meter], lastReadingAt: null }
+  const period = {
+    days: ['2026-11-23'],
+    lastDay: '2026-11-23',
+    hasHourly: true,
+    channels: { batterySoc: true },
+    hours: [],
+  }
+  energyState.queries['energyUsage:month'] = usagePeriod(period)
+  energyState.queries['energyUsage:day'] = usagePeriod(period)
+  energyState.queries['energySolar:month'] = solarMonth({
+    solar: false,
+    battery: false,
+    batterySoc: true,
+    firstDay: null,
+    days: [
+      { ...solarMonth().days[0], day: '2026-11-22', battery: null, socPercent: 52 },
+    ],
+  })
+  const view = mount(createElement(EnergyScreen))
+  expect(byTestId('energy-battery-card')?.textContent).toContain('52%')
+  view.unmount()
+})

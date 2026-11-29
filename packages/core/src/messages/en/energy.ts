@@ -363,6 +363,10 @@ export const energy = {
     adminsConnect: 'Only admins of the Group can connect Home Assistant.',
     tariffs: '{name} (off-peak, normal)',
     battery: 'Battery charged and discharged',
+    /** With two assets of a kind: which one a channel measures (APP-1011). */
+    asset: 'Belongs to',
+    assetNone: 'Choose',
+    pickAsset: 'Which panels or battery does {name} measure?',
     problems: {
       unreachable: 'Home Assistant does not answer.',
       notHomeAssistant: 'The address does not answer as Home Assistant.',
@@ -407,7 +411,7 @@ export const energy = {
         'Connected to Home Assistant {version}. Your Energy dashboard has {count} channels.',
     },
     testedNoDashboard:
-      'Connected to Home Assistant {version}. It has no Energy dashboard yet. Set that up in Home Assistant first, then test again.',
+      'Connected to Home Assistant {version}. It has no Energy dashboard, so Gather proposes nothing. Add the statistics Gather should read.',
     stepChannels: '2 · What Gather reads',
     readChannel: 'Read {name}',
     pickSensor: 'Another sensor for {name}',
@@ -417,6 +421,23 @@ export const energy = {
     channelsHint: 'Taken from your Energy dashboard. Tap a channel to pick another sensor.',
     channelsHintSupplied:
       '{channel} is off because it already comes from {source}.',
+    /** Statistics outside the Energy dashboard (APP-720). */
+    added: 'Added by you',
+    add: 'Add statistic…',
+    addTitle: 'Add statistic',
+    addConfirm: 'Add',
+    addKind: 'Measures',
+    addTariff: 'Tariff',
+    tariffTotal: 'Total',
+    tariffT1: 'Off-peak (T1)',
+    tariffT2: 'Normal (T2)',
+    addSearch: 'Search statistics',
+    addPick: 'Pick a statistic',
+    addNoMatches: 'No statistic matches “{query}”.',
+    addNone: 'Home Assistant has no statistics with hourly totals.',
+    addUsed: 'Already used',
+    addUnit: 'Another unit',
+    remove: 'Remove {name}',
     history: 'Fetch history',
     historySub: 'The last 12 months, per hour',
     submit: 'Connect',

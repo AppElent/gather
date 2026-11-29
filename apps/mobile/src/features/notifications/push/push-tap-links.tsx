@@ -5,13 +5,18 @@
  * It is data, not a route: the router no longer has `/g/…` (APP-81). A tap
  * holds the Group and record in `pendingGroupLink` across sign-in and opens
  * `/open-notification`, whose handoff checks the slug against the person's own
- * Groups, switches to it, and opens the task or event. Nothing in a
- * notification is trusted beyond the shape `notificationLink` accepts.
+ * Groups, switches to it, and opens the task or event. An account notice (a
+ * new TV signed in, APP-1008) carries no Group: it opens Devices. Nothing in a
+ * notification is trusted beyond the shapes `notificationLink` and
+ * `accountNoticeLink` accept.
  *
  * Mounted by the root navigator once the router is up, signed in or not, like
  * `HomeScreenActionLinks`.
  */
-import { notificationLink } from '@gather/core/notifications'
+import {
+  accountNoticeLink,
+  notificationLink,
+} from '@gather/core/notifications'
 import * as Notifications from 'expo-notifications'
 import { router } from 'expo-router'
 import { useEffect } from 'react'
@@ -40,7 +45,13 @@ function follow(response: Notifications.NotificationResponse | null) {
   const id = `${response.notification.request.identifier}@${response.notification.date}`
   if (id === lastFollowed) return
   lastFollowed = id
-  const link = notificationLink(response.notification.request.content.data)
+  const data = response.notification.request.content.data
+  const account = accountNoticeLink(data)
+  if (account) {
+    openAfterSheets(() => setTimeout(() => router.navigate(account)))
+    return
+  }
+  const link = notificationLink(data)
   if (!link) return
   // Once the sheets over the screen have closed (APP-774).
   openAfterSheets(() => {

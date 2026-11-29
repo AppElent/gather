@@ -1277,6 +1277,59 @@ export const SAMPLE_SPLIT_SCENARIOS = [
   },
 ]
 
+/** A participant of a sample pot: a Member, or a guest by name. */
+export type SamplePotParty = SampleAuthor | { guest: string }
+
+/**
+ * One open pot (APP-324) with an expense in each split mode, so a fresh
+ * Sample household shows a running balance straight away.
+ */
+export const SAMPLE_POTS = [
+  {
+    name: 'Weekend Ardennen',
+    author: 'nora' as const,
+    daysAgo: 6,
+    participants: ['owner', 'nora', 'sam', { guest: 'Jip' }] as SamplePotParty[],
+    expenses: [
+      {
+        description: 'Cottage, 2 nights',
+        category: 'stay' as const,
+        amountCents: 320_00,
+        daysAgo: 6,
+        paidBy: 0,
+        mode: 'equal' as const,
+        parts: [{ at: 0 }, { at: 1 }, { at: 2 }, { at: 3 }],
+      },
+      {
+        description: 'Groceries',
+        category: 'groceries' as const,
+        amountCents: 86_45,
+        daysAgo: 5,
+        paidBy: 1,
+        mode: 'shares' as const,
+        parts: [
+          { at: 0, shares: 2 },
+          { at: 1, shares: 1 },
+          { at: 2, shares: 1 },
+        ],
+      },
+      {
+        description: 'Kayak hire',
+        category: 'outings' as const,
+        amountCents: 96_00,
+        daysAgo: 5,
+        paidBy: 2,
+        mode: 'exact' as const,
+        parts: [
+          { at: 0, owedCents: 36_00 },
+          { at: 2, owedCents: 36_00 },
+          { at: 3, owedCents: 24_00 },
+        ],
+      },
+    ],
+  },
+]
+
 export interface SampleHoldingTransaction {
   kind: 'buy' | 'sell' | 'dividend' | 'fee' | 'adjustment'
   daysAgo: number

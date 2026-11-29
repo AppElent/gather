@@ -155,7 +155,7 @@ vi.mock('../../components/NativeSheet', async () => {
       ),
   }
 })
-vi.mock('./notesActions', () => ({ confirmDeleteNote: () => {} }))
+vi.mock('./notesActions', () => ({ announceDeleted: () => {} }))
 vi.mock('./store', () => ({
   useNote: () => state.note,
   useNoteActions: () => ({

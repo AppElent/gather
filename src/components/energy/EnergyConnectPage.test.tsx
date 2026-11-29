@@ -61,6 +61,7 @@ const tested = {
       statisticId: 'sensor.p1_t1',
       available: true,
       existing: false,
+      added: false,
       on: true,
       suppliedBy: null,
     },
@@ -69,6 +70,7 @@ const tested = {
       statisticId: 'sensor.p1_gas',
       available: true,
       existing: false,
+      added: false,
       on: false,
       suppliedBy: 'Meter readings',
     },
@@ -77,6 +79,8 @@ const tested = {
     { id: 'sensor.p1_t1', name: 'P1 T1', measure: 'energy' },
     { id: 'sensor.other', name: null, measure: 'energy' },
     { id: 'sensor.p1_gas', name: null, measure: 'volume' },
+    { id: 'sensor.garage_pv', name: 'Garage roof', measure: 'energy' },
+    { id: 'sensor.water', name: null, measure: 'volume' },
   ],
 }
 const list = {
@@ -215,6 +219,92 @@ describe('EnergyConnectPage', () => {
     await waitFor(() =>
       expect(callsTo('energySources:disconnect')).toHaveLength(1),
     )
+  })
+
+  test('a statistic outside the dashboard is added in a dialog and saved (APP-720)', async () => {
+    renderInGroup(<EnergyConnectPage />)
+    await testConnection()
+    fireEvent.click(screen.getByRole('button', { name: 'Add statistic…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add statistic' })
+    fireEvent.change(within(dialog).getByLabelText('Measures'), {
+      target: { value: 'solar' },
+    })
+    // Listed already, or another unit: greyed out with the reason.
+    expect(within(dialog).getByRole('radio', { name: /sensor\.p1_t1/ })).toBeDisabled()
+    // Off, but listed: picking it twice would read it twice.
+    expect(within(dialog).getByRole('radio', { name: /sensor\.p1_gas/ })).toBeDisabled()
+    expect(within(dialog).getAllByText('Already used')).toHaveLength(2)
+    expect(within(dialog).getByRole('radio', { name: /sensor\.water/ })).toBeDisabled()
+    expect(within(dialog).getByText('Another unit')).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Search statistics'), {
+      target: { value: 'garage' },
+    })
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(1)
+    const add = within(dialog).getByRole('button', { name: 'Add' })
+    expect(add).toBeDisabled()
+    fireEvent.click(within(dialog).getByRole('radio', { name: /garage_pv/ }))
+    fireEvent.click(add)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('Added by you')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    await waitFor(() => expect(state.navigate).toHaveBeenCalled())
+    expect(callsTo('energyHomeAssistant:connect')).toMatchObject([
+      {
+        channels: [
+          { kind: 'gridImport', tariff: 'low', statisticId: 'sensor.p1_t1' },
+          { kind: 'solar', statisticId: 'sensor.garage_pv' },
+        ],
+      },
+    ])
+  })
+
+  test('a total beside off-peak cannot be added, and an added row can be removed', async () => {
+    state.tested = {
+      ...tested,
+      proposals: [
+        { ...tested.proposals[0], tariff: 't1' },
+        {
+          kind: 'solar',
+          statisticId: 'sensor.other',
+          available: true,
+          added: true,
+          on: true,
+          suppliedBy: null,
+        },
+      ],
+    }
+    renderInGroup(<EnergyConnectPage />)
+    await testConnection()
+    fireEvent.click(screen.getByRole('button', { name: 'Add statistic…' }))
+    const dialog = await screen.findByRole('dialog')
+    // From the grid, total: beside the T1 row that is read.
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/not both/)
+    fireEvent.click(within(dialog).getByRole('radio', { name: /sensor\.garage_pv/ }))
+    expect(within(dialog).getByRole('button', { name: 'Add' })).toBeDisabled()
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Normal (T2)' }))
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Add' })).toBeEnabled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Solar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    await waitFor(() => expect(state.navigate).toHaveBeenCalled())
+    expect(callsTo('energyHomeAssistant:connect')).toMatchObject([
+      { channels: [{ kind: 'gridImport', tariff: 't1' }] },
+    ])
+  })
+
+  test('without an Energy dashboard it says so and offers only adding', async () => {
+    state.tested = { ...tested, hasDashboard: false, proposals: [] }
+    renderInGroup(<EnergyConnectPage />)
+    await testConnection()
+    expect(screen.getByRole('status')).toHaveTextContent(/no Energy dashboard/)
+    expect(screen.queryByRole('switch', { name: /Read/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add statistic…' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Switch on at least one channel.',
+    )
+    expect(callsTo('energyHomeAssistant:connect')).toEqual([])
   })
 
   test('a Member who is not an admin sees no form', () => {

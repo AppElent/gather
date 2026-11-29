@@ -143,6 +143,65 @@ const Switch = ({ value, onValueChange, disabled, ...props }: Props) =>
     onChange: () =>
       (onValueChange as ((next: boolean) => void) | undefined)?.(!value),
   })
+/** Every row at once, or the empty component. */
+const FlatList = ({
+  data,
+  renderItem,
+  keyExtractor,
+  ListEmptyComponent,
+}: {
+  data: unknown[]
+  renderItem: (row: { item: unknown; index: number }) => ReactNode
+  keyExtractor: (item: unknown) => string
+  ListEmptyComponent?: ReactNode
+}) =>
+  data.length === 0
+    ? (ListEmptyComponent ?? null)
+    : createElement(
+        'div',
+        null,
+        data.map((item, index) =>
+          createElement(
+            'div',
+            { key: keyExtractor(item) },
+            renderItem({ item, index }),
+          ),
+        ),
+      )
+/** The sheet's content, with its confirming action as a button. */
+const NativeSheet = ({
+  title,
+  children,
+  onClose,
+  confirm,
+}: {
+  title: string
+  children?: ReactNode
+  onClose: () => void
+  confirm?: { label: string; onPress: () => void; disabled?: boolean; testID?: string }
+}) =>
+  createElement(
+    'section',
+    { 'aria-label': title, 'data-testid': 'native-sheet' },
+    createElement(
+      'button',
+      { type: 'button', 'data-testid': 'sheet-cancel', onClick: onClose },
+      'Cancel',
+    ),
+    confirm
+      ? createElement(
+          'button',
+          {
+            type: 'button',
+            'data-testid': confirm.testID,
+            disabled: confirm.disabled,
+            onClick: confirm.onPress,
+          },
+          confirm.label,
+        )
+      : null,
+    children,
+  )
 const Svg = ({ children }: Props) => createElement('svg', null, children)
 const Nothing = () => null
 const Stack = Object.assign(() => null, { Screen: Nothing })
@@ -167,6 +226,8 @@ const Card = ({ children }: { children: ReactNode }) =>
   createElement('section', null, children)
 const SectionLabel = ({ children }: { children: ReactNode }) =>
   createElement('h4', null, children)
+const InsetListItem = ({ children }: Props) =>
+  createElement('div', null, children)
 const InsetList = ({ children, ...props }: Props) =>
   createElement('div', common(props), children)
 /**
@@ -370,6 +431,7 @@ export const reactNativeMock = () => ({
   InputAccessoryView: View,
   AppState: { addEventListener: () => ({ remove: () => undefined }) },
   Switch,
+  FlatList,
   StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1, flatten },
   useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1, scale: 3 }),
 })
@@ -461,6 +523,7 @@ export const sectionLabelMock = () => ({ SectionLabel })
 export const insetListMock = () => ({
   InsetList,
   InsetRow,
+  InsetListItem,
   useInsetSeparator: () => ({}),
   useInsetRowFirst: () => true,
 })
@@ -477,6 +540,7 @@ export const moduleTileMock = () => ({
 export const screenHeaderMock = () => ({ washScreenOptions: () => ({}) })
 export const washHeaderMock = () => ({ WashHeader })
 export const segmentedMock = () => ({ Segmented })
+export const nativeSheetMock = () => ({ NativeSheet })
 export const menuMock = () => ({ MenuView })
 
 export const byTestId = (id: string) =>

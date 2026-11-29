@@ -33,6 +33,7 @@ import {
   netWorthKindValidator,
   netWorthRowValidator,
   recurringCostFields,
+  splitPartyValidator,
   splitScenarioFields,
   transferTaxBandValidator,
 } from './lib/finance'
@@ -56,6 +57,12 @@ import {
   pushPlatformValidator,
 } from './lib/notificationFields'
 import { nutritionValidator } from './lib/nutrition'
+import {
+  potCategoryValidator,
+  potHistoryKindValidator,
+  potSplitValidator,
+  potStatusValidator,
+} from './lib/pots'
 import { recipeFields } from './lib/recipeFields'
 import {
   externalProviderValidator,
@@ -451,10 +458,17 @@ export default defineSchema({
     // Title and body, for `search_text`; written by `lib/noteSearch.ts` only,
     // never shown. Optional until `migrations:backfillNoteSearchText` has run.
     searchText: v.optional(v.string()),
+    // Recently deleted (APP-346): set when a Member deletes the note, cleared
+    // when one restores it. A deleted note is hidden from every read but
+    // Recently deleted, and purged 30 days later (`notes.purgeExpired`).
+    deletedAt: v.optional(v.number()),
+    deletedBy: v.optional(v.id('users')),
   })
     .index('by_group', ['groupId'])
     // Newest first, page by page (`notes.listPage`, APP-700).
     .index('by_group_and_updatedAt', ['groupId', 'updatedAt'])
+    // Recently deleted, newest first, and the daily purge (APP-346).
+    .index('by_group_and_deletedAt', ['groupId', 'deletedAt'])
     // Title and body together (APP-701).
     .searchIndex('search_text', {
       searchField: 'searchText',
@@ -929,6 +943,59 @@ export default defineSchema({
     createdAt: v.number(),
     ...splitScenarioFields,
   }).index('by_group', ['groupId']),
+
+  // Shared costs: expense pots with a running balance per participant
+  // (ADR-0048, APP-324). Balances are derived from the expenses, never stored.
+  expensePots: defineTable({
+    groupId: v.id('groups'),
+    name: v.string(),
+    // Closing needs every balance at zero (APP-325).
+    status: potStatusValidator,
+    closedAt: v.optional(v.number()),
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+  }).index('by_group_status', ['groupId', 'status']),
+
+  // A Member (with `userId`) or a guest (name only). The name is a snapshot,
+  // so a Member who leaves the Group still reads correctly.
+  potParticipants: defineTable({
+    groupId: v.id('groups'),
+    potId: v.id('expensePots'),
+    party: splitPartyValidator,
+    order: v.number(),
+  })
+    .index('by_pot', ['potId'])
+    .index('by_group', ['groupId']),
+
+  potExpenses: defineTable({
+    groupId: v.id('groups'),
+    potId: v.id('expensePots'),
+    description: v.string(),
+    amountCents: v.number(),
+    date: v.string(), // YYYY-MM-DD
+    paidBy: v.id('potParticipants'),
+    category: potCategoryValidator,
+    // Frozen on save; the parts add up to `amountCents`.
+    split: potSplitValidator,
+    createdBy: v.id('users'),
+    updatedBy: v.id('users'),
+    updatedAt: v.number(),
+  })
+    .index('by_pot_date', ['potId', 'date'])
+    .index('by_group', ['groupId']),
+
+  // Who changed what in a pot. `by` and `summary` are frozen, so an old line
+  // stays readable after the Member or the expense is gone.
+  potHistory: defineTable({
+    groupId: v.id('groups'),
+    potId: v.id('expensePots'),
+    at: v.number(),
+    by: splitPartyValidator,
+    kind: potHistoryKindValidator,
+    summary: v.string(),
+  })
+    .index('by_pot_at', ['potId', 'at'])
+    .index('by_group', ['groupId']),
 
   // Listed stocks and ETFs only (ADR-0026).
   holdings: defineTable({

@@ -178,6 +178,56 @@ describe('testing a connection', () => {
     ).toMatchObject({ hasDashboard: false, proposals: [] })
   })
 
+  test('a statistic added outside the dashboard comes back as added (APP-720)', async () => {
+    const seeded = await seed()
+    await connect(seeded, [
+      { kind: 'gridImport', tariff: 't1', statisticId: 'sensor.p1_import_tariff_1' },
+      // Another sensor for the dashboard's T2 row stays that row.
+      { kind: 'gridImport', tariff: 't2', statisticId: 'sensor.zonneplan_import' },
+      { kind: 'solar', statisticId: 'sensor.solar_total' },
+      // A second solar counter the dashboard does not list.
+      { kind: 'solar', statisticId: 'sensor.battery_in' },
+    ])
+    const tested = await seeded.as.action(api.energyHomeAssistant.test, CONNECTION)
+    const row = (statisticId: string) =>
+      tested.proposals.find((each) => each.statisticId === statisticId)
+    expect(row('sensor.p1_import_tariff_1')).toMatchObject({ added: false, on: true })
+    expect(row('sensor.zonneplan_import')).toMatchObject({
+      tariff: 't2',
+      added: false,
+      on: true,
+    })
+    expect(row('sensor.p1_import_tariff_2')).toBeUndefined()
+    expect(row('sensor.solar_total')).toMatchObject({ added: false, on: true })
+    expect(row('sensor.battery_in')).toMatchObject({
+      kind: 'solar',
+      added: true,
+      on: true,
+      available: true,
+    })
+    // The dashboard's own battery row is still offered, off.
+    expect(
+      tested.proposals.find((each) => each.kind === 'batteryCharge'),
+    ).toMatchObject({ statisticId: 'sensor.battery_in', added: false, on: false })
+  })
+
+  test('without a dashboard, an added statistic is saved and comes back added', async () => {
+    const seeded = await seed()
+    fake.prefs = null
+    await connect(seeded, [IMPORT, GAS])
+    expect(
+      (await rows(seeded.t, 'energyChannels')).map((each) => each.externalRef),
+    ).toEqual([IMPORT.statisticId, GAS.statisticId])
+    const tested = await seeded.as.action(api.energyHomeAssistant.test, CONNECTION)
+    expect(tested.hasDashboard).toBe(false)
+    expect(
+      tested.proposals.map((each) => [each.statisticId, each.added, each.on]),
+    ).toEqual([
+      [IMPORT.statisticId, true, true],
+      [GAS.statisticId, true, true],
+    ])
+  })
+
   test('refuses in words for a wrong token, without repeating it', async () => {
     const { as } = await seed()
     const { code, error } = await refusalOf(
@@ -1020,6 +1070,11 @@ describe('the channels saved', () => {
     [
       'a total next to a tariff',
       [IMPORT, { kind: 'gridImport', tariff: 't1', statisticId: 'sensor.p1_import_tariff_1' }],
+      'channelsMixed',
+    ],
+    [
+      'a tariff on anything but the grid',
+      [{ kind: 'solar', tariff: 't1', statisticId: 'sensor.solar_total' }],
       'channelsMixed',
     ],
     ['an unknown sensor', [{ kind: 'gas', statisticId: 'sensor.nope' }], 'statisticNotFound'],

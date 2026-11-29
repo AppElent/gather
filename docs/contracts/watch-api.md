@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing what a paired Apple Watch may call, its key, or the /watch/v1 routes.
-version: 1.0.0
+version: 1.1.0
 status: current
 ---
 
@@ -26,6 +26,15 @@ for one Member in one Group (APP-653).
 - **Every call checks again.** The key, the person, the Group and the
   Membership are resolved in the transaction that reads or writes
   (`convex/lib/watchAccess.ts`), never cached.
+- **Handoff.** The phone sends the key to the watch app as WatchConnectivity's
+  application context, never by URL or file:
+  `{ deviceKey, siteUrl, groupId, groupName, moduleOrder }`, or
+  `{ unpaired: true }` to end the pairing (`modules/watch-connectivity`,
+  `src/features/watch/pairing/watch-pairing-context.ts`). The watch keeps it
+  in its own Keychain only, takes a `siteUrl` only over https, and ignores a
+  key that is not `gw_` and 64 lower-case hex digits.
+- **The watch forgets.** A 401 or 403 on any route, or `unpaired`, deletes the
+  key, every Module's copy and the outbox on the watch.
 - **Connected apps cannot pair**, list or revoke watches.
 - **Nothing else is reachable.** Reads and writes name no Group and no person;
   a task of another Group and one that does not exist are one answer
@@ -68,6 +77,10 @@ A change is one of these, with the watch's own `key` (8 to 64 characters):
   row has been changed or deleted since, so the watch makes a fresh UUID for
   every change: a `grocery.add` with a used key and other text adds nothing.
   A refused change leaves no receipt.
+- **The watch's outbox** (`targets/watch/Core/Outbox.swift`) keeps changes
+  in the order made, sends up to 50 at once when it is back online, resends
+  `watch:failed` with the same key (at most five times), and drops any other
+  refusal so the Module undoes it.
 
 ## Refusals
 

@@ -195,6 +195,24 @@ describe('the Sample household', () => {
     expect(scenarios[0].totalCents).toBe(450_00)
   })
 
+  test('contains an open pot with an expense in each split mode (APP-324)', async () => {
+    const t = testConvex()
+    await buildSample(t)
+
+    const expenses = await t.run(async (ctx) =>
+      ctx.db.query('potExpenses').collect(),
+    )
+    expect(expenses.map((e) => e.split.mode).sort()).toEqual([
+      'equal',
+      'exact',
+      'shares',
+    ])
+    for (const e of expenses) {
+      const owed = e.split.parts.reduce((sum, p) => sum + p.owedCents, 0)
+      expect(owed).toBe(e.amountCents)
+    }
+  })
+
   test('reads its meters every month for two years, and Usage costs them (APP-494)', async () => {
     const t = testConvex()
     await buildSample(t)
@@ -306,7 +324,7 @@ const SAMPLE_CONTENT: Record<ModuleId, SampleContent> = {
     return items.length > 0 && staples.length > 0 ? [...items, ...staples] : []
   },
   'recurring-costs': inGroup('recurringCosts'),
-  'shared-costs': inGroup('splitScenarios'),
+  'shared-costs': inGroup('expensePots'),
   'savings-goals': inGroup('savingsGoals'),
   tasks: inGroup('taskLists'),
   'baby-log': inGroup('babies'),

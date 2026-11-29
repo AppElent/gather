@@ -388,4 +388,29 @@ describe('EnergyPage', () => {
       screen.getByRole('link', { name: /Solar and battery.*31%/ }),
     ).toBeInTheDocument()
   })
+
+  test('a charge level alone gets the card, from the month before today has an hour (APP-973)', () => {
+    state.overview = {
+      site: { _id: 'site1', name: 'Thuis' },
+      sources: [
+        { _id: 's1', kind: 'homeAssistant', label: 'Home Assistant', status: 'ok' },
+      ],
+    }
+    const channels = { ...batteryDay().channels, solar: false, battery: false }
+    state.day = { ...batteryDay(), channels, hours: [] }
+    state.month = state.day
+    const month = solarMonth({ solar: false, battery: false, firstDay: null })
+    state.solar = {
+      ...month,
+      days: month.days.map((day) => ({
+        ...day,
+        day: '2026-11-19',
+        battery: null,
+        socPercent: 52,
+      })),
+    }
+    renderInGroup(<EnergyPage />)
+    const card = screen.getByText('Home battery').closest('a')
+    expect(card).toHaveTextContent('52%')
+  })
 })

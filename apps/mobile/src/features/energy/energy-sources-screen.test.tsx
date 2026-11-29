@@ -196,3 +196,43 @@ test('a Member cannot connect Enelogic', () => {
   expect(opened).toEqual([])
   view.unmount()
 })
+
+test('with two roofs each inverter says whose it is, and picking saves (APP-1011)', async () => {
+  energyState.queries['energySources:list'] = {
+    ...list,
+    channels: [
+      { _id: 'c1', sourceId: 'ha', kind: 'solar', statisticId: 'sensor.inv1', assetId: 'roof' },
+      { _id: 'c2', sourceId: 'ha', kind: 'solar', statisticId: 'sensor.inv2' },
+      { _id: 'c3', sourceId: 'ha', kind: 'gas' },
+    ],
+    assets: [
+      { _id: 'roof', kind: 'solar', name: 'Dak' },
+      { _id: 'shed', kind: 'solar', name: 'Schuur' },
+    ],
+  }
+  const view = mount(createElement(EnergySourcesScreen))
+  expect(byTestId('energy-channels')?.children).toHaveLength(3)
+  expect(byTestId('energy-channel-c1')?.textContent).toContain('Dak')
+  expect(byTestId('energy-channel-c2')?.textContent).toContain('sensor.inv2')
+  expect(byTestId('energy-channel-c2')?.textContent).toContain(
+    en.energy.sources.assetNone,
+  )
+  byTestId('energy-channel-asset-c2-shed')?.click()
+  await Promise.resolve()
+  expect(energyState.calls).toContainEqual({
+    name: 'energySources:setChannelAsset',
+    args: { groupSlug: 'home', channelId: 'c2', assetId: 'shed' },
+  })
+  view.unmount()
+})
+
+test('one asset of a kind asks nothing', () => {
+  energyState.queries['energySources:list'] = {
+    ...list,
+    channels: [{ _id: 'c1', sourceId: 'ha', kind: 'solar', assetId: 'roof' }],
+    assets: [{ _id: 'roof', kind: 'solar', name: 'Dak' }],
+  }
+  const view = mount(createElement(EnergySourcesScreen))
+  expect(byTestId('energy-channel-asset-c1')).toBeNull()
+  view.unmount()
+})

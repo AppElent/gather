@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
-import { X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { useErrorMessage } from '../../lib/errorMessage'
@@ -8,17 +8,27 @@ import { fmt, plural, useI18n } from '../../lib/i18n'
 import { type AppLink, linkTo } from '../../lib/links'
 import { buttonClass } from '../app/buttons'
 import { EmptyState } from '../app/EmptyState'
-import { InsetList, SectionLabel } from '../app/InsetList'
+import { InsetList, InsetRow, SectionLabel } from '../app/InsetList'
 import { ListDetailLayout, ListLoadingState } from '../app/ListDetailLayout'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { useIsDesktop } from '../app/useMediaQuery'
 import { type StartCreatingProps, useStartCreating } from '../app/useStartCreating'
 import { WashHeader } from '../app/WashHeader'
 import { inputClass } from '../recipes/fields'
+import { type DeletedNote, useDeletedNotice } from './deletedNotice'
 import { NoteEditor, NoteNotice } from './NoteEditor'
 import { NoteRow } from './NoteRow'
+import { deletedCount, RecentlyDeletedPanel } from './RecentlyDeletedPanel'
+import { useNotice } from './UndoNotice'
 import { useNoteCommands } from './useNoteCommands'
-import { MIN_QUERY, type Note, useNote, useNotesList } from './useNotes'
+import {
+  MIN_QUERY,
+  type Note,
+  useDeletedNotes,
+  useNote,
+  useNoteActions,
+  useNotesList,
+} from './useNotes'
 
 const SEARCH_PAUSE = 250
 
@@ -27,12 +37,16 @@ const SEARCH_PAUSE = 250
  * 340 px list (Pinned, then Recent) beside the note itself, which is open for
  * typing. `?note=<id>` is the selection; below 1024 px a row goes to the note's
  * own page.
+ *
+ * `?deleted` opens Recently deleted in the panel (APP-346, artboard D4), from
+ * the row under the list. Deleting asks nothing; the bar says so, with Undo.
  */
 export function NotesPage({
   noteId,
+  deleted: showDeleted = false,
   startCreating,
   onCreateStarted,
-}: StartCreatingProps & { noteId?: string }) {
+}: StartCreatingProps & { noteId?: string; deleted?: boolean }) {
   const { slug: groupSlug, name: groupName } = useRequiredCurrentGroup()
   const { locale, messages } = useI18n()
   const words = messages.notes
@@ -43,6 +57,27 @@ export function NotesPage({
   const { loading, pinned, rest, hasMore, loadingMore, loadMore } =
     useNotesList()
   const note = useNote(noteId)
+  const deleted = useDeletedNotes()
+  const noteActions = useNoteActions()
+  const notice = useNotice()
+
+  const sayDeleted = (item: DeletedNote) =>
+    notice.show({
+      message: fmt(words.deleted.toast, {
+        title: item.title.trim() || words.untitled,
+      }),
+      undo: {
+        label: words.deleted.undo,
+        run: () =>
+          void noteActions.restore(item._id).catch((caught: unknown) =>
+            notice.show({
+              message: errorText(caught, words.deleted.failed),
+              failed: true,
+            }),
+          ),
+      },
+    })
+  useDeletedNotice(sayDeleted)
 
   const [typed, setTyped] = useState('')
   const query = usePaused(typed.trim(), SEARCH_PAUSE)
@@ -58,6 +93,7 @@ export function NotesPage({
       ? { ...linkTo('notes'), search: { note: id } }
       : linkTo('note', { noteId: id })
   const close = () => void navigate({ ...linkTo('notes'), search: {} })
+  const deletedLink: AppLink = { ...linkTo('notes'), search: { deleted: true } }
 
   // Where the layout has no row to return to (a reload, a new note, a row that
   // moved to Pinned), closing still lands on the note's row.
@@ -110,7 +146,7 @@ export function NotesPage({
     />
   )
   const confirmDelete = (item: Note) =>
-    commands.confirmDelete(item, () => {
+    void commands.remove(item, () => {
       if (noteId === item._id) close()
     })
 
@@ -208,10 +244,46 @@ export function NotesPage({
           ) : null}
         </>
       )}
+
+      {deleted && deleted.notes.length > 0 && !searching ? (
+        <InsetList>
+          <InsetRow
+            leading={
+              <Trash2 className="size-5 text-[var(--muted)]" aria-hidden="true" />
+            }
+            title={words.deleted.title}
+            footnote={deletedCount(deleted, messages, locale)}
+            link={deletedLink}
+            selected={isDesktop && showDeleted}
+            chevron={false}
+            trailing={
+              <span className="flex items-center gap-1 text-footnote text-[var(--muted)]">
+                {deleted.notes.length}
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </span>
+            }
+          />
+        </InsetList>
+      ) : null}
     </>
   )
 
-  const panel = noteId ? (
+  const panel = showDeleted ? (
+    <RecentlyDeletedPanel
+      confirm={commands.confirm}
+      say={notice.show}
+      back={
+        <button
+          type="button"
+          onClick={close}
+          className={`${buttonClass.small} justify-self-start lg:hidden`}
+        >
+          <ChevronLeft className="size-4" aria-hidden="true" />
+          {words.web.backToNotes}
+        </button>
+      }
+    />
+  ) : noteId ? (
     note ? (
       <NoteEditor
         key={note._id}
@@ -269,12 +341,13 @@ export function NotesPage({
         list={list}
         panel={panel}
         panelLabel={words.web.note}
-        recordKey={noteId}
+        recordKey={showDeleted ? 'deleted' : noteId}
         onCloseRecord={close}
         width={340}
         wide="panel"
       />
       {commands.dialog}
+      {notice.view}
     </>
   )
 }

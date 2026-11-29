@@ -1,0 +1,133 @@
+/**
+ * The words and the live result of a pot's screens, kept out of the
+ * components so they can be tested without rendering one (APP-324).
+ *
+ * The maths itself is `@gather/core/finance`; this only decides what the
+ * editor sends and what a row says about it.
+ */
+
+import {
+  exactRemainder,
+  type PotSplitMode,
+  type PotSplitPart,
+  parseCents,
+  potSplitProblem,
+  splitPotExpense,
+} from '@gather/core/finance'
+
+import { fmt } from '@gather/core/i18n'
+
+interface SplitWords {
+  equallyOver: string
+  byShares: string
+  exactAmounts: string
+}
+
+/** "equally over 4", "by shares 2:1:1", "exact amounts". */
+export function splitHow(
+  split: { mode: PotSplitMode; parts: { shares?: number }[] },
+  words: SplitWords,
+): string {
+  if (split.mode === 'equal')
+    return fmt(words.equallyOver, { count: split.parts.length })
+  if (split.mode === 'shares')
+    return fmt(words.byShares, {
+      ratio: split.parts.map((part) => part.shares ?? 1).join(':'),
+    })
+  return words.exactAmounts
+}
+
+/** What the expense editor holds while a Member types. */
+export interface SplitDraft {
+  amount: string
+  paidBy: string
+  mode: PotSplitMode
+  /** Every participant of the pot, in the pot's order. */
+  participantIds: readonly string[]
+  included: ReadonlySet<string>
+  shares: Readonly<Record<string, number>>
+  /** The typed amount boxes of `exact`, as text. */
+  exact: Readonly<Record<string, string>>
+}
+
+export type DraftStatus =
+  | { kind: 'addsUp'; amountCents: number; count: number }
+  | { kind: 'addsUpExact'; amountCents: number }
+  | { kind: 'notYet'; leftCents: number }
+  | { kind: 'tooMuch'; overCents: number }
+  | { kind: 'chooseSomeone' }
+  | { kind: 'noAmount' }
+
+/** The parts the editor would send, in the pot's order. */
+export function draftParts(draft: SplitDraft): PotSplitPart[] {
+  return draft.participantIds
+    .filter((id) => draft.included.has(id))
+    .map((participantId) => ({
+      participantId,
+      ...(draft.mode === 'shares'
+        ? { shares: draft.shares[participantId] ?? 1 }
+        : {}),
+      ...(draft.mode === 'exact'
+        ? { owedCents: parseCents(draft.exact[participantId]) ?? 0 }
+        : {}),
+    }))
+}
+
+/**
+ * The live result: what each included participant owes, whether it can be
+ * saved, and the status line under the split.
+ */
+export function draftResult(draft: SplitDraft) {
+  const amountCents = parseCents(draft.amount) ?? 0
+  const parts = draftParts(draft)
+  const input = { amountCents, paidBy: draft.paidBy, mode: draft.mode, parts }
+  const owed = new Map<string, number>()
+  if (amountCents > 0)
+    splitPotExpense(input).forEach((cents, index) => {
+      owed.set(parts[index].participantId, cents)
+    })
+
+  let status: DraftStatus
+  if (parts.length === 0) status = { kind: 'chooseSomeone' }
+  else if (amountCents <= 0) status = { kind: 'noAmount' }
+  else if (draft.mode === 'exact') {
+    const left = exactRemainder(amountCents, parts)
+    status =
+      left > 0
+        ? { kind: 'notYet', leftCents: left }
+        : left < 0
+          ? { kind: 'tooMuch', overCents: -left }
+          : { kind: 'addsUpExact', amountCents }
+  } else {
+    const count =
+      draft.mode === 'equal'
+        ? parts.length
+        : parts.reduce((sum, part) => sum + (part.shares ?? 0), 0)
+    status = { kind: 'addsUp', amountCents, count }
+  }
+
+  return {
+    amountCents,
+    parts,
+    owed,
+    status,
+    canSave: potSplitProblem(input) === null,
+  }
+}
+
+/** What an amount box shows for `cents`: "12,50" in Dutch, "12.50" in English. */
+export function centsToInput(cents: number, locale: string): string {
+  const text = (cents / 100).toFixed(2)
+  return locale === 'nl' ? text.replace('.', ',') : text
+}
+
+/** Expenses grouped by date, newest date first, keeping their order inside. */
+export function byDate<E extends { date: string }>(expenses: readonly E[]) {
+  const groups: { date: string; expenses: E[] }[] = []
+  for (const expense of expenses) {
+    const last = groups[groups.length - 1]
+    if (last?.date === expense.date) last.expenses.push(expense)
+    else groups.push({ date: expense.date, expenses: [expense] })
+  }
+  return groups
+}

@@ -1,7 +1,8 @@
 /**
  * Connect Home Assistant (APP-495, designs/energy section 9), for admins:
  * the address and a long-lived token, then one switch per channel its Energy
- * dashboard names. Tapping a channel picks another sensor.
+ * dashboard names. Tapping a channel picks another sensor. Below them, the
+ * statistics an admin added outside the dashboard (APP-720).
  *
  * The stored token never comes back to the phone: left empty, the server
  * keeps it, and only for an unchanged address.
@@ -16,6 +17,7 @@ import { Stack, useNavigation, useRouter } from 'expo-router'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Keyboard,
+  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
@@ -42,6 +44,10 @@ import { moduleTile } from '../../ui/module-tile'
 import { washScreenOptions } from '../../ui/screen-header'
 import { SectionLabel } from '../../ui/section-label'
 import { WashHeader } from '../../ui/wash-header'
+import {
+  type AddedChannel,
+  EnergyAddStatisticSheet,
+} from './energy-add-statistic-sheet'
 
 type SourceList = NonNullable<FunctionReturnType<typeof api.energySources.list>>
 type Tested = FunctionReturnType<typeof api.energyHomeAssistant.test>
@@ -128,6 +134,7 @@ function ConnectForm({
   const [history, setHistory] = useState(!connected)
   const [busy, setBusy] = useState<'test' | 'connect' | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
 
   // iOS offers to save a filled secure field as a password when the screen
   // leaves, whether saved or not, so empty the native field and state first.
@@ -171,6 +178,7 @@ function ConnectForm({
     testRun.current += 1
     setTested(null)
     setProblem(null)
+    setAdding(false)
     setBusy((current) => (current === 'test' ? null : current))
   }
   const refused = (caught: unknown) => {
@@ -251,8 +259,41 @@ function ConnectForm({
     )
   }
 
-  const supplied = tested?.proposals.find((each) => each.suppliedBy && !each.on)
-  const ready = tested !== null && tested.proposals.length > 0
+  const add = (channel: AddedChannel) => {
+    setAdding(false)
+    setProblem(null)
+    setTested((current) =>
+      current
+        ? {
+            ...current,
+            proposals: [
+              ...current.proposals,
+              { ...channel, available: true, on: true, suppliedBy: null, added: true },
+            ],
+          }
+        : current,
+    )
+  }
+  const remove = (at: number) => {
+    haptics.selectionChanged()
+    setTested((current) =>
+      current
+        ? {
+            ...current,
+            proposals: current.proposals.filter((_, index) => index !== at),
+          }
+        : current,
+    )
+  }
+
+  // Each row keeps its index in `proposals`, which `change` and `remove` take.
+  const rows = tested?.proposals.map((proposal, index) => ({ proposal, index }))
+  const dashboardRows = rows?.filter((each) => !each.proposal.added) ?? []
+  const addedRows = rows?.filter((each) => each.proposal.added) ?? []
+  const supplied = dashboardRows.find(
+    ({ proposal }) => proposal.suppliedBy && !proposal.on,
+  )?.proposal
+  const ready = tested !== null
 
   return (
     <>
@@ -307,7 +348,7 @@ function ConnectForm({
             style={[TYPE.subhead, styles.note, { color: tokens.ink }]}
           >
             {tested.hasDashboard
-              ? plural(locale, tested.proposals.length, {
+              ? plural(locale, dashboardRows.length, {
                   one: fmt(copy.tested.one, { version: tested.version }),
                   other: fmt(copy.tested.other, { version: tested.version }),
                 })
@@ -319,31 +360,57 @@ function ConnectForm({
       {tested && ready ? (
         <View style={styles.section}>
           <SectionLabel>{copy.stepChannels}</SectionLabel>
-          <InsetList testID="energy-connect-channels">
-            {tested.proposals.map((proposal, index) => (
+          {dashboardRows.length > 0 ? (
+            <>
+              <InsetList testID="energy-connect-channels">
+                {dashboardRows.map(({ proposal, index }) => (
+                  <ChannelRow
+                    // A proposal keeps its place while its sensor changes.
+                    key={index}
+                    index={index}
+                    proposal={proposal}
+                    statistics={tested.statistics}
+                    onChange={(patch) => change(index, patch)}
+                  />
+                ))}
+              </InsetList>
+              <Text style={[TYPE.footnote, styles.note, { color: tokens.muted }]}>
+                {[
+                  copy.channelsHint,
+                  supplied
+                    ? fmt(copy.channelsHintSupplied, {
+                        channel: energyChannelName(supplied, words),
+                        source: supplied.suppliedBy ?? '',
+                      })
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              </Text>
+            </>
+          ) : null}
+          <SectionLabel>{copy.added}</SectionLabel>
+          <InsetList testID="energy-connect-added">
+            {addedRows.map(({ proposal, index }) => (
               <ChannelRow
-                // A proposal keeps its place while its sensor changes.
-                key={index}
+                key={proposal.statisticId}
                 index={index}
                 proposal={proposal}
                 statistics={tested.statistics}
                 onChange={(patch) => change(index, patch)}
+                onRemove={() => remove(index)}
               />
             ))}
+            <InsetRow
+              testID="energy-connect-add"
+              title={copy.add}
+              leading={<UI_ICONS.Plus size={20} color={tokens.accentText} />}
+              onPress={() => {
+                Keyboard.dismiss()
+                setAdding(true)
+              }}
+            />
           </InsetList>
-          <Text style={[TYPE.footnote, styles.note, { color: tokens.muted }]}>
-            {[
-              copy.channelsHint,
-              supplied
-                ? fmt(copy.channelsHintSupplied, {
-                    channel: energyChannelName(supplied, words),
-                    source: supplied.suppliedBy ?? '',
-                  })
-                : null,
-            ]
-              .filter(Boolean)
-              .join(' ')}
-          </Text>
           <InsetList>
             <InsetRow
               title={copy.history}
@@ -415,6 +482,13 @@ function ConnectForm({
           testID="energy-connect-disconnect"
         />
       ) : null}
+      {tested && adding ? (
+        <EnergyAddStatisticSheet
+          tested={tested}
+          onAdd={add}
+          onClose={() => setAdding(false)}
+        />
+      ) : null}
     </>
   )
 }
@@ -424,11 +498,14 @@ function ChannelRow({
   proposal,
   statistics,
   onChange,
+  onRemove,
 }: {
   index: number
   proposal: Proposal
   statistics: Tested['statistics']
   onChange: (patch: Partial<Proposal>) => void
+  /** An added row is removed rather than switched off. */
+  onRemove?: () => void
 }) {
   const tokens = useTokens('home')
   const { t } = useI18n()
@@ -446,6 +523,18 @@ function ChannelRow({
     <InsetRow
       testID={`energy-connect-channel-${index}`}
       trailing={
+        onRemove ? (
+          <Pressable
+            testID={`energy-connect-remove-${index}`}
+            accessibilityRole="button"
+            accessibilityLabel={fmt(copy.remove, { name })}
+            hitSlop={8}
+            onPress={onRemove}
+            style={({ pressed }) => [styles.remove, pressed && styles.pressed]}
+          >
+            <UI_ICONS.Trash2 size={20} color={tokens.muted} />
+          </Pressable>
+        ) : (
         <Switch
           testID={`energy-connect-switch-${index}`}
           style={styles.switch}
@@ -456,6 +545,7 @@ function ChannelRow({
           accessibilityHint={note ?? undefined}
           onValueChange={(on) => onChange({ on })}
         />
+        )
       }
     >
       <MenuView
@@ -521,4 +611,12 @@ const styles = StyleSheet.create({
   flex: { flexShrink: 1 },
   // React Native gives every Switch `alignSelf: 'flex-start'`.
   switch: { alignSelf: 'center' },
+  remove: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+  },
+  pressed: { opacity: 0.6 },
 })

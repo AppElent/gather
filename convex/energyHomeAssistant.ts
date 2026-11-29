@@ -58,6 +58,8 @@ const proposalValidator = v.object({
   on: v.boolean(),
   /** Another source's label, when it already supplies this channel. */
   suppliedBy: v.union(v.string(), v.null()),
+  /** Not on Home Assistant's Energy dashboard: an admin added it (APP-720). */
+  added: v.boolean(),
 })
 
 const testedValidator = v.object({
@@ -141,31 +143,43 @@ export const test = action({
         const preferences = await client.energyPreferences()
         const statistics = readHaStatistics(await client.statistics())
         const proposals = energyProposals(preferences, statistics).map(
-          (proposal) => ({ ...proposal, existing: false }),
+          (proposal) => ({ ...proposal, existing: false, added: false }),
         )
-        // Editing: what is connected now wins from what is proposed.
+        // Editing: what is connected now wins from what is proposed. A
+        // dashboard row matches its own statistic first, then one of its kind
+        // and tariff (another sensor was picked); what matches no dashboard
+        // row was added by an admin (APP-720).
         const taken = new Set<number>()
+        const matched = new Map<(typeof context.own)[number], number>()
+        const claim = (
+          match: (
+            proposal: (typeof proposals)[number],
+            own: (typeof context.own)[number],
+          ) => boolean,
+        ) => {
+          for (const own of context.own) {
+            if (!own.externalRef || matched.has(own)) continue
+            const at = proposals.findIndex(
+              (each, index) =>
+                !taken.has(index) &&
+                each.kind === own.kind &&
+                each.tariff === own.tariff &&
+                match(each, own),
+            )
+            if (at < 0) continue
+            taken.add(at)
+            matched.set(own, at)
+          }
+        }
+        claim((each, own) => each.statisticId === own.externalRef)
+        claim(() => true)
         for (const own of context.own) {
           if (!own.externalRef) continue
           const available = statistics.some(
             (each) =>
               each.id === own.externalRef && haStatisticFits(each, own.kind),
           )
-          let at = proposals.findIndex(
-            (each, index) =>
-              !taken.has(index) &&
-              each.kind === own.kind &&
-              each.tariff === own.tariff &&
-              each.statisticId === own.externalRef,
-          )
-          if (at < 0) {
-            at = proposals.findIndex(
-              (each, index) =>
-                !taken.has(index) &&
-                each.kind === own.kind &&
-                each.tariff === own.tariff,
-            )
-          }
+          const at = matched.get(own)
           const row = {
             kind: own.kind,
             ...(own.tariff ? { tariff: own.tariff } : {}),
@@ -173,13 +187,10 @@ export const test = action({
             available,
             fromDashboard: true,
             existing: true,
+            added: at === undefined,
           }
-          if (at < 0) {
-            taken.add(proposals.push(row) - 1)
-          } else {
-            proposals[at] = row
-            taken.add(at)
-          }
+          if (at === undefined) proposals.push(row)
+          else proposals[at] = row
         }
         proposals.sort(
           (a, b) =>
@@ -192,7 +203,7 @@ export const test = action({
           version: client.version,
           hasDashboard: preferences !== null,
           proposals: proposals.map(
-            ({ kind, tariff, statisticId, available, ...each }) => {
+            ({ kind, tariff, statisticId, available, added, ...each }) => {
               const supplier = context.others.find((other) =>
                 energyChannelsOverlap(other, { kind, tariff }),
               )
@@ -201,6 +212,7 @@ export const test = action({
                 ...(tariff ? { tariff } : {}),
                 statisticId,
                 available,
+                added,
                 on: editing
                   ? each.existing
                   : available && each.fromDashboard && !supplier,

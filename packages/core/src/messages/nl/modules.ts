@@ -23,7 +23,7 @@ export const byId = {
   },
   'shared-costs': {
     label: 'Kosten delen',
-    description: 'Verdeel de kosten van één gebeurtenis over groepsleden.',
+    description: 'Houd potten bij van wie wat betaalde, en zie wie nog geld krijgt.',
   },
   'savings-goals': {
     label: 'Spaardoelen',

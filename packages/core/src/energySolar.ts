@@ -5,6 +5,7 @@
  * typed readings has none of it.
  */
 import { addDays, parseIsoDate } from './civilDate'
+import type { EnergyChannelKind } from './energyHomeAssistant'
 import { energyImportPrice } from './energyPrices'
 import {
   addEnergyMonths,
@@ -17,6 +18,16 @@ import {
 // -- Assets ------------------------------------------------------------------------
 
 export type EnergyAssetKind = 'solar' | 'battery'
+
+/** The kind of asset a channel of each kind measures; grid and gas have none. */
+export const ENERGY_ASSET_KIND_OF: Partial<
+  Record<EnergyChannelKind, EnergyAssetKind>
+> = {
+  solar: 'solar',
+  batteryCharge: 'battery',
+  batteryDischarge: 'battery',
+  batterySoc: 'battery',
+}
 
 export const ENERGY_ASSET_LIMITS = {
   name: 40,
@@ -161,6 +172,8 @@ export interface EnergySolarHour {
   dischargeKwh: number | null
   /** What a kWh from the grid cost, all-in. */
   importPrice: number | null
+  /** The hour's average charge level in percent; null or absent without one. */
+  socPercent?: number | null
 }
 
 export interface EnergyBatteryDay {
@@ -184,6 +197,8 @@ export interface EnergySolarDay {
   consumptionKwh: number | null
   ownKwh: number | null
   battery: EnergyBatteryDay | null
+  /** The day's latest measured charge level in percent, or null (APP-973). */
+  socPercent: number | null
 }
 
 /**
@@ -237,7 +252,30 @@ export function energySolarDay(
     consumptionKwh: complete ? Math.max(0, consumption) : null,
     ownKwh: complete ? Math.max(0, consumption - imported) : null,
     battery: batteryDay(hours),
+    socPercent: latestSoc(hours),
   }
+}
+
+/** The latest measured charge level of hours or days in order, or null. */
+function latestSoc(
+  items: readonly { socPercent?: number | null }[],
+): number | null {
+  for (let index = items.length - 1; index >= 0; index--) {
+    const percent = items[index]?.socPercent
+    if (percent !== null && percent !== undefined) return percent
+  }
+  return null
+}
+
+/**
+ * The charge level a month of days last measured, so a site that measures
+ * only the charge level shows it before today has an hour (APP-973).
+ */
+export function energySolarSocLatest(
+  days: readonly Pick<EnergySolarDay, 'socPercent'>[],
+): number | null {
+  const percent = latestSoc(days)
+  return percent === null ? null : Math.min(100, Math.max(0, percent))
 }
 
 /**
@@ -374,6 +412,18 @@ export interface EnergyPaybackDay {
   /** The day was measured, so a null above is a missing price. */
   solarMeasured: boolean
   batteryMeasured: boolean
+  /**
+   * What each asset's own channels measured that day (APP-1011): solar made,
+   * battery discharged. Only for a kind whose every channel with an amount
+   * belongs to an asset; empty otherwise.
+   */
+  assetKwh?: EnergyAssetKwh[]
+}
+
+export interface EnergyAssetKwh {
+  assetId: string
+  kind: EnergyAssetKind
+  kwh: number
 }
 
 /** A day of `energySolar.month` as payback counts it. */
@@ -383,6 +433,7 @@ export function energyPaybackDayOf(day: {
   batteryEur: number | null
   selfUsedKwh: number | null
   battery: object | null
+  assetKwh?: EnergyAssetKwh[]
 }): EnergyPaybackDay {
   return {
     day: day.day,
@@ -390,10 +441,44 @@ export function energyPaybackDayOf(day: {
     batteryEur: day.batteryEur,
     solarMeasured: day.selfUsedKwh !== null,
     batteryMeasured: day.battery !== null,
+    ...(day.assetKwh ? { assetKwh: day.assetKwh } : {}),
   }
 }
 
+/**
+ * Each asset's measured share of its kind on a day, from the amounts of the
+ * channels tied to it; an asset with a channel that measured nothing has 0. A
+ * kind is left out when one of its channels with an amount belongs to no
+ * asset, so payback shares that kind by size.
+ */
+export function energyAssetShares(
+  channels: readonly {
+    kind: EnergyChannelKind
+    assetId?: string
+    /** Solar made, or battery discharged; other kinds are left out. */
+    kwh: number
+  }[],
+): EnergyAssetKwh[] {
+  const byAsset = new Map<string, EnergyAssetKwh>()
+  const untied = new Set<EnergyAssetKind>()
+  for (const channel of channels) {
+    if (channel.kind !== 'solar' && channel.kind !== 'batteryDischarge') continue
+    const kind = ENERGY_ASSET_KIND_OF[channel.kind]
+    if (!kind) continue
+    if (channel.assetId === undefined) {
+      if (channel.kwh !== 0) untied.add(kind)
+      continue
+    }
+    const own = byAsset.get(channel.assetId)
+    if (own) own.kwh += channel.kwh
+    else byAsset.set(channel.assetId, { assetId: channel.assetId, kind, kwh: channel.kwh })
+  }
+  return [...byAsset.values()].filter((each) => !untied.has(each.kind))
+}
+
 export interface EnergyPaybackAsset {
+  /** With it, a day whose channels say whose they are shares by measure. */
+  id?: string
   kind: EnergyAssetKind
   peakWatt?: number
   capacityKwh?: number
@@ -418,11 +503,48 @@ export interface EnergyPayback {
 const sizeOf = (asset: EnergyPaybackAsset) =>
   asset.kind === 'solar' ? asset.peakWatt : asset.capacityKwh
 
+/** By size among the assets running that day, or evenly without every size. */
+function sizeShare(
+  asset: EnergyPaybackAsset,
+  running: readonly EnergyPaybackAsset[],
+): number {
+  const sizes = running.map(sizeOf)
+  const total = sizes.reduce<number>((sum, size) => sum + (size ?? 0), 0)
+  return total > 0 && sizes.every((size) => size !== undefined)
+    ? (sizeOf(asset) ?? 0) / total
+    : 1 / Math.max(1, running.length)
+}
+
+/**
+ * By what each asset of the kind running that day measured, or null when the
+ * day does not say: no ids, a channel of no asset, a running asset without a
+ * channel of its own (two roofs on one inverter), or nothing measured.
+ */
+function measuredShare(
+  asset: EnergyPaybackAsset,
+  running: readonly EnergyPaybackAsset[],
+  day: EnergyPaybackDay,
+): number | null {
+  if (asset.id === undefined || !day.assetKwh) return null
+  const ids = new Set(running.map((each) => each.id))
+  const ofKind = day.assetKwh.filter(
+    (each) => each.kind === asset.kind && ids.has(each.assetId),
+  )
+  const tied = new Set(ofKind.map((each) => each.assetId))
+  if ([...ids].some((id) => id === undefined || !tied.has(id))) return null
+  const total = ofKind.reduce((sum, each) => sum + each.kwh, 0)
+  if (total <= 0) return null
+  const own = ofKind.find((each) => each.assetId === asset.id)?.kwh ?? 0
+  return own / total
+}
+
 /**
  * What an asset has paid back of its price, or null without a price or without
  * one measured day. Measured days without an amount are counted as missing,
- * also when no day has one, so the reason is not lost (APP-920). Assets of one kind share its day by size, or evenly
- * when one has no size; each counts from the day it was installed.
+ * also when no day has one, so the reason is not lost (APP-920). Assets of one
+ * kind share its day by what each one's channels measured (APP-1011), else by
+ * size, or evenly when one has no size; each counts from the day it was
+ * installed.
  */
 export function energyPayback<T extends EnergyPaybackAsset>(
   asset: T,
@@ -452,13 +574,7 @@ export function energyPayback<T extends EnergyPaybackAsset>(
         each.kind === asset.kind &&
         (!each.installedOn || each.installedOn <= day.day),
     )
-    const sizes = running.map(sizeOf)
-    const total = sizes.reduce<number>((sum, size) => sum + (size ?? 0), 0)
-    const share =
-      total > 0 && sizes.every((size) => size !== undefined)
-        ? (sizeOf(asset) ?? 0) / total
-        : 1 / Math.max(1, running.length)
-    earned += eur * share
+    earned += eur * (measuredShare(asset, running, day) ?? sizeShare(asset, running))
     if (!since || day.day < since) since = day.day
   }
   if (!firstMeasured) return null

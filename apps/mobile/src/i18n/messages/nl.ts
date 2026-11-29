@@ -835,6 +835,7 @@ export const nl = {
   notes: {
     length: coreNl.notes.length,
     refusals: coreNl.notes.refusals,
+    deleted: coreNl.notes.deleted,
     title: 'Notities',
     pinned: 'Vastgezet',
     recent: 'Recent',
@@ -849,7 +850,6 @@ export const nl = {
     pin: 'Vastzetten',
     unpin: 'Losmaken',
     delete: 'Notitie verwijderen',
-    deleteTitle: '“{title}” verwijderen?',
     format: {
       bar: 'Opmaak',
       heading: 'Kop',
@@ -870,7 +870,6 @@ export const nl = {
       check: 'Afvinken',
     },
     today: 'Vandaag',
-    deleteBody: 'Dit kan niet ongedaan worden gemaakt.',
     notSaved:
       'Nog niet opgeslagen. Het wordt opnieuw geprobeerd als je deze notitie verlaat.',
     keptNotPutBack:

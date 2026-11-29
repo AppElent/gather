@@ -355,6 +355,12 @@ A Group-owned document of information its Members want to keep. Checkboxes in
 its contents belong to the document; they are not Tasks with assignments,
 due dates or reminders.
 
+**Recently deleted** (Notes):
+Where a deleted Note waits 30 days before the daily purge deletes it for good
+(APP-346). It is the Group's: every Member sees it, restores from it, deletes
+one for good or empties it. A Note in it is hidden from every other read.
+_Avoid_: Trash, Bin, Archive
+
 **Calendar**:
 A named, Group-scoped collection of events. A Group may have none, one, or many;
 a member chooses which calendars are shown in the Calendar Module.

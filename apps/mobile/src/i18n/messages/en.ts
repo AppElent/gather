@@ -1157,6 +1157,7 @@ export const en = {
   notes: {
     length: coreEn.notes.length,
     refusals: coreEn.notes.refusals,
+    deleted: coreEn.notes.deleted,
     title: 'Notes',
     pinned: 'Pinned',
     recent: 'Recent',
@@ -1172,7 +1173,6 @@ export const en = {
     pin: 'Pin',
     unpin: 'Unpin',
     delete: 'Delete note',
-    deleteTitle: 'Delete “{title}”?',
     /** The formatting bar above the keyboard, and the link it asks for (APP-345). */
     format: {
       bar: 'Formatting',
@@ -1197,8 +1197,6 @@ export const en = {
     },
     /** A note edited today says so rather than giving the date. */
     today: 'Today',
-    /** The alert before a delete, which is permanent in Gather today. */
-    deleteBody: 'This cannot be undone.',
     /** A save failed for another reason than the note's own rules (APP-829). */
     notSaved: 'Not saved yet. It is tried again when you leave this note.',
     /** Kept unsaved text, not put back because its field changed since. */

@@ -125,9 +125,11 @@ The phished "TV" shows up under Devices and can be signed out there, which
 ends its access at once. Gather cannot revoke the Clerk refresh token it
 holds, though: the holder can sign in again as a new TV (one swap without a
 key), which then shows up in the list again. Only Clerk's expiry of the
-refresh token or deleting the account ends it for good. A push "A new TV
-signed in to your account" would make this visible right away; it is not
-built.
+refresh token or deleting the account ends it for good. So every new TV
+pushes "A new TV signed in to your account: {name}" to the Member's phones
+(APP-1008), which makes a sign-in they did not make visible right away; a tap
+opens Devices. It is an account notice, not a Group's, so no notification
+switch or Group mute silences it.
 
 ## Keys and impersonation
 

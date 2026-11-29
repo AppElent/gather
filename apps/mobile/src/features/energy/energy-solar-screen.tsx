@@ -11,6 +11,7 @@ import {
   type EnergySolarTotals,
   energyMonthOf,
   energyPayback,
+  energySolarSocLatest,
   energySolarTotals,
 } from '@gather/core/energy'
 import {
@@ -220,13 +221,16 @@ function Figures({
   const { t } = useI18n()
   const words = t.energy
   const period = useQuery(api.energyUsage.day, { groupSlug, day: today, today })
-  const totals = energySolarTotals(
-    range === 'today' ? data.days.filter((each) => each.day === today) : data.days,
-  )
-  // The charge level is the battery's now, so the month shows it too (APP-922).
+  const days =
+    range === 'today' ? data.days.filter((each) => each.day === today) : data.days
+  const totals = energySolarTotals(days)
+  // The charge level is the battery's now, so the month shows it too (APP-922),
+  // and the month's last one stands in until today has an hour (APP-973).
   const todayHours = period?.hours ?? null
-  const percent =
-    data.batterySoc && todayHours ? energySocNow(todayHours) : null
+  const percent = data.batterySoc
+    ? ((todayHours ? energySocNow(todayHours) : null) ??
+      energySolarSocLatest(days))
+    : null
   if (totals.producedKwh === null && totals.battery === null && percent === null) {
     // A site that measures only the charge level waits for today's hours.
     if (data.batterySoc && period === undefined) return null
@@ -491,6 +495,8 @@ function Assets({
   const words = t.energy
   const payback = useEnergyPaybackDays(groupSlug, data, today)
   const all = data.assets.map((each) => each.asset)
+  // With ids, payback shares a day by what each asset measured (APP-1011).
+  const owned = data.assets.map(({ _id, asset }) => ({ ...asset, id: _id }))
   const anyPrice = all.some((asset) => asset.purchaseCents !== undefined)
   const shown = data.status === 'ok'
   return (
@@ -499,12 +505,12 @@ function Assets({
         {anyPrice && shown ? words.solar.payback : words.solar.assets}
       </SectionLabel>
       <InsetList testID="energy-assets">
-        {data.assets.map(({ _id, asset }) => {
+        {data.assets.map(({ _id, asset }, index) => {
           const text =
             shown && payback
               ? energyPaybackText(
                   asset,
-                  energyPayback(asset, all, payback.days),
+                  energyPayback(owned[index] ?? asset, owned, payback.days),
                   words,
                   locale,
                 )
