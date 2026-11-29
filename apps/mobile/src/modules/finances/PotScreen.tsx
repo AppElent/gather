@@ -250,9 +250,9 @@ export function PotScreen({ potId }: { potId: Id<'expensePots'> }) {
                         expense.recurringMonth
                           ? fmt(words.automaticTitle, {
                               name: expense.description,
-                              month: format.month(
-                                `${expense.recurringMonth}-01`,
-                              ),
+                              month: new Date(
+                                `${expense.recurringMonth}-01T00:00:00`,
+                              ).toLocaleDateString(locale, { month: 'long' }),
                             })
                           : expense.description
                       }
