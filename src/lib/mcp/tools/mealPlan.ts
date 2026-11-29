@@ -136,7 +136,14 @@ export const mealPlanTools = [
         return {
           message: `Replace "${taken.title}", the ${slot} planned on ${date} in ${group.name}?`,
           // The meal shown: a yes for it does not replace one planned since.
-          about: JSON.stringify([group._id, date, slot, taken._id, taken.title]),
+          about: JSON.stringify([
+            group._id,
+            date,
+            slot,
+            taken._id,
+            taken.recipeId ?? taken.mealEntryId ?? null,
+            taken.title,
+          ]),
         }
       },
     },

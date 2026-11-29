@@ -190,5 +190,4 @@ export async function askFirst(
       },
     }),
   }
-  return { args }
 }
