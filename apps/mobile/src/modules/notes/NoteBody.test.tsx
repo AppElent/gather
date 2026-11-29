@@ -12,10 +12,17 @@ import {
   useRef,
   useState
 } from 'react'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { en } from '../../i18n/messages/en'
 import { mount, settle } from '../../testing/dom'
 import type { Tokens } from '../../theme/tokens'
-import { NoteBody, NoteFormatBar, useNoteEditor } from './NoteBody'
+import {
+  NoteBody,
+  type NoteBodyPhotos,
+  type NoteEditor,
+  NoteFormatBar,
+  useNoteEditor,
+} from './NoteBody'
 
 const state = vi.hoisted(() => ({
   opened: [] as string[],
@@ -109,8 +116,51 @@ vi.mock('react-native', async () => {
         children,
       ),
     TextInput,
+    ActivityIndicator: () => null,
     Linking: { openURL: async (url: string) => state.linked.push(url) },
-    StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 },
+    StyleSheet: {
+      create: <T,>(styles: T) => styles,
+      hairlineWidth: 1,
+      absoluteFill: {},
+    },
+  }
+})
+vi.mock('expo-image', async () => {
+  const React = await import('react')
+  return {
+    Image: ({ source }: { source: { uri: string } }) =>
+      React.createElement('img', { src: source.uri }),
+  }
+})
+vi.mock('@expo/ui/community/menu', async () => {
+  const React = await import('react')
+  type Action = { id: string; title: string }
+  return {
+    // Each action is a button, as the menu's items are on the phone.
+    MenuView: ({
+      actions,
+      onPressAction,
+      testID,
+    }: {
+      actions: Action[]
+      onPressAction: (event: { nativeEvent: { event: string } }) => void
+      testID?: string
+    }) =>
+      React.createElement(
+        'div',
+        { 'data-testid': testID },
+        actions.map((action) =>
+          React.createElement(
+            'button',
+            {
+              key: action.id,
+              'data-testid': `${testID}-${action.id}`,
+              onClick: () => onPressAction({ nativeEvent: { event: action.id } }),
+            },
+            action.title,
+          ),
+        ),
+      ),
   }
 })
 vi.mock('../../feedback/haptics', () => ({
@@ -129,6 +179,7 @@ vi.mock('../../theme/icons', () => ({
   UI_ICONS: new Proxy({}, { get: () => () => null }),
 }))
 vi.mock('../../theme/tokens', () => ({
+  RADIUS: {},
   TYPE: new Proxy({}, { get: () => ({}) }),
 }))
 
@@ -140,7 +191,17 @@ const tokens = new Proxy(
 const changes: string[] = []
 let done = 0
 
-function Harness({ initial }: { initial: string }) {
+function Harness({
+  initial,
+  photos,
+  onPhoto,
+  onEditor,
+}: {
+  initial: string
+  photos?: NoteBodyPhotos
+  onPhoto?: (source: 'camera' | 'library') => void
+  onEditor?: (editor: NoteEditor) => void
+}) {
   const [body, setBody] = useState(initial)
   const editor = useNoteEditor(
     body,
@@ -152,10 +213,18 @@ function Harness({ initial }: { initial: string }) {
       done += 1
     },
   )
+  onEditor?.(editor)
   return (
     <>
-      <NoteBody editor={editor} tokens={tokens} placeholder="Start writing…" />
-      {editor.editing ? <NoteFormatBar editor={editor} tokens={tokens} /> : null}
+      <NoteBody
+        editor={editor}
+        tokens={tokens}
+        placeholder="Start writing…"
+        photos={photos}
+      />
+      {editor.editing ? (
+        <NoteFormatBar editor={editor} tokens={tokens} onPhoto={onPhoto} />
+      ) : null}
     </>
   )
 }
@@ -340,4 +409,80 @@ test('after the toolbar changed the text, the same text typed again is an edit',
   select(input, 0, input.value.length)
   typeInto(input, 'x')
   expect(changes.at(-1)).toBe('x')
+})
+
+describe('photos (APP-349)', () => {
+  const BODY = 'Packing\n![Beach](note-image:p1)\n![](note-image:gone)'
+  const opened: string[] = []
+  const photos = (pending: NoteBodyPhotos['pending'] = null): NoteBodyPhotos => ({
+    sourceOf: (id) =>
+      id === 'p1' ? { uri: 'https://x/p1.jpg', width: 4, height: 3 } : null,
+    loading: false,
+    pending,
+    onOpen: (id) => opened.push(id),
+  })
+
+  test('a photo line reads as the photo with its caption, and opens', () => {
+    opened.length = 0
+    const { container } = mount(<Harness initial={BODY} photos={photos()} />)
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(
+      'https://x/p1.jpg',
+    )
+    expect(container.textContent).toContain('Beach')
+    expect(container.textContent).not.toContain('note-image')
+    // A line whose photo is gone says so.
+    expect(container.textContent).toContain(en.notes.photos.unavailable)
+    act(() =>
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="note-photo-1"]')
+        ?.click(),
+    )
+    expect(opened).toEqual(['p1'])
+  })
+
+  test('a photo on its way shows after the line it goes to', () => {
+    const { container } = mount(
+      <Harness
+        initial={"one\ntwo"}
+        photos={photos({ line: 0, uri: 'file:///p.jpg', width: 1, height: 1 })}
+      />,
+    )
+    const pending = container.querySelector('[data-testid="note-photo-pending"]')
+    expect(pending?.textContent).toContain(en.notes.photos.uploading)
+    expect(container.textContent?.indexOf('Uploading')).toBeLessThan(
+      container.textContent?.indexOf('two') ?? 0,
+    )
+  })
+
+  test('an added photo goes after the cursor’s line, and a deleted one goes', async () => {
+    let editor: NoteEditor | undefined
+    const { container } = mount(
+      <Harness initial={"one\ntwo"} onEditor={(next) => (editor = next)} />,
+    )
+    act(() => editor?.start(0))
+    await settle()
+    const line = editor?.caretLine() ?? -1
+    expect(line).toBe(0)
+    act(() => editor?.insertImage(line, 'p9'))
+    expect(changes.at(-1)).toBe('one\n![](note-image:p9)\ntwo')
+    act(() => editor?.removeImage('p9'))
+    expect(changes.at(-1)).toBe('one\ntwo')
+    expect(done).toBe(2)
+    expect(container).toBeTruthy()
+  })
+
+  test('the format bar takes a photo from the camera or the library', async () => {
+    const asked: string[] = []
+    const { container } = mount(
+      <Harness initial="one" onPhoto={(source) => asked.push(source)} />,
+    )
+    act(() => container.querySelector<HTMLElement>('span')?.click())
+    await settle()
+    act(() =>
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="note-photo-tool-library"]')
+        ?.click(),
+    )
+    expect(asked).toEqual(['library'])
+  })
 })

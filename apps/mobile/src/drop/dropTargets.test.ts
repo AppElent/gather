@@ -51,9 +51,11 @@ describe('what a Drop can become', () => {
     ])
   })
 
-  test('a photo offers the four places a picture belongs', () => {
+  test('a photo offers the places a picture belongs, a note among them (APP-349)', () => {
     expect(idsFor('image')).toEqual([
       'baby-memory',
+      'note-new',
+      'note-append',
       'recipe-new-photo',
       'recipe-photo',
       'cheese-photo',

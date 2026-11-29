@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing Group deletion, account deletion, or any table a Group owns.
-version: 3.6.0
+version: 3.7.0
 status: current
 ---
 
@@ -55,6 +55,10 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   before may keep a `defaultGroupId` that points at nothing; nothing opens it.
 - `tasks`, `calendarEvents` and `babyEvents` hang off a parent rather than a
   Group, so each is deleted inside its parent's entry.
+- A note's photos (`noteImages`, APP-349) carry a `groupId` as well as their
+  note: a deleted Group drains them by `by_group` ahead of its notes, and their
+  files are released with the rest. Deleting one note for good, emptying
+  Recently deleted and the daily purge delete its photos and files too.
 - `calendarEventExceptions` (APP-330) carry a `groupId` as well as their
   event: a deleted Group drains them by `by_group` ahead of its calendars, and
   a deleted calendar drains each event's exceptions with the event.

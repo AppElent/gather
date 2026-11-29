@@ -29,7 +29,17 @@ export type NoteBlock =
       spans: NoteSpan[]
     }
   | { kind: 'check'; indent: string; checked: boolean; spans: NoteSpan[] }
+  /**
+   * A photo on a line of its own (APP-349): `![caption](note-image:<id>)`,
+   * where the id is a `noteImages` row of the same note. `spans` is the
+   * caption, plain text, so search and previews read it like any line.
+   */
+  | { kind: 'image'; imageId: string; spans: NoteSpan[] }
 
+/** The address a photo line points at: a `noteImages` id after it. */
+export const NOTE_IMAGE_SCHEME = 'note-image:'
+
+const IMAGE = /^!\[((?:\\.|[^\\\]])*)\]\(note-image:([a-z0-9]+)\)$/i
 const HEADING = /^(#{1,6})[ \t]+(.*)$/
 const CHECK = /^([ \t]*)[-*+•] \[([ xX])\](?: (.*))?$/
 const CHECK_GLYPH = /^([ \t]*)([☐☑]) (.*)$/
@@ -43,7 +53,16 @@ const SPACE = /\s/
 
 /** One line of a note as a block. */
 export function parseNoteLine(line: string): NoteBlock {
-  let m = HEADING.exec(line)
+  let m = IMAGE.exec(line)
+  if (m) {
+    const caption = m[1].replace(/\\([!-/:-@[-`{-~])/g, '$1')
+    return {
+      kind: 'image',
+      imageId: m[2],
+      spans: caption === '' ? [] : [{ text: caption }],
+    }
+  }
+  m = HEADING.exec(line)
   if (m) return { kind: 'heading', level: m[1].length, spans: parseInline(m[2]) }
   m = CHECK.exec(line)
   if (m)
@@ -334,11 +353,17 @@ function blockEqual(a: NoteBlock, b: NoteBlock) {
     return a.indent === b.indent && a.number === b.number && a.delim === b.delim
   if (a.kind === 'check' && b.kind === 'check')
     return a.indent === b.indent && a.checked === b.checked
+  if (a.kind === 'image' && b.kind === 'image') return a.imageId === b.imageId
   return true
 }
 
 /** One block as one line of Markdown. */
 export function writeNoteLine(block: NoteBlock): string {
+  if (block.kind === 'image')
+    return noteImageLine(
+      block.imageId,
+      block.spans.map((span) => span.text).join(''),
+    )
   const text = writeInlineMarkdown(block.spans)
   switch (block.kind) {
     case 'heading':
@@ -352,6 +377,8 @@ export function writeNoteLine(block: NoteBlock): string {
       return `${block.indent}- [${block.checked ? 'x' : ' '}] ${text}`
     case 'paragraph': {
       if (parseNoteLine(text).kind === 'paragraph') return text
+      // Text that would read as a photo: its `!` escaped.
+      if (text.startsWith('!')) return `\\${text}`
       // Text that would read as a list or a heading: its marker escaped.
       const escaped = text.replace(/^(\s*)(\d+)([.)])/, '$1$2\\$3')
       if (escaped !== text) return escaped
@@ -381,6 +408,52 @@ export function writeNoteMarkdown(
       if (found === -1) return writeNoteLine(block)
       used.add(found)
       return pool[found]
+    })
+    .join('\n')
+}
+
+/** A photo's line: `![caption](note-image:<id>)`, the caption kept as text. */
+export function noteImageLine(imageId: string, caption = ''): string {
+  const text = caption.replace(/\n/g, ' ').replace(/[\\[\]]/g, '\\$&')
+  return `![${text}](${NOTE_IMAGE_SCHEME}${imageId})`
+}
+
+/** The photos a body shows, by `noteImages` id, in order, each once. */
+export function noteImageIds(body: string): string[] {
+  const ids = new Set<string>()
+  for (const line of body.split('\n')) {
+    const block = parseNoteLine(line)
+    if (block.kind === 'image') ids.add(block.imageId)
+  }
+  return [...ids]
+}
+
+/**
+ * The body with a photo's line after line `line` (APP-349), or in its place
+ * when that line is empty, every other line as it was. A line past the end
+ * puts it last.
+ */
+export function insertNoteImage(
+  body: string,
+  line: number,
+  imageId: string,
+): string {
+  const photo = noteImageLine(imageId)
+  if (body === '') return photo
+  const lines = body.split('\n')
+  const at = Math.min(Math.max(line, 0), lines.length - 1)
+  if (lines[at].trim() === '') lines[at] = photo
+  else lines.splice(at + 1, 0, photo)
+  return lines.join('\n')
+}
+
+/** The body with photo `imageId`'s lines taken out, every other line as it was. */
+export function removeNoteImage(body: string, imageId: string): string {
+  return body
+    .split('\n')
+    .filter((line) => {
+      const block = parseNoteLine(line)
+      return block.kind !== 'image' || block.imageId !== imageId
     })
     .join('\n')
 }

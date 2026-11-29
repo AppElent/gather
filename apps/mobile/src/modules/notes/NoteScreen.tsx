@@ -8,6 +8,7 @@
  *
  * The body is Markdown, shown formatted and edited with the bar above the
  * keyboard (APP-345, `NoteBody`); this screen saves it as text, as before.
+ * A photo is a line of it (APP-349, `NotePhotos`).
  */
 import { useAuth } from '@clerk/expo'
 import { MenuView } from '@expo/ui/community/menu'
@@ -53,6 +54,7 @@ import {
 } from './heldText'
 import { NoteBody, NoteFormatBar, useNoteEditor } from './NoteBody'
 import { NoteConflictSheet } from './NoteConflictSheet'
+import { useNotePhotos } from './NotePhotos'
 import {
   isOwnSave,
   type NoteBase,
@@ -110,6 +112,7 @@ export function Note({ noteId }: { noteId: string }) {
     },
     body.flush,
   )
+  const photos = useNotePhotos(noteId, editor)
 
   // Text the note has no room for (APP-805), or whose save failed (APP-829):
   // on screen, not saved. It goes with the next edit that makes it fit, and is
@@ -830,6 +833,7 @@ export function Note({ noteId }: { noteId: string }) {
               editor={editor}
               tokens={tokens}
               placeholder={t.notes.bodyPlaceholder}
+              photos={photos.photos}
             />
           )}
         </ScrollView>
@@ -912,7 +916,11 @@ export function Note({ noteId }: { noteId: string }) {
               { backgroundColor: tokens.surface, borderTopColor: tokens.hair },
             ]}
           >
-            <NoteFormatBar editor={editor} tokens={tokens} />
+            <NoteFormatBar
+              editor={editor}
+              tokens={tokens}
+              onPhoto={(source) => void photos.add(source)}
+            />
           </View>
         ) : null}
         {selecting ? (
@@ -934,6 +942,8 @@ export function Note({ noteId }: { noteId: string }) {
           onClose={() => setSendOpen(false)}
         />
       ) : null}
+
+      {photos.viewer}
 
       {conflict && sheetOpen ? (
         <NoteConflictSheet

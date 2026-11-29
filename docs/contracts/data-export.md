@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when adding a Convex table, changing what "Export your data" contains, or changing who may see a row or column.
-version: 2.2.0
+version: 2.3.0
 status: current
 ---
 
@@ -67,6 +67,8 @@ everything user-owned belongs to a Group or to a person
   metadata so the file records that the connection exists.
 - **A note's search text stays out** (APP-701): `notes.searchText` repeats its
   title and body for the search index, so it is an omitted column.
+- **A note's photos go out** (APP-349): each `noteImages` row, with its
+  `storageUrl` and, as a name, its `createdBy`. The note's body names it by id.
 - **Recently deleted notes go out** (APP-346): a note in Recently deleted is
   still the Group's, so it is in the file with its `deletedAt` and, as a name,
   its `deletedBy`.

@@ -1209,6 +1209,7 @@ export const en = {
     length: coreEn.notes.length,
     refusals: coreEn.notes.refusals,
     deleted: coreEn.notes.deleted,
+    photos: coreEn.notes.photos,
     title: 'Notes',
     pinned: 'Pinned',
     recent: 'Recent',

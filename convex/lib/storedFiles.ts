@@ -79,6 +79,7 @@ const FILE_HOLDERS = {
   groups: ['imageId'],
   tastingSubjects: ['photoId'],
   loyaltyCards: ['frontPhotoId', 'backPhotoId'],
+  noteImages: ['storageId'],
 } as const satisfies { [T in FileHolder]: readonly StoredFileField<T>[] }
 
 type UnlistedFileField = {

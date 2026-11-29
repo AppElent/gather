@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when uploading, preparing, replacing, or deleting a photo or any Convex stored file.
-version: 2.2.0
+version: 2.3.0
 status: current
 ---
 
@@ -39,6 +39,12 @@ no blob outlives the last row that points at it.
   reopened on a kept draft takes up the upload its closed row started.
 - On the phone, local files are read with `expo-file-system`
   ([mobile bindings](../../apps/mobile/CODING_STANDARDS.md#bindings)).
+- **A note's photo lives as long as its line** (APP-349). A `noteImages` row is
+  shown by a line of the note's body, `![caption](note-image:<id>)`. A save of
+  the body that takes the line out deletes the row and its file
+  (`releaseUnreferenced`, only rows of that note), and destroying a note, for
+  good or with its Group, deletes all of its photos. A note in Recently deleted
+  keeps them. A photo is prepared as `notePhoto`, at most 20 to a note.
 - **Group deletion carries storage ids through its steps** rather than deleting
   inline; `cascade.releaseFiles` lets them go after the last page
   ([account deletion](account-deletion.md)). Deleting one child does the same

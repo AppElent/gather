@@ -174,6 +174,8 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   groceryCategoryOverrides: { scope: 'group', index: 'by_group_and_name' },
   // Derived: title and body again, for the search index.
   notes: { scope: 'group', index: 'by_group', omit: ['searchText'] },
+  // A note's photos (APP-349): each with its file's address, `storageUrl`.
+  noteImages: { scope: 'group', index: 'by_group' },
   calendars: { scope: 'group', index: 'by_group' },
   calendarEvents: {
     scope: 'group',

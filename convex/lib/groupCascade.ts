@@ -604,6 +604,17 @@ const GROUP_CONTENT: {
       },
     ),
 
+  // A note's photos (APP-349), deleted notes' included, with their files.
+  noteImages: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'noteImages',
+      ctx.db
+        .query('noteImages')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
   notes: (ctx, groupId, page) =>
     drain(
       ctx,

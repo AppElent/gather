@@ -8,9 +8,15 @@
  * so the cursor moves over it and backspace takes it away. A heading and the
  * bold, italic and link styles are not in the text at all.
  *
+ * A photo's line (APP-349) shows as `IMAGE_MARKER` and its caption, every
+ * character of it carrying the photo's address as its link, which is how the
+ * line remembers which photo it is. Typing on it edits the caption; backspace
+ * over the marker takes the photo out.
+ *
  * Pure, so every keystroke's rule is tested without a phone.
  */
 import {
+  NOTE_IMAGE_SCHEME,
   type NoteBlock,
   type NoteSpan,
   parseNoteMarkdown,
@@ -64,6 +70,26 @@ export const BULLET = '• '
 export const OPEN = '☐ '
 export const DONE = '☑ '
 export const HEADING_LEVEL = 2
+/** What a photo's line shows before its caption while editing. */
+export const IMAGE_MARKER = '📷 '
+
+/** Whether a character's link is a photo's address rather than a link. */
+export function isImageHref(href: string | null | undefined): href is string {
+  return href?.startsWith(NOTE_IMAGE_SCHEME) === true
+}
+
+/** The photo line `line` (starting at `start` in `doc`) is, if it is one. */
+export function imageOfLine(
+  doc: Pick<RichDoc, 'styles'>,
+  line: string,
+  start: number,
+): { imageId: string; at: number } | null {
+  const at = line.indexOf(IMAGE_MARKER)
+  if (at === -1) return null
+  const href = doc.styles[start + at]?.href
+  if (!isImageHref(href)) return null
+  return { imageId: href.slice(NOTE_IMAGE_SCHEME.length), at }
+}
 
 const MARKER = /^([ \t]*)(• |☐ |☑ |(\d{1,9})([.)]) )/
 
@@ -116,6 +142,14 @@ export function fromMarkdown(body: string): RichDoc {
   const headings: number[] = []
   for (const block of parseNoteMarkdown(body)) {
     if (lines.length > 0) out.push(PLAIN)
+    if (block.kind === 'image') {
+      const line = `${IMAGE_MARKER}${block.spans.map((span) => span.text).join('')}`
+      const style = styleOf(false, false, `${NOTE_IMAGE_SCHEME}${block.imageId}`)
+      for (let i = 0; i < line.length; i += 1) out.push(style)
+      lines.push(line)
+      headings.push(0)
+      continue
+    }
     const marker = markerText(block)
     let line = marker
     for (let i = 0; i < marker.length; i += 1) out.push(PLAIN)
@@ -161,7 +195,10 @@ function spansOf(
     text: part,
     ...(style.bold ? { bold: true as const } : {}),
     ...(style.italic ? { italic: true as const } : {}),
-    ...(style.href !== null ? { href: style.href } : {}),
+    // A photo's address off its line is nothing: the text stays, plain.
+    ...(style.href !== null && !isImageHref(style.href)
+      ? { href: style.href }
+      : {}),
   }))
 }
 
@@ -185,6 +222,19 @@ export function toMarkdown(doc: RichDoc): string {
   const blocks: NoteBlock[] = starts.map((start, index) => {
     const end = index + 1 < starts.length ? starts[index + 1] - 1 : doc.text.length
     const line = doc.text.slice(start, end)
+    const image = imageOfLine(doc, line, start)
+    if (image)
+      return {
+        kind: 'image',
+        imageId: image.imageId,
+        spans: [
+          {
+            text:
+              line.slice(0, image.at) +
+              line.slice(image.at + IMAGE_MARKER.length),
+          },
+        ].filter((span) => span.text !== ''),
+      }
     const level = doc.headings[index] ?? 0
     if (level > 0)
       return {
@@ -391,6 +441,20 @@ export function applyTextChange(
     }
   }
 
+  // Backspace over a photo's marker takes the photo out (APP-349); its
+  // caption stays, as text.
+  if (inserted === '' && end <= lineEnd) {
+    const image = imageOfLine(doc, lineText, lineStart)
+    const from = image ? lineStart + image.at : -1
+    if (image && start < from + IMAGE_MARKER.length && end > from) {
+      const caption =
+        lineText.slice(0, image.at) +
+        lineText.slice(image.at + IMAGE_MARKER.length)
+      const made = replaceRange(doc, lineStart, lineEnd, caption)
+      return { doc: made, selection: { start: from, end: from } }
+    }
+  }
+
   // Backspace over a marker's space takes the whole marker away.
   if (inserted === '' && removed === ' ') {
     const marker = lineMarker(lineText)
@@ -496,6 +560,11 @@ function covered(
   return any
 }
 
+/** A photo's address is not a link the toolbar shows or edits. */
+function shownLink(href: string | null) {
+  return isImageHref(href) ? null : href
+}
+
 /** What the toolbar shows as on, for this selection. */
 export function formatsAt(
   doc: RichDoc,
@@ -518,12 +587,13 @@ export function formatsAt(
     bullet: all('bullet'),
     number: all('number'),
     check: all('check'),
-    link:
+    link: shownLink(
       selection.end > selection.start
         ? covered(doc, selection, (s) => s.href !== null)
           ? styleAt.href
           : null
         : (doc.styles[selection.start - 1]?.href ?? null),
+    ),
   }
 }
 

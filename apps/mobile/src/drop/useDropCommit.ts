@@ -54,6 +54,7 @@ import {
   readPreference,
   writePreference,
 } from '../prefs/localPreference'
+import { newSaveKey } from '../ui/composer-drafts'
 import { appendToNote } from './appendToNote'
 import { type Drop, dropBody, dropTitle } from './drop'
 import type { DropTarget } from './dropTargets'
@@ -136,6 +137,9 @@ export function useDropCommit() {
   const babyUploadUrl = useMutation(api.babies.generateUploadUrl)
   const recipeUploadUrl = useMutation(api.recipes.generateUploadUrl)
   const tastingUploadUrl = useMutation(api.tastings.generateUploadUrl)
+  const noteUploadUrl = useMutation(api.noteImages.generateUploadUrl)
+  const addNotePhoto = useMutation(api.noteImages.add)
+  const createNoteWithPhoto = useMutation(api.noteImages.createWithPhoto)
 
   return useCallback(
     async function commit({
@@ -152,12 +156,22 @@ export function useDropCommit() {
        */
       async function storePhoto(
         generate: () => Promise<string>,
-        preset: 'memoryPhoto' | 'recipePhoto',
-      ): Promise<{ storageId: Id<'_storage'>; uri: string }> {
+        preset: 'memoryPhoto' | 'recipePhoto' | 'notePhoto',
+      ): Promise<{
+        storageId: Id<'_storage'>
+        uri: string
+        width: number
+        height: number
+      }> {
         if (drop.kind !== 'image') throw new Error('Not a photo Drop')
         const prepared = await preparePhoto(drop.uri, preset)
         const storageId = await uploadPhoto(prepared.uri, await generate())
-        return { storageId: storageId as Id<'_storage'>, uri: prepared.uri }
+        return {
+          storageId: storageId as Id<'_storage'>,
+          uri: prepared.uri,
+          width: prepared.width,
+          height: prepared.height,
+        }
       }
 
       switch (target.id) {
@@ -192,17 +206,51 @@ export function useDropCommit() {
           return { ok: true, href: target.route({ id: pick.id }) }
         }
 
+        // A photo becomes a note of its own, or the last line of one
+        // (APP-349): stored as a note's photo, its line written with it.
         case 'note-new': {
+          if (drop.kind === 'image') {
+            const { storageId, width, height } = await storePhoto(
+              noteUploadUrl,
+              'notePhoto',
+            )
+            const noteId = await createNoteWithPhoto({
+              groupSlug,
+              title: '',
+              storageId,
+              width,
+              height,
+              idempotencyKey: newSaveKey(),
+            })
+            return { ok: true, href: target.route({ id: noteId }) }
+          }
           const noteId = await createNote({
             groupSlug,
             title: lineOf(drop),
             body: bodyOf(drop),
           })
           return { ok: true, href: target.route({ id: noteId }) }
-        }
+          }
 
         case 'note-append': {
           if (!pick) throw new Error('Appending needs a note')
+          if (drop.kind === 'image') {
+            const { storageId, width, height } = await storePhoto(
+              noteUploadUrl,
+              'notePhoto',
+            )
+            // Added at the end in the same write, so no newer version can be
+            // overwritten and there is nothing to retry.
+            await addNotePhoto({
+              groupSlug,
+              noteId: pick.id as Id<'notes'>,
+              storageId,
+              width,
+              height,
+              append: true,
+            })
+            return { ok: true, href: target.route({ id: pick.id }) }
+          }
           await appendToNote(
             (args) =>
               updateNote({ groupSlug, noteId: pick.id as Id<'notes'>, ...args }),
@@ -294,10 +342,13 @@ export function useDropCommit() {
     },
     [
       addBabyEvent,
+      addNotePhoto,
       addTask,
       babyUploadUrl,
       convex,
       createNote,
+      createNoteWithPhoto,
+      noteUploadUrl,
       recipeUploadUrl,
       setRecipePhoto,
       tastingUploadUrl,

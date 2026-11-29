@@ -14,6 +14,7 @@ describe('photo presets', () => {
       'groupPhoto',
       'loyaltyCardPhoto',
       'memoryPhoto',
+      'notePhoto',
       'profilePhoto',
       'recipePhoto',
     ])
@@ -23,6 +24,14 @@ describe('photo presets', () => {
     expect(photoPreset('loyaltyCardPhoto')).toEqual({
       aspect: 85.6 / 54,
       maxEdge: 1200,
+      quality: 0.82,
+    })
+  })
+
+  test('a note’s photo is free-framed, no larger than 2048px (APP-349)', () => {
+    expect(photoPreset('notePhoto')).toEqual({
+      aspect: null,
+      maxEdge: 2048,
       quality: 0.82,
     })
   })

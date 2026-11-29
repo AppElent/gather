@@ -279,9 +279,10 @@ export function readTaskRefusal(error: unknown): TaskRefusalCode | null {
 
 /**
  * Why a note write was refused (APP-805): its title and body together are over
- * `NOTE_MAX_CHARS` (`@gather/core/notes`).
+ * `NOTE_MAX_CHARS` (`@gather/core/notes`), or the note already holds
+ * `NOTE_MAX_PHOTOS` photos (APP-349).
  */
-export const NOTE_REFUSAL_CODES = ['too-long'] as const
+export const NOTE_REFUSAL_CODES = ['too-long', 'too-many-photos'] as const
 export type NoteRefusalCode = (typeof NOTE_REFUSAL_CODES)[number]
 
 /** Namespaced on the wire, like the calendar's, so kinds cannot collide. */

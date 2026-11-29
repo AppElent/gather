@@ -258,13 +258,22 @@ async function household(t: Harness): Promise<Household> {
       previousDueDate: '2026-11-21',
       nextDueDate: '2026-11-28',
     })
-    await ctx.db.insert('notes', {
+    const wifiNote = await ctx.db.insert('notes', {
       groupId: household,
       title: 'Wifi',
       body: 'hunter2',
       searchText: 'Wifi\nhunter2',
       createdBy: bob,
       updatedAt: 0,
+    })
+    // A photo in the note (APP-349).
+    await ctx.db.insert('noteImages', {
+      groupId: household,
+      noteId: wifiNote,
+      storageId: await ctx.storage.store(new Blob(['router'])),
+      width: 2048,
+      height: 1536,
+      createdBy: bob,
     })
     const calendarId = await ctx.db.insert('calendars', {
       groupId: household,

@@ -1,5 +1,5 @@
 import { useMutation } from 'convex/react'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { api, type Id } from '../../convex/api'
 import { usePaginatedQuery, useQuery } from '../../convex/queries'
 import { useGroup } from '../../group/GroupProvider'
@@ -103,6 +103,32 @@ export function useNote(noteId: string): Note | null | undefined {
   return note && toNote(note)
 }
 
+/** A photo in a note (APP-349), as its line shows it. */
+export interface NoteImage {
+  id: string
+  /** Null when the file is gone. */
+  url: string | null
+  width: number
+  height: number
+}
+
+/** A note's photos by id; undefined while they load. */
+export function useNoteImages(
+  noteId: string,
+): ReadonlyMap<string, NoteImage> | undefined {
+  const { group } = useGroup()
+  const images = useQuery(api.noteImages.list, {
+    groupSlug: group.slug,
+    noteId,
+  })
+  return useMemo(
+    () =>
+      images &&
+      new Map(images.map(({ _id, ...image }) => [_id, { id: _id, ...image }])),
+    [images],
+  )
+}
+
 export function useNoteActions() {
   const { group } = useGroup()
   const groupSlug = group.slug
@@ -112,6 +138,8 @@ export function useNoteActions() {
   const restore = useMutation(api.notes.restore)
   const destroy = useMutation(api.notes.deleteForGood)
   const empty = useMutation(api.notes.emptyDeleted)
+  const photoUploadUrl = useMutation(api.noteImages.generateUploadUrl)
+  const addImage = useMutation(api.noteImages.add)
 
   return {
     /**
@@ -173,5 +201,22 @@ export function useNoteActions() {
     deleteForGood: (id: string) =>
       destroy({ noteId: id as Id<'notes'>, groupSlug }),
     emptyDeleted: () => empty({ groupSlug }),
+    /** The upload door for a note's photo (APP-349). */
+    photoUploadUrl: () => photoUploadUrl({}),
+    /**
+     * An uploaded photo, as a row of this note. Its line is the editor's to
+     * place and save, so nothing is appended here.
+     */
+    addPhoto: (
+      id: string,
+      photo: { storageId: string; width: number; height: number },
+    ) =>
+      addImage({
+        groupSlug,
+        noteId: id as Id<'notes'>,
+        storageId: photo.storageId as Id<'_storage'>,
+        width: photo.width,
+        height: photo.height,
+      }),
   }
 }
