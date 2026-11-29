@@ -24,14 +24,14 @@ struct GroceriesScreen: View {
       .overlay {
         if let added = model.added { AddedCard(added: added, words: model.words) }
       }
-      .task {
+      // Restarts on every phase change: a raised wrist loads at once, and a
+      // lowered one stops the loop.
+      .task(id: scenePhase) {
+        guard scenePhase == .active else { return }
         while !Task.isCancelled {
-          if scenePhase == .active { await model.load() }
+          await model.load()
           try? await Task.sleep(for: Self.refreshEvery)
         }
-      }
-      .onChange(of: scenePhase) { _, phase in
-        if phase == .active { Task { await model.load() } }
       }
   }
 
@@ -128,6 +128,9 @@ final class GroceriesModel: ObservableObject {
   private var loading = false
   /// The add whose item to show once the next answer has it.
   private var awaitingAdd: String?
+  /// Adds the server took, by change key, until their `submit` returns: only
+  /// an add taken right away gets the "Added" card, not one made offline.
+  private var appliedAdds: [String: String] = [:]
 
   init(module: any WatchModule, store: WatchStore) {
     self.module = module
@@ -171,14 +174,15 @@ final class GroceriesModel: ObservableObject {
 
   private func send(_ kind: String, _ fields: [String: JSONValue]) {
     Task {
-      await store.submit(
+      let change = await store.submit(
         kind, fields, from: module,
         // Held by the store only until this change is answered or wiped.
         onApplied: { result in
           guard let key = result.key else { return }
           self.taken.append((Change(key: key, kind: kind, fields: fields), Date()))
-          if kind == "grocery.add" { self.awaitingAdd = result.taskId }
+          if kind == "grocery.add" { self.appliedAdds[key] = result.taskId }
         })
+      if let change, let id = appliedAdds.removeValue(forKey: change.key) { awaitingAdd = id }
       // A refused change has left the outbox, so the board is the answer again.
       await load()
     }
