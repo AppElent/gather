@@ -14,6 +14,7 @@
  */
 import { addDays, isIsoDate } from '@gather/core/civil-date'
 import {
+  amsterdamDayOf,
   amsterdamDayStart,
   checkEnergyReading,
   ENERGY_REPLACED_METERS_MAX,
@@ -200,8 +201,22 @@ export const save = mutation({
     if (at === null) throw new ConvexError(energyRefusal('readingInFuture'))
     const site = await primarySiteOf(ctx, group._id)
     if (!site) throw new ConvexError(energyRefusal('notFound'))
-    const { channels } = await manualChannels(ctx, site._id)
+    const { source, channels } = await manualChannels(ctx, site._id)
     const typed = new Map(channels.map((channel) => [channel._id, channel]))
+    // A replacement meter (APP-721) reads from its swap day on: an earlier
+    // reading belongs to the old meter and would count across the swap.
+    const startsOn = new Map<string, string>()
+    if (source) {
+      const all = await ctx.db
+        .query('energyChannels')
+        .withIndex('by_source', (q) => q.eq('sourceId', source._id))
+        .collect()
+      for (const each of all) {
+        if (each.replacedByChannelId && each.retiredAt !== undefined) {
+          startsOn.set(each.replacedByChannelId, amsterdamDayOf(each.retiredAt))
+        }
+      }
+    }
 
     const writes: (() => Promise<unknown>)[] = []
     const seen = new Set<string>()
@@ -210,6 +225,9 @@ export const save = mutation({
         throw new ConvexError(energyRefusal('notFound'))
       }
       seen.add(reading.channelId)
+      if ((startsOn.get(reading.channelId) ?? '') > args.day) {
+        throw new ConvexError(energyRefusal('readingBeforeSwap'))
+      }
       const around = await readingsAround(ctx, reading.channelId, args.day)
       const problem = checkEnergyReading(reading.value, {
         previous: around.previous?.value,

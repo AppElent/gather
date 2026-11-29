@@ -730,5 +730,7 @@ export const energy = {
     swapBeforeReading:
       'De oude meter heeft een stand na die dag. Kies die dag of een latere.',
     tooManySwaps: 'Dit adres heeft al 24 vervangen meters.',
+    readingBeforeSwap:
+      'Deze meter is na die dag geplaatst. Zijn standen beginnen op de dag van de vervanging.',
   },
 } satisfies Messages['energy']

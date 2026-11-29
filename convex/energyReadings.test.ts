@@ -632,6 +632,24 @@ describe('swapMeter', () => {
         .collect(),
     )
 
+  test('a reading on the new meter before its swap day is refused', async () => {
+    const { t, gas } = await seedRead()
+    await t.withIdentity(bob).mutation(api.energyReadings.swapMeter, {
+      ...HOME,
+      day: '2026-11-14',
+      meters: [{ channelId: gas, firstValue: 5 }],
+    })
+    const replacement = (await channels(t)).find((each) => each._id !== gas && each.kind === 'gas' && each.retiredAt === undefined)
+    const save = (day: string, value: number) =>
+      t.withIdentity(bob).mutation(api.energyReadings.save, {
+        ...HOME,
+        day,
+        readings: [{ channelId: replacement?._id as Id<'energyChannels'>, value }],
+      })
+    await expect(save('2026-11-10', 3)).rejects.toThrow('energy:readingBeforeSwap')
+    await save('2026-11-20', 9)
+  })
+
   test('retires the old meters with their readings and starts new ones', async () => {
     const { t, importT1, importT2, gas, bobId } = await seedRead()
     await t.withIdentity(bob).mutation(api.energyReadings.swapMeter, {

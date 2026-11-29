@@ -766,5 +766,7 @@ export const energy = {
     swapBeforeReading:
       'The old meter has a reading after that day. Pick that day or a later one.',
     tooManySwaps: 'This address already has 24 replaced meters.',
+    readingBeforeSwap:
+      'This meter was placed after that day. Its readings start on the day of the replacement.',
   } satisfies Record<EnergyRefusalCode, string>,
 }

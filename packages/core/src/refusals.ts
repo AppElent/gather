@@ -197,6 +197,7 @@ export const ENERGY_REFUSAL_CODES = [
   // APP-721: replacing a typed meter.
   'swapBeforeReading',
   'tooManySwaps',
+  'readingBeforeSwap',
 ] as const
 export type EnergyRefusalCode = (typeof ENERGY_REFUSAL_CODES)[number]
 
