@@ -84,6 +84,7 @@ Indexes `by_site`, `by_site_kind` (a month reads only the manual source, APP-921
 | `assetId` | `v.id('energyAssets')` | no | Solar array or battery it belongs to; set by itself with one of a kind, picked under Sources with two or more (APP-1011) |
 | `retiredAt` | `v.number()` | no | Meter swap: the old channel stops, a new one starts |
 | `offPeriods` | `v.array(v.object({ from: v.number(), to: v.number() }))` | no | Each earlier stretch it was retired and switched on again, oldest first; its hours then stay out of totals. The stretch it is off now is still `retiredAt`; a row without the field has that one only (APP-1009) |
+| `subsumedBy` | `v.object({ channelId: v.id('energyChannels'), from: v.number() })` | no | Retired because a channel of the same kind and tariff was re-pointed to a total that sums it up (APP-722). From `from` on, an hour that channel has is counted there, not here. Absent for a channel simply switched off, which keeps all its hours |
 
 Indexes `by_site`, `by_source`.
 

@@ -438,7 +438,8 @@ function shareWithin(spans: readonly Span[], day: Span) {
 
 /**
  * Whether an hour of `channel` is counted by another hourly one as well: a
- * total's by its two tariffs together, one tariff's by a total without both.
+ * total's by its two tariffs together, one tariff's by a total without both,
+ * and a subsumed channel's by the one that took over its sensor (APP-722).
  */
 function countedTwice(
   hourly: readonly {
@@ -451,10 +452,24 @@ function countedTwice(
     hourStart: number,
   ) => `${kind}:${tariff ?? 'total'}:${hourStart}`
   const stored = new Set<string>()
+  const ownHours = new Set<string>()
   for (const { channel, intervals } of hourly) {
-    for (const each of intervals) stored.add(key(channel, each.hourStart))
+    for (const each of intervals) {
+      stored.add(key(channel, each.hourStart))
+      ownHours.add(`${channel._id}:${each.hourStart}`)
+    }
   }
-  return ({ kind, tariff }: Doc<'energyChannels'>, hourStart: number) => {
+  return (
+    { kind, tariff, subsumedBy }: Doc<'energyChannels'>,
+    hourStart: number,
+  ) => {
+    if (
+      subsumedBy &&
+      hourStart >= subsumedBy.from &&
+      ownHours.has(`${subsumedBy.channelId}:${hourStart}`)
+    ) {
+      return true
+    }
     const has = (of: 't1' | 't2' | undefined) =>
       stored.has(key({ kind, tariff: of }, hourStart))
     const pair = has('t1') && has('t2')

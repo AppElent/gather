@@ -491,6 +491,7 @@ export const saveChannels = internalMutation({
       siteId: site._id,
       sourceId: source._id,
       channels: args.channels,
+      historyFrom: args.historyFrom,
     })
     if (args.historyFrom !== undefined) {
       await ctx.db.patch(source._id, { status: 'syncing' })

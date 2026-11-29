@@ -1409,6 +1409,15 @@ export default defineSchema({
      * its hours then stay out of the totals (APP-1009).
      */
     offPeriods: v.optional(v.array(energyOffPeriodValidator)),
+    /**
+     * Retired because one channel of the same kind took over its sensor's
+     * share: two inverters re-pointed to one total (APP-722). From `from`
+     * on, an hour the other channel has is counted there, not here. A
+     * channel simply switched off has none and keeps all its hours.
+     */
+    subsumedBy: v.optional(
+      v.object({ channelId: v.id('energyChannels'), from: v.number() }),
+    ),
   })
     .index('by_group', ['groupId'])
     .index('by_site', ['siteId'])
