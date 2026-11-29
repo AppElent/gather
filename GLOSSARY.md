@@ -593,6 +593,13 @@ discharge, battery charge level, gas. A meter swap retires a channel and starts
 a new one.
 _Avoid_: Sensor, Meter (for the record)
 
+**Replaced meter** (Energy):
+A typed **Channel** retired by a meter swap (NL _Vervangen meter_,
+`retiredReason` `meterSwap`). Its readings stay and count in history, and
+unlike a typed meter a connected **Source** measures whole, connecting or
+disconnecting never brings it back.
+_Avoid_: Old channel, Archived meter
+
 **Price source** (Energy):
 Where an Address's hourly prices come from (NL _Prijsbron_). A market price
 (EnergyZero, ENTSO-E) is reference data owned by no Group; an account price

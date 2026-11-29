@@ -1207,6 +1207,60 @@ describe('never counting one meter twice', () => {
     }
   })
 
+  test('a replaced meter never comes back, connecting or disconnecting (APP-721)', async () => {
+    const seeded = await withMeters()
+    await seeded.as.mutation(api.energyReadings.swapMeter, {
+      ...HOME,
+      day: '2026-11-20',
+      meters: [
+        { channelId: seeded.importT1, firstValue: 0 },
+        { channelId: seeded.importT2, firstValue: 0 },
+      ],
+    })
+    const byId = async () =>
+      new Map(
+        (await rows(seeded.t, 'energyChannels')).map((each) => [each._id, each]),
+      )
+    const swapped = await byId()
+    const replacements = [seeded.importT1, seeded.importT2].map(
+      (id) => swapped.get(id)?.replacedByChannelId as Id<'energyChannels'>,
+    )
+    const state = async (ids: readonly Id<'energyChannels'>[]) => {
+      const now = await byId()
+      return ids.map((id) => [now.get(id)?.retiredAt !== undefined, now.get(id)?.retiredReason])
+    }
+
+    await connect(seeded, [IMPORT])
+    // Home Assistant measures the new meter whole; the old one stays replaced.
+    expect(await state(replacements)).toEqual([
+      [true, 'haCovered'],
+      [true, 'haCovered'],
+    ])
+    expect(await state([seeded.importT1, seeded.importT2])).toEqual([
+      [true, 'meterSwap'],
+      [true, 'meterSwap'],
+    ])
+
+    await seeded.as.mutation(api.energySources.disconnect, HOME)
+    expect(await state(replacements)).toEqual([
+      [false, undefined],
+      [false, undefined],
+    ])
+    expect(await state([seeded.importT1, seeded.importT2])).toEqual([
+      [true, 'meterSwap'],
+      [true, 'meterSwap'],
+    ])
+    const form = await seeded.as.query(api.energyReadings.form, {
+      ...HOME,
+      day: '2026-11-20',
+    })
+    expect(form?.channels.map((each) => each._id)).toEqual([
+      ...replacements,
+      seeded.exportId,
+      seeded.gas,
+    ])
+  })
+
   test('a day measured per hour takes nothing from typed readings', async () => {
     const seeded = await withMeters()
     const typedOnly = (await month(seeded.as))?.days.find(

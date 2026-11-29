@@ -8,6 +8,7 @@ import {
 import {
   capitalise,
   formatEnergyDate,
+  formatEnergyNumber,
   type mirrorHeights,
   type yearPairHeights,
 } from '@gather/core/energy-present'
@@ -137,6 +138,12 @@ export function contractSummary(
         date,
       })
     : fmt(words.summaryNoSupplier, { kind, date })
+}
+
+/** As many decimals as the meter gave, at most three: 24.219,8 or 8.123,456. */
+export function readingNumber(value: number, locale: string): string {
+  const decimals = Math.min(3, (String(value).split('.')[1] ?? '').length)
+  return formatEnergyNumber(value, locale, Math.max(1, decimals))
 }
 
 /** The Amsterdam day of a reading's moment, in words. */

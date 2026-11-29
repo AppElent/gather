@@ -34,6 +34,7 @@ import {
   energySourceKindValidator,
   energySourceStatusValidator,
   energyTariffValidator,
+  energyUnitValidator,
 } from './lib/energy'
 import { linkChannelsToAssets } from './lib/energyAssetLinks'
 import {
@@ -86,8 +87,11 @@ async function siteRows(ctx: QueryCtx, siteId: Id<'energySites'>) {
   return {
     sources,
     channels: channels.filter((each) => each.retiredAt === undefined),
+    replaced: channels.filter((each) => each.retiredReason === 'meterSwap'),
   }
 }
+
+const pointValidator = v.object({ value: v.number(), at: v.number() })
 
 /** The address's sources and channels, or null while there is no address. */
 export const list = query({
@@ -131,6 +135,26 @@ export const list = query({
           assetId: v.optional(v.id('energyAssets')),
         }),
       ),
+      /** The typed meters in use, each with its last reading (APP-721). */
+      meters: v.array(
+        v.object({
+          _id: v.id('energyChannels'),
+          kind: energyChannelKindValidator,
+          tariff: v.optional(energyTariffValidator),
+          unit: energyUnitValidator,
+          last: v.union(pointValidator, v.null()),
+        }),
+      ),
+      /** Typed meters replaced by a new one, newest first (APP-721). */
+      replaced: v.array(
+        v.object({
+          _id: v.id('energyChannels'),
+          kind: energyChannelKindValidator,
+          tariff: v.optional(energyTariffValidator),
+          retiredAt: v.number(),
+          readingCount: v.number(),
+        }),
+      ),
       /** The site's assets, so a channel can say whose it is. */
       assets: v.array(
         v.object({
@@ -145,11 +169,52 @@ export const list = query({
     const { group, role } = await requireGroupBySlug(ctx, args.groupSlug)
     const site = await primarySiteOf(ctx, group._id)
     if (!site) return null
-    const [{ sources, channels }, assets] = await Promise.all([
+    const [{ sources, channels, replaced }, assets] = await Promise.all([
       siteRows(ctx, site._id),
       siteAssets(ctx, site._id),
     ])
     const canManage = role === 'admin'
+    const manual = new Set(
+      sources.filter((each) => each.kind === 'manual').map((each) => each._id),
+    )
+    const lastOf = (channelId: Id<'energyChannels'>) =>
+      ctx.db
+        .query('energyReadings')
+        .withIndex('by_channel_at', (q) => q.eq('channelId', channelId))
+        .order('desc')
+        .first()
+    const meters = await Promise.all(
+      channels
+        .filter((each) => manual.has(each.sourceId))
+        .sort(byChannel)
+        .map(async ({ _id, kind, tariff, unit }) => {
+          const last = await lastOf(_id)
+          return {
+            _id,
+            kind,
+            tariff,
+            unit,
+            last: last ? { value: last.value, at: last.at } : null,
+          }
+        }),
+    )
+    const replacedMeters = await Promise.all(
+      replaced
+        .sort((a, b) => (b.retiredAt ?? 0) - (a.retiredAt ?? 0) || byChannel(a, b))
+        .map(async ({ _id, kind, tariff, retiredAt }) => ({
+          _id,
+          kind,
+          tariff,
+          retiredAt: retiredAt ?? 0,
+          // One reading a day at most, so a meter's whole life is small.
+          readingCount: (
+            await ctx.db
+              .query('energyReadings')
+              .withIndex('by_channel_at', (q) => q.eq('channelId', _id))
+              .collect()
+          ).length,
+        })),
+    )
     return {
       siteName: site.name,
       canManage,
@@ -196,6 +261,8 @@ export const list = query({
         statisticId: each.externalRef,
         assetId: each.assetId,
       })),
+      meters,
+      replaced: replacedMeters,
       assets: assets.map(({ _id, kind, name }) => ({ _id, kind, name })),
     }
   },

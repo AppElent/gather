@@ -604,3 +604,297 @@ describe('remove', () => {
     expect(await rows(t)).toHaveLength(3)
   })
 })
+
+describe('swapMeter', () => {
+  async function seedRead() {
+    const seeded = await seedMeters()
+    await seeded.t.run(async (ctx) => {
+      for (const [channelId, value] of [
+        [seeded.importT1, 9881],
+        [seeded.importT2, 12406],
+        [seeded.gas, 4120],
+      ] as const) {
+        await insertReading(ctx, seeded.homeId, channelId, '2026-11-01', value)
+      }
+    })
+    return seeded
+  }
+  const channels = (t: Awaited<ReturnType<typeof seedRead>>['t']) =>
+    t.run((ctx) => ctx.db.query('energyChannels').collect())
+  const readingsOf = (
+    t: Awaited<ReturnType<typeof seedRead>>['t'],
+    channelId: Id<'energyChannels'>,
+  ) =>
+    t.run((ctx) =>
+      ctx.db
+        .query('energyReadings')
+        .withIndex('by_channel_at', (q) => q.eq('channelId', channelId))
+        .collect(),
+    )
+
+  test('a reading on the new meter before its swap day is refused', async () => {
+    const { t, gas } = await seedRead()
+    await t.withIdentity(bob).mutation(api.energyReadings.swapMeter, {
+      ...HOME,
+      day: '2026-11-14',
+      meters: [{ channelId: gas, firstValue: 5 }],
+    })
+    const replacement = (await channels(t)).find((each) => each._id !== gas && each.kind === 'gas' && each.retiredAt === undefined)
+    const save = (day: string, value: number) =>
+      t.withIdentity(bob).mutation(api.energyReadings.save, {
+        ...HOME,
+        day,
+        readings: [{ channelId: replacement?._id as Id<'energyChannels'>, value }],
+      })
+    await expect(save('2026-11-10', 3)).rejects.toThrow('energy:readingBeforeSwap')
+    await save('2026-11-20', 9)
+  })
+
+  test('retires the old meters with their readings and starts new ones', async () => {
+    const { t, importT1, importT2, gas, bobId } = await seedRead()
+    await t.withIdentity(bob).mutation(api.energyReadings.swapMeter, {
+      ...HOME,
+      day: '2026-11-14',
+      meters: [
+        { channelId: importT1, firstValue: 0 },
+        { channelId: importT2, lastValue: 12431, firstValue: 2 },
+      ],
+    })
+
+    const all = await channels(t)
+    const old = (id: Id<'energyChannels'>) => all.find((each) => each._id === id)
+    for (const id of [importT1, importT2]) {
+      expect(old(id)).toMatchObject({
+        retiredAt: noonOn('2026-11-14'),
+        retiredReason: 'meterSwap',
+      })
+    }
+    expect(old(gas)?.retiredAt).toBeUndefined()
+    const replacement = (id: Id<'energyChannels'>) =>
+      all.find((each) => each._id === old(id)?.replacedByChannelId)
+    expect(replacement(importT1)).toMatchObject({
+      kind: 'gridImport',
+      tariff: 't1',
+      unit: 'kWh',
+      sourceId: old(importT1)?.sourceId,
+    })
+    expect(replacement(importT1)?.retiredAt).toBeUndefined()
+    expect(replacement(importT2)).toMatchObject({ kind: 'gridImport', tariff: 't2' })
+
+    // The old meter keeps its readings, and gets its last one.
+    expect((await readingsOf(t, importT1)).map((each) => each.value)).toEqual([9881])
+    expect((await readingsOf(t, importT2)).map((each) => each.value)).toEqual([
+      12406, 12431,
+    ])
+    const first = await readingsOf(t, replacement(importT2)?._id as Id<'energyChannels'>)
+    expect(first).toEqual([
+      expect.objectContaining({
+        value: 2,
+        at: noonOn('2026-11-14'),
+        enteredByUserId: bobId,
+      }),
+    ])
+
+    // The form asks for the new meters, with the new reading to type against.
+    const form = await t.withIdentity(bob).query(api.energyReadings.form, {
+      ...HOME,
+      day: '2026-11-20',
+    })
+    expect(
+      form?.channels.map((each) => [each.kind, each.tariff, each.previous?.value]),
+    ).toEqual([
+      ['gridImport', 't1', 0],
+      ['gridImport', 't2', 2],
+      ['gridExport', undefined, undefined],
+      ['gas', undefined, 4120],
+    ])
+  })
+
+  test('the old meter still counts in usage, and the new one from its first reading', async () => {
+    const { t, importT2 } = await seedRead()
+    const as = t.withIdentity(bob)
+    await as.mutation(api.energyReadings.swapMeter, {
+      ...HOME,
+      day: '2026-11-11',
+      meters: [{ channelId: importT2, lastValue: 12426, firstValue: 0 }],
+    })
+    const replacement = (await channels(t)).find(
+      (each) => each.replacedByChannelId === undefined && each.tariff === 't2',
+    )
+    await as.mutation(api.energyReadings.save, {
+      ...HOME,
+      day: '2026-11-21',
+      readings: [{ channelId: replacement?._id as Id<'energyChannels'>, value: 30 }],
+    })
+    const month = await as.query(api.energyUsage.month, {
+      ...HOME,
+      month: '2026-11',
+      today: '2026-11-23',
+    })
+    const total = (month?.days ?? []).reduce(
+      (sum, each) => sum + (each.importKwh ?? 0),
+      0,
+    )
+    // 20 kWh on the old meter, 30 on the new one; nothing across the swap.
+    expect(total).toBeCloseTo(50)
+  })
+
+  test('refuses a last reading below the previous one, and changes nothing', async () => {
+    const { t, importT2 } = await seedRead()
+    await expect(
+      t.withIdentity(bob).mutation(api.energyReadings.swapMeter, {
+        ...HOME,
+        day: '2026-11-14',
+        meters: [{ channelId: importT2, lastValue: 12000, firstValue: 0 }],
+      }),
+    ).rejects.toThrow('energy:readingLower')
+    expect((await channels(t)).filter((each) => each.retiredAt)).toEqual([])
+    expect(await channels(t)).toHaveLength(4)
+  })
+
+  test('refuses a day before a reading of the old meter, and a day after today', async () => {
+    const { t, gas } = await seedRead()
+    const as = t.withIdentity(bob)
+    await expect(
+      as.mutation(api.energyReadings.swapMeter, {
+        ...HOME,
+        day: '2026-10-31',
+        meters: [{ channelId: gas, firstValue: 0 }],
+      }),
+    ).rejects.toThrow('energy:swapBeforeReading')
+    await expect(
+      as.mutation(api.energyReadings.swapMeter, {
+        ...HOME,
+        day: '2026-11-24',
+        meters: [{ channelId: gas, firstValue: 0 }],
+      }),
+    ).rejects.toThrow('energy:readingInFuture')
+    expect(await channels(t)).toHaveLength(4)
+  })
+
+  test('refuses a negative first reading, no meters, and one meter twice', async () => {
+    const { t, gas } = await seedRead()
+    const as = t.withIdentity(bob)
+    const swap = (meters: { channelId: Id<'energyChannels'>; firstValue: number }[]) =>
+      as.mutation(api.energyReadings.swapMeter, { ...HOME, day: '2026-11-14', meters })
+    await expect(swap([{ channelId: gas, firstValue: -1 }])).rejects.toThrow(
+      'energy:readingInvalid',
+    )
+    await expect(swap([])).rejects.toThrow('energy:pickChannel')
+    await expect(
+      swap([
+        { channelId: gas, firstValue: 0 },
+        { channelId: gas, firstValue: 1 },
+      ]),
+    ).rejects.toThrow('energy:notFound')
+    expect(await channels(t)).toHaveLength(4)
+  })
+
+  test('refuses a replaced meter, a connected channel and another Group as not found', async () => {
+    const { t, homeId, siteId, gas, aliceId } = await seedRead()
+    const as = t.withIdentity(bob)
+    await as.mutation(api.energyReadings.swapMeter, {
+      ...HOME,
+      day: '2026-11-14',
+      meters: [{ channelId: gas, firstValue: 0 }],
+    })
+    const connected = await t.run(async (ctx) => {
+      const sourceId = await ctx.db.insert('energySources', {
+        groupId: homeId,
+        siteId,
+        kind: 'homeAssistant',
+        label: 'Home Assistant',
+        status: 'ok',
+        secret: 'token',
+        connectedByUserId: aliceId,
+      })
+      return ctx.db.insert('energyChannels', {
+        groupId: homeId,
+        siteId,
+        sourceId,
+        kind: 'solar',
+        unit: 'kWh',
+        externalRef: 'sensor.solar',
+      })
+    })
+    for (const channelId of [gas, connected]) {
+      await expect(
+        as.mutation(api.energyReadings.swapMeter, {
+          ...HOME,
+          day: '2026-11-14',
+          meters: [{ channelId, firstValue: 0 }],
+        }),
+      ).rejects.toThrow('energy:notFound')
+    }
+    await expect(
+      t.withIdentity(carol).mutation(api.energyReadings.swapMeter, {
+        ...HOME,
+        day: '2026-11-14',
+        meters: [{ channelId: gas, firstValue: 0 }],
+      }),
+    ).rejects.toThrow()
+    await expect(
+      t.mutation(api.energyReadings.swapMeter, {
+        ...HOME,
+        day: '2026-11-14',
+        meters: [{ channelId: gas, firstValue: 0 }],
+      }),
+    ).rejects.toThrow()
+  })
+
+  test('stops at 24 replaced meters', async () => {
+    const { t, gas } = await seedRead()
+    const as = t.withIdentity(bob)
+    let current = gas
+    for (let swap = 0; swap < 24; swap += 1) {
+      await as.mutation(api.energyReadings.swapMeter, {
+        ...HOME,
+        day: '2026-11-14',
+        meters: [{ channelId: current, firstValue: swap }],
+      })
+      const replaced = (await channels(t)).find((each) => each._id === current)
+      current = replaced?.replacedByChannelId as Id<'energyChannels'>
+    }
+    await expect(
+      as.mutation(api.energyReadings.swapMeter, {
+        ...HOME,
+        day: '2026-11-14',
+        meters: [{ channelId: current, firstValue: 0 }],
+      }),
+    ).rejects.toThrow('energy:tooManySwaps')
+  })
+
+  test('Sources lists the meters in use and the replaced ones', async () => {
+    const { t, importT1, importT2 } = await seedRead()
+    const as = t.withIdentity(bob)
+    await as.mutation(api.energyReadings.swapMeter, {
+      ...HOME,
+      day: '2026-11-14',
+      meters: [
+        { channelId: importT1, lastValue: 9900, firstValue: 0 },
+        { channelId: importT2, firstValue: 2 },
+      ],
+    })
+    const list = await as.query(api.energySources.list, HOME)
+    expect(
+      list?.meters.map(({ kind, tariff, unit, last }) => ({ kind, tariff, unit, last })),
+    ).toEqual([
+      { kind: 'gridImport', tariff: 't1', unit: 'kWh', last: { value: 0, at: noonOn('2026-11-14') } },
+      { kind: 'gridImport', tariff: 't2', unit: 'kWh', last: { value: 2, at: noonOn('2026-11-14') } },
+      { kind: 'gridExport', tariff: undefined, unit: 'kWh', last: null },
+      { kind: 'gas', tariff: undefined, unit: 'm3', last: { value: 4120, at: noonOn('2026-11-01') } },
+    ])
+    expect(list?.replaced).toEqual([
+      { _id: importT1, kind: 'gridImport', tariff: 't1', retiredAt: noonOn('2026-11-14'), readingCount: 2 },
+      { _id: importT2, kind: 'gridImport', tariff: 't2', retiredAt: noonOn('2026-11-14'), readingCount: 1 },
+    ])
+    // A replaced meter's readings stay: deleting one is refused.
+    const [kept] = await readingsOf(t, importT1)
+    await expect(
+      as.mutation(api.energyReadings.remove, {
+        ...HOME,
+        readingId: kept?._id as Id<'energyReadings'>,
+      }),
+    ).rejects.toThrow('energy:readingNotFound')
+  })
+})

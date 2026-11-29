@@ -1340,6 +1340,16 @@ export default defineSchema({
     assetId: v.optional(v.id('energyAssets')),
     /** A meter swap: the old channel stops, a new one starts. */
     retiredAt: v.optional(v.number()),
+    /**
+     * Why it is retired (APP-721): a connected source measures it whole
+     * (`haCovered`, also when absent) or its meter was replaced
+     * (`meterSwap`), which nothing brings back.
+     */
+    retiredReason: v.optional(
+      v.union(v.literal('haCovered'), v.literal('meterSwap')),
+    ),
+    /** A replaced meter: the channel of the meter that replaced it. */
+    replacedByChannelId: v.optional(v.id('energyChannels')),
   })
     .index('by_group', ['groupId'])
     .index('by_site', ['siteId'])

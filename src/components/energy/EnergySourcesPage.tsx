@@ -1,5 +1,6 @@
 import {
   type EnergyChannelRow,
+  energyChannelName,
   energyChannelRows,
   energyManualLine,
   energySourceLine,
@@ -13,13 +14,17 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { fmt, plural, useI18n } from '../../lib/i18n'
 import { linkTo } from '../../lib/links'
 import { Breadcrumbs } from '../app/Breadcrumbs'
+import { RowMenu } from '../app/RowMenu'
 import { SurfaceCard } from '../app/ShellPrimitives'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
+import { EnergySwapMeterDialog } from './EnergySwapMeterDialog'
 import {
   energyTrail,
   FIELD,
   NavRow,
   RowList,
+  readingDate,
+  readingNumber,
   useEnergyRefusal,
   ValueRow,
 } from './energyShared'
@@ -75,6 +80,8 @@ function Sources({ list }: { list: SourceList }) {
     (each) => each.kind === 'homeAssistant',
   )
   const enelogic = list.sources.some((each) => each.kind === 'enelogic')
+  const [swapping, setSwapping] = useState<Id<'energyChannels'> | null>(null)
+  const [swapped, setSwapped] = useState(false)
 
   return (
     <>
@@ -119,6 +126,90 @@ function Sources({ list }: { list: SourceList }) {
           </RowList>
         )}
       </Section>
+
+      {list.meters.length > 0 ? (
+        <Section title={copy.metersHeading}>
+          <RowList>
+            {list.meters.map((meter) => {
+              const name = energyChannelName(meter, words)
+              return (
+                <div
+                  key={meter._id}
+                  data-testid={`energy-meter-${meter._id}`}
+                  className="flex items-center gap-2 pr-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <ValueRow
+                      label={name}
+                      sub={
+                        meter.last
+                          ? fmt(copy.meterLast, {
+                              value: readingNumber(meter.last.value, locale),
+                              unit: words.units[meter.unit],
+                              date: readingDate(meter.last.at, locale),
+                            })
+                          : copy.meterNone
+                      }
+                      value=""
+                    />
+                  </div>
+                  <RowMenu
+                    item={name}
+                    alwaysVisible
+                    actions={[
+                      {
+                        id: 'swap',
+                        label: copy.swapAction,
+                        onSelect: () => {
+                          setSwapped(false)
+                          setSwapping(meter._id)
+                        },
+                      },
+                    ]}
+                  />
+                </div>
+              )
+            })}
+          </RowList>
+          {swapped ? (
+            <p role="status" className="m-0 text-sm font-semibold">
+              {copy.swapDone}
+            </p>
+          ) : null}
+        </Section>
+      ) : null}
+
+      {list.replaced.length > 0 ? (
+        <Section title={copy.replacedHeading}>
+          <RowList>
+            {list.replaced.map((meter) => (
+              <ValueRow
+                key={meter._id}
+                label={fmt(copy.replacedName, {
+                  channel: energyChannelName(meter, words),
+                })}
+                sub={fmt(plural(locale, meter.readingCount, copy.replacedLine), {
+                  date: readingDate(meter.retiredAt, locale),
+                })}
+                value=""
+              />
+            ))}
+          </RowList>
+          <p className="m-0 text-sm text-[var(--muted)]">{copy.replacedNote}</p>
+        </Section>
+      ) : null}
+
+      {swapping ? (
+        <EnergySwapMeterDialog
+          meters={list.meters}
+          pickedId={swapping}
+          onClose={() => setSwapping(null)}
+          onDone={() => {
+            setSwapping(null)
+            setSwapped(true)
+          }}
+        />
+      ) : null}
 
       <Section title={copy.channelsHeading}>
         {rows.length === 0 ? (

@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { renderInGroup } from '../app/testing'
@@ -28,6 +28,7 @@ vi.mock('../../../convex/_generated/api', () => ({
       list: 'energySources:list',
       setChannelAsset: 'energySources:setChannelAsset',
     },
+    energyReadings: { swapMeter: 'energyReadings:swapMeter' },
   },
 }))
 
@@ -48,6 +49,8 @@ const list = {
   sources: [source],
   channels: [{ _id: 'c1', sourceId: 'ha', kind: 'gas' }],
   assets: [] as { _id: string; kind: string; name: string }[],
+  meters: [] as unknown[],
+  replaced: [] as unknown[],
 }
 const hrefs = () =>
   screen.getAllByRole('link').map((link) => link.getAttribute('href'))
@@ -153,5 +156,101 @@ describe('EnergySourcesPage', () => {
     renderInGroup(<EnergySourcesPage />)
     expect(hrefs().filter((href) => href === '/energy/enelogic')).toHaveLength(1)
     expect(screen.queryByText(/through your Enelogic account/)).toBeNull()
+  })
+
+  describe('replacing a meter (APP-721)', () => {
+    const at = (day: string) => Date.parse(`${day}T11:00:00Z`)
+    const meters = [
+      { _id: 't1', kind: 'gridImport', tariff: 't1', unit: 'kWh', last: { value: 9881, at: at('2026-11-01') } },
+      { _id: 't2', kind: 'gridImport', tariff: 't2', unit: 'kWh', last: { value: 12406, at: at('2026-11-01') } },
+      { _id: 'gas', kind: 'gas', unit: 'm3', last: { value: 4120, at: at('2026-11-01') } },
+    ]
+    const manual = {
+      ...source,
+      _id: 'manual',
+      kind: 'manual',
+      label: 'Meterstanden',
+      readings: [],
+    }
+    const withMeters = (extra = {}) => {
+      state.save.mockClear()
+      state.list = { ...list, sources: [manual], channels: [], meters, ...extra }
+    }
+    const openSwap = (meter: string) => {
+      fireEvent.click(
+        screen.getByRole('button', { name: `Acties voor ${meter}` }),
+      )
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Meter vervangen' }))
+      return screen.getByRole('dialog', { name: 'Meter vervangen' })
+    }
+
+    test('each typed meter has ⋯ › Replace meter; low and normal start together', () => {
+      withMeters()
+      renderInGroup(<EnergySourcesPage />, { locale: 'nl' })
+      expect(screen.getByText('Laatste stand 12.406,0 kWh · 1 november 2026')).toBeTruthy()
+      const dialog = openSwap('Stroom van het net, normaal')
+      const box = (name: string) =>
+        within(dialog).getByRole('checkbox', { name }) as HTMLInputElement
+      expect(box('Stroom van het net, normaal').checked).toBe(true)
+      expect(box('Stroom van het net, dal').checked).toBe(true)
+      expect(box('Gas').checked).toBe(false)
+      expect(
+        within(dialog).getByText(
+          'Staat op het briefje van de monteur. Minstens 12.406,0 kWh (1 november 2026).',
+        ),
+      ).toBeTruthy()
+    })
+
+    test('replacing sends the day, the optional last reading and the first one', async () => {
+      withMeters()
+      renderInGroup(<EnergySourcesPage />, { locale: 'nl' })
+      const dialog = openSwap('Gas')
+      fireEvent.change(
+        within(dialog).getByLabelText('Eerste stand nieuwe meter · Gas'),
+        { target: { value: '0,5' } },
+      )
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Vervang' }))
+      await waitFor(() =>
+        expect(state.save).toHaveBeenCalledWith({
+          groupSlug: expect.any(String),
+          day: '2026-11-20',
+          meters: [{ channelId: 'gas', firstValue: 0.5 }],
+        }),
+      )
+      await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Meter vervangen.'))
+    })
+
+    test('a last reading below the previous one and a missing first one are refused before sending', () => {
+      withMeters()
+      renderInGroup(<EnergySourcesPage />, { locale: 'nl' })
+      const dialog = openSwap('Gas')
+      fireEvent.change(
+        within(dialog).getByLabelText('Laatste stand oude meter · Gas (optioneel)'),
+        { target: { value: '4000' } },
+      )
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Vervang' }))
+      const alerts = within(dialog)
+        .getAllByRole('alert')
+        .map((each) => each.textContent)
+      expect(alerts).toEqual([
+        expect.stringContaining('Lager dan de vorige stand'),
+        'Typ de eerste stand van de nieuwe meter.',
+      ])
+      expect(state.save).not.toHaveBeenCalled()
+    })
+
+    test('replaced meters are listed with their day and kept readings', () => {
+      withMeters({
+        replaced: [
+          { _id: 'old', kind: 'gridImport', tariff: 't2', retiredAt: at('2026-11-14'), readingCount: 48 },
+        ],
+      })
+      renderInGroup(<EnergySourcesPage />, { locale: 'nl' })
+      expect(screen.getByText('Vervangen meters')).toBeTruthy()
+      expect(screen.getByText('Stroom van het net, normaal (oude meter)')).toBeTruthy()
+      expect(
+        screen.getByText('Vervangen op 14 november 2026 · 48 standen blijven bewaard'),
+      ).toBeTruthy()
+    })
   })
 })
