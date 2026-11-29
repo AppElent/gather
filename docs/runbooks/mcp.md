@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when connecting to, operating, or changing the Gather MCP server.
-version: 1.4.0
+version: 1.5.0
 ---
 
 # Gather MCP
@@ -155,10 +155,16 @@ Where the client declares form elicitation (2026-07-28 `clientCapabilities`,
 - **Replacing a meal.** `plan_meal` with `replace: true` on a taken slot asks
   "Replace "Snert", the dinner planned on … in Home?" before writing. An empty
   slot is not asked about. When the Group was left out too, both are asked in
-  one form.
+  one form. The answer is keyed to the meal shown, so if another Member
+  plans a different meal into the slot before the retry, the user is asked
+  again about that one.
 - Declining or closing a question saves nothing and answers "Not saved: …"
-  ("Nothing read: …" for a read). The retry carries the same arguments and
-  `idempotencyKey`; Gather keeps no state between the rounds.
+  ("Nothing read: …" for a read), even if the slot has emptied since. The
+  retry carries the same arguments and `idempotencyKey`; Gather keeps no
+  state between the rounds.
+- The request body is read once, capped at the SDK's 4 MiB
+  (`DEFAULT_MAX_REQUEST_BODY_SIZE`), to see the client's capabilities; a
+  larger body gets `413`.
 
 A client without form elicitation, and every 2025-era client (the stateless
 fallback has no stream to ask on), sees `groupId` required and `plan_meal`

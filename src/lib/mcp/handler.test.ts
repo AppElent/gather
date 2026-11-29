@@ -186,6 +186,39 @@ describe('Gather MCP endpoint', () => {
     expect(response.status).toBe(405)
   })
 
+  it('refuses a body over 4 MiB with 413 before it reaches a tool', async () => {
+    const backend = fakeBackend()
+    const huge = 'x'.repeat(4 * 1024 * 1024 + 1)
+    for (const body of [
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'list_groups', arguments: { pad: huge } },
+      }),
+      // No length and no end: only a bounded read ever answers this.
+      () =>
+        new ReadableStream({
+          pull(controller) {
+            controller.enqueue(new TextEncoder().encode(' '.repeat(65536)))
+          },
+        }),
+    ]) {
+      const request = rpc('tools/call')
+      const response = await handleGatherMcpRequest(
+        new Request(request.url, {
+          method: 'POST',
+          headers: request.headers,
+          body: typeof body === 'string' ? body : body(),
+          duplex: 'half',
+        } as RequestInit),
+        options(backend),
+      )
+      expect(response.status).toBe(413)
+    }
+    expect(backend.calls).toEqual([])
+  })
+
   it('initializes with Gather server info and instructions', async () => {
     const init = await result<{
       serverInfo: { name: string; icons?: { src: string }[] }

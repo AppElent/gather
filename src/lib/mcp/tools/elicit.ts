@@ -35,8 +35,14 @@ export type Confirmation<Args> = {
   /**
    * The question for this call, or undefined when there is nothing to
    * confirm (for plan_meal: the slot is empty). Runs with the Group chosen.
+   * `about` names what the user is shown (for plan_meal: the meal), so a yes
+   * given for one thing never confirms another that took its place between
+   * the rounds.
    */
-  question: (args: Args, context: ToolContext) => Promise<string | undefined>
+  question: (
+    args: Args,
+    context: ToolContext,
+  ) => Promise<{ message: string; about: string } | undefined>
   /**
    * Asked together with the Group, when the agent left the Group out: one
    * form instead of two rounds. Undefined when these arguments need none.
@@ -45,7 +51,31 @@ export type Confirmation<Args> = {
 }
 
 const GROUP_KEY = 'group'
-const CONFIRM_KEY = 'confirm'
+const CONFIRM_PREFIX = 'confirm-'
+
+/** The answer key for one confirmation, bound to what it is about. */
+async function confirmKey(about: string) {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(about),
+  )
+  const hex = [...new Uint8Array(digest).slice(0, 8)]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+  return `${CONFIRM_PREFIX}${hex}`
+}
+
+/** Whether the user said no to any confirmation of this call. */
+function refusedAnyConfirm(ctx: ServerContext) {
+  return Object.keys(ctx.mcpReq.inputResponses ?? {}).some((key) => {
+    if (!key.startsWith(CONFIRM_PREFIX)) return false
+    if (declined(ctx, key)) return true
+    return (
+      acceptedContent(ctx.mcpReq.inputResponses, key, confirmAnswer)
+        ?.confirm === false
+    )
+  })
+}
 
 const confirmAnswer = z.object({ confirm: z.boolean() })
 const groupAnswer = z.object({
@@ -134,34 +164,31 @@ export async function askFirst(
     if (withGroup) confirmedWithGroup = picked.confirm === true
   }
 
-  const question = await tool.confirm?.question(args as never, context)
-  if (question && confirmedWithGroup !== true) {
-    if (confirmedWithGroup === false || declined(ctx, CONFIRM_KEY))
-      return { result: notDone(tool, 'the user did not confirm.') }
-    const answer = acceptedContent(
-      ctx.mcpReq.inputResponses,
-      CONFIRM_KEY,
-      confirmAnswer,
-    )
-    if (answer?.confirm === false)
-      return { result: notDone(tool, 'the user did not confirm.') }
-    if (answer?.confirm !== true)
-      return {
-        result: inputRequired({
-          inputRequests: {
-            [CONFIRM_KEY]: inputRequired.elicit({
-              message: question,
-              requestedSchema: {
-                type: 'object',
-                properties: {
-                  confirm: { type: 'boolean', title: 'Yes', default: false },
-                },
-                required: ['confirm'],
-              },
-            }),
+  if (!tool.confirm) return { args }
+  // A no stands whatever the slot holds now: never save after one.
+  if (confirmedWithGroup === false || refusedAnyConfirm(ctx))
+    return { result: notDone(tool, 'the user did not confirm.') }
+  if (confirmedWithGroup === true) return { args }
+  const question = await tool.confirm.question(args as never, context)
+  if (!question) return { args }
+  const key = await confirmKey(question.about)
+  const answer = acceptedContent(ctx.mcpReq.inputResponses, key, confirmAnswer)
+  if (answer?.confirm === true) return { args }
+  return {
+    result: inputRequired({
+      inputRequests: {
+        [key]: inputRequired.elicit({
+          message: question.message,
+          requestedSchema: {
+            type: 'object',
+            properties: {
+              confirm: { type: 'boolean', title: 'Yes', default: false },
+            },
+            required: ['confirm'],
           },
         }),
-      }
+      },
+    }),
   }
   return { args }
 }

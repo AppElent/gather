@@ -349,13 +349,15 @@ describe('Gather MCP elicitation', () => {
     })
     const asked = await call(backend, 'plan_meal', replaceDinner)
     expect(asked.resultType).toBe('input_required')
-    expect(asked.inputRequests?.confirm.params.message).toBe(
+    const [key] = Object.keys(asked.inputRequests ?? {})
+    expect(key).toMatch(/^confirm-[0-9a-f]{16}$/)
+    expect(asked.inputRequests?.[key].params.message).toBe(
       'Replace "Snert", the dinner planned on 2026-12-01 in Home?',
     )
     expect(plans(backend)).toEqual([])
 
     const done = await call(backend, 'plan_meal', replaceDinner, {
-      inputResponses: { confirm: accept({ confirm: true }) },
+      inputResponses: { [key]: accept({ confirm: true }) },
     })
     expect(done.structuredContent).toEqual({ mealId: 'meal_2' })
     expect(plans(backend)).toHaveLength(1)
@@ -366,18 +368,55 @@ describe('Gather MCP elicitation', () => {
     })
   })
 
-  it('saves nothing when the user declines the replace', async () => {
-    const backend = fakeBackend({ 'mealPlan:week': taken })
-    for (const response of [
-      { action: 'decline' },
-      { action: 'cancel' },
-      accept({ confirm: false }),
-    ]) {
-      const out = await call(backend, 'plan_meal', replaceDinner, {
-        inputResponses: { confirm: response },
-      })
-      expect(out.content?.[0].text).toBe('Not saved: the user did not confirm.')
+  /** The confirmation key the server asks under for these meals. */
+  async function confirmKeyFor(meals: ReturnType<typeof taken>) {
+    const asked = await call(
+      fakeBackend({ 'mealPlan:week': () => meals }),
+      'plan_meal',
+      replaceDinner,
+    )
+    return Object.keys(asked.inputRequests ?? {})[0]
+  }
+
+  it('saves nothing when the user declines the replace, even once the slot is empty', async () => {
+    const key = await confirmKeyFor(taken())
+    const emptied = () => ({ ...taken(), meals: [] })
+    for (const week of [taken, emptied]) {
+      const backend = fakeBackend({ 'mealPlan:week': week })
+      for (const response of [
+        { action: 'decline' },
+        { action: 'cancel' },
+        accept({ confirm: false }),
+      ]) {
+        const out = await call(backend, 'plan_meal', replaceDinner, {
+          inputResponses: { [key]: response },
+        })
+        expect(out.content?.[0].text).toBe(
+          'Not saved: the user did not confirm.',
+        )
+      }
+      expect(plans(backend)).toEqual([])
     }
+  })
+
+  it('asks again when another meal took the slot after the user said yes', async () => {
+    const key = await confirmKeyFor(taken())
+    const swapped = () => ({
+      ...taken(),
+      meals: [
+        { _id: 'meal_9', date: '2026-12-01', slot: 'dinner', title: 'Stamppot' },
+      ],
+    })
+    const backend = fakeBackend({ 'mealPlan:week': swapped })
+    const again = await call(backend, 'plan_meal', replaceDinner, {
+      inputResponses: { [key]: accept({ confirm: true }) },
+    })
+    expect(again.resultType).toBe('input_required')
+    const [newKey] = Object.keys(again.inputRequests ?? {})
+    expect(newKey).not.toBe(key)
+    expect(again.inputRequests?.[newKey].params.message).toBe(
+      'Replace "Stamppot", the dinner planned on 2026-12-01 in Home?',
+    )
     expect(plans(backend)).toEqual([])
   })
 

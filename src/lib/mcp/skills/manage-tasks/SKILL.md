@@ -2,7 +2,7 @@
 name: manage-tasks
 description: Use when the user wants to add, check off, reschedule, assign or review tasks and task lists in Gather.
 metadata:
-  version: "1"
+  version: "2"
   access: write
 ---
 
@@ -27,8 +27,8 @@ metadata:
 
 - Due dates are the Group's local days, `YYYY-MM-DD`; resolve "tomorrow" from
   `get_current_user` and the Group's `timeZone`.
-- Assign a task by a Member's name (`assignee`), as `list_tasks` shows it;
-  `null` clears it. A name that is not one Member of the Group is refused.
+- Assign a task by a Member's name (`assignee`), from `members` in
+  `list_task_lists`; `null` clears it. A name that is not one Member of the Group is refused.
 - Give every create call a fresh `idempotencyKey` (a UUID). Reuse a key only to
   retry that same create after an error, so a retry does not add a second task.
 - Add or change only what the user asked for. Confirm a batch of new tasks

@@ -30,7 +30,7 @@ export const GATHER_MCP_TOOLS: readonly AnyToolDefinition[] = [
  * clients load only when a request matches.
  */
 export const INSTRUCTIONS = `Gather is the user's household app: recipes, a meal plan, task lists, notes, and calendars, shared within Groups (a household, a club).
-- Everything belongs to a Group. Call list_groups first and pass a groupId to every other tool; ask which Group when the user has several and it is unclear.
+- Everything belongs to a Group. Call list_groups first and pass a groupId to every other tool; ask which Group when the user has several and it is unclear. Where groupId is optional, the client can ask the user: leave it out instead of asking in chat.
 - IDs come from list tools; never invent them. "Not found" covers both a missing record and one outside that Group.
 - Confirm with the user before adding or changing anything they did not clearly ask for.
 - Workflows and domain rules are this server's skills: where the client offers them, load the one that matches the request.`

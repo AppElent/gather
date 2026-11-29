@@ -2,7 +2,7 @@
 name: household-calendar
 description: Use when the user asks about dates, "today", "this week" or "next Tuesday" in Gather, or wants to see what is on a Group's calendar.
 metadata:
-  version: "1"
+  version: "2"
   access: read
 ---
 
@@ -31,7 +31,7 @@ Gather's dates are the Group's own calendar days, not UTC.
   as `weekStart`. It shows every calendar of the Group, Monday to Sunday, in
   hosts with views, and the same data as JSON elsewhere.
 - For a list or a search, call `list_calendars`, then `list_events` with
-  `from` and `to`, the first day not included (at most 31 days apart).
+  `from` and `to`, the first day not included (at most 92 days apart).
 - A repeating event appears once per occurrence, with its `occurrenceDate`.
 - A calendar subscribed from an iCal link is read-only: its events change only
   in their source.
