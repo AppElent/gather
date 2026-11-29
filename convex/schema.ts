@@ -493,6 +493,14 @@ export default defineSchema({
     .index('by_group_and_updatedAt', ['groupId', 'updatedAt'])
     // Recently deleted, newest first, and the daily purge (APP-346).
     .index('by_group_and_deletedAt', ['groupId', 'deletedAt'])
+    // The pinned notes that are not deleted, newest first (APP-761), so
+    // `notes.listPinned` and `listPage`'s `pinnedOnly` read only those.
+    .index('by_group_and_pinned_and_deletedAt_and_updatedAt', [
+      'groupId',
+      'pinned',
+      'deletedAt',
+      'updatedAt',
+    ])
     // Title and body together (APP-701).
     .searchIndex('search_text', {
       searchField: 'searchText',

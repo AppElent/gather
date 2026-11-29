@@ -83,6 +83,19 @@ function newestNotes(ctx: QueryCtx, groupId: Id<'groups'>) {
 }
 
 /**
+ * A Group's pinned notes that are not deleted, most recently changed first
+ * (APP-761): the index holds only those, so no other note is read.
+ */
+function pinnedNotes(ctx: QueryCtx, groupId: Id<'groups'>) {
+  return ctx.db
+    .query('notes')
+    .withIndex('by_group_and_pinned_and_deletedAt_and_updatedAt', (q) =>
+      q.eq('groupId', groupId).eq('pinned', true).eq('deletedAt', undefined),
+    )
+    .order('desc')
+}
+
+/**
  * A Group's deleted notes, most recently deleted first (APP-346); `before`
  * keeps those deleted earlier than it. Every deletion time is after 0, and a
  * note that is not deleted has none, which the index sorts before every number.
@@ -167,9 +180,9 @@ export const list = query({
 /**
  * One page of a Group's notes, most recently changed first. `unpinnedOnly`
  * leaves out the pinned notes, so a page is full without them; `pinnedOnly`
- * answers those alone, and looks at every note to find them (an index on
- * `pinned` would spare the reads). A page also ends at `READ_BYTES` of the notes
- * looked at, so it can be short, or empty, and not be the last.
+ * answers those alone, read through their own index (APP-761). A page also
+ * ends at `READ_BYTES` of the notes looked at, so it can be short, or empty,
+ * and not be the last.
  */
 export const listPage = query({
   args: {
@@ -198,7 +211,7 @@ export const listPage = query({
       q.eq(q.field('deletedAt'), undefined),
     )
     const result = await (args.pinnedOnly
-      ? newest.filter((q) => q.eq(q.field('pinned'), true))
+      ? pinnedNotes(ctx, group._id)
       : args.unpinnedOnly
         ? newest.filter((q) => q.neq(q.field('pinned'), true))
         : newest
@@ -211,26 +224,23 @@ export const listPage = query({
 })
 
 /**
- * The pinned notes among the newest `READ_BYTES` of a Group's notes (APP-805),
- * most recently changed first.
+ * A Group's pinned notes, most recently changed first, up to `READ_BYTES` of
+ * them (APP-805). It reads only the pinned notes (APP-761), so an old pinned
+ * note is answered however many notes were changed since.
  *
  * @deprecated Installed phone builds from before APP-805 call it; nothing in
- * this repository does, because a Group past the bound has older pinned notes
- * it does not answer. Retire it once no supported build predates
- * `listPage`'s `pinnedOnly`.
+ * this repository does, because `listPage`'s `pinnedOnly` pages past the
+ * bound. Retire it once no supported build predates `pinnedOnly`.
  */
 export const listPinned = query({
   args: { groupSlug: v.string() },
   returns: v.array(noteOutput),
   handler: async (ctx, args) => {
     const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
-    const notes = await takeNotes(newestNotes(ctx, group._id), {
-      live: true,
+    const notes = await takeNotes(pinnedNotes(ctx, group._id), {
       bytes: READ_BYTES,
     })
-    return await Promise.all(
-      notes.filter((note) => note.pinned).map(withEditors(ctx, user._id)),
-    )
+    return await Promise.all(notes.map(withEditors(ctx, user._id)))
   },
 })
 
