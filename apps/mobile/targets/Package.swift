@@ -11,6 +11,9 @@ let package = Package(
   platforms: [.macOS(.v14)],
   targets: [
     .target(name: "GatherWatchCore", path: "watch/Core"),
-    .testTarget(name: "GatherWatchCoreTests", dependencies: ["GatherWatchCore"], path: "watch-core-tests"),
+    .testTarget(
+      name: "GatherWatchCoreTests", dependencies: ["GatherWatchCore"], path: "watch-core-tests",
+      // `cards.json`: every format as the server encodes it (APP-657).
+      resources: [.copy("Fixtures")]),
   ]
 )

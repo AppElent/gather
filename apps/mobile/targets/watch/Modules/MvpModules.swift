@@ -36,5 +36,5 @@ struct CardsModule: WatchModule {
     String(localized: "\(entry.count("cards")) cards")
   }
 
-  func root(_ store: WatchStore) -> AnyView { AnyView(ModulePlaceholder(module: self)) }
+  func root(_ store: WatchStore) -> AnyView { AnyView(CardsScreen(module: self)) }
 }

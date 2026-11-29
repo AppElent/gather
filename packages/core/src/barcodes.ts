@@ -278,6 +278,8 @@ export interface BarcodeRenderOptions {
   text: string
   scale: number
   height?: number
+  /** Code 93's two check characters, which its standard requires. */
+  includecheck?: boolean
   includetext: boolean
   paddingwidth: number
   paddingheight: number
@@ -307,6 +309,9 @@ export function barcodeRenderOptions(
     text,
     scale: 3,
     ...(linear ? { height: 18 } : {}),
+    // bwip-js leaves Code 93's mandatory check characters out unless asked,
+    // and scanners refuse a code without them (APP-657).
+    ...(format === 'CODE_93' ? { includecheck: true } : {}),
     includetext: false,
     paddingwidth: linear ? 12 : 4,
     paddingheight: 4,

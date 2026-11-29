@@ -176,6 +176,17 @@
         }
       }
     },
+    "Add them in Gather on your iPhone.": {
+      "comment": "Cards, empty: adding cards happens on the phone.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg ze toe in Gather op je iPhone."
+          }
+        }
+      }
+    },
     "All day": {
       "comment": "An appointment without a time, on Today.",
       "localizations": {
@@ -205,6 +216,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kaarten"
+          }
+        }
+      }
+    },
+    "Code of the %@ card": {
+      "comment": "VoiceOver label of a card's barcode or QR code; %@ is the store.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code van de %@-kaart"
           }
         }
       }
@@ -268,6 +290,17 @@
         }
       }
     },
+    "Have this number typed in at the till.": {
+      "comment": "Card screen when the code cannot be drawn: the number only.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laat dit nummer intypen aan de kassa."
+          }
+        }
+      }
+    },
     "Link it again in Gather on your iPhone, under Settings › Apple Watch.": {
       "comment": "Under 'This watch is unlinked'. Same words as the phone's Settings › Apple Watch.",
       "localizations": {
@@ -308,6 +341,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lunch"
+          }
+        }
+      }
+    },
+    "No cards yet": {
+      "comment": "Cards: the Group has no loyalty cards.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog geen kaarten"
           }
         }
       }

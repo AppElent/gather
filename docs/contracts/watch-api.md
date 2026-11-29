@@ -73,7 +73,13 @@ and carry `version`.
 number does not encode, and then the watch shows the number. `sbs` starts
 with a bar and may end with a space (Code 39, Codabar, ITF); `bhs` is
 relative, all bars being equally tall, so the watch chooses the height. EAN and
-UPC guard bars are flat. PDF417 rows are repeated so every module is square.
+UPC guard bars are flat. PDF417 rows are repeated so every module is square. Code
+93 carries its two check characters, which scanners require.
+
+The watch draws the code in whole device pixels with its quiet zone
+(`targets/watch/Core/LoyaltyCards.swift`), and shows the number alone when
+it has no code or the code does not fit at one pixel a module. It keeps the
+last `cards` answer as its offline copy: no photos, nothing to edit.
 
 A change is one of these, with the watch's own `key` (8 to 64 characters):
 
@@ -118,3 +124,7 @@ A caller without a valid key is not counted: it costs one indexed read.
 - The same change sent twice leaves one row.
 - Every `BARCODE_FORMATS` entry encodes; `convex/watch.test.ts` covers all of
   this.
+- Every format, drawn at a 41 mm watch's pixels, decodes with Vision
+  (`watch-core-tests/LoyaltyCardsTests.swift`, on the server's own encoding in
+  `Fixtures/cards.json`, which `convex/lib/watchBarcodes.fixture.test.ts`
+  keeps current). A till's scanner is still tested by hand.
