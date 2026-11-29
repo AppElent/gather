@@ -310,11 +310,15 @@ function pairOff(group: readonly (readonly [string, Cents])[]): PotSettlement[] 
 /** Long enough for any Tikkie or bank link; a guard, not a product limit. */
 export const MAX_PAYMENT_LINK = 500
 
-const PAYMENT_LINK = /^https:\/\/[^\s/?#@:]+\.[^\s/?#@:]+(?::\d+)?(?:[/?#]\S*)?$/i
+// ASCII only, so the host a person reads is the host that opens: no lookalike
+// letters (an IDN host goes in as punycode), no backslash, no invisible or
+// control characters.
+const PAYMENT_LINK =
+  /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(?:[/?#][!-[\]-~]*)?$/i
 
 /**
  * The payment-request link to store, or null when it is not one: https only,
- * a host with a dot, no spaces and no sign-in part (APP-325). Gather only
+ * an ASCII host with a dot, no spaces and no sign-in part (APP-325). Gather only
  * opens it; it never moves money itself.
  */
 export function paymentLinkOrNull(text: string): string | null {

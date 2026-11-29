@@ -478,6 +478,8 @@ export const finances = {
     /** `{when}` is the date and time it was recorded. */
     settledByYou: '{when} · by you',
     settledBy: '{when} · by {name}',
+    /** Who recorded a settlement, once their account is gone. */
+    formerMember: 'a former member',
     undo: 'Undo',
     undoSpoken: 'Undo {from} to {to} {amount}',
     settledToast: '{from} → {to} {amount} settled',

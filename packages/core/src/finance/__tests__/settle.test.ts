@@ -194,6 +194,12 @@ describe('paymentLinkOrNull', () => {
       'https://user:pw@bank.nl/pay',
       'https://bank.nl/pay me',
       `https://bank.nl/${'x'.repeat(600)}`,
+      // What a person reads must be the host that opens.
+      'https://evil.com\\.tikkie.me/p',
+      'https://tіkkie.me/pay', // a Cyrillic і
+      'https://tikkie.me\u202e/em.live',
+      'https://tikkie.me/pay\u200b/x',
+      'https://tikkie.me/pay\u0007',
     ]) {
       expect(paymentLinkOrNull(text)).toBeNull()
     }

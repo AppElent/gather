@@ -12,7 +12,8 @@
  * can only choose the mode, the participants, their shares and, for exact
  * amounts, the figures, which must add up.
  *
- * Every write leaves a history line saying who did it. A closed pot is
+ * Every write but a payment link leaves a history line saying who did it
+ * (installed apps know only the kinds they shipped with). A closed pot is
  * read-only.
  *
  * Settling up (APP-325): the pot proposes the fewest transfers that bring
@@ -622,8 +623,8 @@ export const undoSettlement = mutation({
 })
 
 /**
- * Store or clear a participant's payment-request link. Anyone in the Group may
- * set the link a pot uses for someone, a guest included. `everywhere` makes it
+ * Store or clear a participant's payment-request link. A Member sets only
+ * their own; anyone in the Group may set a guest's. `everywhere` makes it
  * the caller's own default for every pot of the Group instead, so it is only
  * for the caller's own participant; the pot then follows that default.
  */
@@ -649,14 +650,26 @@ export const setPaymentLink = mutation({
     if (link === null)
       throw new ConvexError('A payment link has to be an https link')
 
+    const mine = participant.party.userId === user._id
+    // Money owed to a Member goes to the link they chose: only they set it.
+    if (participant.party.userId !== undefined && !mine)
+      throw new ConvexError('Only they can set their own payment link')
+
     if (args.everywhere) {
-      if (participant.party.userId !== user._id)
+      if (!mine)
         throw new ConvexError('Only you can set your link for every pot')
       const membership = await getMembership(ctx, pot.groupId, user._id)
       if (!membership) throw new ConvexError('Not in this group')
       await ctx.db.patch(membership._id, { paymentLink: link })
       await ctx.db.patch(participant._id, { paymentLink: undefined })
     } else {
+      // Your own default showing here, switched off or removed: it stops
+      // being your default, so it no longer reaches your other pots either.
+      if (mine && participant.paymentLink === undefined) {
+        const membership = await getMembership(ctx, pot.groupId, user._id)
+        if (membership?.paymentLink)
+          await ctx.db.patch(membership._id, { paymentLink: undefined })
+      }
       await ctx.db.patch(participant._id, { paymentLink: link })
     }
   },

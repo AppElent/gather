@@ -206,15 +206,17 @@ describe('settling up a pot', () => {
         everywhere: false,
       }),
     ).rejects.toThrow(/https/)
-    // Only Carol can make Carol's link her default.
-    await expect(
-      asAlice.mutation(api.pots.setPaymentLink, {
-        groupSlug: 'jansen',
-        participantId: c,
-        link: 'https://tikkie.me/pay/Carol/1',
-        everywhere: true,
-      }),
-    ).rejects.toThrow(/Only you/)
+    // Money owed to Carol goes where Carol says: only she sets her link.
+    for (const everywhere of [false, true]) {
+      await expect(
+        asAlice.mutation(api.pots.setPaymentLink, {
+          groupSlug: 'jansen',
+          participantId: c,
+          link: 'https://tikkie.me/pay/Alice/1',
+          everywhere,
+        }),
+      ).rejects.toThrow(/Only they/)
+    }
 
     // Clearing the pot link of a guest.
     await asAlice.mutation(api.pots.setPaymentLink, {
@@ -225,6 +227,41 @@ describe('settling up a pot', () => {
     })
     pot = await get()
     expect(pot?.participants[2].paymentLink).toBeNull()
+
+    // Alice switches her default off here: it stays in this pot only.
+    await asAlice.mutation(api.pots.setPaymentLink, {
+      groupSlug: 'jansen',
+      participantId: a,
+      link: 'https://tikkie.me/pay/Alice/1',
+      everywhere: false,
+    })
+    expect((await get())?.participants[0]).toMatchObject({
+      paymentLink: 'https://tikkie.me/pay/Alice/1',
+      linkEverywhere: false,
+    })
+    expect(
+      (
+        await asAlice.query(api.pots.get, { groupSlug: 'jansen', potId: other })
+      )?.participants[0].paymentLink,
+    ).toBeNull()
+  })
+
+  test('removing your default link removes it everywhere', async () => {
+    const { t, get, a } = await withPot()
+    const asAlice = t.withIdentity(alice)
+    await asAlice.mutation(api.pots.setPaymentLink, {
+      groupSlug: 'jansen',
+      participantId: a,
+      link: 'https://tikkie.me/pay/Alice/1',
+      everywhere: true,
+    })
+    await asAlice.mutation(api.pots.setPaymentLink, {
+      groupSlug: 'jansen',
+      participantId: a,
+      link: '',
+      everywhere: false,
+    })
+    expect((await get())?.participants[0].paymentLink).toBeNull()
   })
 
   test('a pot closes only at zero, is then read-only, and reopens', async () => {

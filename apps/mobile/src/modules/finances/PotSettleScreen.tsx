@@ -224,7 +224,7 @@ export function PotSettleScreen({ potId }: { potId: Id<'expensePots'> }) {
                   ? fmt(words.settledByYou, { when: when(settlement.createdAt) })
                   : fmt(words.settledBy, {
                       when: when(settlement.createdAt),
-                      name: settlement.by,
+                      name: settlement.by || words.formerMember,
                     })
                 const label = `${from} → ${to}`
                 return (
@@ -263,23 +263,31 @@ export function PotSettleScreen({ potId }: { potId: Id<'expensePots'> }) {
 
         <Section title={words.paymentLinks} />
         <Card>
-          {pot.participants.map((participant, index) => (
-            <Row
-              key={participant._id}
-              label={participant.name}
-              sub={
-                participant.paymentLink
-                  ? shortLink(participant.paymentLink)
-                  : words.noLink
-              }
-              value={
-                open && !participant.paymentLink ? words.addLink : undefined
-              }
-              chevron={open}
-              onPress={open ? () => setEditing(participant) : undefined}
-              last={index === pot.participants.length - 1}
-            />
-          ))}
+          {pot.participants.map((participant, index) => {
+            // A Member sets only their own link; anyone may set a guest's.
+            const editable =
+              open &&
+              (participant.guest || participant._id === pot.myParticipantId)
+            return (
+              <Row
+                key={participant._id}
+                label={participant.name}
+                sub={
+                  participant.paymentLink
+                    ? shortLink(participant.paymentLink)
+                    : words.noLink
+                }
+                value={
+                  editable && !participant.paymentLink
+                    ? words.addLink
+                    : undefined
+                }
+                chevron={editable}
+                onPress={editable ? () => setEditing(participant) : undefined}
+                last={index === pot.participants.length - 1}
+              />
+            )
+          })}
         </Card>
         <Notice>{words.linksFoot}</Notice>
       </ScreenScroll>

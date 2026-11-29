@@ -88,8 +88,9 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   mutation. A Member's default payment link lives on their membership and goes
   with it when they leave. A participant and a history line keep a
   snapshot of the person's name, so a Member who leaves stays named in the
-  pot and its balances still add up: `detachFromGroup` strips only their
-  `userId`, and the pot then shows them as a name without an account.
+  pot and its balances still add up: `detachFromGroup` strips their
+  `userId` and the payment links on their participants, and the pot then
+  shows them as a name without an account.
 - A table of a person's own rows (`userId`, no `groupId`: `aiUsage`,
   `idempotencyKeys`, `pushDevices`, `scheduledNotifications`) is not in the
   cascade; `cascade.finishAccount` deletes it by index, so a new one is added

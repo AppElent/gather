@@ -406,6 +406,7 @@ export const finances = {
     settledHead: 'Verrekend',
     settledByYou: '{when} · door jou',
     settledBy: '{when} · door {name}',
+    formerMember: 'een oud-lid',
     undo: 'Ongedaan maken',
     undoSpoken: 'Maak {from} aan {to} {amount} ongedaan',
     settledToast: '{from} → {to} {amount} verrekend',
