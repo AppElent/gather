@@ -1,15 +1,26 @@
-import { Stack } from 'expo-router'
+import { Slot, Stack, useSegments } from 'expo-router'
 import { Text, View } from 'react-native'
 import { TvAuthProvider, useTvConfig } from '../src/auth/TvAuthProvider'
+import { CurrentGroupProvider } from '../src/group/CurrentGroup'
 import { useMessages } from '../src/i18n'
+import { SamplePreview } from '../src/preview/SamplePreview'
 import { useColors } from '../src/theme'
 
 export default function RootLayout() {
   const config = useTvConfig()
+  // Development only: the sample screens need no sign-in (app/preview.tsx).
+  const segments = useSegments()
+  if (__DEV__ && segments[0] === 'preview') return <Slot />
+  if (__DEV__ && process.env.EXPO_PUBLIC_TV_PREVIEW) {
+    const [screen, lang, theme] = process.env.EXPO_PUBLIC_TV_PREVIEW.split(':')
+    return <SamplePreview screen={screen} lang={lang} theme={theme} />
+  }
   if (!config) return <Unconfigured />
   return (
     <TvAuthProvider config={config}>
-      <Stack screenOptions={{ headerShown: false }} />
+      <CurrentGroupProvider>
+        <Stack screenOptions={{ headerShown: false }} />
+      </CurrentGroupProvider>
     </TvAuthProvider>
   )
 }
