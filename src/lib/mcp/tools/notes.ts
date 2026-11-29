@@ -157,10 +157,15 @@ export const noteTools = [
         noteId: asId<'notes'>(noteId),
         ...changes,
         baseUpdatedAt: Date.parse(baseUpdatedAt),
+        // The person's own save in the app is newer too (APP-996).
+        checkOwnEdits: true,
       })
       if (result.status === 'conflict') {
         const newer = isoDate(result.note.updatedAt)
-        const who = result.note.updatedByName ?? 'Someone else'
+        // The person's own save, from the app or another agent (APP-996).
+        const who = result.note.updatedByMe
+          ? 'You'
+          : (result.note.updatedByName ?? 'Someone else')
         throw new ToolInputError(
           `Not saved: ${who} changed this note after the version you read. The note is now the version of ${newer}. Read it again with list_notes, then send your change with baseUpdatedAt ${newer} if it should still apply.`,
         )

@@ -21,12 +21,18 @@ describe('appending a Drop to a note', () => {
     expect(write).toHaveBeenCalledExactlyOnceWith({
       body: 'Ours\n\nShared',
       baseUpdatedAt: 1,
+      // This person's own save on another device is newer too (APP-996).
+      checkOwnEdits: true,
     })
   })
 
   test('a housemate’s newer save is kept, and the Drop goes after it', async () => {
     const write = vi
-      .fn<(args: { body: string; baseUpdatedAt?: number }) => Promise<NoteUpdateResult>>()
+      .fn<(args: {
+        body: string
+        baseUpdatedAt?: number
+        checkOwnEdits?: boolean
+      }) => Promise<NoteUpdateResult>>()
       .mockResolvedValueOnce({
         status: 'conflict',
         note: { body: 'Ours plus theirs', updatedAt: 5 },
@@ -39,6 +45,7 @@ describe('appending a Drop to a note', () => {
     expect(write).toHaveBeenLastCalledWith({
       body: 'Ours plus theirs\n\nShared',
       baseUpdatedAt: 5,
+      checkOwnEdits: true,
     })
   })
 

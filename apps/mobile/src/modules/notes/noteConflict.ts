@@ -10,10 +10,14 @@ export interface NoteBase extends NoteText {
   updatedAt: number
 }
 
-/** Another Member's version, as `notes.update` answers a conflict with it. */
+/**
+ * The newer version, as `notes.update` answers a conflict with it: another
+ * Member's, or this person's own from another device (APP-996).
+ */
 export interface TheirNote extends NoteText {
   updatedAt: number
   updatedByName: string | null
+  updatedByMe?: boolean
 }
 
 /**

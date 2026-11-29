@@ -841,6 +841,53 @@ describe('another Member saved while this person was writing (APP-347)', () => {
     view.unmount()
   })
 
+  // APP-996: the server now answers this screen's own overlapping save as a
+  // conflict too; it is sent again from the version this screen saved.
+  test("two of this screen's own saves in flight never ask, and the later is sent again", async () => {
+    let first = (_value: unknown) => {}
+    let second = (_value: unknown) => {}
+    state.editNote
+      .mockReturnValueOnce(new Promise((resolve) => (first = resolve)))
+      .mockReturnValueOnce(new Promise((resolve) => (second = resolve)))
+      .mockResolvedValueOnce({ status: 'saved', updatedAt: 3 })
+    const view = open({ title: 'T', body: 'b' })
+    const id = state.note.id as string
+    await type(view, 'note-title', 'Mine')
+    await type(view, 'note-body', 'mine')
+    expect(state.editNote).toHaveBeenNthCalledWith(1, id, { title: 'Mine' }, 1)
+    expect(state.editNote).toHaveBeenNthCalledWith(2, id, { body: 'mine' }, 1)
+    first({ status: 'saved', updatedAt: 2 })
+    await settle()
+    second({
+      status: 'conflict',
+      note: {
+        title: 'Mine',
+        body: 'b',
+        updatedAt: 2,
+        updatedByName: 'Me',
+        updatedByMe: true,
+      },
+    })
+    await settle()
+    expect(state.editNote).toHaveBeenCalledTimes(3)
+    expect(state.editNote).toHaveBeenLastCalledWith(id, { body: 'mine' }, 2)
+    expect(find(view, 'sheet')).toBeNull()
+    view.unmount()
+  })
+
+  test('their own save from another device says so', async () => {
+    const view = open({ title: 'T', body: 'b' })
+    await conflictOn(view, 'note-body', 'mine', {
+      ...theirs,
+      updatedByName: 'Me',
+      updatedByMe: true,
+    } as typeof theirs)
+    expect(find(view, 'sheet')?.textContent).toContain(
+      en.notes.conflict.changedByYou,
+    )
+    view.unmount()
+  })
+
   // Review round 1: the later of two refused saves is the text kept.
   test('two saves in flight that both conflict keep the later text', async () => {
     let first = (_value: unknown) => {}

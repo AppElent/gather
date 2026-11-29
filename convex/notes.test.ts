@@ -169,6 +169,7 @@ describe('an edit that started from an older version (APP-347)', () => {
         body: 'Bob changed it',
         updatedAt: bobs.status === 'saved' ? bobs.updatedAt : -1,
         updatedByName: 'Bob',
+        updatedByMe: false,
       },
     })
     expect(await read(t, noteId)).toMatchObject({
@@ -204,7 +205,7 @@ describe('an edit that started from an older version (APP-347)', () => {
     })
   })
 
-  test("never conflicts with the caller's own saves, which overlap while typing", async () => {
+  test("without checkOwnEdits, never conflicts with the caller's own saves", async () => {
     const { t, noteId } = await shared()
     for (const body of ['Bob types', 'Bob types more'])
       expect(
@@ -216,6 +217,54 @@ describe('an edit that started from an older version (APP-347)', () => {
         }),
       ).toMatchObject({ status: 'saved' })
     expect(await read(t, noteId)).toMatchObject({ body: 'Bob types more' })
+  })
+
+  // APP-996: the same person on their phone and on the web.
+  test("with checkOwnEdits, the caller's own save from another device conflicts too", async () => {
+    const { t, noteId } = await shared()
+    const phone = await t.withIdentity(bob).mutation(api.notes.update, {
+      groupSlug: 'notes-second',
+      noteId,
+      body: 'Bob on his phone',
+      baseUpdatedAt: 2,
+      checkOwnEdits: true,
+    })
+    if (phone.status !== 'saved') throw new Error('expected a save')
+    const web = await t.withIdentity(bob).mutation(api.notes.update, {
+      groupSlug: 'notes-second',
+      noteId,
+      body: 'Bob on the web',
+      baseUpdatedAt: 2,
+      checkOwnEdits: true,
+    })
+    expect(web).toEqual({
+      status: 'conflict',
+      note: {
+        title: 'Second note',
+        body: 'Bob on his phone',
+        updatedAt: phone.updatedAt,
+        updatedByName: 'Bob',
+        updatedByMe: true,
+      },
+    })
+    expect(await read(t, noteId)).toMatchObject({ body: 'Bob on his phone' })
+  })
+
+  test('with checkOwnEdits, saves sent one after another from the answered version never conflict', async () => {
+    const { t, noteId } = await shared()
+    let base = 2
+    for (const body of ['Bob types', 'Bob types more', 'Bob types even more']) {
+      const result = await t.withIdentity(bob).mutation(api.notes.update, {
+        groupSlug: 'notes-second',
+        noteId,
+        body,
+        baseUpdatedAt: base,
+        checkOwnEdits: true,
+      })
+      if (result.status !== 'saved') throw new Error('expected a save')
+      base = result.updatedAt
+    }
+    expect(await read(t, noteId)).toMatchObject({ body: 'Bob types even more' })
   })
 
   test('a pin, or the text it already has, is not an edit and never conflicts', async () => {
