@@ -143,7 +143,8 @@ final class PinnedTrust: NSObject, URLSessionDelegate, @unchecked Sendable {
       // (`appliance/<type>/<serial>`).
       let subject = ((SecCertificateCopySubjectSummary(leaf) as String?) ?? "").lowercased()
       accepted = subject.hasPrefix("appliance/")
-        && (serial.map { subject.hasSuffix("/\($0)") } ?? false)    }
+        && (serial.map { subject.hasSuffix("/\($0)") } ?? false)
+    }
     guard accepted else {
       refuse(completionHandler)
       return
