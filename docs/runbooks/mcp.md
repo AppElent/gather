@@ -49,6 +49,9 @@ authorization server, and the client registers (CIMD) and signs in with PKCE.
    client could call it directly: without `gather:write`, mutations and actions
    refuse an OAuth identity. Account deletion, Group deletion, role changes,
    leaving or joining a Group, and the invite code refuse every OAuth identity.
+   Gather TV's identity (issuer the deployment itself, audience `gather-tv`)
+   goes through the same gate and is always read-only
+   ([ADR-0053](../adr/0053-the-tv-signs-in-with-the-phone-and-only-reads.md)).
 
 Browser `Origin`s are limited to claude.ai, claude.com, chatgpt.com, the app's
 own origin, and localhost against a local server. Server-side clients send none.
@@ -74,10 +77,19 @@ Rules for every tool:
   `plan_meal` counts as a create: a retry with its key answers the first
   meal instead of finding the slot taken.
 - `list_notes` answers one page, with `nextCursor` while there is more; pass it
-  back as `cursor`. With a `query` it searches in Convex (`searchNotes`: whole
+  back as `cursor`. A page stops at a number of bytes too, so it can be short,
+  or empty, with more after it. With a `query` it searches in Convex (`searchNotes`: whole
   words, the last one from its start) and answers the best matches and `total`;
   a query shorter than two characters is refused with a message, not answered
   with no notes.
+- A note holds at most `NOTE_MAX_CHARS` (100,000) characters, title and body
+  together; a write past it is refused as `notes:too-long` (APP-805).
+  `create_note` and `update_note` advertise it as the body's `maxLength` but do
+  not check it, so Convex stays the one that refuses (APP-827).
+- `update_note` requires `baseUpdatedAt`: the note's `updatedAt` as the agent
+  last read it from `list_notes`. When another Member saved since, nothing is
+  written and the tool answers an error naming the newer version, so the agent
+  reads it again before deciding (APP-994).
 - There are no delete tools. People delete in the app.
 - Recipes shared into a Group can be read there but changed only from their
   home Group. Task lists that live in Notion or Todoist are listed but their

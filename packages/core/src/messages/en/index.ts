@@ -4,19 +4,21 @@ import { calendar } from './calendar'
 import { common } from './common'
 import { energy } from './energy'
 import { finances } from './finances'
+import { legal } from './legal'
 import { loyaltyCards } from './loyaltyCards'
 import { mcpViews } from './mcpViews'
+import { mealPlanner } from './mealPlanner'
 import { mealPreferences } from './mealPreferences'
 import { modules } from './modules'
 import { notes } from './notes'
 import { notifications } from './notifications'
 import { nutrients } from './nutrients'
-import { privacy } from './privacy'
 import { recipes } from './recipes'
 import { settings } from './settings'
 import { shell } from './shell'
 import { tasks } from './tasks'
 import { tastings } from './tastings'
+import { tv } from './tv'
 
 /**
  * One area per surface, plus two that cut across them.
@@ -26,6 +28,7 @@ import { tastings } from './tastings'
  */
 export const en = {
   common,
+  legal,
   shell,
   modules,
   notes,
@@ -39,11 +42,12 @@ export const en = {
   tastings,
   loyaltyCards,
   energy,
+  mealPlanner,
   mealPreferences,
   settings,
   auth,
-  privacy,
   mcpViews,
+  tv,
 }
 
 /**

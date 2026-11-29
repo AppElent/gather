@@ -1,5 +1,5 @@
 ---
-version: 4.2.3
+version: 4.2.4
 description: Coding rules and task-specific implementation references.
 ---
 
@@ -61,10 +61,12 @@ Project decisions below select implementations and explain deviations from share
 | `src/` | TanStack Start web app (SSR, Cloudflare Worker); file routes in `src/routes/`, in-app links in `src/lib/links.ts` |
 | `convex/` | Shared backend; schema in `convex/schema.ts`, helpers in `convex/lib/`, seed fixtures in `convex/lib/seed/` |
 | `apps/mobile/` | Expo app; read [mobile standards](apps/mobile/CODING_STANDARDS.md) before native changes |
+| `apps/tv/` | Apple TV Expo app on `react-native-tvos`; read [its README](apps/tv/README.md) before adding a dependency ([ADR-0052](docs/adr/0052-gather-tv-is-its-own-app-on-the-phones-app-store-record.md)) |
 | `packages/core/` | `@gather/core`: dependency-free domain code, Module metadata, message trees, photo presets ([ADR-0016](docs/adr/0016-shared-code-crosses-as-a-package-with-no-dependencies.md)) |
 
-One Vitest run covers all four, plus the repo scripts (`vitest.config.ts`
-projects `web`, `convex`, `core`, `mobile`, `scripts`); root `pnpm typecheck` covers everything but `docs/standards`.
+One Vitest run covers these, plus the repo scripts (`vitest.config.ts`
+projects `web`, `convex`, `core`, `mobile`, `tv`, `scripts`; `tv` covers
+`apps/tv/src`, which runs in Node without the TV); root `pnpm typecheck` covers everything but `docs/standards`, and checks Convex code again with `convex/tsconfig.json`, as the deploy does.
 Run the [project checks](docs/runbooks/verification.md) for every affected target.
 
 ## Domain documentation
@@ -98,9 +100,9 @@ and EAS. These bindings deviate from or narrow the shared guidance:
 | Formatting | **Exception** to the [baseline](docs/standards/baseline.md) Biome fragment's tabs and double quotes: `biome.json` keeps 2-space indents, single quotes and semicolons as needed, everywhere in the repository. Gather was written in this style; switching rewrites every file and its blame for no behavior change. The fragment's mobile rules are adopted under Gather's names (`Notice`, `src/convex/queries.ts`). Toolkit-owned and verbatim-copied scripts (`scripts/check-mobile-structure.mjs`, `scripts/env.mjs`, …) keep the toolkit's style and are excluded from Biome. |
 | Linting | Biome is the only linter, phone included (`biome.json`). The phone's ESLint (`eslint-config-expo`) was removed: CI never ran it, and beyond Biome it reported only React Compiler readiness rules, which do not apply while the compiler is off. Turning the compiler on is when to add them back. The root `linter.enabled` is `false`; the `apps/mobile/**` overrides turn it on, so the phone's import rules run: Convex functions and ids come through `apps/mobile/src/convex/api.ts` ([repo layout](docs/standards/repo-layout.md)), and Convex hooks through `src/convex/queries.ts`. |
 | Pre-commit hook | `lefthook.yml` runs `biome check --staged` before a commit, from the [baseline](docs/standards/baseline.md) template; the root `lefthook` dev dependency installs it on `pnpm install`. Skip one commit with `git commit --no-verify` or `LEFTHOOK=0`. |
-| React version | Web and phone pin the same exact `react` and `react-dom` (19.3.0, the version Expo SDK 58 bundles), so the workspace holds one React. Bump them together with the Expo SDK. |
+| React version | Web, phone and TV pin the same exact `react` and `react-dom` (19.3.0, the version Expo SDK 58 bundles), so the workspace holds one React. Bump them together with the Expo SDK. |
 | Dependency updates | `.github/dependabot.yml`: cooldown 3 days, the same as `minimumReleaseAge`; besides the Expo, React Native and React family it ignores `@sentry/react-native` (excluded from `expo install`). Alerts and security updates are on. |
-| Package manager and CI | `pnpm-workspace.yaml` follows the [baseline template](docs/standards/baseline/templates/pnpm-workspace.yaml) except `verifyDepsBeforeRun: false`, whose reason and retirement condition are in that file. `ci.yml` runs the template's steps, except: no `push` trigger (`deploy.yml` calls it through `workflow_call` before deploying `main`), no separate core typecheck (the root `tsc` covers `packages/core`), no mobile Jest step (see Mobile tests), and the check, typecheck (root and mobile) and Vitest steps run as one `pnpm verify` step, so CI runs the local gate ([verification](docs/runbooks/verification.md)). `pnpm check` runs Biome and `scripts/check-mobile-structure.mjs`. |
+| Package manager and CI | `pnpm-workspace.yaml` follows the [baseline template](docs/standards/baseline/templates/pnpm-workspace.yaml) except `verifyDepsBeforeRun: false`, whose reason and retirement condition are in that file. `ci.yml` runs the template's steps, except: no `push` trigger (`deploy.yml` calls it through `workflow_call` before deploying `main`), no separate core typecheck (the root `tsc` covers `packages/core`), no mobile Jest step (see Mobile tests), and the check, typecheck (root, Convex, mobile and TV) and Vitest steps run as one `pnpm verify` step, so CI runs the local gate ([verification](docs/runbooks/verification.md)). `pnpm check` runs Biome and `scripts/check-mobile-structure.mjs`. |
 | Deploys | `deploy.yml` follows [deployments](docs/standards/deployments.md), except that staging deploys no backend ([ADR-0039](docs/adr/0039-staging-is-a-frontend-on-the-production-backend.md)): staging has no `CONVEX_DEPLOY_KEY`, the job withholds that secret outside production, and only production runs `convex deploy` and the Catalog seed. Its `checks` job calls `ci.yml`. `deploy:dev` (the manual `gather-dev` Worker) builds from local values, because there is no `dev` environment. |
 
 ### Deferred toolkit adoption
@@ -109,7 +111,7 @@ Synced 2026-11-09 (developer-tools `872db87`). Not yet adopted:
 
 - **Convex backend** ([convex](docs/standards/convex.md)): auth goes through `requireCurrentUser` and `requireIdentity` (`convex/lib/sharing.ts`) and access to a row through `requireInGroup` (`convex/lib/groupAccess.ts`), but most user-facing failures still throw English strings (`new ConvexError('Recipe not found')`), not keyed codes. Calendar, tasting and Group access refusals (`groups:*`, APP-429) are keyed, through `@gather/core/refusals`; adopt per function when touched. Clients read them through `errorMessage(caught, fallback, refusals?)` (`src/lib/errorMessage.ts`), not the standard's `errorMessage(messages, caught, fallback)`: a keyed refusal reads from `refusals`, a `ConvexError` shows its sentence, and any other `Error` shows its own message, so until every refusal is keyed, unknown server text can reach the UI. Few public functions declare `returns` yet; one gets a validator when its return value changes. The standard's first step, finding public functions with no auth check, is worth its own issue.
 - **Deployments defaults:** no `main` ruleset yet.
-- **Mobile distribution and baseline 2.4:** no `APP_VARIANT` side-by-side installs (`app.json` is static), no restart prompt for a downloaded update, and no CI publish after the backend deploys. `apps/mobile/scripts/publish-update.mjs` stays in place of the toolkit wrapper. The runtime-diff workflow is adopted as `.github/workflows/mobile-runtime.yml` with `apps/mobile/scripts/fingerprint.mjs` (one fingerprint per platform, since there is no `APP_VARIANT`). The fingerprint config and opt-in CI builds are not added: the fingerprint config changes the runtime once, so every installed build would need a rebuild first.
+- **Mobile distribution and baseline 2.4:** no `APP_VARIANT` side-by-side installs (`app.json` is static), no restart prompt for a downloaded update, and no CI publish after the backend deploys. `apps/mobile/scripts/publish-update.mjs` stays in place of the toolkit wrapper. The runtime-diff workflow is adopted as `.github/workflows/mobile-runtime.yml` with `apps/mobile/scripts/fingerprint.mjs` (one fingerprint per platform, since there is no `APP_VARIANT`). The fingerprint config is adopted (`apps/mobile/fingerprint.config.js`, APP-654, which needed a rebuild anyway) with one addition: `targets/` is a source, so a Swift-only edit to the watch app or the widget changes the runtime. Opt-in CI builds are not added.
 
 ### Localization
 

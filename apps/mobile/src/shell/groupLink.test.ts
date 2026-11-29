@@ -15,6 +15,12 @@ describe('nativeDestinationForGroupLink', () => {
     })
   })
 
+  test('the cheapest-hours push opens Energy › Prices on its day (APP-499)', () => {
+    expect(
+      nativeDestinationForGroupLink(['energy', 'prices', '2026-11-24']),
+    ).toEqual({ pathname: '/all/energy/prices', params: { day: '2026-11-24' } })
+  })
+
   // An old `/g/<slug>/…` link's Module and All addresses are retired (APP-81).
   test.each([
     [[]],
@@ -27,6 +33,8 @@ describe('nativeDestinationForGroupLink', () => {
     [['tasks', 'k57abc']],
     [['calendar', 'j9', 'edit']],
     [['recipes', 'r1']],
+    [['energy', 'prices']],
+    [['energy', 'prices', 'tomorrow']],
   ])('refuses %j, so the Group is left alone', (segments) => {
     expect(nativeDestinationForGroupLink(segments)).toBeNull()
   })

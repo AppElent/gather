@@ -23,6 +23,8 @@ export type CalendarDraft = {
   groupId: string
   mode: 'create' | 'edit'
   eventId: string | null
+  /** The occurrence of a repeating event being edited (APP-330). */
+  occurrenceDate?: string | null
   baseRevision: number
   values: Required<CalendarFieldValues>
   original: Required<CalendarFieldValues> | null
@@ -30,12 +32,15 @@ export type CalendarDraft = {
   error: CalendarDraftError | null
 }
 
+/** Any one of a draft's values, as a field sets it. */
+export type DraftValue = CalendarDraft['values'][keyof CalendarDraft['values']]
+
 export type DraftAction =
   | { type: 'open'; draft: CalendarDraft }
   | {
       type: 'change'
       field: keyof CalendarDraft['values']
-      value: string | boolean | number | null | string[]
+      value: DraftValue
     }
   | { type: 'expand' }
   | { type: 'dismiss' }
@@ -59,12 +64,14 @@ export function emptyDraftValues(
     calendarId,
     title: '',
     date,
+    endDate: null,
     allDay: true,
     startMinutes: null,
     endMinutes: null,
     assigneeIds: [],
     location: '',
     notes: '',
+    repeat: null,
   }
 }
 
@@ -73,12 +80,14 @@ function valuesFromEvent(event: CalendarEvent): Required<CalendarFieldValues> {
     calendarId: event.calendarId,
     title: event.title,
     date: event.date,
+    endDate: event.endDate ?? null,
     allDay: event.allDay,
     startMinutes: event.startMinutes ?? null,
     endMinutes: event.endMinutes ?? null,
     assigneeIds: [...event.assigneeIds],
     location: event.location,
     notes: event.notes,
+    repeat: event.repeat ?? null,
   }
 }
 
@@ -115,7 +124,9 @@ export function editCalendarDraft(
     userId,
     groupId,
     mode: 'edit',
-    eventId: event.id,
+    // An occurrence's id names its date too; the series is what is written.
+    eventId: event.eventId ?? event.id,
+    occurrenceDate: event.occurrenceDate ?? null,
     baseRevision: event.revision,
     values,
     original: values,
@@ -200,6 +211,7 @@ export function reduceCalendarDraft(
           draftId: action.draftId,
           mode: 'create',
           eventId: null,
+          occurrenceDate: null,
           baseRevision: 0,
           original: null,
           status: 'editing',
@@ -229,7 +241,31 @@ export function restoreCalendarDraft(
     !draft.draftId
   )
     throw new Error('unknown-draft-version')
-  return draft as CalendarDraft
+  // Kept before an event could span days or repeat (APP-330, 331).
+  const withSpan = (values: Partial<CalendarDraft['values']>) =>
+    ({ endDate: null, repeat: null, ...values }) as CalendarDraft['values']
+  return {
+    ...draft,
+    values: withSpan(draft.values),
+    original: draft.original ? withSpan(draft.original) : null,
+  } as CalendarDraft
+}
+
+/** Which part of a repeating event a save or a delete is for (APP-330). */
+export type EventScope = 'this' | 'following' | 'series'
+
+/**
+ * Whether a save needs the scope question: an occurrence of a repeating event
+ * whose rule was not changed in this draft. A changed rule is the series'.
+ */
+export function asksScope(draft: CalendarDraft): boolean {
+  return Boolean(
+    draft.mode === 'edit' &&
+      draft.occurrenceDate &&
+      draft.original?.repeat &&
+      JSON.stringify(draft.original.repeat) ===
+        JSON.stringify(draft.values.repeat),
+  )
 }
 
 /** Keep a native button press from becoming a silent no-op. */
@@ -249,6 +285,10 @@ export function draftPayload(draft: CalendarDraft) {
   return {
     ...draft.values,
     calendarId: draft.values.calendarId,
+    endDate:
+      draft.values.endDate && draft.values.endDate !== draft.values.date
+        ? draft.values.endDate
+        : null,
     startMinutes: draft.values.allDay ? null : draft.values.startMinutes,
     endMinutes: draft.values.allDay ? null : draft.values.endMinutes,
     location: (draft.values.location ?? '').trim() || null,

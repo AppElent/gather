@@ -11,6 +11,7 @@ import {
   cheapestEnergyBlock,
   ENERGY_PRICE_PROVIDER_NAMES,
   ENERGY_PRICES_EXPECTED,
+  type EnergyCheapestPush,
   type EnergyPriceBlock,
   type EnergyPriceHour,
   type EnergyPriceProblem,
@@ -85,7 +86,7 @@ const cents = (eur: number, locale: string) =>
   )
 
 /** An hour on a day's axis. The end of a day is 24:00, not 00:00. */
-function hourLabel(at: number, day: string, locale: string): string {
+export function energyHourLabel(at: number, day: string, locale: string): string {
   const label = formatEnergyHour(at, locale)
   if (label !== '00:00' && label !== '24:00') return label
   return at > amsterdamDayStart(day) ? '24:00' : '00:00'
@@ -96,8 +97,8 @@ const windowOf = (
   day: string,
   locale: string,
 ) => ({
-  from: hourLabel(block.start, day, locale),
-  to: hourLabel(block.end, day, locale),
+  from: energyHourLabel(block.start, day, locale),
+  to: energyHourLabel(block.end, day, locale),
 })
 
 export interface EnergyPriceBar {
@@ -142,7 +143,7 @@ export function energyPriceChart(
   const said = {
     ...windowOf(cheapest, day, locale),
     average: cents(cheapest.average, locale),
-    hour: hourLabel(expensive.start, day, locale),
+    hour: energyHourLabel(expensive.start, day, locale),
     max: cents(expensive.price, locale),
   }
   return {
@@ -175,7 +176,7 @@ export function energyPriceChart(
       {
         label: copy.factExpensive,
         value: fmt(copy.factHour, {
-          hour: hourLabel(expensive.start, day, locale),
+          hour: energyHourLabel(expensive.start, day, locale),
           price: formatEnergyPrice(expensive.price, locale),
         }),
       },
@@ -188,7 +189,7 @@ export function energyPriceChart(
           ? [
               {
                 label: fmt(copy.legendNow, {
-                  hour: hourLabel(current.start, day, locale),
+                  hour: energyHourLabel(current.start, day, locale),
                 }),
                 swatch: 'outline' as const,
               },
@@ -484,4 +485,41 @@ export function energyTomorrowLine(now: number, words: EnergyWords): string {
   return fmt(words.prices.tomorrowExpected, {
     time: `${hour}:${String(minute).padStart(2, '0')}`,
   })
+}
+
+/**
+ * The cheapest-hours push (APP-499): the Member's block of the day's cheapest
+ * hours and, when they asked for it, the hours the market price is below zero.
+ * Null when the day has no such block. Rendered by the server in the
+ * Language of the phone it goes to.
+ */
+export function energyCheapestPushMessage(
+  prices: Pick<EnergyPriceDay, 'day' | 'hours'>,
+  setting: EnergyCheapestPush,
+  words: EnergyWords,
+  locale: string,
+): { title: string; body: string } | null {
+  const copy = words.cheapestPush
+  const block = cheapestEnergyBlock(prices.hours, setting.blockHours)
+  if (!block) return null
+  const parts = [
+    fmt(copy.body, { price: formatEnergyPrice(block.average, locale) }),
+  ]
+  const below = setting.includeNegative
+    ? negativeEnergyWindows(prices.hours, null)
+    : []
+  if (below.length > 0) {
+    const windows = below
+      .map((window) => {
+        const range = windowOf(window, prices.day, locale)
+        return `${range.from}–${range.to}`
+      })
+      .join(', ')
+    parts.push(fmt(copy.bodyNegative, { windows }))
+  }
+  parts.push(copy.tap)
+  return {
+    title: fmt(copy.title, windowOf(block, prices.day, locale)),
+    body: parts.join(' '),
+  }
 }

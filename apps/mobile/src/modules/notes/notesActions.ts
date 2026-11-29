@@ -1,25 +1,33 @@
 /**
- * The one thing both Notes screens do the same way.
+ * Deleting a note, the same from both Notes screens.
  *
- * Deleting is permanent in Gather today, so it asks first and names the note it
- * is about to destroy (`apps/mobile/DESIGN_SYSTEM.md`). Both the index's hold
- * menu and the note's own ⋯ reach it, and an alert whose wording depended on
- * which one you used would be a bug nobody would ever notice.
+ * A deleted note goes to Recently deleted for 30 days (APP-346), so deleting
+ * asks nothing: the Notes list says "“…” deleted · Undo" instead. The index's
+ * hold menu deletes there; the note's own ⋯ deletes and closes, and hands the
+ * bar to the list underneath through `announceDeleted`.
  */
-import { confirmDestructive } from '../../feedback/confirmDestructive'
-import { fmt, type Messages } from '../../i18n'
+import { useEffect, useRef } from 'react'
 import type { Note } from './store'
 
-export function confirmDeleteNote(
-  note: Note,
-  t: Messages,
-  onDelete: () => void,
-) {
-  confirmDestructive({
-    title: fmt(t.notes.deleteTitle, { title: note.title || t.notes.untitled }),
-    message: t.notes.deleteBody,
-    confirm: t.common.actions.delete,
-    cancel: t.common.actions.cancel,
-    onConfirm: onDelete,
-  })
+type Deleted = Pick<Note, 'id' | 'title'>
+type Listener = (note: Deleted) => void
+
+const listeners = new Set<Listener>()
+
+/** Says a note was just deleted, to the Notes list when it is open. */
+export function announceDeleted(note: Deleted) {
+  for (const listener of listeners) listener(note)
+}
+
+/** Hears `announceDeleted` while the screen is mounted. */
+export function useDeletedNotice(onDeleted: Listener) {
+  const latest = useRef(onDeleted)
+  latest.current = onDeleted
+  useEffect(() => {
+    const listener: Listener = (note) => latest.current(note)
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }, [])
 }

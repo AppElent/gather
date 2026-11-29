@@ -9,12 +9,15 @@ export const notificationKindValidator = v.union(
   v.literal('taskAssignment'),
   v.literal('eventReminder'),
   v.literal('eventAssignment'),
+  v.literal('energyCheapestHours'),
 )
 
 /** The record a notification opens, by id; its title is read when it sends. */
 export const notificationTargetValidator = v.union(
   v.object({ type: v.literal('task'), id: v.id('tasks') }),
   v.object({ type: v.literal('event'), id: v.id('calendarEvents') }),
+  /** Energy › Prices on a day (APP-499): `YYYY-MM-DD`, Amsterdam time. */
+  v.object({ type: v.literal('energyPrices'), day: v.string() }),
 )
 
 /**
@@ -41,3 +44,12 @@ export const pushPlatformValidator = v.union(
 )
 
 export const pushLocaleValidator = v.union(v.literal('en'), v.literal('nl'))
+
+/**
+ * A Member's cheapest-hours push in one Group (APP-499): `blockHours` 1 to 4
+ * (`isEnergyCheapestPush` in core). Absent means off.
+ */
+export const energyCheapestPushValidator = v.object({
+  blockHours: v.number(),
+  includeNegative: v.boolean(),
+})

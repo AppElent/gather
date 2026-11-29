@@ -1,12 +1,14 @@
 import { amsterdamIsoDate } from '@gather/core/civil-date'
 import {
   amsterdamDayOf,
+  energyMonthCost,
   energyMonthOf,
   energyYearMonths,
 } from '@gather/core/energy'
 import {
   capitalise,
   formatEnergyDate,
+  formatEnergyNumber,
   type mirrorHeights,
   type yearPairHeights,
 } from '@gather/core/energy-present'
@@ -29,9 +31,9 @@ import type { Crumb } from '../app/Breadcrumbs'
  * (`designs/energy/README.md` section 11).
  *
  * Colours are the web palette's own tokens: ink is `--ink`, last year is
- * `--muted`, the baseline is `--hair`, and solar takes
- * `--home-text`, Energy's group colour at the strength a graphic needs on
- * `surface` (3:1); `--home-fill` is too light for that in the light scheme.
+ * `--muted`, the baseline is `--hair`, and solar takes `--energy-solar`,
+ * Energy's group colour as the phone draws it: the Home text in light (the
+ * fill is too faint on `surface` there) and the Home fill in dark (APP-742).
  */
 
 /**
@@ -136,6 +138,12 @@ export function contractSummary(
         date,
       })
     : fmt(words.summaryNoSupplier, { kind, date })
+}
+
+/** As many decimals as the meter gave, at most three: 24.219,8 or 8.123,456. */
+export function readingNumber(value: number, locale: string): string {
+  const decimals = Math.min(3, (String(value).split('.')[1] ?? '').length)
+  return formatEnergyNumber(value, locale, Math.max(1, decimals))
 }
 
 /** The Amsterdam day of a reading's moment, in words. */
@@ -343,17 +351,24 @@ export function ValueRow({
   label,
   sub,
   value,
+  danger = false,
 }: {
   label: string
   sub?: string
   value: string
+  /** Says `sub` in `danger` words. */
+  danger?: boolean
 }) {
   return (
     <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
       <span className="grid min-w-0">
         <span className="text-base">{label}</span>
         {sub ? (
-          <span className="text-sm text-[var(--muted)]">{sub}</span>
+          <span
+            className={`text-sm ${danger ? 'font-semibold text-[var(--danger)]' : 'text-[var(--muted)]'}`}
+          >
+            {sub}
+          </span>
         ) : null}
       </span>
       <span className="shrink-0 text-base font-semibold tabular-nums">
@@ -386,20 +401,21 @@ export function Facts({
 
 // -- Charts ---------------------------------------------------------------------
 
-const FUTURE_BAR =
+export const FUTURE_BAR =
   'border border-dashed border-[var(--muted)] opacity-50'
 
 function Legend({
   items,
 }: {
-  items: readonly { label: string; swatch: 'ink' | 'solar' | 'muted' | 'future' | 'outline' }[]
+  items: readonly { label: string; swatch: 'ink' | 'solar' | 'muted' | 'future' | 'outline' | 'idle' }[]
 }) {
   const swatch = {
     ink: 'bg-[var(--ink)]',
-    solar: 'bg-[var(--home-text)]',
+    solar: 'bg-[var(--energy-solar)]',
     muted: 'bg-[var(--muted)]',
     future: FUTURE_BAR,
     outline: 'border-2 border-[var(--ink)]',
+    idle: 'bg-[var(--surface-2)] border border-[var(--hair)]',
   }
   return (
     <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-[var(--muted)]">
@@ -490,7 +506,7 @@ export function MirrorBars({
           {slots.map((slot) => (
             <span
               key={slot.key}
-              className="min-w-0 flex-1 rounded-b-[3px] bg-[var(--home-text)]"
+              className="min-w-0 flex-1 rounded-b-[3px] bg-[var(--energy-solar)]"
               style={{
                 height: slot.future
                   ? 0
@@ -632,10 +648,14 @@ export function monthFigure(
   unit: 'kwh' | 'euro',
   withoutNet = false,
 ): number | null {
-  if (!period || period.totals.daysWithData === 0) return null
-  if (unit === 'kwh') return period.totals.consumptionKwh
-  if (period.totals.costStatus !== 'ok') return null
+  if (!period) return null
+  if (unit === 'kwh') {
+    return period.totals.daysWithData === 0 ? null : period.totals.consumptionKwh
+  }
+  // A month with only fixed costs gets its bar too (APP-741).
   const cost = withoutNet ? period.totals.costWithoutNet : period.totals.cost
-  return cost ? cost.totalCents : null
+  return (
+    energyMonthCost({ costStatus: period.totals.costStatus, cost })?.cents ?? null
+  )
 }
 

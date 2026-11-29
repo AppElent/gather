@@ -217,6 +217,11 @@ describe('an ordinary Group', () => {
     expect(await zone()).toBe('Europe/Amsterdam')
     await set('asia/TOKYO')
     expect(await zone()).toBe('Asia/Tokyo')
+    // ICU's older name is stored as IANA's.
+    await set('Asia/Calcutta')
+    expect(await zone()).toBe('Asia/Kolkata')
+    await t.run((ctx) => ctx.db.patch(groupId, { timeZone: 'Asia/Calcutta' }))
+    expect(await zone()).toBe('Asia/Kolkata')
     await set(null)
     expect(await zone()).toBeUndefined()
   })
@@ -577,6 +582,35 @@ describe('an ordinary Group', () => {
         role: 'member',
       }),
     ).rejects.toThrow(/somebody else an admin/i)
+  })
+
+  test('will not let an admin step down while the only other admin is being deleted', async () => {
+    const t = testConvex()
+    const groupId = await household(t)
+    const alice = await t.withIdentity(asAlice).query(api.users.me, {})
+    const bob = await t.withIdentity(asBob).query(api.users.me, {})
+    const bobId = bob?._id ?? ('' as never)
+    await t.withIdentity(asAlice).mutation(api.groups.setMemberRole, {
+      groupId,
+      userId: bobId,
+      role: 'admin',
+    })
+    // Bob's account deletion is queued: he is on his way out (APP-882).
+    await t.run((ctx) => ctx.db.patch(bobId, { deletedAt: Date.now() }))
+
+    await expect(
+      t.withIdentity(asAlice).mutation(api.groups.setMemberRole, {
+        groupId,
+        userId: alice?._id ?? ('' as never),
+        role: 'member',
+      }),
+    ).rejects.toThrow(/somebody else an admin/i)
+    // Alice stays the admin, and may still demote the admin who is leaving.
+    await t.withIdentity(asAlice).mutation(api.groups.setMemberRole, {
+      groupId,
+      userId: bobId,
+      role: 'member',
+    })
   })
 
   test('does not let a plain member appoint themselves', async () => {

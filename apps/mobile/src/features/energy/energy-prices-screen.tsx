@@ -3,6 +3,7 @@
  * the hours, the cheapest three, what makes up the price now, and where it
  * comes from.
  */
+import { addDays } from '@gather/core/civil-date'
 import { amsterdamDayOf } from '@gather/core/energy'
 import {
   type EnergyPriceBuildUp,
@@ -17,7 +18,7 @@ import {
   energyTomorrowLine,
   formatEnergyPrice,
 } from '@gather/core/energy-present'
-import { Stack, useRouter } from 'expo-router'
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -105,7 +106,11 @@ function Prices({ view, now }: { view: EnergyPriceView; now: number }) {
   const router = useRouter()
   const words = t.energy
   const copy = words.prices
-  const [tab, setTab] = useState<'today' | 'tomorrow'>('today')
+  // The cheapest-hours push opens on the day it is about (APP-499).
+  const { day } = useLocalSearchParams<{ day?: string }>()
+  const [tab, setTab] = useState<'today' | 'tomorrow'>(() =>
+    day === addDays(amsterdamDayOf(now), 1) ? 'tomorrow' : 'today',
+  )
   const prices = tab === 'today' ? view.today : view.tomorrow
   const chart = prices
     ? energyPriceChart(prices, tab === 'today' ? now : null, words, locale)

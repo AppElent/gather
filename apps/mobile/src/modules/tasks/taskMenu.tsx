@@ -9,15 +9,17 @@
  * cannot.
  */
 import type { MenuAction } from '@expo/ui/community/menu'
-import { localIsoDate } from '@gather/core/civil-date'
+import { todayIn } from '@gather/core/civil-date'
 import { useIsFocused } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 
 import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { haptics } from '../../feedback/haptics'
+import { useGroup } from '../../group/GroupProvider'
 import { fmt, type Messages, useI18n } from '../../i18n'
 import { useUndoToast } from '../../ui/undo-toast'
 import { useCompleteTask } from './completeTask'
+import { providerName } from './providerName'
 import { ReminderSheet } from './ReminderSheet'
 import { RepeatSheet } from './RepeatSheet'
 import { MoveToSectionSheet } from './sections'
@@ -29,10 +31,16 @@ import {
   PrioritySheet,
   RenameSheet,
 } from './sheets'
-import { onOccurrenceCompleted, useTaskActions } from './store'
+import {
+  onMoved,
+  onOccurrenceCompleted,
+  takeMove,
+  useTaskActions,
+  useTaskLists,
+} from './store'
 import { dueLabel } from './taskDates'
 import type { Task } from './types'
-import { useWriteFailed } from './writeFailed'
+import { showReconnectToDelete, useWriteFailed } from './writeFailed'
 
 /**
  * The menu, in the order the detail screen lists the same properties.
@@ -86,17 +94,21 @@ export function taskMenuActions(
       attributes: { disabled: !writable },
     },
     {
-      id: 'move',
-      title: t.tasks.list.moveToList,
-      image: 'tray',
-      attributes: { hidden: Boolean(task.linked) },
-    },
-    {
       id: 'under',
       title: t.tasks.linkedWrite.moveUnder,
       image: 'arrow.turn.down.right',
-      // A linked task moves within its list only (APP-448).
+      // Within its list (APP-448).
       attributes: { disabled: !writable || task.done, hidden: !task.linked },
+    },
+    {
+      id: 'move',
+      title: t.tasks.list.moveToList,
+      image: 'tray',
+      // A linked task to a list of its own connection (APP-821). Todoist has
+      // no completed task to move.
+      attributes: {
+        disabled: Boolean(task.linked) && (!writable || task.done),
+      },
     },
     {
       id: 'section',
@@ -119,19 +131,27 @@ export function taskMenuActions(
       id: 'delete',
       title: t.common.actions.delete,
       image: 'trash',
-      // Gather does not delete a task from its provider.
-      attributes: {
-        destructive: true,
-        disabled: !writable,
-        hidden: Boolean(task.linked),
-      },
+      // A linked task is deleted in its provider too (APP-753).
+      attributes: { destructive: true, disabled: !writable },
     },
   ]
 }
 
 /** The delete confirm's body: a parent's subtasks go with it (APP-304). */
-export function deleteMessage(task: Pick<Task, 'subtasks'>, t: Messages) {
+export function deleteMessage(
+  task: Pick<Task, 'subtasks'>,
+  t: Messages,
+  /** A linked task's provider, which deletes it too (APP-753). */
+  provider?: string,
+) {
   const count = task.subtasks?.total ?? 0
+  if (provider) {
+    const words = t.tasks.linkedWrite.delete
+    if (count === 0) return fmt(words.body, { provider })
+    return count === 1
+      ? fmt(words.bodyOne, { provider })
+      : fmt(words.bodyMany, { provider, count })
+  }
   if (count === 0) return t.tasks.list.deleteBody
   return count === 1
     ? t.tasks.subtasks.deleteBodyOne
@@ -160,7 +180,8 @@ type TaskSheet =
 export function useTaskSheets({
   tasks,
   onReorder,
-  onDeleted,
+  onGone,
+  aboutTaskId,
 }: {
   /**
    * The tasks the screen is showing, as it reads them: an open sheet draws
@@ -169,23 +190,38 @@ export function useTaskSheets({
   tasks: readonly Task[]
   onReorder?: () => void
   /**
-   * For a screen that is about a task, and so has to leave with it. It hears
-   * which task went: the detail screen's subtask rows are deleted from here
-   * too, and the screen leaves only when its own task goes.
+   * For a screen that is about a task, and so has to leave with it when it is
+   * deleted or moves to another linked list. Its subtasks go from here too,
+   * and the screen stays for those.
    */
-  onDeleted?: (task: Task) => void
+  onGone?: () => void
+  aboutTaskId?: string
 }) {
   const { t } = useI18n()
   const actions = useTaskActions()
-  const [open, setOpen] = useState<{ kind: TaskSheet; taskId: string } | null>(
-    null,
-  )
+  const [open, setOpen] = useState<{
+    kind: TaskSheet
+    taskId: string
+    /** A linked task's list: two lists can show the same one (APP-839). */
+    linkedListId?: string
+  } | null>(null)
   const completeTask = useCompleteTask()
   const writeFailed = useWriteFailed()
+  const lists = useTaskLists()
   const close = () => setOpen(null)
-  const task = open && tasks.find((each) => each.id === open.taskId)
+  const task =
+    open &&
+    tasks.find(
+      (each) =>
+        each.id === open.taskId &&
+        (!open.linkedListId || each.listId === open.linkedListId),
+    )
 
-  const confirmDelete = (task: Task) =>
+  const confirmDelete = (task: Task) => {
+    if (task.linked) {
+      confirmLinkedDelete(task)
+      return
+    }
     confirmDestructive({
       title: fmt(t.tasks.list.deleteTitle, { title: task.title }),
       message: deleteMessage(task, t),
@@ -193,9 +229,37 @@ export function useTaskSheets({
       cancel: t.common.actions.cancel,
       onConfirm: () => {
         actions.deleteTask(task.id)
-        onDeleted?.(task)
+        if (task.id === aboutTaskId) onGone?.()
       },
     })
+  }
+
+  /**
+   * In its provider first (ADR-0020). A connection older than the delete
+   * scope says how to get it instead of asking (APP-753).
+   */
+  const confirmLinkedDelete = (task: Task) => {
+    const list = lists?.find((each) => each._id === task.listId)
+    const provider = providerName(list?.provider ?? 'todoist')
+    // Lists not loaded yet: ask anyway, the server still refuses an old
+    // connection.
+    if (list && !list.capabilities?.delete) {
+      showReconnectToDelete(provider, t)
+      return
+    }
+    confirmDestructive({
+      title: fmt(t.tasks.list.deleteTitle, { title: task.title }),
+      message: deleteMessage(task, t, provider),
+      confirm: t.common.actions.delete,
+      cancel: t.common.actions.cancel,
+      onConfirm: () => {
+        actions.deleteLinkedTask(task).then(() => {
+          haptics.itemSaved()
+          if (task.id === aboutTaskId) onGone?.()
+        }, writeFailed)
+      },
+    })
+  }
 
   const onAction = (task: Task, action: string) => {
     switch (action) {
@@ -211,7 +275,11 @@ export function useTaskSheets({
       case 'under':
       case 'reminder':
       case 'section':
-        setOpen({ kind: action, taskId: task.id })
+        setOpen({
+          kind: action,
+          taskId: task.id,
+          linkedListId: task.linked ? task.listId : undefined,
+        })
         break
       case 'reorder':
         onReorder?.()
@@ -222,7 +290,7 @@ export function useTaskSheets({
     }
   }
 
-  const undoToast = useCompletionUndo()
+  const undoToast = useTaskUndo({ aboutTaskId, onGone })
 
   const sheets = !open || !task ? (
     undoToast
@@ -269,16 +337,27 @@ export function useTaskSheets({
 }
 
 /**
- * "Done. Next: Sat 28 Nov · Undo" after a repeating task is completed. Only
+ * "Done. Next: Sat 28 Nov · Undo" after a repeating task is completed, and
+ * "Moved to Garden · Undo" after a linked task changed lists (APP-821). Only
  * the screen in front shows it: a tab behind it also holds task sheets, and
  * one completion is one toast.
  */
-function useCompletionUndo() {
+function useTaskUndo({
+  aboutTaskId,
+  onGone,
+}: {
+  aboutTaskId?: string
+  onGone?: () => void
+}) {
+  const { group } = useGroup()
   const { t, locale } = useI18n()
   const actions = useTaskActions()
   const focused = useIsFocused()
   const { show, toast } = useUndoToast()
   const words = t.tasks.repeat
+  const writeFailed = useWriteFailed()
+  const gone = useRef(onGone)
+  gone.current = onGone
   // The actions are new on every render; read the latest from a ref so the
   // listener is not dropped and re-added each time, missing a completion in
   // between.
@@ -290,7 +369,7 @@ function useCompletionUndo() {
     return onOccurrenceCompleted((done) => {
       show({
         message: fmt(words.completed, {
-          date: dueLabel(done.dueDate, localIsoDate(), locale, {
+          date: dueLabel(done.dueDate, todayIn(group.timeZone), locale, {
             today: t.tasks.task.today,
             tomorrow: t.tasks.task.tomorrow,
           }),
@@ -306,7 +385,30 @@ function useCompletionUndo() {
         },
       })
     })
-  }, [focused, show, words, locale, t])
+  }, [focused, show, words, locale, t, group.timeZone])
+
+  useEffect(() => {
+    if (!focused) return
+    const tell = () => {
+      const move = takeMove(aboutTaskId)
+      if (!move) return
+      if (move === 'leave') {
+        gone.current?.()
+        return
+      }
+      show({
+        message: fmt(t.tasks.linkedWrite.moveTo.moved, { list: move.listName }),
+        undo: {
+          label: words.undo,
+          onPress: () => {
+            move.undo().catch(writeFailed)
+          },
+        },
+      })
+    }
+    tell()
+    return onMoved(tell)
+  }, [focused, show, words, t, aboutTaskId, writeFailed])
 
   return toast
 }

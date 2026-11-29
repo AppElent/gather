@@ -19,7 +19,9 @@ Before the task, read the matching project doc:
 | Storing, replacing, or deleting a photo or file | [Stored files](docs/contracts/stored-files.md) |
 | Deleting a Group, an account, or rows a Group owns | [Account deletion](docs/contracts/account-deletion.md) |
 | Adding a Convex table, or changing what "Export your data" contains | [Data export](docs/contracts/data-export.md) |
+| Changing what a paired Apple Watch may call, its key, or the `/watch/v1` routes | [Watch API](docs/contracts/watch-api.md) |
 | Touching the share sheet, a Drop, or `expo-share-intent` | [Drop](docs/contracts/drop.md) |
+| Changing what completing a task with subtasks does, when "Complete all" is asked, or how a linked Todoist task is deleted | [Tasks](docs/contracts/tasks.md) |
 | Writing user-visible text, in either app | [Localization binding](CODING_STANDARDS.md#localization) |
 | Adding web navigation, breadcrumbs, or back links | [Navigation](docs/contracts/navigation.md) |
 | Writing, running, or retiring a migration, backfill, or compatibility shim | [Active migrations and their commands](docs/migrations/README.md), [one-shot code rule](CODING_STANDARDS.md#one-shot-code) |
@@ -66,4 +68,4 @@ Review the PR in this same thread as the runbook's [Review by risk tier](https:/
 
 UI changes follow [general design](docs/standards/general-design.md): screenshots in the PR, and new screens or flows wait for Eric's approval before merge.
 
-Coding agents never merge; the manager merges per the runbook. Never read or change production secrets, and never approve production deployments.
+A coding agent merges only its own PR: on a `full send` brief's green path, or after Eric answered "Mergen" to its own merge question; it then runs the post-merge steps and settles its thread. Every other merge is the manager's, per the runbook. Never read or change production secrets, and never approve production deployments.

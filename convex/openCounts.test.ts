@@ -1,3 +1,4 @@
+import { addDays, isoWeekday } from '@gather/core/civil-date'
 import { describe, expect, test } from 'vitest'
 import {
   alice,
@@ -7,6 +8,7 @@ import {
   testConvex,
 } from '../test/convexHarness'
 import { api } from './_generated/api'
+import { completionDay } from './lib/taskRepeat'
 
 /**
  * The Tasks index's counts (APP-430), through the real function: one answer
@@ -110,6 +112,141 @@ describe('tasks.openCounts', () => {
     expect(of(linked)).toBeUndefined()
     expect(answer).toHaveLength(4)
     expect(of(packing)).toBeDefined()
+  })
+
+  test('a repeating grocery item checked off is not open until it is due (APP-520)', async () => {
+    const { t, house, groceries } = await seed()
+    const as = t.withIdentity(alice)
+    const today = completionDay(undefined)
+    const repeat = { mode: 'afterDone', every: 1, unit: 'week' } as const
+    const [coffee, bins] = await t.run(async (ctx) => {
+      const createdBy = (await ctx.db.query('users').first())!._id
+      return await Promise.all(
+        [groceries, house].map((listId, order) =>
+          ctx.db.insert('tasks', {
+            listId,
+            title: order === 0 ? 'Coffee' : 'Mop',
+            done: false,
+            createdBy,
+            order: 100 + order,
+            dueDate: today,
+            repeat,
+          }),
+        ),
+      )
+    })
+    const count = async (id: string) =>
+      (
+        await as.query(api.tasks.openCounts, { groupSlug: JANSEN })
+      ).find((row) => row.listId === id)?.open
+    // Due today: on the list, Milk and Coffee.
+    expect(await count(groceries)).toBe(2)
+    for (const taskId of [coffee, bins]) {
+      await as.mutation(api.tasks.toggleDone, {
+        taskId,
+        groupSlug: JANSEN,
+        today,
+      })
+    }
+    // Coffee moved on a week and stays open, but waits off the grocery list.
+    const moved = await t.run((ctx) => ctx.db.get(coffee))
+    expect(moved).toMatchObject({ done: false })
+    expect(moved?.dueDate).not.toBe(today)
+    expect(await count(groceries)).toBe(1)
+    // A repeating chore on a list of tasks still counts as open.
+    expect(await count(house)).toBe(4)
+  })
+
+  test('a new repeating item stays on the list until its first check, even when it starts later (APP-988)', async () => {
+    const { t, groceries } = await seed()
+    const as = t.withIdentity(alice)
+    const today = completionDay(undefined)
+    // "Every <the day after tomorrow>": its first date is two days off.
+    const start = addDays(today, 2)
+    const repeat = {
+      mode: 'fixed' as const,
+      every: 1,
+      unit: 'week' as const,
+      weekdays: [isoWeekday(start)],
+    }
+    const taskId = await as.mutation(api.tasks.add, {
+      listId: groceries,
+      groupSlug: JANSEN,
+      title: 'Coffee',
+      repeat,
+      today,
+    })
+    const row = async () =>
+      (
+        await as.query(api.tasks.listByList, {
+          listId: groceries,
+          groupSlug: JANSEN,
+        })
+      ).find((task) => task._id === taskId)
+    const count = async () =>
+      (
+        await as.query(api.tasks.openCounts, { groupSlug: JANSEN, today })
+      ).find((each) => each.listId === groceries)?.open
+    // Not checked yet: on the list beside Milk, though its date is later.
+    expect(await row()).toMatchObject({ dueDate: start })
+    expect((await row())?.everChecked).toBeUndefined()
+    expect(await count()).toBe(2)
+    // Checked once: it moves on a week and waits for that day.
+    const done = await as.mutation(api.tasks.toggleDone, {
+      taskId,
+      groupSlug: JANSEN,
+      today,
+    })
+    expect(await row()).toMatchObject({ everChecked: true, done: false })
+    expect(await count()).toBe(1)
+    // Taking the only check back makes it new again.
+    await as.mutation(api.tasks.undoCompletion, {
+      completionId: done!.completionId,
+      groupSlug: JANSEN,
+    })
+    expect((await row())?.everChecked).toBeUndefined()
+    expect(await count()).toBe(2)
+  })
+
+  test("the caller's day decides, so a waiting item comes back at midnight (APP-991)", async () => {
+    const { t, groceries } = await seed()
+    const as = t.withIdentity(alice)
+    const today = new Date().toISOString().slice(0, 10)
+    const tomorrow = addDays(today, 1)
+    await t.run(async (ctx) => {
+      const createdBy = (await ctx.db.query('users').first())!._id
+      const taskId = await ctx.db.insert('tasks', {
+        listId: groceries,
+        title: 'Coffee',
+        done: false,
+        createdBy,
+        order: 100,
+        dueDate: tomorrow,
+        repeat: { mode: 'afterDone', every: 1, unit: 'week' },
+      })
+      // Checked once, so it waits for tomorrow (APP-988).
+      await ctx.db.insert('taskCompletions', {
+        groupId: (await ctx.db.get(groceries))!.groupId,
+        taskId,
+        completedBy: createdBy,
+        completedAt: Date.now(),
+        completedOn: today,
+        nextDueDate: tomorrow,
+      })
+    })
+    const count = async (day?: string) =>
+      (
+        await as.query(api.tasks.openCounts, {
+          groupSlug: JANSEN,
+          ...(day === undefined ? {} : { today: day }),
+        })
+      ).find((row) => row.listId === groceries)?.open
+    // Coffee waits for tomorrow: only Milk.
+    expect(await count(today)).toBe(1)
+    // The same rows, asked with tomorrow's day: Coffee is back.
+    expect(await count(tomorrow)).toBe(2)
+    // A day that is nobody's today is ignored for the Group's own.
+    expect(await count('not-a-day')).toBe(await count())
   })
 
   test('a packing list says how much is packed', async () => {

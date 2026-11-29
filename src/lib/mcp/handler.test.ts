@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { en } from '@gather/core/messages'
+import { NOTE_MAX_CHARS } from '@gather/core/notes'
 import { getFunctionName } from 'convex/server'
 import { ConvexError } from 'convex/values'
 import { describe, expect, it } from 'vitest'
@@ -236,6 +238,25 @@ describe('Gather MCP endpoint', () => {
       groups: [{ id: 'group_home', name: 'Home', role: 'admin' }],
     })
     expect(out.content[0].text).not.toContain('secret-invite')
+  })
+
+  it("exposes a Group's timeZone in list_groups when set", async () => {
+    const backend = fakeBackend({
+      'groups:myGroups': () => [
+        { ...GROUPS[0], timeZone: 'Europe/Amsterdam' },
+      ],
+    })
+    const out = await callTool(backend, 'list_groups', {})
+    expect(out.structuredContent).toEqual({
+      groups: [
+        {
+          id: 'group_home',
+          name: 'Home',
+          role: 'admin',
+          timeZone: 'Europe/Amsterdam',
+        },
+      ],
+    })
   })
 
   it('calls Convex by the Group slug and strips private fields', async () => {
@@ -589,6 +610,175 @@ describe('Gather MCP endpoint', () => {
     expect(texts.size).toBe(1)
   })
 
+  it('advertises the note limit as the body cap of both note tools', async () => {
+    const listed = await result<{
+      tools: {
+        name: string
+        inputSchema: { properties: { body?: { maxLength?: number } } }
+      }[]
+    }>(
+      await handleGatherMcpRequest(
+        rpc('tools/list'),
+        options(fakeBackend()),
+      ),
+    )
+    for (const name of ['create_note', 'update_note']) {
+      const tool = listed.tools.find((t) => t.name === name)
+      expect(tool?.inputSchema.properties.body?.maxLength).toBe(NOTE_MAX_CHARS)
+    }
+  })
+
+  // The schema only advertises the cap: Convex counts title and body together
+  // and is the one that refuses, so a write of any size has to reach it.
+  const noteWrites = [
+    {
+      tool: 'create_note',
+      mutation: 'notes:create',
+      args: { idempotencyKey: KEY, title: 'T' },
+    },
+    {
+      tool: 'update_note',
+      mutation: 'notes:update',
+      args: { noteId: 'note_1', baseUpdatedAt: '2026-11-12T12:00:00.000Z' },
+    },
+  ]
+
+  describe('update_note sends the version the agent read (APP-994)', () => {
+    const READ = '2026-11-12T12:00:00.000Z'
+    const NEWER = Date.UTC(2026, 10, 12, 12, 5)
+
+    it('passes the version on, and answers the new one', async () => {
+      const backend = fakeBackend({
+        'notes:update': () => ({ status: 'saved', updatedAt: NEWER }),
+      })
+      const out = await callTool(backend, 'update_note', {
+        groupId: 'group_home',
+        noteId: 'note_1',
+        baseUpdatedAt: READ,
+        body: 'mine',
+      })
+      expect(out.isError).toBeUndefined()
+      expect(backend.calls.at(-1)).toMatchObject({
+        name: 'notes:update',
+        args: {
+          groupSlug: 'home',
+          noteId: 'note_1',
+          body: 'mine',
+          baseUpdatedAt: Date.parse(READ),
+        },
+      })
+      expect(out.structuredContent).toMatchObject({
+        updated: true,
+        updatedAt: new Date(NEWER).toISOString(),
+      })
+    })
+
+    it('answers a conflict as an error that names the newer version', async () => {
+      const backend = fakeBackend({
+        'notes:update': () => ({
+          status: 'conflict',
+          note: {
+            title: 'Wifi',
+            body: 'theirs',
+            updatedAt: NEWER,
+            updatedByName: 'Sam',
+          },
+        }),
+      })
+      const out = await callTool(backend, 'update_note', {
+        groupId: 'group_home',
+        noteId: 'note_1',
+        baseUpdatedAt: READ,
+        body: 'mine',
+      })
+      expect(out.isError).toBe(true)
+      expect(out.content[0].text).toContain('Not saved: Sam changed this note')
+      expect(out.content[0].text).toContain(new Date(NEWER).toISOString())
+    })
+
+    it('refuses an edit without the version it is based on', async () => {
+      const backend = fakeBackend()
+      const out = await callTool(backend, 'update_note', {
+        groupId: 'group_home',
+        noteId: 'note_1',
+        body: 'mine',
+      })
+      expect(out.isError).toBe(true)
+      expect(backend.calls.map((call) => call.name)).not.toContain(
+        'notes:update',
+      )
+    })
+  })
+
+  it.each(noteWrites)(
+    '$tool passes a body at the note limit to Convex',
+    async ({ tool, mutation, args }) => {
+      const backend = fakeBackend({ [mutation]: () => 'note_1' })
+      const body = 'a'.repeat(NOTE_MAX_CHARS)
+      const out = await callTool(backend, tool, {
+        groupId: 'group_home',
+        ...args,
+        body,
+      })
+      expect(out.isError).toBeUndefined()
+      expect(backend.calls.at(-1)).toMatchObject({
+        name: mutation,
+        args: { body },
+      })
+    },
+  )
+
+  it.each(noteWrites)(
+    '$tool answers a body over the note limit with the keyed refusal',
+    async ({ tool, mutation, args }) => {
+      const backend = fakeBackend({
+        [mutation]: () => {
+          throw new ConvexError({ kind: 'notes:too-long' })
+        },
+      })
+      const out = await callTool(backend, tool, {
+        groupId: 'group_home',
+        ...args,
+        body: 'a'.repeat(NOTE_MAX_CHARS + 1),
+      })
+      expect(backend.calls.at(-1)?.name).toBe(mutation)
+      expect(out.isError).toBe(true)
+      expect(out.content[0].text).toBe(en.notes.refusals['notes:too-long'])
+      expect(out.content[0].text).toContain(NOTE_MAX_CHARS.toLocaleString('en'))
+    },
+  )
+
+  it('moves a multi-day event, or one occurrence, keeping its own length', async () => {
+    const backend = fakeBackend({
+      'calendar:getCalendarEvent': () => ({
+        _id: 'event_1',
+        id: 'event_1:2026-11-20',
+        calendarId: 'cal_1',
+        calendarName: 'Family',
+        title: 'Camp',
+        date: '2026-11-20',
+        endDate: '2026-11-22',
+        occurrenceDate: '2026-11-20',
+        allDay: true,
+        assigneeIds: [],
+        location: '',
+        notes: '',
+        revision: 1,
+      }),
+      'calendar:updateEvent': () => ({ id: 'event_1', revision: 2 }),
+    })
+    const out = await callTool(backend, 'update_event', {
+      groupId: 'group_home',
+      eventId: 'event_1',
+      date: '2026-11-25',
+    })
+    expect(out.isError).toBeUndefined()
+    expect(backend.calls.at(-1)?.args).toMatchObject({
+      date: '2026-11-25',
+      endDate: '2026-11-27',
+    })
+  })
+
   it('updates an event from its current revision, keeping what was not passed', async () => {
     const backend = fakeBackend({
       'calendar:getCalendarEvent': () => ({
@@ -623,12 +813,14 @@ describe('Gather MCP endpoint', () => {
       calendarId: 'cal_1',
       title: 'Dentist',
       date: '2026-11-20',
+      endDate: null,
       allDay: false,
       startMinutes: 630,
       endMinutes: 660,
       assigneeIds: ['user_a'],
       location: 'Main St',
       notes: null,
+      repeat: null,
     })
   })
 
@@ -958,24 +1150,21 @@ describe('Gather MCP endpoint', () => {
         isDone: true,
         continueCursor: '',
       }),
-      'calendar:listEvents': () => ({
-        page: [
-          {
-            _id: 'event_1',
-            calendarId: 'cal_1',
-            calendarName: 'Family',
-            title: 'Dentist',
-            date: '2026-11-19',
-            allDay: false,
-            startMinutes: 540,
-            endMinutes: 600,
-            location: '',
-            notes: '',
-          },
-        ],
-        isDone: true,
-        continueCursor: '',
-      }),
+      'calendar:listOccurrences': () => [
+        {
+          _id: 'event_1',
+          id: 'event_1',
+          calendarId: 'cal_1',
+          calendarName: 'Family',
+          title: 'Dentist',
+          date: '2026-11-19',
+          allDay: false,
+          startMinutes: 540,
+          endMinutes: 600,
+          location: '',
+          notes: '',
+        },
+      ],
     })
     const out = await callTool(backend, 'show_week_agenda', {
       groupId: 'group_home',
@@ -1023,7 +1212,42 @@ describe('Gather MCP endpoint', () => {
     const out = await callTool(backend, 'show_week_agenda', {
       groupId: 'group_home',
     })
-    expect(out.structuredContent).toMatchObject({ today: '2026-11-18' })
+    expect(out.structuredContent).toMatchObject({
+      today: '2026-11-18',
+      timeZone: 'Pacific/Kiritimati',
+    })
+  })
+
+  it('show_week_agenda hands its UTC fallback zone to the view when the Group has none', async () => {
+    const backend = fakeBackend({
+      'calendar:listCalendars': () => ({
+        page: [],
+        isDone: true,
+        continueCursor: '',
+      }),
+    })
+    const out = await callTool(backend, 'show_week_agenda', {
+      groupId: 'group_home',
+    })
+    expect(out.structuredContent).toMatchObject({
+      today: '2026-11-17',
+      timeZone: 'UTC',
+    })
+  })
+
+  it("gives the task list view the Group's zone", async () => {
+    const backend = fakeBackend({
+      'groups:myGroups': () => [{ ...GROUPS[0], timeZone: 'Pacific/Kiritimati' }],
+      'taskLists:list': () => [
+        { _id: 'list_1', name: 'Groceries', provider: 'local', writable: true },
+      ],
+      'tasks:listByList': () => [],
+    })
+    const shown = await callTool(backend, 'show_task_list', {
+      groupId: 'group_home',
+      listId: 'list_1',
+    })
+    expect(shown.structuredContent).toMatchObject({ timeZone: 'Pacific/Kiritimati' })
   })
 
   it('shows a task list as writable only with the write scope', async () => {

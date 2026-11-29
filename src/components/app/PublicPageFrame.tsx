@@ -1,6 +1,7 @@
+import { legalPageUrl } from '@gather/core/legal'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { useMessages } from '../../lib/i18n'
+import { useI18n, useMessages } from '../../lib/i18n'
 
 interface PublicPageFrameProps {
   eyebrow: string
@@ -21,6 +22,7 @@ export function PublicPageFrame({
   wide = false,
 }: PublicPageFrameProps) {
   const messages = useMessages()
+  const { locale } = useI18n()
   const { publicFrame } = messages.shell
 
   return (
@@ -66,16 +68,15 @@ export function PublicPageFrame({
             </div>
             {children}
           </div>
-          {/* Every signed-out page links the statement: the store listings and
-              the phone point at it, and so does anyone deciding whether to sign
-              up. */}
+          {/* Every signed-out page links the shared policy on appelent.nl
+              (APP-630), for anyone deciding whether to sign up. */}
           <footer className="text-center text-xs text-[var(--muted)]">
-            <Link
-              to="/privacy"
+            <a
+              href={legalPageUrl('privacy', locale)}
               className="text-[var(--ink)] underline underline-offset-2"
             >
-              {messages.privacy.title}
-            </Link>
+              {messages.legal.privacy}
+            </a>
           </footer>
         </section>
       </div>

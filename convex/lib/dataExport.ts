@@ -132,6 +132,9 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   // A phone's push token and the sends queued for it: delivery plumbing, and
   // the token is a credential for reaching that phone (APP-298).
   pushDevices: { exclude: 'bookkeeping' },
+  watchDevices: { exclude: 'bookkeeping' },
+  // A signed-in TV's key hash and name: a credential, like a watch's (APP-1006).
+  tvGrants: { exclude: 'bookkeeping' },
   scheduledNotifications: { exclude: 'bookkeeping' },
   // Shared across every Group and keyed by a product name only: nobody's.
   groceryCategoryCache: { exclude: 'reference-data' },
@@ -178,6 +181,8 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
     index: 'by_calendar',
     field: 'calendarId',
   },
+  // A repeating event's cancelled and edited occurrences (APP-330).
+  calendarEventExceptions: { scope: 'group', index: 'by_group' },
   babies: {
     scope: 'group',
     index: 'by_group',
@@ -200,6 +205,10 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   recurringCosts: { scope: 'group', index: 'by_group' },
   savingsGoals: { scope: 'group', index: 'by_group' },
   splitScenarios: { scope: 'group', index: 'by_group' },
+  expensePots: { scope: 'group', index: 'by_group_status' },
+  potParticipants: { scope: 'group', index: 'by_group' },
+  potExpenses: { scope: 'group', index: 'by_group' },
+  potHistory: { scope: 'group', index: 'by_group' },
   holdings: { scope: 'group', index: 'by_group' },
   holdingTransactions: { scope: 'group', index: 'by_group' },
   financeSettings: { scope: 'group', index: 'by_group' },

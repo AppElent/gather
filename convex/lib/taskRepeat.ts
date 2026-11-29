@@ -13,6 +13,7 @@ import {
   compareIsoDates,
   daysBetween,
   isIsoDate,
+  isoDateIn,
 } from '@gather/core/civil-date'
 import {
   firstScheduledDate,
@@ -22,17 +23,21 @@ import {
 } from '@gather/core/task-repeat'
 import { ConvexError } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
-import type { MutationCtx } from '../_generated/server'
+import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { reopenSubtasks, shiftSubtaskDates } from './subtasks'
 import { shiftedReminder, syncSend } from './taskReminders'
 
 /**
  * The completer's calendar day. A phone sends its own; anything else (an
- * installed app from before repeats, the web, an agent) gets the day in the
- * Netherlands. A sent day more than one day from UTC's is no device's today
- * and is ignored rather than trusted.
+ * installed app from before repeats, the web, an agent) gets the Group's day,
+ * or the one in the Netherlands when the Group has no zone. A sent day more
+ * than one day from UTC's is nobody's today and is ignored.
  */
-export function completionDay(sent: string | undefined, now = Date.now()) {
+export function completionDay(
+  sent: string | undefined,
+  timeZone?: string,
+  now = Date.now(),
+) {
   if (sent && isIsoDate(sent)) {
     const utc = new Date(now).toISOString().slice(0, 10)
     if (
@@ -40,6 +45,14 @@ export function completionDay(sent: string | undefined, now = Date.now()) {
       compareIsoDates(sent, addDays(utc, 1)) <= 0
     ) {
       return sent
+    }
+  }
+  if (timeZone !== undefined) {
+    try {
+      return isoDateIn(timeZone)(now)
+    } catch {
+      // A stored zone this runtime cannot parse falls back to the Dutch day,
+      // not the server's own UTC calendar.
     }
   }
   return amsterdamIsoDate(now)
@@ -163,6 +176,28 @@ export function isRepeating(
   task: Doc<'tasks'>,
 ): task is Doc<'tasks'> & { repeat: TaskRepeat } {
   return task.repeat !== undefined
+}
+
+/**
+ * The rows, each open repeating one marked `everChecked` once it has a
+ * completion (APP-988): a grocery item waits off the list for its next date
+ * only after it was checked, not when its first date is later. One indexed
+ * read per open repeating row; the others are left as they are.
+ */
+export async function withEverChecked<T extends Doc<'tasks'>>(
+  ctx: QueryCtx,
+  rows: readonly T[],
+): Promise<(T & { everChecked?: true })[]> {
+  return await Promise.all(
+    rows.map(async (row) => {
+      if (row.done || row.repeat === undefined) return row
+      const completion = await ctx.db
+        .query('taskCompletions')
+        .withIndex('by_task', (q) => q.eq('taskId', row._id))
+        .first()
+      return completion ? { ...row, everChecked: true as const } : row
+    }),
+  )
 }
 
 /** A task's completions, newest first. */

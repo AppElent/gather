@@ -9,6 +9,7 @@
  * internal functions only, to the action that puts it on the socket.
  */
 import {
+  ENERGY_ASSET_KIND_OF,
   ENERGY_CHANNEL_ORDER,
   energyChannelsOverlap,
   energyChannelUnit,
@@ -28,21 +29,29 @@ import {
 } from './_generated/server'
 import { rejectConnectedApps } from './lib/connectedApps'
 import {
+  energyAssetKindValidator,
   energyChannelKindValidator,
   energySourceKindValidator,
   energySourceStatusValidator,
   energyTariffValidator,
+  energyUnitValidator,
 } from './lib/energy'
+import { linkChannelsToAssets } from './lib/energyAssetLinks'
 import {
   IMPORT_MS,
   MAX_CHANNELS,
   mostChannelsInAMonth,
 } from './lib/energyChannelLimit'
 import { reconcileManualChannels } from './lib/energyManual'
-import { primarySiteOf } from './lib/energyUsage'
+import { primarySiteOf, siteAssets } from './lib/energyUsage'
 import { requireGroupBySlug } from './lib/groupAccess'
 
 const HOUR_MS = 3_600_000
+/** The sources an admin connects, as opposed to typing readings. */
+const connectedKindValidator = v.union(
+  v.literal('homeAssistant'),
+  v.literal('enelogic'),
+)
 /** A brand, so the same in every language. */
 const HOME_ASSISTANT_LABEL = 'Home Assistant'
 /** Sources started per cron step, and the pause between two of them. */
@@ -78,8 +87,11 @@ async function siteRows(ctx: QueryCtx, siteId: Id<'energySites'>) {
   return {
     sources,
     channels: channels.filter((each) => each.retiredAt === undefined),
+    replaced: channels.filter((each) => each.retiredReason === 'meterSwap'),
   }
 }
+
+const pointValidator = v.object({ value: v.number(), at: v.number() })
 
 /** The address's sources and channels, or null while there is no address. */
 export const list = query({
@@ -119,6 +131,36 @@ export const list = query({
           kind: energyChannelKindValidator,
           tariff: v.optional(energyTariffValidator),
           statisticId: v.optional(v.string()),
+          /** The solar panels or battery it measures (APP-1011). */
+          assetId: v.optional(v.id('energyAssets')),
+        }),
+      ),
+      /** The typed meters in use, each with its last reading (APP-721). */
+      meters: v.array(
+        v.object({
+          _id: v.id('energyChannels'),
+          kind: energyChannelKindValidator,
+          tariff: v.optional(energyTariffValidator),
+          unit: energyUnitValidator,
+          last: v.union(pointValidator, v.null()),
+        }),
+      ),
+      /** Typed meters replaced by a new one, newest first (APP-721). */
+      replaced: v.array(
+        v.object({
+          _id: v.id('energyChannels'),
+          kind: energyChannelKindValidator,
+          tariff: v.optional(energyTariffValidator),
+          retiredAt: v.number(),
+          readingCount: v.number(),
+        }),
+      ),
+      /** The site's assets, so a channel can say whose it is. */
+      assets: v.array(
+        v.object({
+          _id: v.id('energyAssets'),
+          kind: energyAssetKindValidator,
+          name: v.string(),
         }),
       ),
     }),
@@ -127,8 +169,52 @@ export const list = query({
     const { group, role } = await requireGroupBySlug(ctx, args.groupSlug)
     const site = await primarySiteOf(ctx, group._id)
     if (!site) return null
-    const { sources, channels } = await siteRows(ctx, site._id)
+    const [{ sources, channels, replaced }, assets] = await Promise.all([
+      siteRows(ctx, site._id),
+      siteAssets(ctx, site._id),
+    ])
     const canManage = role === 'admin'
+    const manual = new Set(
+      sources.filter((each) => each.kind === 'manual').map((each) => each._id),
+    )
+    const lastOf = (channelId: Id<'energyChannels'>) =>
+      ctx.db
+        .query('energyReadings')
+        .withIndex('by_channel_at', (q) => q.eq('channelId', channelId))
+        .order('desc')
+        .first()
+    const meters = await Promise.all(
+      channels
+        .filter((each) => manual.has(each.sourceId))
+        .sort(byChannel)
+        .map(async ({ _id, kind, tariff, unit }) => {
+          const last = await lastOf(_id)
+          return {
+            _id,
+            kind,
+            tariff,
+            unit,
+            last: last ? { value: last.value, at: last.at } : null,
+          }
+        }),
+    )
+    const replacedMeters = await Promise.all(
+      replaced
+        .sort((a, b) => (b.retiredAt ?? 0) - (a.retiredAt ?? 0) || byChannel(a, b))
+        .map(async ({ _id, kind, tariff, retiredAt }) => ({
+          _id,
+          kind,
+          tariff,
+          retiredAt: retiredAt ?? 0,
+          // One reading a day at most, so a meter's whole life is small.
+          readingCount: (
+            await ctx.db
+              .query('energyReadings')
+              .withIndex('by_channel_at', (q) => q.eq('channelId', _id))
+              .collect()
+          ).length,
+        })),
+    )
     return {
       siteName: site.name,
       canManage,
@@ -173,8 +259,52 @@ export const list = query({
         kind: each.kind,
         tariff: each.tariff,
         statisticId: each.externalRef,
+        assetId: each.assetId,
       })),
+      meters,
+      replaced: replacedMeters,
+      assets: assets.map(({ _id, kind, name }) => ({ _id, kind, name })),
     }
+  },
+})
+
+/**
+ * Say which of the site's panels or batteries a channel measures (APP-1011),
+ * for a site with more than one of a kind. Any Member, as for the assets
+ * themselves. Refused as not found when either is not this site's, the
+ * channel is retired, or the asset is of another kind.
+ */
+export const setChannelAsset = mutation({
+  args: {
+    groupSlug: v.string(),
+    channelId: v.id('energyChannels'),
+    assetId: v.id('energyAssets'),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    // Stays in the app (ADR-0046).
+    await rejectConnectedApps(ctx)
+    const { group } = await requireGroupBySlug(ctx, args.groupSlug)
+    const site = await primarySiteOf(ctx, group._id)
+    const [channel, asset] = await Promise.all([
+      ctx.db.get(args.channelId),
+      ctx.db.get(args.assetId),
+    ])
+    if (
+      !site ||
+      !channel ||
+      !asset ||
+      channel.siteId !== site._id ||
+      asset.siteId !== site._id ||
+      channel.retiredAt !== undefined ||
+      ENERGY_ASSET_KIND_OF[channel.kind] !== asset.kind
+    ) {
+      throw new ConvexError(energyRefusal('notFound'))
+    }
+    if (channel.assetId !== asset._id) {
+      await ctx.db.patch(channel._id, { assetId: asset._id })
+    }
+    return null
   },
 })
 
@@ -183,7 +313,11 @@ export const list = query({
  * read stay; typed meters Home Assistant had replaced are asked for again.
  */
 export const disconnect = mutation({
-  args: { groupSlug: v.string() },
+  args: {
+    groupSlug: v.string(),
+    /** Home Assistant when left out, as before Enelogic (APP-497). */
+    kind: v.optional(connectedKindValidator),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     // Stays in the app (ADR-0046).
@@ -192,7 +326,11 @@ export const disconnect = mutation({
     if (role !== 'admin') throw new ConvexError(energyRefusal('adminOnly'))
     const site = await primarySiteOf(ctx, group._id)
     if (!site) throw new ConvexError(energyRefusal('notFound'))
-    const source = await homeAssistantSource(ctx, site._id)
+    const source = await sourceOfKind(
+      ctx,
+      site._id,
+      args.kind ?? 'homeAssistant',
+    )
     if (!source) throw new ConvexError(energyRefusal('notFound'))
     await cancelImports(ctx, source._id)
     await ctx.db.patch(source._id, {
@@ -205,12 +343,16 @@ export const disconnect = mutation({
   },
 })
 
-async function homeAssistantSource(ctx: QueryCtx, siteId: Id<'energySites'>) {
-  const sources = await ctx.db
+/** A site's one source of a kind, or null. */
+export async function sourceOfKind(
+  ctx: QueryCtx,
+  siteId: Id<'energySites'>,
+  kind: Doc<'energySources'>['kind'],
+) {
+  return await ctx.db
     .query('energySources')
-    .withIndex('by_site', (q) => q.eq('siteId', siteId))
-    .collect()
-  return sources.find((each) => each.kind === 'homeAssistant') ?? null
+    .withIndex('by_site_kind', (q) => q.eq('siteId', siteId).eq('kind', kind))
+    .first()
 }
 
 /**
@@ -265,15 +407,21 @@ const channelChoiceValidator = v.object({
  * hands them the stored connection and what the site already measures.
  */
 export const connectContext = internalQuery({
-  args: { groupSlug: v.string() },
+  args: {
+    groupSlug: v.string(),
+    /** Home Assistant when left out (APP-497 added Enelogic). */
+    kind: v.optional(connectedKindValidator),
+  },
   handler: async (ctx, args) => {
     const { group, role } = await requireGroupBySlug(ctx, args.groupSlug)
     if (role !== 'admin') throw new ConvexError(energyRefusal('adminOnly'))
     const site = await primarySiteOf(ctx, group._id)
     if (!site) throw new ConvexError(energyRefusal('notFound'))
     const { sources, channels } = await siteRows(ctx, site._id)
-    const source = sources.find((each) => each.kind === 'homeAssistant')
+    const kind = args.kind ?? 'homeAssistant'
+    const source = sources.find((each) => each.kind === kind)
     return {
+      sourceId: source?._id ?? null,
       baseUrl: source?.baseUrl ?? null,
       secret: source?.secret ?? null,
       own: channels
@@ -314,7 +462,7 @@ export const saveConnection = internalMutation({
     if (!site) throw new ConvexError(energyRefusal('notFound'))
     checkChoices(args.channels)
 
-    const existing = await homeAssistantSource(ctx, site._id)
+    const existing = await sourceOfKind(ctx, site._id, 'homeAssistant')
     const unchanged =
       Boolean(existing?.secret) && existing?.baseUrl === args.baseUrl
     if (args.storedToken && !(unchanged && existing?.secret === args.secret)) {
@@ -347,73 +495,12 @@ export const saveConnection = internalMutation({
     if (!sourceId) return null
     const source = sourceId
 
-    const left = await ctx.db
-      .query('energyChannels')
-      .withIndex('by_source', (q) => q.eq('sourceId', source))
-      .collect()
-    // The one in use before a retired one, the newest first.
-    left.sort(
-      (a, b) =>
-        Number(a.retiredAt !== undefined) - Number(b.retiredAt !== undefined) ||
-        b._creationTime - a._creationTime,
-    )
-    const take = (match: (channel: Doc<'energyChannels'>) => boolean) => {
-      const at = left.findIndex(match)
-      return at < 0 ? undefined : left.splice(at, 1)[0]
-    }
-    const open: typeof args.channels = []
-    const carryOn = (
-      channel: Doc<'energyChannels'>,
-      statisticId: string,
-    ) =>
-      ctx.db.patch(channel._id, {
-        externalRef: statisticId,
-        retiredAt: undefined,
-      })
-    for (const choice of args.channels) {
-      const same = take(
-        (each) =>
-          each.kind === choice.kind &&
-          each.tariff === choice.tariff &&
-          each.externalRef === choice.statisticId,
-      )
-      if (same) await carryOn(same, choice.statisticId)
-      else open.push(choice)
-    }
-    for (const choice of open) {
-      const kin = take(
-        (each) => each.kind === choice.kind && each.tariff === choice.tariff,
-      )
-      if (kin) {
-        await carryOn(kin, choice.statisticId)
-      } else {
-        await ctx.db.insert('energyChannels', {
-          groupId: group._id,
-          siteId: site._id,
-          sourceId: source,
-          kind: choice.kind,
-          tariff: choice.tariff,
-          unit: energyChannelUnit(choice.kind),
-          externalRef: choice.statisticId,
-        })
-      }
-    }
-    for (const channel of left) {
-      if (channel.retiredAt === undefined) {
-        await ctx.db.patch(channel._id, { retiredAt: Date.now() })
-      }
-    }
-    // Usage reads a month of hours, of retired channels too.
-    const channels = await ctx.db
-      .query('energyChannels')
-      .withIndex('by_source', (q) => q.eq('sourceId', source))
-      .collect()
-    if (
-      (await mostChannelsInAMonth(ctx, channels, Date.now())) > MAX_CHANNELS
-    ) {
-      throw new ConvexError(energyRefusal('tooManyChannels'))
-    }
-    await reconcileManualChannels(ctx, site._id)
+    await applyChannels(ctx, {
+      groupId: group._id,
+      siteId: site._id,
+      sourceId: source,
+      channels: args.channels,
+    })
     await ctx.scheduler.runAfter(
       0,
       internal.energyHomeAssistant.syncSource,
@@ -433,7 +520,97 @@ export const saveConnection = internalMutation({
   },
 })
 
-function checkChoices(
+type ChannelChoice = {
+  kind: Doc<'energyChannels'>['kind']
+  tariff?: 't1' | 't2'
+  statisticId: string
+}
+
+/**
+ * Give a connected source exactly these channels. A channel switched off is
+ * retired with its history; switched on again, or given another sensor, the
+ * same channel carries on, so its hours never exist twice.
+ */
+export async function applyChannels(
+  ctx: MutationCtx,
+  args: {
+    groupId: Id<'groups'>
+    siteId: Id<'energySites'>
+    sourceId: Id<'energySources'>
+    channels: readonly ChannelChoice[]
+  },
+) {
+  const left = await ctx.db
+    .query('energyChannels')
+    .withIndex('by_source', (q) => q.eq('sourceId', args.sourceId))
+    .collect()
+  // The one in use before a retired one, the newest first.
+  left.sort(
+    (a, b) =>
+      Number(a.retiredAt !== undefined) - Number(b.retiredAt !== undefined) ||
+      b._creationTime - a._creationTime,
+  )
+  const take = (match: (channel: Doc<'energyChannels'>) => boolean) => {
+    const at = left.findIndex(match)
+    return at < 0 ? undefined : left.splice(at, 1)[0]
+  }
+  const open: ChannelChoice[] = []
+  const carryOn = (
+    channel: Doc<'energyChannels'>,
+    statisticId: string,
+  ) =>
+    ctx.db.patch(channel._id, {
+      externalRef: statisticId,
+      retiredAt: undefined,
+    })
+  for (const choice of args.channels) {
+    const same = take(
+      (each) =>
+        each.kind === choice.kind &&
+        each.tariff === choice.tariff &&
+        each.externalRef === choice.statisticId,
+    )
+    if (same) await carryOn(same, choice.statisticId)
+    else open.push(choice)
+  }
+  for (const choice of open) {
+    const kin = take(
+      (each) => each.kind === choice.kind && each.tariff === choice.tariff,
+    )
+    if (kin) {
+      await carryOn(kin, choice.statisticId)
+    } else {
+      await ctx.db.insert('energyChannels', {
+        groupId: args.groupId,
+        siteId: args.siteId,
+        sourceId: args.sourceId,
+        kind: choice.kind,
+        tariff: choice.tariff,
+        unit: energyChannelUnit(choice.kind),
+        externalRef: choice.statisticId,
+      })
+    }
+  }
+  for (const channel of left) {
+    if (channel.retiredAt === undefined) {
+      await ctx.db.patch(channel._id, { retiredAt: Date.now() })
+    }
+  }
+  // Usage reads a month of hours, of retired channels too.
+  const channels = await ctx.db
+    .query('energyChannels')
+    .withIndex('by_source', (q) => q.eq('sourceId', args.sourceId))
+    .collect()
+  if (
+    (await mostChannelsInAMonth(ctx, channels, Date.now())) > MAX_CHANNELS
+  ) {
+    throw new ConvexError(energyRefusal('tooManyChannels'))
+  }
+  await reconcileManualChannels(ctx, args.siteId)
+  await linkChannelsToAssets(ctx, args.siteId)
+}
+
+export function checkChoices(
   channels: readonly {
     kind: Doc<'energyChannels'>['kind']
     tariff?: 't1' | 't2'
@@ -581,7 +758,8 @@ export const beginSync = internalMutation({
 export const storeIntervals = internalMutation({
   args: {
     sourceId: v.id('energySources'),
-    baseUrl: v.string(),
+    /** Home Assistant's; Enelogic has none (APP-497). */
+    baseUrl: v.optional(v.string()),
     importId: v.optional(v.id('_scheduled_functions')),
     batches: v.array(
       v.object({
@@ -700,6 +878,11 @@ export const finishSync = internalMutation({
       v.literal('syncFailed'),
     ),
     missing: v.array(v.string()),
+    /**
+     * Statistics whose sensor stopped reporting (APP-728). Said only while
+     * there is no problem, and the source stays `ok`.
+     */
+    stale: v.optional(v.array(v.string())),
     /** The import this run belongs to, and its next try. */
     importId: v.optional(v.id('_scheduled_functions')),
     retryId: v.optional(v.id('_scheduled_functions')),
@@ -756,7 +939,9 @@ export const finishSync = internalMutation({
       await ctx.db.patch(source._id, {
         status: 'ok',
         lastSyncedAt: Date.now(),
-        lastError: undefined,
+        lastError: args.stale?.length
+          ? energySourceProblemValue('statisticStale', args.stale)
+          : undefined,
       })
     } else {
       await ctx.db.patch(source._id, {
@@ -969,7 +1154,8 @@ const SYNCED_STATUSES = ['ok', 'error', 'syncing'] as const
 
 /**
  * Start a sync of every connected Home Assistant, a page at a time: hourly of
- * new hours, or daily (`lookback`) of corrections to stored ones.
+ * new hours, or daily (`lookback`) of corrections to stored ones. With `kind`
+ * Enelogic, of every connected Enelogic account instead (`crons.ts`).
  */
 export const startSyncs = internalMutation({
   args: {
@@ -978,23 +1164,28 @@ export const startSyncs = internalMutation({
     ),
     cursor: v.optional(v.string()),
     lookback: v.optional(v.boolean()),
+    /** Home Assistant when left out; Enelogic has no lookback (APP-497). */
+    kind: v.optional(connectedKindValidator),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const status = args.status ?? SYNCED_STATUSES[0]
+    const kind = args.kind ?? 'homeAssistant'
     const page = await ctx.db
       .query('energySources')
       .withIndex('by_kind_status', (q) =>
-        q.eq('kind', 'homeAssistant').eq('status', status),
+        q.eq('kind', kind).eq('status', status),
       )
       .paginate({ numItems: SOURCES_PER_STEP, cursor: args.cursor ?? null })
     for (const [index, source] of page.page.entries()) {
       if (!source.secret) continue
       await ctx.scheduler.runAfter(
         index * SYNC_STAGGER_MS,
-        args.lookback
-          ? internal.energyHomeAssistant.lookbackSource
-          : internal.energyHomeAssistant.syncSource,
+        kind === 'enelogic'
+          ? internal.energyEnelogic.syncSource
+          : args.lookback
+            ? internal.energyHomeAssistant.lookbackSource
+            : internal.energyHomeAssistant.syncSource,
         { sourceId: source._id },
       )
     }
@@ -1009,6 +1200,7 @@ export const startSyncs = internalMutation({
           status: next,
           ...(page.isDone ? {} : { cursor: page.continueCursor }),
           ...(args.lookback ? { lookback: true } : {}),
+          ...(args.kind ? { kind: args.kind } : {}),
         },
       )
     }

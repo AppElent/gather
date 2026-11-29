@@ -2,7 +2,9 @@ import { describe, expect, test } from 'vitest'
 
 import { en, nl } from './messages'
 import {
+  accountNoticeLink,
   assignmentBody,
+  DEVICES_PATH,
   isExpoPushToken,
   mayNotify,
   notificationLink,
@@ -24,6 +26,17 @@ describe('mayNotify', () => {
     expect(mayNotify('eventReminder', switches, false)).toBe(true)
   })
 
+  test('the cheapest-hours push has no switch: its opt-in is on the membership', () => {
+    const allOff = {
+      taskReminders: false,
+      taskAssignments: false,
+      eventReminders: false,
+      eventAssignments: false,
+    }
+    expect(mayNotify('energyCheapestHours', allOff, false)).toBe(true)
+    expect(mayNotify('energyCheapestHours', undefined, true)).toBe(false)
+  })
+
   test('a muted Group sends nothing whatever the switches say', () => {
     expect(mayNotify('taskAssignment', { taskAssignments: true }, true)).toBe(
       false,
@@ -36,6 +49,7 @@ describe('notification links', () => {
     for (const target of [
       { type: 'task', id: 'k57abc123' },
       { type: 'event', id: 'j9xyz' },
+      { type: 'energyPrices', day: '2026-11-24' },
     ] as const) {
       const link = notificationLink({ url: notificationPath('home', target) })
       expect(link?.groupSlug).toBe('home')
@@ -63,6 +77,10 @@ describe('notification links', () => {
     { url: '/g/home/calendar/j9/edit' },
     { url: '/g/%E0%A4%A/tasks/task/k1' },
     { url: `/g/home/tasks/task/${'k'.repeat(300)}` },
+    { url: '/g/home/energy/prices' },
+    { url: '/g/home/energy/prices/tomorrow' },
+    { url: '/g/home/energy/prices/2026-13-40' },
+    { url: '/g/home/energy/prices/2026-11-24/x' },
   ])('refuses %j', (data) => {
     expect(notificationLink(data)).toBeNull()
   })
@@ -102,5 +120,26 @@ describe('assignmentBody (APP-302)', () => {
     expect(shortDay('2026-01-01', en.notifications.short)).toBe('Thu 1 Jan')
     expect(shortDay('2026-12-31', nl.notifications.short)).toBe('do 31 dec')
     expect(shortDay('not a date', en.notifications.short)).toBeNull()
+  })
+})
+
+describe('accountNoticeLink', () => {
+  test('opens Devices for a new-TV notice, and nothing else', () => {
+    expect(accountNoticeLink({ url: DEVICES_PATH })).toBe(
+      '/settings/account/devices',
+    )
+    for (const data of [
+      null,
+      'x',
+      {},
+      { url: '/settings/account' },
+      { url: `${DEVICES_PATH}/../delete` },
+      { url: notificationPath('home', { type: 'task', id: 'abc' }) },
+    ])
+      expect(accountNoticeLink(data)).toBeNull()
+  })
+
+  test('is no Group link, so a Group handoff never sees it', () => {
+    expect(notificationLink({ url: DEVICES_PATH })).toBeNull()
   })
 })

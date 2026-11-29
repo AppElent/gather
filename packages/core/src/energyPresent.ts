@@ -15,6 +15,7 @@ import {
   energyReadingOverdue,
   readEnergySourceProblem,
 } from './energyHomeAssistant'
+import { ENERGY_ASSET_KIND_OF, type EnergyAssetKind } from './energySolar'
 import { amsterdamDayOf } from './energyUsage'
 import { formatMoney } from './finance/money'
 import { fmt, plural } from './i18n'
@@ -372,6 +373,18 @@ export function energySourceProblemLine(
       })
 }
 
+/**
+ * The statistics of a source that still reads but whose sensors stopped
+ * reporting (APP-728): only Sources says so, per source and per channel.
+ */
+export function energyStaleStatistics(
+  source: Pick<EnergySourceState, 'status' | 'lastError'>,
+): string[] {
+  if (source.status !== 'ok') return []
+  const read = readEnergySourceProblem(source.lastError)
+  return read?.problem === 'statisticStale' ? read.statistics : []
+}
+
 /** A connected source's line under Sources, and whether it is a problem. */
 export function energySourceLine(
   source: EnergySourceState & { channelCount: number },
@@ -381,6 +394,22 @@ export function energySourceLine(
 ): { text: string; problem: boolean } {
   const problem = energySourceProblemLine(source, now, words, locale)
   if (problem) return { text: problem, problem: true }
+  const stale = energyStaleStatistics(source)
+  if (stale.length > 0) {
+    const text = fmt(words.sources.problems.statisticStale, {
+      statistics: stale.join(', '),
+    })
+    return {
+      text:
+        source.lastSyncedAt === undefined
+          ? text
+          : fmt(words.sources.problemLine, {
+              problem: text,
+              when: formatEnergyMoment(source.lastSyncedAt, now, locale),
+            }),
+      problem: true,
+    }
+  }
   const channels = plural(
     locale,
     source.channelCount,
@@ -498,34 +527,105 @@ export function energyHomeHasProblem(
 }
 
 /**
- * The channels list: a split meter's two counters on one row, and a
- * battery's two directions, each with the source it comes from.
+ * A row of the channels list (`energyChannelRows`), with the channel and asset
+ * ids of the caller's type.
  */
-export function energyChannelRows(
+export interface EnergyChannelRow<C extends string = string, A extends string = string> {
+  key: string
+  name: string
+  sourceId: string
+  stale: boolean
+  /** Which of several channels of a kind it is: its sensor. */
+  detail?: string
+  /**
+   * The Asset row (APP-1011): only when the site has more than one asset of
+   * the kind this channel measures, so the reader says whose it is.
+   */
+  asset?: {
+    channelId: C
+    assetId: A | null
+    options: { _id: A; name: string }[]
+  }
+}
+
+/**
+ * The channels list: a split meter's two counters on one row, and a
+ * battery's two directions, each with the source it comes from. With more
+ * than one asset of a kind, each channel of that kind has a row of its own
+ * and says whose it is.
+ */
+export function energyChannelRows<
+  C extends string = string,
+  A extends string = string,
+>(
   channels: readonly {
+    _id?: C
     sourceId: string
     kind: EnergyChannelKind
     tariff?: EnergyTariff
+    statisticId?: string
+    assetId?: A
   }[],
   words: EnergyWords,
-): { key: string; name: string; sourceId: string }[] {
-  const rows: { key: string; name: string; sourceId: string }[] = []
+  /** Statistics whose sensor stopped reporting (`energyStaleStatistics`). */
+  stale: readonly string[] = [],
+  /** The site's solar panels and batteries. */
+  assets: readonly { _id: A; kind: EnergyAssetKind; name: string }[] = [],
+): EnergyChannelRow<C, A>[] {
+  const rows: EnergyChannelRow<C, A>[] = []
+  const isStale = (each: (typeof channels)[number]) =>
+    each.statisticId !== undefined && stale.includes(each.statisticId)
   const of = (sourceId: string, kind: EnergyChannelKind) =>
     channels.filter((each) => each.sourceId === sourceId && each.kind === kind)
+  const optionsOf = (kind: EnergyChannelKind) => {
+    const assetKind = ENERGY_ASSET_KIND_OF[kind]
+    const own = assets.filter((each) => each.kind === assetKind)
+    return own.length > 1
+      ? own.map(({ _id, name }) => ({ _id, name }))
+      : null
+  }
   const sourceIds = [...new Set(channels.map((each) => each.sourceId))]
   for (const kind of ENERGY_CHANNEL_ORDER) {
+    const options = optionsOf(kind)
     for (const sourceId of sourceIds) {
       const own = of(sourceId, kind)
       if (own.length === 0) continue
+      if (options) {
+        for (const channel of own) {
+          rows.push({
+            key: channel._id ?? `${sourceId}:${kind}:${channel.statisticId}`,
+            sourceId,
+            stale: isStale(channel),
+            name: energyChannelName(channel, words),
+            ...(own.length > 1 && channel.statisticId
+              ? { detail: channel.statisticId }
+              : {}),
+            ...(channel._id
+              ? {
+                  asset: {
+                    channelId: channel._id,
+                    assetId: options.some((each) => each._id === channel.assetId)
+                      ? (channel.assetId ?? null)
+                      : null,
+                    options,
+                  },
+                }
+              : {}),
+          })
+        }
+        continue
+      }
       const battery = of(sourceId, 'batteryCharge').length > 0
       if (kind === 'batteryDischarge' && battery) continue
       const both =
         kind === 'batteryCharge' && of(sourceId, 'batteryDischarge').length > 0
       const split = new Set(own.map((each) => each.tariff)).size === 2
       const first = own[0] as (typeof own)[number]
+      const merged = both ? [...own, ...of(sourceId, 'batteryDischarge')] : own
       rows.push({
         key: `${sourceId}:${kind}`,
         sourceId,
+        stale: merged.some(isStale),
         name: both
           ? words.sources.battery
           : split
@@ -541,3 +641,6 @@ export function energyChannelRows(
 
 // -- Prices (APP-493) --------------------------------------------------------------
 export * from './energyPricePresent'
+
+// -- Solar and battery (APP-496) ----------------------------------------------------
+export * from './energySolarPresent'

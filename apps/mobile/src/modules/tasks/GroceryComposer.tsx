@@ -25,6 +25,12 @@ import {
   isGroceryAisle,
 } from '@gather/core/groceries'
 import { readTaskRefusal } from '@gather/core/refusals'
+import { QUICK_REPEATS } from '@gather/core/task-quick-add-line'
+import {
+  describeRepeat,
+  normalizeRepeat,
+  sameRepeat,
+} from '@gather/core/task-repeat'
 import { useRouter } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -62,18 +68,20 @@ import { OFFERED_UNITS, useGroceryAmountText, useTypedAisle } from './GroceryFie
 import { GroceryCompletions, type GroceryPick } from './GrocerySuggestions'
 import {
   addedSummary,
-  amountSpans,
   type ComposedGrocery,
   composedGrocery,
   emptyGroceryDraft,
   type GroceryDraft,
   isGroceryDirty,
+  lineSpans,
   nextGroceryDraft,
   quantityChoices,
   withAmount,
   withLine,
+  withoutRepeat,
+  withRepeat,
 } from './groceryDraft'
-import { groceryListsOf } from './groceryList'
+import { groceryListsOf, waitsToRepeat } from './groceryList'
 import { TASK_ICONS } from './icons'
 import { QuickAddInput } from './QuickAddParts'
 import { quickAddTarget } from './quickAdd'
@@ -235,7 +243,7 @@ function GroceryComposerCard({
   onOpenItem: (taskId: string) => void
 }) {
   const tokens = useTokens('kitchen')
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const words = t.composer
   const own = words.grocery
   const g = t.tasks.grocery
@@ -302,7 +310,7 @@ function GroceryComposerCard({
   const target = offered
     ? quickAddTarget(offered, draft.listId ?? openedOn)
     : undefined
-  const { tasks } = useTaskList(target?._id ?? openedOn)
+  const { tasks, today } = useTaskList(target?._id ?? openedOn)
   // What Undo would take back may be on a list the chip has left since.
   const undoListId = added.at(-1)?.listId ?? target?._id ?? openedOn
   const undoList = useTaskList(undoListId)
@@ -345,7 +353,7 @@ function GroceryComposerCard({
     }
   })
 
-  const item = composedGrocery(draft)
+  const item = composedGrocery(draft, today)
   // With its amount, as the server reads it: "2 blik tomaten" is in tins.
   const detected = useTypedAisle(
     target?._id,
@@ -429,6 +437,11 @@ function GroceryComposerCard({
             staple?: AddedStaple['id']
           } = {}
           let undone = false
+          // Waiting off the list for its next date: back on it today, rather
+          // than a second copy (APP-1000).
+          const forward = waitsToRepeat(item, today)
+            ? await actions.bringForward(item.id)
+            : false
           if (pick.merged)
             did.amount = await actions.addAmount(item.id, {
               quantity: saving.quantity,
@@ -466,8 +479,9 @@ function GroceryComposerCard({
           const asked = Number(Boolean(saving.note)) + Number(saving.staple)
           const failed = await details(saving)
           const missed = Number(Boolean(failed.note)) + Number(failed.staple)
-          if (!merged && asked === 0) return { taskId: item.id, already: true }
-          if (!merged && missed === asked) throw new Error('Nothing saved')
+          if (!merged && asked === 0)
+            return forward ? { taskId: item.id } : { taskId: item.id, already: true }
+          if (!merged && !forward && missed === asked) throw new Error('Nothing saved')
           return {
             taskId: item.id,
             ...(missed ? { retry: retryOf(failed) } : {}),
@@ -701,6 +715,22 @@ function GroceryComposerCard({
     },
     ...(hasAmount ? [removeGroup('amount:remove')] : []),
   ]
+  // The task composer's short repeats (APP-993); the item is on the list
+  // today, so each is anchored there.
+  const repeatMenu: MenuAction[] = [
+    ...(Object.keys(QUICK_REPEATS) as (keyof typeof QUICK_REPEATS)[]).map((unit) => {
+      const rule = normalizeRepeat(QUICK_REPEATS[unit], today)
+      return {
+        id: `repeat:${unit}`,
+        title: t.tasks.repeat.summary.every[unit].one,
+        state:
+          rule && item.repeat && sameRepeat(rule, item.repeat)
+            ? ('on' as const)
+            : ('off' as const),
+      }
+    }),
+    ...(item.repeat ? [removeGroup('repeat:remove')] : []),
+  ]
   const aisleMenu: MenuAction[] = [
     ...GROCERY_AISLES.map((id) => ({
       id: `aisle:${id}`,
@@ -730,6 +760,14 @@ function GroceryComposerCard({
       // A typed amount's words stay as the name; a tapped one just goes.
       change({ ...now, amount: now.amount ? undefined : null })
     else if (id === 'aisle:remove') change({ ...now, aisle: undefined })
+    else if (id === 'repeat:remove') change(withoutRepeat(now))
+    else if (kind === 'repeat' && value in QUICK_REPEATS) {
+      const rule = normalizeRepeat(
+        QUICK_REPEATS[value as keyof typeof QUICK_REPEATS],
+        today,
+      )
+      if (rule) change(withRepeat(now, rule))
+    }
     // Any aisle tapped is a choice, the one shown too: "keep it in Other"
     // holds against a later AI answer.
     else if (kind === 'aisle' && isGroceryAisle(value))
@@ -746,6 +784,9 @@ function GroceryComposerCard({
 
   const named = (name: string, value?: string) =>
     value ? `${name}: ${value}` : name
+  const repeatText = item.repeat
+    ? describeRepeat(item.repeat, t.tasks.repeat.summary, locale)
+    : undefined
   const chips: ComposerChip[] = [
     ...(target
       ? [
@@ -793,6 +834,20 @@ function GroceryComposerCard({
       onMenu,
       testID: 'composer-chip-aisle',
     },
+    ...(repeatText
+      ? [
+          {
+            id: 'repeat',
+            label: repeatText,
+            accessibilityLabel: named(t.tasks.repeat.title, repeatText),
+            set: true,
+            icon: TASK_ICONS.Repeat,
+            menu: repeatMenu,
+            onMenu,
+            testID: 'composer-chip-repeat',
+          },
+        ]
+      : []),
     ...(draft.staple
       ? [
           {
@@ -867,7 +922,7 @@ function GroceryComposerCard({
             editable={field.editable && !waiting}
             autoFocus
             line={draft.line}
-            parsed={{ parts: amountSpans(draft) }}
+            parsed={{ parts: lineSpans(draft) }}
             onChangeText={(line) => change(withLine(latest.current, line))}
             placeholder={own.title}
             placeholderTextColor={field.placeholderTextColor}
@@ -893,7 +948,10 @@ function GroceryComposerCard({
             listId={target._id}
             line={item.title}
             amount={amount}
+            // A repeating item waiting for its next date is not on the list
+            // (APP-520): picking its name brings it forward (APP-1000).
             tasks={tasks}
+            today={today}
             onPick={pick}
           />
         ) : null

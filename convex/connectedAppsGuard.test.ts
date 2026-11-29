@@ -47,3 +47,19 @@ test('every public action resolves a gated identity first', () => {
   }
   expect(ungated).toEqual([])
 })
+
+// Every token this deployment signs is then a TV token, which
+// connectedApps.ts reads as read-only (tvAuth.test.ts, ADR-0053).
+test('only tvAuth.ts signs tokens', () => {
+  const signers = sources(root)
+    // Any use outside comments, so `const { signJwt } = ctx.auth` counts too.
+    .filter((file) =>
+      /\bsignJwt\b/.test(
+        readFileSync(file, 'utf8')
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/\/\/.*$/gm, ''),
+      ),
+    )
+    .map((file) => path.relative(root, file))
+  expect(signers).toEqual(['tvAuth.ts'])
+})

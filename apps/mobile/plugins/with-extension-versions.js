@@ -1,6 +1,6 @@
 /**
- * Keeps every app extension's `CFBundleVersion` and `CFBundleShortVersionString`
- * equal to the app's (APP-464).
+ * Keeps every app extension's and the watch app's `CFBundleVersion` and
+ * `CFBundleShortVersionString` equal to the app's (APP-464, APP-654).
  *
  * Why it is needed: with `appVersionSource: remote` and `autoIncrement`, EAS
  * Build writes the build number into the `INFOPLIST_FILE` of every target it
@@ -18,6 +18,10 @@
  * A value that is still a build-setting reference (`$(CURRENT_PROJECT_VERSION)`,
  * as in a local run that EAS did not touch; any value with a `$`) is skipped, so the extension keeps
  * its own generated value there.
+ *
+ * The watch app (`targets/watch/`) is an `application` target too, so the app
+ * is the one application target whose SDK is iOS, and the watch app is synced
+ * like an extension: App Store Connect requires its version to match.
  *
  * Register it after `expo-share-intent` and `@bacons/apple-targets` in
  * `app.json`. It runs as a finalized mod, after both have written their
@@ -60,6 +64,16 @@ function versionSyncScript(appPlist) {
   ].join('\n')
 }
 
+/**
+ * A target's SDK, from its Release configuration. Prebuild sets it on the
+ * project, not on the app target, so an unset SDK is iOS.
+ */
+function sdkOf(project, target) {
+  const configurations = IOSConfig.XcodeUtils.getBuildConfigurationsForListId(project, target.buildConfigurationList)
+  const release = configurations.find(([, configuration]) => configuration.name === 'Release') ?? configurations[0]
+  return unquote(release?.[1]?.buildSettings?.SDKROOT) ?? 'iphoneos'
+}
+
 /** Every native target of one product type, as `[uuid, target]`. */
 function targetsOfType(project, productType) {
   const section = project.pbxNativeTargetSection()
@@ -77,16 +91,22 @@ function infoPlistOf(project, target) {
 }
 
 /**
- * Adds the version-sync Run Script phase to every app extension of an Xcode
- * project, once. Returns the names of the targets it changed.
+ * Adds the version-sync Run Script phase to every app extension and watch app
+ * of an Xcode project, once. Returns the names of the targets it changed.
  */
 function addVersionSyncPhases(project) {
-  const [application] = targetsOfType(project, APPLICATION)
-  const appPlist = application && infoPlistOf(project, application[1])
+  const applications = targetsOfType(project, APPLICATION)
+  const apps = applications.filter(([, target]) => sdkOf(project, target) === 'iphoneos')
+  if (apps.length !== 1) {
+    throw new Error(`with-extension-versions: expected one iOS application target, found ${apps.length}`)
+  }
+  const [[, application]] = apps
+  const appPlist = infoPlistOf(project, application)
   if (!appPlist) throw new Error('with-extension-versions: the app target has no INFOPLIST_FILE')
 
+  const watchApps = applications.filter(([, target]) => sdkOf(project, target) === 'watchos')
   const changed = []
-  for (const [uuid, target] of targetsOfType(project, APP_EXTENSION)) {
+  for (const [uuid, target] of [...targetsOfType(project, APP_EXTENSION), ...watchApps]) {
     const present = (target.buildPhases ?? []).some(({ comment }) => comment === PHASE_NAME)
     if (present) continue
     const { buildPhase } = project.addBuildPhase([], 'PBXShellScriptBuildPhase', PHASE_NAME, uuid, {

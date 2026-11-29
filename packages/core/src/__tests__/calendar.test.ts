@@ -73,7 +73,7 @@ describe('calendar model', () => {
         endMinutes: 60,
         assigneeIds: [],
       }).time,
-    ).toBe('invalidTime')
+    ).toBe('endBeforeStart')
     expect(
       validateCalendarFields({
         calendarId: 'c',

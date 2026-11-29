@@ -14,12 +14,24 @@
  * `CLERK_WEBHOOK_SECRET`. Without the secret the route refuses everything, so
  * a deployment that has not been given one cannot be told to delete anybody.
  * Other event types answer 200 so Clerk does not retry them.
+ *
+ * The same route's `session.ended`, `session.removed` and `session.revoked`
+ * delete the push registration of the phone signed in with that session
+ * (APP-845) and the watches paired under it (APP-653).
+ *
+ * `/watch/v1/*` (APP-653) is what a paired Apple Watch calls with its key
+ * (`lib/watchHttp.ts`, `docs/contracts/watch-api.md`).
+ *
+ * `POST /tv/v1/token` (APP-644) swaps Gather TV's Clerk device-grant token for
+ * a read-only Convex token (`lib/tvHttp.ts`, ADR-0053).
  */
 import { httpRouter } from 'convex/server'
 import { internal } from './_generated/api'
 import { httpAction } from './_generated/server'
 import { verifiedAppleUserIds } from './lib/clerkUsers'
 import { svixHeaders, verifySvix } from './lib/svix'
+import { tvToken } from './lib/tvHttp'
+import { changes, read } from './lib/watchHttp'
 
 /** Far above any Clerk event; a bigger body is not one, and is not hashed. */
 const MAX_BODY_BYTES = 256 * 1024
@@ -45,6 +57,7 @@ const clerkWebhook = httpAction(async (ctx, request) => {
     type?: unknown
     data?: {
       id?: unknown
+      user_id?: unknown
       updated_at?: unknown
       external_accounts?: unknown
     } | null
@@ -84,6 +97,20 @@ const clerkWebhook = httpAction(async (ctx, request) => {
       clerkUpdatedAt: updatedAt,
     })
   }
+  if (
+    event.type === 'session.ended' ||
+    event.type === 'session.removed' ||
+    event.type === 'session.revoked'
+  ) {
+    const sessionId = event.data?.id
+    const clerkId = event.data?.user_id
+    if (typeof sessionId !== 'string' || typeof clerkId !== 'string')
+      return new Response('Missing session or user id', { status: 400 })
+    await ctx.runMutation(internal.notifications.forgetSessionOf, {
+      clerkId,
+      sessionId,
+    })
+  }
   return new Response(null, { status: 200 })
 })
 
@@ -94,5 +121,21 @@ http.route({
   method: 'POST',
   handler: clerkWebhook,
 })
+
+http.route({
+  path: '/watch/v1/modules',
+  method: 'GET',
+  handler: read('modules'),
+})
+http.route({
+  path: '/watch/v1/groceries',
+  method: 'GET',
+  handler: read('groceries'),
+})
+http.route({ path: '/watch/v1/today', method: 'GET', handler: read('today') })
+http.route({ path: '/watch/v1/cards', method: 'GET', handler: read('cards') })
+http.route({ path: '/watch/v1/changes', method: 'POST', handler: changes })
+// Gather TV swaps its Clerk device-grant token here (APP-644, `lib/tvHttp.ts`).
+http.route({ path: '/tv/v1/token', method: 'POST', handler: tvToken })
 
 export default http

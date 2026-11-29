@@ -340,3 +340,123 @@ describe('POST /clerk/webhook Apple links (APP-388)', () => {
     ])
   })
 })
+
+describe('session events (APP-653, APP-845)', () => {
+  const sessionEvent = (type: string, data: Record<string, unknown>) =>
+    JSON.stringify({ type, object: 'event', data })
+
+  async function signedInPhones(t: Harness) {
+    await household(t)
+    await t.run(async (ctx) => {
+      const user = (await ctx.db.query('users').collect()).find(
+        (u) => u.clerkId === alice.subject,
+      )!
+      const group = (await ctx.db.query('groups').collect())[0]!
+      for (const sessionId of ['sess_one', 'sess_two']) {
+        await ctx.db.insert('pushDevices', {
+          userId: user._id,
+          token: `ExponentPushToken[${sessionId}]`,
+          platform: 'ios',
+          locale: 'en',
+          sessionId,
+          updatedAt: 1,
+        })
+        await ctx.db.insert('watchDevices', {
+          userId: user._id,
+          groupId: group._id,
+          keyHash: sessionId,
+          installId: sessionId,
+          sessionId,
+          createdAt: 1,
+        })
+      }
+      // Registered by a build that did not name its session yet.
+      await ctx.db.insert('pushDevices', {
+        userId: user._id,
+        token: 'ExponentPushToken[old]',
+        platform: 'ios',
+        locale: 'en',
+        updatedAt: 1,
+      })
+    })
+  }
+
+  const sessions = (t: Harness) =>
+    t.run(async (ctx) => ({
+      phones: (await ctx.db.query('pushDevices').collect()).map(
+        (p) => p.sessionId ?? null,
+      ),
+      watches: (await ctx.db.query('watchDevices').collect()).map(
+        (w) => w.sessionId,
+      ),
+    }))
+
+  test.each(['session.ended', 'session.removed', 'session.revoked'])(
+    '%s forgets its phone and the watches paired under it',
+    async (type) => {
+      const t = testConvex()
+      await signedInPhones(t)
+      const body = sessionEvent(type, {
+        id: 'sess_one',
+        user_id: alice.subject,
+      })
+      expect((await post(t, body, signed(body))).status).toBe(200)
+      expect(await sessions(t)).toEqual({
+        phones: ['sess_two', null],
+        watches: ['sess_two'],
+      })
+    },
+  )
+
+  test('does nothing unsigned, for another login, or without the ids', async () => {
+    const t = testConvex()
+    await signedInPhones(t)
+    const body = sessionEvent('session.ended', {
+      id: 'sess_one',
+      user_id: alice.subject,
+    })
+    expect((await post(t, body, {})).status).toBe(400)
+    const other = sessionEvent('session.ended', {
+      id: 'sess_one',
+      user_id: bob.subject,
+    })
+    expect((await post(t, other, signed(other))).status).toBe(200)
+    const bare = sessionEvent('session.ended', { id: 'sess_one' })
+    expect((await post(t, bare, signed(bare))).status).toBe(400)
+    expect(await sessions(t)).toEqual({
+      phones: ['sess_one', 'sess_two', null],
+      watches: ['sess_one', 'sess_two'],
+    })
+  })
+
+  test('a phone registering after its session ended leaves no row (APP-887)', async () => {
+    vi.useFakeTimers()
+    try {
+      const t = testConvex()
+      await signedInPhones(t)
+      const body = sessionEvent('session.revoked', {
+        id: 'sess_one',
+        user_id: alice.subject,
+      })
+      expect((await post(t, body, signed(body))).status).toBe(200)
+
+      // Its token still lives for a moment: the phone registers again.
+      const again = (sessionId: string) =>
+        t.withIdentity(alice).mutation(api.notifications.registerDevice, {
+          token: 'ExponentPushToken[again]',
+          platform: 'ios',
+          locale: 'en',
+          sessionId,
+        })
+      await again('sess_one')
+      expect((await sessions(t)).phones).toEqual(['sess_two', null])
+
+      // Somebody signing in on that phone afresh is a new session, and stays.
+      await again('sess_three')
+      await t.finishAllScheduledFunctions(vi.runAllTimers)
+      expect((await sessions(t)).phones).toEqual(['sess_two', null, 'sess_three'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

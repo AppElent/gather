@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vitest'
 
-import { clerkUserName, firstName, memberFirstNames } from './memberNames'
+import {
+  clerkUserName,
+  firstName,
+  memberFirstNames,
+  NAME_ASKED_KEY,
+  namePromptUpdate,
+  shouldAskForName,
+} from './memberNames'
 
 describe('firstName', () => {
   test('is the first word of the display name', () => {
@@ -59,5 +66,44 @@ describe('clerkUserName (APP-676)', () => {
   test('is undefined without a user or a name', () => {
     expect(clerkUserName(null)).toBeUndefined()
     expect(clerkUserName({ fullName: ' ', firstName: null })).toBeUndefined()
+  })
+})
+
+describe('shouldAskForName (APP-665)', () => {
+  test('asks an account with no name that was never asked', () => {
+    expect(shouldAskForName({ firstName: null, unsafeMetadata: {} })).toBe(true)
+    expect(shouldAskForName({ fullName: '  ' })).toBe(true)
+  })
+
+  test('does not ask an account that has a name', () => {
+    expect(shouldAskForName({ firstName: 'Noor' })).toBe(false)
+    expect(shouldAskForName({ username: 'noor' })).toBe(false)
+  })
+
+  test('asks once per account', () => {
+    expect(
+      shouldAskForName({ unsafeMetadata: { [NAME_ASKED_KEY]: true } }),
+    ).toBe(false)
+  })
+
+  test('never asks while the user is loading', () => {
+    expect(shouldAskForName(null)).toBe(false)
+    expect(shouldAskForName(undefined)).toBe(false)
+  })
+})
+
+describe('namePromptUpdate', () => {
+  test('writes the typed name, tidied, as the first name', () => {
+    expect(namePromptUpdate('  Anne   van der Berg ')).toEqual({
+      firstName: 'Anne van der Berg',
+    })
+  })
+
+  test('is null for a blank name', () => {
+    expect(namePromptUpdate('   ')).toBeNull()
+  })
+
+  test('caps the name at 80 characters', () => {
+    expect(namePromptUpdate('a'.repeat(100))?.firstName).toHaveLength(80)
   })
 })

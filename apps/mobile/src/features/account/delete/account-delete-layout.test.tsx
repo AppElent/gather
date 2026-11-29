@@ -91,6 +91,7 @@ vi.mock('../../../convex/api', () => ({
 }))
 vi.mock('../../../auth/useSignOut', () => ({
   useForgetAccount: () => () => {},
+  useEndSession: () => () => setSignedIn(false),
   useSignOut: () => () => setSignedIn(false),
 }))
 vi.mock('../../../auth/ConvexSessionGate', () => ({
@@ -117,6 +118,9 @@ vi.mock('../../../components/NoGroup', () => ({
   NoGroup: () => <p>no group</p>,
 }))
 vi.mock('../../../drop/DropGate', () => ({ DropGate: () => null }))
+vi.mock('../name-prompt/name-prompt-sheet', () => ({
+  NamePromptSheet: () => null,
+}))
 vi.mock('../../notifications/push/push-permission-provider', () => ({
   PushPermissionProvider: ({ children }: { children: ReactNode }) => children,
 }))

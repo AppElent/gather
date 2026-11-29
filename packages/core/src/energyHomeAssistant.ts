@@ -73,6 +73,33 @@ export function energyReadingOverdue(
   )
 }
 
+/**
+ * How long a Home Assistant statistic may go without a new hour before
+ * Sources says its sensor stopped reporting (APP-728). Home Assistant writes
+ * an hour for every sensor that has a state, even one that stands still, so a
+ * gap means the sensor is unavailable. A grid meter always has a state; solar
+ * inverters, batteries and what they export sleep at night and in winter, and
+ * a gas meter may report only when gas flows.
+ */
+export const ENERGY_STALE_HOURS: Record<EnergyChannelKind, number> = {
+  gridImport: 6,
+  gridExport: 72,
+  solar: 72,
+  batteryCharge: 72,
+  batteryDischarge: 72,
+  batterySoc: 72,
+  gas: 48,
+}
+
+/** Whether a channel's newest hour is older than its kind allows. */
+export function energyStatisticStale(
+  kind: EnergyChannelKind,
+  lastHourStart: number,
+  now: number,
+): boolean {
+  return now - lastHourStart > ENERGY_STALE_HOURS[kind] * HOUR_MS
+}
+
 // -- Errors ---------------------------------------------------------------------
 
 /**
@@ -92,6 +119,20 @@ export const ENERGY_SOURCE_PROBLEMS = [
   'statisticMissing',
   /** An admin disconnected it. */
   'disconnected',
+  // Enelogic (APP-497).
+  /** Enelogic no longer accepts Gather's access: sign in there again. */
+  'enelogicRevoked',
+  /** Enelogic does not answer, or not as expected. */
+  'enelogicUnreachable',
+  /** One or more chosen measuring points or registers are gone. */
+  'enelogicMissing',
+  /**
+   * One or more chosen statistics stopped getting new hours
+   * (`ENERGY_STALE_HOURS`). Stored while the source stays `ok`, so the other
+   * channels keep reading; builds from before APP-728 read `lastError` only
+   * for a source in `error` or `needsReconnect`, and show it as connected.
+   */
+  'statisticStale',
 ] as const
 export type EnergySourceProblem = (typeof ENERGY_SOURCE_PROBLEMS)[number]
 
@@ -181,6 +222,82 @@ export function haStatisticFits(
   const wanted =
     kind === 'gas' ? 'volume' : kind === 'batterySoc' ? 'percent' : 'energy'
   return statistic.measure === wanted
+}
+
+/** Only a grid meter has tariffs: off-peak and normal. */
+export function energyKindHasTariffs(kind: EnergyChannelKind): boolean {
+  return kind === 'gridImport' || kind === 'gridExport'
+}
+
+type ChannelChoice = {
+  kind: EnergyChannelKind
+  tariff?: EnergyTariff
+  statisticId: string
+}
+
+/**
+ * Why a statistic cannot be added as this channel (APP-720), or null when it
+ * can. `rows` are the channels already listed; `on` says which are read. The
+ * server refuses the same on saving (`checkChoices`, `haStatisticFits`).
+ */
+export function haAddProblem(
+  channel: ChannelChoice,
+  statistic: Pick<HaStatistic, 'measure'> | undefined,
+  rows: readonly (ChannelChoice & { on: boolean })[],
+): 'used' | 'unit' | 'mixed' | null {
+  if (rows.some((each) => each.statisticId === channel.statisticId)) {
+    return 'used'
+  }
+  if (!statistic || !haStatisticFits(statistic, channel.kind)) return 'unit'
+  return haAddMixes(channel, rows) ? 'mixed' : null
+}
+
+/**
+ * Whether a channel of this kind and tariff would count energy twice beside
+ * the rows that are read: a total beside off-peak or normal, or a tariff
+ * where there are none.
+ */
+export function haAddMixes(
+  channel: { kind: EnergyChannelKind; tariff?: EnergyTariff },
+  rows: readonly (Omit<ChannelChoice, 'statisticId'> & { on: boolean })[],
+): boolean {
+  if (channel.tariff && !energyKindHasTariffs(channel.kind)) return true
+  return rows.some(
+    (each) =>
+      each.on &&
+      energyChannelsOverlap(each, channel) &&
+      each.tariff !== channel.tariff,
+  )
+}
+
+/**
+ * The statistics the add sheet lists for a kind and tariff, found by id or
+ * name: every one, each with why it cannot be picked, if so. A mix is said
+ * once for the whole choice, not per row, so it is left out here.
+ */
+export function haAddChoices<S extends HaStatistic>(
+  statistics: readonly S[],
+  channel: { kind: EnergyChannelKind; tariff?: EnergyTariff },
+  rows: readonly (ChannelChoice & { on: boolean })[],
+  query: string,
+): { statistic: S; problem: 'used' | 'unit' | null }[] {
+  const wanted = query.trim().toLowerCase()
+  return statistics
+    .filter(
+      (each) =>
+        !wanted ||
+        each.id.toLowerCase().includes(wanted) ||
+        Boolean(each.name?.toLowerCase().includes(wanted)),
+    )
+    .map((statistic) => {
+      const problem = haAddProblem(
+        { ...channel, statisticId: statistic.id },
+        statistic,
+        rows,
+      )
+      return { statistic, problem: problem === 'mixed' ? null : problem }
+    })
+    .sort((a, b) => Number(a.problem !== null) - Number(b.problem !== null))
 }
 
 // -- The Energy dashboard's preferences -------------------------------------------

@@ -1,3 +1,4 @@
+import { ENERGY_ASSET_KIND_OF } from '@gather/core/energy'
 import type {
   AnyDataModel,
   GenericDatabaseWriter,
@@ -14,7 +15,6 @@ import {
   stapleKey,
   writableGroceryList,
 } from './lib/groceryStaples'
-import { recipeShareDiff, syncRecipeShares } from './lib/recipeShares'
 import { pickCanonicalUser } from './lib/sharing'
 import { stableDigest } from './lib/stableDigest'
 import { deleteStoredFile } from './lib/storedFiles'
@@ -75,103 +75,6 @@ export const removePersonalGroupSemantics = internalMutation({
       }
     }
     return { apply, converted: legacy.length }
-  },
-})
-
-/**
- * Backfills `recipeShares` from `recipes.sharedGroupIds` (APP-299). Shares
- * made before the table existed have no row, so the kitchen's recipe picker
- * would not offer them until this has run. Idempotent: each recipe's rows are
- * made to match its array, so a second pass finds nothing to do.
- *
- * One page of recipes per call. Dry by default; run with `{ apply: true }`,
- * passing back `cursor` while `more` is true, then a dry pass from the start
- * must report `created` and `removed` zero. **End condition:** the dev and
- * production results are recorded in docs/migrations/README.md; then delete
- * this and its test.
- */
-const RECIPE_SHARES_BATCH = 200
-
-export const backfillRecipeShares = internalMutation({
-  args: {
-    apply: v.optional(v.boolean()),
-    cursor: v.optional(v.union(v.string(), v.null())),
-  },
-  handler: async (ctx, args) => {
-    const apply = args.apply ?? false
-    const page = await ctx.db
-      .query('recipes')
-      .paginate({ numItems: RECIPE_SHARES_BATCH, cursor: args.cursor ?? null })
-    let created = 0
-    let removed = 0
-    for (const recipe of page.page) {
-      if (apply) {
-        const result = await syncRecipeShares(
-          ctx,
-          recipe._id,
-          recipe.sharedGroupIds,
-        )
-        created += result.created
-        removed += result.removed
-      } else {
-        const diff = await recipeShareDiff(
-          ctx,
-          recipe._id,
-          recipe.sharedGroupIds,
-        )
-        created += diff.missing.length
-        removed += diff.stale.length
-      }
-    }
-    return {
-      apply,
-      scanned: page.page.length,
-      created,
-      removed,
-      more: !page.isDone,
-      cursor: page.continueCursor,
-    }
-  },
-})
-
-/**
- * Gives every Planned meal from before meal slots (APP-317, ADR-0027) its
- * slot: each was a day's one dinner, so it becomes `dinner`. Reads already
- * treat a missing slot as dinner, so the app is right before and after this
- * runs; it exists so the schema can later make `slot` required.
- *
- * Pages through `plannedDinners` by `cursor`. Dry unless `{ apply: true }`;
- * run it until `more` is false, then run the dry pass again from the start
- * and confirm every page reports `missing` zero.
- */
-const MEAL_SLOTS_BATCH = 200
-
-export const backfillMealSlots = internalMutation({
-  args: {
-    apply: v.optional(v.boolean()),
-    cursor: v.optional(v.union(v.string(), v.null())),
-    // Rows per call, at most the default; tests use a small one to page.
-    batch: v.optional(v.number()),
-  },
-  handler: async (ctx, args) => {
-    const apply = args.apply ?? false
-    const numItems = Math.max(
-      1,
-      Math.min(MEAL_SLOTS_BATCH, Math.floor(args.batch ?? MEAL_SLOTS_BATCH)),
-    )
-    const page = await ctx.db
-      .query('plannedDinners')
-      .paginate({ numItems, cursor: args.cursor ?? null })
-    const missing = page.page.filter((meal) => meal.slot === undefined)
-    if (apply)
-      for (const meal of missing) await ctx.db.patch(meal._id, { slot: 'dinner' })
-    return {
-      apply,
-      scanned: page.page.length,
-      missing: missing.length,
-      more: !page.isDone,
-      cursor: page.continueCursor,
-    }
   },
 })
 
@@ -404,6 +307,152 @@ export const deleteFinanceSettings = internalMutation({
       apply,
       deleted: batch.length,
       more: rows.length > FINANCE_SETTINGS_BATCH,
+    }
+  },
+})
+
+/**
+ * Gives an admin back to every Group that has live Members and no live admin
+ * (APP-944). Before APP-938, deleting the account of a shared Group's only
+ * admin left the rest of the Group with nobody who could rename, delete or
+ * hand it on, and `keepAnAdmin` in `cascade.ts` only acts while a purge runs.
+ * The longest-standing live Member (oldest membership) becomes admin, the
+ * same choice `keepAnAdmin` makes. Live means the user record exists and is
+ * not being deleted, as in `groups.liveOthersIn`. A Group with no live Member
+ * is left alone: nobody is there to administer it.
+ *
+ * One page of Groups per call. Dry by default, so a dry run is the read-only
+ * check for whether any such Group exists. Run with `{ apply: true }`, passing
+ * back `cursor` while `more` is true, then a dry run from the start must report
+ * `adminless` empty on every page. Ids only in the answer, no names.
+ * **End condition:** the dev and production results are recorded in
+ * docs/migrations/README.md; then delete this and its test.
+ */
+const ADMINLESS_GROUPS_BATCH = 100
+
+export const repairAdminlessGroups = internalMutation({
+  args: {
+    apply: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const apply = args.apply ?? false
+    const page = await ctx.db
+      .query('groups')
+      .paginate({ numItems: ADMINLESS_GROUPS_BATCH, cursor: args.cursor ?? null })
+    const adminless: {
+      groupId: Id<'groups'>
+      membershipId: Id<'memberships'>
+    }[] = []
+    for (const group of page.page) {
+      const memberships = await ctx.db
+        .query('memberships')
+        .withIndex('by_group', (q) => q.eq('groupId', group._id))
+        .collect()
+      const live: Doc<'memberships'>[] = []
+      for (const membership of memberships) {
+        const user = await ctx.db.get(membership.userId)
+        if (user && !user.deletedAt) live.push(membership)
+      }
+      if (live.length === 0) continue
+      if (live.some((membership) => membership.role === 'admin')) continue
+      const [longest] = live.sort((a, b) => a._creationTime - b._creationTime)
+      adminless.push({ groupId: group._id, membershipId: longest._id })
+      if (apply) await ctx.db.patch(longest._id, { role: 'admin' })
+    }
+    return {
+      apply,
+      scanned: page.page.length,
+      adminless,
+      promoted: apply ? adminless.length : 0,
+      more: !page.isDone,
+      cursor: page.continueCursor,
+    }
+  },
+})
+
+/**
+ * Ties existing solar and battery channels to their asset (APP-1010). Since
+ * APP-922 a channel gets `assetId` when its site's assets or its Home
+ * Assistant connection are saved (`linkChannelsToAssets`); a channel nobody
+ * touched since still has none. This gives each such channel the one asset of
+ * its kind on its site, the same choice `linkChannelsToAssets` makes. A
+ * channel whose site has two or more assets of its kind stays unset and is
+ * counted in `ambiguous`: the Asset row under Sources lets a Member pick
+ * (APP-1011). One with no asset of its kind is counted in `noAsset`. Channels
+ * that already have an `assetId`, and grid and gas channels, are left alone,
+ * so re-running changes nothing it already set.
+ *
+ * One page of channels per call. Dry unless `{ apply: true }`; run it passing
+ * back `cursor` until `more` is false, then a dry run from the start where
+ * every page reports `missing` zero. Ids only in the answer, no names.
+ * **End condition:** the dev and production results are recorded in
+ * docs/migrations/README.md; then delete this and its test.
+ */
+const CHANNEL_ASSET_BATCH = 200
+
+export const backfillChannelAssetIds = internalMutation({
+  args: {
+    apply: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    // Rows per call, at most the default; tests use a small one to page.
+    batch: v.optional(v.number()),
+  },
+  returns: v.object({
+    apply: v.boolean(),
+    scanned: v.number(),
+    missing: v.number(),
+    linked: v.number(),
+    ambiguous: v.number(),
+    noAsset: v.number(),
+    more: v.boolean(),
+    cursor: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    const apply = args.apply ?? false
+    const numItems = Math.max(
+      1,
+      Math.min(CHANNEL_ASSET_BATCH, Math.floor(args.batch ?? CHANNEL_ASSET_BATCH)),
+    )
+    const page = await ctx.db
+      .query('energyChannels')
+      .paginate({ numItems, cursor: args.cursor ?? null })
+    const assetsBySite = new Map<Id<'energySites'>, Doc<'energyAssets'>[]>()
+    let missing = 0
+    let ambiguous = 0
+    let noAsset = 0
+    for (const channel of page.page) {
+      const kind = ENERGY_ASSET_KIND_OF[channel.kind]
+      if (!kind || channel.assetId !== undefined) continue
+      let assets = assetsBySite.get(channel.siteId)
+      if (!assets) {
+        assets = await ctx.db
+          .query('energyAssets')
+          .withIndex('by_site', (q) => q.eq('siteId', channel.siteId))
+          .collect()
+        assetsBySite.set(channel.siteId, assets)
+      }
+      const ofKind = assets.filter((asset) => asset.kind === kind)
+      if (ofKind.length === 0) {
+        noAsset++
+        continue
+      }
+      if (ofKind.length > 1) {
+        ambiguous++
+        continue
+      }
+      missing++
+      if (apply) await ctx.db.patch(channel._id, { assetId: ofKind[0]._id })
+    }
+    return {
+      apply,
+      scanned: page.page.length,
+      missing,
+      linked: apply ? missing : 0,
+      ambiguous,
+      noAsset,
+      more: !page.isDone,
+      cursor: page.continueCursor,
     }
   },
 })
@@ -780,6 +829,10 @@ const USER_REFERENCES: {
   idempotencyKeys: { userId: 'repoint' },
   // A token is one install, so two accounts never hold the same one.
   pushDevices: { userId: 'repoint' },
+  // Two rows for one watch fold into one when it is paired again.
+  watchDevices: { userId: 'repoint' },
+  // A TV key is random per sign-in, so two accounts never hold the same one.
+  tvGrants: { userId: 'repoint' },
   // Two rows for one key fold back into one at the next schedule or send
   // (`lib/notifications.ts`), so the merge only repoints them.
   scheduledNotifications: { userId: 'repoint' },
@@ -793,7 +846,7 @@ const USER_REFERENCES: {
   },
   taskCompletions: { completedBy: 'repoint' },
   groceryCategoryOverrides: { updatedBy: 'repoint' },
-  notes: { createdBy: 'repoint', updatedBy: 'repoint' },
+  notes: { createdBy: 'repoint', updatedBy: 'repoint', deletedBy: 'repoint' },
   mealEntries: { createdBy: 'repoint' },
   plannedDinners: { eaterIds: 'repoint' },
   pantryEntries: { createdBy: 'repoint' },
@@ -802,6 +855,7 @@ const USER_REFERENCES: {
   groceryStaples: { createdBy: 'repoint', keptBy: 'repoint' },
   calendars: { createdBy: 'repoint' },
   calendarEvents: { createdBy: 'repoint', assigneeIds: 'repoint' },
+  calendarEventExceptions: { override: 'repoint' },
   integrationConnections: { connectedBy: 'repoint' },
   babyEvents: { loggedBy: 'repoint' },
   houses: { createdByUserId: 'repoint' },
@@ -819,6 +873,10 @@ const USER_REFERENCES: {
     owed: 'repoint',
     transfers: 'repoint',
   },
+  expensePots: { createdBy: 'repoint' },
+  potParticipants: { party: 'repoint' },
+  potExpenses: { createdBy: 'repoint', updatedBy: 'repoint' },
+  potHistory: { by: 'repoint' },
   holdings: { createdByUserId: 'repoint' },
   holdingTransactions: { createdByUserId: 'repoint' },
   netWorthEntries: { createdByUserId: 'repoint' },

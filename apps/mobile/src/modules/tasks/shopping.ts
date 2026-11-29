@@ -9,20 +9,48 @@
 import { useEffect, useRef } from 'react'
 import { AppState } from 'react-native'
 
+import { onShoppingList, waitsToRepeat } from './groceryList'
+
 /** How long shopping mode waits for a tap before it ends by itself. */
 export const SHOPPING_IDLE_MS = 30 * 60_000
 
+type ShoppingTask = {
+  id: string
+  done: boolean
+  repeat?: unknown
+  dueDate?: string
+}
+
 /**
  * The ids shopping mode shows: those it already showed, and every item now
- * open. Nothing leaves while the mode lasts, so a check never moves a row.
+ * on the list (a repeating one waiting for its next due date is not).
+ * Nothing leaves while the mode lasts, so a check never moves a row.
  */
 export function shoppingIds(
   shown: ReadonlySet<string>,
-  tasks: readonly { id: string; done: boolean }[],
+  tasks: readonly ShoppingTask[],
+  today: string,
 ): ReadonlySet<string> {
-  const fresh = tasks.filter((task) => !task.done && !shown.has(task.id))
+  const fresh = tasks.filter(
+    (task) => onShoppingList(task, today) && !shown.has(task.id),
+  )
   if (fresh.length === 0) return shown
   return new Set([...shown, ...fresh.map((task) => task.id)])
+}
+
+/**
+ * The rows shopping mode draws, in the order given. A repeating item checked
+ * off stays open on its next due date (APP-520), so it is drawn checked here
+ * until that day, as any other checked row stays in place.
+ */
+export function shoppingRows<T extends ShoppingTask>(
+  shown: ReadonlySet<string>,
+  tasks: readonly T[],
+  today: string,
+): T[] {
+  return tasks
+    .filter((task) => shown.has(task.id))
+    .map((task) => (waitsToRepeat(task, today) ? { ...task, done: true } : task))
 }
 
 /** How far along the shop is: checked rows of all rows shown. */
@@ -82,4 +110,65 @@ export function useIdleTimeout(
     last.current = Date.now()
   }).current
   return touch
+}
+
+/**
+ * Taking back a repeating item's check (APP-520, APP-990). The mode draws an
+ * item waiting for its next date as checked, and a tap on it undoes the
+ * completion that sent it there, whoever made it:
+ *
+ * - the completion this phone heard of, when it made the check itself;
+ * - otherwise the latest one the server has, so a check by another Member,
+ *   or one whose id was lost, can be taken back too;
+ * - a check still on its way is waited for first, so a quick second tap
+ *   undoes it rather than failing;
+ * - an undo that failed is forgotten, and the next tap asks the server again.
+ *
+ * `undo` resolves false when there was nothing to undo or the write failed.
+ * A second tap while an undo is on its way joins it.
+ */
+export function completionUndo<CompletionId>(server: {
+  latest: (taskId: string) => Promise<CompletionId | null>
+  undo: (completionId: CompletionId) => Promise<unknown>
+}) {
+  const heard = new Map<string, CompletionId>()
+  const checking = new Map<string, Promise<boolean>>()
+  const undoing = new Map<string, Promise<boolean>>()
+
+  const run = async (taskId: string) => {
+    // A check that failed made no completion: an older one is not the one
+    // this tap meant to take back.
+    if ((await checking.get(taskId)) === false) return false
+    const completionId = heard.get(taskId) ?? (await server.latest(taskId))
+    if (completionId === null) return false
+    try {
+      await server.undo(completionId)
+      return true
+    } finally {
+      if (heard.get(taskId) === completionId) heard.delete(taskId)
+    }
+  }
+
+  return {
+    heard(taskId: string, completionId: CompletionId) {
+      heard.set(taskId, completionId)
+    },
+    /** A check on its way; `landed` resolves whether the server took it. */
+    checking(taskId: string, landed: Promise<boolean>) {
+      const settled = landed.catch(() => false)
+      checking.set(taskId, settled)
+      void settled.then(() => {
+        if (checking.get(taskId) === settled) checking.delete(taskId)
+      })
+    },
+    undo(taskId: string): Promise<boolean> {
+      const current = undoing.get(taskId)
+      if (current) return current
+      const next = run(taskId)
+        .catch(() => false)
+        .finally(() => undoing.delete(taskId))
+      undoing.set(taskId, next)
+      return next
+    },
+  }
 }

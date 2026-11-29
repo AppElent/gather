@@ -10,8 +10,10 @@
  */
 
 import { MenuView } from '@expo/ui/community/menu'
-import { addDays, mondayStart, todayIn } from '@gather/core/civil-date'
+import { addDays } from '@gather/core/civil-date'
 import type { MealSlot } from '@gather/core/meal-planner'
+import { busyEvent, clock, daySlots, dinnersPlanned, eatersOf, eatingLabel, mealIn, mealMeta, shareText, shortDate, weekdayName, weekRange } from '@gather/core/week-menu'
+import { draftIn, storedWishes } from '@gather/core/week-menu-plan'
 import { useAction, useMutation } from 'convex/react'
 import { router, Stack } from 'expo-router'
 import { useCallback, useMemo, useRef, useState } from 'react'
@@ -32,7 +34,6 @@ import {
   LegacyScrollView as ScrollView,
 } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { api, type Id } from '../../../convex/api'
 import { useQuery } from '../../../convex/queries'
 import { haptics } from '../../../feedback/haptics'
@@ -62,32 +63,20 @@ import { EmptyThumb, GroceriesPill, MealThumb, MemberCoins } from './parts'
 import { PickSheet } from './pick-sheet'
 import { type PlanOutcome, PlanSheet } from './plan-sheet'
 import { DraftCard, ProposalBar, ProposalCard } from './proposal'
-import { slotKey, useProposalBar } from './proposal-bar'
+import { slotKey, toastClearance, useProposalBar } from './proposal-bar'
 import { SwapSheet } from './swap-sheet'
-import {
-  busyEvent,
-  clock,
-  daySlots,
-  dinnersPlanned,
-  eatersOf,
-  eatingLabel,
-  mealIn,
-  mealMeta,
-  type PlannedMeal,
-  shareText,
-  shortDate,
-  type WeekData,
-  weekdayName,
-  weekRange,
-} from './week'
+import { useGroupWeek } from './use-group-week'
+import type { Draft, PlannedMeal, WeekData } from './week'
 import { WeekGroceriesSheet } from './week-groceries-sheet'
-import { type Draft, draftIn, storedWishes } from './week-plan'
 
 /** Eetvoorkeuren, from the bar menu and the button beside Boodschappen. */
 const PREFERENCES_PATH: ModulePath = '/all/meal-planner/settings'
 
 /** The width iOS keeps for its back swipe at the left edge. */
 const EDGE_SWIPE = 24
+
+/** How far the proposal bar floats over the safe area. */
+const PROPOSAL_BAR_GAP = SPACE[3]
 
 type Sheet =
   | { kind: 'meal'; id: Id<'plannedDinners'> }
@@ -132,11 +121,8 @@ export function MealPlannerScreen() {
   const bare = isAccessibilityTextSize(useWindowDimensions().fontScale)
   const insets = useSafeAreaInsets()
   const tile = moduleTile('meal-planner')
-  const [weekStart, setWeekStart] = useState(() =>
-    mondayStart(todayIn(group.timeZone)),
-  )
+  const [weekStart, setWeekStart] = useGroupWeek()
   const [sheet, setSheet] = useState<Sheet | null>(null)
-  const { show: showToast, toast } = useUndoToast()
   const from = weekStart
   const to = addDays(weekStart, 6)
   const data = useQuery(api.mealPlan.week, {
@@ -162,6 +148,10 @@ export function MealPlannerScreen() {
     startAccept,
     close: closeProposal,
   } = useProposalBar(weekStart, drafts)
+  const [barHeight, setBarHeight] = useState(0)
+  const { show: showToast, toast } = useUndoToast(
+    toastClearance(showBar, barHeight, PROPOSAL_BAR_GAP),
+  )
   const [regenerating, setRegenerating] = useState<string | null>(null)
   const [accepting, setAccepting] = useState(false)
   const days = useMemo(
@@ -171,7 +161,7 @@ export function MealPlannerScreen() {
 
   const goWeek = useCallback(
     (step: number) => setWeekStart((start) => addDays(start, step * 7)),
-    [],
+    [setWeekStart],
   )
   // A fling across the week turns it, like the round buttons. Vertical
   // scrolling is untouched: a fling only fires on a horizontal flick.
@@ -623,7 +613,8 @@ export function MealPlannerScreen() {
       {showBar ? (
         <ProposalBar
           pending={drafts.length}
-          bottom={insets.bottom + SPACE[3]}
+          bottom={insets.bottom + PROPOSAL_BAR_GAP}
+          onHeight={setBarHeight}
           busy={accepting}
           onDiscard={onDiscard}
           onAcceptAll={onAcceptAll}

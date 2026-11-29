@@ -7,7 +7,6 @@
  * the keyboard dance and Dynamic Type are not.
  */
 
-import { localIsoDate } from '@gather/core/civil-date'
 import { STATUS_VALUES, WHEN_VALUES } from '@gather/core/search-filters'
 import { deviceTimeZone } from '@gather/core/time-zones'
 import {
@@ -33,6 +32,7 @@ import { useQuery } from '../convex/queries'
 import { useGroup } from '../group/GroupProvider'
 import { fmt, useI18n } from '../i18n'
 import { moduleShown } from '../modules/buildModules'
+import { useGroupToday } from '../modules/tasks/store'
 import { useHideTabBarWhile } from '../shell/tabBarVisibility'
 import { UI_ICONS } from '../theme/icons'
 import { RADIUS, TYPE, useTokens } from '../theme/tokens'
@@ -177,7 +177,7 @@ export function SearchScreen({
   const trimmed = text.trim()
   const ready = trimmed.length >= MINIMUM_QUERY
   const settled = debounced.trim() === trimmed
-  const today = localIsoDate()
+  const today = useGroupToday()
   const results = useGroupSearch(
     ready && settled
       ? {
@@ -188,7 +188,7 @@ export function SearchScreen({
           kind: searchKindOf(filters.module) ?? undefined,
         }
       : null,
-    serverFilters(filters, today, deviceTimeZone()),
+    serverFilters(filters, today, group.timeZone ?? deviceTimeZone()),
   )
   const members = useQuery(api.groups.members, { slug: group.slug })
   const me = useQuery(api.users.me, {})
@@ -337,11 +337,21 @@ export function SearchScreen({
             <ModuleTile group={tile.group} glyph={tile.glyph} size="s" />
           ) : null}
           <View style={styles.rowText}>
-            <Text style={[styles.title, { color: tokens.ink }]}>
+            {/* A long title gets two lines, like the detail
+              under it, so rows stay close to one height (APP-941). */}
+            <Text
+              numberOfLines={2}
+              style={[styles.title, { color: tokens.ink }]}
+            >
               {record.title}
             </Text>
             {record.detail ? (
-              <Text style={[styles.detail, { color: tokens.muted }]}>
+              // A note's excerpt runs up to 200 characters (APP-828); two
+              // lines keep every row close to one height (APP-930).
+              <Text
+                numberOfLines={2}
+                style={[styles.detail, { color: tokens.muted }]}
+              >
                 {record.detail}
               </Text>
             ) : null}
@@ -359,7 +369,9 @@ export function SearchScreen({
       )
     })
 
-  const filtered = shown ? applyFilters(shown, filters, today) : null
+  const filtered = shown
+    ? applyFilters(shown, filters, today, group.timeZone)
+    : null
   const found = filtered?.map((result) => ({
     result,
     record: toRecent(result, t),

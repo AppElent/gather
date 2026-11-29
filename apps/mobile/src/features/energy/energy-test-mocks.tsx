@@ -36,6 +36,8 @@ export const energyState = {
   confirms: [] as { title: string; onConfirm: () => void }[],
   navListeners: {} as Record<string, Set<() => void>>,
   fieldClears: [] as string[],
+  /** The route's search params (`useLocalSearchParams`). */
+  params: {} as Record<string, string>,
 }
 
 export function resetEnergyState() {
@@ -51,6 +53,7 @@ export function resetEnergyState() {
   energyState.confirms = []
   energyState.navListeners = {}
   energyState.fieldClears = []
+  energyState.params = {}
 }
 
 /** The calls made to one mutation, by its `module:fn` name. */
@@ -143,6 +146,65 @@ const Switch = ({ value, onValueChange, disabled, ...props }: Props) =>
     onChange: () =>
       (onValueChange as ((next: boolean) => void) | undefined)?.(!value),
   })
+/** Every row at once, or the empty component. */
+const FlatList = ({
+  data,
+  renderItem,
+  keyExtractor,
+  ListEmptyComponent,
+}: {
+  data: unknown[]
+  renderItem: (row: { item: unknown; index: number }) => ReactNode
+  keyExtractor: (item: unknown) => string
+  ListEmptyComponent?: ReactNode
+}) =>
+  data.length === 0
+    ? (ListEmptyComponent ?? null)
+    : createElement(
+        'div',
+        null,
+        data.map((item, index) =>
+          createElement(
+            'div',
+            { key: keyExtractor(item) },
+            renderItem({ item, index }),
+          ),
+        ),
+      )
+/** The sheet's content, with its confirming action as a button. */
+const NativeSheet = ({
+  title,
+  children,
+  onClose,
+  confirm,
+}: {
+  title: string
+  children?: ReactNode
+  onClose: () => void
+  confirm?: { label: string; onPress: () => void; disabled?: boolean; testID?: string }
+}) =>
+  createElement(
+    'section',
+    { 'aria-label': title, 'data-testid': 'native-sheet' },
+    createElement(
+      'button',
+      { type: 'button', 'data-testid': 'sheet-cancel', onClick: onClose },
+      'Cancel',
+    ),
+    confirm
+      ? createElement(
+          'button',
+          {
+            type: 'button',
+            'data-testid': confirm.testID,
+            disabled: confirm.disabled,
+            onClick: confirm.onPress,
+          },
+          confirm.label,
+        )
+      : null,
+    children,
+  )
 const Svg = ({ children }: Props) => createElement('svg', null, children)
 const Nothing = () => null
 const Stack = Object.assign(() => null, { Screen: Nothing })
@@ -167,8 +229,14 @@ const Card = ({ children }: { children: ReactNode }) =>
   createElement('section', null, children)
 const SectionLabel = ({ children }: { children: ReactNode }) =>
   createElement('h4', null, children)
+const InsetListItem = ({ children }: Props) =>
+  createElement('div', null, children)
 const InsetList = ({ children, ...props }: Props) =>
   createElement('div', common(props), children)
+/**
+ * A row; its swipe-revealed Delete and its hold menu are buttons beside it,
+ * `<testID>-swipe-delete` and `<testID>-menu-<id>`.
+ */
 const InsetRow = ({
   title,
   subtitle,
@@ -176,9 +244,12 @@ const InsetRow = ({
   trailing,
   children,
   onPress,
+  onDelete,
+  deleteLabel,
+  menu,
   ...props
-}: Props) =>
-  createElement(
+}: Props) => {
+  const row = createElement(
     onPress ? 'button' : 'div',
     {
       ...common(props),
@@ -196,11 +267,43 @@ const InsetRow = ({
     trailing as ReactNode,
     children,
   )
+  if (!onDelete && !menu) return row
+  const hold = menu as
+    | { actions: { id: string }[]; onAction: (id: string) => void }
+    | undefined
+  return createElement(
+    'div',
+    null,
+    row,
+    onDelete
+      ? createElement(
+          'button',
+          {
+            type: 'button',
+            'data-testid': `${props.testID as string}-swipe-delete`,
+            'aria-label': deleteLabel as string,
+            onClick: onDelete as () => void,
+          },
+          deleteLabel as string,
+        )
+      : null,
+    hold?.actions.map((action) =>
+      createElement('button', {
+        type: 'button',
+        key: action.id,
+        'data-testid': `${props.testID as string}-menu-${action.id}`,
+        onClick: () => hold.onAction(action.id),
+      }),
+    ),
+  )
+}
 const Segmented = ({
   options,
+  value,
   onChange,
 }: {
   options: { value: string; label: string }[]
+  value?: string
   onChange: (value: string) => void
 }) =>
   createElement(
@@ -213,6 +316,7 @@ const Segmented = ({
           type: 'button',
           key: option.value,
           'data-testid': `segment-${option.value}`,
+          'aria-selected': option.value === value,
           onClick: () => onChange(option.value),
         },
         option.label,
@@ -333,6 +437,7 @@ export const reactNativeMock = () => ({
   InputAccessoryView: View,
   AppState: { addEventListener: () => ({ remove: () => undefined }) },
   Switch,
+  FlatList,
   StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1, flatten },
   useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1, scale: 3 }),
 })
@@ -358,13 +463,18 @@ export const routerMock = () => ({
   Stack,
   useRouter: () => router,
   useNavigation: () => navigation,
+  useLocalSearchParams: () => energyState.params,
 })
-const recorded = (name: string) => async (args: unknown) => {
-  energyState.calls.push({ name, args })
-  if (energyState.refuse) {
-    throw Object.assign(new Error('refused'), { data: energyState.refuse })
+const recorded = (name: string) => {
+  const call = async (args: unknown) => {
+    energyState.calls.push({ name, args })
+    if (energyState.refuse) {
+      throw Object.assign(new Error('refused'), { data: energyState.refuse })
+    }
+    return name in energyState.actions ? energyState.actions[name] : 'id1'
   }
-  return name in energyState.actions ? energyState.actions[name] : 'id1'
+  // An optimistic update is the server's answer arriving early; tests set it.
+  return Object.assign(call, { withOptimisticUpdate: () => call })
 }
 export const convexReactMock = () => ({
   useMutation: recorded,
@@ -424,6 +534,7 @@ export const sectionLabelMock = () => ({ SectionLabel })
 export const insetListMock = () => ({
   InsetList,
   InsetRow,
+  InsetListItem,
   useInsetSeparator: () => ({}),
   useInsetRowFirst: () => true,
 })
@@ -440,6 +551,7 @@ export const moduleTileMock = () => ({
 export const screenHeaderMock = () => ({ washScreenOptions: () => ({}) })
 export const washHeaderMock = () => ({ WashHeader })
 export const segmentedMock = () => ({ Segmented })
+export const nativeSheetMock = () => ({ NativeSheet })
 export const menuMock = () => ({ MenuView })
 
 export const byTestId = (id: string) =>
@@ -595,6 +707,57 @@ export function priceView(overrides: Record<string, unknown> = {}) {
     contract: { kind: 'dynamic', supplierName: 'Frank Energie' },
     today: priceDay('2026-11-23', { 2: 0.2, 3: 0.2, 4: 0.2, 13: 0.4 }),
     tomorrow: priceDay('2026-11-24', { 12: 0.1, 13: 0.1, 14: 0.1, 18: 0.5 }),
+    ...overrides,
+  }
+}
+
+/** 23 November 2026 with a roof and a battery, measured up to 12:00. */
+export function batteryHours(now: number) {
+  return amsterdamDayHours('2026-11-23').map((hourStart, index) => {
+    const past = hourStart < now
+    return {
+      hourStart,
+      hasData: past,
+      importKwh: past ? 0.4 : 0,
+      exportKwh: 0,
+      consumptionKwh: past ? 0.4 : 0,
+      solarKwh: past ? (index === 11 ? 0.95 : 0.1) : null,
+      batteryChargeKwh: past ? (index === 2 || index === 3 ? 2.4 : 0) : null,
+      batteryDischargeKwh: past ? (index === 8 ? 1.5 : 0) : null,
+      socPercent: past ? (index === 12 ? 64 : 20 + index * 2) : null,
+    }
+  })
+}
+
+/** What `energySolar.month` answers on 23 November 2026. */
+export function solarMonth(overrides: Record<string, unknown> = {}) {
+  return {
+    siteName: 'Thuis',
+    status: 'ok',
+    solar: true,
+    battery: true,
+    batterySoc: true,
+    firstDay: '2026-11-23',
+    assets: [],
+    days: [
+      {
+        day: '2026-11-23',
+        producedKwh: 6,
+        selfUsedKwh: 4,
+        returnedKwh: 2,
+        selfUsedEur: 1.2,
+        consumptionKwh: 20,
+        ownKwh: 6.2,
+        battery: {
+          chargeKwh: 4.8,
+          dischargeKwh: 3,
+          chargeEur: 0.96,
+          dischargeEur: 1.55,
+        },
+        solarEur: 1.4,
+        batteryEur: 0.59,
+      },
+    ],
     ...overrides,
   }
 }

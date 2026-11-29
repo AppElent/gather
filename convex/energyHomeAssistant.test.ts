@@ -178,6 +178,56 @@ describe('testing a connection', () => {
     ).toMatchObject({ hasDashboard: false, proposals: [] })
   })
 
+  test('a statistic added outside the dashboard comes back as added (APP-720)', async () => {
+    const seeded = await seed()
+    await connect(seeded, [
+      { kind: 'gridImport', tariff: 't1', statisticId: 'sensor.p1_import_tariff_1' },
+      // Another sensor for the dashboard's T2 row stays that row.
+      { kind: 'gridImport', tariff: 't2', statisticId: 'sensor.zonneplan_import' },
+      { kind: 'solar', statisticId: 'sensor.solar_total' },
+      // A second solar counter the dashboard does not list.
+      { kind: 'solar', statisticId: 'sensor.battery_in' },
+    ])
+    const tested = await seeded.as.action(api.energyHomeAssistant.test, CONNECTION)
+    const row = (statisticId: string) =>
+      tested.proposals.find((each) => each.statisticId === statisticId)
+    expect(row('sensor.p1_import_tariff_1')).toMatchObject({ added: false, on: true })
+    expect(row('sensor.zonneplan_import')).toMatchObject({
+      tariff: 't2',
+      added: false,
+      on: true,
+    })
+    expect(row('sensor.p1_import_tariff_2')).toBeUndefined()
+    expect(row('sensor.solar_total')).toMatchObject({ added: false, on: true })
+    expect(row('sensor.battery_in')).toMatchObject({
+      kind: 'solar',
+      added: true,
+      on: true,
+      available: true,
+    })
+    // The dashboard's own battery row is still offered, off.
+    expect(
+      tested.proposals.find((each) => each.kind === 'batteryCharge'),
+    ).toMatchObject({ statisticId: 'sensor.battery_in', added: false, on: false })
+  })
+
+  test('without a dashboard, an added statistic is saved and comes back added', async () => {
+    const seeded = await seed()
+    fake.prefs = null
+    await connect(seeded, [IMPORT, GAS])
+    expect(
+      (await rows(seeded.t, 'energyChannels')).map((each) => each.externalRef),
+    ).toEqual([IMPORT.statisticId, GAS.statisticId])
+    const tested = await seeded.as.action(api.energyHomeAssistant.test, CONNECTION)
+    expect(tested.hasDashboard).toBe(false)
+    expect(
+      tested.proposals.map((each) => [each.statisticId, each.added, each.on]),
+    ).toEqual([
+      [IMPORT.statisticId, true, true],
+      [GAS.statisticId, true, true],
+    ])
+  })
+
   test('refuses in words for a wrong token, without repeating it', async () => {
     const { as } = await seed()
     const { code, error } = await refusalOf(
@@ -255,6 +305,22 @@ describe('testing a connection', () => {
     expect(
       await seeded.as.action(api.energyHomeAssistant.test, tokenless),
     ).toMatchObject({ version: '2026.11.2' })
+  })
+})
+
+describe('the panels a channel measures', () => {
+  test('a connected solar channel is tied to the site’s one roof (APP-922)', async () => {
+    const seeded = await seed()
+    const roof = await seeded.as.mutation(api.energyAssets.save, {
+      ...HOME,
+      asset: { kind: 'solar', name: 'Dak' },
+      today: '2026-11-20',
+    })
+    await connect(seeded, [IMPORT, { kind: 'solar', statisticId: 'sensor.solar_total' }])
+    const channels = await rows(seeded.t, 'energyChannels')
+    expect(
+      Object.fromEntries(channels.map((each) => [each.kind, each.assetId])),
+    ).toEqual({ gridImport: undefined, solar: roof })
   })
 })
 
@@ -553,6 +619,44 @@ describe('the hourly sync', () => {
     })
     const stored = await rows(seeded.t, 'energyIntervals')
     expect(stored.filter((each) => each.hourStart === THIS_HOUR)).toHaveLength(1)
+  })
+
+  test('a sensor that stopped reporting is named per kind; the source stays ok', async () => {
+    const seeded = await seed()
+    fake.sums[IMPORT.statisticId] = counter(THIS_HOUR - 4 * HOUR, 4, 1)
+    fake.sums[GAS.statisticId] = counter(THIS_HOUR - 4 * HOUR, 4, 0.2)
+    await connect(seeded, [IMPORT, GAS], true)
+    const [source] = await rows(seeded.t, 'energySources')
+    const sourceId = source?._id as Id<'energySources'>
+    expect(source?.lastError).toBeUndefined()
+
+    // Seven hours on: the grid meter has gone quiet, the gas meter idles.
+    vi.setSystemTime(NOW + 7 * HOUR)
+    await seeded.t.action(internal.energyHomeAssistant.syncSource, { sourceId })
+    expect((await rows(seeded.t, 'energySources'))[0]).toMatchObject({
+      status: 'ok',
+      lastError: 'statisticStale|sensor.zonneplan_import',
+      lastSyncedAt: expect.closeTo(NOW + 7 * HOUR, -3),
+    })
+
+    // Two days on, gas has been quiet too long as well.
+    vi.setSystemTime(NOW + 49 * HOUR)
+    await seeded.t.action(internal.energyHomeAssistant.syncSource, { sourceId })
+    expect((await rows(seeded.t, 'energySources'))[0]?.lastError).toBe(
+      'statisticStale|sensor.zonneplan_import,sensor.p1_gas',
+    )
+
+    // Both report again; the flag goes.
+    for (const [id, step] of [
+      [IMPORT.statisticId, 1],
+      [GAS.statisticId, 0.2],
+    ] as const) {
+      fake.sums[id]?.set(THIS_HOUR + 47 * HOUR, 100 * step)
+    }
+    await seeded.t.action(internal.energyHomeAssistant.syncSource, { sourceId })
+    const [after] = await rows(seeded.t, 'energySources')
+    expect(after?.status).toBe('ok')
+    expect(after?.lastError).toBeUndefined()
   })
 
   test('a refused command during sync records syncFailed, not notHomeAssistant', async () => {
@@ -968,6 +1072,11 @@ describe('the channels saved', () => {
       [IMPORT, { kind: 'gridImport', tariff: 't1', statisticId: 'sensor.p1_import_tariff_1' }],
       'channelsMixed',
     ],
+    [
+      'a tariff on anything but the grid',
+      [{ kind: 'solar', tariff: 't1', statisticId: 'sensor.solar_total' }],
+      'channelsMixed',
+    ],
     ['an unknown sensor', [{ kind: 'gas', statisticId: 'sensor.nope' }], 'statisticNotFound'],
     [
       'a sensor of another measure',
@@ -1096,6 +1205,60 @@ describe('never counting one meter twice', () => {
     for (const id of [seeded.importT1, seeded.importT2]) {
       expect(channels.find((each) => each._id === id)?.retiredAt).toBeUndefined()
     }
+  })
+
+  test('a replaced meter never comes back, connecting or disconnecting (APP-721)', async () => {
+    const seeded = await withMeters()
+    await seeded.as.mutation(api.energyReadings.swapMeter, {
+      ...HOME,
+      day: '2026-11-20',
+      meters: [
+        { channelId: seeded.importT1, firstValue: 0 },
+        { channelId: seeded.importT2, firstValue: 0 },
+      ],
+    })
+    const byId = async () =>
+      new Map(
+        (await rows(seeded.t, 'energyChannels')).map((each) => [each._id, each]),
+      )
+    const swapped = await byId()
+    const replacements = [seeded.importT1, seeded.importT2].map(
+      (id) => swapped.get(id)?.replacedByChannelId as Id<'energyChannels'>,
+    )
+    const state = async (ids: readonly Id<'energyChannels'>[]) => {
+      const now = await byId()
+      return ids.map((id) => [now.get(id)?.retiredAt !== undefined, now.get(id)?.retiredReason])
+    }
+
+    await connect(seeded, [IMPORT])
+    // Home Assistant measures the new meter whole; the old one stays replaced.
+    expect(await state(replacements)).toEqual([
+      [true, 'haCovered'],
+      [true, 'haCovered'],
+    ])
+    expect(await state([seeded.importT1, seeded.importT2])).toEqual([
+      [true, 'meterSwap'],
+      [true, 'meterSwap'],
+    ])
+
+    await seeded.as.mutation(api.energySources.disconnect, HOME)
+    expect(await state(replacements)).toEqual([
+      [false, undefined],
+      [false, undefined],
+    ])
+    expect(await state([seeded.importT1, seeded.importT2])).toEqual([
+      [true, 'meterSwap'],
+      [true, 'meterSwap'],
+    ])
+    const form = await seeded.as.query(api.energyReadings.form, {
+      ...HOME,
+      day: '2026-11-20',
+    })
+    expect(form?.channels.map((each) => each._id)).toEqual([
+      ...replacements,
+      seeded.exportId,
+      seeded.gas,
+    ])
   })
 
   test('a day measured per hour takes nothing from typed readings', async () => {

@@ -31,6 +31,7 @@ const state = vi.hoisted(() => ({
   deleted: [] as string[],
   staplesRemoved: [] as string[],
   amounts: [] as unknown[][],
+  forwarded: [] as string[],
   notes: [] as unknown[][],
   alerts: [] as { title: string; buttons: AlertButton[] }[],
   fresh: [] as string[],
@@ -198,7 +199,12 @@ vi.mock('./quickAdd', () => ({
   quickAddTarget: (lists: { _id: string }[], id: string) =>
     lists.find((list) => list._id === id) ?? lists[0],
 }))
-vi.mock('./groceryList', () => ({ groceryListsOf: (lists: unknown) => lists }))
+vi.mock('./groceryList', () => ({
+  groceryListsOf: (lists: unknown) => lists,
+  onShoppingList: (task: { done: boolean }) => !task.done,
+  waitsToRepeat: (task: { done: boolean; repeat?: unknown; dueDate?: string }, today: string) =>
+    !task.done && task.repeat !== undefined && (task.dueDate ?? '') > today,
+}))
 /** Made by the first add that asks for it, as the server reports it. */
 const addedStaple = () => {
   if (!state.stapleId) return undefined
@@ -211,6 +217,8 @@ vi.mock('./store', () => ({
   useTaskList: (id: string) => ({
     tasks: state.elsewhere[id]?.tasks ?? state.tasks,
     list: { sync: state.elsewhere[id]?.sync ?? 'live' },
+    // A Friday.
+    today: '2026-11-27',
   }),
   useTaskActions: () => ({
     addComposedGrocery: async (
@@ -234,6 +242,10 @@ vi.mock('./store', () => ({
     deleteTask: async (id: string) => {
       if (state.undoFails) throw new Error('offline')
       state.deleted.push(id)
+    },
+    bringForward: async (id: string) => {
+      state.forwarded.push(id)
+      return true
     },
     // The server's side: what the item has when the write runs.
     addAmount: async (id: string, more: { quantity?: number }) => {
@@ -277,6 +289,7 @@ beforeEach(() => {
     deleted: [],
     staplesRemoved: [],
     amounts: [],
+    forwarded: [],
     notes: [],
     alerts: [],
     fresh: [],
@@ -359,6 +372,41 @@ test('the line shows its amount and aisle on the chips, and marks the amount', (
   expect(chip('amount')).toMatchObject({ label: '2 packs', set: true })
   expect(chip('aisle')).toMatchObject({ label: g.aisles.dairy, set: true })
   expect(title().dataset.marked?.trim()).toBe('2 pak')
+})
+
+test('the line reads a repeat, shown on its chip, and it goes with the item (APP-993)', async () => {
+  const { type, chip, title, enter, menu } = open()
+  expect(chip('repeat')).toBeUndefined()
+  type('2 pak koffie elke week')
+  expect(chip('repeat')).toMatchObject({ label: 'Every week, Fri', set: true })
+  expect(title().dataset.marked).toBe('2 pak|elke week')
+  await enter()
+  expect(state.adds[0]!.item).toMatchObject({
+    title: 'koffie',
+    quantity: 2,
+    unit: 'pak',
+    repeat: { mode: 'fixed', unit: 'week', every: 1, weekdays: [5] },
+  })
+  // Removed, its words stay in the name.
+  type('thee elke maand')
+  await menu('repeat:remove')
+  expect(chip('repeat')).toBeUndefined()
+  await enter()
+  expect(state.adds[1]!.item.title).toBe('thee elke maand')
+  expect(state.adds[1]!.item.repeat).toBeUndefined()
+})
+
+test('a repeat tapped on the chip takes the typed one out of the line', async () => {
+  const { type, chip, title, enter, menu } = open()
+  type('koffie elke week')
+  await menu('repeat:month')
+  expect(title().value).toBe('koffie')
+  expect(chip('repeat')).toMatchObject({ label: 'Every month on day 27' })
+  await enter()
+  expect(state.adds[0]!.item).toMatchObject({
+    title: 'koffie',
+    repeat: { unit: 'month', monthDay: 27 },
+  })
 })
 
 test('a tapped amount and aisle win over the line, and go with the item', async () => {
@@ -657,6 +705,54 @@ test('a completion that is open and has nothing to add says so, without undo', a
   await settle()
   expect(find('grocery-status')).not.toBeNull()
   expect(find('grocery-undo')).toBeNull()
+})
+
+test('a completion waiting for its next date comes forward, and is not said to be on the list (APP-1000)', async () => {
+  const item = {
+    id: 'waiting',
+    listId,
+    title: 'Melk',
+    done: false,
+    repeat: { mode: 'fixed', unit: 'week', every: 1 },
+    dueDate: '2026-12-04',
+  }
+  state.tasks = [item]
+  const { type, find } = open()
+  type('me')
+  // The completions see it, to pick onto it.
+  expect(state.completions!.tasks).toEqual([item])
+  const onPick = state.completions!.onPick as (pick: unknown) => void
+  await act(async () => onPick({ title: 'melk', open: item }))
+  await settle()
+  expect(state.forwarded).toEqual(['waiting'])
+  expect(state.adds).toEqual([])
+  expect(find('grocery-status')).toBeNull()
+})
+
+test('a waiting completion with an amount comes forward, then gets the amount', async () => {
+  const item = {
+    ...melk(),
+    done: false,
+    repeat: { mode: 'fixed', unit: 'week', every: 1 },
+    dueDate: '2026-12-04',
+  }
+  state.tasks = [item]
+  const { type } = open()
+  type('2 pak me')
+  const onPick = state.completions!.onPick as (pick: unknown) => void
+  await act(async () =>
+    onPick({
+      title: 'melk',
+      quantity: 2,
+      unit: 'pak',
+      open: item,
+      merged: { quantity: 3, unit: 'pak' },
+    }),
+  )
+  await settle()
+  expect(state.forwarded).toEqual(['open'])
+  expect(state.amounts).toEqual([['open', 3, 'pak']])
+  expect(state.adds).toEqual([])
 })
 
 test('the card has one size', () => {

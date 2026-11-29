@@ -1,5 +1,11 @@
 import { describe, expect, test, vi } from 'vitest'
-import { dueOnDay, mapTodoistTask, todoistAdapter } from './todoist'
+import {
+  dueOnDay,
+  grantsDelete,
+  mapTodoistTask,
+  TODOIST_SCOPES,
+  todoistAdapter,
+} from './todoist'
 import {
   ProviderAuthError,
   ProviderTaskNotFoundError,
@@ -409,7 +415,7 @@ describe('Todoist writes (APP-448)', () => {
     const run = async (withSubtasks: boolean) => {
       const todoist = fakeTodoist({
         'GET /tasks/t1': recurring,
-        'GET /tasks': { results: [apiTask({ id: 'c1' })], next_cursor: null },
+        'GET /tasks': { results: [apiTask({ id: 'c1', parent_id: 't1' })], next_cursor: null },
         'POST /sync': syncOk,
       })
       const outcome = await writer.closeTask(
@@ -438,7 +444,10 @@ describe('Todoist writes (APP-448)', () => {
         due: { date: '2026-11-24', is_recurring: true, string: 'every day' },
       }),
       'GET /tasks': {
-        results: [apiTask({ id: 'c1' }), apiTask({ id: 'c2' })],
+        results: [
+          apiTask({ id: 'c1', parent_id: 't1' }),
+          apiTask({ id: 'c2', parent_id: 't1' }),
+        ],
         next_cursor: null,
       },
       'POST /sync': (call: Call) => {
@@ -461,6 +470,118 @@ describe('Todoist writes (APP-448)', () => {
       ),
     ).rejects.toThrow(/refused/)
     expect(todoist.writes()).toHaveLength(1)
+  })
+
+  const daily = { date: '2026-11-24', is_recurring: true, string: 'every day' }
+
+  /** A Todoist that runs a command's UUID once and refuses some tasks. */
+  function recurringTodoist(below: ReturnType<typeof apiTask>[]) {
+    const ran = new Set<string>()
+    const closed: string[] = []
+    const refused = new Set<string>()
+    const gone = new Set<string>()
+    const todoist = fakeTodoist({
+      'GET /tasks/t1': apiTask({ due: daily }),
+      'GET /tasks': () => ({
+        results: [
+          apiTask({ due: daily }),
+          ...below.filter((each) => !gone.has(each.id)),
+        ],
+        next_cursor: null,
+      }),
+      'POST /sync': (call: Call) => ({
+        sync_status: Object.fromEntries(
+          syncCommands(call).map(({ uuid, args }) => {
+            const id = String(args.id)
+            if (refused.has(id)) return [uuid, { http_code: 500 }]
+            if (!ran.has(uuid)) {
+              ran.add(uuid)
+              closed.push(id)
+              const row: Record<string, unknown> | undefined = below.find(
+                (each) => each.id === id,
+              )
+              if (row && !row.due) gone.add(id)
+            }
+            return [uuid, 'ok']
+          }),
+        ),
+      }),
+    })
+    const completeAll = (requestKey?: string) =>
+      writer.closeTask(
+        'tok',
+        config,
+        't1',
+        { withSubtasks: true, requestKey },
+        todoist.fetchImpl,
+      )
+    return { closed, refused, completeAll, todoist }
+  }
+
+  test('retrying Complete all after a refusal moves each recurring subtask on once', async () => {
+    const { closed, refused, completeAll } = recurringTodoist([
+      apiTask({ id: 'daily', parent_id: 't1', due: daily }),
+      apiTask({ id: 'once', parent_id: 't1' }),
+      apiTask({ id: 'stuck', parent_id: 't1', due: daily }),
+    ])
+    refused.add('stuck')
+    await expect(completeAll('key')).rejects.toThrow(/refused/)
+    expect(closed).toEqual(['daily', 'once'])
+    refused.clear()
+    await completeAll('key')
+    expect(closed).toEqual(['daily', 'once', 'stuck', 't1'])
+    // Another Complete all is another completion.
+    await completeAll('next')
+    expect(closed.slice(4)).toEqual(['daily', 'stuck', 't1'])
+  })
+
+  test('the same key on a later occurrence completes again', async () => {
+    const run = async (date: string) => {
+      const todoist = fakeTodoist({
+        'GET /tasks/t1': apiTask({ due: { ...daily, date } }),
+        'GET /tasks': {
+          results: [apiTask({ id: 'c', parent_id: 't1', due: daily })],
+          next_cursor: null,
+        },
+        'POST /sync': syncOk,
+      })
+      await writer.closeTask(
+        'tok',
+        config,
+        't1',
+        { withSubtasks: true, requestKey: 'key' },
+        todoist.fetchImpl,
+      )
+      return syncCommands(todoist.writes()[0])[0].uuid
+    }
+    const first = await run('2026-11-24T09:00:00')
+    expect(await run('2026-11-24T09:00:00')).toBe(first)
+    expect(await run('2026-11-24T11:00:00')).not.toBe(first)
+  })
+
+  test('Complete all closes subtasks of subtasks, the deepest first', async () => {
+    const { closed, completeAll, todoist } = recurringTodoist([
+      apiTask({ id: 'other' }),
+      apiTask({ id: 'child', parent_id: 't1', due: daily }),
+      apiTask({ id: 'grandchild', parent_id: 'child' }),
+      apiTask({ id: 'deepest', parent_id: 'grandchild' }),
+    ])
+    await completeAll('key')
+    expect(closed).toEqual(['deepest', 'grandchild', 'child', 't1'])
+    expect(todoist.writes()).toHaveLength(2)
+  })
+
+  test('Complete all sends at most 100 commands at a time', async () => {
+    const { closed, completeAll, todoist } = recurringTodoist(
+      Array.from({ length: 101 }, (_, at) =>
+        apiTask({ id: `c${at}`, parent_id: 't1' }),
+      ),
+    )
+    await completeAll('key')
+    expect(todoist.writes().map((call) => syncCommands(call).length)).toEqual([
+      100, 1, 1,
+    ])
+    expect(closed.at(-1)).toBe('t1')
   })
 
   test('reopens a completed task of the project', async () => {
@@ -527,12 +648,64 @@ describe('Todoist writes (APP-448)', () => {
     })
   })
 
+  test('a subtask to another project: out of its parent and its section', async () => {
+    const todoist = fakeTodoist({
+      'GET /tasks/t1': apiTask({ parent_id: 'p1', section_id: 'sec' }),
+      'POST /tasks/t1/move': apiTask({ project_id: 'other' }),
+    })
+    const outcome = await writer.moveToSource(
+      'tok',
+      config,
+      't1',
+      { sourceId: 'other' },
+      todoist.fetchImpl,
+    )
+    expect(todoist.writes().map((c) => JSON.parse(c.body ?? ''))).toEqual([
+      { project_id: 'other' },
+    ])
+    expect(outcome).toMatchObject({
+      refresh: true,
+      tasks: [{ externalId: 't1' }],
+    })
+    expect(outcome.tasks[0].parentExternalId).toBeUndefined()
+  })
+
+  test('deletes a task of the project, and Todoist its subtasks with it (APP-753)', async () => {
+    const todoist = fakeTodoist({
+      'GET /tasks/t1': apiTask(),
+      'DELETE /tasks/t1': null,
+    })
+    expect(
+      await writer.deleteTask('tok', config, 't1', todoist.fetchImpl),
+    ).toEqual({ tasks: [], refresh: false })
+    expect(todoist.writes()).toEqual([
+      expect.objectContaining({ method: 'DELETE', path: '/tasks/t1' }),
+    ])
+  })
+
+  test('a task gone before its delete is not found', async () => {
+    const todoist = fakeTodoist({ 'GET /tasks/t1': apiTask() })
+    await expect(
+      writer.deleteTask('tok', config, 't1', todoist.fetchImpl),
+    ).rejects.toBeInstanceOf(ProviderTaskNotFoundError)
+  })
+
+  test('to a list of the same project moves nothing', async () => {
+    const todoist = fakeTodoist({ 'GET /tasks/t1': apiTask() })
+    expect(
+      await writer.moveToSource('tok', config, 't1', config, todoist.fetchImpl),
+    ).toEqual({ tasks: [], refresh: true })
+    expect(todoist.writes()).toEqual([])
+  })
+
   const everyWrite: [string, (f: typeof fetch) => Promise<unknown>][] = [
     ['create', (f) => writer.createTask('tok', config, { title: 'x', parentId: 't1' }, f)],
     ['update', (f) => writer.updateTask('tok', config, 't1', { title: 'x' }, f)],
     ['close', (f) => writer.closeTask('tok', config, 't1', { withSubtasks: false }, f)],
     ['reopen', (f) => writer.reopenTask('tok', config, 't1', f)],
     ['move', (f) => writer.moveTask('tok', config, 't1', null, f)],
+    ['move to list', (f) => writer.moveToSource('tok', config, 't1', { sourceId: 'other' }, f)],
+    ['delete', (f) => writer.deleteTask('tok', config, 't1', f)],
   ]
 
   test.each(everyWrite)('%s refuses a task of another project', async (_, run) => {
@@ -554,6 +727,7 @@ describe('Todoist writes (APP-448)', () => {
       'POST /tasks/t1/close': refuse,
       'POST /tasks/t1/reopen': refuse,
       'POST /tasks/t1/move': refuse,
+      'DELETE /tasks/t1': refuse,
     })
   }
 
@@ -622,5 +796,88 @@ describe('Todoist writes (APP-448)', () => {
     await expect(
       writer.updateTask('tok', config, 't1', { title: 'x' }, todoist.fetchImpl),
     ).rejects.toThrow(/refused/)
+  })
+})
+
+describe('the delete scope (APP-753)', () => {
+  test('a new connection asks to delete as well', () => {
+    expect(TODOIST_SCOPES).toEqual(['data:read_write', 'data:delete'])
+  })
+
+  test('only a Todoist connection granted data:delete may delete', () => {
+    expect(
+      grantsDelete({ provider: 'todoist', scopes: [...TODOIST_SCOPES] }),
+    ).toBe(true)
+    // Made before Gather recorded scopes: it still writes, and may not delete.
+    expect(grantsDelete({ provider: 'todoist' })).toBe(false)
+    expect(
+      grantsDelete({ provider: 'todoist', scopes: ['data:read_write'] }),
+    ).toBe(false)
+    expect(grantsDelete({ provider: 'notion', scopes: ['data:delete'] })).toBe(
+      false,
+    )
+  })
+})
+
+describe('whose a Todoist task is (APP-405)', () => {
+  const people = (todoist: ReturnType<typeof fakeTodoist>) =>
+    todoistAdapter.fetchPeople?.('tok', config, todoist.fetchImpl)
+
+  test('reads responsible_uid', () => {
+    const base = { id: '8', content: 'Sweep', priority: 1 as const }
+    expect(
+      mapTodoistTask({ ...base, responsible_uid: '55' }).responsibleId,
+    ).toBe('55')
+    expect(
+      mapTodoistTask({ ...base, responsible_uid: null }).responsibleId,
+    ).toBeUndefined()
+  })
+
+  test('a shared project has its collaborators, every page of them', async () => {
+    const todoist = fakeTodoist({
+      'GET /projects/proj': { is_shared: true },
+      'GET /projects/proj/collaborators': (call: Call) =>
+        call.query.get('cursor')
+          ? {
+              results: [{ id: '2', name: 'Bob', email: 'b@x.nl' }],
+              next_cursor: null,
+            }
+          : {
+              results: [{ id: '1', name: 'Ann', email: 'a@x.nl' }],
+              next_cursor: 'more',
+            },
+      'GET /user': { id: '1' },
+    })
+    expect(await people(todoist)).toEqual({
+      shared: true,
+      people: [
+        { id: '1', name: 'Ann', email: 'a@x.nl', self: true },
+        { id: '2', name: 'Bob', email: 'b@x.nl', self: false },
+      ],
+    })
+  })
+
+  test('a project nobody else is in has no one to give a task to', async () => {
+    const todoist = fakeTodoist({ 'GET /projects/proj': { is_shared: false } })
+    expect(await people(todoist)).toEqual({ shared: false, people: [] })
+    expect(todoist.calls).toHaveLength(1)
+  })
+
+  test.each(['55', null])('writes responsible_uid %s', async (responsibleId) => {
+    const todoist = fakeTodoist({
+      'GET /tasks/t1': apiTask(),
+      'POST /sync': syncOk,
+    })
+    await writer.updateTask(
+      'tok',
+      config,
+      't1',
+      { responsibleId },
+      todoist.fetchImpl,
+    )
+    expect(syncCommands(todoist.writes()[0])[0].args).toEqual({
+      id: 't1',
+      responsible_uid: responsibleId,
+    })
   })
 })

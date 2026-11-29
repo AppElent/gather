@@ -14,6 +14,10 @@
  * New notes start in the keyboard composer behind the add button (APP-588);
  * the note screen is where one is read and edited.
  *
+ * Deleting asks nothing (APP-346, artboard D1): the note goes to Recently
+ * deleted, the bar says so with an Undo, and a row under the list leads there
+ * while it holds anything.
+ *
  * Search is the header's magnifying glass: the one search screen with Notes
  * preset (APP-613), not a field of its own.
  *
@@ -29,25 +33,57 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { NativeContextMenu } from '../../components/NativeContextMenu'
 import { haptics } from '../../feedback/haptics'
-import { useI18n } from '../../i18n'
+import { useGroup } from '../../group/GroupProvider'
+import { fmt, useI18n } from '../../i18n'
+import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
 import { ADD_BUTTON_CLEARANCE } from '../../ui/keyboard-composer'
 import { ModuleHeaderButtons } from '../../ui/module-header-buttons'
 import { SectionLabel } from '../../ui/section-label'
+import { useUndoToast } from '../../ui/undo-toast'
 import { AddNote } from './AddNoteComposer'
-import { confirmDeleteNote } from './notesActions'
+import { deletedCount } from './deletedCount'
+import { useDeletedNotice } from './notesActions'
 import { noteWhen, preview } from './noteText'
-import { type Note, useNoteActions, useNotesList } from './store'
+import {
+  type Note,
+  useDeletedNotes,
+  useNoteActions,
+  useNotesList,
+} from './store'
 
 export function Notes() {
   const tokens = useTokens('home')
   const insets = useSafeAreaInsets()
+  const { group } = useGroup()
   const { t, locale } = useI18n()
   const router = useRouter()
   const { loading, pinned, rest, hasMore, loadingMore, loadMore } =
     useNotesList()
   const actions = useNoteActions()
+  const deleted = useDeletedNotes()
+  const { show, toast } = useUndoToast(ADD_BUTTON_CLEARANCE)
+
+  const failed = () => show({ message: t.notes.deleted.failed })
+  const sayDeleted = (note: Pick<Note, 'id' | 'title'>) =>
+    show({
+      message: fmt(t.notes.deleted.toast, {
+        title: note.title || t.notes.untitled,
+      }),
+      undo: {
+        label: t.notes.deleted.undo,
+        onPress: () => {
+          actions.restoreNote(note.id).catch(failed)
+        },
+      },
+    })
+  // The note's own screen deleted it and closed.
+  useDeletedNotice(sayDeleted)
+  const deleteNote = (note: Note) => {
+    actions.deleteNote(note.id).catch(failed)
+    sayDeleted(note)
+  }
 
   const open = (id: string) =>
     router.push({
@@ -106,9 +142,7 @@ export function Notes() {
             actions.togglePin(note)
             haptics.selectionChanged()
           }
-          if (action === 'delete') {
-            confirmDeleteNote(note, t, () => actions.deleteNote(note.id))
-          }
+          if (action === 'delete') deleteNote(note)
         }}
       >
         <Pressable
@@ -136,7 +170,7 @@ export function Notes() {
             </Text>
           </View>
           <Text style={[styles.when, { color: tokens.muted }]}>
-            {noteWhen(note.updatedAt, locale, t.notes.today)}
+            {noteWhen(note.updatedAt, locale, t.notes.today, group.timeZone)}
           </Text>
         </Pressable>
       </NativeContextMenu>
@@ -193,20 +227,51 @@ export function Notes() {
           </View>
         }
         ListFooterComponent={
-          hasMore && !loading ? (
-            <View style={[styles.gutter, styles.more]}>
-              <Button
-                testID="notes-show-more"
-                label={t.notes.showMore}
-                variant="secondary"
-                busy={loadingMore}
-                onPress={loadMore}
-              />
-            </View>
-          ) : undefined
+          <>
+            {hasMore && !loading ? (
+              <View style={[styles.gutter, styles.more]}>
+                <Button
+                  testID="notes-show-more"
+                  label={t.notes.showMore}
+                  variant="secondary"
+                  busy={loadingMore}
+                  onPress={loadMore}
+                />
+              </View>
+            ) : null}
+            {deleted && deleted.notes.length > 0 ? (
+              <Pressable
+                testID="notes-recently-deleted"
+                accessibilityRole="button"
+                accessibilityLabel={`${t.notes.deleted.title}, ${deletedCount(deleted, t, locale)}`}
+                onPress={() => router.push('/all/notes/deleted')}
+                style={({ pressed }) => [
+                  styles.trash,
+                  { backgroundColor: tokens.surface, borderColor: tokens.hair },
+                  pressed && { backgroundColor: tokens.surface2 },
+                ]}
+              >
+                <UI_ICONS.Trash2 size={20} color={tokens.muted} strokeWidth={2} />
+                <View style={styles.rowText}>
+                  <Text style={[styles.trashTitle, { color: tokens.ink }]}>
+                    {t.notes.deleted.title}
+                  </Text>
+                  <Text style={[styles.notePreview, { color: tokens.muted }]}>
+                    {deletedCount(deleted, t, locale)}
+                  </Text>
+                </View>
+                <UI_ICONS.ChevronRight
+                  size={18}
+                  color={tokens.muted}
+                  strokeWidth={2}
+                />
+              </Pressable>
+            ) : null}
+          </>
         }
       />
       <AddNote />
+      {toast}
     </>
   )
 }
@@ -258,4 +323,16 @@ const styles = StyleSheet.create({
   notePreview: { ...TYPE.footnote },
   when: { ...TYPE.footnote, ...TABULAR },
   empty: { ...TYPE.subhead, textAlign: 'center' },
+  trash: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    minHeight: 62,
+    marginHorizontal: 16,
+    marginTop: 24,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.card,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  trashTitle: { ...TYPE.body },
 })

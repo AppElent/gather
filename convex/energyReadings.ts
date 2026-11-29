@@ -4,17 +4,20 @@
  *
  * A meter counts up. A reading lower than the one before it on the same
  * channel is refused: a new meter is a new channel, not a correction. One
- * reading per channel per day; typing that day again replaces it. Usage is
- * computed from these rows when it is shown (`energyUsage.ts`), so nothing
- * else is written here.
+ * reading per channel per day; typing that day again replaces it, and a
+ * reading typed by mistake can be deleted (APP-714). Usage and costs are
+ * computed from these rows when they are shown (`energyUsage.ts`), so nothing
+ * else is written or recomputed here.
  *
  * Group-scoped like every Energy function (ADR-0031); a channel outside the
  * Group answers like one that does not exist (ADR-0009).
  */
 import { addDays, isIsoDate } from '@gather/core/civil-date'
 import {
+  amsterdamDayOf,
   amsterdamDayStart,
   checkEnergyReading,
+  ENERGY_REPLACED_METERS_MAX,
   energyChannelCovered,
   energyChannelsOverlap,
   energyReadingMoment,
@@ -23,6 +26,7 @@ import { energyRefusal } from '@gather/core/refusals'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, type QueryCtx, query } from './_generated/server'
+import { rejectConnectedApps } from './lib/connectedApps'
 import {
   energyChannelKindValidator,
   energyTariffValidator,
@@ -197,8 +201,22 @@ export const save = mutation({
     if (at === null) throw new ConvexError(energyRefusal('readingInFuture'))
     const site = await primarySiteOf(ctx, group._id)
     if (!site) throw new ConvexError(energyRefusal('notFound'))
-    const { channels } = await manualChannels(ctx, site._id)
+    const { source, channels } = await manualChannels(ctx, site._id)
     const typed = new Map(channels.map((channel) => [channel._id, channel]))
+    // A replacement meter (APP-721) reads from its swap day on: an earlier
+    // reading belongs to the old meter and would count across the swap.
+    const startsOn = new Map<string, string>()
+    if (source) {
+      const all = await ctx.db
+        .query('energyChannels')
+        .withIndex('by_source', (q) => q.eq('sourceId', source._id))
+        .collect()
+      for (const each of all) {
+        if (each.replacedByChannelId && each.retiredAt !== undefined) {
+          startsOn.set(each.replacedByChannelId, amsterdamDayOf(each.retiredAt))
+        }
+      }
+    }
 
     const writes: (() => Promise<unknown>)[] = []
     const seen = new Set<string>()
@@ -207,6 +225,9 @@ export const save = mutation({
         throw new ConvexError(energyRefusal('notFound'))
       }
       seen.add(reading.channelId)
+      if ((startsOn.get(reading.channelId) ?? '') > args.day) {
+        throw new ConvexError(energyRefusal('readingBeforeSwap'))
+      }
       const around = await readingsAround(ctx, reading.channelId, args.day)
       const problem = checkEnergyReading(reading.value, {
         previous: around.previous?.value,
@@ -241,12 +262,98 @@ export const save = mutation({
   },
 })
 
+/** How many readings `recent` lists, newest first. */
+export const RECENT_READINGS_LIMIT = 30
+
+/**
+ * The readings typed lately, newest first, so one typed by mistake can be
+ * found and deleted. Only the meters the Group reads itself: what a connected
+ * source measures is never a reading here.
+ */
+export const recent = query({
+  args: { groupSlug: v.string() },
+  returns: v.array(
+    v.object({
+      _id: v.id('energyReadings'),
+      kind: energyChannelKindValidator,
+      tariff: v.optional(energyTariffValidator),
+      unit: energyUnitValidator,
+      value: v.number(),
+      at: v.number(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const { group } = await requireGroupBySlug(ctx, args.groupSlug)
+    const site = await primarySiteOf(ctx, group._id)
+    if (!site) return []
+    const { channels } = await manualChannels(ctx, site._id)
+    const perChannel = await Promise.all(
+      channels.map(async (channel) => {
+        const readings = await ctx.db
+          .query('energyReadings')
+          .withIndex('by_channel_at', (q) => q.eq('channelId', channel._id))
+          .order('desc')
+          .take(RECENT_READINGS_LIMIT)
+        return readings.map((reading) => ({
+          _id: reading._id,
+          kind: channel.kind,
+          tariff: channel.tariff,
+          unit: channel.unit,
+          value: reading.value,
+          at: reading.at,
+        }))
+      }),
+    )
+    return perChannel
+      .flat()
+      .sort(
+        (a, b) =>
+          b.at - a.at ||
+          CHANNEL_ORDER.indexOf(a.kind) - CHANNEL_ORDER.indexOf(b.kind) ||
+          (a.tariff ?? '').localeCompare(b.tariff ?? ''),
+      )
+      .slice(0, RECENT_READINGS_LIMIT)
+  },
+})
+
+/**
+ * Delete one typed reading (APP-714). Usage and costs follow by themselves:
+ * they are worked out from the readings that remain, and the days it spread
+ * over are spread again from its neighbours. Only a reading of a meter the
+ * Group reads itself and still uses: one of another Group, of a connected
+ * source, of a retired meter, or that is gone answers alike, as not found
+ * (ADR-0009). A retired meter can come back, and deleting its old readings
+ * would change past usage (APP-956).
+ */
+export const remove = mutation({
+  args: { groupSlug: v.string(), readingId: v.id('energyReadings') },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { group } = await requireGroupBySlug(ctx, args.groupSlug)
+    const reading = await ctx.db.get(args.readingId)
+    const channel = reading ? await ctx.db.get(reading.channelId) : null
+    const source = channel ? await ctx.db.get(channel.sourceId) : null
+    if (
+      !reading ||
+      reading.groupId !== group._id ||
+      channel?.groupId !== group._id ||
+      source?.groupId !== group._id ||
+      source.kind !== 'manual' ||
+      channel.retiredAt !== undefined
+    ) {
+      throw new ConvexError(energyRefusal('readingNotFound'))
+    }
+    await ctx.db.delete(reading._id)
+    return null
+  },
+})
+
 /**
  * Name the meters a Group reads itself: electricity from the grid (with or
  * without an off-peak and a normal counter), what goes back to it, and gas.
  * The address gets a meter-readings source when it has none yet. Once a site
- * has typed meters, a swap or a new meter is a new channel under Sources
- * (APP-495), so asking again is refused.
+ * has typed meters, a replaced meter is `swapMeter` under Sources (APP-721),
+ * so asking again is refused.
  */
 export const setupChannels = mutation({
   args: {
@@ -291,11 +398,14 @@ export const setupChannels = mutation({
     electricity('gridImport')
     if (args.export) electricity('gridExport')
     if (args.gas) meters.push({ kind: 'gas', unit: 'm3' })
-    // A meter retired because a source measures it keeps its readings.
-    const retired = await ctx.db
-      .query('energyChannels')
-      .withIndex('by_source', (q) => q.eq('sourceId', sourceId))
-      .collect()
+    // A meter retired because a source measures it keeps its readings and
+    // comes back; a replaced one (APP-721) never does.
+    const retired = (
+      await ctx.db
+        .query('energyChannels')
+        .withIndex('by_source', (q) => q.eq('sourceId', sourceId))
+        .collect()
+    ).filter((each) => each.retiredReason !== 'meterSwap')
     for (const meter of meters) {
       if (retired.some((each) => energyChannelsOverlap(each, meter))) continue
       await ctx.db.insert('energyChannels', {
@@ -307,6 +417,130 @@ export const setupChannels = mutation({
     }
     // Never active next to a connected channel of the same meter (APP-495).
     await reconcileManualChannels(ctx, site._id)
+    return null
+  },
+})
+
+/**
+ * Replace typed meters (APP-721): each old channel retires with its readings,
+ * as `meterSwap`, so connecting or disconnecting a source never brings it
+ * back, and a new channel of the same counter starts with the new meter's
+ * first reading. The old meter's last reading is optional and counts like
+ * any reading; the new one may be lower, since it is another meter. All or
+ * nothing, like `save`. Any Member, as for readings.
+ */
+export const swapMeter = mutation({
+  args: {
+    groupSlug: v.string(),
+    day: v.string(),
+    meters: v.array(
+      v.object({
+        channelId: v.id('energyChannels'),
+        lastValue: v.optional(v.number()),
+        firstValue: v.number(),
+      }),
+    ),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    // Stays in the app (ADR-0046).
+    await rejectConnectedApps(ctx)
+    const { user, group } = await requireGroupBySlug(ctx, args.groupSlug)
+    const at = energyReadingMoment(args.day, Date.now())
+    if (at === null) throw new ConvexError(energyRefusal('readingInFuture'))
+    const site = await primarySiteOf(ctx, group._id)
+    if (!site) throw new ConvexError(energyRefusal('notFound'))
+    if (args.meters.length === 0) {
+      throw new ConvexError(energyRefusal('pickChannel'))
+    }
+    const { source, channels } = await manualChannels(ctx, site._id)
+    if (!source) throw new ConvexError(energyRefusal('notFound'))
+    const typed = new Map(channels.map((channel) => [channel._id, channel]))
+    const replaced = (
+      await ctx.db
+        .query('energyChannels')
+        .withIndex('by_source', (q) => q.eq('sourceId', source._id))
+        .collect()
+    ).filter((each) => each.retiredReason === 'meterSwap')
+    if (replaced.length + args.meters.length > ENERGY_REPLACED_METERS_MAX) {
+      throw new ConvexError(energyRefusal('tooManySwaps'))
+    }
+
+    const swaps: {
+      channel: Doc<'energyChannels'>
+      last?: { value: number; onDay: Doc<'energyReadings'> | null }
+      firstValue: number
+    }[] = []
+    const seen = new Set<string>()
+    for (const meter of args.meters) {
+      const channel = typed.get(meter.channelId)
+      if (!channel || seen.has(meter.channelId)) {
+        throw new ConvexError(energyRefusal('notFound'))
+      }
+      seen.add(meter.channelId)
+      const around = await readingsAround(ctx, channel._id, args.day)
+      // The old meter stops on that day: nothing it read can come after.
+      if (around.next) throw new ConvexError(energyRefusal('swapBeforeReading'))
+      if (checkEnergyReading(meter.firstValue) !== null) {
+        throw new ConvexError(energyRefusal('readingInvalid'))
+      }
+      if (meter.lastValue !== undefined) {
+        const problem = checkEnergyReading(meter.lastValue, {
+          previous: around.previous?.value,
+        })
+        if (problem === 'lowerThanPrevious') {
+          throw new ConvexError(energyRefusal('readingLower'))
+        }
+        if (problem) throw new ConvexError(energyRefusal('readingInvalid'))
+      }
+      swaps.push({
+        channel,
+        ...(meter.lastValue === undefined
+          ? {}
+          : { last: { value: meter.lastValue, onDay: around.onDay } }),
+        firstValue: meter.firstValue,
+      })
+    }
+
+    for (const { channel, last, firstValue } of swaps) {
+      if (last) {
+        if (last.onDay) {
+          await ctx.db.patch(last.onDay._id, {
+            value: last.value,
+            at,
+            enteredByUserId: user._id,
+          })
+        } else {
+          await ctx.db.insert('energyReadings', {
+            groupId: group._id,
+            channelId: channel._id,
+            at,
+            value: last.value,
+            enteredByUserId: user._id,
+          })
+        }
+      }
+      const replacement = await ctx.db.insert('energyChannels', {
+        groupId: group._id,
+        siteId: site._id,
+        sourceId: source._id,
+        kind: channel.kind,
+        ...(channel.tariff ? { tariff: channel.tariff } : {}),
+        unit: channel.unit,
+      })
+      await ctx.db.insert('energyReadings', {
+        groupId: group._id,
+        channelId: replacement,
+        at,
+        value: firstValue,
+        enteredByUserId: user._id,
+      })
+      await ctx.db.patch(channel._id, {
+        retiredAt: at,
+        retiredReason: 'meterSwap',
+        replacedByChannelId: replacement,
+      })
+    }
     return null
   },
 })

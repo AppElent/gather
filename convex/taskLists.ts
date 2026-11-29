@@ -4,10 +4,14 @@ import { aisleOrder, isDefaultAisleOrder } from '@gather/core/groceries'
 import { taskRefusal } from '@gather/core/refusals'
 import { ConvexError, type Infer, v } from 'convex/values'
 import { internal } from './_generated/api'
-import type { Id } from './_generated/dataModel'
-import type { MutationCtx } from './_generated/server'
+import type { Doc, Id } from './_generated/dataModel'
+import type { ActionCtx, MutationCtx } from './_generated/server'
 import { action, internalQuery, mutation, query } from './_generated/server'
-import { getGatedIdentity, isConnectedApp } from './lib/connectedApps'
+import {
+  getGatedIdentity,
+  isConnectedApp,
+  rejectConnectedApps,
+} from './lib/connectedApps'
 import {
   groceryTitleKey,
   isGroceryList,
@@ -28,12 +32,19 @@ import {
   taskListKindValidator,
   taskProviderValidator,
 } from './lib/taskFields'
+import {
+  type MatchedPeople,
+  membersOfPeople,
+  withAssignee,
+} from './lib/taskPeople'
 import { getAdapter } from './lib/taskProviders'
+import { grantsDelete } from './lib/taskProviders/todoist'
 import {
   ProviderAuthError,
   ProviderTaskNotFoundError,
   type SourceConfig,
   type TaskProviderWriter,
+  type TaskUpdate,
   type UnifiedTask,
   type WriteOutcome,
 } from './lib/taskProviders/types'
@@ -52,6 +63,14 @@ export const list = query({
       .query('taskLists')
       .withIndex('by_group', (q) => q.eq('groupId', group._id))
       .collect()
+    // Whether each connection may delete (APP-753); a list holds no scopes.
+    const deletes = new Map<string, boolean>()
+    for (const l of lists) {
+      const connectionId = l.providerConfig?.connectionId
+      if (!connectionId || deletes.has(connectionId)) continue
+      const conn = await ctx.db.get(connectionId)
+      deletes.set(connectionId, conn !== null && grantsDelete(conn))
+    }
     return lists
       .sort((a, b) => a.order - b.order)
       .map((l) => ({
@@ -86,10 +105,20 @@ export const list = query({
         // checklist cards, for one — need this before the person picks, not
         // after they try.
         writable: l.provider === 'local',
+        // APP-821: a linked task moves only between lists of one connection.
+        connectionId: l.providerConfig?.connectionId ?? null,
         // APP-448: whether `taskLists.writeTask` can write to it (ADR-0021).
         capabilities: {
           write:
             l.provider !== 'local' && getAdapter(l.provider).capabilities.write,
+          // APP-753: whether `writeTask` can delete in it. False on a list
+          // whose connection is older than the delete scope: it still writes.
+          delete:
+            l.provider !== 'local' &&
+            getAdapter(l.provider).capabilities.write &&
+            Boolean(
+              l.providerConfig && deletes.get(l.providerConfig.connectionId),
+            ),
         },
       }))
   },
@@ -540,8 +569,58 @@ export const getList = internalQuery({
   },
 })
 
+/** The live Members of a list's Group, for matching; carries addresses. */
+export const matchableMembers = internalQuery({
+  args: { listId: v.id('taskLists'), groupSlug: v.string() },
+  handler: async (ctx, args) => {
+    const { group } = await requireInGroup(
+      ctx,
+      args.groupSlug,
+      args.listId,
+      'List not found',
+    )
+    const memberships = await ctx.db
+      .query('memberships')
+      .withIndex('by_group', (q) => q.eq('groupId', group._id))
+      .collect()
+    const users = await Promise.all(
+      memberships.map((each) => ctx.db.get(each.userId)),
+    )
+    return users.flatMap((user) =>
+      user && !user.deletedAt ? [{ _id: user._id, email: user.email }] : [],
+    )
+  },
+})
+
+/** A linked list's people, and which Members they are. */
+async function peopleOf(
+  ctx: ActionCtx,
+  args: { listId: Id<'taskLists'>; groupSlug: string },
+  conn: Doc<'integrationConnections'>,
+  config: SourceConfig,
+): Promise<MatchedPeople | null> {
+  const source = await getAdapter(conn.provider).fetchPeople?.(
+    conn.accessToken,
+    config,
+  )
+  if (!source) return null
+  const members = await ctx.runQuery(internal.taskLists.matchableMembers, {
+    listId: args.listId,
+    groupSlug: args.groupSlug,
+  })
+  return { source, matched: membersOfPeople(source, members, conn.connectedBy) }
+}
+
 export type GetTasksResult =
-  | { status: 'ok'; tasks: UnifiedTask[] }
+  | {
+      status: 'ok'
+      tasks: UnifiedTask[]
+      /**
+       * Whom a linked list's tasks can be given to (APP-405); absent when its
+       * provider has nobody, or could not be asked.
+       */
+      assignable?: { shared: boolean; memberIds: Id<'users'>[] }
+    }
   | { status: 'reconnect'; provider: ExternalProviderId }
   | { status: 'error'; message: string }
 
@@ -588,11 +667,23 @@ export const getTasks = action({
     })
     if (!conn) return { status: 'reconnect', provider: list.provider }
     try {
-      const tasks = await getAdapter(list.provider).fetchTasks(
-        conn.accessToken,
-        config,
-      )
-      return { status: 'ok', tasks }
+      const [tasks, people] = await Promise.all([
+        getAdapter(list.provider).fetchTasks(conn.accessToken, config),
+        // Not knowing who is in it does not keep the list from loading.
+        peopleOf(ctx, args, conn, config).catch(() => null),
+      ])
+      return {
+        status: 'ok',
+        tasks: tasks.map((task) => withAssignee(task, people)),
+        ...(people
+          ? {
+              assignable: {
+                shared: people.source.shared,
+                memberIds: [...new Set(people.matched.values())],
+              },
+            }
+          : {}),
+      }
     } catch (error) {
       if (error instanceof ProviderAuthError) {
         return { status: 'reconnect', provider: list.provider }
@@ -610,7 +701,14 @@ export type LinkedTaskWrite = Infer<typeof linkedTaskWriteValidator>
 export type WriteTaskResult =
   | ({ status: 'ok' } & WriteOutcome)
   | { status: 'reconnect'; provider: ExternalProviderId }
-  | { status: 'error'; reason: 'not-found' | 'failed' }
+  | {
+      status: 'error'
+      /**
+       * `reconnect-to-delete`: the connection reads and writes, but was made
+       * before Gather asked to delete (APP-753). Nothing was sent.
+       */
+      reason: 'not-found' | 'not-assignable' | 'reconnect-to-delete' | 'failed'
+    }
 
 const MAX_TITLE = 500
 const REQUEST_KEY = /^[\w-]{1,64}$/
@@ -640,6 +738,8 @@ function runWrite(
   accessToken: string,
   config: SourceConfig,
   write: LinkedTaskWrite,
+  responsibleId: TaskUpdate['responsibleId'],
+  target: SourceConfig | undefined,
 ): Promise<WriteOutcome> {
   switch (write.kind) {
     case 'create': {
@@ -650,17 +750,28 @@ function runWrite(
       })
     }
     case 'update': {
-      const { kind: _, taskId, ...changes } = write
-      return writer.updateTask(accessToken, config, taskId, changes)
+      const { kind: _, taskId, assigneeId: __, ...changes } = write
+      return writer.updateTask(accessToken, config, taskId, {
+        ...changes,
+        ...(responsibleId === undefined ? {} : { responsibleId }),
+      })
     }
     case 'setDone':
       return write.done
         ? writer.closeTask(accessToken, config, write.taskId, {
             withSubtasks: write.withSubtasks ?? false,
+            ...(write.requestKey && REQUEST_KEY.test(write.requestKey)
+              ? { requestKey: write.requestKey }
+              : {}),
           })
         : writer.reopenTask(accessToken, config, write.taskId)
     case 'move':
       return writer.moveTask(accessToken, config, write.taskId, write.parentId)
+    case 'delete':
+      return writer.deleteTask(accessToken, config, write.taskId)
+    case 'moveToList':
+      if (!target) throw new ConvexError(taskRefusal('read-only'))
+      return writer.moveToSource(accessToken, config, write.taskId, target)
   }
 }
 
@@ -688,6 +799,8 @@ export const writeTask = action({
       throw new ConvexError(taskRefusal('read-only'))
     }
     const write = checkedWrite(args.write)
+    // Deleting in someone's Todoist stays in the app (ADR-0046, APP-753).
+    if (write.kind === 'delete') await rejectConnectedApps(ctx)
     // A connected app retries, so its create must carry a key (ADR-0046).
     if (
       write.kind === 'create' &&
@@ -698,13 +811,70 @@ export const writeTask = action({
     }
     const config = list.providerConfig
     if (!config) return { status: 'error', reason: 'failed' }
+    let target: SourceConfig | undefined
+    if (write.kind === 'moveToList') {
+      // In this Group, and of this very connection: a task stays in its source.
+      const to = await ctx.runQuery(internal.taskLists.getList, {
+        listId: write.listId,
+        groupSlug: args.groupSlug,
+      })
+      if (
+        to.provider !== list.provider ||
+        to.providerConfig?.connectionId !== config.connectionId
+      ) {
+        throw new ConvexError(taskRefusal('read-only'))
+      }
+      target = to.providerConfig
+    }
     const conn = await ctx.runQuery(internal.integrations.getConnection, {
       connectionId: config.connectionId,
     })
     if (!conn) return { status: 'reconnect', provider: list.provider }
+    // Not `reconnect`: that would stop the whole list, which still writes.
+    if (write.kind === 'delete' && !grantsDelete(conn)) {
+      return { status: 'error', reason: 'reconnect-to-delete' }
+    }
     try {
-      const outcome = await runWrite(writer, conn.accessToken, config, write)
-      return { status: 'ok', ...outcome }
+      let people: Awaited<ReturnType<typeof peopleOf>> | undefined
+      let responsibleId: string | null | undefined
+      if (write.kind === 'update' && write.assigneeId !== undefined) {
+        responsibleId = null
+        if (write.assigneeId !== null) {
+          people = await peopleOf(ctx, args, conn, config)
+          responsibleId = [...(people?.matched ?? [])].find(
+            ([, memberId]) => memberId === write.assigneeId,
+          )?.[0]
+          if (!responsibleId) {
+            return { status: 'error', reason: 'not-assignable' }
+          }
+        }
+      }
+      const outcome = await runWrite(
+        writer,
+        conn.accessToken,
+        config,
+        write,
+        responsibleId,
+        target,
+      )
+      // A moved row is not held by the list it left, so nobody reads its people.
+      if (
+        write.kind !== 'moveToList' &&
+        outcome.tasks.some((task) => task.responsibleId) &&
+        !people
+      ) {
+        try {
+          people = await peopleOf(ctx, args, conn, config)
+        } catch {
+          // The write landed, so what fails from here only asks for a refresh.
+          outcome.refresh = true
+        }
+      }
+      return {
+        status: 'ok',
+        refresh: outcome.refresh,
+        tasks: outcome.tasks.map((task) => withAssignee(task, people)),
+      }
     } catch (error) {
       if (error instanceof ProviderAuthError) {
         return { status: 'reconnect', provider: list.provider }

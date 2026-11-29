@@ -24,6 +24,26 @@ export const settings = {
     },
   },
 
+  namePrompt: {
+    title: 'Hoe mogen we je noemen?',
+    description:
+      'Andere leden van je Groepen zien deze naam. Je kunt hem later wijzigen onder Account.',
+    label: 'Je naam',
+    save: 'Opslaan',
+    later: 'Later',
+    required: 'Vul een naam in, of kies Later.',
+    failed: 'Je naam kon niet worden opgeslagen. Probeer het opnieuw.',
+  },
+
+  accountPortal: {
+    title: 'AppElent-account',
+    description:
+      'Je login werkt in elke AppElent-app. Beheer daar je e-mailadressen, inlogmethoden, apparaten en tweestapsverificatie.',
+    action: 'Beheer je AppElent-account',
+    newTab: '(opent in een nieuw tabblad)',
+    failed: 'Je AppElent-account kon niet worden geopend. Probeer het opnieuw.',
+  },
+
   signedInDevices: {
     title: 'Ingelogde apparaten',
     description: 'Waar je bent ingelogd.',
@@ -35,6 +55,19 @@ export const settings = {
     revokeBody: 'Dat apparaat moet opnieuw inloggen.',
     failed:
       'Je ingelogde apparaten konden niet worden geladen of gewijzigd. Probeer het opnieuw.',
+  },
+
+  signedInTvs: {
+    title: 'Gather TV',
+    description: 'Tv’s die je huishoudens kunnen zien. Ze kunnen niets wijzigen.',
+    detail: 'Ingelogd {signedIn} · Laatst gebruikt {lastUsed}',
+    today: 'vandaag',
+    signOut: 'Uitloggen',
+    revokeTitle: 'Uitloggen op {tv}?',
+    revokeBody:
+      'De tv ziet je huishoudens meteen niet meer. Opnieuw inloggen kan met de QR-code op de tv.',
+    failed: 'Kon je tv’s niet laden of wijzigen. Probeer het opnieuw.',
+    unnamed: 'Apple TV',
   },
 
   dataExport: {
@@ -138,6 +171,9 @@ export const settings = {
       'Gekoppelde lijsten laden niet meer totdat de koppeling is hersteld.',
     disconnectFailed: 'Kon {provider} niet loskoppelen.',
     startFailed: 'Kon de koppeling niet starten — probeer het opnieuw.',
+    reconnectToDelete:
+      'Koppel opnieuw zodat Gather {provider}-taken kan verwijderen. De lijsten blijven tot die tijd werken.',
+    reconnect: 'Opnieuw koppelen',
   },
 
   group: {
@@ -161,9 +197,47 @@ export const settings = {
     timeZoneChoose: 'Tijdzone kiezen',
     timeZoneSearch: 'Tijdzones zoeken',
     timeZoneNoMatches: 'Geen tijdzone gevonden voor “{query}”.',
+    // Places that read differently from their IANA name in either language.
+    timeZonePlaces: {
+      'Africa/Cairo': 'Caïro',
+      'America/Curacao': 'Curaçao',
+      'America/Mexico_City': 'Mexico-Stad',
+      'America/Sao_Paulo': 'São Paulo',
+      'Asia/Baghdad': 'Bagdad',
+      'Asia/Beirut': 'Beiroet',
+      'Asia/Hong_Kong': 'Hongkong',
+      'Asia/Jerusalem': 'Jeruzalem',
+      'Asia/Riyadh': 'Riyad',
+      'Asia/Tehran': 'Teheran',
+      'Asia/Tokyo': 'Tokio',
+      'Asia/Yerevan': 'Jerevan',
+      'Atlantic/Azores': 'Azoren',
+      'Atlantic/Canary': 'Canarische Eilanden',
+      'Atlantic/Cape_Verde': 'Kaapverdië',
+      'Atlantic/Faroe': 'Faeröer',
+      'Atlantic/Reykjavik': 'Reykjavik',
+      'Europe/Athens': 'Athene',
+      'Europe/Belgrade': 'Belgrado',
+      'Europe/Berlin': 'Berlijn',
+      'Europe/Brussels': 'Brussel',
+      'Europe/Bucharest': 'Boekarest',
+      'Europe/Budapest': 'Boedapest',
+      'Europe/Copenhagen': 'Kopenhagen',
+      'Europe/Istanbul': 'Istanboel',
+      'Europe/Lisbon': 'Lissabon',
+      'Europe/London': 'Londen',
+      'Europe/Luxembourg': 'Luxemburg',
+      'Europe/Moscow': 'Moskou',
+      'Europe/Paris': 'Parijs',
+      'Europe/Prague': 'Praag',
+      'Europe/Vatican': 'Vaticaanstad',
+      'Europe/Vienna': 'Wenen',
+      'Europe/Warsaw': 'Warschau',
+      'Europe/Zurich': 'Zürich',
+    },
     timeZoneRefusals: {
       'admin-only': 'Alleen een beheerder van deze Groep kan de tijdzone wijzigen.',
-      'unknown-zone': 'Gather kent die tijdzone niet. Kies een andere.',
+      'unknown-zone': 'Gather kent de tijdzone van {zone} nog niet. Kies een plaats in de buurt met dezelfde tijd.',
     },
     icon: 'Icoon',
     iconOptions: {

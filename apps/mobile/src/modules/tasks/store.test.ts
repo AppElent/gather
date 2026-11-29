@@ -5,12 +5,14 @@ import { describe, expect, test, vi } from 'vitest'
 
 import type { Doc, Id } from '../../convex/api'
 
+/** The Group's zone; none by default. */
+const zone: { timeZone?: string } = {}
 const sent: { name: string; args: unknown }[] = []
 /** What a mutation answers, by name; nothing by default. */
 const answers: Record<string, unknown> = {}
 
 vi.mock('../../group/GroupProvider', () => ({
-  useGroup: () => ({ group: { slug: 'our-household' } }),
+  useGroup: () => ({ group: { slug: 'our-household', ...zone } }),
 }))
 vi.mock('convex/react', () => ({
   useAction: vi.fn(),
@@ -28,8 +30,10 @@ vi.mock('convex/react', () => ({
 }))
 
 import { localIsoDate } from '@gather/core/civil-date'
+import { moveLinkedToList, type SendWrite } from '@gather/core/linked-lists'
 import type { TaskRepeat } from '@gather/core/task-repeat'
 import {
+  announceMove,
   type CompletedOccurrence,
   ensureExternalLists,
   externalEntry,
@@ -44,9 +48,11 @@ import {
   settledDetails,
   smartModel,
   syncExternalList,
+  takeMove,
   taskSections,
   toggleInPlace,
-  useTaskActions,writeLinkedTask 
+  useTaskActions,
+  writeLinkedTask,
 } from './store'
 import type { TaskList } from './types'
 
@@ -61,13 +67,17 @@ function listRow(id: string, provider: 'local' | 'notion' | 'todoist') {
     display,
     kind: 'plain' as const,
     icon: null,
+    connectionId: null,
     color: null,
     grocery: false,
     checkedClearedAt: null,
     aisleOrder: null,
     suggestionsOff: false,
     writable: provider === 'local',
-    capabilities: { write: provider !== 'notion' },
+    capabilities: {
+      write: provider !== 'notion',
+      delete: provider === 'todoist',
+    },
     sections: [] as { id: string; name: string }[],
   }
 }
@@ -312,8 +322,15 @@ describe('repeating tasks (APP-303)', () => {
       taskId: 'bins' as Id<'tasks'>,
       today: '2026-11-19',
     })
+    // Checked now, so a grocery item waits off the list at once (APP-988).
     expect(written).toEqual([
-      [expect.objectContaining({ done: false, dueDate: '2026-11-28' })],
+      [
+        expect.objectContaining({
+          done: false,
+          dueDate: '2026-11-28',
+          everChecked: true,
+        }),
+      ],
     ])
   })
 
@@ -370,7 +387,7 @@ describe('repeating tasks (APP-303)', () => {
     expect(entry.tasks[0].repeatText).toBe('every week')
   })
 
-  test('completing sends the phone’s day and tells the screen what came of it', async () => {
+  test('completing sends today and tells the screen what came of it', async () => {
     sent.length = 0
     const heard: CompletedOccurrence[] = []
     const stop = onOccurrenceCompleted((done) => heard.push(done))
@@ -414,6 +431,20 @@ describe('repeating tasks (APP-303)', () => {
     expect(heard).toEqual([])
   })
 
+  test("in a Group with a zone, completing sends that zone's day", async () => {
+    sent.length = 0
+    vi.useFakeTimers({ now: new Date('2026-11-29T10:30:00Z') })
+    zone.timeZone = 'Pacific/Kiritimati'
+    const actions = useTaskActions()
+    try {
+      await actions.toggleTask({ id: 'bins', title: 'Bins' })
+    } finally {
+      vi.useRealTimers()
+      delete zone.timeZone
+    }
+    expect(sent[0].args).toMatchObject({ today: '2026-11-30' })
+  })
+
   test('setting and clearing a repeat, and undoing a completion', async () => {
     sent.length = 0
     const actions = useTaskActions()
@@ -453,6 +484,7 @@ describe('what the writes send', () => {
     name: 'Chores',
     provider: 'local',
     writable: true,
+    deleteNeedsReconnect: false,
     grocery: false,
     checkedClearedAt: null,
     aisleOrder: null,
@@ -963,6 +995,67 @@ describe('a linked list is written to in its provider first (APP-448)', () => {
     expect(fetchTasks).toHaveBeenCalledTimes(1)
   })
 
+  test('a move leaves one list, shows on the other, and undo puts it back under its parent', async () => {
+    // What Todoist holds, by list.
+    const held: Record<string, ReturnType<typeof row>[]> = {
+      from: [row('p'), row('s', { parentExternalId: 'p' })],
+      to: [],
+    }
+    const fetchTasks = (id: string) =>
+      Promise.resolve({ status: 'ok' as const, tasks: [...held[id]] })
+    const sent: unknown[] = []
+    const send: SendWrite = async (id, write) => {
+      sent.push([id, write])
+      if (write.kind === 'moveToList') {
+        held[id] = held[id].filter((each) => each.externalId !== write.taskId)
+        held[write.listId].push(row(write.taskId))
+      } else if (write.kind === 'move') {
+        held[id] = held[id].map((each) =>
+          each.externalId === write.taskId
+            ? row('s', { parentExternalId: write.parentId })
+            : each,
+        )
+        return { status: 'ok', tasks: [held[id][1]], refresh: false }
+      }
+      return { status: 'ok', tasks: [row('s')], refresh: true }
+    }
+    await syncExternalList('from', fetchTasks)
+    await syncExternalList('to', fetchTasks)
+    const undo = await moveLinkedToList(
+      { id: 's', listId: 'from', parentTaskId: 'p' },
+      'to',
+      send,
+      fetchTasks,
+    )
+    expect(rows('from')).toEqual(['p'])
+    await vi.waitFor(() => expect(rows('to')).toEqual(['s']))
+
+    await undo()
+    expect(rows('to')).toEqual([])
+    expect(rows('from')).toEqual(['p', 's'])
+    expect(externalSnapshot().get('from')?.tasks[1].parentTaskId).toBe('p')
+    expect(sent).toEqual([
+      ['from', { kind: 'moveToList', taskId: 's', listId: 'to' }],
+      ['to', { kind: 'moveToList', taskId: 's', listId: 'from' }],
+      ['from', { kind: 'move', taskId: 's', parentId: 'p' }],
+    ])
+  })
+
+  test('a refused move leaves the task where it is', async () => {
+    const fetchTasks = answering(row('a'))
+    await syncExternalList('stays', fetchTasks)
+    await expect(
+      moveLinkedToList(
+        { id: 'a', listId: 'stays' },
+        'elsewhere',
+        () => Promise.resolve({ status: 'error', reason: 'failed' }),
+        fetchTasks,
+      ),
+    ).rejects.toMatchObject({ reason: 'failed' })
+    expect(rows('stays')).toEqual(['a'])
+    expect(externalSnapshot().has('elsewhere')).toBe(false)
+  })
+
   test('a subtask lands under its parent', async () => {
     await syncExternalList('sub', answering(row('a')))
     await writeLinkedTask(
@@ -976,6 +1069,66 @@ describe('a linked list is written to in its provider first (APP-448)', () => {
       parentTaskId: 'a',
       linked: true,
     })
+  })
+
+  test('who has a task follows the provider, and stays with the list (APP-405)', async () => {
+    const assignable = { shared: true, memberIds: ['u1'] }
+    await syncExternalList('given', () =>
+      Promise.resolve({
+        status: 'ok' as const,
+        assignable,
+        tasks: [row('a', { assigneeName: 'Bob' })],
+      }),
+    )
+    await writeLinkedTask(
+      'given',
+      { kind: 'update', taskId: 'a', assigneeId: 'u1' },
+      taken([row('a', { assigneeId: 'u1' })]),
+      answering(),
+    )
+    const [task] = externalSnapshot().get('given')?.tasks ?? []
+    expect(task.assigneeId).toBe('u1')
+    expect(task).not.toHaveProperty('assigneeName')
+    expect(
+      mergeTasks([listRow('given', 'todoist')], {}, externalSnapshot()).lists[0]
+        .assignable,
+    ).toEqual(assignable)
+  })
+
+  test('a deleted task leaves with its subtasks (APP-753)', async () => {
+    await syncExternalList(
+      'deleting',
+      answering(row('a'), row('a1', { parentExternalId: 'a' }), row('b')),
+    )
+    await writeLinkedTask(
+      'deleting',
+      { kind: 'delete', taskId: 'a' },
+      taken([]),
+      answering(row('b')),
+    )
+    expect(rows('deleting')).toEqual(['b'])
+  })
+
+  test('a connection older than the delete scope keeps its list writable (APP-753)', async () => {
+    const fetchTasks = answering(row('a'))
+    await syncExternalList('no-delete', fetchTasks)
+    await expect(
+      writeLinkedTask(
+        'no-delete',
+        { kind: 'delete', taskId: 'a' },
+        () =>
+          Promise.resolve({
+            status: 'error' as const,
+            reason: 'reconnect-to-delete' as const,
+          }),
+        fetchTasks,
+      ),
+    ).rejects.toMatchObject({ reason: 'reconnect-to-delete' })
+    expect(externalSnapshot().get('no-delete')?.sync).toBe('synced')
+    expect(rows('no-delete')).toEqual(['a'])
+    expect(writable('no-delete')).toBe(true)
+    // Nothing was sent, so the list is not read again.
+    expect(fetchTasks).toHaveBeenCalledTimes(1)
   })
 
   test('a read-only connection asks to reconnect and changes nothing', async () => {
@@ -1066,13 +1219,73 @@ describe('a linked list is written to in its provider first (APP-448)', () => {
         { kind: 'setDone', taskId: 'a', done: true },
         send,
         fetchTasks,
-        () => false,
+        { isOnline: () => false, whenOnline: () => {} },
       ),
     ).rejects.toMatchObject({ reason: 'offline' })
     expect(send).not.toHaveBeenCalled()
     expect(rows('offline')).toEqual(['a'])
     expect(writable('offline')).toBe(false)
     expect(externalSnapshot().get('offline')?.tasks[0].pending).toBeUndefined()
+  })
+
+  test('an offline refusal reads the list once the connection is back', async () => {
+    const down = () => Promise.reject(new Error('offline'))
+    const fetchTasks = vi.fn(answering(row('a')))
+    await syncExternalList('back', fetchTasks)
+    let online = false
+    const waiting: (() => unknown)[] = []
+    const connection = {
+      isOnline: () => online,
+      whenOnline: (run: () => void) => waiting.push(run),
+    }
+    const write = () =>
+      writeLinkedTask(
+        'back',
+        { kind: 'setDone', taskId: 'a', done: true },
+        taken(),
+        fetchTasks,
+        connection,
+      )
+    await expect(write()).rejects.toMatchObject({ reason: 'offline' })
+    await expect(write()).rejects.toMatchObject({ reason: 'stale' })
+    expect(waiting).toHaveLength(1)
+    expect(writable('back')).toBe(false)
+    // Back for a moment only: it waits again, and reads nothing meanwhile.
+    fetchTasks.mockImplementationOnce(down)
+    await waiting[0]()
+    expect(writable('back')).toBe(false)
+    expect(waiting).toHaveLength(2)
+    online = true
+    await waiting[1]()
+    expect(writable('back')).toBe(true)
+    expect(waiting).toHaveLength(2)
+    expect(fetchTasks).toHaveBeenCalledTimes(3)
+    await write()
+  })
+
+  test('Complete all keeps its key until Todoist took it', async () => {
+    const send = vi.fn()
+    vi.mocked(useAction).mockReturnValue(send as never)
+    send.mockResolvedValue({ status: 'error', reason: 'failed' })
+    await syncExternalList('keys', answering(row('a')))
+    const complete = () =>
+      useTaskActions().toggleTask(
+        { id: 'a', listId: 'keys', linked: true, title: 'a' },
+        { withSubtasks: true },
+      )
+    await expect(complete()).rejects.toMatchObject({ reason: 'failed' })
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+    await syncExternalList('keys', answering(row('a')))
+    send.mockResolvedValue({ status: 'ok', tasks: [row('a')], refresh: false })
+    await complete()
+    await complete()
+    const keys = send.mock.calls
+      .map(([call]) => call.write?.requestKey)
+      .filter(Boolean)
+    expect(keys).toHaveLength(3)
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[0])
+    for (const key of keys) expect(key).toMatch(/^[\w-]{1,64}$/)
   })
 
   test('a write that never answers fails, and what waited is not sent', async () => {
@@ -1176,4 +1389,13 @@ describe('a linked list is written to in its provider first (APP-448)', () => {
     await syncExternalList('notion-list', answering(row('a')))
     expect(writable('notion-list', 'notion')).toBe(false)
   })
+})
+
+test('a move is left once by its own screen, then told once by the next (APP-821)', () => {
+  const news = { taskId: 'a', listName: 'Garden', undo: async () => {} }
+  announceMove(news)
+  expect(takeMove('a')).toBe('leave')
+  expect(takeMove('a')).toBeNull()
+  expect(takeMove()).toBe(news)
+  expect(takeMove()).toBeNull()
 })

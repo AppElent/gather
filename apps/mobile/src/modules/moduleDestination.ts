@@ -85,9 +85,10 @@ export type ModulePath =
   | `/all/groceries${'' | '/in-stock' | '/recent' | '/shop' | '/settings'}`
   | '/all/tasks/settings'
   | `/all/recurring-costs${'' | '/cost'}`
+  | `/all/shared-costs${'' | '/pot' | '/expense' | '/history' | '/split'}`
   | `/all/savings-goals${'' | '/goal'}`
   | `/all/loyalty-cards${'' | '/card' | '/new' | '/edit'}`
-  | `/all/energy${'' | '/usage' | '/costs' | '/readings' | '/contract' | '/sources' | '/connect' | '/prices' | '/price-source'}`
+  | `/all/energy${'' | '/usage' | '/costs' | '/readings' | '/contract' | '/sources' | '/connect' | '/prices' | '/price-source' | '/solar' | '/asset' | '/settings'}`
   | `/settings/labs/finance${
       | ''
       | '/house'

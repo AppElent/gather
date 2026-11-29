@@ -1,6 +1,7 @@
 import { normalizeCalendarEvent } from '@gather/core/calendar'
 import { describe, expect, test } from 'vitest'
 import {
+  asksScope,
   type CalendarDraftState,
   calendarSaveBlocker,
   createCalendarDraft,
@@ -170,5 +171,57 @@ describe('calendar drafts', () => {
     expect(() =>
       restoreCalendarDraft('{"version":99}', 'user', 'group'),
     ).toThrow()
+  })
+})
+
+describe('multi-day and repeating drafts (APP-330, 331)', () => {
+  const swim = normalizeCalendarEvent({
+    id: 'series-1:2026-11-10',
+    eventId: 'series-1',
+    occurrenceDate: '2026-11-10',
+    calendarId: 'calendar-1',
+    title: 'Swim',
+    date: '2026-11-10',
+    startMinutes: 1020,
+    endMinutes: 1080,
+    repeat: { unit: 'week', every: 1, weekdays: [2], ends: { never: true } },
+    revision: 1,
+  })
+
+  test('an occurrence is edited on its series, at its date', () => {
+    const draft = editCalendarDraft('user', 'group', swim)
+    expect(draft.eventId).toBe('series-1')
+    expect(draft.occurrenceDate).toBe('2026-11-10')
+    expect(draft.values.repeat).toEqual(swim.repeat)
+  })
+
+  test('saving an occurrence asks for a scope, unless its rule changed', () => {
+    const draft = editCalendarDraft('user', 'group', swim)
+    expect(asksScope(draft)).toBe(true)
+    const changed = reduceCalendarDraft(
+      { draft, presentation: 'card' },
+      { type: 'change', field: 'repeat', value: null },
+    ).draft!
+    expect(asksScope(changed)).toBe(false)
+    expect(asksScope(editCalendarDraft('user', 'group', event))).toBe(false)
+  })
+
+  test('an end on the start day is sent as one day', () => {
+    const draft = createCalendarDraft('user', 'group', '2026-12-21', 'c1')
+    const same = { ...draft, values: { ...draft.values, endDate: '2026-12-21' } }
+    expect(draftPayload(same).endDate).toBeNull()
+    const span = { ...draft, values: { ...draft.values, endDate: '2026-12-25' } }
+    expect(draftPayload(span).endDate).toBe('2026-12-25')
+  })
+
+  test('a draft kept before events could span or repeat is restored', () => {
+    const old = editCalendarDraft('user', 'group', event)
+    const { endDate, repeat, ...values } = old.values
+    void endDate
+    void repeat
+    const raw = JSON.stringify({ ...old, values, original: values })
+    const restored = restoreCalendarDraft(raw, 'user', 'group')
+    expect(restored.values).toMatchObject({ endDate: null, repeat: null })
+    expect(restored.original).toMatchObject({ endDate: null, repeat: null })
   })
 })

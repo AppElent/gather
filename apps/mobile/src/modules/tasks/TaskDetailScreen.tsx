@@ -14,6 +14,7 @@
  * Delete is at the bottom, in red, and asks first — deleting in Gather is
  * permanent today (`apps/mobile/DESIGN_SYSTEM.md`).
  */
+import { localIsoDate } from '@gather/core/civil-date'
 import { hasLinkAndPrice } from '@gather/core/task-lists'
 import { describeRepeat } from '@gather/core/task-repeat'
 import { Stack, useRouter } from 'expo-router'
@@ -54,21 +55,26 @@ import { useTaskSheets } from './taskMenu'
 import { WishlistFields } from './WishlistFields'
 import { useWriteFailed } from './writeFailed'
 
-export function TaskDetail({ taskId }: { taskId: string }) {
+export function TaskDetail({
+  taskId,
+  listId,
+}: {
+  taskId: string
+  /** The list it was opened from: two can show the same linked task. */
+  listId?: string
+}) {
   const tokens = useTokens('home')
   const insets = useSafeAreaInsets()
   const { t, locale } = useI18n()
   const router = useRouter()
   // The task's own list only, never every list in the Group (APP-565).
-  const state = useTaskOf(taskId)
+  const state = useTaskOf(taskId, listId)
   const actions = useTaskActions()
   const writeFailed = useWriteFailed()
   const taskSheets = useTaskSheets({
     tasks: state.tasks,
-    // Deleting one of its subtasks from here leaves the parent's screen open.
-    onDeleted: (gone) => {
-      if (gone.id === taskId) router.back()
-    },
+    aboutTaskId: taskId,
+    onGone: () => router.back(),
   })
   const scrollRef = useRef<ScrollView>(null)
   const [dragging, setDragging] = useState(false)
@@ -89,7 +95,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
 
   // Local fields write on a pause, not on a keystroke — see `useDebouncedText`.
   // A linked task's title saves on blur: each save is its provider's to take,
-  // and a refused one puts the saved title back (APP-448).
+  // and a refused one stays in the field, to be sent again (APP-799).
   const title = useDebouncedText(
     task?.title ?? '',
     (next) => {
@@ -104,7 +110,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       }
       if (next.trim() === task.title) return
       actions.renameTask(task, next).catch((error: unknown) => {
-        title.reset()
+        title.keep(next)
         writeFailed(error)
       })
     },
@@ -185,7 +191,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
             editable={writable}
             value={title.draft}
             onChangeText={title.change}
-            onBlur={title.flush}
+            onBlur={title.blur}
             placeholder={words.titlePlaceholder}
             placeholderTextColor={tokens.muted}
             multiline
@@ -244,7 +250,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
               label={t.tasks.task.reminder}
               value={
                 task.reminder
-                  ? reminderLabel(task.reminder, state.today, locale, {
+                  ? reminderLabel(task.reminder, localIsoDate(), locale, {
                       today: t.tasks.task.today,
                       tomorrow: t.tasks.task.tomorrow,
                       reminderAt: t.tasks.task.reminderAt,
@@ -329,7 +335,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
             }
             label={t.tasks.task.list}
             value={list?.name ?? ''}
-            disabled={Boolean(task.linked)}
+            disabled={Boolean(task.linked) && (!writable || task.done)}
             onPress={() => open('move')}
             last={!task.linked}
           />
@@ -398,33 +404,32 @@ export function TaskDetail({ taskId }: { taskId: string }) {
           </Text>
         ) : null}
 
-        {task.linked ? null : (
-          <Pressable
-            testID="detail-delete"
-            accessibilityRole="button"
-            accessibilityLabel={words.delete}
-            accessibilityState={{ disabled: !writable }}
-            disabled={!writable}
-            onPress={() => open('delete')}
-            style={({ pressed }) => [
-              styles.delete,
-              { borderColor: tokens.hair, backgroundColor: tokens.surface },
-              pressed && { backgroundColor: tokens.surface2 },
-              !writable && styles.off,
-            ]}
-          >
-            <TASK_ICONS.Trash2
-              size={17}
-              color={tokens.danger}
-              strokeWidth={2}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            />
-            <Text style={[styles.deleteText, { color: tokens.danger }]}>
-              {words.delete}
-            </Text>
-          </Pressable>
-        )}
+        {/* A linked task is deleted in its provider too (APP-753). */}
+        <Pressable
+          testID="detail-delete"
+          accessibilityRole="button"
+          accessibilityLabel={words.delete}
+          accessibilityState={{ disabled: !writable }}
+          disabled={!writable}
+          onPress={() => open('delete')}
+          style={({ pressed }) => [
+            styles.delete,
+            { borderColor: tokens.hair, backgroundColor: tokens.surface },
+            pressed && { backgroundColor: tokens.surface2 },
+            !writable && styles.off,
+          ]}
+        >
+          <TASK_ICONS.Trash2
+            size={17}
+            color={tokens.danger}
+            strokeWidth={2}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          />
+          <Text style={[styles.deleteText, { color: tokens.danger }]}>
+            {words.delete}
+          </Text>
+        </Pressable>
       </ScrollView>
 
       {taskSheets.sheets}

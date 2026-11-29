@@ -25,6 +25,7 @@ import { useTaskPeople } from './assignee'
 import { parseOnly } from './composerDraft'
 import { TASK_ICONS } from './icons'
 import { quickAddChipLabel } from './quickAdd'
+import { useGroupToday } from './store'
 
 const pad = (value: number) => String(value).padStart(2, '0')
 
@@ -44,15 +45,18 @@ export function useQuickAddLine(
   const [dismissed, setDismissed] = useState<readonly string[]>(
     initial?.dismissed ?? [],
   )
+  // The hook re-renders this at the Group's midnight, so the chips read the
+  // new day on a field left open (APP-1001).
+  const today = useGroupToday()
   const at = new Date()
-  const today = localIsoDate(at)
+  const clockDay = localIsoDate(at)
   const now = `${pad(at.getHours())}:${pad(at.getMinutes())}`
   const parsed = useMemo(
     (): QuickAdd =>
       recognise
-        ? parseOnly(line, { today, now, members: people, dismissed }, kinds)
+        ? parseOnly(line, { today, clockDay, now, members: people, dismissed }, kinds)
         : { title: line.trim(), parts: [], labels: [] },
-    [recognise, line, today, now, people, dismissed, kinds],
+    [recognise, line, today, clockDay, now, people, dismissed, kinds],
   )
   return {
     line,

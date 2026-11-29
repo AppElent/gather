@@ -20,8 +20,7 @@ export const eventTypes = {
 
 export const log = {
   list: {
-    subtitle:
-      'Temperature, feeding, sleep, growth and more — shared with the group.',
+    count: { one: '{count} child', other: '{count} children' },
     addChild: 'Add child',
     emptyTitle: 'No children yet',
     emptyBody:
@@ -122,6 +121,10 @@ export const log = {
     countOf: '{count} of {total}',
     orderHint:
       'The order here is the order the log offers them in. Move the ones you use most to the top.',
+    orderTitle: 'Order on the log bar',
+    moveUp: 'Move {type} up',
+    moveDown: 'Move {type} down',
+    moved: '{type} moved to position {position} of {total}',
     arrangeHint: 'Drag to rearrange',
   },
 

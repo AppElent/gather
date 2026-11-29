@@ -6,6 +6,10 @@
  * An absent switch is on, so somebody who never opened the screen gets the
  * notifications the product promises.
  *
+ * A fifth, Energy's cheapest hours tomorrow (APP-499), has no switch: it is
+ * off until a Member turns it on for a Group (`memberships.energyCheapestPush`),
+ * and that opt-in is its switch. The Group mute still silences it.
+ *
  * A notification names its record, never carries a copy of it: the server
  * reads the task or event when it sends, so a renamed record sends its new
  * title and a deleted one sends nothing. The tap target is a `/g/<slug>/…`
@@ -22,6 +26,7 @@ export const NOTIFICATION_KINDS = [
   'taskAssignment',
   'eventReminder',
   'eventAssignment',
+  'energyCheapestHours',
 ] as const
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
 
@@ -39,7 +44,9 @@ export const SWITCH_OF_KIND = {
   taskAssignment: 'taskAssignments',
   eventReminder: 'eventReminders',
   eventAssignment: 'eventAssignments',
-} as const satisfies Record<NotificationKind, NotificationSwitch>
+  // Its opt-in is on the membership, checked where the push is sent.
+  energyCheapestHours: null,
+} as const satisfies Record<NotificationKind, NotificationSwitch | null>
 
 /** The stored switches: each one optional, absent meaning on. */
 export type NotificationSwitches = Partial<Record<NotificationSwitch, boolean>>
@@ -68,13 +75,16 @@ export function mayNotify(
   groupMuted: boolean | undefined,
 ): boolean {
   if (groupMuted) return false
-  return resolveSwitches(switches)[SWITCH_OF_KIND[kind]]
+  const name = SWITCH_OF_KIND[kind]
+  return name === null || resolveSwitches(switches)[name]
 }
 
 /** The record a notification opens. */
 export type NotificationTarget =
   | { type: 'task'; id: string }
   | { type: 'event'; id: string }
+  /** Energy › Prices on this day (APP-499). */
+  | { type: 'energyPrices'; day: string }
 
 /** Convex ids, and nothing a path segment could be confused by. */
 const RECORD_ID = /^[a-z0-9]{1,64}$/i
@@ -88,6 +98,8 @@ export function notificationPath(
   target: NotificationTarget,
 ): string {
   const slug = encodeURIComponent(groupSlug)
+  if (target.type === 'energyPrices')
+    return `/g/${slug}/energy/prices/${target.day}`
   return target.type === 'task'
     ? `/g/${slug}/tasks/task/${target.id}`
     : `/g/${slug}/calendar/${target.id}`
@@ -116,6 +128,14 @@ export function recordOfSegments(
     RECORD_ID.test(second)
   )
     return { type: 'event', id: second }
+  if (
+    segments.length === 3 &&
+    first === 'energy' &&
+    second === 'prices' &&
+    third &&
+    parseIsoDate(third)
+  )
+    return { type: 'energyPrices', day: third }
   return null
 }
 
@@ -143,6 +163,19 @@ export function notificationLink(
     return null
   }
   return { groupSlug, segments }
+}
+
+/**
+ * Where an account notice opens (APP-1008): the phone's Devices screen. An
+ * account notice is about the person, not a Group, so it carries this fixed
+ * path instead of a `/g/<slug>/…` one, and the phone opens nothing else.
+ */
+export const DEVICES_PATH = '/settings/account/devices'
+
+/** The account screen a notification's data names, or null for any other. */
+export function accountNoticeLink(data: unknown): typeof DEVICES_PATH | null {
+  if (!data || typeof data !== 'object') return null
+  return (data as { url?: unknown }).url === DEVICES_PATH ? DEVICES_PATH : null
 }
 
 /** An Expo push token as Expo issues it. */

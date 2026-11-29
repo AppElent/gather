@@ -45,6 +45,12 @@ vi.mock('../../ui/screen-header', async () =>
 )
 vi.mock('../../ui/wash-header', async () => (await import('./energy-test-mocks')).washHeaderMock())
 vi.mock('@expo/ui/community/menu', async () => (await import('./energy-test-mocks')).menuMock())
+vi.mock('../../components/NativeSheet', async () =>
+  (await import('./energy-test-mocks')).nativeSheetMock(),
+)
+vi.mock('../../components/Segmented', async () =>
+  (await import('./energy-test-mocks')).segmentedMock(),
+)
 
 vi.mock('../../feedback/confirmDestructive', async () =>
   (await import('./energy-test-mocks')).confirmMock(),
@@ -60,6 +66,7 @@ const tested = {
       statisticId: 'sensor.p1_t1',
       available: true,
       existing: false,
+      added: false,
       on: true,
       suppliedBy: null,
     },
@@ -68,6 +75,7 @@ const tested = {
       statisticId: 'sensor.p1_gas',
       available: true,
       existing: false,
+      added: false,
       on: false,
       suppliedBy: 'Meter readings',
     },
@@ -76,6 +84,8 @@ const tested = {
     { id: 'sensor.p1_t1', name: 'P1 T1', measure: 'energy' },
     { id: 'sensor.other', name: null, measure: 'energy' },
     { id: 'sensor.p1_gas', name: null, measure: 'volume' },
+    { id: 'sensor.garage_pv', name: 'Garage roof', measure: 'energy' },
+    { id: 'sensor.water', name: null, measure: 'volume' },
   ],
 }
 const list = {
@@ -300,6 +310,105 @@ test('disconnecting clears a pasted token before leaving', async () => {
   await vi.waitFor(() =>
     expect(energyState.dismissed).toEqual(['/all/energy/sources']),
   )
+  view.unmount()
+})
+
+test('a statistic outside the dashboard is added in the sheet and saved (APP-720)', async () => {
+  const view = mount(createElement(EnergyConnectScreen))
+  await testConnection()
+  expect(document.body.textContent).toContain(en.energy.connect.added)
+  expect(byTestId('native-sheet')).toBeNull()
+  byTestId('energy-connect-add')?.click()
+  await settle()
+  byTestId('energy-add-kind-solar')?.click()
+  await settle()
+  const row = (id: string) =>
+    byTestId(`energy-add-statistic-${id}`) as HTMLButtonElement | null
+  // Listed already (even off), or another unit: greyed out with the reason.
+  expect(row('sensor.p1_t1')?.disabled).toBe(true)
+  expect(row('sensor.p1_gas')?.disabled).toBe(true)
+  expect(row('sensor.water')?.disabled).toBe(true)
+  expect(row('sensor.water')?.getAttribute('aria-label')).toContain(
+    en.energy.connect.addUnit,
+  )
+  typeInto(byTestId('energy-add-search'), 'garage')
+  await settle()
+  expect(row('sensor.other')).toBeNull()
+  const confirm = () => byTestId('energy-add-confirm') as HTMLButtonElement
+  expect(confirm().disabled).toBe(true)
+  row('sensor.garage_pv')?.click()
+  await settle()
+  confirm().click()
+  await settle()
+  expect(byTestId('native-sheet')).toBeNull()
+  expect(byTestId('energy-connect-remove-2')).not.toBeNull()
+  byTestId('energy-connect-submit')?.click()
+  await settle()
+  expect(callsTo('energyHomeAssistant:connect')).toMatchObject([
+    {
+      channels: [
+        { kind: 'gridImport', tariff: 'low', statisticId: 'sensor.p1_t1' },
+        { kind: 'solar', statisticId: 'sensor.garage_pv' },
+      ],
+    },
+  ])
+  view.unmount()
+})
+
+test('a total beside off-peak cannot be added, and an added row is removed', async () => {
+  energyState.actions['energyHomeAssistant:test'] = {
+    ...tested,
+    proposals: [
+      { ...tested.proposals[0], tariff: 't1' },
+      {
+        kind: 'solar',
+        statisticId: 'sensor.other',
+        available: true,
+        added: true,
+        on: true,
+        suppliedBy: null,
+      },
+    ],
+  }
+  const view = mount(createElement(EnergyConnectScreen))
+  await testConnection()
+  byTestId('energy-connect-add')?.click()
+  await settle()
+  byTestId('energy-add-statistic-sensor.garage_pv')?.click()
+  await settle()
+  expect(document.body.textContent).toContain(en.energy.refusals.channelsMixed)
+  expect((byTestId('energy-add-confirm') as HTMLButtonElement).disabled).toBe(true)
+  byTestId('segment-t2')?.click()
+  await settle()
+  expect(document.body.textContent).not.toContain(en.energy.refusals.channelsMixed)
+  expect((byTestId('energy-add-confirm') as HTMLButtonElement).disabled).toBe(false)
+  byTestId('sheet-cancel')?.click()
+  await settle()
+  byTestId('energy-connect-remove-1')?.click()
+  await settle()
+  byTestId('energy-connect-submit')?.click()
+  await settle()
+  expect(callsTo('energyHomeAssistant:connect')).toMatchObject([
+    { channels: [{ kind: 'gridImport', tariff: 't1' }] },
+  ])
+  view.unmount()
+})
+
+test('without an Energy dashboard it says so and offers only adding', async () => {
+  energyState.actions['energyHomeAssistant:test'] = {
+    ...tested,
+    hasDashboard: false,
+    proposals: [],
+  }
+  const view = mount(createElement(EnergyConnectScreen))
+  await testConnection()
+  expect(document.body.textContent).toContain('no Energy dashboard')
+  expect(byTestId('energy-connect-channels')).toBeNull()
+  expect(byTestId('energy-connect-add')).not.toBeNull()
+  byTestId('energy-connect-submit')?.click()
+  await settle()
+  expect(document.body.textContent).toContain(en.energy.refusals.pickChannel)
+  expect(callsTo('energyHomeAssistant:connect')).toEqual([])
   view.unmount()
 })
 

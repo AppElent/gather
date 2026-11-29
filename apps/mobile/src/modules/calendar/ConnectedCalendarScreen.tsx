@@ -4,7 +4,7 @@ import type {
   CalendarPeopleFilter,
   CalendarView,
 } from '@gather/core/calendar'
-import { localIsoDate } from '@gather/core/civil-date'
+import { todayIn } from '@gather/core/civil-date'
 import { useMutation } from 'convex/react'
 import { useState } from 'react'
 import { api, type Id } from '../../convex/api'
@@ -21,14 +21,20 @@ import { CalendarManagementSheet } from './CalendarManagementSheet'
 import { CalendarScreen } from './CalendarScreen'
 import { isDraftDirty } from './calendarDraft'
 import { type EventDraft, toCalendarDraft } from './eventComposerDraft'
+import { askEventScope } from './eventScope'
 import { useCalendarData } from './useCalendarData'
 import { useCalendarEditor } from './useCalendarEditor'
 
 export function ConnectedCalendarScreen() {
   const { group } = useGroup()
   const { t } = useI18n()
-  const [today] = useState(() => localIsoDate())
+  const today = todayIn(group.timeZone)
   const [activeDate, setActiveDate] = useState(today)
+  const [lastToday, setLastToday] = useState(today)
+  if (lastToday !== today) {
+    setLastToday(today)
+    if (activeDate === lastToday) setActiveDate(today)
+  }
   const [filterSheet, setFilterSheet] = useState<'people' | null>(null)
   const [management, setManagement] = useState(false)
   const data = useCalendarData(group.slug, activeDate)
@@ -150,11 +156,19 @@ export function ConnectedCalendarScreen() {
         onViewChange={saveView}
         onEvent={openEvent}
         onDeleteEvent={(event) =>
-          confirmDestructive({
+          event.repeat && event.occurrenceDate && event.eventId
+            ? askEventScope('delete', t, (scope) =>
+                void editor.deleteForEvent(event.eventId!, {
+                  occurrenceDate: event.occurrenceDate!,
+                  scope,
+                }),
+              )
+            : confirmDestructive({
             title: fmt(t.calendar.confirmDelete, { title: event.title }),
             confirm: t.calendar.deleteEvent,
             cancel: t.common.actions.cancel,
-            onConfirm: () => void editor.deleteForEvent(event.id),
+            onConfirm: () =>
+              void editor.deleteForEvent(event.eventId ?? event.id),
           })
         }
         hasDraft={editor.draft?.status === 'dismissed'}

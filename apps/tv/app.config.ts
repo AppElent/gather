@@ -1,0 +1,69 @@
+/**
+ * One identity per EAS profile, with the phone app's bundle IDs (ADR 0052), so
+ * the tvOS app can join the iPhone app's App Store record. Keep the IDs, names
+ * and team equal to `apps/mobile/app.config.ts`.
+ *
+ * `APP_VARIANT` is set per profile in `eas.json`. Unset means a local
+ * development build.
+ */
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import type { ConfigContext, ExpoConfig } from 'expo/config'
+
+const APPLE_TEAM_ID = 'D8AMB5N29A'
+
+const APP_VARIANTS = {
+  production: { suffix: '', name: 'Gather', scheme: 'gather' },
+  preview: {
+    suffix: '.preview',
+    name: 'Gather Preview',
+    scheme: 'gather-preview',
+  },
+  development: { suffix: '.dev', name: 'Gather Dev', scheme: 'gather-dev' },
+} as const
+
+type AppVariant = keyof typeof APP_VARIANTS
+
+function appVariant(value = process.env.APP_VARIANT): AppVariant {
+  if (!value) return 'development'
+  if (Object.hasOwn(APP_VARIANTS, value)) return value as AppVariant
+  throw new Error(`Unknown APP_VARIANT "${value}"`)
+}
+
+/**
+ * A development build signs in against the phone's development backend and
+ * Clerk instance, so it reads the phone's local env file (`pnpm env:apply
+ * local` writes it; env.manifest.ts). A value already set wins. Store builds
+ * get theirs from EAS (APP-648).
+ */
+function loadPhoneLocalEnv() {
+  const file = path.join(__dirname, '../mobile/.env.local')
+  if (existsSync(file)) process.loadEnvFile(file)
+}
+
+export default ({ config }: ConfigContext): ExpoConfig => {
+  const variant = appVariant()
+  const { suffix, name, scheme } = APP_VARIANTS[variant]
+  if (variant === 'development') loadPhoneLocalEnv()
+  return {
+    ...config,
+    name,
+    extra: {
+      ...config.extra,
+      // Public values: the Convex URL, Clerk's publishable key and the TV's
+      // OAuth client ID all travel in the TV's requests (src/auth/config.ts).
+      convexUrl: process.env.EXPO_PUBLIC_CONVEX_URL,
+      clerkPublishableKey: process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY,
+      tvClientId: process.env.EXPO_PUBLIC_TV_CLERK_CLIENT_ID,
+    },
+    // ExpoConfig requires it; `config` types every field as optional. Not the
+    // phone's slug: the TV app has its own EAS project (APP-860).
+    slug: 'gather-tv',
+    scheme,
+    ios: {
+      ...config.ios,
+      bundleIdentifier: `com.appelent.gather${suffix}`,
+      appleTeamId: APPLE_TEAM_ID,
+    },
+  }
+}

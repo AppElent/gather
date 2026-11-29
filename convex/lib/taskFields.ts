@@ -89,6 +89,8 @@ export const linkedTaskWriteValidator = v.union(
     dueDate: v.optional(v.union(v.string(), v.null())),
     priority: v.optional(v.union(taskPriorityValidator, v.null())),
     labels: v.optional(v.array(v.string())),
+    /** A Member who is in the provider's project, or nobody (APP-405). */
+    assigneeId: v.optional(v.union(v.id('users'), v.null())),
   }),
   v.object({
     kind: v.literal('setDone'),
@@ -96,11 +98,27 @@ export const linkedTaskWriteValidator = v.union(
     done: v.boolean(),
     /** Completes a recurring task's open subtasks with it. */
     withSubtasks: v.optional(v.boolean()),
+    /**
+     * With subtasks: sent again after a failure, it moves each recurring
+     * subtask on once.
+     */
+    requestKey: v.optional(v.string()),
   }),
   v.object({
     kind: v.literal('move'),
     taskId: v.string(),
     /** The task to go under, or null for the top of the list. */
     parentId: v.union(v.string(), v.null()),
+  }),
+  v.object({
+    /** Deletes it in the provider, with its subtasks (APP-753). */
+    kind: v.literal('delete'),
+    taskId: v.string(),
+  }),
+  v.object({
+    kind: v.literal('moveToList'),
+    taskId: v.string(),
+    /** A linked list of the same connection (APP-821). */
+    listId: v.id('taskLists'),
   }),
 )

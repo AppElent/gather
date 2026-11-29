@@ -8,8 +8,10 @@ import {
 } from './lib/babyEvents'
 import {
   calendarColorValidator,
+  calendarOverrideValidator,
   calendarPeopleFilterValidator,
   calendarViewValidator,
+  eventRepeatValidator,
 } from './lib/calendar'
 import {
   energyAssetKindValidator,
@@ -33,6 +35,7 @@ import {
   netWorthKindValidator,
   netWorthRowValidator,
   recurringCostFields,
+  splitPartyValidator,
   splitScenarioFields,
   transferTaxBandValidator,
 } from './lib/finance'
@@ -50,12 +53,19 @@ import {
 } from './lib/loyaltyCards'
 import { mealPreferencesFields } from './lib/mealPreferences'
 import {
+  energyCheapestPushValidator,
   notificationPayloadValidator,
   notificationSwitchesValidator,
   pushLocaleValidator,
   pushPlatformValidator,
 } from './lib/notificationFields'
 import { nutritionValidator } from './lib/nutrition'
+import {
+  potCategoryValidator,
+  potHistoryKindValidator,
+  potSplitValidator,
+  potStatusValidator,
+} from './lib/pots'
 import { recipeFields } from './lib/recipeFields'
 import {
   externalProviderValidator,
@@ -150,6 +160,7 @@ export default defineSchema({
     // everywhere (docs/migrations/README.md).
     groceryListId: v.optional(v.id('taskLists')),
   })
+    .index('by_imageId', ['imageId'])
     .index('by_inviteCode', ['inviteCode'])
     .index('by_slug', ['slug']),
 
@@ -178,6 +189,9 @@ export default defineSchema({
     // This person sends themselves no push notifications from this Group
     // (APP-298). One person's choice, like Pins, and it goes with the row.
     notificationsMuted: v.optional(v.boolean()),
+    // The cheapest hours tomorrow, pushed once a day after the prices arrive
+    // (APP-499). One person's choice in this Group; absent means off.
+    energyCheapestPush: v.optional(energyCheapestPushValidator),
   })
     .index('by_user', ['userId'])
     .index('by_group', ['groupId']),
@@ -195,12 +209,14 @@ export default defineSchema({
     ...recipeFields,
     nutritionStale: v.optional(v.boolean()),
   })
+    .index('by_imageId', ['imageId'])
     .index('by_group', ['groupId'])
     // Old recipes by title word, as the next three `search_` indexes do for
-    // theirs (`search.ts`, APP-758).
+    // theirs (`search.ts`, APP-758). The creator and `done` narrow the read to
+    // the Who and Status filters (APP-787).
     .searchIndex('search_title', {
       searchField: 'title',
-      filterFields: ['groupId'],
+      filterFields: ['groupId', 'createdByUserId'],
     }),
 
   // One row per Group a recipe is Shared into: an index of
@@ -350,7 +366,7 @@ export default defineSchema({
     .index('by_parent', ['parentTaskId'])
     .searchIndex('search_title', {
       searchField: 'title',
-      filterFields: ['listId'],
+      filterFields: ['listId', 'done', 'createdBy'],
     }),
 
   /**
@@ -448,10 +464,17 @@ export default defineSchema({
     // Title and body, for `search_text`; written by `lib/noteSearch.ts` only,
     // never shown. Optional until `migrations:backfillNoteSearchText` has run.
     searchText: v.optional(v.string()),
+    // Recently deleted (APP-346): set when a Member deletes the note, cleared
+    // when one restores it. A deleted note is hidden from every read but
+    // Recently deleted, and purged 30 days later (`notes.purgeExpired`).
+    deletedAt: v.optional(v.number()),
+    deletedBy: v.optional(v.id('users')),
   })
     .index('by_group', ['groupId'])
     // Newest first, page by page (`notes.listPage`, APP-700).
     .index('by_group_and_updatedAt', ['groupId', 'updatedAt'])
+    // Recently deleted, newest first, and the daily purge (APP-346).
+    .index('by_group_and_deletedAt', ['groupId', 'deletedAt'])
     // Title and body together (APP-701).
     .searchIndex('search_text', {
       searchField: 'searchText',
@@ -476,12 +499,11 @@ export default defineSchema({
 
   // Planned meals (ADR-0027). The table keeps its first name: renaming it
   // would be a copy migration with nothing to gain. At most one row per
-  // Group, date and slot; `slot` absent is a dinner planned before slots
-  // existed (`maintenance:backfillMealSlots` fills it in).
+  // Group, date and slot.
   plannedDinners: defineTable({
     groupId: v.id('groups'),
     date: v.string(),
-    slot: v.optional(mealSlotValidator),
+    slot: mealSlotValidator,
     recipeId: v.optional(v.id('recipes')),
     mealEntryId: v.optional(v.id('mealEntries')),
     title: v.string(),
@@ -491,7 +513,8 @@ export default defineSchema({
     note: v.optional(v.string()),
     // Absent: the Group's default eaters for that evening.
     eaterIds: v.optional(v.array(v.id('users'))),
-    // Written only by phones from before slots; read as a legacy field.
+    // Legacy: written by phones from before slots. Only `mealIdeas` Undo puts
+    // a stored value back.
     quickLimit: v.optional(quickLimitValidator),
   })
     .index('by_group', ['groupId'])
@@ -599,13 +622,42 @@ export default defineSchema({
     location: v.optional(v.string()),
     notes: v.optional(v.string()),
     revision: v.optional(v.number()),
+    // The last day (APP-331); absent is the same day as `date`. A night shift
+    // is `date` Thu, `startMinutes` 1320, `endDate` Fri, `endMinutes` 360.
+    // Installed phones before this read only `date` and see the first day.
+    endDate: v.optional(v.string()),
+    // How it repeats (APP-330); absent does not. Occurrences are worked out
+    // per window (`lib/calendar.ts`); only exceptions are stored.
+    repeat: v.optional(eventRepeatValidator),
   })
     .index('by_calendar', ['calendarId'])
     .index('by_calendar_date', ['calendarId', 'date'])
+    // Multi-day events by their last day, so a window finds the ones that
+    // started before it and run into it.
+    .index('by_calendar_end', ['calendarId', 'endDate'])
+    // The repeating ones, which a window reads whatever their first date.
+    .index('by_calendar_repeat', ['calendarId', 'repeat.unit'])
     .searchIndex('search_title', {
       searchField: 'title',
-      filterFields: ['calendarId'],
+      filterFields: ['calendarId', 'createdBy'],
     }),
+
+  /**
+   * One occurrence of a repeating event that differs from its series
+   * (APP-330): cancelled ("delete this event only") or edited ("this event
+   * only"), keyed by the date it originally fell on. It goes with its event.
+   * `groupId` is the event's calendar's Group, so the Group cascade and the
+   * export reach it by index, as `taskCompletions` are.
+   */
+  calendarEventExceptions: defineTable({
+    groupId: v.id('groups'),
+    eventId: v.id('calendarEvents'),
+    occurrenceDate: v.string(),
+    cancelled: v.optional(v.boolean()),
+    override: v.optional(calendarOverrideValidator),
+  })
+    .index('by_event_date', ['eventId', 'occurrenceDate'])
+    .index('by_group', ['groupId']),
 
   integrationConnections: defineTable({
     groupId: v.id('groups'),
@@ -613,6 +665,12 @@ export default defineSchema({
     accessToken: v.string(), // server-only; never returned by a public function
     accountLabel: v.string(), // Notion workspace name / 'Todoist'
     connectedBy: v.id('users'),
+    /**
+     * The OAuth scopes Gather asked for when this token was granted (APP-753).
+     * Absent on a connection made before Gather recorded them: a Todoist one
+     * of those reads and writes but may not delete until it is reconnected.
+     */
+    scopes: v.optional(v.array(v.string())),
   }).index('by_group_provider', ['groupId', 'provider']),
 
   /**
@@ -676,6 +734,62 @@ export default defineSchema({
   })
     .index('by_user', ['userId'])
     .index('by_token', ['token']),
+
+  /**
+   * An Apple Watch paired with a Group: one key, which reads and changes that
+   * Group as the Member who made it (APP-653, `watch.ts`,
+   * `docs/contracts/watch-api.md`).
+   *
+   * `keyHash` is the SHA-256 of the key; the key itself is returned once and
+   * never stored. `installId` is the watch app's own id, so pairing the same
+   * watch again replaces its row. `sessionId` is the Clerk session of the phone
+   * that paired it, and the row goes when that session ends. Without
+   * `groceryListId` the watch opens the Group's own grocery list.
+   * `lastSeenAt` is written at most hourly.
+   *
+   * There is no `revokedAt`: revoking deletes the row. Deleting the Group,
+   * leaving it and deleting the account do too. The export leaves it out as
+   * bookkeeping.
+   */
+  watchDevices: defineTable({
+    userId: v.id('users'),
+    groupId: v.id('groups'),
+    keyHash: v.string(),
+    installId: v.string(),
+    sessionId: v.optional(v.string()),
+    groceryListId: v.optional(v.id('taskLists')),
+    createdAt: v.number(),
+    lastSeenAt: v.optional(v.number()),
+  })
+    .index('by_key_hash', ['keyHash'])
+    .index('by_user', ['userId'])
+    .index('by_user_and_install', ['userId', 'installId'])
+    .index('by_group', ['groupId']),
+
+  /**
+   * A Gather TV signed in to a Member's account (APP-1006, ADR-0053,
+   * `tvGrants.ts`, `designs/tv/APP-1006-data-model.md`). Personal, no
+   * `groupId`: a TV reads every Group its Member is in.
+   *
+   * `keyHash` is the SHA-256 of the TV key, which `POST /tv/v1/token` returns
+   * once on the first swap and never stores. Every later swap sends the key,
+   * and every TV token names this row in its `grant` claim, which
+   * `getGatedIdentity` checks on each call. `name` is the TV's own name (at
+   * most 60 characters). `lastSeenAt` is the last swap, written at most every
+   * ten minutes. At most ten per Member.
+   *
+   * There is no `revokedAt`: signing a TV out deletes the row, and so does
+   * deleting the account. The export leaves it out as bookkeeping.
+   */
+  tvGrants: defineTable({
+    userId: v.id('users'),
+    keyHash: v.string(),
+    name: v.string(),
+    createdAt: v.number(),
+    lastSeenAt: v.number(),
+  })
+    .index('by_key_hash', ['keyHash'])
+    .index('by_user', ['userId']),
 
   /**
    * A push notification waiting for its time, keyed by the caller's
@@ -745,7 +859,9 @@ export default defineSchema({
     taskListChosen: v.optional(v.boolean()),
     questionsListChosen: v.optional(v.boolean()),
     order: v.number(),
-  }).index('by_group', ['groupId']),
+  })
+    .index('by_photoId', ['photoId'])
+    .index('by_group', ['groupId']),
 
   babyEvents: defineTable({
     babyId: v.id('babies'),
@@ -762,6 +878,7 @@ export default defineSchema({
     loggedBy: v.id('users'),
     data: babyEventDataValidator,
   })
+    .index('by_photoId', ['photoId'])
     .index('by_baby', ['babyId'])
     .index('by_baby_type', ['babyId', 'type']),
 
@@ -868,6 +985,59 @@ export default defineSchema({
     ...splitScenarioFields,
   }).index('by_group', ['groupId']),
 
+  // Shared costs: expense pots with a running balance per participant
+  // (ADR-0048, APP-324). Balances are derived from the expenses, never stored.
+  expensePots: defineTable({
+    groupId: v.id('groups'),
+    name: v.string(),
+    // Closing needs every balance at zero (APP-325).
+    status: potStatusValidator,
+    closedAt: v.optional(v.number()),
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+  }).index('by_group_status', ['groupId', 'status']),
+
+  // A Member (with `userId`) or a guest (name only). The name is a snapshot,
+  // so a Member who leaves the Group still reads correctly.
+  potParticipants: defineTable({
+    groupId: v.id('groups'),
+    potId: v.id('expensePots'),
+    party: splitPartyValidator,
+    order: v.number(),
+  })
+    .index('by_pot', ['potId'])
+    .index('by_group', ['groupId']),
+
+  potExpenses: defineTable({
+    groupId: v.id('groups'),
+    potId: v.id('expensePots'),
+    description: v.string(),
+    amountCents: v.number(),
+    date: v.string(), // YYYY-MM-DD
+    paidBy: v.id('potParticipants'),
+    category: potCategoryValidator,
+    // Frozen on save; the parts add up to `amountCents`.
+    split: potSplitValidator,
+    createdBy: v.id('users'),
+    updatedBy: v.id('users'),
+    updatedAt: v.number(),
+  })
+    .index('by_pot_date', ['potId', 'date'])
+    .index('by_group', ['groupId']),
+
+  // Who changed what in a pot. `by` and `summary` are frozen, so an old line
+  // stays readable after the Member or the expense is gone.
+  potHistory: defineTable({
+    groupId: v.id('groups'),
+    potId: v.id('expensePots'),
+    at: v.number(),
+    by: splitPartyValidator,
+    kind: potHistoryKindValidator,
+    summary: v.string(),
+  })
+    .index('by_pot_at', ['potId', 'at'])
+    .index('by_group', ['groupId']),
+
   // Listed stocks and ETFs only (ADR-0026).
   holdings: defineTable({
     groupId: v.id('groups'),
@@ -968,13 +1138,14 @@ export default defineSchema({
     /** Attribution only. Confers no ownership and no access (GLOSSARY.md). */
     createdByUserId: v.id('users'),
   })
+    .index('by_photoId', ['photoId'])
     .index('by_group', ['groupId'])
     .index('by_group_kind', ['groupId', 'kind'])
     // Materialising a catalog entry asks exactly this question, on every log.
     .index('by_group_kind_catalogKey', ['groupId', 'kind', 'catalogKey'])
     .searchIndex('search_name', {
       searchField: 'name',
-      filterFields: ['groupId', 'kind'],
+      filterFields: ['groupId', 'kind', 'createdByUserId'],
     }),
 
   /**
@@ -1076,7 +1247,10 @@ export default defineSchema({
     order: v.optional(v.number()),
     /** Attribution only. Confers no ownership and no access (GLOSSARY.md). */
     createdByUserId: v.id('users'),
-  }).index('by_group', ['groupId']),
+  })
+    .index('by_frontPhotoId', ['frontPhotoId'])
+    .index('by_backPhotoId', ['backPhotoId'])
+    .index('by_group', ['groupId']),
 
   // -- Energy (APP-491, ADR-0051) -------------------------------------------
   //
@@ -1144,6 +1318,11 @@ export default defineSchema({
   })
     .index('by_group', ['groupId'])
     .index('by_site', ['siteId'])
+    /**
+     * A site's typed-readings source alone, so reading it never subscribes to
+     * the Home Assistant source every hourly sync patches (APP-921).
+     */
+    .index('by_site_kind', ['siteId', 'kind'])
     .index('by_kind_status', ['kind', 'status']),
 
   /** One meter or sensor of a site, supplied by exactly one source. */
@@ -1161,6 +1340,16 @@ export default defineSchema({
     assetId: v.optional(v.id('energyAssets')),
     /** A meter swap: the old channel stops, a new one starts. */
     retiredAt: v.optional(v.number()),
+    /**
+     * Why it is retired (APP-721): a connected source measures it whole
+     * (`haCovered`, also when absent) or its meter was replaced
+     * (`meterSwap`), which nothing brings back.
+     */
+    retiredReason: v.optional(
+      v.union(v.literal('haCovered'), v.literal('meterSwap')),
+    ),
+    /** A replaced meter: the channel of the meter that replaced it. */
+    replacedByChannelId: v.optional(v.id('energyChannels')),
   })
     .index('by_group', ['groupId'])
     .index('by_site', ['siteId'])

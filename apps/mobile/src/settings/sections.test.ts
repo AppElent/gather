@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { en } from '../i18n/messages/en'
 import { nl } from '../i18n/messages/nl'
 import {
-  PRIVACY_STATEMENT_URL,
+  privacyStatementUrl,
   searchSettings,
   settingsSections,
 } from './sections'
@@ -31,12 +31,15 @@ describe('the Settings list', () => {
     ])
   })
 
-  test('the privacy statement is a web page, not a screen', () => {
+  test('the privacy policy is the shared page on appelent.nl, not a screen', () => {
     const privacy = sections[3].entries[0]
     expect(privacy).toMatchObject({
-      label: 'Privacy statement',
-      url: PRIVACY_STATEMENT_URL,
+      label: 'Privacy policy',
+      url: 'https://appelent.nl/en/privacy#app-gather',
     })
+    expect(privacyStatementUrl('nl')).toBe(
+      'https://appelent.nl/privacy#app-gather',
+    )
     expect(privacy.href).toBeUndefined()
     expect(idsFor('privacy')).toEqual(['privacy'])
   })
@@ -84,8 +87,30 @@ describe('the Settings list', () => {
       'account-email',
       'account-devices',
       'account-export',
+      'account-portal',
       'account-delete',
     ])
+  })
+
+  test('the AppElent account portal is a web page, found by its words in both languages', () => {
+    const portal = searchSettings(sections, 'appelent')
+    expect(portal.map(({ entry }) => entry)).toEqual([
+      {
+        id: 'account-portal',
+        label: 'Manage your AppElent account',
+        url: 'https://account.appelent.nl',
+      },
+    ])
+    const dutch = settingsSections(nl, {
+      appearance: 'dark',
+      locale: 'nl',
+      groupName: 'Huize Jansen',
+      accountName: 'Eric Jansen',
+      accountEmail: 'eric@example.com',
+    })
+    expect(
+      searchSettings(dutch, 'appelent').map(({ entry }) => entry.label),
+    ).toEqual(['Beheer je AppElent-account'])
   })
 
   test("a Module's row names the Group it edits, since nothing else on the screen does", () => {

@@ -20,9 +20,11 @@ import {
   energyCostPeriod,
   energyDayCost,
   energyDayFixedCost,
+  energyMonthCost,
   energyMonthDays,
   energyNetMetering,
   energyReadingMoment,
+  energySwapDefault,
   forecastMonthCents,
   netMeteringOn,
   netMeteringPossibleIn,
@@ -533,5 +535,46 @@ describe('energyCostPeriod', () => {
   test('is nothing when no day carries a cost', () => {
     expect(energyCostPeriod([unpriced('2026-11-01')])).toBeNull()
     expect(energyCostPeriod([])).toBeNull()
+  })
+})
+
+describe('energyMonthCost', () => {
+  const fixed = { ...ZERO_ENERGY_COST, fixedCents: 1500, totalCents: 1500 }
+
+  test('a priced month is a figure like any other', () => {
+    expect(energyMonthCost({ costStatus: 'ok', cost: fixed })).toEqual({
+      cents: 1500,
+      fixedOnly: false,
+    })
+  })
+
+  test('a month without priced usage keeps its fixed costs (APP-741)', () => {
+    for (const costStatus of ['noData', 'noPrices', 'noContract'] as const) {
+      expect(energyMonthCost({ costStatus, cost: fixed })).toEqual({
+        cents: 1500,
+        fixedOnly: true,
+      })
+    }
+  })
+
+  test('no cost at all is no figure', () => {
+    expect(energyMonthCost({ costStatus: 'noData', cost: null })).toBeNull()
+  })
+})
+
+describe('energySwapDefault', () => {
+  const meters = [
+    { _id: 't1', kind: 'gridImport', tariff: 't1' },
+    { _id: 't2', kind: 'gridImport', tariff: 't2' },
+    { _id: 'e1', kind: 'gridExport', tariff: 't1' },
+    { _id: 'gas', kind: 'gas' },
+  ]
+  test('off-peak and normal of one meter go together', () => {
+    expect(energySwapDefault(meters, 't2')).toEqual(['t1', 't2'])
+    expect(energySwapDefault(meters, 'e1')).toEqual(['e1'])
+  })
+  test('any other meter is just itself, and an unknown one nothing', () => {
+    expect(energySwapDefault(meters, 'gas')).toEqual(['gas'])
+    expect(energySwapDefault(meters, 'nope')).toEqual([])
   })
 })

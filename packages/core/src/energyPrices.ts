@@ -426,16 +426,20 @@ export interface EnergyPriceBlock {
   average: number
 }
 
-/** The cheapest three hours in a row; the first one on a tie. */
+/**
+ * The cheapest `size` hours in a row (three unless asked); the first one on a
+ * tie.
+ */
 export function cheapestEnergyBlock(
-  hours: readonly EnergyPriceHour[],
+  hours: readonly Pick<EnergyPriceHour, 'start' | 'price'>[],
+  size: number = CHEAPEST_BLOCK_HOURS,
 ): EnergyPriceBlock | null {
   let best: EnergyPriceBlock | null = null
-  for (let at = 0; at + CHEAPEST_BLOCK_HOURS <= hours.length; at += 1) {
-    const block = hours.slice(at, at + CHEAPEST_BLOCK_HOURS)
+  for (let at = 0; at + size <= hours.length; at += 1) {
+    const block = hours.slice(at, at + size)
     const first = block[0] as EnergyPriceHour
-    const last = block[CHEAPEST_BLOCK_HOURS - 1] as EnergyPriceHour
-    if (last.start - first.start !== (CHEAPEST_BLOCK_HOURS - 1) * HOUR_MS) continue
+    const last = block[size - 1] as EnergyPriceHour
+    if (last.start - first.start !== (size - 1) * HOUR_MS) continue
     const average = mean(block.map((hour) => hour.price))
     // Equal prices add up to slightly different sums; that is still a tie.
     if (!best || average < best.average - 1e-9) {
@@ -443,6 +447,30 @@ export function cheapestEnergyBlock(
     }
   }
   return best
+}
+
+/**
+ * A Member's cheapest-hours push (APP-499): the block length and whether it
+ * names the hours below zero. Stored on their membership; absent means off.
+ */
+export interface EnergyCheapestPush {
+  blockHours: number
+  includeNegative: boolean
+}
+
+export const ENERGY_CHEAPEST_PUSH_HOURS = [1, 2, 3, 4] as const
+
+/** What turning the push on starts with. */
+export const DEFAULT_ENERGY_CHEAPEST_PUSH: EnergyCheapestPush = {
+  blockHours: CHEAPEST_BLOCK_HOURS,
+  includeNegative: true,
+}
+
+/** Whether a setting is one the push can be sent with: 1 to 4 whole hours. */
+export function isEnergyCheapestPush(setting: EnergyCheapestPush): boolean {
+  return (ENERGY_CHEAPEST_PUSH_HOURS as readonly number[]).includes(
+    setting.blockHours,
+  )
 }
 
 export function mostExpensiveEnergyHour<T extends Pick<EnergyPriceHour, 'price'>>(

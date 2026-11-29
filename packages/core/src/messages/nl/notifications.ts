@@ -12,6 +12,10 @@ export const notifications = {
     dated: '{name} gaf je een taak: {title}, {date}',
     someone: 'Iemand',
   },
+  tvSignedIn: {
+    title: 'Nieuwe tv ingelogd',
+    body: 'Er is een nieuwe tv ingelogd op je account: {name}',
+  },
   short: {
     weekdays: ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'],
     months: [

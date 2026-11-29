@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Apparaten met Gather TV</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700&amp;display=swap">
+<style>
+body{margin:0}
+button{font:inherit;border:0;background:none;padding:0;cursor:pointer;color:inherit}
+</style>
+</helmet>
+<div style="position: relative; overflow: hidden; width: {{rootW}}; min-height: {{rootH}}; background: {{c.ground}}; color: {{c.ink}}; font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif">
+
+  <!-- Phone: Settings › Account › Devices -->
+  <sc-if value="{{isPhone}}" hint-placeholder-val="{{ true }}">
+    <div style="height: 844px; display: flex; flex-direction: column">
+      <div style="padding: 56px 16px 8px; display: flex; flex-direction: column; gap: 6px">
+        <a href="#" style="display: flex; align-items: center; gap: 4px; color: {{c.ink}}; text-decoration: none; font-size: 17px; height: 44px">
+          <svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          {{t.back}}
+        </a>
+        <h1 style="margin: 0; font-family: ui-rounded, 'SF Pro Rounded', Nunito, sans-serif; font-size: 34px; line-height: 41px; font-weight: 700">{{t.title}}</h1>
+      </div>
+      <div style="padding: 8px 16px 24px; display: flex; flex-direction: column; gap: 16px">
+
+        <section style="background: {{c.surface}}; border: 1px solid {{c.hair}}; border-radius: 22px; padding: 16px; display: flex; flex-direction: column">
+          <p style="margin: 0 0 4px; font-size: 15px; line-height: 20px; color: {{c.muted}}">{{t.sessionsDesc}}</p>
+          <sc-for list="{{sessions}}" as="r" hint-placeholder-count="2">
+            <div style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 0; border-top: {{r.rule}}">
+              <div style="flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0">
+                <span style="font-size: 17px; line-height: 22px; font-weight: 600">{{r.name}}</span>
+                <span style="font-size: 13px; line-height: 18px; color: {{c.muted}}">{{r.detail}}</span>
+              </div>
+              <sc-if value="{{r.revocable}}" hint-placeholder-val="{{ true }}">
+                <button aria-label="{{r.label}}" style="min-height: 44px; font-size: 17px; font-weight: 600; color: {{c.danger}}">{{t.signOut}}</button>
+              </sc-if>
+            </div>
+          </sc-for>
+        </section>
+
+        <sc-if value="{{hasTvs}}" hint-placeholder-val="{{ true }}">
+          <section aria-labelledby="tv-title" style="background: {{c.surface}}; border: 1px solid {{c.hair}}; border-radius: 22px; padding: 16px; display: flex; flex-direction: column">
+            <h2 id="tv-title" style="margin: 0 0 4px; font-size: 20px; line-height: 25px; font-weight: 600">Gather TV</h2>
+            <p style="margin: 0 0 4px; font-size: 15px; line-height: 20px; color: {{c.muted}}">{{t.tvDesc}}</p>
+            <sc-for list="{{tvs}}" as="r" hint-placeholder-count="2">
+              <div style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 0; border-top: {{r.rule}}">
+                <div aria-hidden="true" style="width: 36px; height: 36px; border-radius: 10px; background: {{c.surface2}}; display: flex; align-items: center; justify-content: center; flex: none">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2"></rect><path d="M8 20.5h8"></path></svg>
+                </div>
+                <div style="flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0">
+                  <span style="font-size: 17px; line-height: 22px; font-weight: 600">{{r.name}}</span>
+                  <span style="font-size: 13px; line-height: 18px; color: {{c.muted}}">{{r.detail}}</span>
+                </div>
+                <button aria-label="{{r.label}}" style="min-height: 44px; font-size: 17px; font-weight: 600; color: {{c.danger}}">{{t.signOut}}</button>
+              </div>
+            </sc-for>
+          </section>
+        </sc-if>
+      </div>
+    </div>
+
+    <!-- iOS alert (confirmDestructive) -->
+    <sc-if value="{{confirming}}" hint-placeholder-val="{{ false }}">
+      <div style="position: absolute; inset: 0; background: rgba(0,0,0,0.38); display: flex; align-items: center; justify-content: center">
+        <div role="alertdialog" aria-labelledby="ph-confirm-title" style="width: 270px; border-radius: 14px; background: {{c.alert}}; color: {{c.ink}}; text-align: center; overflow: hidden">
+          <div style="padding: 20px 16px 16px; display: flex; flex-direction: column; gap: 4px">
+            <h2 id="ph-confirm-title" style="margin: 0; font-size: 17px; line-height: 22px; font-weight: 600">{{t.confirmTitle}}</h2>
+            <p style="margin: 0; font-size: 13px; line-height: 18px">{{t.confirmBody}}</p>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid {{c.hairStrong}}">
+            <button style="height: 44px; font-size: 17px; color: {{c.link}}; border-right: 1px solid {{c.hairStrong}}">{{t.cancel}}</button>
+            <button style="height: 44px; font-size: 17px; font-weight: 600; color: {{c.alertDanger}}">{{t.signOut}}</button>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+  </sc-if>
+
+  <!-- Web: Account page -->
+  <sc-if value="{{isWeb}}" hint-placeholder-val="{{ false }}">
+    <div style="max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; display: flex; flex-direction: column; gap: 16px">
+      <h1 style="margin: 0 0 8px; font-family: ui-rounded, 'SF Pro Rounded', Nunito, sans-serif; font-size: 32px; line-height: 38px; font-weight: 700">Account</h1>
+
+      <section aria-labelledby="web-sessions" style="background: {{c.surface}}; border: 1px solid {{c.hair}}; border-radius: 22px; padding: 16px">
+        <h2 id="web-sessions" style="margin: 0 0 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: {{c.muted}}; text-transform: uppercase; letter-spacing: 0.04em">{{t.webSessionsTitle}}</h2>
+        <p style="margin: 0 0 12px; font-size: 14px; line-height: 20px; color: {{c.muted}}">{{t.sessionsDesc}}</p>
+        <ul style="margin: 0; padding: 0; list-style: none; border: 1px solid {{c.hair}}; border-radius: 12px">
+          <sc-for list="{{sessions}}" as="r" hint-placeholder-count="2">
+            <li style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border-top: {{r.rule}}">
+              <div style="flex: 1; display: grid; gap: 2px; min-width: 0">
+                <span style="font-size: 14px; font-weight: 600">{{r.name}}</span>
+                <span style="font-size: 12px; color: {{c.muted}}">{{r.detail}}</span>
+              </div>
+              <sc-if value="{{r.revocable}}" hint-placeholder-val="{{ true }}">
+                <button aria-label="{{r.label}}" style="min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid {{c.hair}}; font-size: 14px; font-weight: 600; color: {{c.danger}}">{{t.signOut}}</button>
+              </sc-if>
+            </li>
+          </sc-for>
+        </ul>
+      </section>
+
+      <sc-if value="{{hasTvs}}" hint-placeholder-val="{{ true }}">
+        <section aria-labelledby="web-tv" style="background: {{c.surface}}; border: 1px solid {{c.hair}}; border-radius: 22px; padding: 16px">
+          <h2 id="web-tv" style="margin: 0 0 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: {{c.muted}}; text-transform: uppercase; letter-spacing: 0.04em">Gather TV</h2>
+          <p style="margin: 0 0 12px; font-size: 14px; line-height: 20px; color: {{c.muted}}">{{t.tvDesc}}</p>
+          <ul style="margin: 0; padding: 0; list-style: none; border: 1px solid {{c.hair}}; border-radius: 12px">
+            <sc-for list="{{tvs}}" as="r" hint-placeholder-count="2">
+              <li style="display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border-top: {{r.rule}}">
+                <div aria-hidden="true" style="width: 32px; height: 32px; border-radius: 9px; background: {{c.surface2}}; display: flex; align-items: center; justify-content: center; flex: none">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2"></rect><path d="M8 20.5h8"></path></svg>
+                </div>
+                <div style="flex: 1; display: grid; gap: 2px; min-width: 0">
+                  <span style="font-size: 14px; font-weight: 600">{{r.name}}</span>
+                  <span style="font-size: 12px; color: {{c.muted}}">{{r.detail}}</span>
+                </div>
+                <button aria-label="{{r.label}}" style="min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid {{c.hair}}; font-size: 14px; font-weight: 600; color: {{c.danger}}">{{t.signOut}}</button>
+              </li>
+            </sc-for>
+          </ul>
+        </section>
+      </sc-if>
+    </div>
+
+    <!-- ConfirmAction dialog -->
+    <sc-if value="{{confirming}}" hint-placeholder-val="{{ false }}">
+      <div style="position: absolute; inset: 0; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; padding: 16px">
+        <div role="dialog" aria-modal="true" aria-labelledby="web-confirm-title" style="width: 100%; max-width: 420px; border-radius: 22px; background: {{c.surface}}; border: 1px solid {{c.hair}}; padding: 24px; display: flex; flex-direction: column; gap: 8px">
+          <h2 id="web-confirm-title" style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 600">{{t.confirmTitle}}</h2>
+          <p style="margin: 0; font-size: 14px; line-height: 20px; color: {{c.muted}}">{{t.confirmBody}}</p>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap">
+            <button style="min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid {{c.hair}}; font-size: 14px; font-weight: 600">{{t.cancel}}</button>
+            <button style="min-height: 44px; padding: 0 16px; border-radius: 12px; background: {{c.danger}}; color: {{c.onInk}}; font-size: 14px; font-weight: 600">{{t.signOut}}</button>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"surface":{"editor":"enum","options":["phone","web"],"default":"phone"},"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"lang":{"editor":"enum","options":["nl","en"],"default":"nl"},"state":{"editor":"enum","options":["list","confirm","noTvs"],"default":"list"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const surface = this.props.surface ?? 'phone';
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const en = (this.props.lang ?? 'nl') === 'en';
+    const state = this.props.state ?? 'list';
+    const L = (nl, e) => (en ? e : nl);
+    const c = dark
+      ? { ground: '#0F1110', surface: '#1B1E1D', surface2: '#262A28', ink: '#F1F3F1', muted: '#A0A8A4', hair: '#2E3331', hairStrong: '#5A615E', danger: '#F0917F', onInk: '#0F1110', alert: '#2C2C2E', link: '#4DA3FF', alertDanger: '#FF6961' }
+      : { ground: '#F2F3F1', surface: '#FFFFFF', surface2: '#E9EBE8', ink: '#1A1F1D', muted: '#5E6764', hair: '#DFE2DE', hairStrong: '#9AA19D', danger: '#A4372C', onInk: '#FFFFFF', alert: '#F2F2F2', link: '#0A64D6', alertDanger: '#C4271B' };
+    const rule = (i) => (i === 0 ? '0' : '1px solid ' + c.hair);
+    const signOutOf = (d) => L('Uitloggen op ' + d, 'Sign out of ' + d);
+    const sessions = [
+      [L('Dit apparaat', 'This device'), L('Amsterdam, Nederland · Laatst actief 28 nov', 'Amsterdam, Netherlands · Last active 28 Nov'), false],
+      ['Safari · desktop', L('Utrecht, Nederland · Laatst actief 26 nov', 'Utrecht, Netherlands · Last active 26 Nov'), true],
+    ].map(([name, detail, revocable], i) => ({ name, detail, revocable, rule: rule(i), label: signOutOf(name) }));
+    const tvs = [
+      [L('Woonkamer', 'Living room'), L('Ingelogd 24 nov · Laatst gebruikt vandaag', 'Signed in 24 Nov · Last used today')],
+      [L('Slaapkamer', 'Bedroom'), L('Ingelogd 12 nov · Laatst gebruikt 15 nov', 'Signed in 12 Nov · Last used 15 Nov')],
+    ].map(([name, detail], i) => ({ name, detail, rule: rule(i), label: signOutOf(name) }));
+    const first = tvs[0].name;
+    return {
+      c, sessions, tvs,
+      isPhone: surface === 'phone', isWeb: surface === 'web',
+      rootW: surface === 'phone' ? '390px' : '100%',
+      rootH: surface === 'phone' ? '844px' : '820px',
+      hasTvs: state !== 'noTvs', confirming: state === 'confirm',
+      t: {
+        back: 'Account',
+        title: L('Apparaten', 'Devices'),
+        webSessionsTitle: L('Ingelogde apparaten', 'Signed-in devices'),
+        sessionsDesc: L('Waar je bent ingelogd.', 'Where you are signed in.'),
+        tvDesc: L('Tv’s die je huishoudens kunnen zien. Ze kunnen niets wijzigen.', 'TVs that can see your households. They cannot change anything.'),
+        signOut: L('Uitloggen', 'Sign out'),
+        cancel: L('Annuleren', 'Cancel'),
+        confirmTitle: L('Uitloggen op ' + first + '?', 'Sign out of ' + first + '?'),
+        confirmBody: L('De tv ziet je huishoudens meteen niet meer. Opnieuw inloggen kan met de QR-code op de tv.', 'The TV loses access to your households right away. It can sign in again with the QR code on the TV.'),
+      },
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -3,6 +3,7 @@ import { amsterdamDayHours } from './energy'
 import {
   type EnergyPriceDay,
   type EnergyPriceView,
+  energyCheapestPushMessage,
   energyNegativeCards,
   energyPriceBuildUp,
   energyPriceChart,
@@ -177,4 +178,56 @@ describe('where prices come from', () => {
       }
     },
   )
+})
+
+describe('the cheapest-hours push', () => {
+  // Cheapest 02:00–05:00 all-in; the market is below zero 13:00–15:00.
+  const prices = {
+    day: '2026-11-24',
+    hours: amsterdamDayHours('2026-11-24').map((start, hour) => ({
+      start,
+      price: hour >= 2 && hour < 5 ? 0.08 : 0.25,
+      market: hour === 13 || hour === 14 ? -0.02 : 0.1,
+    })),
+  }
+
+  test('names the block, its average and the hours below zero, in Dutch', () => {
+    const message = energyCheapestPushMessage(
+      prices,
+      { blockHours: 3, includeNegative: true },
+      nl.energy,
+      'nl',
+    )
+    expect(
+      message && { ...message, body: message.body.replace(/\s/g, ' ') },
+    ).toEqual({
+      title: 'Morgen goedkoopst: 02:00–05:00',
+      body: 'Gemiddeld € 0,08 per kWh. 13:00–15:00 onder nul. Tik voor de prijzen.',
+    })
+  })
+
+  test('takes the block length, and leaves the negative hours out when asked', () => {
+    expect(
+      energyCheapestPushMessage(
+        prices,
+        { blockHours: 4, includeNegative: false },
+        en.energy,
+        'en',
+      ),
+    ).toEqual({
+      title: 'Cheapest tomorrow: 01:00–05:00',
+      body: 'Average €0.12 per kWh. Tap for the prices.',
+    })
+  })
+
+  test('says nothing for a day without the hours', () => {
+    expect(
+      energyCheapestPushMessage(
+        { ...prices, hours: [] },
+        { blockHours: 1, includeNegative: true },
+        en.energy,
+        'en',
+      ),
+    ).toBeNull()
+  })
 })

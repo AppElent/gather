@@ -118,12 +118,13 @@ vi.mock('./proposal', () => ({
 }))
 vi.mock('./proposal-bar', () => ({
   slotKey: () => '',
+  toastClearance: () => 0,
   useProposalBar: () => ({}),
 }))
 vi.mock('./swap-sheet', () => ({ SwapSheet: nothing }))
 vi.mock('./week-groceries-sheet', () => ({ WeekGroceriesSheet: nothing }))
-vi.mock('./week-plan', async (load) => ({
-  ...(await load<typeof import('./week-plan')>()),
+vi.mock('@gather/core/week-menu-plan', async (load) => ({
+  ...(await load<typeof import('@gather/core/week-menu-plan')>()),
   planSlotChoices: () => [],
   defaultPlanSlots: () => [],
   planUses: () => [],
@@ -163,4 +164,12 @@ test.each([
     }),
   )
   expect(state.today.at(-1)).toBe(today)
+})
+
+test('an open planner follows the zone to its week', () => {
+  state.timeZone = 'Europe/Amsterdam'
+  const { rerender } = mount(createElement(MealPlannerScreen))
+  state.timeZone = 'Pacific/Kiritimati'
+  rerender(createElement(MealPlannerScreen))
+  expect(state.weeks.at(-1)).toMatchObject({ from: '2026-11-30' })
 })

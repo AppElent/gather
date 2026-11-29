@@ -24,6 +24,36 @@ export const settings = {
   },
 
   /**
+   * The sheet that asks an account with no name for one, once, on the first
+   * open of either app (APP-665). The name is what the Group's Members see;
+   * without it they see "Member".
+   */
+  namePrompt: {
+    title: 'What should we call you?',
+    description:
+      'Other members of your Groups see this name. You can change it later under Account.',
+    label: 'Your name',
+    save: 'Save',
+    later: 'Later',
+    required: 'Enter a name, or choose Later.',
+    failed: 'Your name could not be saved. Try again.',
+  },
+
+  /**
+   * The way to the AppElent account portal, on the web's Account page and the
+   * phone's Account screen. `title`, `description` and `newTab` are the web's.
+   */
+  accountPortal: {
+    title: 'AppElent account',
+    description:
+      'Your login works in every AppElent app. Manage your email addresses, sign-in methods, devices and two-step verification there.',
+    action: 'Manage your AppElent account',
+    /** Read by a screen reader after the action. */
+    newTab: '(opens in a new tab)',
+    failed: 'Your AppElent account could not be opened. Try again.',
+  },
+
+  /**
    * "Signed-in devices" on the web's Account page. The phone's Devices screen
    * says the same (`apps/mobile/src/i18n/messages/en.ts`, `account.sessions`).
    * The session you are holding is not revocable from itself: that is Sign out.
@@ -38,6 +68,20 @@ export const settings = {
     revokeTitle: 'Sign out of {device}?',
     revokeBody: 'That device has to sign in again.',
     failed: 'Could not load or change your signed-in devices. Try again.',
+  },
+
+  /** Gather TVs signed in to the account, under Signed-in devices (APP-1006). */
+  signedInTvs: {
+    title: 'Gather TV',
+    description: 'TVs that can see your households. They cannot change anything.',
+    detail: 'Signed in {signedIn} · Last used {lastUsed}',
+    today: 'today',
+    signOut: 'Sign out',
+    revokeTitle: 'Sign out of {tv}?',
+    revokeBody:
+      'The TV loses access to your households right away. It can sign in again with the QR code on the TV.',
+    failed: 'Could not load or change your TVs. Try again.',
+    unnamed: 'Apple TV',
   },
 
   /**
@@ -176,6 +220,10 @@ export const settings = {
     disconnectBody: 'Linked lists stop loading until it is reconnected.',
     disconnectFailed: 'Could not disconnect {provider}.',
     startFailed: 'Could not start the connection — try again.',
+    /** A Todoist connection made before Gather asked to delete (APP-753). */
+    reconnectToDelete:
+      'Reconnect to let Gather delete {provider} tasks. Its lists keep working until then.',
+    reconnect: 'Reconnect',
   },
 
   group: {
@@ -198,9 +246,47 @@ export const settings = {
     timeZoneChoose: 'Choose a time zone',
     timeZoneSearch: 'Search time zones',
     timeZoneNoMatches: 'No time zone matches “{query}”.',
+    // Places that read differently from their IANA name in either language.
+    timeZonePlaces: {
+      'Africa/Cairo': 'Cairo',
+      'America/Curacao': 'Curaçao',
+      'America/Mexico_City': 'Mexico City',
+      'America/Sao_Paulo': 'São Paulo',
+      'Asia/Baghdad': 'Baghdad',
+      'Asia/Beirut': 'Beirut',
+      'Asia/Hong_Kong': 'Hong Kong',
+      'Asia/Jerusalem': 'Jerusalem',
+      'Asia/Riyadh': 'Riyadh',
+      'Asia/Tehran': 'Tehran',
+      'Asia/Tokyo': 'Tokyo',
+      'Asia/Yerevan': 'Yerevan',
+      'Atlantic/Azores': 'Azores',
+      'Atlantic/Canary': 'Canary Islands',
+      'Atlantic/Cape_Verde': 'Cape Verde',
+      'Atlantic/Faroe': 'Faroe Islands',
+      'Atlantic/Reykjavik': 'Reykjavík',
+      'Europe/Athens': 'Athens',
+      'Europe/Belgrade': 'Belgrade',
+      'Europe/Berlin': 'Berlin',
+      'Europe/Brussels': 'Brussels',
+      'Europe/Bucharest': 'Bucharest',
+      'Europe/Budapest': 'Budapest',
+      'Europe/Copenhagen': 'Copenhagen',
+      'Europe/Istanbul': 'Istanbul',
+      'Europe/Lisbon': 'Lisbon',
+      'Europe/London': 'London',
+      'Europe/Luxembourg': 'Luxembourg',
+      'Europe/Moscow': 'Moscow',
+      'Europe/Paris': 'Paris',
+      'Europe/Prague': 'Prague',
+      'Europe/Vatican': 'Vatican City',
+      'Europe/Vienna': 'Vienna',
+      'Europe/Warsaw': 'Warsaw',
+      'Europe/Zurich': 'Zürich',
+    },
     timeZoneRefusals: {
       'admin-only': 'Only an admin of this group can change its time zone.',
-      'unknown-zone': 'Gather does not know that time zone. Choose another one.',
+      'unknown-zone': 'Gather does not know the time zone of {zone} yet. Choose a place nearby with the same time.',
     },
     icon: 'Icon',
     iconOptions: {

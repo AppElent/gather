@@ -178,6 +178,25 @@ export function energyReadingMoment(day: string, now: number): number | null {
   return amsterdamDayStart(day) + 12 * HOUR_MS
 }
 
+/** Replaced meters a site keeps at most (APP-721). */
+export const ENERGY_REPLACED_METERS_MAX = 24
+
+/**
+ * Which typed meters a swap starts with (APP-721): the off-peak and normal
+ * counters of a split meter are in one meter, so picking either picks both;
+ * any other meter is just itself.
+ */
+export function energySwapDefault<
+  T extends { _id: string; kind: string; tariff?: string },
+>(meters: readonly T[], pickedId: string): T['_id'][] {
+  const picked = meters.find((each) => each._id === pickedId)
+  if (!picked) return []
+  if (!picked.tariff) return [picked._id]
+  return meters
+    .filter((each) => each.kind === picked.kind && each.tariff !== undefined)
+    .map((each) => each._id)
+}
+
 export interface EnergyReadingPoint {
   at: number
   value: number
@@ -573,4 +592,20 @@ export function forecastMonthCents(
   const fixed = cost.fixedCents + cost.creditCents
   const used = cost.totalCents - fixed
   return Math.round((used / pricedDays + fixed / costDays) * days)
+}
+
+/**
+ * A month's cost figure, for its headline and its bar in the year chart, or
+ * null when it has none. A month whose usage carries no price (none yet, no
+ * contract, prices not in) still has the fixed costs and tax credit of its
+ * elapsed days (APP-635), so it gets that figure, marked `fixedOnly` (APP-741).
+ */
+export function energyMonthCost(
+  totals: {
+    costStatus: 'ok' | 'noData' | 'noContract' | 'noPrices'
+    cost: Pick<EnergyCost, 'totalCents'> | null
+  },
+): { cents: number; fixedOnly: boolean } | null {
+  if (!totals.cost) return null
+  return { cents: totals.cost.totalCents, fixedOnly: totals.costStatus !== 'ok' }
 }

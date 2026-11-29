@@ -14,8 +14,10 @@
  * Messages arrive as a parameter rather than from the context (ADR-0011's third
  * rule), which is what lets the matcher be tested with no React tree.
  */
+import { ACCOUNT_PORTAL_URL } from '@gather/core/account-portal'
 import type { AppearancePreference } from '@gather/core/appearance'
 import type { Locale } from '@gather/core/i18n'
+import { legalPageUrl } from '@gather/core/legal'
 
 import type { Messages } from '../i18n'
 import {
@@ -39,6 +41,7 @@ export type SettingsEntryId =
   | 'account-email'
   | 'account-devices'
   | 'account-export'
+  | 'account-portal'
   | 'account-delete'
   | 'groups'
   | 'notifications'
@@ -68,11 +71,13 @@ export type SettingsHref =
   | `/settings/${ModuleSettingsId}`
 
 /**
- * The web's privacy statement, which the stores link to as well. It lives on
- * the web rather than in the app so there is one copy of a legal text, and
- * opens in the in-app browser rather than leaving Gather.
+ * The shared privacy policy on appelent.nl (APP-630), which the stores link to
+ * as well. One copy of a legal text for every AppElent app, opened in the
+ * in-app browser rather than leaving Gather.
  */
-export const PRIVACY_STATEMENT_URL = 'https://gather.appelent.nl/privacy'
+export function privacyStatementUrl(locale: Locale): string {
+  return legalPageUrl('privacy', locale)
+}
 
 /**
  * The web's About page, which carries the data-source attribution the
@@ -215,6 +220,11 @@ export function settingsSections(
               href: '/settings/account/export',
             },
             {
+              id: 'account-portal',
+              label: t.account.portal.action,
+              url: ACCOUNT_PORTAL_URL,
+            },
+            {
               id: 'account-delete',
               label: t.account.deleteAccount.title,
               href: '/settings/account/delete',
@@ -275,7 +285,7 @@ export function settingsSections(
         {
           id: 'privacy',
           label: t.settings.privacy,
-          url: PRIVACY_STATEMENT_URL,
+          url: privacyStatementUrl(values.locale),
         },
         {
           id: 'data-sources',

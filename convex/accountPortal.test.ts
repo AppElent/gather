@@ -649,7 +649,7 @@ describe('the read limits of one query', () => {
     expect(DOCUMENTS - documents).toBe(16_984)
 
     const tables = COUNTED.flatMap((c) => c.tables as readonly string[])
-    expect(tables).toHaveLength(30)
+    expect(tables).toHaveLength(32)
     // Counted tables without a `groupId` are read under a parent.
     const parents = tables.filter(
       (name) =>
@@ -657,9 +657,9 @@ describe('the read limits of one query', () => {
     ).length
     expect(parents).toBe(3)
     const perGroup = 1 + tables.length + parents
-    expect(perGroup).toBe(34)
-    expect(2 + perGroup * 120).toBeLessThanOrEqual(RANGES)
-    expect(2 + perGroup * 121).toBeGreaterThan(RANGES)
+    expect(perGroup).toBe(36)
+    expect(2 + perGroup * 113).toBeLessThanOrEqual(RANGES)
+    expect(2 + perGroup * 114).toBeGreaterThan(RANGES)
 
     // Capped keys fit at 1 KiB a row, and a row is let in only with room for
     // the largest document.
@@ -721,6 +721,7 @@ describe('the read limits of one query', () => {
           await ctx.db.insert('plannedDinners', {
             groupId,
             date: '2026-10-19',
+            slot: 'dinner',
             title: at.title,
           })
           await ctx.db.insert('taskLists', {

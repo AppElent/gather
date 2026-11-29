@@ -4,7 +4,12 @@ import {
   type CalendarFieldErrors,
   type CalendarPerson,
 } from '@gather/core/calendar'
-import { localIsoDate } from '@gather/core/civil-date'
+import {
+  addDays,
+  daysBetween,
+  localIsoDate,
+  minutesToClock,
+} from '@gather/core/civil-date'
 import { useState } from 'react'
 import {
   KeyboardAvoidingView,
@@ -20,10 +25,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { DateTimeChip, DateTimeWheel } from '../../components/DateTimeField'
-import { useI18n } from '../../i18n'
+import { fmt, useI18n } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, TYPE, useTokens } from '../../theme/tokens'
-import type { CalendarDraft } from './calendarDraft'
+import { CalendarRepeatField } from './CalendarRepeatField'
+import type { CalendarDraft, DraftValue } from './calendarDraft'
 
 /** The draft stores an ISO day; the picker wants a Date. Noon dodges DST edges. */
 function dayDate(iso: string) {
@@ -52,7 +58,7 @@ export interface CalendarEditorProps {
   errors: CalendarFieldErrors
   onChange: (
     field: keyof CalendarDraft['values'],
-    value: string | boolean | number | null | string[],
+    value: DraftValue,
   ) => void
   onSave: () => void
   onClose: () => void
@@ -102,23 +108,53 @@ export function CalendarEditorCard({
   overlay = true,
   full = false,
 }: CalendarEditorProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   // Inside a tab this includes the tab bar (`TabSafeArea`), which is drawn
   // over the bottom of the screen the card is pinned to.
   const insets = useSafeAreaInsets()
-  const [picking, setPicking] = useState<'date' | 'start' | 'end' | null>(null)
-  const toggle = (which: 'date' | 'start' | 'end') =>
+  const [picking, setPicking] = useState<
+    'date' | 'start' | 'endDate' | 'end' | null
+  >(null)
+  const toggle = (which: 'date' | 'start' | 'endDate' | 'end') =>
     setPicking((current) => (current === which ? null : which))
   const startDate = timeDate(
     draft.values.date,
     draft.values.startMinutes ?? DEFAULT_START,
   )
+  const endDay = draft.values.endDate ?? draft.values.date
+  const multiDay = endDay !== draft.values.date
   const endDate = timeDate(
-    draft.values.date,
+    endDay,
     draft.values.endMinutes ??
       (draft.values.startMinutes ?? DEFAULT_START) + DEFAULT_LENGTH,
   )
   const tokens = useTokens('home')
+  // Where the end goes wrong, the Ends row says so (APP-331).
+  const endError =
+    errors.endDate ?? (errors.time === 'endBeforeStart' ? errors.time : undefined)
+  const startMinutes = draft.values.startMinutes ?? DEFAULT_START
+  const fixed = draft.values.allDay
+    ? { endDate: null, endMinutes: null }
+    : startMinutes + DEFAULT_LENGTH < 1440
+      ? { endDate: null, endMinutes: startMinutes + DEFAULT_LENGTH }
+      : {
+          endDate: addDays(draft.values.date, 1),
+          endMinutes: startMinutes + DEFAULT_LENGTH - 1440,
+        }
+  const fixLabel = [
+    dayDate(fixed.endDate ?? draft.values.date).toLocaleDateString(locale, {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    }),
+    fixed.endMinutes === null ? null : minutesToClock(fixed.endMinutes),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const fixEnd = () => {
+    onChange('endDate', fixed.endDate)
+    if (fixed.endMinutes !== null) onChange('endMinutes', fixed.endMinutes)
+  }
   const errorText = (key?: string) =>
     key
       ? t.calendar.validation[key as keyof typeof t.calendar.validation]
@@ -193,24 +229,6 @@ export function CalendarEditorCard({
               onSubmitEditing={onSave}
             />
           </Field>
-          <Field label={t.calendar.date} error={errorText(errors.date)}>
-            <DateTimeChip
-              testID="calendar-date"
-              mode="date"
-              value={dayDate(draft.values.date)}
-              open={picking === 'date'}
-              onPress={() => toggle('date')}
-              accessibilityLabel={t.calendar.date}
-            />
-            {picking === 'date' ? (
-              <DateTimeWheel
-                mode="date"
-                value={dayDate(draft.values.date)}
-                onChange={(next) => onChange('date', localIsoDate(next))}
-                onClose={() => setPicking(null)}
-              />
-            ) : null}
-          </Field>
           <View style={styles.switchRow}>
             <Text style={[styles.label, { color: tokens.muted }]}>
               {t.calendar.allDay}
@@ -220,9 +238,24 @@ export function CalendarEditorCard({
               onValueChange={(value) => onChange('allDay', value)}
             />
           </View>
-          {!draft.values.allDay ? (
-            <Field label={t.calendar.time} error={errorText(errors.time)}>
-              <View style={styles.timeRow}>
+          {/* Starts and Ends (APP-331): dates, and times unless all day. */}
+          <Field
+            label={t.calendar.starts}
+            error={errorText(
+              errors.date ??
+                (errors.time === 'endBeforeStart' ? undefined : errors.time),
+            )}
+          >
+            <View style={styles.timeRow}>
+              <DateTimeChip
+                testID="calendar-date"
+                mode="date"
+                value={dayDate(draft.values.date)}
+                open={picking === 'date'}
+                onPress={() => toggle('date')}
+                accessibilityLabel={t.calendar.starts}
+              />
+              {!draft.values.allDay ? (
                 <DateTimeChip
                   testID="calendar-start"
                   mode="time"
@@ -231,7 +264,60 @@ export function CalendarEditorCard({
                   onPress={() => toggle('start')}
                   accessibilityLabel={t.calendar.startTime}
                 />
-                <Text style={{ color: tokens.muted }}>–</Text>
+              ) : null}
+            </View>
+            {picking === 'date' ? (
+              <DateTimeWheel
+                mode="date"
+                value={dayDate(draft.values.date)}
+                onChange={(next) => {
+                  const date = localIsoDate(next)
+                  onChange('date', date)
+                  // Moving the start moves the end with it: same length.
+                  if (draft.values.endDate)
+                    onChange(
+                      'endDate',
+                      addDays(date, daysBetween(draft.values.date, draft.values.endDate)),
+                    )
+                }}
+                onClose={() => setPicking(null)}
+              />
+            ) : null}
+            {picking === 'start' ? (
+              <DateTimeWheel
+                mode="time"
+                value={startDate}
+                onChange={(next) => {
+                  const start = minutesOf(next)
+                  onChange('startMinutes', start)
+                  const end = draft.values.endMinutes
+                  // On one day, moving the start past the end keeps an hour
+                  // rather than leaving an end that comes first.
+                  if (!multiDay && (end == null || end <= start)) {
+                    onChange(
+                      'endMinutes',
+                      Math.min(start + DEFAULT_LENGTH, LAST_MINUTE),
+                    )
+                  }
+                }}
+                onClose={() => setPicking(null)}
+              />
+            ) : null}
+          </Field>
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: tokens.muted }]}>
+              {t.calendar.ends}
+            </Text>
+            <View style={styles.timeRow}>
+              <DateTimeChip
+                testID="calendar-end-date"
+                mode="date"
+                value={dayDate(endDay)}
+                open={picking === 'endDate'}
+                onPress={() => toggle('endDate')}
+                accessibilityLabel={t.calendar.ends}
+              />
+              {!draft.values.allDay ? (
                 <DateTimeChip
                   testID="calendar-end"
                   mode="time"
@@ -240,37 +326,61 @@ export function CalendarEditorCard({
                   onPress={() => toggle('end')}
                   accessibilityLabel={t.calendar.endTime}
                 />
-              </View>
-              {picking === 'start' ? (
-                <DateTimeWheel
-                  mode="time"
-                  value={startDate}
-                  onChange={(next) => {
-                    const start = minutesOf(next)
-                    onChange('startMinutes', start)
-                    const end = draft.values.endMinutes
-                    // Moving the start past the end keeps an hour rather than
-                    // leaving an end that comes first.
-                    if (end == null || end <= start) {
-                      onChange(
-                        'endMinutes',
-                        Math.min(start + DEFAULT_LENGTH, LAST_MINUTE),
-                      )
-                    }
-                  }}
-                  onClose={() => setPicking(null)}
-                />
               ) : null}
-              {picking === 'end' ? (
-                <DateTimeWheel
-                  mode="time"
-                  value={endDate}
-                  onChange={(next) => onChange('endMinutes', minutesOf(next))}
-                  onClose={() => setPicking(null)}
-                />
-              ) : null}
-            </Field>
-          ) : null}
+            </View>
+            {picking === 'endDate' ? (
+              <DateTimeWheel
+                mode="date"
+                value={dayDate(endDay)}
+                onChange={(next) => {
+                  const date = localIsoDate(next)
+                  onChange('endDate', date === draft.values.date ? null : date)
+                }}
+                onClose={() => setPicking(null)}
+              />
+            ) : null}
+            {picking === 'end' ? (
+              <DateTimeWheel
+                mode="time"
+                value={endDate}
+                onChange={(next) => onChange('endMinutes', minutesOf(next))}
+                onClose={() => setPicking(null)}
+              />
+            ) : null}
+            {endError ? (
+              <>
+                <Text
+                  testID="calendar-end-error"
+                  style={[styles.error, { color: tokens.danger }]}
+                >
+                  {errorText(endError)}
+                </Text>
+                {endError === 'endBeforeStart' ? (
+                  <Pressable
+                    testID="calendar-fix-end"
+                    accessibilityRole="button"
+                    onPress={fixEnd}
+                    style={styles.fix}
+                  >
+                    <Text style={{ color: tokens.accentText }}>
+                      {fmt(t.calendar.fixEnd, { date: fixLabel })}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </>
+            ) : null}
+            {!draft.values.allDay ? (
+              <Text style={[styles.helper, { color: tokens.muted }]}>
+                {t.calendar.overnightNote}
+              </Text>
+            ) : null}
+          </View>
+          <CalendarRepeatField
+            repeat={draft.values.repeat}
+            start={draft.values.date}
+            error={errorText(errors.repeat)}
+            onChange={(repeat) => onChange('repeat', repeat)}
+          />
           <Field label={t.calendar.who} error={errorText(errors.assigneeIds)}>
             <View style={styles.chips}>
               {people.map((person) => {
@@ -395,9 +505,14 @@ export function CalendarEditorCard({
           </Pressable>
           <Pressable
             testID="calendar-save"
-            disabled={saving}
+            disabled={saving || Boolean(endError)}
+            accessibilityState={{ disabled: saving || Boolean(endError) }}
             onPress={onSave}
-            style={[styles.save, { backgroundColor: tokens.accent }]}
+            style={[
+              styles.save,
+              { backgroundColor: tokens.accent },
+              endError && styles.locked,
+            ]}
           >
             <Text style={{ color: tokens.onAccent }}>
               {saving ? '...' : '✓'} {t.calendar.save}
@@ -476,6 +591,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   helper: { ...TYPE.footnote },
+  fix: { minHeight: 44, justifyContent: 'center' },
   more: { paddingVertical: 8 },
   addCalendar: { minHeight: 44, justifyContent: 'center' },
   footer: {

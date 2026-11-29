@@ -3,6 +3,8 @@ import {
   agendaRows,
   type CalendarEvent,
   type CalendarPerson,
+  spanPosition,
+  timesOnDate,
 } from '@gather/core/calendar'
 import { addMonths, minutesToClock } from '@gather/core/civil-date'
 import { useEffect, useMemo, useRef } from 'react'
@@ -245,16 +247,21 @@ export function CalendarAgenda({
     }
   }
 
-  function renderEvent(event: CalendarEvent) {
+  function renderEvent(event: CalendarEvent, date: string) {
     const who = event.assigneeIds
       .map((id) => peopleById.get(id) ?? t.calendar.formerMember)
       .join(', ')
-    const when = event.allDay
-      ? t.calendar.allDay
-      : `${minutes(event.startMinutes)}–${minutes(event.endMinutes)}`
+    // A night shift runs to midnight on its first day and from it on the
+    // next; each day says its own part (APP-331).
+    const times = timesOnDate(event, date)
+    const when = times
+      ? `${minutes(times.startMinutes)}–${minutes(times.endMinutes % 1440)}`
+      : t.calendar.allDay
+    const span = spanPosition(event, date)
+    const badge = span ? fmt(t.calendar.dayOfSpan, span) : null
     return (
       <NativeContextMenu
-        key={event.id}
+        key={`${event.id}:${date}`}
         actions={[
           { id: 'edit', title: t.calendar.edit },
           { id: 'duplicate', title: t.calendar.duplicate },
@@ -279,7 +286,14 @@ export function CalendarAgenda({
           <Pressable
             testID={`calendar-event-${event.id}`}
             accessibilityRole="button"
-            accessibilityLabel={`${event.title}, ${when}`}
+            accessibilityLabel={[
+              event.title,
+              when,
+              badge,
+              event.repeat ? t.calendar.repeats : null,
+            ]
+              .filter(Boolean)
+              .join(', ')}
             onPress={() => onEvent(event)}
             style={({ pressed }) => [
               styles.event,
@@ -302,9 +316,28 @@ export function CalendarAgenda({
                   {event.calendarName ?? event.calendarId}
                 </Text>
               </View>
-              <Text style={[styles.eventTitle, { color: tokens.ink }]}>
-                {event.title}
-              </Text>
+              <View style={styles.titleRow}>
+                <Text
+                  style={[styles.eventTitle, { color: tokens.ink }]}
+                  numberOfLines={2}
+                >
+                  {event.title}
+                  {event.repeat ? (
+                    <Text style={{ color: tokens.muted }}> ↻</Text>
+                  ) : null}
+                </Text>
+                {badge ? (
+                  <Text
+                    testID={`calendar-span-${event.id}-${date}`}
+                    style={[
+                      styles.badge,
+                      { backgroundColor: tokens.tintOf('home').wash, color: tokens.ink },
+                    ]}
+                  >
+                    {badge}
+                  </Text>
+                ) : null}
+              </View>
               {who ? (
                 <Text style={[styles.meta, { color: tokens.muted }]}>
                   {who}
@@ -395,7 +428,7 @@ export function CalendarAgenda({
               : t.calendar.nothingPlanned}
           </Text>
         ) : (
-          item.events.map(renderEvent)
+          item.events.map((event) => renderEvent(event, item.date))
         )}
       </View>
     )
@@ -480,6 +513,14 @@ const styles = StyleSheet.create({
   },
   colorBar: { width: 4 },
   eventBody: { flex: 1, paddingHorizontal: 12, paddingVertical: 10, gap: 3 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  badge: {
+    ...TYPE.footnoteStrong,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    borderRadius: RADIUS.pill,
+    overflow: 'hidden',
+  },
   eventTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   when: { ...TYPE.footnoteStrong, ...TABULAR },
   calendar: { ...TYPE.footnote, flexShrink: 1 },

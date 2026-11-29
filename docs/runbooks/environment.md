@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when adding or changing an environment variable, an Infisical value, a Convex deployment variable, or a generated env file.
-version: 2.0.0
+version: 2.1.1
 ---
 
 # Environment
@@ -69,10 +69,15 @@ the manifest and `.env.example`, not here.
 - **Staging and production share Infisical `prod`.** Staging web reads the
   production values (the backend URL above all, [ADR-0039](../adr/0039-staging-is-a-frontend-on-the-production-backend.md)).
   A value that must differ for staging gets its own Infisical key.
-- **OAuth providers** (Notion, Todoist) register the redirect URI
+- **OAuth providers** (Notion, Todoist, and Enelogic as an Energy source,
+  APP-497) register the redirect URI
   `<app-origin>/integrations/callback` (`http://localhost:3000/integrations/callback`
   in dev). Without their client id/secret, connecting fails with a clear
-  "not configured" error and local task lists still work.
+  "not configured" error and local task lists still work. Enelogic takes one
+  redirect URI per client, so each environment has its own client
+  (`ENELOGIC_CLIENT_ID`, `ENELOGIC_CLIENT_SECRET`); staging has none and
+  cannot connect Enelogic. Its free plan allows 500 API calls a month, so
+  accounts are read every six hours, one call per measuring point.
 - `ANTHROPIC_API_KEY` is optional: without it, recipe import works only for
   pages with JSON-LD, and Plan mijn week (APP-319) always makes its rules-only
   "Eenvoudig voorstel", which costs no slimme actie.
@@ -89,12 +94,32 @@ the manifest and `.env.example`, not here.
   ([ADR-0050](../adr/0050-deleting-gather-data-keeps-the-appelent-login.md)),
   and to `user.created` and `user.updated`, which mirror the login's Apple
   links for web Apple revocation (APP-388,
-  [account deletion](../contracts/account-deletion.md#web-apple-revocation)).
+  [account deletion](../contracts/account-deletion.md#web-apple-revocation)),
+  and to `session.ended`, `session.removed` and `session.revoked`, which end the
+  pushes to the phone signed in with that session (APP-845) and the keys of
+  watches paired under it (APP-653, [watch API](../contracts/watch-api.md)).
   Each Clerk instance has its own endpoint and secret: the development one for
   `local`, the production one for `production`, which waits for Eric's go
   (APP-392). Per-PR preview backends get none. Optional: without it the route refuses every request
   (503), a login deleted in another app leaves Gather's data behind, and web
   Apple revocation refuses every code (nothing is deleted).
+- `TV_CLERK_CLIENT_ID` (Convex) and `EXPO_PUBLIC_TV_CLERK_CLIENT_ID` (the TV
+  development build), both from Infisical `tv-clerk-client-id`, name Gather
+  TV's Clerk OAuth app: a public client with the device grant and the
+  `gather:read` scope ([ADR-0053](../adr/0053-the-tv-signs-in-with-the-phone-and-only-reads.md)).
+  The value is public. Infisical `dev` holds the development app
+  ("Gather TV dev"). Optional: without it `POST /tv/v1/token` answers 503 and
+  the TV cannot sign in. Per-PR preview backends get none. The TV development
+  build reads `apps/mobile/.env.local` (`apps/tv/app.config.ts`), so
+  `pnpm env:apply local --only file` covers it. Production waits for Eric:
+  1. In Clerk production, create an OAuth application for Gather TV: public
+     client, device authorization grant on, scopes `openid profile
+     gather:read offline_access` (never `gather:write`). The instance must
+     issue JWT access tokens (OAuth settings), as development does: the swap
+     verifies a JWT, and an opaque token gets 401.
+  2. Put its client ID in Infisical `prod` as `tv-clerk-client-id`.
+  3. `pnpm env:apply production --only convex`.
+  4. The TV's store build env (EAS for the TV project) is APP-648.
 
 ## Verify
 

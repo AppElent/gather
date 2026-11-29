@@ -2,15 +2,38 @@ import {
   ProviderAuthError,
   ProviderTaskNotFoundError,
   type SourceConfig,
-  type TaskFieldChanges,
   type TaskProviderAdapter,
   type TaskProviderWriter,
+  type TaskUpdate,
   type UnifiedTask,
   type WriteOutcome,
 } from './types'
 
 const TODOIST_API = 'https://api.todoist.com/api/v1'
+
+/**
+ * What a new Todoist connection asks for (APP-753): reading and writing, and
+ * deleting a task, which `data:read_write` does not cover.
+ */
+export const TODOIST_SCOPES = ['data:read_write', 'data:delete'] as const
+
+/**
+ * Whether a connection may delete in its provider. A Todoist connection made
+ * before APP-753 has no scopes recorded, and keeps reading and writing
+ * without it until it is reconnected.
+ */
+export function grantsDelete(connection: {
+  provider: string
+  scopes?: readonly string[]
+}): boolean {
+  return (
+    connection.provider === 'todoist' &&
+    Boolean(connection.scopes?.includes('data:delete'))
+  )
+}
 const PAGE_SIZE = '200'
+/** How many commands one Sync request may hold. */
+const SYNC_COMMANDS = 100
 /** The completed-task endpoint answers at most three months. */
 const COMPLETED_WINDOW_MS = 89 * 24 * 60 * 60_000
 
@@ -36,6 +59,8 @@ export interface TodoistApiTask {
   checked?: boolean
   /** The task this one is a subtask of; null or absent at the top. */
   parent_id?: string | null
+  /** The collaborator responsible for it; only a shared project has one. */
+  responsible_uid?: string | null
 }
 
 class TodoistHttpError extends Error {
@@ -67,7 +92,7 @@ async function todoistRequest<T>(
   path: string,
   fetchImpl: typeof fetch,
   init: {
-    method?: 'POST'
+    method?: 'POST' | 'DELETE'
     json?: unknown
     form?: Record<string, string>
   } = {},
@@ -179,6 +204,7 @@ export function mapTodoistTask(t: TodoistApiTask): UnifiedTask {
     url: t.url ?? `https://app.todoist.com/app/task/${encodeURIComponent(t.id)}`,
     repeatText: t.due?.is_recurring && t.due.string ? t.due.string : undefined,
     parentExternalId: t.parent_id ?? undefined,
+    responsibleId: t.responsible_uid ?? undefined,
   }
 }
 
@@ -305,6 +331,16 @@ async function uuidOf(key: string): Promise<string> {
 
 const apiPriority = (priority: 1 | 2 | 3 | 4) => 5 - priority
 
+/** The open tasks anywhere under one, the deepest first. */
+function openBelow(
+  tasks: readonly TodoistApiTask[],
+  taskId: string,
+): TodoistApiTask[] {
+  return tasks
+    .filter((task) => task.parent_id === taskId)
+    .flatMap((child) => [...openBelow(tasks, child.id), child])
+}
+
 /**
  * Reads back what an accepted write left. A failed read must not say the write
  * failed, so it only asks for a refresh.
@@ -410,27 +446,49 @@ const writer: TaskProviderWriter = {
     // A recurring one only moves to its next date and leaves its subtasks.
     // Subtasks go first, so that one refused leaves the task where it was: a
     // retry must not move it on twice.
-    const close = (tasks: TodoistApiTask[]) =>
-      sync(
-        accessToken,
-        tasks.map(({ id }) => ({
-          type: 'item_close',
-          uuid: crypto.randomUUID(),
-          args: { id },
-        })),
-        fetchImpl,
-      )
-    const children = options.withSubtasks
-      ? await allPages<TodoistApiTask>(
+    const closing = (id: string, uuid: string): SyncCommand => ({
+      type: 'item_close',
+      uuid,
+      args: { id },
+    })
+    if (options.withSubtasks) {
+      const below = openBelow(
+        await allPages<TodoistApiTask>(
           accessToken,
           '/tasks',
-          { parent_id: task.id },
+          { project_id: projectId },
           'results',
           fetchImpl,
+        ),
+        task.id,
+      )
+      // A recurring subtask stays open once closed, so a retry meets it again:
+      // a UUID of its own for this key and occurrence moves it on once.
+      const { requestKey } = options
+      const occurrence = `${projectId}:${requestKey}:${task.id}:${task.due.date}`
+      const commands = await Promise.all(
+        below.map(async (each) =>
+          closing(
+            each.id,
+            requestKey && each.due?.is_recurring
+              ? await uuidOf(`${occurrence}:${each.id}`)
+              : crypto.randomUUID(),
+          ),
+        ),
+      )
+      for (let at = 0; at < commands.length; at += SYNC_COMMANDS) {
+        await sync(
+          accessToken,
+          commands.slice(at, at + SYNC_COMMANDS),
+          fetchImpl,
         )
-      : []
-    if (children.length > 0) await close(children)
-    await close([task])
+      }
+    }
+    await sync(
+      accessToken,
+      [closing(task.id, crypto.randomUUID())],
+      fetchImpl,
+    )
     const outcome = await readBack(accessToken, task.id, fetchImpl)
     return { ...outcome, refresh: true }
   },
@@ -476,12 +534,44 @@ const writer: TaskProviderWriter = {
     )
     return { tasks: [mapTodoistTask(moved)], refresh: false }
   },
+
+  async deleteTask(accessToken, config, taskId, fetchImpl = fetch) {
+    const projectId = await projectIdOf(accessToken, config, fetchImpl)
+    // Only a task of this list's project: the token reaches the whole account.
+    const task = await requireTask(accessToken, projectId, taskId, fetchImpl)
+    // Todoist deletes its subtasks with it.
+    await onTask(
+      todoistRequest(accessToken, taskPath(task.id), fetchImpl, {
+        method: 'DELETE',
+      }),
+    )
+    return { tasks: [], refresh: false }
+  },
+
+  async moveToSource(accessToken, config, taskId, target, fetchImpl = fetch) {
+    const [from, to] = await Promise.all([
+      projectIdOf(accessToken, config, fetchImpl),
+      projectIdOf(accessToken, target, fetchImpl),
+    ])
+    const task = await requireTask(accessToken, from, taskId, fetchImpl)
+    // Two lists can show one project: it is there already, in its section.
+    if (from === to) return { tasks: [], refresh: true }
+    const moved = await onTask(
+      todoistRequest<TodoistApiTask>(
+        accessToken,
+        taskPath(task.id, '/move'),
+        fetchImpl,
+        { method: 'POST', json: { project_id: to } },
+      ),
+    )
+    return { tasks: [mapTodoistTask(moved)], refresh: true }
+  },
 }
 
 /** A change as `item_update` takes it, keeping a due's repeat and time. */
 function updateArgs(
   task: TodoistApiTask,
-  changes: TaskFieldChanges,
+  changes: TaskUpdate,
 ): Record<string, unknown> {
   const args: Record<string, unknown> = {}
   if (changes.title !== undefined) args.content = changes.title
@@ -498,6 +588,9 @@ function updateArgs(
     args.priority = changes.priority === null ? 1 : apiPriority(changes.priority)
   }
   if (changes.labels !== undefined) args.labels = changes.labels
+  if (changes.responsibleId !== undefined) {
+    args.responsible_uid = changes.responsibleId
+  }
   return args
 }
 
@@ -532,5 +625,36 @@ export const todoistAdapter: TaskProviderAdapter = {
       fetchImpl,
     )
     return tasks.map(mapTodoistTask)
+  },
+
+  async fetchPeople(accessToken, config, fetchImpl = fetch) {
+    const projectId = encodeURIComponent(
+      await projectIdOf(accessToken, config, fetchImpl),
+    )
+    const project = await todoistRequest<{ is_shared: boolean }>(
+      accessToken,
+      `/projects/${projectId}`,
+      fetchImpl,
+    )
+    if (!project.is_shared) return { shared: false, people: [] }
+    const [collaborators, me] = await Promise.all([
+      allPages<{ id: string; name: string; email: string }>(
+        accessToken,
+        `/projects/${projectId}/collaborators`,
+        {},
+        'results',
+        fetchImpl,
+      ),
+      todoistRequest<{ id: string }>(accessToken, '/user', fetchImpl),
+    ])
+    return {
+      shared: true,
+      people: collaborators.map(({ id, name, email }) => ({
+        id,
+        name,
+        email,
+        self: id === me.id,
+      })),
+    }
   },
 }

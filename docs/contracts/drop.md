@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing the share sheet, a Drop, its destinations, host rules, or expo-share-intent.
-version: 1.7.0
+version: 1.8.2
 status: current
 ---
 
@@ -41,7 +41,8 @@ that already means making Group content visible to a second Group.
   share also waits, at most five minutes (`ALERT_HOLD_MS`), for an alert whose
   answer opens a sheet (`showAlert` with `holdsShare`: the calendar's
   unsaved-changes questions). After the answer it waits a moment
-  more (`PROMPT_SETTLE_MS`), for what the answer opened to present. Any other alert stays in
+  more (`PROMPT_SETTLE_MS`), for what the answer opened to present — and any
+  share or link arriving during that settle window waits too. Any other alert stays in
   front of the chooser and loses nothing.
 - **A link waits the same way** (`src/shell/linkAfterSheets.ts`, APP-747). Any
   link that reaches a running app, `gather-dev://drop` included, closes the open
@@ -53,11 +54,20 @@ that already means making Group content visible to a second Group.
 - **One arrival waits, and the newest wins** (APP-774), so a link's screen never
   covers the chooser and the chooser never covers a link's screen. A share's own
   link ends the wait of a link even when Gather cannot place the share, but not
-  the wait of an earlier share. A share that loses to a link opens no chooser;
-  its Drop stays pending, and `gather-dev://drop` still shows it, until a newer
-  share replaces it. A tapped notification that comes while the chooser is open
-  leaves it the same way: it goes back to the tabs, so the chooser closes and its
-  Drop stays pending.
+  the wait of an earlier share. A share that loses to a link, notification or
+  quick action opens no chooser at that moment, and its Drop stays pending.
+- **A Drop that lost comes back** (APP-817), with no new control. When the
+  newer arrival (the link, notification or quick action) has opened, `DropGate`
+  waits `REOFFER_SETTLE_MS` for what that arrival presents, and pushes the same
+  chooser for the Drop still pending, so Back from it returns to the newer
+  screen. The arrival opening starts it, never the person's next move: a
+  navigation afterwards brings nothing back. It waits while the notification's
+  hand-off route or `/quick` is still up (at most `REOFFER_WINDOW_MS`), and gives
+  up when a sheet or prompt is in front (or still settling), when something else waits, when the Drop
+  was cleared or replaced meanwhile, or once the chooser (or its pick screen) has been reached. A link to the screen already in front still brings it back. A chooser
+  that was already open and is left by a notification or link is not brought
+  back: the person went elsewhere, as they do when they swipe it away, and the
+  Drop stays pending until a newer share replaces it.
 - **There is one chooser.** The chooser route is singular
   (`app/(app)/drop/_layout.tsx`): a second share, or `gather-dev://drop`, while
   one is open brings it back to the top and does not stack another. It shows
@@ -105,9 +115,14 @@ that already means making Group content visible to a second Group.
   own draft on every close, a share included.
 - **The commit clears the Drop.** A target that has not written by the time it
   navigates declares `keepsDrop` (today only `recipe-import`): its screen is
-  pushed over the chooser with the Drop still pending, so Back still has
-  somewhere else to put it, and that screen's own successful save clears the
-  Drop the way every other commit does. The Group a Drop is aimed at is held
+  pushed over the chooser with the Drop still pending, in its tab over the
+  tab's root. Back from it (header button, swipe, Android back) returns to the
+  chooser, so Back still has somewhere else to put the Drop; reselecting the
+  tab still pops to the tab's root (`useBackToChooser`, APP-972; checked on
+  iOS, not yet on Android). That screen's
+  own successful save clears the Drop the way every other commit does, and
+  goes down past the chooser first, so Back from what it made never finds the
+  form again. The Group a Drop is aimed at is held
   as a Group id, and stage two lists and writes into that same Group.
 - **A Drop is native surface.** `expo-share-intent` is a config plugin, so
   touching it moves the fingerprint and the change cannot ship over the air

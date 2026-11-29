@@ -19,6 +19,14 @@ crons.daily(
   {},
 )
 
+// Notes deleted more than 30 days ago leave Recently deleted for good (APP-346).
+crons.daily(
+  'purge deleted notes',
+  { hourUTC: 4, minuteUTC: 7 },
+  internal.notes.purgeExpired,
+  {},
+)
+
 // Plan mijn week's proposals are kept for 24 hours (APP-319).
 crons.hourly(
   'sweep expired meal plan drafts',
@@ -43,6 +51,15 @@ crons.daily(
   { hourUTC: 2, minuteUTC: 50 },
   internal.energySources.startSyncs,
   { lookback: true },
+)
+
+// Enelogic's meter readings (APP-497), every six hours: its free plan allows
+// 500 API calls a month, and a sync costs one per measuring point.
+crons.cron(
+  'sync enelogic',
+  '40 */6 * * *',
+  internal.energySources.startSyncs,
+  { kind: 'enelogic' },
 )
 
 // Day-ahead prices, published around 13:00 in Amsterdam (APP-493): 13:35 in

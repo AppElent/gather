@@ -1,5 +1,6 @@
 import { declinedEventTypes } from '@gather/core/domain'
 import { amsterdamDayStart } from '@gather/core/energy'
+import { splitPotExpense } from '@gather/core/finance'
 import { SAMPLE_GROUP_NAME } from '@gather/core/groups'
 import type { Doc, Id, TableNames } from '../../_generated/dataModel'
 import type { MutationCtx } from '../../_generated/server'
@@ -28,6 +29,7 @@ import {
   SAMPLE_MORTGAGES,
   SAMPLE_NET_WORTH_ENTRIES,
   SAMPLE_NOTES,
+  SAMPLE_POTS,
   SAMPLE_RECIPES,
   SAMPLE_RECURRING_COSTS,
   SAMPLE_SAVINGS_GOALS,
@@ -298,8 +300,12 @@ export async function resetSample(ctx: MutationCtx) {
     const groupId = ctx.db.normalizeId('groups', id)
     if (groupId) await destroyGroup(ctx, groupId)
   }
+  // Only the housemates. What else is recorded is the Group's own content, and
+  // deleting a parent here would strand children the cascade still has to
+  // reach through it.
   for (const id of recorded) {
-    if (await alive(id)) await ctx.db.delete(id)
+    const userId = ctx.db.normalizeId('users', id)
+    if (userId && (await alive(userId))) await ctx.db.delete(userId)
   }
 
   // What a deleted housemate leaves behind outside the Sample Group.
@@ -523,7 +529,6 @@ export async function applySample(
         mealEntryId,
         title: source.title,
         prepMinutes: source.prepMinutes,
-        quickLimit: dinner.quickLimit,
       }),
     )
   }
@@ -918,6 +923,83 @@ export async function applySample(
     )
   }
 
+  let potRows = 0
+  for (const sample of SAMPLE_POTS) {
+    const createdAt = now - sample.daysAgo * DAY_MS
+    const potId = rec.track(
+      await ctx.db.insert('expensePots', {
+        groupId,
+        name: sample.name,
+        status: 'open',
+        createdBy: authors[sample.author],
+        createdAt,
+      }),
+    )
+    const participantIds: Id<'potParticipants'>[] = []
+    for (const [order, party] of sample.participants.entries()) {
+      participantIds.push(
+        rec.track(
+          await ctx.db.insert('potParticipants', {
+            groupId,
+            potId,
+            party:
+              typeof party === 'string'
+                ? splitParty(party)
+                : { name: party.guest },
+            order,
+          }),
+        ),
+      )
+    }
+    rec.track(
+      await ctx.db.insert('potHistory', {
+        groupId,
+        potId,
+        at: createdAt,
+        by: splitParty(sample.author),
+        kind: 'potCreated',
+        summary: sample.name,
+      }),
+    )
+    for (const expense of sample.expenses) {
+      const paidBy = participantIds[expense.paidBy]
+      const parts = expense.parts.map((part) => ({
+        participantId: participantIds[part.at],
+        shares: 'shares' in part ? part.shares : undefined,
+        owedCents: 'owedCents' in part ? part.owedCents : undefined,
+      }))
+      const owed = splitPotExpense({
+        amountCents: expense.amountCents,
+        paidBy,
+        mode: expense.mode,
+        parts,
+      })
+      rec.track(
+        await ctx.db.insert('potExpenses', {
+          groupId,
+          potId,
+          description: expense.description,
+          amountCents: expense.amountCents,
+          date: isoDate(now, expense.daysAgo),
+          paidBy,
+          category: expense.category,
+          split: {
+            mode: expense.mode,
+            parts: parts.map((part, index) => ({
+              participantId: part.participantId,
+              ...(expense.mode === 'shares' ? { shares: part.shares } : {}),
+              owedCents: owed[index],
+            })),
+          },
+          createdBy: authors[sample.author],
+          updatedBy: authors[sample.author],
+          updatedAt: createdAt,
+        }),
+      )
+    }
+    potRows += 2 + participantIds.length + sample.expenses.length
+  }
+
   let holdingTransactions = 0
   for (const [order, holding] of SAMPLE_HOLDINGS.entries()) {
     const holdingId = rec.track(
@@ -1000,6 +1082,7 @@ export async function applySample(
     recurringCosts: SAMPLE_RECURRING_COSTS.length,
     savingsGoals: SAMPLE_SAVINGS_GOALS.length,
     splitScenarios: SAMPLE_SPLIT_SCENARIOS.length,
+    potRows,
     holdings: SAMPLE_HOLDINGS.length,
     holdingTransactions,
     netWorthEntries: SAMPLE_NET_WORTH_ENTRIES.length,
@@ -1044,6 +1127,7 @@ export async function applySample(
     counts.recurringCosts +
     counts.savingsGoals +
     counts.splitScenarios +
+    counts.potRows +
     counts.holdings +
     counts.holdingTransactions +
     counts.netWorthEntries
