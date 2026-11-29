@@ -7,6 +7,11 @@
  * and, for a Drop, that line too; the editor puts the line where the cursor is
  * and saves the body as any edit.
  *
+ * A photo is private to its Group (stored-files contract, "Private files"):
+ * `list` answers this deployment's `/notes/photo` route, which hands the file
+ * only to a signed-in Member of the photo's Group (`fileOf`), never a
+ * `getUrl` address that works for whoever holds it.
+ *
  * A photo lives as long as its line: `notes.update` deletes the rows whose
  * line a save took out (`releaseUnreferenced`), and destroying a note deletes
  * every row it has (`destroyNoteImages`). A note in Recently deleted keeps its
@@ -15,11 +20,17 @@
 import { noteImageLine } from '@gather/core/note-markdown'
 import { NOTE_MAX_PHOTOS } from '@gather/core/notes'
 import { ConvexError, v } from 'convex/values'
-import { mutation, query } from './_generated/server'
-import { findInGroup, requireGroupBySlug, requireInGroup } from './lib/groupAccess'
+import { internalQuery, mutation, query } from './_generated/server'
+import {
+  findInGroup,
+  getMembership,
+  requireGroupBySlug,
+  requireInGroup,
+} from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import { insertImage } from './lib/noteImages'
 import { insertNote, patchNote } from './lib/noteSearch'
+import { getCurrentUser } from './lib/sharing'
 import { signedInUploadUrl } from './lib/storedFiles'
 
 export const generateUploadUrl = mutation({
@@ -27,9 +38,14 @@ export const generateUploadUrl = mutation({
   handler: signedInUploadUrl,
 })
 
+/** Where a photo is fetched, with the caller's token, from `/notes/photo`. */
+export function notePhotoUrl(id: string) {
+  return `${process.env.CONVEX_SITE_URL ?? ''}/notes/photo?id=${id}`
+}
+
 const imageOutput = v.object({
   _id: v.id('noteImages'),
-  /** Null when the file is gone. */
+  /** Null when the file is gone. Answers only with the caller's token. */
   url: v.union(v.string(), v.null()),
   width: v.number(),
   height: v.number(),
@@ -58,7 +74,9 @@ export const list = query({
     return await Promise.all(
       rows.map(async (row) => ({
         _id: row._id,
-        url: await ctx.storage.getUrl(row.storageId),
+        url: (await ctx.db.system.get(row.storageId))
+          ? notePhotoUrl(row._id)
+          : null,
         width: row.width,
         height: row.height,
       })),
@@ -143,5 +161,26 @@ export const createWithPhoto = mutation({
         return noteId
       },
     )
+  },
+})
+
+/**
+ * The file behind `/notes/photo?id=`: only for a signed-in Member of the
+ * photo's Group, and only while its note is not in Recently deleted. Every
+ * other answer is null, so the route says the same "not found" to all.
+ */
+export const fileOf = internalQuery({
+  args: { imageId: v.string() },
+  returns: v.union(v.id('_storage'), v.null()),
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId('noteImages', args.imageId)
+    if (!id) return null
+    const user = await getCurrentUser(ctx)
+    if (!user) return null
+    const row = await ctx.db.get(id)
+    if (!row || !(await getMembership(ctx, row.groupId, user._id))) return null
+    const note = await ctx.db.get(row.noteId)
+    if (!note || note.deletedAt !== undefined) return null
+    return row.storageId
   },
 })

@@ -4,7 +4,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { mount, until } from '../testing/dom'
-import { ClerkConvexAuth } from './ClerkConvexAuth'
+import { ClerkConvexAuth, useConvexToken } from './ClerkConvexAuth'
 import { REAUTH_BACKOFF_MS } from './reauthentication'
 
 type TokenRequest = { sessionId: string; skipCache: boolean }
@@ -369,6 +369,47 @@ describe('ClerkConvexAuth', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(client.setAuthCalls).toBe(2)
     expect(seen.authenticated).toBe(true)
+    view.unmount()
+  })
+})
+
+describe('useConvexToken', () => {
+  beforeEach(() => {
+    harness.clerk.signedIn = true
+    harness.clerk.sessionId = 'sess_A'
+    harness.fetch = null
+  })
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  function renderToken() {
+    const seen = { token: null as string | null }
+    function Probe() {
+      seen.token = useConvexToken()
+      return null
+    }
+    const view = mount(<Probe />)
+    return { seen, view, rerender: () => view.rerender(<Probe />) }
+  }
+
+  test('asks again on returning to the foreground, where its timer has not run', async () => {
+    let minted = 0
+    harness.fetch = async () => `jwt-${++minted}`
+    const { seen, view } = renderToken()
+    await until(() => seen.token === 'jwt-1')
+
+    await act(async () => harness.appState?.('active'))
+    await until(() => seen.token === 'jwt-2')
+    view.unmount()
+  })
+
+  test('is null once signed out', async () => {
+    const { seen, view, rerender } = renderToken()
+    await until(() => seen.token === 'jwt')
+    harness.clerk.signedIn = false
+    rerender()
+    await until(() => seen.token === null)
     view.unmount()
   })
 })

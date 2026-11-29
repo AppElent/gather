@@ -80,6 +80,7 @@ import type * as lib_mealIdeasAi from "../lib/mealIdeasAi.js";
 import type * as lib_mealPlan from "../lib/mealPlan.js";
 import type * as lib_mealPreferences from "../lib/mealPreferences.js";
 import type * as lib_noteImages from "../lib/noteImages.js";
+import type * as lib_noteImagesHttp from "../lib/noteImagesHttp.js";
 import type * as lib_noteSearch from "../lib/noteSearch.js";
 import type * as lib_notificationFields from "../lib/notificationFields.js";
 import type * as lib_notifications from "../lib/notifications.js";
@@ -241,6 +242,7 @@ declare const fullApi: ApiFromModules<{
   "lib/mealPlan": typeof lib_mealPlan;
   "lib/mealPreferences": typeof lib_mealPreferences;
   "lib/noteImages": typeof lib_noteImages;
+  "lib/noteImagesHttp": typeof lib_noteImagesHttp;
   "lib/noteSearch": typeof lib_noteSearch;
   "lib/notificationFields": typeof lib_notificationFields;
   "lib/notifications": typeof lib_notifications;

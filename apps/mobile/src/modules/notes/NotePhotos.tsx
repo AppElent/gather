@@ -14,6 +14,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { useConvexToken } from '../../convex/ClerkConvexAuth'
 import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { haptics } from '../../feedback/haptics'
 import { useI18n } from '../../i18n'
@@ -31,6 +32,8 @@ export function useNotePhotos(noteId: string, editor: NoteEditor) {
   const words = t.notes.photos
   const actions = useNoteActions()
   const images = useNoteImages(noteId)
+  /** A note's photo is private to its Group: asked for with this token. */
+  const token = useConvexToken()
   /** Photos added on this screen: their local file shows at once. */
   const [local, setLocal] = useState<ReadonlyMap<string, NotePhotoSource>>(
     () => new Map(),
@@ -44,11 +47,17 @@ export function useNotePhotos(noteId: string, editor: NoteEditor) {
       const mine = local.get(imageId)
       if (mine) return mine
       const image = images?.get(imageId)
-      return image?.url
-        ? { uri: image.url, width: image.width, height: image.height }
+      return image?.url && token
+        ? {
+            uri: image.url,
+            width: image.width,
+            height: image.height,
+            headers: { Authorization: `Bearer ${token}` },
+            cacheKey: `note-image:${imageId}`,
+          }
         : null
     },
-    [images, local],
+    [images, local, token],
   )
 
   async function add(source: PhotoSource) {
@@ -91,11 +100,11 @@ export function useNotePhotos(noteId: string, editor: NoteEditor) {
   const photos = useMemo<NoteBodyPhotos>(
     () => ({
       sourceOf,
-      loading: images === undefined,
+      loading: images === undefined || token === null,
       pending,
       onOpen: setOpen,
     }),
-    [sourceOf, images, pending],
+    [sourceOf, images, token, pending],
   )
 
   const shown = open ? sourceOf(open) : null
@@ -147,7 +156,11 @@ function NotePhotoViewer({
     >
       <View testID="note-photo-viewer" style={styles.viewer}>
         <Image
-          source={{ uri: photo.uri }}
+          source={{
+            uri: photo.uri,
+            headers: photo.headers,
+            cacheKey: photo.cacheKey,
+          }}
           contentFit="contain"
           style={styles.full}
           accessibilityIgnoresInvertColors

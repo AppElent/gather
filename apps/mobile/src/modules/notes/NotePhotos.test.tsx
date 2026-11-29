@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   addFails: null as unknown,
   alerts: [] as string[],
   reported: [] as unknown[],
+  images: new Map<string, unknown>(),
 }))
 
 vi.mock('react-native', () => ({
@@ -35,6 +36,9 @@ vi.mock('../../ui/modal', () => ({ Modal: () => null }))
 vi.mock('../../theme/palette', () => ({ NEUTRALS: { dark: {} } }))
 vi.mock('../../theme/tokens', () => ({
   TYPE: new Proxy({}, { get: () => ({}) }),
+}))
+vi.mock('../../convex/ClerkConvexAuth', () => ({
+  useConvexToken: () => 'token-1',
 }))
 vi.mock('../../feedback/haptics', () => ({
   haptics: { itemSaved: () => {}, actionFailed: () => {}, selectionChanged: () => {} },
@@ -57,7 +61,7 @@ vi.mock('../../photo/pickPhoto', () => ({
   uploadPhoto: async () => 'storage-1',
 }))
 vi.mock('./store', () => ({
-  useNoteImages: () => new Map(),
+  useNoteImages: () => state.images,
   useNoteActions: () => ({
     photoUploadUrl: async () => 'https://upload',
     addPhoto: async (noteId: string, photo: unknown) => {
@@ -130,4 +134,19 @@ test('any other failure is reported and said plainly', async () => {
   await act(() => photos.add('library'))
   expect(state.alerts).toEqual([en.notes.photos.failed])
   expect(state.reported).toHaveLength(1)
+})
+
+test('a photo of the note is asked for with the token, and kept by its id', () => {
+  state.images = new Map([
+    ['img-9', { url: 'https://site/notes/photo?id=img-9', width: 4, height: 3 }],
+  ])
+  mount(<Harness />)
+  expect(photos.photos.sourceOf('img-9')).toEqual({
+    uri: 'https://site/notes/photo?id=img-9',
+    width: 4,
+    height: 3,
+    headers: { Authorization: 'Bearer token-1' },
+    cacheKey: 'note-image:img-9',
+  })
+  state.images = new Map()
 })

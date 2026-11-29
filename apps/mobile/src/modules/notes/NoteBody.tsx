@@ -403,6 +403,10 @@ export interface NotePhotoSource {
   uri: string
   width: number
   height: number
+  /** A note's own photo is private: fetched with the caller's token. */
+  headers?: Record<string, string>
+  /** Kept by its id, as the token in `headers` changes. */
+  cacheKey?: string
 }
 
 /** What the body needs to show its photos (APP-349). */
@@ -450,7 +454,11 @@ function PhotoLine({
       >
         {source ? (
           <Image
-            source={{ uri: source.uri }}
+            source={{
+              uri: source.uri,
+              headers: source.headers,
+              cacheKey: source.cacheKey,
+            }}
             contentFit="cover"
             transition={150}
             style={[

@@ -332,7 +332,7 @@ describe('the cascade', () => {
   })
 })
 
-test('the data export includes the photos, with their files’ addresses', async () => {
+test('the data export includes the photos, without their files', async () => {
   const h = await household()
   const noteId = await h.note()
   const { id } = await addPhoto(h, noteId)
@@ -346,14 +346,55 @@ test('the data export includes the photos, with their files’ addresses', async
   const home = file?.groups.find(
     (group: { slug?: string }) => group.slug === groupSlug,
   )
-  expect(home?.tables.noteImages).toEqual([
+  const [row] = home?.tables.noteImages ?? []
+  expect(row).toEqual(
     expect.objectContaining({
       id,
       noteId,
-      storageUrl: expect.any(String),
       width: 2048,
       height: 1536,
       createdBy: alice.name,
     }),
-  ])
+  )
+  // Private to the Group: no file address leaves (APP-349).
+  expect(row).not.toHaveProperty('storageUrl')
+  expect(row).not.toHaveProperty('storageId')
+})
+
+describe('a photo is private to its Group', () => {
+  const photo = (id: string) => `/notes/photo?id=${id}`
+
+  test('a Member gets the file; the list names the private route', async () => {
+    const h = await household()
+    const noteId = await h.note()
+    const { id } = await addPhoto(h, noteId)
+    const [listed] = await h.asBob.query(api.noteImages.list, {
+      groupSlug,
+      noteId,
+    })
+    expect(listed.url?.endsWith(photo(id))).toBe(true)
+    const answer = await h.asBob.fetch(photo(id))
+    expect(answer.status).toBe(200)
+    expect(await answer.text()).toBe('jpg')
+    expect(answer.headers.get('Cache-Control')).toContain('private')
+  })
+
+  test('signed out, outside the Group, or in Recently deleted: nothing', async () => {
+    const h = await household()
+    const noteId = await h.note('photo-solo')
+    const { id } = await addPhoto(h, noteId, true, 'photo-solo')
+    // Signed out.
+    expect((await h.t.fetch(photo(id))).status).toBe(404)
+    // Bob is not in Alice's Solo group.
+    expect((await h.asBob.fetch(photo(id))).status).toBe(404)
+    expect((await h.asAlice.fetch(photo(id))).status).toBe(200)
+    // Not an id, or no id.
+    expect((await h.asAlice.fetch(photo('nope'))).status).toBe(404)
+    expect((await h.asAlice.fetch('/notes/photo')).status).toBe(404)
+    await h.asAlice.mutation(api.notes.remove, {
+      groupSlug: 'photo-solo',
+      noteId,
+    })
+    expect((await h.asAlice.fetch(photo(id))).status).toBe(404)
+  })
 })

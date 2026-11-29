@@ -205,6 +205,53 @@ export function ClerkConvexAuth({
   )
 }
 
+/**
+ * The caller's Convex token, for a request Convex's client does not make: a
+ * note's private photo (APP-349). Asked for again before it lapses; null
+ * while signed out or until it comes.
+ */
+export function useConvexToken(): string | null {
+  const { isSignedIn, getToken, sessionClaims } = useAuth()
+  const [token, setToken] = useState<string | null>(null)
+  const latest = useRef({ getToken, sessionClaims })
+  useEffect(() => {
+    latest.current = { getToken, sessionClaims }
+  }, [getToken, sessionClaims])
+  useEffect(() => {
+    if (!isSignedIn) {
+      setToken(null)
+      return
+    }
+    let live = true
+    const load = async () => {
+      const { getToken, sessionClaims } = latest.current
+      try {
+        const next =
+          sessionClaims?.aud === 'convex'
+            ? await getToken()
+            : await getToken({ template: 'convex' })
+        if (live) setToken(next)
+      } catch {
+        if (live) setToken(null)
+      }
+    }
+    void load()
+    // A Clerk session token lives a minute.
+    const timer = setInterval(() => void load(), 45_000)
+    // Timers stop in the background, so the one held may have lapsed by the
+    // time the app is back — as it is when a Drop opens a note.
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void load()
+    })
+    return () => {
+      live = false
+      clearInterval(timer)
+      listener.remove()
+    }
+  }, [isSignedIn])
+  return token
+}
+
 /** For a manual retry (the session error screen): try `setAuth` again now. */
 export function useReauthenticate(): () => void {
   return use(ReauthContext).reauthenticate
