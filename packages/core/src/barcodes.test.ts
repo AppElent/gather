@@ -205,6 +205,11 @@ describe('barcodeRenderOptions', () => {
     expect(barcodeRenderOptions('CODABAR', 'B12345C').text).toBe('B12345C')
   })
 
+  test('gives Code 93 its check characters, and no other format', () => {
+    expect(barcodeRenderOptions('CODE_93', 'ABC-123').includecheck).toBe(true)
+    expect(barcodeRenderOptions('CODE_39', 'ABC-123').includecheck).toBeUndefined()
+  })
+
   test('draws linear codes short and wide, matrix codes square', () => {
     expect(barcodeRenderOptions('CODE_128', 'x').height).toBe(18)
     expect(barcodeRenderOptions('QR', 'x').height).toBeUndefined()
