@@ -71,9 +71,9 @@ final class TodayModel: ObservableObject {
     let mark = TaskDone(task)
     done = Self.union(done, [mark])
     Task { [weak self] in
-      await store.submit(TaskDone.kind, mark.fields, from: module) { _ in
-        self?.done.removeAll { $0 == mark }
-      }
+      await store.submit(
+        TaskDone.kind, mark.fields, from: module,
+        onRefused: { _ in self?.done.removeAll { $0 == mark } })
       await self?.load(store, module: module)
     }
   }
