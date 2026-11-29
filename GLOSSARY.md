@@ -123,17 +123,19 @@ _Avoid_: Saving goals, Savings accounts
 
 **Finance calculator**:
 A Group money tool that estimates an outcome from values a Member enters and
-keeps nothing unless asked. **Payment split** is the only one, and it retires
-when APP-328 moves Saved scenarios into closed **Pots** (ADR-0048); every other
-money tool stores Finance records.
+keeps nothing unless asked. **Payment split** is the only one, kept as "Split
+once" under the **Pots** (the approved Shared costs design); keeping its result
+makes a closed **Pot** (APP-328, ADR-0048). Every other money tool stores
+Finance records.
 _Avoid_: Ledger, Account statement
 
 **Saved scenario**:
 An immutable Group snapshot of the inputs and result of a **Payment split**.
 Members change a scenario by duplicating it, so a comparison always retains the
 assumptions it was made from. A Mortgage calculation is not a scenario: it is a
-record, and duplicating one is how a Member asks what if. Retiring: APP-328
-turns each one into a closed **Pot** (ADR-0048).
+record, and duplicating one is how a Member asks what if. Retiring: since
+APP-328 each one is also a closed **Pot** showing its frozen result, and the
+table goes once installed phones stop listing it (`docs/migrations/`).
 _Avoid_: Editable draft, Live calculation
 
 **House**:

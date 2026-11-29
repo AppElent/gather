@@ -84,7 +84,7 @@ erDiagram
 
 ## Existing data
 
-Nothing is rewritten and there is no backfill. Saved splits (`splitScenarios`) stay as they are, under "Snel rekenen" on the pots list, next to the one-off calculator.
+APP-324 to 327 rewrite nothing. APP-328 then turns each saved split (`splitScenarios`) into a closed pot: its payments as expenses, its frozen `owed` as their parts, its frozen `transfers` as settlements (`maintenance:migrateSplitScenarios`, `splitScenarios.potId`). The one-off calculator stays under "Snel rekenen"; keeping a result makes a closed pot.
 
 - ADR-0025 ("Shared costs is only a calculator") is superseded by a new ADR that lets pots keep balances. That is APP-294.
 - Deletion: deleting a pot or a Group removes these rows and the receipt files (stored files). Deleting an account keeps the Group's pots: the person's `party.userId` and `createdBy` are handled as the account-deletion contract says for other Group content, and the name snapshot follows that contract. A Member who leaves the Group stays as a name in `party`.

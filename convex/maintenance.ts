@@ -15,6 +15,7 @@ import {
   stapleKey,
   writableGroceryList,
 } from './lib/groceryStaples'
+import { savedSplitPot, savedSplitSettles } from './lib/savedSplitPot'
 import { pickCanonicalUser } from './lib/sharing'
 import { stableDigest } from './lib/stableDigest'
 import { deleteStoredFile } from './lib/storedFiles'
@@ -511,6 +512,62 @@ export const backfillChannelAssetIds = internalMutation({
       linked: apply ? missing : 0,
       ambiguous,
       noAsset,
+      more: !page.isDone,
+      cursor: page.continueCursor,
+    }
+  },
+})
+
+const SAVED_SPLIT_BATCH = 50
+
+/**
+ * Turns every Saved scenario without a pot into a closed pot (APP-328,
+ * ADR-0048): payments as expenses, the frozen owed as their parts, the frozen
+ * transfers as settlements (`savedSplitPot`). Dry by default: `missing` counts
+ * the scenarios a run with `apply` converts. Idempotent, since a converted
+ * scenario keeps its `potId`; pass `cursor` until `more` is false.
+ * `unbalanced` counts converted pots whose saved figures never added up to
+ * zero, which then show a balance.
+ */
+export const migrateSplitScenarios = internalMutation({
+  args: {
+    apply: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    // Rows per call, at most the default; tests use a small one to page.
+    batch: v.optional(v.number()),
+  },
+  returns: v.object({
+    apply: v.boolean(),
+    scanned: v.number(),
+    missing: v.number(),
+    created: v.number(),
+    unbalanced: v.number(),
+    more: v.boolean(),
+    cursor: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    const apply = args.apply ?? false
+    const numItems = Math.max(
+      1,
+      Math.min(SAVED_SPLIT_BATCH, Math.floor(args.batch ?? SAVED_SPLIT_BATCH)),
+    )
+    const page = await ctx.db
+      .query('splitScenarios')
+      .paginate({ numItems, cursor: args.cursor ?? null })
+    let missing = 0
+    let unbalanced = 0
+    for (const scenario of page.page) {
+      if (scenario.potId !== undefined) continue
+      missing++
+      if (!savedSplitSettles(scenario)) unbalanced++
+      if (apply) await savedSplitPot(ctx, scenario)
+    }
+    return {
+      apply,
+      scanned: page.page.length,
+      missing,
+      created: apply ? missing : 0,
+      unbalanced,
       more: !page.isDone,
       cursor: page.continueCursor,
     }

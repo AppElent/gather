@@ -1020,6 +1020,9 @@ export default defineSchema({
     createdByUserId: v.id('users'),
     createdAt: v.number(),
     ...splitScenarioFields,
+    // The closed pot this split became (APP-328). Set once; the row stays
+    // until installed phones stop listing saved splits (docs/migrations).
+    potId: v.optional(v.id('expensePots')),
   }).index('by_group', ['groupId']),
 
   // Shared costs: expense pots with a running balance per participant

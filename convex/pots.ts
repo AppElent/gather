@@ -36,7 +36,12 @@ import { ConvexError, type Infer, v } from 'convex/values'
 
 import type { Doc, Id } from './_generated/dataModel'
 import { type MutationCtx, mutation, type QueryCtx, query } from './_generated/server'
-import { requireAmount, requireIsoDate, requireName } from './lib/finance'
+import {
+  requireAmount,
+  requireIsoDate,
+  requireName,
+  splitScenarioFields,
+} from './lib/finance'
 import {
   findInGroup,
   getMembership,
@@ -47,6 +52,11 @@ import {
   potExpenseInputFields,
   potHistoryKindValidator,
 } from './lib/pots'
+import {
+  requireBalanced,
+  savedSplitSettles,
+  writeSavedSplitPot,
+} from './lib/savedSplitPot'
 
 /** Enough for any trip; a guard against a runaway client, not a product limit. */
 const MAX_PARTICIPANTS = 50
@@ -707,5 +717,85 @@ export const reopen = mutation({
     if (pot.status === 'open') return
     await ctx.db.patch(pot._id, { status: 'open', closedAt: undefined })
     await writeHistory(ctx, pot, user, 'reopened', pot.name)
+  },
+})
+
+/**
+ * Keep a one-off split as a closed pot (APP-328): the phone's "Split once"
+ * calculator saves here instead of to `splitScenarios`. The figures are the
+ * calculator's frozen result, as a saved split had them; the server checks
+ * they add up and that every Member named is in the Group, and takes each
+ * Member's name from their account.
+ */
+export const saveSplit = mutation({
+  args: { groupSlug: v.string(), ...splitScenarioFields },
+  handler: async (ctx, args) => {
+    const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
+    const { groupSlug, ...split } = args
+    const name = requireText(split.name, 'The name')
+    if (
+      split.participants.length > MAX_PARTICIPANTS ||
+      split.payments.length > MAX_EXPENSES ||
+      split.transfers.length > MAX_SETTLEMENTS
+    )
+      throw new ConvexError('This split is too big to keep')
+    for (const payment of split.payments)
+      requireAmount(payment.amountCents, { allowZero: false })
+    for (const cents of [
+      split.totalCents,
+      ...split.payments.map((p) => p.amountCents),
+      ...split.owed.map((o) => o.amountCents),
+      ...split.transfers.map((t) => t.amountCents),
+    ]) {
+      if (requireAmount(cents) > MAX_AMOUNT_CENTS)
+        throw new ConvexError('That amount is too large')
+    }
+    requireBalanced(split)
+    // A kept split is closed, so its transfers have to bring everyone to zero.
+    if (!savedSplitSettles(split))
+      throw new ConvexError('The transfers have to settle everyone')
+
+    const names = new Map<Id<'users'>, string>()
+    const party = async (p: { userId?: Id<'users'>; name: string }) => {
+      if (p.userId === undefined)
+        return { name: requireText(p.name, 'A guest’s name') }
+      let known = names.get(p.userId)
+      if (known === undefined) {
+        known = (await requireMemberOf(ctx, group._id, p.userId)).name
+        names.set(p.userId, known)
+      }
+      return { userId: p.userId, name: known }
+    }
+    return await writeSavedSplitPot(ctx, {
+      groupId: group._id,
+      createdByUserId: user._id,
+      createdAt: Date.now(),
+      name,
+      mode: split.mode,
+      totalCents: split.totalCents,
+      payments: await Promise.all(
+        split.payments.map(async (p) => ({
+          party: await party(p.party),
+          amountCents: p.amountCents,
+          ...(p.label?.trim()
+            ? { label: requireText(p.label, 'A payment’s label') }
+            : {}),
+        })),
+      ),
+      participants: await Promise.all(split.participants.map(party)),
+      owed: await Promise.all(
+        split.owed.map(async (o) => ({
+          party: await party(o.party),
+          amountCents: o.amountCents,
+        })),
+      ),
+      transfers: await Promise.all(
+        split.transfers.map(async (t) => ({
+          from: await party(t.from),
+          to: await party(t.to),
+          amountCents: t.amountCents,
+        })),
+      ),
+    })
   },
 })

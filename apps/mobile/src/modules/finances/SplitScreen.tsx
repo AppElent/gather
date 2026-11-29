@@ -6,9 +6,10 @@
  * settlement and no history, and the closing notice says so because a screen
  * that lists "Sam pays Rae €65" otherwise reads exactly like one that does.
  *
- * Saving is the exception, and a saved split is immutable — the frozen figures
- * go to the database, not the inputs, so a scenario cannot quietly recalculate
- * itself after somebody leaves the Group.
+ * Saving is the exception: the frozen figures become a closed pot (APP-328),
+ * not the inputs, so it cannot quietly recalculate itself after somebody
+ * leaves the Group. Saved splits from before are closed pots as well, so this
+ * screen no longer lists them.
  */
 
 import {
@@ -17,7 +18,7 @@ import {
   splitEvent,
 } from '@gather/core/finance'
 import { useMutation } from 'convex/react'
-import { Stack } from 'expo-router'
+import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
@@ -27,6 +28,7 @@ import { api } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
 import { fmt } from '../../i18n'
 import { useSheetResume } from '../../ui/sheet-drafts'
+import { moduleHref } from '../moduleDestination'
 import { FINANCE_ICONS } from './icons'
 import {
   AddRow,
@@ -56,8 +58,8 @@ export function SplitScreen() {
   const tokens = useMoneyTokens()
   const { groupSlug, format, text } = useFinances()
   const members = useQuery(api.groups.members, { slug: groupSlug })
-  const saved = useQuery(api.splitScenarios.list, { groupSlug })
-  const saveScenario = useMutation(api.splitScenarios.save)
+  const saveSplit = useMutation(api.pots.saveSplit)
+  const router = useRouter()
   const { attempt, failure, writes } = useFinanceWrite()
 
   const [what, setWhat] = useState('')
@@ -151,7 +153,7 @@ export function SplitScreen() {
     const ids = participantIds
     attempt(
       () =>
-        saveScenario({
+        saveSplit({
           groupSlug,
           name: trimmed,
           payments: payments.map((payment) => ({
@@ -184,9 +186,11 @@ export function SplitScreen() {
           })),
           totalCents: result.totalCents,
         }),
-      () => {
+      (potId) => {
         setSaving(false)
         setName('')
+        // A kept split is a closed pot now (APP-328): show it there.
+        router.replace(moduleHref('/all/shared-costs/pot', { potId }))
       },
     )
   }
@@ -342,32 +346,6 @@ export function SplitScreen() {
           </>
         )}
 
-        {saved && saved.length > 0 ? (
-          <>
-            <Section title={text.split.saved} />
-            <Card>
-              {saved.map((scenario, index) => (
-                <Row
-                  key={scenario._id}
-                  label={scenario.name}
-                  sub={scenario.transfers
-                    .map((transfer) =>
-                      fmt(text.split.pays, {
-                        from: transfer.from.name,
-                        to: transfer.to.name,
-                      }),
-                    )
-                    .join(' · ')}
-                  value={format.money(scenario.totalCents)}
-                  emphasis
-                  last={index === saved.length - 1}
-                />
-              ))}
-            </Card>
-            <Notice>{text.split.immutable}</Notice>
-          </>
-        ) : null}
-
         <Notice>{text.split.notice}</Notice>
         <Disclaimer />
       </ScreenScroll>
@@ -464,7 +442,7 @@ export function SplitScreen() {
       {saving ? (
         <NativeSheet
           title={text.split.saveThis}
-          subtitle={text.split.immutable}
+          subtitle={text.split.keptAsPot}
           onClose={() => setSaving(false)}
           footer={
             <PrimaryButton

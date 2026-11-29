@@ -195,13 +195,46 @@ describe('the Sample household', () => {
     expect(scenarios[0].totalCents).toBe(450_00)
   })
 
+  test('shows its saved split as a closed pot, settled to zero (APP-328)', async () => {
+    const t = testConvex()
+    await buildSample(t)
+
+    const { scenario, pot, expenses, settlements } = await t.run(
+      async (ctx) => {
+        const scenario = (await ctx.db.query('splitScenarios').first())!
+        const potId = scenario.potId!
+        const pot = await ctx.db.get(potId)
+        return {
+          scenario,
+          pot,
+          expenses: (await ctx.db.query('potExpenses').collect()).filter(
+            (e) => e.potId === potId,
+          ),
+          settlements: await ctx.db
+            .query('potSettlements')
+            .withIndex('by_pot', (q) => q.eq('potId', potId))
+            .collect(),
+        }
+      },
+    )
+    expect(pot).toMatchObject({ name: scenario.name, status: 'closed' })
+    expect(expenses).toHaveLength(scenario.payments.length)
+    expect(settlements).toHaveLength(scenario.transfers.length)
+  })
+
   test('contains an open pot with an expense in each split mode (APP-324)', async () => {
     const t = testConvex()
     await buildSample(t)
 
-    const expenses = await t.run(async (ctx) =>
-      ctx.db.query('potExpenses').collect(),
-    )
+    const expenses = await t.run(async (ctx) => {
+      const open = await ctx.db
+        .query('expensePots')
+        .filter((q) => q.eq(q.field('status'), 'open'))
+        .collect()
+      return (await ctx.db.query('potExpenses').collect()).filter((e) =>
+        open.some((pot) => pot._id === e.potId),
+      )
+    })
     expect(expenses.map((e) => e.split.mode).sort()).toEqual([
       'equal',
       'exact',
