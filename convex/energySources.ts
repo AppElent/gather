@@ -501,7 +501,6 @@ export const saveConnection = internalMutation({
       siteId: site._id,
       sourceId: source,
       channels: args.channels,
-      historyFrom: args.historyFrom,
     })
     await ctx.scheduler.runAfter(
       0,
@@ -535,10 +534,11 @@ type ChannelChoice = {
  *
  * Retired while another channel of its kind and tariff in use is given a new
  * sensor, it is taken to be summed up in that sensor (two inverters re-pointed
- * to one total) and is `subsumedBy` it from `historyFrom`, where the import
- * stores the total's past, or from now (APP-722). Nothing says whether that
- * sensor is really a total: one inverter given a new sensor while the other is
- * switched off in the same edit reads the same, and is taken the same way.
+ * to one total) and is `subsumedBy` it from now; `storeIntervals` moves that
+ * back to the first hour the total's past is stored (APP-722). Nothing says
+ * whether that sensor is really a total: one inverter given a new sensor while
+ * the other is switched off in the same edit reads the same, and is taken the
+ * same way.
  */
 export async function applyChannels(
   ctx: MutationCtx,
@@ -547,8 +547,6 @@ export async function applyChannels(
     siteId: Id<'energySites'>
     sourceId: Id<'energySources'>
     channels: readonly ChannelChoice[]
-    /** Where an import starts, which stores each channel's past again. */
-    historyFrom?: number
   },
 ) {
   const now = Date.now()
@@ -556,6 +554,7 @@ export async function applyChannels(
     .query('energyChannels')
     .withIndex('by_source', (q) => q.eq('sourceId', args.sourceId))
     .collect()
+  const before = [...left]
   // The one in use before a retired one, the newest first.
   left.sort(
     (a, b) =>
@@ -590,12 +589,24 @@ export async function applyChannels(
   // Channels in use that were given another sensor.
   const repointed: Doc<'energyChannels'>[] = []
   for (const choice of open) {
+    // One summed up in a total stays retired, or its hours count twice.
     const kin = take(
-      (each) => each.kind === choice.kind && each.tariff === choice.tariff,
+      (each) =>
+        each.kind === choice.kind &&
+        each.tariff === choice.tariff &&
+        each.subsumedBy === undefined,
     )
     if (kin) {
       await carryOn(kin, choice.statisticId)
-      if (kin.retiredAt === undefined) repointed.push(kin)
+      if (kin.retiredAt === undefined) {
+        repointed.push(kin)
+        // Its new sensor no longer sums up the ones it took over.
+        for (const each of before) {
+          if (each.subsumedBy?.channelId === kin._id) {
+            await ctx.db.patch(each._id, { subsumedBy: undefined })
+          }
+        }
+      }
     } else {
       await ctx.db.insert('energyChannels', {
         groupId: args.groupId,
@@ -608,7 +619,7 @@ export async function applyChannels(
       })
     }
   }
-  const from = args.historyFrom ?? Math.floor(now / HOUR_MS) * HOUR_MS
+  const from = Math.floor(now / HOUR_MS) * HOUR_MS
   for (const channel of left) {
     if (channel.retiredAt !== undefined) continue
     const total = repointed.find(
@@ -618,24 +629,6 @@ export async function applyChannels(
       retiredAt: now,
       ...(total ? { subsumedBy: { channelId: total._id, from } } : {}),
     })
-  }
-  // An import later on stores the total's past further back as well.
-  if (args.historyFrom !== undefined) {
-    const historyFrom = args.historyFrom
-    const sourceChannels = await ctx.db
-      .query('energyChannels')
-      .withIndex('by_source', (q) => q.eq('sourceId', args.sourceId))
-      .collect()
-    for (const channel of sourceChannels) {
-      const subsumed = channel.subsumedBy
-      if (!subsumed || subsumed.from <= historyFrom) continue
-      const total = sourceChannels.find((each) => each._id === subsumed.channelId)
-      if (total && total.retiredAt === undefined) {
-        await ctx.db.patch(channel._id, {
-          subsumedBy: { ...subsumed, from: historyFrom },
-        })
-      }
-    }
   }
   // Usage reads a month of hours, of retired channels too.
   const channels = await ctx.db
@@ -854,10 +847,34 @@ export const storeIntervals = internalMutation({
           await ctx.db.patch(row._id, { amount: hour.amount, estimated: false })
         }
       }
+      await subsumeFrom(ctx, channel, first.hourStart)
     }
     return partly ? ('partly' as const) : ('stored' as const)
   },
 })
+
+/**
+ * The channels a total took over count its hours from the first one stored,
+ * not from all an import asked for: a sensor made today has no past (APP-722).
+ */
+async function subsumeFrom(
+  ctx: MutationCtx,
+  total: Doc<'energyChannels'>,
+  hourStart: number,
+) {
+  const channels = await ctx.db
+    .query('energyChannels')
+    .withIndex('by_source', (q) => q.eq('sourceId', total.sourceId))
+    .collect()
+  for (const each of channels) {
+    const subsumed = each.subsumedBy
+    if (subsumed?.channelId === total._id && hourStart < subsumed.from) {
+      await ctx.db.patch(each._id, {
+        subsumedBy: { ...subsumed, from: hourStart },
+      })
+    }
+  }
+}
 
 /** Whether a channel is still in use and still given this sensor. */
 const readsFrom = (

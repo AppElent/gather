@@ -2132,13 +2132,14 @@ describe('two inverters and one total (APP-722)', () => {
   const EAST = { kind: 'solar', statisticId: 'sensor.inverter_east' } as const
   const WEST = { kind: 'solar', statisticId: 'sensor.inverter_west' } as const
   const TOTAL = { kind: 'solar', statisticId: 'sensor.solar_total' } as const
+  const SOUTH = { kind: 'solar', statisticId: 'sensor.inverter_south' } as const
   const HOURS = 48
 
   /** Two inverters, 1 and 2 kWh an hour, and their total of 3. */
   async function twoInverters() {
     const seeded = await seed()
     const from = THIS_HOUR - HOURS * HOUR
-    for (const { statisticId } of [EAST, WEST]) {
+    for (const { statisticId } of [EAST, WEST, SOUTH]) {
       fake.statistics.push({
         statistic_id: statisticId,
         name: statisticId,
@@ -2180,9 +2181,10 @@ describe('two inverters and one total (APP-722)', () => {
     const channels = await rows(seeded.t, 'energyChannels')
     const total = channels.find((each) => each.externalRef === TOTAL.statisticId)
     const [subsumed] = await retired(seeded.t)
+    // From the total's first stored hour, not the year the import asked for.
     expect(subsumed?.subsumedBy).toEqual({
       channelId: total?._id,
-      from: THIS_HOUR - 365 * DAY,
+      from: THIS_HOUR - (HOURS - 1) * HOUR,
     })
     // Without it: the total's 3 an hour plus the retired inverter's own.
     expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
@@ -2197,9 +2199,44 @@ describe('two inverters and one total (APP-722)', () => {
     expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
     await connect(seeded, [TOTAL], true)
     expect((await retired(seeded.t))[0]?.subsumedBy?.from).toBe(
-      THIS_HOUR - 365 * DAY,
+      THIS_HOUR - (HOURS - 1) * HOUR,
     )
     expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
+  })
+
+  test('a total with a shorter past leaves the inverters their hours before it', async () => {
+    const seeded = await twoInverters()
+    // A sensor made in Home Assistant ten hours ago.
+    fake.sums[TOTAL.statisticId] = counter(THIS_HOUR - 11 * HOUR, 11, 3)
+    await connect(seeded, [TOTAL], true)
+    expect((await retired(seeded.t))[0]?.subsumedBy?.from).toBe(
+      THIS_HOUR - 10 * HOUR,
+    )
+    expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
+  })
+
+  test('the total given another sensor no longer sums up the one it took over', async () => {
+    const seeded = await twoInverters()
+    await connect(seeded, [TOTAL], true)
+    // The kept channel reads one inverter again; the other's hours are its own.
+    await connect(seeded, [WEST], true)
+    const [off] = await retired(seeded.t)
+    expect(off?.externalRef).toBe(EAST.statisticId)
+    expect(off?.subsumedBy).toBeUndefined()
+    expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
+  })
+
+  test('a new inverter beside the total does not bring a subsumed one back', async () => {
+    const seeded = await twoInverters()
+    await connect(seeded, [TOTAL], true)
+    const [subsumed] = await retired(seeded.t)
+    await connect(seeded, [TOTAL, SOUTH])
+    const channels = await rows(seeded.t, 'energyChannels')
+    expect(channels).toHaveLength(3)
+    expect(channels.find((each) => each._id === subsumed?._id)).toMatchObject({
+      retiredAt: subsumed?.retiredAt,
+      subsumedBy: subsumed?.subsumedBy,
+    })
   })
 
   test('one inverter switched off keeps its hours', async () => {
