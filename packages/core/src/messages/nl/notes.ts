@@ -80,6 +80,8 @@ export const notes = {
         '{name} heeft haar aangepast terwijl jij schreef. Er is niets overschreven.',
       changedBySomeone:
         'Iemand anders heeft haar aangepast terwijl jij schreef. Er is niets overschreven.',
+      changedByYou:
+        'Je hebt haar op een ander apparaat aangepast terwijl je hier schreef. Er is niets overschreven.',
       theirs: 'Hun versie',
       mine: 'Jouw versie',
       keepMine: 'Mijn versie houden',

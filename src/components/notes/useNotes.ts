@@ -103,9 +103,14 @@ export function useNoteActions() {
       createKey.current = null
       return id
     },
-    /** Saves typed text over `baseUpdatedAt`, or answers the newer version. */
+    /**
+     * Saves typed text over `baseUpdatedAt`, or answers the newer version.
+     * This person's save from another device or tab is newer too (APP-996):
+     * `noteDrafts` sends one save per note at a time, from the version the
+     * last one answered, so this tab's own saves never meet each other.
+     */
     save: (noteId: Id<'notes'>, fields: NoteFields, baseUpdatedAt: number) =>
-      update({ noteId, groupSlug, ...fields, baseUpdatedAt }),
+      update({ noteId, groupSlug, ...fields, baseUpdatedAt, checkOwnEdits: true }),
     /** A note of its own for text that met another Member's edit. */
     copy: (fields: { title: string; body: string }, idempotencyKey: string) =>
       create({ groupSlug, ...fields, idempotencyKey }),

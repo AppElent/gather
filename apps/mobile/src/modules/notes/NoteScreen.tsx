@@ -53,9 +53,11 @@ import {
 import { NoteBody, NoteFormatBar, useNoteEditor } from './NoteBody'
 import { NoteConflictSheet } from './NoteConflictSheet'
 import {
+  isOwnSave,
   type NoteBase,
   nextBase,
   overlaps,
+  rememberOwnSave,
   type TheirNote,
 } from './noteConflict'
 import { announceDeleted } from './notesActions'
@@ -253,25 +255,44 @@ export function Note({ noteId }: { noteId: string }) {
     actions.editNote(id, patch, from.updatedAt).then(
       (result) => {
         if (result?.status === 'conflict') {
-          settled()
+          const done = settled()
           const theirs = result.note
           // This screen's own save may have landed since this one was sent.
           const now = baseRef.current
           const typedOn = now && now.updatedAt > from.updatedAt ? now : from
-          // They changed the other field only: sent again from their version.
-          if (!overlaps(patch, typedOn, theirs)) {
+          // They changed the other field only, or it is this phone's own
+          // save: sent again from that version.
+          if (
+            isOwnSave(id, theirs) ||
+            !overlaps(patch, typedOn, theirs)
+          ) {
+            // A field sent again since has newer text on its way: this older
+            // text is not sent after it (APP-996 review).
+            const latest: Partial<NoteText> = {}
+            for (const each of FIELDS)
+              if (
+                patch[each] !== undefined &&
+                inFlight.current[each]?.text === patch[each]
+              )
+                latest[each] = patch[each]
+            if (Object.keys(latest).length === 0) {
+              if (done && mounted.current) setStatus('saved')
+              return
+            }
             baseRef.current = {
               title: theirs.title,
               body: theirs.body,
               updatedAt: theirs.updatedAt,
             }
-            send(id, patch, saved, base)
+            send(id, latest, saved, base)
             return
           }
           conflicted(patch, saved, base, from, theirs)
           return
         }
         if (settled() && mounted.current) setStatus('saved')
+        if (result)
+          rememberOwnSave(id, result.updatedAt, { ...saved, ...patch })
         if (result && result.updatedAt >= (baseRef.current?.updatedAt ?? 0))
           baseRef.current = { ...saved, ...patch, updatedAt: result.updatedAt }
         landed(patch)

@@ -134,13 +134,23 @@ export function useNoteActions() {
     /**
      * `baseUpdatedAt` is the version the edit started from (APP-347): when
      * another Member saved since, nothing is written and the answer is
-     * `conflict`, with their version.
+     * `conflict`, with their version. So is this person's own save from
+     * another device (APP-996). The screen's own overlapping saves meet each
+     * other too, and the screen sends again from its own answered version:
+     * answers come in the order sent, and it changed nothing else.
      */
     editNote: (
       id: string,
       patch: { title?: string; body?: string },
       baseUpdatedAt: number,
-    ) => update({ noteId: id as Id<'notes'>, groupSlug, ...patch, baseUpdatedAt }),
+    ) =>
+      update({
+        noteId: id as Id<'notes'>,
+        groupSlug,
+        ...patch,
+        baseUpdatedAt,
+        checkOwnEdits: true,
+      }),
     /** A copy of this person's text, as a note of its own. */
     copyNote: (note: { title: string; body: string }) =>
       create({

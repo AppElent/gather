@@ -39,9 +39,11 @@ export function NoteConflictSheet({
     <NativeSheet
       title={words.title}
       subtitle={
-        theirs.updatedByName === null
-          ? words.changedBySomeone
-          : fmt(words.changedBy, { name: theirs.updatedByName })
+        theirs.updatedByMe
+          ? words.changedByYou
+          : theirs.updatedByName === null
+            ? words.changedBySomeone
+            : fmt(words.changedBy, { name: theirs.updatedByName })
       }
       onClose={onClose}
       maxHeight={0.85}

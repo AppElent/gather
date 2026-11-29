@@ -286,9 +286,11 @@ function NoteConflict({
           {words.title}
         </h2>
         <p className="m-0 text-subhead text-[var(--muted)]">
-          {theirs.updatedByName === null
-            ? words.changedBySomeone
-            : fmt(words.changedBy, { name: theirs.updatedByName })}
+          {theirs.updatedByMe
+            ? words.changedByYou
+            : theirs.updatedByName === null
+              ? words.changedBySomeone
+              : fmt(words.changedBy, { name: theirs.updatedByName })}
         </p>
       </div>
       <div className="grid gap-2 md:grid-cols-2">

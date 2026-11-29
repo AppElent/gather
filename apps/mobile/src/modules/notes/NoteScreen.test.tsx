@@ -841,6 +841,153 @@ describe('another Member saved while this person was writing (APP-347)', () => {
     view.unmount()
   })
 
+  // APP-996: the server now answers this screen's own overlapping save as a
+  // conflict too; it is sent again from the version this screen saved.
+  test("two of this screen's own saves in flight never ask, and the later is sent again", async () => {
+    let first = (_value: unknown) => {}
+    let second = (_value: unknown) => {}
+    state.editNote
+      .mockReturnValueOnce(new Promise((resolve) => (first = resolve)))
+      .mockReturnValueOnce(new Promise((resolve) => (second = resolve)))
+      .mockResolvedValueOnce({ status: 'saved', updatedAt: 3 })
+    const view = open({ title: 'T', body: 'b' })
+    const id = state.note.id as string
+    await type(view, 'note-title', 'Mine')
+    await type(view, 'note-body', 'mine')
+    expect(state.editNote).toHaveBeenNthCalledWith(1, id, { title: 'Mine' }, 1)
+    expect(state.editNote).toHaveBeenNthCalledWith(2, id, { body: 'mine' }, 1)
+    first({ status: 'saved', updatedAt: 2 })
+    await settle()
+    second({
+      status: 'conflict',
+      note: {
+        title: 'Mine',
+        body: 'b',
+        updatedAt: 2,
+        updatedByName: 'Me',
+        updatedByMe: true,
+      },
+    })
+    await settle()
+    expect(state.editNote).toHaveBeenCalledTimes(3)
+    expect(state.editNote).toHaveBeenLastCalledWith(id, { body: 'mine' }, 2)
+    expect(find(view, 'sheet')).toBeNull()
+    view.unmount()
+  })
+
+  // Codex review (APP-996): B's retry must not land after C, typed later.
+  test('an older save met by its own version is not sent again over newer text', async () => {
+    let first = (_value: unknown) => {}
+    let second = (_value: unknown) => {}
+    let third = (_value: unknown) => {}
+    state.editNote
+      .mockReturnValueOnce(new Promise((resolve) => (first = resolve)))
+      .mockReturnValueOnce(new Promise((resolve) => (second = resolve)))
+      .mockReturnValueOnce(new Promise((resolve) => (third = resolve)))
+    const view = open({ title: 'T', body: 'b' })
+    const id = state.note.id as string
+    await type(view, 'note-body', 'A')
+    await type(view, 'note-body', 'AB')
+    first({ status: 'saved', updatedAt: 2 })
+    await settle()
+    await type(view, 'note-body', 'ABC')
+    expect(state.editNote).toHaveBeenLastCalledWith(id, { body: 'ABC' }, 2)
+    second({
+      status: 'conflict',
+      note: { title: 'T', body: 'A', updatedAt: 2, updatedByName: 'Me', updatedByMe: true },
+    })
+    await settle()
+    third({ status: 'saved', updatedAt: 3 })
+    await settle()
+    expect(state.editNote).toHaveBeenCalledTimes(3)
+    expect(find(view, 'sheet')).toBeNull()
+    expect(find(view, 'note-body')?.value).toBe('ABC')
+    expect(find(view, 'note-save-status')?.textContent).toBe(
+      `· ${en.notes.saved}`,
+    )
+    view.unmount()
+  })
+
+  // Review round 1 (APP-996): a save that lands after the note was closed and
+  // opened again is still this phone's own.
+  test("this phone's save that lands after a reopen never asks", async () => {
+    let first = (_value: unknown) => {}
+    let second = (_value: unknown) => {}
+    state.editNote
+      .mockReturnValueOnce(new Promise((resolve) => (first = resolve)))
+      .mockReturnValueOnce(new Promise((resolve) => (second = resolve)))
+      .mockResolvedValueOnce({ status: 'saved', updatedAt: 3 })
+    const closed = open({ title: 'T', body: 'b' })
+    const id = state.note.id as string
+    await type(closed, 'note-body', 'mine')
+    closed.unmount()
+    const view = mount(<Note noteId={id} />)
+    await settle()
+    await type(view, 'note-body', 'mine, more')
+    expect(state.editNote).toHaveBeenLastCalledWith(
+      id,
+      { body: 'mine, more' },
+      1,
+    )
+    first({ status: 'saved', updatedAt: 2 })
+    await settle()
+    second({
+      status: 'conflict',
+      note: {
+        title: 'T',
+        body: 'mine',
+        updatedAt: 2,
+        updatedByName: 'Me',
+        updatedByMe: true,
+      },
+    })
+    await settle()
+    expect(state.editNote).toHaveBeenCalledTimes(3)
+    expect(state.editNote).toHaveBeenLastCalledWith(
+      id,
+      { body: 'mine, more' },
+      2,
+    )
+    expect(find(view, 'sheet')).toBeNull()
+    view.unmount()
+  })
+
+  // Review round 2: a save that changed nothing answers Sam's version, which
+  // is not this phone's own.
+  test("a save that changed nothing does not make another Member's version this phone's", async () => {
+    let first = (_value: unknown) => {}
+    let second = (_value: unknown) => {}
+    state.editNote
+      .mockReturnValueOnce(new Promise((resolve) => (first = resolve)))
+      .mockReturnValueOnce(new Promise((resolve) => (second = resolve)))
+    const view = open({ title: 'T', body: 'b' })
+    await type(view, 'note-title', 'X')
+    await type(view, 'note-body', 'mine')
+    first({ status: 'saved', updatedAt: 2 })
+    await settle()
+    second({
+      status: 'conflict',
+      note: { title: 'X', body: 'Sam body', updatedAt: 2, updatedByName: 'Sam' },
+    })
+    await settle()
+    expect(state.editNote).toHaveBeenCalledTimes(2)
+    expect(find(view, 'sheet')).not.toBeNull()
+    view.unmount()
+  })
+
+  test('their own save from another device says so', async () => {
+    const view = open({ title: 'T', body: 'b' })
+    await conflictOn(view, 'note-body', 'mine', {
+      ...theirs,
+      updatedByName: 'Me',
+      updatedByMe: true,
+    } as typeof theirs)
+    expect(find(view, 'sheet')?.textContent).toContain(
+      en.notes.conflict.changedByYou,
+    )
+    view.unmount()
+  })
+
   // Review round 1: the later of two refused saves is the text kept.
   test('two saves in flight that both conflict keep the later text', async () => {
     let first = (_value: unknown) => {}

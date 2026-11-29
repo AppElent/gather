@@ -87,9 +87,10 @@ Rules for every tool:
   `create_note` and `update_note` advertise it as the body's `maxLength` but do
   not check it, so Convex stays the one that refuses (APP-827).
 - `update_note` requires `baseUpdatedAt`: the note's `updatedAt` as the agent
-  last read it from `list_notes`. When another Member saved since, nothing is
-  written and the tool answers an error naming the newer version, so the agent
-  reads it again before deciding (APP-994).
+  last read it from `list_notes`. When another Member saved since, or the
+  person themself in the app (APP-996), nothing is written and the tool
+  answers an error naming the newer version, so the agent reads it again
+  before deciding (APP-994).
 - There are no delete tools. People delete in the app.
 - Recipes shared into a Group can be read there but changed only from their
   home Group. Task lists that live in Notion or Todoist are listed but their

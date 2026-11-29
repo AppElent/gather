@@ -665,6 +665,7 @@ describe('Gather MCP endpoint', () => {
           noteId: 'note_1',
           body: 'mine',
           baseUpdatedAt: Date.parse(READ),
+          checkOwnEdits: true,
         },
       })
       expect(out.structuredContent).toMatchObject({
@@ -694,6 +695,29 @@ describe('Gather MCP endpoint', () => {
       expect(out.isError).toBe(true)
       expect(out.content[0].text).toContain('Not saved: Sam changed this note')
       expect(out.content[0].text).toContain(new Date(NEWER).toISOString())
+    })
+
+    it("names the person's own newer save as theirs (APP-996)", async () => {
+      const backend = fakeBackend({
+        'notes:update': () => ({
+          status: 'conflict',
+          note: {
+            title: 'Wifi',
+            body: 'from the phone',
+            updatedAt: NEWER,
+            updatedByName: 'Eric',
+            updatedByMe: true,
+          },
+        }),
+      })
+      const out = await callTool(backend, 'update_note', {
+        groupId: 'group_home',
+        noteId: 'note_1',
+        baseUpdatedAt: READ,
+        body: 'mine',
+      })
+      expect(out.isError).toBe(true)
+      expect(out.content[0].text).toContain('Not saved: You changed this note')
     })
 
     it('refuses an edit without the version it is based on', async () => {

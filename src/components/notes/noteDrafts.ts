@@ -10,8 +10,9 @@ import { useSyncExternalStore } from 'react'
  * way at a time, so two never arrive out of order.
  *
  * Each save names the version its text was typed on (APP-994). When another
- * Member saved over that version, nothing is written: the draft holds a
- * `conflict` until the person keeps theirs, keeps the other or copies theirs.
+ * Member, or this person on another device or tab (APP-996), saved over that
+ * version, nothing is written: the draft holds a `conflict` until the person
+ * keeps theirs, keeps the other or copies theirs.
  */
 export const IDLE = 600
 
@@ -30,9 +31,13 @@ export interface NoteBase extends NoteText {
   updatedAt: number
 }
 
-/** Another Member's version, as `notes.update` answers a conflict with it. */
+/**
+ * The newer version, as `notes.update` answers a conflict with it: another
+ * Member's, or this person's own from another device or tab (APP-996).
+ */
 export interface TheirNote extends NoteBase {
   updatedByName: string | null
+  updatedByMe?: boolean
 }
 
 /** What `notes.update` answers; a send that answers nothing saved. */

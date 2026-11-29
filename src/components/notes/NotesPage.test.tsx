@@ -254,6 +254,8 @@ describe('the note', () => {
           groupSlug: 'jansen-household',
           body: 'new text',
           baseUpdatedAt: WIFI.updatedAt,
+          // Their own save from another device or tab is newer too (APP-996).
+          checkOwnEdits: true,
         },
       ])
       expect(screen.getByTestId('note-status')).toHaveTextContent('Saved')
@@ -341,17 +343,17 @@ describe('the note', () => {
       updatedByName: 'Sam',
     }
     /** Types over the note, and the server answers with Sam's newer version. */
-    async function meetConflict() {
+    async function meetConflict(theirs: typeof THEIRS = THEIRS) {
       state.answers['notes:update'] = ({ baseUpdatedAt }) =>
         baseUpdatedAt === WIFI.updatedAt
-          ? { status: 'conflict', note: THEIRS }
+          ? { status: 'conflict', note: theirs }
           : { status: 'saved', updatedAt: THEIRS.updatedAt + 1 }
       const view = renderInGroup(<NotesPage noteId="n1" />)
       fireEvent.change(body(), { target: { value: 'mine' } })
       fireEvent.blur(body())
       const conflict = await screen.findByTestId('note-conflict')
       // The query now has their version; the field keeps the typed text.
-      state.queries['notes:get'] = { ...WIFI, ...THEIRS }
+      state.queries['notes:get'] = { ...WIFI, ...theirs }
       view.rerender(<NotesPage noteId="n1" />)
       return within(conflict)
     }
@@ -377,6 +379,20 @@ describe('the note', () => {
       expect(callsOf('notes:update')).toHaveLength(1)
     })
 
+    // APP-996: the same person, on their phone or in another tab.
+    test('their own save from another device says so', async () => {
+      const conflict = await meetConflict({
+        ...THEIRS,
+        updatedByName: 'Eric',
+        updatedByMe: true,
+      } as typeof THEIRS)
+      expect(
+        conflict.getByText(
+          'You changed it on another device while you were writing here. Nothing was overwritten.',
+        ),
+      ).toBeInTheDocument()
+    })
+
     test('the list row says the text is not saved, after the note is closed', async () => {
       await meetConflict()
       // On lg+ a closed note's panel goes; its row stays.
@@ -397,6 +413,7 @@ describe('the note', () => {
         groupSlug: 'jansen-household',
         body: 'mine',
         baseUpdatedAt: THEIRS.updatedAt,
+        checkOwnEdits: true,
       })
       expect(screen.getByTestId('note-status')).toHaveTextContent('Saved')
     })

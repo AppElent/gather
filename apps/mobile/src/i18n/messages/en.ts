@@ -1269,6 +1269,9 @@ export const en = {
         '{name} changed it while you were writing. Nothing was overwritten.',
       changedBySomeone:
         'Someone else changed it while you were writing. Nothing was overwritten.',
+      /** This person's own save from another device (APP-996). */
+      changedByYou:
+        'You changed it on another device while you were writing here. Nothing was overwritten.',
       theirs: 'Their version',
       mine: 'Your version',
       keepMine: 'Keep mine',

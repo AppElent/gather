@@ -341,8 +341,15 @@ export const create = mutation({
  *
  * `baseUpdatedAt` is the `updatedAt` the edit started from (APP-347). When
  * another Member has edited the note since, nothing is written and the answer
- * is `conflict`, with the note as it is now, so the editor can choose. The
- * caller's own later edits never conflict: its saves overlap while it types.
+ * is `conflict`, with the note as it is now, so the editor can choose.
+ *
+ * Without `checkOwnEdits`, the caller's own later edits never conflict: a
+ * screen's saves overlap while it types. With it (APP-996), the same person's
+ * newer save conflicts too, so their phone and the web, or two tabs, warn each
+ * other. A client sends it only when its own saves cannot trip it: the web
+ * sends one save per note at a time from the version the last one answered,
+ * and the phone sends again from its own answered version when an overlapping
+ * save of its own is what it met. Nothing about the session is stored.
  * Left out, the last write wins, as before: installed phones from before
  * APP-347 send none (`docs/migrations/README.md`). The web's note editor and
  * MCP `update_note` send it (APP-994), and so does the phone's Drop append
@@ -356,6 +363,7 @@ export const update = mutation({
     body: v.optional(v.string()),
     pinned: v.optional(v.boolean()),
     baseUpdatedAt: v.optional(v.number()),
+    checkOwnEdits: v.optional(v.boolean()),
   },
   returns: v.union(
     v.object({ status: v.literal('saved'), updatedAt: v.number() }),
@@ -366,6 +374,8 @@ export const update = mutation({
         body: v.string(),
         updatedAt: v.number(),
         updatedByName: v.union(v.string(), v.null()),
+        /** The caller's own save, from another device or tab (APP-996). */
+        updatedByMe: v.boolean(),
       }),
     }),
   ),
@@ -388,7 +398,7 @@ export const update = mutation({
       edited &&
       args.baseUpdatedAt !== undefined &&
       args.baseUpdatedAt !== doc.updatedAt &&
-      editor !== user._id
+      (args.checkOwnEdits === true || editor !== user._id)
     ) {
       return {
         status: 'conflict' as const,
@@ -397,6 +407,7 @@ export const update = mutation({
           body: doc.body,
           updatedAt: doc.updatedAt,
           updatedByName: (await ctx.db.get(editor))?.name ?? null,
+          updatedByMe: editor === user._id,
         },
       }
     }
