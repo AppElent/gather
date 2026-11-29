@@ -204,6 +204,10 @@ export const settings = {
     disconnectBody: 'Linked lists stop loading until it is reconnected.',
     disconnectFailed: 'Could not disconnect {provider}.',
     startFailed: 'Could not start the connection — try again.',
+    /** A Todoist connection made before Gather asked to delete (APP-753). */
+    reconnectToDelete:
+      'Reconnect to let Gather delete {provider} tasks. Its lists keep working until then.',
+    reconnect: 'Reconnect',
   },
 
   group: {

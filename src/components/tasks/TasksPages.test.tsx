@@ -627,6 +627,70 @@ describe('what a review found (APP-308)', () => {
     expect(dialog.queryByText('Bins out')).toBeNull()
   })
 
+  describe('deleting a linked task (APP-753)', () => {
+    // Each its own list: the linked rows stay held between tests.
+    const linkedList = (id: string, canDelete: boolean) => {
+      state.queries['taskLists:list'] = [
+        list(id, 'Todoist', {
+          provider: 'todoist',
+          capabilities: { write: true, delete: canDelete },
+        }),
+      ]
+      state.linked = {
+        status: 'ok',
+        tasks: [
+          { externalId: 'y1', title: 'Call plumber', done: false, labels: [] },
+          {
+            externalId: 'y2',
+            title: 'Find number',
+            done: false,
+            labels: [],
+            parentExternalId: 'y1',
+          },
+        ],
+      }
+    }
+
+    test('deletes it in Todoist, with its subtask, after saying so', async () => {
+      linkedList('ld', true)
+      state.written = { status: 'ok', tasks: [], refresh: false }
+      renderTasks(<TaskListPage listId="ld" />)
+      await screen.findByText('Call plumber')
+      menuItem('Call plumber', 'Delete')
+      const dialog = within(screen.getByRole('dialog'))
+      expect(
+        dialog.getByText(
+          'It is deleted in Todoist too, with its subtask. This cannot be undone.',
+        ),
+      ).toBeTruthy()
+      fireEvent.click(dialog.getByRole('button', { name: 'Delete' }))
+      await screen.findByText('“Call plumber” deleted.')
+      expect(calls('taskLists:writeTask')).toEqual([
+        expect.objectContaining({
+          listId: 'ld',
+          write: { kind: 'delete', taskId: 'y1' },
+        }),
+      ])
+      expect(screen.queryByText('Call plumber')).toBeNull()
+      expect(calls('tasks:remove')).toEqual([])
+    })
+
+    test('a connection older than the delete scope says to reconnect, and sends nothing', async () => {
+      linkedList('lr', false)
+      renderTasks(<TaskListPage listId="lr" />)
+      await screen.findByText('Call plumber')
+      menuItem('Call plumber', 'Delete')
+      const dialog = within(screen.getByRole('dialog'))
+      expect(dialog.getByText('Reconnect Todoist to delete')).toBeTruthy()
+      expect(dialog.getByText(/Your lists keep working until then/)).toBeTruthy()
+      fireEvent.click(
+        dialog.getByRole('button', { name: 'Go to group settings' }),
+      )
+      await waitFor(() => expect(state.navigated).toHaveLength(1))
+      expect(calls('taskLists:writeTask')).toEqual([])
+    })
+  })
+
   test('Enter saves the title, and Escape then closes the task', async () => {
     renderTasks(<TaskListPage listId="l1" selectedTaskId="t1" />)
     const title = within(panel()).getByRole('textbox', { name: 'Task title' })

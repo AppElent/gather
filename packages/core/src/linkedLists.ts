@@ -75,11 +75,16 @@ export type LinkedTaskWrite =
   | { kind: 'move'; taskId: string; parentId: string | null }
   /** To another list of the same connection (APP-821). */
   | { kind: 'moveToList'; taskId: string; listId: string }
+  /** Deleted in the provider, with its subtasks (APP-753). */
+  | { kind: 'delete'; taskId: string }
 
 type WriteResult =
   | { status: 'ok'; tasks: ProviderTask[]; refresh: boolean }
   | { status: 'reconnect' }
-  | { status: 'error'; reason: 'not-found' | 'not-assignable' | 'failed' }
+  | {
+      status: 'error'
+      reason: 'not-found' | 'not-assignable' | 'reconnect-to-delete' | 'failed'
+    }
 export type SendWrite = (
   listId: string,
   write: LinkedTaskWrite,
@@ -92,6 +97,11 @@ export type LinkedWriteFailure =
   | 'not-found'
   /** That Member is not in the provider's project (any more). */
   | 'not-assignable'
+  /**
+   * The connection reads and writes, but was made before Gather asked to
+   * delete (APP-753): reconnecting it lets it delete. Nothing was sent.
+   */
+  | 'reconnect-to-delete'
   /** The rows on screen are not the provider's; they have to load first. */
   | 'stale'
   /** There is no connection, so nothing was sent. */
@@ -389,7 +399,8 @@ export async function writeLinkedTask(
         throw new LinkedWriteError('reconnect', listId)
       }
       if (result.status === 'error') {
-        refresh = true
+        // Refused before anything was sent: the rows are still the provider's.
+        refresh = result.reason !== 'reconnect-to-delete'
         throw new LinkedWriteError(result.reason, listId)
       }
       refresh = result.refresh

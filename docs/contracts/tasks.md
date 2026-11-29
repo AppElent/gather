@@ -1,7 +1,7 @@
 ---
 type: contract
-description: Read when changing what completing a task with subtasks does, or when the apps ask "Complete all" or "Only this".
-version: 1.0.0
+description: Read when changing what completing a task with subtasks does, when the apps ask "Complete all" or "Only this", or how a linked Todoist task is deleted.
+version: 1.1.0
 status: current
 ---
 
@@ -32,7 +32,26 @@ repeating case below.
   (`buttonClass.secondaryDanger`) is for destructive actions, and the tasks
   design gives `danger` only to Delete task.
 
-## Out of scope
+## Deleting a linked Todoist task
+
+APP-753. Delete on a linked Todoist task deletes it in Todoist, with its
+subtasks, on the web and the phone. The confirm says Todoist deletes it too.
+
+- **It needs Todoist's `data:delete` scope.** A new connection asks for
+  `data:read_write,data:delete` (`TODOIST_SCOPES` in
+  `convex/lib/taskProviders/todoist.ts`) and records it on the connection
+  (`integrationConnections.scopes`). A connection made before that has no
+  `scopes` and keeps reading and writing.
+- **An older connection is told to reconnect, not stopped.** Its lists stay
+  writable. Delete explains that Todoist has to be reconnected in the group's
+  settings, and sends nothing; group settings on the web shows the same note
+  and a Reconnect button. `writeTask` refuses it with `reconnect-to-delete`,
+  not `reconnect`, because `reconnect` makes the whole list read-only.
+  Reconnecting replaces the token on the same connection, so its lists keep
+  their place.
+- **It stays in the app.** A connected app may not delete a linked task
+  (ADR-0046).
+
 
 - Asking "Only this" on a repeating Gather task. It would need a Convex change
   so the subtasks could stay checked across occurrences (APP-940 triage, 27
@@ -46,3 +65,6 @@ repeating case below.
   ask", and the linked-task cases.
 - `convex/subtasks.test.ts` ("a repeating parent"): each completion reopens the
   subtasks for the next occurrence, and undo restores them.
+- `convex/linkedTasks.test.ts` ("a delete (APP-753)"): an older connection is
+  refused with `reconnect-to-delete` and still writes; a granted one deletes in
+  Todoist; a connected app is refused.

@@ -616,6 +616,12 @@ export default defineSchema({
     accessToken: v.string(), // server-only; never returned by a public function
     accountLabel: v.string(), // Notion workspace name / 'Todoist'
     connectedBy: v.id('users'),
+    /**
+     * The OAuth scopes Gather asked for when this token was granted (APP-753).
+     * Absent on a connection made before Gather recorded them: a Todoist one
+     * of those reads and writes but may not delete until it is reconnected.
+     */
+    scopes: v.optional(v.array(v.string())),
   }).index('by_group_provider', ['groupId', 'provider']),
 
   /**

@@ -27,6 +27,10 @@ import {
   revokeProviderToken,
 } from './lib/taskProviders/revoke'
 import {
+  grantsDelete,
+  TODOIST_SCOPES,
+} from './lib/taskProviders/todoist'
+import {
   ProviderAuthError,
   type ProviderSource,
   type SourceProperty,
@@ -56,6 +60,9 @@ export const listConnections = query({
         provider: r.provider,
         accountLabel: r.accountLabel,
         connectedByName: (await ctx.db.get(r.connectedBy))?.name ?? 'Unknown',
+        // A Todoist connection from before APP-753 reads and writes, and has
+        // to be connected again before Gather may delete its tasks.
+        reconnectToDelete: r.provider === 'todoist' && !grantsDelete(r),
       })),
     )
   },
@@ -137,6 +144,8 @@ export const storeConnection = internalMutation({
     accessToken: v.string(),
     accountLabel: v.string(),
     connectedBy: v.id('users'),
+    /** What the token was asked for (APP-753). */
+    scopes: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args) => {
     // The Group was authorised before the provider answered, and may have been
@@ -166,6 +175,8 @@ export const storeConnection = internalMutation({
         accessToken: args.accessToken,
         accountLabel: args.accountLabel,
         connectedBy: args.connectedBy,
+        // Reconnecting is what grants a scope the old token did not have.
+        scopes: args.scopes,
       })
     }
 
@@ -227,7 +238,8 @@ export const getAuthorizeUrl = action({
     }
     const url = new URL('https://todoist.com/oauth/authorize')
     url.searchParams.set('client_id', requireEnv('TODOIST_CLIENT_ID'))
-    url.searchParams.set('scope', 'data:read_write')
+    // Todoist reads a comma-separated list (APP-753).
+    url.searchParams.set('scope', TODOIST_SCOPES.join(','))
     // Todoist requires it once its console lists more than one redirect URI.
     url.searchParams.set('redirect_uri', args.redirectUri)
     url.searchParams.set('state', args.state)
@@ -259,6 +271,7 @@ export const completeOAuth = action({
 
     let accessToken: string
     let accountLabel: string
+    let scopes: string[] | undefined
     if (args.provider === 'notion') {
       const clientId = requireEnv('NOTION_CLIENT_ID')
       const clientSecret = requireEnv('NOTION_CLIENT_SECRET')
@@ -301,6 +314,8 @@ export const completeOAuth = action({
       const data = (await res.json()) as { access_token: string }
       accessToken = data.access_token
       accountLabel = 'Todoist'
+      // Todoist does not say what it granted; this is what the URL asked for.
+      scopes = [...TODOIST_SCOPES]
     }
 
     try {
@@ -310,6 +325,7 @@ export const completeOAuth = action({
         accessToken,
         accountLabel,
         connectedBy: userId,
+        ...(scopes ? { scopes } : {}),
       })
     } catch (error) {
       // Refused (the Group went, or the caller left it, while the provider

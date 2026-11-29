@@ -69,6 +69,14 @@ test('a task that moved to another list takes everything under it', () => {
   ).toEqual(['a', 'b'])
 })
 
+test('a deleted task takes its subtasks with it (APP-753)', () => {
+  expect(
+    applyLinkedWrite(rows, { kind: 'delete', taskId: 'a' }, []).map(
+      (r) => r.externalId,
+    ),
+  ).toEqual(['b'])
+})
+
 describe('moveTargets (APP-821)', () => {
   const list = (
     _id: string,

@@ -82,8 +82,29 @@ export function ConnectionsSettings({
                       })
                     : connectionsText.notConnected}
                 </p>
+                {conn?.reconnectToDelete ? (
+                  <p className="m-0 mt-1 text-xs text-[var(--ink)]">
+                    {fmt(connectionsText.reconnectToDelete, {
+                      provider: PROVIDER_LABELS[provider],
+                    })}
+                  </p>
+                ) : null}
               </div>
               {conn ? (
+                <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                {conn.reconnectToDelete ? (
+                  // Connecting again replaces the token on this connection.
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    disabled={busy === provider}
+                    onClick={() => void onConnect(provider)}
+                  >
+                    {busy === provider
+                      ? connectionsText.opening
+                      : connectionsText.reconnect}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className={buttonClass}
@@ -105,6 +126,7 @@ export function ConnectionsSettings({
                 >
                   {connectionsText.disconnect}
                 </button>
+                </div>
               ) : (
                 <button
                   type="button"

@@ -111,6 +111,11 @@ export const linkedTaskWriteValidator = v.union(
     parentId: v.union(v.string(), v.null()),
   }),
   v.object({
+    /** Deletes it in the provider, with its subtasks (APP-753). */
+    kind: v.literal('delete'),
+    taskId: v.string(),
+  }),
+  v.object({
     kind: v.literal('moveToList'),
     taskId: v.string(),
     /** A linked list of the same connection (APP-821). */

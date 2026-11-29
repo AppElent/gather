@@ -235,10 +235,22 @@ export const tasks = {
         'Deze taak staat niet meer in de {provider}-lijst. De lijst wordt opnieuw geladen.',
       'not-assignable':
         'Deze persoon zit niet in dit {provider}-project, of gebruikt daar een ander e-mailadres. Er is niets gewijzigd.',
+      'reconnect-to-delete':
+        'Deze koppeling met {provider} mag nog geen taken verwijderen. Verbind {provider} opnieuw in de Groepsinstellingen op het web; al het andere blijft werken. Er is niets verwijderd.',
       stale:
         'Deze lijst loopt niet gelijk met {provider}. Ververs hem en probeer het opnieuw.',
       failed:
         '{provider} heeft deze wijziging niet bevestigd. Bekijk de lijst voordat je het opnieuw probeert.',
+    },
+    delete: {
+      body: 'Hij wordt ook in {provider} verwijderd. Dit kan niet ongedaan worden gemaakt.',
+      bodyOne:
+        'Hij wordt ook in {provider} verwijderd, met zijn subtaak. Dit kan niet ongedaan worden gemaakt.',
+      bodyMany:
+        'Hij wordt ook in {provider} verwijderd, met zijn {count} subtaken. Dit kan niet ongedaan worden gemaakt.',
+      reconnectTitle: 'Verbind {provider} opnieuw om te verwijderen',
+      reconnectBody:
+        'Gather vraagt {provider} nu ook toestemming om taken te verwijderen. Deze koppeling is ouder: hij kan taken lezen en wijzigen, maar niet verwijderen. Verbind {provider} opnieuw in de Groepsinstellingen op het web. Tot die tijd blijven je lijsten gewoon werken.',
     },
     moveUnder: 'Onder een taak plaatsen…',
     parentTask: 'Hoofdtaak',

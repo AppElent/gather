@@ -10,6 +10,27 @@ import {
 } from './types'
 
 const TODOIST_API = 'https://api.todoist.com/api/v1'
+
+/**
+ * What a new Todoist connection asks for (APP-753): reading and writing, and
+ * deleting a task, which `data:read_write` does not cover.
+ */
+export const TODOIST_SCOPES = ['data:read_write', 'data:delete'] as const
+
+/**
+ * Whether a connection may delete in its provider. A Todoist connection made
+ * before APP-753 has no scopes recorded, and keeps reading and writing
+ * without it until it is reconnected.
+ */
+export function grantsDelete(connection: {
+  provider: string
+  scopes?: readonly string[]
+}): boolean {
+  return (
+    connection.provider === 'todoist' &&
+    Boolean(connection.scopes?.includes('data:delete'))
+  )
+}
 const PAGE_SIZE = '200'
 /** How many commands one Sync request may hold. */
 const SYNC_COMMANDS = 100
@@ -71,7 +92,7 @@ async function todoistRequest<T>(
   path: string,
   fetchImpl: typeof fetch,
   init: {
-    method?: 'POST'
+    method?: 'POST' | 'DELETE'
     json?: unknown
     form?: Record<string, string>
   } = {},
@@ -512,6 +533,19 @@ const writer: TaskProviderWriter = {
       ),
     )
     return { tasks: [mapTodoistTask(moved)], refresh: false }
+  },
+
+  async deleteTask(accessToken, config, taskId, fetchImpl = fetch) {
+    const projectId = await projectIdOf(accessToken, config, fetchImpl)
+    // Only a task of this list's project: the token reaches the whole account.
+    const task = await requireTask(accessToken, projectId, taskId, fetchImpl)
+    // Todoist deletes its subtasks with it.
+    await onTask(
+      todoistRequest(accessToken, taskPath(task.id), fetchImpl, {
+        method: 'DELETE',
+      }),
+    )
+    return { tasks: [], refresh: false }
   },
 
   async moveToSource(accessToken, config, taskId, target, fetchImpl = fetch) {

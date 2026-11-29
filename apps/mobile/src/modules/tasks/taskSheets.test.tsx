@@ -28,6 +28,7 @@ vi.mock('./sheets', () => ({
 vi.mock('./store', () => ({
   onOccurrenceCompleted: vi.fn(),
   useTaskActions: () => ({}),
+  useTaskLists: () => undefined,
 }))
 vi.mock('./taskDates', () => ({ dueLabel: vi.fn() }))
 vi.mock('./writeFailed', () => ({ useWriteFailed: vi.fn() }))

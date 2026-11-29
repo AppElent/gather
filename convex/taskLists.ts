@@ -7,7 +7,11 @@ import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import type { ActionCtx, MutationCtx } from './_generated/server'
 import { action, internalQuery, mutation, query } from './_generated/server'
-import { getGatedIdentity, isConnectedApp } from './lib/connectedApps'
+import {
+  getGatedIdentity,
+  isConnectedApp,
+  rejectConnectedApps,
+} from './lib/connectedApps'
 import {
   groceryTitleKey,
   isGroceryList,
@@ -34,6 +38,7 @@ import {
   withAssignee,
 } from './lib/taskPeople'
 import { getAdapter } from './lib/taskProviders'
+import { grantsDelete } from './lib/taskProviders/todoist'
 import {
   ProviderAuthError,
   ProviderTaskNotFoundError,
@@ -58,6 +63,14 @@ export const list = query({
       .query('taskLists')
       .withIndex('by_group', (q) => q.eq('groupId', group._id))
       .collect()
+    // Whether each connection may delete (APP-753); a list holds no scopes.
+    const deletes = new Map<string, boolean>()
+    for (const l of lists) {
+      const connectionId = l.providerConfig?.connectionId
+      if (!connectionId || deletes.has(connectionId)) continue
+      const conn = await ctx.db.get(connectionId)
+      deletes.set(connectionId, conn !== null && grantsDelete(conn))
+    }
     return lists
       .sort((a, b) => a.order - b.order)
       .map((l) => ({
@@ -98,6 +111,14 @@ export const list = query({
         capabilities: {
           write:
             l.provider !== 'local' && getAdapter(l.provider).capabilities.write,
+          // APP-753: whether `writeTask` can delete in it. False on a list
+          // whose connection is older than the delete scope: it still writes.
+          delete:
+            l.provider !== 'local' &&
+            getAdapter(l.provider).capabilities.write &&
+            Boolean(
+              l.providerConfig && deletes.get(l.providerConfig.connectionId),
+            ),
         },
       }))
   },
@@ -680,7 +701,14 @@ export type LinkedTaskWrite = Infer<typeof linkedTaskWriteValidator>
 export type WriteTaskResult =
   | ({ status: 'ok' } & WriteOutcome)
   | { status: 'reconnect'; provider: ExternalProviderId }
-  | { status: 'error'; reason: 'not-found' | 'not-assignable' | 'failed' }
+  | {
+      status: 'error'
+      /**
+       * `reconnect-to-delete`: the connection reads and writes, but was made
+       * before Gather asked to delete (APP-753). Nothing was sent.
+       */
+      reason: 'not-found' | 'not-assignable' | 'reconnect-to-delete' | 'failed'
+    }
 
 const MAX_TITLE = 500
 const REQUEST_KEY = /^[\w-]{1,64}$/
@@ -739,6 +767,8 @@ function runWrite(
         : writer.reopenTask(accessToken, config, write.taskId)
     case 'move':
       return writer.moveTask(accessToken, config, write.taskId, write.parentId)
+    case 'delete':
+      return writer.deleteTask(accessToken, config, write.taskId)
     case 'moveToList':
       if (!target) throw new ConvexError(taskRefusal('read-only'))
       return writer.moveToSource(accessToken, config, write.taskId, target)
@@ -769,6 +799,8 @@ export const writeTask = action({
       throw new ConvexError(taskRefusal('read-only'))
     }
     const write = checkedWrite(args.write)
+    // Deleting in someone's Todoist stays in the app (ADR-0046, APP-753).
+    if (write.kind === 'delete') await rejectConnectedApps(ctx)
     // A connected app retries, so its create must carry a key (ADR-0046).
     if (
       write.kind === 'create' &&
@@ -798,6 +830,10 @@ export const writeTask = action({
       connectionId: config.connectionId,
     })
     if (!conn) return { status: 'reconnect', provider: list.provider }
+    // Not `reconnect`: that would stop the whole list, which still writes.
+    if (write.kind === 'delete' && !grantsDelete(conn)) {
+      return { status: 'error', reason: 'reconnect-to-delete' }
+    }
     try {
       let people: Awaited<ReturnType<typeof peopleOf>> | undefined
       let responsibleId: string | null | undefined
