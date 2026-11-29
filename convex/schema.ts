@@ -51,6 +51,7 @@ import {
 } from './lib/loyaltyCards'
 import { mealPreferencesFields } from './lib/mealPreferences'
 import {
+  energyCheapestPushValidator,
   notificationPayloadValidator,
   notificationSwitchesValidator,
   pushLocaleValidator,
@@ -186,6 +187,9 @@ export default defineSchema({
     // This person sends themselves no push notifications from this Group
     // (APP-298). One person's choice, like Pins, and it goes with the row.
     notificationsMuted: v.optional(v.boolean()),
+    // The cheapest hours tomorrow, pushed once a day after the prices arrive
+    // (APP-499). One person's choice in this Group; absent means off.
+    energyCheapestPush: v.optional(energyCheapestPushValidator),
   })
     .index('by_user', ['userId'])
     .index('by_group', ['groupId']),

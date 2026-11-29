@@ -27,6 +27,8 @@
  * replaced therefore does nothing, and a cancelled key has no row to match.
  */
 
+import { isEnergyCheapestPush } from '@gather/core/energy'
+import { energyCheapestPushMessage } from '@gather/core/energy-present'
 import { fmt } from '@gather/core/i18n'
 import { en, nl } from '@gather/core/messages'
 import {
@@ -41,6 +43,9 @@ import type { Infer } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
+import { priceDay } from './energyPriceDay'
+import { priceFeedOf } from './energyPriceRows'
+import { primarySiteOf } from './energyUsage'
 import type { notificationPayloadValidator } from './notificationFields'
 
 export type NotificationPayload = Infer<typeof notificationPayloadValidator>
@@ -89,13 +94,16 @@ async function recordOf(
     task = found
     title = found.title
     groupId = list.groupId
-  } else {
+  } else if (payload.target.type === 'event') {
     const event = await ctx.db.get(payload.target.id)
     if (!event) return null
     const calendar = await ctx.db.get(event.calendarId)
     if (!calendar) return null
     title = event.title
     groupId = calendar.groupId
+  } else {
+    // Energy's push has no record to name (`energyDelivery`).
+    return null
   }
   if (groupId !== payload.groupId) return null
   const group = await ctx.db.get(groupId)
@@ -120,6 +128,9 @@ export async function mayDeliver(
     .collect()
   const membership = memberships.find((m) => m.groupId === payload.groupId)
   if (!membership) return false
+  // Off until the Member turns it on in this Group (APP-499).
+  if (payload.kind === 'energyCheapestHours' && !membership.energyCheapestPush)
+    return false
   return mayNotify(
     payload.kind,
     user.notificationSwitches,
@@ -128,7 +139,7 @@ export async function mayDeliver(
 }
 
 function bodyOf(
-  kind: NotificationKind,
+  kind: Exclude<NotificationKind, 'energyCheapestHours'>,
   locale: keyof typeof MESSAGES,
   groupName: string,
 ): string {
@@ -156,6 +167,8 @@ function messageOf(
       ),
     }
   }
+  if (payload.kind === 'energyCheapestHours')
+    throw new Error('notifications: energy pushes go through energyDelivery')
   return {
     title: record.title,
     body: bodyOf(payload.kind, locale, record.group.name),
@@ -182,6 +195,8 @@ export async function queueDelivery(
   payload: NotificationPayload,
 ): Promise<number> {
   if (!(await mayDeliver(ctx, userId, payload))) return 0
+  if (payload.target.type === 'energyPrices')
+    return await energyDelivery(ctx, userId, payload, payload.target.day)
   const record = await recordOf(ctx, payload)
   if (!record) return 0
   const devices = await ctx.db
@@ -200,6 +215,61 @@ export async function queueDelivery(
       ? { categoryId: TASK_REMINDER_CATEGORY }
       : {}),
   }))
+  await ctx.scheduler.runAfter(0, internal.notifications.sendPush, {
+    messages,
+  })
+  return messages.length
+}
+
+/**
+ * The cheapest-hours push (APP-499), read when it sends: the Group's address,
+ * its prices on `day` as Prices shows them, and the Member's own block length.
+ * Nothing goes out when the day's prices are not all in, or the Member turned
+ * it off. A tap opens Prices on that day.
+ */
+async function energyDelivery(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  payload: NotificationPayload,
+  day: string,
+): Promise<number> {
+  const group = await ctx.db.get(payload.groupId)
+  if (!group) return 0
+  const memberships = await ctx.db
+    .query('memberships')
+    .withIndex('by_user', (q) => q.eq('userId', userId))
+    .collect()
+  const membership = memberships.find((m) => m.groupId === group._id)
+  const setting = membership?.energyCheapestPush
+  if (!setting || !isEnergyCheapestPush(setting)) return 0
+  const site = await primarySiteOf(ctx, group._id)
+  if (!site) return 0
+  const [feed, contracts] = await Promise.all([
+    priceFeedOf(ctx, site._id),
+    ctx.db
+      .query('energyContracts')
+      .withIndex('by_site_validFrom', (q) => q.eq('siteId', site._id))
+      .collect(),
+  ])
+  const prices = await priceDay(ctx, feed, contracts, day)
+  if (!prices) return 0
+  const devices = await ctx.db
+    .query('pushDevices')
+    .withIndex('by_user', (q) => q.eq('userId', userId))
+    .collect()
+  const url = notificationPath(group.slug, payload.target)
+  const messages: PushMessage[] = []
+  for (const device of devices) {
+    const message = energyCheapestPushMessage(
+      prices,
+      setting,
+      MESSAGES[device.locale].energy,
+      device.locale,
+    )
+    if (message)
+      messages.push({ to: device.token, ...message, data: { url }, sound: 'default' })
+  }
+  if (messages.length === 0) return 0
   await ctx.scheduler.runAfter(0, internal.notifications.sendPush, {
     messages,
   })

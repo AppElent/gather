@@ -452,6 +452,23 @@ export const energy = {
     adminsOnly: 'Alleen beheerders van de Groep kunnen Enelogic koppelen.',
     onTheWeb: 'Koppel het in Gather op het web, onder Energie › Bronnen.',
   },
+  cheapestPush: {
+    settingsTitle: 'Energie-instellingen',
+    homeRow: 'Instellingen',
+    homeRowSub: 'Meldingen',
+    section: 'Meldingen',
+    toggle: 'Goedkoopste uren morgen',
+    negative: 'Ook negatieve prijzen',
+    negativeSub: 'Noemt de uren onder nul',
+    blockOf: 'Blok van',
+    hours: { one: '1 uur', other: '{count} uur' },
+    footer:
+      'Eén melding per dag, kort nadat de prijzen van morgen binnen zijn (meestal rond 14:00). Komen ze niet, dan krijg je niets. Alleen voor jou.',
+    title: 'Morgen goedkoopst: {from}–{to}',
+    body: 'Gemiddeld {price} per kWh.',
+    bodyNegative: '{windows} onder nul.',
+    tap: 'Tik voor de prijzen.',
+  },
   prices: {
     title: 'Prijzen',
     now: 'Stroom nu {price} per kWh',

@@ -113,3 +113,18 @@ test('a failed fetch is said in words with the last good time, and today stays',
   expect(byTestId('energy-prices-chart')).not.toBeNull()
   view.unmount()
 })
+
+test('the cheapest-hours push opens Prices on tomorrow (APP-499)', () => {
+  energyState.params = { day: '2026-11-24' }
+  const view = mount(createElement(EnergyPricesScreen))
+  expect(byTestId('segment-tomorrow')?.getAttribute('aria-selected')).toBe('true')
+  expect(label('energy-prices-chart')).toMatch(/^Price per hour tomorrow\./)
+  view.unmount()
+})
+
+test('a push tapped the day after opens on today', () => {
+  energyState.params = { day: '2026-11-23' }
+  const view = mount(createElement(EnergyPricesScreen))
+  expect(byTestId('segment-today')?.getAttribute('aria-selected')).toBe('true')
+  view.unmount()
+})

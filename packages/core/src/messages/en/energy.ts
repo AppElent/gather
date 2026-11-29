@@ -488,6 +488,24 @@ export const energy = {
     /** The phone's row: connecting happens on the web. */
     onTheWeb: 'Connect it in Gather on the web, under Energy › Sources.',
   },
+  /** The cheapest-hours push and where it is set (APP-499). */
+  cheapestPush: {
+    settingsTitle: 'Energy settings',
+    homeRow: 'Settings',
+    homeRowSub: 'Notifications',
+    section: 'Notifications',
+    toggle: 'Cheapest hours tomorrow',
+    negative: 'Also negative prices',
+    negativeSub: 'Names the hours below zero',
+    blockOf: 'Block of',
+    hours: { one: '1 hour', other: '{count} hours' },
+    footer:
+      'One notification a day, shortly after tomorrow’s prices arrive (usually around 14:00). If they don’t arrive, you get nothing. Only for you.',
+    title: 'Cheapest tomorrow: {from}–{to}',
+    body: 'Average {price} per kWh.',
+    bodyNegative: '{windows} below zero.',
+    tap: 'Tap for the prices.',
+  },
   /** Prices per hour, and where they come from (APP-493). */
   prices: {
     title: 'Prices',
