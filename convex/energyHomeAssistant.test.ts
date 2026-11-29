@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { ENERGY_CHANNEL_ORDER } from '@gather/core/energy'
+import { amsterdamDayStart, ENERGY_CHANNEL_ORDER } from '@gather/core/energy'
 import { readEnergyRefusal } from '@gather/core/refusals'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { alice, bob, carol } from '../test/convexHarness'
@@ -2021,5 +2021,109 @@ describe('an import and the connection it belongs to', () => {
     vi.setSystemTime(asked + 47 * DAY + 2 * HOUR)
     await saveTwenty(seeded, 'gridImport')
     expect(await rows(seeded.t, 'energyChannels')).toHaveLength(40)
+  })
+})
+
+describe('a solar channel switched off and on again (APP-1009)', () => {
+  const SOLAR = { kind: 'solar', statisticId: 'sensor.solar_energy' } as const
+  // After `NOW`: the test clock only goes forward.
+  const save = (seeded: Seeded, at: string, channels: (typeof IMPORT | typeof SOLAR)[]) => {
+    vi.setSystemTime(amsterdamDayStart(at))
+    return seeded.as.mutation(internal.energySources.saveConnection, {
+      ...HOME,
+      baseUrl: ADDRESS,
+      secret: TOKEN,
+      storedToken: false,
+      channels,
+    })
+  }
+  const solarChannels = async (seeded: Seeded) =>
+    (await rows(seeded.t, 'energyChannels')).filter(
+      (each) => each.kind === 'solar',
+    )
+
+  test('keeps every off period, and leaves its hours out of the month', async () => {
+    const seeded = await seed()
+    await save(seeded, '2026-12-02', [IMPORT, SOLAR])
+    await save(seeded, '2026-12-05', [IMPORT])
+    await save(seeded, '2026-12-08', [IMPORT, SOLAR])
+    await save(seeded, '2026-12-12', [IMPORT])
+
+    // The same channel carries on, with the first stretch off kept.
+    const [solar, ...others] = await solarChannels(seeded)
+    expect(others).toEqual([])
+    expect(solar?.offPeriods).toEqual([
+      { from: amsterdamDayStart('2026-12-05'), to: amsterdamDayStart('2026-12-08') },
+    ])
+    expect(solar?.retiredAt).toBe(amsterdamDayStart('2026-12-12'))
+
+    // A kWh at noon on every day, as an import of the whole month would store.
+    const days = Array.from(
+      { length: 15 },
+      (_, index) => `2026-12-${String(index + 2).padStart(2, '0')}`,
+    )
+    await seeded.t.run(async (ctx) => {
+      for (const day of days) {
+        await ctx.db.insert('energyIntervals', {
+          groupId: seeded.homeId,
+          channelId: solar?._id as Id<'energyChannels'>,
+          hourStart: amsterdamDayStart(day) + 12 * HOUR,
+          amount: 1,
+          estimated: false,
+        })
+      }
+    })
+    vi.setSystemTime(amsterdamDayStart('2026-12-20') + 9 * HOUR)
+    const month = await seeded.as.query(api.energySolar.month, {
+      ...HOME,
+      month: '2026-12',
+      today: '2026-12-20',
+    })
+    const produced = (day: string) =>
+      month?.days.find((each) => each.day === day)?.producedKwh
+    // On from the 2nd to the 4th and from the 8th to the 11th.
+    for (const day of ['2026-12-02', '2026-12-04', '2026-12-08', '2026-12-11']) {
+      expect(produced(day)).toBe(1)
+    }
+    // Off from the 5th to the 7th, and again from the 12th: unknown, not 0.
+    for (const day of ['2026-12-05', '2026-12-07', '2026-12-12', '2026-12-16']) {
+      expect(produced(day) ?? null).toBeNull()
+    }
+    const total = (month?.days ?? []).reduce(
+      (sum, each) => sum + (each.producedKwh ?? 0),
+      0,
+    )
+    expect(total).toBe(7)
+  })
+
+  test('an off period stays out of an hour of the Home card day', async () => {
+    const seeded = await seed()
+    await save(seeded, '2026-12-02', [IMPORT, SOLAR])
+    await save(seeded, '2026-12-05', [IMPORT])
+    await save(seeded, '2026-12-08', [IMPORT, SOLAR])
+    const [solar] = await solarChannels(seeded)
+    expect(solar?.retiredAt).toBeUndefined()
+    await seeded.t.run(async (ctx) => {
+      for (const day of ['2026-12-04', '2026-12-06', '2026-12-09']) {
+        await ctx.db.insert('energyIntervals', {
+          groupId: seeded.homeId,
+          channelId: solar?._id as Id<'energyChannels'>,
+          hourStart: amsterdamDayStart(day) + 12 * HOUR,
+          amount: 2,
+          estimated: false,
+        })
+      }
+    })
+    vi.setSystemTime(amsterdamDayStart('2026-12-20') + 9 * HOUR)
+    const month = await seeded.as.query(api.energyUsage.month, {
+      ...HOME,
+      month: '2026-12',
+      today: '2026-12-20',
+    })
+    const solarOf = (day: string) =>
+      month?.days.find((each) => each.day === day)?.solarKwh ?? null
+    expect(solarOf('2026-12-04')).toBe(2)
+    expect(solarOf('2026-12-06')).toBeNull()
+    expect(solarOf('2026-12-09')).toBe(2)
   })
 })

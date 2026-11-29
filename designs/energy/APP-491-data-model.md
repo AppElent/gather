@@ -83,6 +83,7 @@ Indexes `by_site`, `by_site_kind` (a month reads only the manual source, APP-921
 | `externalRef` | `v.string()` | no | HA statistic id, Enelogic measuring point, HomeWizard serial |
 | `assetId` | `v.id('energyAssets')` | no | Solar array or battery it belongs to; set by itself with one of a kind, picked under Sources with two or more (APP-1011) |
 | `retiredAt` | `v.number()` | no | Meter swap: the old channel stops, a new one starts |
+| `offPeriods` | `v.array(v.object({ from: v.number(), to: v.number() }))` | no | Each earlier stretch it was retired and switched on again, oldest first; its hours then stay out of totals. The stretch it is off now is still `retiredAt`; a row without the field has that one only (APP-1009) |
 
 Indexes `by_site`, `by_source`.
 

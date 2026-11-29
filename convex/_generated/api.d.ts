@@ -53,6 +53,7 @@ import type * as lib_energy from "../lib/energy.js";
 import type * as lib_energyAssetLinks from "../lib/energyAssetLinks.js";
 import type * as lib_energyChannelLimit from "../lib/energyChannelLimit.js";
 import type * as lib_energyManual from "../lib/energyManual.js";
+import type * as lib_energyOffPeriods from "../lib/energyOffPeriods.js";
 import type * as lib_energyPriceDay from "../lib/energyPriceDay.js";
 import type * as lib_energyPriceRows from "../lib/energyPriceRows.js";
 import type * as lib_energyUsage from "../lib/energyUsage.js";
@@ -207,6 +208,7 @@ declare const fullApi: ApiFromModules<{
   "lib/energyAssetLinks": typeof lib_energyAssetLinks;
   "lib/energyChannelLimit": typeof lib_energyChannelLimit;
   "lib/energyManual": typeof lib_energyManual;
+  "lib/energyOffPeriods": typeof lib_energyOffPeriods;
   "lib/energyPriceDay": typeof lib_energyPriceDay;
   "lib/energyPriceRows": typeof lib_energyPriceRows;
   "lib/energyUsage": typeof lib_energyUsage;

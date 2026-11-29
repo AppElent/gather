@@ -19,6 +19,7 @@ import {
   energyChannelKindValidator,
   energyContractKindValidator,
   energyFixedTariffsValidator,
+  energyOffPeriodValidator,
   energyPriceFeedStatusValidator,
   energyPriceProviderValidator,
   energyPriceScopeValidator,
@@ -1350,6 +1351,11 @@ export default defineSchema({
     ),
     /** A replaced meter: the channel of the meter that replaced it. */
     replacedByChannelId: v.optional(v.id('energyChannels')),
+    /**
+     * Each earlier time it was retired and switched on again, oldest first:
+     * its hours then stay out of the totals (APP-1009).
+     */
+    offPeriods: v.optional(v.array(energyOffPeriodValidator)),
   })
     .index('by_group', ['groupId'])
     .index('by_site', ['siteId'])

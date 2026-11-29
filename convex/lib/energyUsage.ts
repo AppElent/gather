@@ -39,6 +39,7 @@ import {
 import { v } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
+import { channelOffAt, channelOnWithin } from './energyOffPeriods'
 import { accountPrices, firstAccountPrice, marketPrices, priceFeedsOf } from './energyPriceRows'
 
 const HOUR_MS = 3_600_000
@@ -548,15 +549,18 @@ export async function computeEnergyRange(
       )
       .map(async ({ channel }) => ({
         channel,
-        intervals: await ctx.db
-          .query('energyIntervals')
-          .withIndex('by_channel_hour', (q) =>
-            q
-              .eq('channelId', channel._id)
-              .gte('hourStart', start)
-              .lt('hourStart', end),
-          )
-          .collect(),
+        // An hour while it was switched off is left out (APP-1009).
+        intervals: (
+          await ctx.db
+            .query('energyIntervals')
+            .withIndex('by_channel_hour', (q) =>
+              q
+                .eq('channelId', channel._id)
+                .gte('hourStart', start)
+                .lt('hourStart', end),
+            )
+            .collect()
+        ).filter((each) => !channelOffAt(channel, each.hourStart)),
       })),
   )
   const spans: ({ channel: Doc<'energyChannels'> } & Span)[] = []
@@ -564,7 +568,12 @@ export async function computeEnergyRange(
     await Promise.all(
       hourly.map(async ({ channel }) => {
         const span = await measuredSpan(ctx, channel._id, end)
-        if (span) spans.push({ channel, ...span })
+        // A stretch it was switched off leaves typed readings be (APP-1009).
+        if (span) {
+          for (const on of channelOnWithin(channel, span)) {
+            spans.push({ channel, ...on })
+          }
+        }
       }),
     )
   }
@@ -874,7 +883,8 @@ export async function firstHourOf(
 
 /**
  * When each of `channels` measured: from its first hour with a figure until
- * it retired (APP-922), or on while it is in use. A channel without hours has
+ * it retired (APP-922), or on while it is in use, without each stretch it was
+ * switched off (APP-1009). A channel without hours has
  * none. Reads one hour per channel.
  */
 async function measuringSpans(
@@ -888,12 +898,10 @@ async function measuringSpans(
         .withIndex('by_channel_hour', (q) => q.eq('channelId', channel._id))
         .first()
       return first
-        ? [
-            {
-              from: first.hourStart,
-              to: channel.retiredAt ?? Number.POSITIVE_INFINITY,
-            },
-          ]
+        ? channelOnWithin(channel, {
+            from: first.hourStart,
+            to: Number.POSITIVE_INFINITY,
+          })
         : []
     }),
   )
