@@ -124,7 +124,7 @@ export async function writeSavedSplitPot(
         paidBy: participantIds[expense.payer],
         category: 'other',
         split: {
-          mode: plan.mode,
+          mode: expense.mode,
           parts: expense.parts.map((part) => ({
             participantId: participantIds[part.participant],
             owedCents: part.owedCents,

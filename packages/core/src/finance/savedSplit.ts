@@ -16,6 +16,7 @@
  */
 
 import type { Cents } from './money'
+import { splitPotExpense } from './pots'
 
 export interface SavedSplitParty {
   userId?: string
@@ -41,10 +42,13 @@ export interface SavedSplit {
 export interface SavedSplitPot {
   /** In order: the participants, then anyone who only paid or only owes. */
   participants: SavedSplitParty[]
-  /** `equal` stays equal; a custom split is kept as exact amounts. */
-  mode: 'equal' | 'exact'
   /** One per payment, in order. Indices point into `participants`. */
   expenses: {
+    /**
+     * `equal` only when an equal split of this expense gives exactly its parts,
+     * so editing it later cannot move a cent; otherwise exact amounts.
+     */
+    mode: 'equal' | 'exact'
     payer: number
     amountCents: Cents
     label?: string
@@ -111,22 +115,44 @@ export function potFromSavedSplit(split: SavedSplit): SavedSplitPot {
 
   return {
     participants,
-    mode: split.mode === 'custom' ? 'exact' : 'equal',
-    expenses: split.payments.map((payment, row) => ({
-      payer: indexOf(payment.party),
-      amountCents: payment.amountCents,
-      ...(payment.label !== undefined ? { label: payment.label } : {}),
-      parts: sharers.map((participant, column) => ({
+    expenses: split.payments.map((payment, row) => {
+      const payer = indexOf(payment.party)
+      const parts = sharers.map((participant, column) => ({
         participant,
         owedCents: grid[row][column],
-      })),
-    })),
+      }))
+      return {
+        mode:
+          split.mode === 'equal' && splitsEqually(payment.amountCents, payer, parts)
+            ? 'equal'
+            : 'exact',
+        payer,
+        amountCents: payment.amountCents,
+        ...(payment.label !== undefined ? { label: payment.label } : {}),
+        parts,
+      }
+    }),
     settlements: split.transfers.map((transfer) => ({
       from: indexOf(transfer.from),
       to: indexOf(transfer.to),
       amountCents: transfer.amountCents,
     })),
   }
+}
+
+/** Whether the pot's own equal split of this expense gives these parts. */
+function splitsEqually(
+  amountCents: Cents,
+  payer: number,
+  parts: { participant: number; owedCents: Cents }[],
+) {
+  const equal = splitPotExpense({
+    amountCents,
+    paidBy: String(payer),
+    mode: 'equal',
+    parts: parts.map((part) => ({ participantId: String(part.participant) })),
+  })
+  return equal.every((cents, i) => cents === parts[i].owedCents)
 }
 
 /** `amount` over `weights` by largest remainder; adds up to `amount`. */

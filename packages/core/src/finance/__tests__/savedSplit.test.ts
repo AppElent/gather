@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { potBalances, settledBalances } from '../pots'
+import { potBalances, settledBalances, splitPotExpense } from '../pots'
 import { potFromSavedSplit, type SavedSplit } from '../savedSplit'
 
 const anne = { userId: 'u-anne', name: 'Anne' }
@@ -59,7 +59,7 @@ describe('potFromSavedSplit', () => {
   it('turns each payment into an expense paid by its payer', () => {
     const pot = potFromSavedSplit(weekend)
     expect(pot.participants).toEqual([anne, bram, sam])
-    expect(pot.mode).toBe('equal')
+    expect(pot.expenses.map((e) => e.mode)).toEqual(['equal', 'equal'])
     expect(
       pot.expenses.map((e) => [e.payer, e.amountCents, e.label]),
     ).toEqual([
@@ -105,7 +105,7 @@ describe('potFromSavedSplit', () => {
       ],
       transfers: [],
     })
-    expect(pot.mode).toBe('exact')
+    expect(pot.expenses.every((e) => e.mode === 'exact')).toBe(true)
     expect(owedPer(pot)).toEqual([0, 3, 997])
     for (const expense of pot.expenses)
       expect(expense.parts.reduce((sum, p) => sum + p.owedCents, 0)).toBe(
@@ -161,5 +161,36 @@ describe('potFromSavedSplit', () => {
       1_000,
     )
     expect([...balances(pot).values()].some((cents) => cents !== 0)).toBe(true)
+  })
+
+  it('keeps an equal expense exact when an equal split would move a cent', () => {
+    const pot = potFromSavedSplit({
+      payments: [
+        { party: anne, amountCents: 100 },
+        { party: anne, amountCents: 100 },
+      ],
+      participants: [anne, bram, sam],
+      mode: 'equal',
+      owed: [
+        { party: anne, amountCents: 67 },
+        { party: bram, amountCents: 67 },
+        { party: sam, amountCents: 66 },
+      ],
+      transfers: [],
+    })
+    expect(owedPer(pot)).toEqual([67, 67, 66])
+    expect(pot.expenses.map((e) => e.mode).sort()).toEqual(['equal', 'exact'])
+    // An expense marked equal recalculates to exactly its frozen parts.
+    for (const expense of pot.expenses.filter((e) => e.mode === 'equal'))
+      expect(
+        splitPotExpense({
+          amountCents: expense.amountCents,
+          paidBy: String(expense.payer),
+          mode: 'equal',
+          parts: expense.parts.map((p) => ({
+            participantId: String(p.participant),
+          })),
+        }),
+      ).toEqual(expense.parts.map((p) => p.owedCents))
   })
 })

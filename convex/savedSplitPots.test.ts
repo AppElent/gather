@@ -200,10 +200,12 @@ describe('migrateSplitScenarios', () => {
       amountCents: 1_501,
       paidBy: d,
     })
-    // The split mode is kept, and the frozen owed per person is recorded.
+    // Equal stays equal where it gives the frozen parts; the Ferry's extra cent
+    // went to Alice, not to its payer, so it is kept as exact amounts.
+    expect(byDescription.get('Cottage')?.split.mode).toBe('equal')
+    expect(byDescription.get('Ferry')?.split.mode).toBe('exact')
     const owed = new Map<string, number>()
     for (const e of pot.expenses) {
-      expect(e.split.mode).toBe('equal')
       for (const part of e.split.parts)
         owed.set(part.participantId, (owed.get(part.participantId) ?? 0) + part.owedCents)
     }
