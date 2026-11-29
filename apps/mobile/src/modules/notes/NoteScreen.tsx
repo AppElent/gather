@@ -255,7 +255,7 @@ export function Note({ noteId }: { noteId: string }) {
     actions.editNote(id, patch, from.updatedAt).then(
       (result) => {
         if (result?.status === 'conflict') {
-          settled()
+          const done = settled()
           const theirs = result.note
           // This screen's own save may have landed since this one was sent.
           const now = baseRef.current
@@ -266,12 +266,25 @@ export function Note({ noteId }: { noteId: string }) {
             isOwnSave(id, theirs) ||
             !overlaps(patch, typedOn, theirs)
           ) {
+            // A field sent again since has newer text on its way: this older
+            // text is not sent after it (APP-996 review).
+            const latest: Partial<NoteText> = {}
+            for (const each of FIELDS)
+              if (
+                patch[each] !== undefined &&
+                inFlight.current[each]?.text === patch[each]
+              )
+                latest[each] = patch[each]
+            if (Object.keys(latest).length === 0) {
+              if (done && mounted.current) setStatus('saved')
+              return
+            }
             baseRef.current = {
               title: theirs.title,
               body: theirs.body,
               updatedAt: theirs.updatedAt,
             }
-            send(id, patch, saved, base)
+            send(id, latest, saved, base)
             return
           }
           conflicted(patch, saved, base, from, theirs)
