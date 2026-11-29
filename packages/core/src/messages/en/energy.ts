@@ -152,6 +152,11 @@ export const energy = {
     setupGas: 'Gas',
     setupGasHint: 'A gas meter in the house.',
     setupSubmit: 'Add these meters',
+    /** Once nothing measures electricity, next to typed gas (APP-723). */
+    electricityTitle: 'Add your electricity meter',
+    electricityBody:
+      'Nothing measures your electricity now. Add the meter to type its readings too.',
+    electricitySubmit: 'Add electricity meter',
     /** Deleting a typed reading (APP-714). */
     recentHeading: 'Typed readings',
     recentRow: '{value} {unit} on {date}',

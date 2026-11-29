@@ -351,9 +351,13 @@ export const remove = mutation({
 /**
  * Name the meters a Group reads itself: electricity from the grid (with or
  * without an off-peak and a normal counter), what goes back to it, and gas.
- * The address gets a meter-readings source when it has none yet. Once a site
- * has typed meters, a replaced meter is `swapMeter` under Sources (APP-721),
- * so asking again is refused.
+ * The address gets a meter-readings source when it has none yet. A kind a
+ * connected source measures whole gets no typed meter at all (APP-723): a
+ * hidden one would come back on disconnect, a meter the Member never chose.
+ * Once a site has typed meters, only a kind it has none of yet is added, so
+ * electricity can follow once Home Assistant stops measuring it; a replaced
+ * meter is `swapMeter` under Sources (APP-721), and asking again for meters
+ * the site already has is refused.
  */
 export const setupChannels = mutation({
   args: {
@@ -369,7 +373,16 @@ export const setupChannels = mutation({
     const site = await primarySiteOf(ctx, group._id)
     if (!site) throw new ConvexError(energyRefusal('notFound'))
     const existing = await manualChannels(ctx, site._id)
-    if (existing.channels.length > 0) {
+    const measured = await measuredKinds(ctx, site._id)
+    const wanted = METER_KINDS.filter(
+      (kind) =>
+        (kind === 'gridImport' ||
+          (kind === 'gridExport' && args.export) ||
+          (kind === 'gas' && args.gas)) &&
+        !measured.includes(kind) &&
+        !existing.channels.some((each) => each.kind === kind),
+    )
+    if (existing.channels.length > 0 && wanted.length === 0) {
       throw new ConvexError(energyRefusal('channelsExist'))
     }
     let sourceId = existing.source?._id
@@ -395,9 +408,9 @@ export const setupChannels = mutation({
         meters.push({ kind, unit: 'kWh' })
       }
     }
-    electricity('gridImport')
-    if (args.export) electricity('gridExport')
-    if (args.gas) meters.push({ kind: 'gas', unit: 'm3' })
+    if (wanted.includes('gridImport')) electricity('gridImport')
+    if (wanted.includes('gridExport')) electricity('gridExport')
+    if (wanted.includes('gas')) meters.push({ kind: 'gas', unit: 'm3' })
     // A meter retired because a source measures it keeps its readings and
     // comes back; a replaced one (APP-721) never does.
     const retired = (

@@ -1,6 +1,7 @@
 import {
   checkEnergyReading,
   type EnergyReadingProblem,
+  energyNeedsElectricityMeter,
   parseMeterReading,
 } from '@gather/core/energy'
 import { energyChannelName } from '@gather/core/energy-present'
@@ -22,6 +23,7 @@ import {
   PRIMARY,
   readingDate,
   readingNumber,
+  SECONDARY,
   useEnergyRefusal,
   useEnergyToday,
 } from './energyShared'
@@ -37,7 +39,9 @@ type RecentReading = FunctionReturnType<typeof api.energyReadings.recent>[number
  * before it is refused inline, before anything is sent, because a meter only
  * counts up: a new meter is a new channel under Sources. A site without typed
  * meters first says which ones it reads. Below the form, the readings typed
- * lately, each with a Delete that asks first (APP-714).
+ * lately, each with a Delete that asks first (APP-714). A site that typed
+ * only gas while Home Assistant measured electricity is offered the
+ * electricity meter once nothing measures it (APP-723).
  */
 export function EnergyReadingsPage() {
   const group = useRequiredCurrentGroup()
@@ -95,6 +99,13 @@ export function EnergyReadingsPage() {
             form={form}
             day={day}
           />
+          {energyNeedsElectricityMeter(form) ? (
+            <SetupMeters
+              groupSlug={group.slug}
+              measured={form.measured}
+              electricityOnly
+            />
+          ) : null}
           <RecentReadings groupSlug={group.slug} />
         </>
       )}
@@ -382,13 +393,18 @@ function ReadingsForm({
   )
 }
 
-/** Which meters the Group reads: one channel per counter. */
+/**
+ * Which meters the Group reads: one channel per counter. `electricityOnly`
+ * adds the electricity meter to a site that reads other meters already.
+ */
 function SetupMeters({
   groupSlug,
   measured,
+  electricityOnly = false,
 }: {
   groupSlug: string
   measured: ReadingForm['measured']
+  electricityOnly?: boolean
 }) {
   const { messages } = useI18n()
   const copy = messages.energy.readings
@@ -415,7 +431,7 @@ function SetupMeters({
             hint: copy.setupSplitHint,
           },
         ]),
-    ...(measured.includes('gridExport')
+    ...(electricityOnly || measured.includes('gridExport')
       ? []
       : [
           {
@@ -424,7 +440,7 @@ function SetupMeters({
             hint: copy.setupExportHint,
           },
         ]),
-    ...(measured.includes('gas')
+    ...(electricityOnly || measured.includes('gas')
       ? []
       : [{ key: 'gas' as const, label: copy.setupGas, hint: copy.setupGasHint }]),
   ]
@@ -450,10 +466,18 @@ function SetupMeters({
     <form onSubmit={submit} noValidate>
       <SurfaceCard className="grid gap-3">
         <h3 className="m-0 text-lg font-semibold">
-          {covered ? copy.measuredTitle : copy.setupTitle}
+          {electricityOnly
+            ? copy.electricityTitle
+            : covered
+              ? copy.measuredTitle
+              : copy.setupTitle}
         </h3>
         <p className="m-0 text-sm text-[var(--muted)]">
-          {covered ? copy.measuredBody : copy.setupBody}
+          {electricityOnly
+            ? copy.electricityBody
+            : covered
+              ? copy.measuredBody
+              : copy.setupBody}
         </p>
         {options.map((option) => (
           <label
@@ -492,13 +516,14 @@ function SetupMeters({
           <div>
             <button
               type="submit"
-              className={PRIMARY}
+              // Below the readings form, whose Save stays the one primary action.
+              className={electricityOnly ? SECONDARY : PRIMARY}
               disabled={
                 saving ||
                 (covered && !options.some((option) => choice[option.key]))
               }
             >
-              {copy.setupSubmit}
+              {electricityOnly ? copy.electricitySubmit : copy.setupSubmit}
             </button>
           </div>
         )}

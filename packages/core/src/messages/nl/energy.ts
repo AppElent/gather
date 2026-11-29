@@ -133,6 +133,10 @@ export const energy = {
     setupGas: 'Gas',
     setupGasHint: 'Een gasmeter in huis.',
     setupSubmit: 'Voeg deze meters toe',
+    electricityTitle: 'Voeg je stroommeter toe',
+    electricityBody:
+      'Niets meet je stroom nu. Voeg de meter toe om ook die standen in te vullen.',
+    electricitySubmit: 'Voeg stroommeter toe',
     recentHeading: 'Getypte standen',
     recentRow: '{value} {unit} op {date}',
     deleteReading: '{channel} van {date} verwijderen',

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   energyChannelsOverlap,
+  energyNeedsElectricityMeter,
   energyProposals,
   energyReadingOverdue,
   energySourceProblemValue,
@@ -355,5 +356,26 @@ describe('channels, problems and overdue meters', () => {
     expect(energyReadingOverdue(now - 14 * 24 * HOUR, now)).toBe(false)
     expect(energyReadingOverdue(now - 14 * 24 * HOUR - 1, now)).toBe(true)
     expect(energyReadingOverdue(null, now)).toBe(true)
+  })
+})
+
+describe('energyNeedsElectricityMeter (APP-723)', () => {
+  const gas = { kind: 'gas' } as const
+  test('typed gas with nothing measuring electricity asks for its meter', () => {
+    expect(energyNeedsElectricityMeter({ channels: [gas], measured: [] })).toBe(true)
+  })
+  test('not while a source measures electricity, or a typed meter counts it', () => {
+    expect(
+      energyNeedsElectricityMeter({ channels: [gas], measured: ['gridImport'] }),
+    ).toBe(false)
+    expect(
+      energyNeedsElectricityMeter({
+        channels: [{ kind: 'gridImport' }, gas],
+        measured: [],
+      }),
+    ).toBe(false)
+  })
+  test('not before any meter is set up: the setup card asks then', () => {
+    expect(energyNeedsElectricityMeter({ channels: [], measured: [] })).toBe(false)
   })
 })

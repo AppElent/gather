@@ -59,6 +59,23 @@ export function energyChannelCovered(
 }
 
 /**
+ * Whether the readings screen offers to add an electricity meter (APP-723):
+ * the Group types readings, but no typed meter counts electricity and no
+ * connected source measures it, as after Home Assistant is disconnected from
+ * a site that typed only gas.
+ */
+export function energyNeedsElectricityMeter(form: {
+  channels: readonly { kind: EnergyChannelKind }[]
+  measured: readonly EnergyChannelKind[]
+}): boolean {
+  return (
+    form.channels.length > 0 &&
+    !form.measured.includes('gridImport') &&
+    !form.channels.some((each) => each.kind === 'gridImport')
+  )
+}
+
+/**
  * Whether a typed meter is overdue: no reading for two weeks. Shown in
  * `danger` words under Sources.
  */
