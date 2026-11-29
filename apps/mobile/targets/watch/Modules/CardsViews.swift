@@ -145,13 +145,14 @@ struct CardScreen: View {
 
   private struct Placed {
     let layout: BarcodeLayout
-    /// The code's top left in the screen's pixels: whole, so every edge is.
+    /// The code's top left in the canvas's pixels: whole, so every edge is,
+    /// as long as the canvas starts on a whole point (safe-area insets are).
     let origin: (x: Int, y: Int)
     /// The code's bottom, in points, for the number under it.
     let bottom: CGFloat
   }
 
-  /// A linear code as wide as the screen and about a third as tall, a matrix
+  /// A linear code as wide as the screen and two fifths as tall, a matrix
   /// code as large as the room above the number leaves.
   private func place(in size: CGSize) -> Placed? {
     guard let barcode = card.barcode else { return nil }

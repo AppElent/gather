@@ -124,7 +124,7 @@ A caller without a valid key is not counted: it costs one indexed read.
 - The same change sent twice leaves one row.
 - Every `BARCODE_FORMATS` entry encodes; `convex/watch.test.ts` covers all of
   this.
-- Every format, drawn at a 41 mm watch's pixels, decodes with Vision
+- Every format, drawn at a 40 mm watch's pixels, decodes with Vision
   (`watch-core-tests/LoyaltyCardsTests.swift`, on the server's own encoding in
   `Fixtures/cards.json`, which `convex/lib/watchBarcodes.fixture.test.ts`
   keeps current). A till's scanner is still tested by hand.

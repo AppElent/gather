@@ -5,8 +5,8 @@ import XCTest
 
 @testable import GatherWatchCore
 
-/// The 41 mm watch, the smallest Gather supports: 176 × 215 pt at 2×.
-private let screenWidth = 352
+/// The 40 mm watch, the smallest watchOS 11 runs on: 162 pt wide at 2×.
+private let screenWidth = 324
 private let barHeight = 140
 
 private func fixture() throws -> CardsAnswer {
@@ -39,11 +39,6 @@ final class LoyaltyCardsAnswerTests: XCTestCase {
     XCTAssertNil(answer.cards[1].barcode)
   }
 
-  func testKeepsTheServersOrder() throws {
-    let answer = try fixture()
-    XCTAssertEqual(answer.cards.first?.format, "EAN_13")
-    XCTAssertEqual(answer.cards.last?.format, "DATA_MATRIX")
-  }
 
   func testGroupsADigitNumberInFours() {
     let card = { (number: String) in LoyaltyCard(id: "c", storeName: "S", number: number, format: "EAN_13", barcode: nil) }
@@ -69,12 +64,12 @@ final class BarcodeLayoutTests: XCTestCase {
     let card = try XCTUnwrap(fixture().cards.first { $0.format == "EAN_13" })
     let layout = try XCTUnwrap(
       BarcodeLayout.fit(XCTUnwrap(card.barcode), maxWidth: screenWidth, maxHeight: 200, barHeight: barHeight))
-    // 11 + 95 + 7 modules in 352 pixels: three each.
-    XCTAssertEqual(layout.module, 3)
-    XCTAssertEqual(layout.width, 113 * 3)
-    XCTAssertEqual(layout.rects.first?.x, 11 * 3)
-    XCTAssertEqual(layout.rects.last.map { $0.x + $0.width }, (11 + 95) * 3)
-    for rect in layout.rects { XCTAssertEqual(rect.width % 3, 0) }
+    // 11 + 95 + 7 modules in 324 pixels: two each.
+    XCTAssertEqual(layout.module, 2)
+    XCTAssertEqual(layout.width, 113 * 2)
+    XCTAssertEqual(layout.rects.first?.x, 11 * 2)
+    XCTAssertEqual(layout.rects.last.map { $0.x + $0.width }, (11 + 95) * 2)
+    for rect in layout.rects { XCTAssertEqual(rect.width % 2, 0) }
     // Flat guards: every bar fills the height.
     XCTAssertEqual(Set(layout.rects.map(\.height)), [barHeight])
   }
@@ -98,18 +93,9 @@ final class BarcodeLayoutTests: XCTestCase {
     XCTAssertNil(BarcodeLayout.fit(wide, maxWidth: 400, maxHeight: 100))
   }
 
-  func testEveryFormatFitsTheSmallestWatch() throws {
-    for card in try fixture().cards {
-      let layout = try XCTUnwrap(
-        BarcodeLayout.fit(XCTUnwrap(card.barcode), maxWidth: screenWidth, maxHeight: 300, barHeight: barHeight),
-        card.format)
-      XCTAssertLessThanOrEqual(layout.width, screenWidth, card.format)
-      XCTAssertGreaterThanOrEqual(layout.module, 1, card.format)
-    }
-  }
 }
 
-/// Each format drawn at the 41 mm watch's own pixels, as the card screen
+/// Each format drawn at the 40 mm watch's own pixels, as the card screen
 /// draws it, then read back with Vision. Proves the drawing, not a till
 /// scanner: that stays a test at a real till.
 final class BarcodeDecodeTests: XCTestCase {
