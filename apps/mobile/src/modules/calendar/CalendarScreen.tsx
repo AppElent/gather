@@ -106,10 +106,24 @@ export function CalendarScreen({
   const [navigation, setNavigation] = useState(() =>
     initialCalendarNavigation(today, preferredView),
   )
+  /**
+   * Views this root saved that the server has not echoed yet. An echo is not
+   * a new choice: Month then Agenda tapped quickly must not bounce back to
+   * Month when Month's save lands first.
+   */
+  const ownSaves = useRef<CalendarView[]>([])
+  const saveView = (view: CalendarView) => {
+    ownSaves.current.push(view)
+    onViewChange(view)
+  }
   // "Opens in" changed in Calendar settings while this root stayed mounted
   // under it: show that view on the way back, keeping the date and scroll.
-  // A change made here already matches, so this does nothing then.
   useEffect(() => {
+    const echo = ownSaves.current.indexOf(preferredView)
+    if (echo >= 0) {
+      ownSaves.current.splice(0, echo + 1)
+      return
+    }
     setNavigation((current) =>
       current.preferredView === preferredView
         ? current
@@ -167,7 +181,7 @@ export function CalendarScreen({
     // The preference, not the presentation: after an automatic collapse the
     // header already shows Week, and a drag that keeps it there is a choice.
     if (next.preferredView !== navigation.preferredView)
-      onViewChange(next.preferredView)
+      saveView(next.preferredView)
   }
 
   return (
@@ -224,7 +238,7 @@ export function CalendarScreen({
           }
           onView={(view: CalendarView) => {
             setNavigation((current) => setCalendarView(current, view))
-            if (view !== navigation.preferredView) onViewChange(view)
+            if (view !== navigation.preferredView) saveView(view)
           }}
         />
         {/* box-none: the row itself never takes a touch, but the draft pill does. */}

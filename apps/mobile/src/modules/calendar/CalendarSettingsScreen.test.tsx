@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { act, createElement } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { en } from '../../i18n/messages/en'
-import { mount, settle } from '../../testing/dom'
+import { mount } from '../../testing/dom'
 
 const state = vi.hoisted(() => ({
   preferences: undefined as unknown,
@@ -21,6 +21,14 @@ const state = vi.hoisted(() => ({
   setVisibility: vi.fn(async (_args: unknown) => null),
   sheets: [] as string[],
   manageHidden: undefined as readonly string[] | undefined,
+  filters: undefined as
+    | {
+        peopleFilter: { userIds: string[]; includeUnassigned: boolean } | null
+        onPeople: (
+          filter: { userIds: string[]; includeUnassigned: boolean } | null,
+        ) => void
+      }
+    | undefined,
   manageVisibility: undefined as
     | ((id: string, visible: boolean) => void)
     | undefined,
@@ -157,7 +165,8 @@ vi.mock('../../ui/inset-list', async () => {
   }
 })
 vi.mock('./CalendarFilters', () => ({
-  CalendarFilters: () => {
+  CalendarFilters: (props: NonNullable<typeof state.filters>) => {
+    state.filters = props
     state.sheets.push('people')
     return null
   },
@@ -229,32 +238,67 @@ test('Opens in shows the remembered view, and the picker saves another', () => {
   view.unmount()
 })
 
-test('a second view picked before the first is saved still counts', async () => {
-  let release = () => {}
-  state.setPreferences.mockImplementation(
+/** Make `mock` hold each call until its release is called, in call order. */
+function holdCalls(mock: typeof state.setPreferences) {
+  const releases: (() => void)[] = []
+  mock.mockImplementation(
     () =>
       new Promise((resolve) => {
-        release = () => resolve(null)
+        releases.push(() => resolve(null))
       }),
   )
+  return releases
+}
+
+test('a later view choice wins over earlier saves still landing', async () => {
+  state.preferences = { ...(state.preferences as object), view: 'week' }
+  const releases = holdCalls(state.setPreferences)
   const view = mount(createElement(CalendarSettingsScreen))
-  act(() => state.menu?.onPressAction({ nativeEvent: { event: 'agenda' } }))
-  // The server still says Month; the row already says Agenda.
-  expect(byTestId(view.container, 'calendar-settings-view')?.textContent).toBe(
-    'Opens inAgenda',
+  const row = () => byTestId(view.container, 'calendar-settings-view')
+  const pick = (event: string) =>
+    act(() => state.menu?.onPressAction({ nativeEvent: { event } }))
+  pick('month')
+  pick('agenda')
+  // The server still says Week; the row already says Agenda.
+  expect(row()?.textContent).toBe('Opens inAgenda')
+  pick('month')
+  expect(state.setPreferences).toHaveBeenCalledTimes(3)
+  // The first Month save lands: it must not clear the last Month choice.
+  await act(async () => releases[0]?.())
+  state.preferences = { ...(state.preferences as object), view: 'month' }
+  view.rerender(createElement(CalendarSettingsScreen))
+  // Agenda's save lands next and the server says Agenda for a moment.
+  await act(async () => releases[1]?.())
+  state.preferences = { ...(state.preferences as object), view: 'agenda' }
+  view.rerender(createElement(CalendarSettingsScreen))
+  expect(row()?.textContent).toBe('Opens inMonth')
+  await act(async () => releases[2]?.())
+  state.setPreferences.mockImplementation(async () => null)
+  view.unmount()
+})
+
+test('a second people tap builds on the first before it is saved', async () => {
+  const releases = holdCalls(state.setPreferences)
+  const view = mount(createElement(CalendarSettingsScreen))
+  act(() => byTestId(view.container, 'calendar-settings-people')?.click())
+  act(() =>
+    state.filters?.onPeople({ userIds: ['u2', 'u1'], includeUnassigned: true }),
   )
-  act(() => state.menu?.onPressAction({ nativeEvent: { event: 'month' } }))
-  expect(state.setPreferences).toHaveBeenLastCalledWith({
-    groupSlug: 'huize',
-    view: 'month',
+  // The sheet already has the new filter, so its next tap starts from it.
+  expect(state.filters?.peopleFilter).toEqual({
+    userIds: ['u2', 'u1'],
+    includeUnassigned: true,
   })
-  act(() => release())
-  await settle()
+  expect(
+    byTestId(view.container, 'calendar-settings-people')?.textContent,
+  ).toBe('Events fromEric, Sanne, Unassigned')
+  await act(async () => releases[0]?.())
   state.setPreferences.mockImplementation(async () => null)
   view.unmount()
 })
 
 test('a switch per calendar shows and hides it', async () => {
+  const releases = holdCalls(state.setVisibility)
   const view = mount(createElement(CalendarSettingsScreen))
   const family = byTestId(view.container, 'calendar-settings-calendar-c1') as HTMLInputElement
   const football = byTestId(view.container, 'calendar-settings-calendar-c2') as HTMLInputElement
@@ -266,13 +310,21 @@ test('a switch per calendar shows and hides it', async () => {
     calendarId: 'c2',
     visible: true,
   })
-  // Manage shows what the switch shows mid-write, and a second write for the
-  // same calendar waits for the first.
+  // Manage shows what the switch shows mid-write, and turning it back off
+  // there is sent too, not dropped: the last write wins.
   act(() => byTestId(view.container, 'calendar-settings-manage')?.click())
   expect(state.manageHidden).toEqual([])
   act(() => state.manageVisibility?.('c2', false))
-  expect(state.setVisibility).toHaveBeenCalledOnce()
-  await settle()
+  expect(state.setVisibility).toHaveBeenLastCalledWith({
+    groupSlug: 'huize',
+    calendarId: 'c2',
+    visible: false,
+  })
+  expect(state.manageHidden).toEqual(['c2'])
+  await act(async () => {
+    for (const release of releases) release()
+  })
+  state.setVisibility.mockImplementation(async () => null)
   view.unmount()
 })
 

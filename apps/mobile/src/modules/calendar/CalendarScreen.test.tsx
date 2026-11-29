@@ -247,3 +247,20 @@ test('a view picked in Calendar settings shows when you come back', () => {
   expect(baseProps.onViewChange).not.toHaveBeenCalled()
   view.unmount()
 })
+
+test('quick taps are not undone by their own saves landing', () => {
+  const props = { ...baseProps, today: '2026-11-24' }
+  const view = mount(createElement(CalendarScreen, props))
+  act(() => captured.onView?.('month'))
+  act(() => captured.onView?.('agenda'))
+  expect(captured.presentation).toBe('agenda')
+  // Month's save echoes back first, then Agenda's: the switch stays put.
+  view.rerender(createElement(CalendarScreen, { ...props, preferredView: 'month' }))
+  expect(captured.presentation).toBe('agenda')
+  view.rerender(createElement(CalendarScreen, { ...props, preferredView: 'agenda' }))
+  expect(captured.presentation).toBe('agenda')
+  // A change from Calendar settings after that still shows.
+  view.rerender(createElement(CalendarScreen, { ...props, preferredView: 'week' }))
+  expect(captured.presentation).toBe('week')
+  view.unmount()
+})

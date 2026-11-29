@@ -70,10 +70,16 @@ export function CalendarSettingsScreen() {
   // What a switch shows while its write is in flight, so a controlled Switch
   // does not flick back before the server agrees.
   const [intended, setIntended] = useState<Record<string, boolean>>({})
-  const inFlight = useRef(new Set<string>())
+  // Writes in flight per calendar. Convex runs one client's mutations in
+  // order, so the last one sent wins and `intended` holds it until all land.
+  const inFlight = useRef(new Map<string, number>())
   // The view and people chosen here but not yet back from the server, so a
   // second choice compares against the first rather than a stale snapshot.
-  const [pendingView, setPendingView] = useState<CalendarView | null>(null)
+  // Each pending choice is its own object, so an earlier save of the same
+  // value cannot clear a later one.
+  const [pendingView, setPendingView] = useState<{
+    view: CalendarView
+  } | null>(null)
   const [pendingPeople, setPendingPeople] = useState<{
     filter: CalendarPeopleFilter | null
   } | null>(null)
@@ -81,7 +87,7 @@ export function CalendarSettingsScreen() {
   const title = fmt(t.settings.modulePage.title, {
     module: t.modules.byId.calendar.label,
   })
-  const view = pendingView ?? preferences?.view ?? 'week'
+  const view = pendingView?.view ?? preferences?.view ?? 'week'
   const hidden: readonly string[] = preferences?.hiddenCalendarIds ?? []
   const peopleFilter = pendingPeople
     ? pendingPeople.filter
@@ -100,11 +106,12 @@ export function CalendarSettingsScreen() {
   const saveView = (next: CalendarView) => {
     if (next === view) return
     haptics.selectionChanged()
-    setPendingView(next)
+    const pending = { view: next }
+    setPendingView(pending)
     setPreferences({ groupSlug: group.slug, view: next })
       .catch(() => haptics.actionFailed())
       .finally(() =>
-        setPendingView((current) => (current === next ? null : current)),
+        setPendingView((current) => (current === pending ? null : current)),
       )
   }
   const savePeople = (filter: CalendarPeopleFilter | null) => {
@@ -125,9 +132,8 @@ export function CalendarSettingsScreen() {
       )
   }
   const showCalendar = (id: string, visible: boolean) => {
-    // One write per calendar at a time, from the switch or from Manage.
-    if (inFlight.current.has(id)) return
-    inFlight.current.add(id)
+    const count = inFlight.current.get(id) ?? 0
+    inFlight.current.set(id, count + 1)
     setIntended((current) => ({ ...current, [id]: visible }))
     setVisibility({
       groupSlug: group.slug,
@@ -137,6 +143,11 @@ export function CalendarSettingsScreen() {
       .then(() => haptics.selectionChanged())
       .catch(() => haptics.actionFailed())
       .finally(() => {
+        const left = (inFlight.current.get(id) ?? 1) - 1
+        if (left > 0) {
+          inFlight.current.set(id, left)
+          return
+        }
         inFlight.current.delete(id)
         setIntended(({ [id]: _settled, ...rest }) => rest)
       })
@@ -195,7 +206,6 @@ export function CalendarSettingsScreen() {
                   <Switch
                     testID={`calendar-settings-calendar-${calendar.id}`}
                     value={visible}
-                    disabled={calendar.id in intended}
                     accessibilityLabel={calendar.name}
                     onValueChange={(on) => showCalendar(calendar.id, on)}
                     trackColor={{ false: tokens.surface2 }}
