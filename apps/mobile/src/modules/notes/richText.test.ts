@@ -290,6 +290,18 @@ describe('a photo line (APP-349)', () => {
     expect(next.selection).toEqual({ start: 3, end: 3 })
   })
 
+  test('a link laid over a selection with a photo leaves the photo', () => {
+    const doc = fromMarkdown(body)
+    const linked = setLink(
+      doc,
+      { start: 0, end: doc.text.length },
+      'https://example.com',
+    )
+    expect(toMarkdown(linked.doc)).toBe(
+      '[Packing](https://example.com)\n![Beach](note-image:abc123)\n[Done](https://example.com)',
+    )
+  })
+
   test('a photo address is not a link to the toolbar', () => {
     const doc = fromMarkdown(body)
     expect(formatsAt(doc, at('Packing\n📷 Be'.length), null).link).toBeNull()

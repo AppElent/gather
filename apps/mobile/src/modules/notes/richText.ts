@@ -678,8 +678,9 @@ export function setLink(
     const at = start + href.length
     return { doc: made, selection: { start: at, end: at }, typing: PLAIN }
   }
+  // A photo's line keeps its address: a link is not laid over it (APP-349).
   const next = doc.styles.map((s, i) =>
-    i >= start && i < end && doc.text[i] !== '\n'
+    i >= start && i < end && doc.text[i] !== '\n' && !isImageHref(s.href)
       ? styleOf(s.bold, s.italic, href)
       : s,
   )
