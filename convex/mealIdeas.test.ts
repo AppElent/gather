@@ -254,20 +254,39 @@ describe('mealIdeas.choose and unchoose', () => {
     })
   })
 
-  // APP-974: the legacy time limit is gone, so an Undo still carrying one is
-  // refused. Only a meal stored with a limit could hand one out, and
-  // production held none when the field was retired.
-  test('Undo refuses a snapshot with the retired time limit', async () => {
-    const { as, meal, teriyaki, tosti } = await seed()
+  // APP-974: a phone may still hold a snapshot from before the time limit
+  // was retired. Undo takes it and puts the meal back without the limit.
+  test('Undo takes a snapshot with the retired time limit and ignores it', async () => {
+    const { t, as, meal, teriyaki, tosti } = await seed()
     await as.mutation(api.mealIdeas.choose, { ...SLOT, recipeId: teriyaki, replaceId: meal })
-    await expect(
-      as.mutation(api.mealIdeas.unchoose, {
+    expect(
+      await as.mutation(api.mealIdeas.unchoose, {
         groupSlug: 'home',
         id: meal,
         chosen: { recipeId: teriyaki },
-        previous: { title: 'Tosti', mealEntryId: tosti, quickLimit: 20 } as never,
+        previous: { title: 'Tosti', mealEntryId: tosti, quickLimit: 20 },
       }),
-    ).rejects.toThrow(/quickLimit/)
+    ).toBe(true)
+    const row = await t.run((ctx) => ctx.db.get(meal))
+    expect(row).toMatchObject({ title: 'Tosti', mealEntryId: tosti, servings: 3 })
+    expect(row).not.toHaveProperty('quickLimit')
+  })
+
+  test('Undo by someone outside the Group is refused', async () => {
+    const { t, as, meal, teriyaki } = await seed()
+    const chosen = await as.mutation(api.mealIdeas.choose, { ...SLOT, recipeId: teriyaki, replaceId: meal })
+    const undo = {
+      id: meal,
+      chosen: { recipeId: teriyaki },
+      previous: chosen.previous,
+    }
+    await expect(
+      t.withIdentity(carol).mutation(api.mealIdeas.unchoose, { groupSlug: 'home', ...undo }),
+    ).rejects.toThrow()
+    expect(
+      await t.withIdentity(carol).mutation(api.mealIdeas.unchoose, { groupSlug: 'other', ...undo }),
+    ).toBe(false)
+    expect(await t.run((ctx) => ctx.db.get(meal))).toMatchObject({ recipeId: teriyaki })
   })
 
   test('Undo after someone changed the meal writes nothing', async () => {

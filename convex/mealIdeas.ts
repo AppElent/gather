@@ -384,12 +384,13 @@ export const idea = action({
   },
 })
 
-const snapshotValidator = v.object({
+const snapshotFields = {
   title: v.string(),
   prepMinutes: v.optional(v.number()),
   recipeId: v.optional(v.id('recipes')),
   mealEntryId: v.optional(v.id('mealEntries')),
-})
+}
+const snapshotValidator = v.object(snapshotFields)
 
 /**
  * Kies: an alternative into the slot. With `replaceId` it replaces that
@@ -452,7 +453,15 @@ export const unchoose = mutation({
       recipeId: v.optional(v.id('recipes')),
       mealEntryId: v.optional(v.id('mealEntries')),
     }),
-    previous: v.union(snapshotValidator, v.null()),
+    previous: v.union(
+      v.object({
+        ...snapshotFields,
+        // Retired time limit (APP-974), ignored: a phone may still hold a
+        // snapshot `choose` handed out before the field was dropped.
+        quickLimit: v.optional(v.number()),
+      }),
+      v.null(),
+    ),
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
