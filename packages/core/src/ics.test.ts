@@ -136,8 +136,9 @@ describe('importIcs: a Google export', () => {
         unit: 'week',
         every: 1,
         weekdays: [1, 3],
-        // 22:59:59 UTC on 31 March is 00:59 on 1 April in Amsterdam.
-        ends: { until: '2027-04-01' },
+        // 22:59:59 UTC on 31 March is 00:59 on 1 April in Amsterdam, before
+        // the 09:15 stand-up, so 31 March is the last day.
+        ends: { until: '2027-03-31' },
       },
     })
     expect(standup.exceptions).toEqual([
@@ -275,6 +276,18 @@ describe('importIcs: edge cases', () => {
       expect(result.events[0]!.repeat).toBeUndefined()
       expect(result.unsupportedRules).toBe(1)
     }
+    // Every other week on days the zone moved across Monday.
+    const moved = imported(
+      feed('DTSTART:20261130T233000Z', 'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU;COUNT=4'),
+    )
+    expect(moved.events[0]!.repeat).toBeUndefined()
+  })
+
+  test('a timed series ends the day before when its cutoff is earlier in the day', () => {
+    expect(
+      imported(feed('DTSTART:20261130T090000Z', 'RRULE:FREQ=WEEKLY;UNTIL=20261207T080000Z'))
+        .events[0]!.repeat,
+    ).toMatchObject({ ends: { until: '2026-12-06' } })
   })
 
   test('daily on weekdays is weekly on those days', () => {

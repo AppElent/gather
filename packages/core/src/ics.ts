@@ -606,8 +606,14 @@ class Reader {
       ends = { count }
     } else if (rule.UNTIL) {
       const until = parseTime(rule.UNTIL)
-      const day = until && this.day(until)
+      if (!until) return null
+      let day = this.day(until)
       if (!day) return null
+      // A cutoff before the event's clock time ends the series the day before.
+      if (until.kind !== 'date' && imported.startMinutes !== undefined) {
+        const cutoff = this.local(until)
+        if (cutoff.minutes < imported.startMinutes) day = addDays(cutoff.date, -1)
+      }
       ends = { until: day }
     }
     const date = imported.date
@@ -630,7 +636,12 @@ class Reader {
         if (plainDays.some((day) => day === undefined)) return null
         // Gather's weeks start on Monday; every other week from another
         // start day groups the days differently.
-        if (every > 1 && byDay.length > 1 && rule.WKST && rule.WKST !== 'MO')
+        // Nor can days the zone moved keep their source weeks.
+        if (
+          every > 1 &&
+          byDay.length > 1 &&
+          ((rule.WKST && rule.WKST !== 'MO') || shift !== 0)
+        )
           return null
         repeat = {
           unit: 'week',
