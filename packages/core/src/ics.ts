@@ -628,6 +628,10 @@ class Reader {
       case 'WEEKLY':
         if (rule.BYMONTH || rule.BYMONTHDAY) return null
         if (plainDays.some((day) => day === undefined)) return null
+        // Gather's weeks start on Monday; every other week from another
+        // start day groups the days differently.
+        if (every > 1 && byDay.length > 1 && rule.WKST && rule.WKST !== 'MO')
+          return null
         repeat = {
           unit: 'week',
           every,
@@ -642,7 +646,8 @@ class Reader {
         if (rule.BYMONTH) return null
         if (shift !== 0 && (rule.BYMONTHDAY || byDay.length > 0)) return null
         if (rule.BYMONTHDAY) {
-          if (rule.BYMONTHDAY.includes(',')) return null
+          // Friday the 13th: Gather cannot hold both at once.
+          if (rule.BYMONTHDAY.includes(',') || byDay.length > 0) return null
           const day = Number(rule.BYMONTHDAY)
           if (day === -1) {
             repeat = { unit: 'month', every, monthRule: { last: true }, ends }

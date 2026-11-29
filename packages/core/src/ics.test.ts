@@ -266,6 +266,17 @@ describe('importIcs: edge cases', () => {
     })
   })
 
+  test('rules Gather would repeat wrongly keep their first occurrence', () => {
+    for (const rule of [
+      'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,MO;WKST=SU;COUNT=4',
+      'RRULE:FREQ=MONTHLY;BYMONTHDAY=13;BYDAY=FR',
+    ]) {
+      const result = imported(feed('DTSTART;VALUE=DATE:20261129', rule))
+      expect(result.events[0]!.repeat).toBeUndefined()
+      expect(result.unsupportedRules).toBe(1)
+    }
+  })
+
   test('daily on weekdays is weekly on those days', () => {
     expect(
       imported(feed('DTSTART;VALUE=DATE:20261201', 'RRULE:FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR'))
