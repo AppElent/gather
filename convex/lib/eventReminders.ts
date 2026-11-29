@@ -4,8 +4,9 @@
  * Each person's reminder for an event is one `scheduledNotifications` row
  * under `eventReminderKey(event)`. Every write that changes when an event
  * happens, who is on it, or what somebody chose ends by calling
- * `syncEventReminders` with the people it may concern, so there is one rule
- * for when a reminder is queued:
+ * `syncEventReminders` with the people it may concern (a subscription's
+ * refresh hands its events to `syncFeedReminders`, a page at a time), so
+ * there is one rule for when a reminder is queued:
  *
  * - the person is on the occurrence, or chose a reminder for the event
  *   themselves (`calendarEventReminders`), and

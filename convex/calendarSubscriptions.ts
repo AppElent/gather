@@ -601,53 +601,63 @@ async function applyEvents(
     )
 }
 
-/** Events per call of `syncFeedReminders`, each a few reads. */
-const FEED_REMINDER_BATCH = 200
+/**
+ * Per call of `syncFeedReminders`: at most so many events, and so many rows
+ * (a requeue is about eight reads), so a page fits one transaction.
+ */
+const FEED_REMINDER_EVENTS = 200
+const FEED_REMINDER_ROWS = 300
 
 /**
  * After a refresh, the personal reminders of the events it changed or dropped
  * (APP-333). A subscribed event has nobody on it, so its reminders are the
  * rows people made: requeued for a changed event, withdrawn and deleted for a
- * dropped one. A page at a time; the rest goes to the next call.
+ * dropped one. A page at a time, dropped first; the rest goes to the next
+ * call, and every call finishes at least one event.
  */
 export const syncFeedReminders = internalMutation({
   args: {
     changed: v.array(v.id('calendarEvents')),
     dropped: v.array(v.id('calendarEvents')),
+    // Events per call, at most the default; tests use a small one to page.
+    batch: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const dropped = args.dropped.slice(0, FEED_REMINDER_BATCH)
-    const changed = args.changed.slice(
-      0,
-      FEED_REMINDER_BATCH - dropped.length,
+    const limit = Math.max(
+      1,
+      Math.min(FEED_REMINDER_EVENTS, Math.floor(args.batch ?? FEED_REMINDER_EVENTS)),
     )
-    for (const eventId of dropped) {
+    const work = [
+      ...args.dropped.map((eventId) => ({ eventId, dropped: true })),
+      ...args.changed.map((eventId) => ({ eventId, dropped: false })),
+    ]
+    let done = 0
+    let rowsSeen = 0
+    while (done < work.length && done < limit && rowsSeen < FEED_REMINDER_ROWS) {
+      const { eventId, dropped } = work[done]!
       const rows = await ctx.db
         .query('calendarEventReminders')
         .withIndex('by_event_user', (q) => q.eq('eventId', eventId))
         .collect()
-      for (const row of rows) {
-        await cancelScheduled(ctx, row.userId, eventReminderKey(eventId))
-        await ctx.db.delete(row._id)
-      }
+      for (const row of rows)
+        if (dropped) {
+          await cancelScheduled(ctx, row.userId, eventReminderKey(eventId))
+          await ctx.db.delete(row._id)
+        } else await syncEventReminder(ctx, eventId, row.userId)
+      rowsSeen += rows.length
+      done++
     }
-    for (const eventId of changed) {
-      const rows = await ctx.db
-        .query('calendarEventReminders')
-        .withIndex('by_event_user', (q) => q.eq('eventId', eventId))
-        .collect()
-      for (const row of rows) await syncEventReminder(ctx, eventId, row.userId)
-    }
-    const rest = {
-      changed: args.changed.slice(changed.length),
-      dropped: args.dropped.slice(dropped.length),
-    }
-    if (rest.changed.length > 0 || rest.dropped.length > 0)
+    const rest = work.slice(done)
+    if (rest.length > 0)
       await ctx.scheduler.runAfter(
         0,
         internal.calendarSubscriptions.syncFeedReminders,
-        rest,
+        {
+          changed: rest.filter((each) => !each.dropped).map((each) => each.eventId),
+          dropped: rest.filter((each) => each.dropped).map((each) => each.eventId),
+          batch: args.batch,
+        },
       )
     return null
   },

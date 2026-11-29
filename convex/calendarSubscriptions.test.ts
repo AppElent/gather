@@ -484,6 +484,41 @@ describe('refreshing', () => {
     expect(await reminders()).toEqual({ rows: [], sends: [] })
   })
 
+  test('the reminder job pages through what is left (APP-333)', async () => {
+    const { t, bobId } = await seed()
+    const calendarId = await subscribeGoogle(t)
+    const events = await t.run((ctx) =>
+      ctx.db
+        .query('calendarEvents')
+        .withIndex('by_calendar', (q) => q.eq('calendarId', calendarId))
+        .take(2),
+    )
+    for (const event of events)
+      await t.withIdentity(bob).mutation(api.calendar.setReminder, {
+        groupSlug: 'sub-home',
+        eventId: event._id,
+        minutes: 30,
+      })
+    const rows = () =>
+      t.run(
+        async (ctx) =>
+          (
+            await ctx.db
+              .query('calendarEventReminders')
+              .withIndex('by_user', (q) => q.eq('userId', bobId))
+              .collect()
+          ).length,
+      )
+    await t.mutation(internal.calendarSubscriptions.syncFeedReminders, {
+      changed: [],
+      dropped: events.map((event) => event._id),
+      batch: 1,
+    })
+    expect(await rows()).toBe(1)
+    await settle(t)
+    expect(await rows()).toBe(0)
+  })
+
   test('an event the feed moves moves its personal reminders (APP-333)', async () => {
     const { t } = await seed()
     const calendarId = await subscribeGoogle(t)
