@@ -8,6 +8,7 @@ import { stapleKey } from '../groceryStaples'
 import { destroyGroup } from '../groupCascade'
 import { allocateGroupSlug } from '../groupSlugs'
 import { insertNote } from '../noteSearch'
+import { savedSplitPot } from '../savedSplitPot'
 import { getUserByClerkId } from '../sharing'
 import { auxListNames } from '../taskLists'
 import { RETAILER_CATALOG, type RetailerCatalogEntry } from './retailerCatalog'
@@ -895,8 +896,9 @@ export async function applySample(
     userId: authors[author],
     name: authorNames[author],
   })
+  let savedSplitPotRows = 0
   for (const scenario of SAMPLE_SPLIT_SCENARIOS) {
-    rec.track(
+    const scenarioId = rec.track(
       await ctx.db.insert('splitScenarios', {
         groupId,
         createdByUserId: authors[scenario.author],
@@ -921,9 +923,17 @@ export async function applySample(
         totalCents: scenario.totalCents,
       }),
     )
+    // A saved split is a closed pot now (APP-328), so the Sample shows both
+    // until installed phones stop listing saved splits.
+    const saved = await ctx.db.get(scenarioId)
+    if (saved)
+      await savedSplitPot(ctx, saved, (id) => {
+        savedSplitPotRows++
+        return rec.track(id)
+      })
   }
 
-  let potRows = 0
+  let potRows = savedSplitPotRows
   for (const sample of SAMPLE_POTS) {
     const createdAt = now - sample.daysAgo * DAY_MS
     const potId = rec.track(

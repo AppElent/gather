@@ -14,9 +14,15 @@
  * Members are stored by name as well as by id. A scenario has to keep reading
  * correctly after somebody leaves the Group, and one that recalculated would
  * quietly stop being the thing that was saved.
+ *
+ * Retiring (APP-328, ADR-0048): every saved split is also a closed pot
+ * (`savedSplitPot`, `maintenance:migrateSplitScenarios`), and `save` makes
+ * that pot at once. These functions stay for the web's calculator and for
+ * installed phones until the OTA without `SplitScreen`; then the table goes
+ * (docs/migrations/README.md).
  */
 
-import { ConvexError, v } from 'convex/values'
+import { v } from 'convex/values'
 
 import { mutation, query } from './_generated/server'
 import {
@@ -24,6 +30,7 @@ import {
   splitScenarioFields,
 } from './lib/finance'
 import { requireGroupBySlug } from './lib/groupAccess'
+import { requireBalanced, savedSplitPot } from './lib/savedSplitPot'
 
 export const list = query({
   args: { groupSlug: v.string() },
@@ -37,34 +44,23 @@ export const list = query({
   },
 })
 
-/**
- * The one check worth making on a frozen result: it has to hand out exactly
- * what was paid. A scenario whose allocation does not add up is one that
- * invents or loses money every time anybody reads it.
- */
-function requireBalanced(args: {
-  payments: { amountCents: number }[]
-  owed: { amountCents: number }[]
-  totalCents: number
-}) {
-  const paid = args.payments.reduce((sum, p) => sum + p.amountCents, 0)
-  const owed = args.owed.reduce((sum, o) => sum + o.amountCents, 0)
-  if (paid !== args.totalCents || owed !== args.totalCents)
-    throw new ConvexError('A saved split has to add up to what was paid')
-}
-
 export const save = mutation({
   args: { groupSlug: v.string(), ...splitScenarioFields },
   handler: async (ctx, args) => {
     const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
     requireBalanced(args)
     const { groupSlug, ...scenario } = args
-    return await ctx.db.insert('splitScenarios', {
+    const id = await ctx.db.insert('splitScenarios', {
       ...scenario,
       name: requireName(args.name),
       groupId: group._id,
       createdByUserId: user._id,
       createdAt: Date.now(),
     })
+    // Saved splits are closed pots now (APP-328): the web and installed
+    // phones still save here, so each new one becomes its pot straight away.
+    const saved = await ctx.db.get(id)
+    if (saved) await savedSplitPot(ctx, saved)
+    return id
   },
 })
