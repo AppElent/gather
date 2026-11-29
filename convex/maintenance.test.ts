@@ -3,8 +3,9 @@ import { v } from 'convex/values'
 import { convexTest } from 'convex-test'
 import { describe, expect, test } from 'vitest'
 import { alice as asAlice, bob as asBob, modules, seedMember, testConvex } from '../test/convexHarness'
+import { insertSite, seedEnergyGroups } from '../test/energyUsageFixture'
 import { api, internal } from './_generated/api'
-import type { Id } from './_generated/dataModel'
+import type { Doc, Id } from './_generated/dataModel'
 import schema from './schema'
 
 
@@ -1056,5 +1057,136 @@ describe('repairAdminlessGroups', () => {
       cursor: first.cursor,
     })
     expect(second).toMatchObject({ scanned: 1, promoted: 1, more: false })
+  })
+})
+
+describe('backfillChannelAssetIds', () => {
+  const backfill = internal.maintenance.backfillChannelAssetIds
+
+  /**
+   * Three sites of one Group:
+   * - `single`: one solar and one battery asset; an unset solar, an unset
+   *   retired solar, an unset battery charge and a grid channel.
+   * - `double`: two solar assets; one unset solar and one already tied to
+   *   the second.
+   * - `bare`: no assets; one unset solar.
+   */
+  async function withChannels() {
+    const seeded = await seedEnergyGroups()
+    const ids = await seeded.t.run(async (ctx) => {
+      const groupId = seeded.homeId
+      const site = async (name: string) => {
+        const siteId = await insertSite(ctx, groupId, seeded.aliceId, name)
+        const sourceId = await ctx.db.insert('energySources', {
+          groupId,
+          siteId,
+          kind: 'homeAssistant',
+          label: 'Home Assistant',
+          status: 'ok',
+          connectedByUserId: seeded.aliceId,
+        })
+        return { siteId, sourceId }
+      }
+      const asset = async (
+        siteId: Id<'energySites'>,
+        kind: 'solar' | 'battery',
+        name: string,
+      ) => await ctx.db.insert('energyAssets', { groupId, siteId, kind, name })
+      const channel = async (
+        { siteId, sourceId }: { siteId: Id<'energySites'>; sourceId: Id<'energySources'> },
+        kind: Doc<'energyChannels'>['kind'],
+        extra: { assetId?: Id<'energyAssets'>; retiredAt?: number } = {},
+      ) =>
+        await ctx.db.insert('energyChannels', {
+          groupId,
+          siteId,
+          sourceId,
+          kind,
+          unit: 'kWh',
+          ...extra,
+        })
+
+      const single = await site('single')
+      const roof = await asset(single.siteId, 'solar', 'Roof')
+      const battery = await asset(single.siteId, 'battery', 'Battery')
+      const solar = await channel(single, 'solar')
+      const retired = await channel(single, 'solar', { retiredAt: 1 })
+      const charge = await channel(single, 'batteryCharge')
+      const grid = await channel(single, 'gridImport')
+
+      const double = await site('double')
+      await asset(double.siteId, 'solar', 'East')
+      const west = await asset(double.siteId, 'solar', 'West')
+      const unclear = await channel(double, 'solar')
+      const picked = await channel(double, 'solar', { assetId: west })
+
+      const bare = await site('bare')
+      const lonely = await channel(bare, 'solar')
+
+      return { roof, battery, west, solar, retired, charge, grid, unclear, picked, lonely }
+    })
+    const assetOf = async (channelId: Id<'energyChannels'>) =>
+      (await seeded.t.run(async (ctx) => await ctx.db.get(channelId)))?.assetId
+    return { t: seeded.t, ids, assetOf }
+  }
+
+  test('a dry run counts what it would tie, the ambiguous and the assetless, and changes nothing', async () => {
+    const { t, ids, assetOf } = await withChannels()
+    expect(await t.mutation(backfill, {})).toMatchObject({
+      apply: false,
+      scanned: 7,
+      missing: 3,
+      linked: 0,
+      ambiguous: 1,
+      noAsset: 1,
+      more: false,
+    })
+    for (const channel of [ids.solar, ids.retired, ids.charge, ids.unclear])
+      expect(await assetOf(channel)).toBeUndefined()
+  })
+
+  test('apply ties each channel to the one asset of its kind and leaves the rest alone', async () => {
+    const { t, ids, assetOf } = await withChannels()
+    expect(await t.mutation(backfill, { apply: true })).toMatchObject({
+      apply: true,
+      missing: 3,
+      linked: 3,
+      ambiguous: 1,
+      noAsset: 1,
+    })
+    expect(await assetOf(ids.solar)).toBe(ids.roof)
+    expect(await assetOf(ids.retired)).toBe(ids.roof)
+    expect(await assetOf(ids.charge)).toBe(ids.battery)
+    expect(await assetOf(ids.grid)).toBeUndefined()
+    expect(await assetOf(ids.unclear)).toBeUndefined()
+    expect(await assetOf(ids.picked)).toBe(ids.west)
+    expect(await assetOf(ids.lonely)).toBeUndefined()
+
+    // Idempotent: a second pass finds nothing left to tie.
+    expect(await t.mutation(backfill, { apply: true })).toMatchObject({
+      missing: 0,
+      linked: 0,
+      ambiguous: 1,
+      noAsset: 1,
+    })
+  })
+
+  test('pages by cursor', async () => {
+    const { t } = await withChannels()
+    let cursor: string | null = null
+    let scanned = 0
+    let linked = 0
+    let pages = 0
+    for (;;) {
+      const page: { scanned: number; linked: number; more: boolean; cursor: string } =
+        await t.mutation(backfill, { apply: true, batch: 3, cursor })
+      scanned += page.scanned
+      linked += page.linked
+      pages++
+      if (!page.more) break
+      cursor = page.cursor
+    }
+    expect({ scanned, linked }).toEqual({ scanned: 7, linked: 3 })
+    expect(pages).toBeGreaterThan(1)
   })
 })

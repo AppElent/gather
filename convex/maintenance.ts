@@ -1,3 +1,4 @@
+import { ENERGY_ASSET_KIND_OF } from '@gather/core/energy'
 import type {
   AnyDataModel,
   GenericDatabaseWriter,
@@ -364,6 +365,92 @@ export const repairAdminlessGroups = internalMutation({
       scanned: page.page.length,
       adminless,
       promoted: apply ? adminless.length : 0,
+      more: !page.isDone,
+      cursor: page.continueCursor,
+    }
+  },
+})
+
+/**
+ * Ties existing solar and battery channels to their asset (APP-1010). Since
+ * APP-922 a channel gets `assetId` when its site's assets or its Home
+ * Assistant connection are saved (`linkChannelsToAssets`); a channel nobody
+ * touched since still has none. This gives each such channel the one asset of
+ * its kind on its site, the same choice `linkChannelsToAssets` makes. A
+ * channel whose site has two or more assets of its kind stays unset and is
+ * counted in `ambiguous`: the Asset row under Sources lets a Member pick
+ * (APP-1011). One with no asset of its kind is counted in `noAsset`. Channels
+ * that already have an `assetId`, and grid and gas channels, are left alone,
+ * so re-running changes nothing it already set.
+ *
+ * One page of channels per call. Dry unless `{ apply: true }`; run it passing
+ * back `cursor` until `more` is false, then a dry run from the start where
+ * every page reports `missing` zero. Ids only in the answer, no names.
+ * **End condition:** the dev and production results are recorded in
+ * docs/migrations/README.md; then delete this and its test.
+ */
+const CHANNEL_ASSET_BATCH = 200
+
+export const backfillChannelAssetIds = internalMutation({
+  args: {
+    apply: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    // Rows per call, at most the default; tests use a small one to page.
+    batch: v.optional(v.number()),
+  },
+  returns: v.object({
+    apply: v.boolean(),
+    scanned: v.number(),
+    missing: v.number(),
+    linked: v.number(),
+    ambiguous: v.number(),
+    noAsset: v.number(),
+    more: v.boolean(),
+    cursor: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    const apply = args.apply ?? false
+    const numItems = Math.max(
+      1,
+      Math.min(CHANNEL_ASSET_BATCH, Math.floor(args.batch ?? CHANNEL_ASSET_BATCH)),
+    )
+    const page = await ctx.db
+      .query('energyChannels')
+      .paginate({ numItems, cursor: args.cursor ?? null })
+    const assetsBySite = new Map<Id<'energySites'>, Doc<'energyAssets'>[]>()
+    let missing = 0
+    let ambiguous = 0
+    let noAsset = 0
+    for (const channel of page.page) {
+      const kind = ENERGY_ASSET_KIND_OF[channel.kind]
+      if (!kind || channel.assetId !== undefined) continue
+      let assets = assetsBySite.get(channel.siteId)
+      if (!assets) {
+        assets = await ctx.db
+          .query('energyAssets')
+          .withIndex('by_site', (q) => q.eq('siteId', channel.siteId))
+          .collect()
+        assetsBySite.set(channel.siteId, assets)
+      }
+      const ofKind = assets.filter((asset) => asset.kind === kind)
+      if (ofKind.length === 0) {
+        noAsset++
+        continue
+      }
+      if (ofKind.length > 1) {
+        ambiguous++
+        continue
+      }
+      missing++
+      if (apply) await ctx.db.patch(channel._id, { assetId: ofKind[0]._id })
+    }
+    return {
+      apply,
+      scanned: page.page.length,
+      missing,
+      linked: apply ? missing : 0,
+      ambiguous,
+      noAsset,
       more: !page.isDone,
       cursor: page.continueCursor,
     }
