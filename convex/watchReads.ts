@@ -13,7 +13,9 @@ import {
   orderForDay,
 } from '@gather/core/calendar'
 import { addDays, compareIsoDates } from '@gather/core/civil-date'
+import { aisleOrder } from '@gather/core/groceries'
 import {
+  aisleOf,
   aisleSections,
   checkedOncePerName,
   inCheckedSection,
@@ -215,12 +217,16 @@ export const groceries = internalQuery({
       quantity: task.quantity ?? null,
       unit: task.unit ?? null,
       note: task.notes ?? null,
+      // So an item put back from the basket offline returns to its aisle.
+      aisle: aisleOf(task),
     })
     return {
       ok: true as const,
       data: {
         version: WATCH_MODULES.groceries,
         list: list ? { id: list._id, name: list.name } : null,
+        /** Every aisle in the list's order, for an aisle the watch fills offline. */
+        aisleOrder: aisleOrder(list?.aisleOrder),
         sections: aisleSections(open, list?.aisleOrder).map((section) => ({
           aisle: section.aisle,
           items: section.tasks.map(item),
