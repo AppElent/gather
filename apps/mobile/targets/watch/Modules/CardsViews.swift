@@ -16,6 +16,8 @@ struct CardsScreen: View {
     content
       .foregroundStyle(Theme.ink)
       .task { await load() }
+      // The shell refreshed (back online, back to the front): so do the cards.
+      .onChange(of: store.updatedAt) { Task { await load() } }
   }
 
   @ViewBuilder private var content: some View {
