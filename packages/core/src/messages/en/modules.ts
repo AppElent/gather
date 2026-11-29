@@ -30,7 +30,7 @@ export const byId = {
   },
   'shared-costs': {
     label: 'Shared costs',
-    description: 'Split one event’s costs between Group Members.',
+    description: 'Keep pots of who paid what, and see who is owed.',
   },
   'savings-goals': {
     label: 'Savings goals',

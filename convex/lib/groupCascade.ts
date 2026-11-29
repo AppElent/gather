@@ -656,6 +656,46 @@ const GROUP_CONTENT: {
         .withIndex('by_group', (q) => q.eq('groupId', groupId)),
     ),
 
+  potHistory: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'potHistory',
+      ctx.db
+        .query('potHistory')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
+  potExpenses: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'potExpenses',
+      ctx.db
+        .query('potExpenses')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
+  potParticipants: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'potParticipants',
+      ctx.db
+        .query('potParticipants')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
+  expensePots: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'expensePots',
+      ctx.db
+        .query('expensePots')
+        .withIndex('by_group_status', (q) => q.eq('groupId', groupId)),
+    ),
+
   splitScenarios: (ctx, groupId, page) =>
     drain(
       ctx,
@@ -801,6 +841,9 @@ export async function destroyGroup(
  *
  * A **Planned meal's eaters** drop the person; the meal stays.
  *
+ * A **pot participant** and a pot history line keep the name and lose the id,
+ * as a saved split does: the pot has to keep adding up (ADR-0048).
+ *
  * A **staple** they added after its maker did (`keptBy`, APP-681) drops them;
  * the staple stays.
  *
@@ -863,6 +906,27 @@ export async function detachFromGroup(
         to: anonymise(t.to),
       })),
     })
+  }
+
+  // A pot keeps a former Member by the name they had, so its balances still
+  // add up and its history still reads (ADR-0048); only the id goes.
+  const participants = await ctx.db
+    .query('potParticipants')
+    .withIndex('by_group', (q) => q.eq('groupId', groupId))
+    .collect()
+  for (const participant of participants) {
+    if (participant.party.userId !== userId) continue
+    await ctx.db.patch(participant._id, {
+      party: { name: participant.party.name },
+    })
+  }
+  const potLines = await ctx.db
+    .query('potHistory')
+    .withIndex('by_group', (q) => q.eq('groupId', groupId))
+    .collect()
+  for (const line of potLines) {
+    if (line.by.userId !== userId) continue
+    await ctx.db.patch(line._id, { by: { name: line.by.name } })
   }
 
   // Who eats along with a Planned meal names Members; a former one leaves it.
