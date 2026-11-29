@@ -20,6 +20,10 @@ const state = vi.hoisted(() => ({
   setPreferences: vi.fn(async (_args: unknown) => null),
   setVisibility: vi.fn(async (_args: unknown) => null),
   sheets: [] as string[],
+  manageHidden: undefined as readonly string[] | undefined,
+  manageVisibility: undefined as
+    | ((id: string, visible: boolean) => void)
+    | undefined,
 }))
 
 vi.mock('react-native', async () => {
@@ -159,7 +163,12 @@ vi.mock('./CalendarFilters', () => ({
   },
 }))
 vi.mock('./CalendarManagementSheet', () => ({
-  CalendarManagementSheet: () => {
+  CalendarManagementSheet: (props: {
+    hiddenCalendarIds: readonly string[]
+    onVisibility: (id: string, visible: boolean) => void
+  }) => {
+    state.manageHidden = props.hiddenCalendarIds
+    state.manageVisibility = props.onVisibility
     state.sheets.push('manage')
     return null
   },
@@ -209,14 +218,39 @@ test('Opens in shows the remembered view, and the picker saves another', () => {
     ['week', 'off'],
     ['agenda', 'off'],
   ])
+  act(() => state.menu?.onPressAction({ nativeEvent: { event: 'month' } }))
+  // The view already set writes nothing.
+  expect(state.setPreferences).not.toHaveBeenCalled()
   act(() => state.menu?.onPressAction({ nativeEvent: { event: 'agenda' } }))
   expect(state.setPreferences).toHaveBeenCalledWith({
     groupSlug: 'huize',
     view: 'agenda',
   })
-  // The view already set writes nothing.
+  view.unmount()
+})
+
+test('a second view picked before the first is saved still counts', async () => {
+  let release = () => {}
+  state.setPreferences.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        release = () => resolve(null)
+      }),
+  )
+  const view = mount(createElement(CalendarSettingsScreen))
+  act(() => state.menu?.onPressAction({ nativeEvent: { event: 'agenda' } }))
+  // The server still says Month; the row already says Agenda.
+  expect(byTestId(view.container, 'calendar-settings-view')?.textContent).toBe(
+    'Opens inAgenda',
+  )
   act(() => state.menu?.onPressAction({ nativeEvent: { event: 'month' } }))
-  expect(state.setPreferences).toHaveBeenCalledOnce()
+  expect(state.setPreferences).toHaveBeenLastCalledWith({
+    groupSlug: 'huize',
+    view: 'month',
+  })
+  act(() => release())
+  await settle()
+  state.setPreferences.mockImplementation(async () => null)
   view.unmount()
 })
 
@@ -232,6 +266,12 @@ test('a switch per calendar shows and hides it', async () => {
     calendarId: 'c2',
     visible: true,
   })
+  // Manage shows what the switch shows mid-write, and a second write for the
+  // same calendar waits for the first.
+  act(() => byTestId(view.container, 'calendar-settings-manage')?.click())
+  expect(state.manageHidden).toEqual([])
+  act(() => state.manageVisibility?.('c2', false))
+  expect(state.setVisibility).toHaveBeenCalledOnce()
   await settle()
   view.unmount()
 })
@@ -259,4 +299,8 @@ test('the labels name the views and the people filter', () => {
   expect(
     peopleFilterLabel(t, { userIds: ['u1'], includeUnassigned: false }, people),
   ).toBe('Eric')
+  // A filter that keeps no one hides every event: it is not "Everyone".
+  expect(
+    peopleFilterLabel(t, { userIds: [], includeUnassigned: false }, people),
+  ).toBe('Nobody')
 })

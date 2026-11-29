@@ -9,7 +9,7 @@ import type { CalendarPeopleFilter, CalendarView } from '@gather/core/calendar'
 import { CALENDAR_OVERLAYS_OFF } from '@gather/core/calendar-overlay'
 import { deviceTimeZone } from '@gather/core/time-zones'
 import { useMutation } from 'convex/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { StyleSheet, Switch, Text, View } from 'react-native'
 
 import { api, type Id } from '../../convex/api'
@@ -34,7 +34,10 @@ export function viewLabel(t: Pick<Messages, 'calendar'>, view: CalendarView) {
       : t.calendar.agenda
 }
 
-/** "Everyone", or the people (and Unassigned) the filter keeps. */
+/**
+ * "Everyone" for no filter; otherwise the people (and Unassigned) it keeps, or
+ * "Nobody" when it keeps no one, because then the calendar shows no events.
+ */
 export function peopleFilterLabel(
   t: Pick<Messages, 'calendar'>,
   filter: CalendarPeopleFilter | null,
@@ -45,7 +48,7 @@ export function peopleFilterLabel(
     .filter((person) => filter.userIds.includes(person.id))
     .map((person) => person.name)
   if (filter.includeUnassigned) names.push(t.calendar.unassigned)
-  return names.length > 0 ? names.join(', ') : t.calendar.everyone
+  return names.length > 0 ? names.join(', ') : t.calendar.settings.nobody
 }
 
 export function CalendarSettingsScreen() {
@@ -67,13 +70,22 @@ export function CalendarSettingsScreen() {
   // What a switch shows while its write is in flight, so a controlled Switch
   // does not flick back before the server agrees.
   const [intended, setIntended] = useState<Record<string, boolean>>({})
+  const inFlight = useRef(new Set<string>())
+  // The view and people chosen here but not yet back from the server, so a
+  // second choice compares against the first rather than a stale snapshot.
+  const [pendingView, setPendingView] = useState<CalendarView | null>(null)
+  const [pendingPeople, setPendingPeople] = useState<{
+    filter: CalendarPeopleFilter | null
+  } | null>(null)
 
   const title = fmt(t.settings.modulePage.title, {
     module: t.modules.byId.calendar.label,
   })
-  const view = preferences?.view ?? 'week'
+  const view = pendingView ?? preferences?.view ?? 'week'
   const hidden: readonly string[] = preferences?.hiddenCalendarIds ?? []
-  const peopleFilter = preferences?.peopleFilter ?? null
+  const peopleFilter = pendingPeople
+    ? pendingPeople.filter
+    : (preferences?.peopleFilter ?? null)
   const people = (members ?? []).map((member) => ({
     id: member.userId as string,
     name: member.name,
@@ -88,10 +100,17 @@ export function CalendarSettingsScreen() {
   const saveView = (next: CalendarView) => {
     if (next === view) return
     haptics.selectionChanged()
-    void setPreferences({ groupSlug: group.slug, view: next })
+    setPendingView(next)
+    setPreferences({ groupSlug: group.slug, view: next })
+      .catch(() => haptics.actionFailed())
+      .finally(() =>
+        setPendingView((current) => (current === next ? null : current)),
+      )
   }
   const savePeople = (filter: CalendarPeopleFilter | null) => {
-    void setPreferences({
+    const pending = { filter }
+    setPendingPeople(pending)
+    setPreferences({
       groupSlug: group.slug,
       peopleFilter: filter
         ? {
@@ -100,8 +119,15 @@ export function CalendarSettingsScreen() {
           }
         : null,
     })
+      .catch(() => haptics.actionFailed())
+      .finally(() =>
+        setPendingPeople((current) => (current === pending ? null : current)),
+      )
   }
   const showCalendar = (id: string, visible: boolean) => {
+    // One write per calendar at a time, from the switch or from Manage.
+    if (inFlight.current.has(id)) return
+    inFlight.current.add(id)
     setIntended((current) => ({ ...current, [id]: visible }))
     setVisibility({
       groupSlug: group.slug,
@@ -110,11 +136,16 @@ export function CalendarSettingsScreen() {
     })
       .then(() => haptics.selectionChanged())
       .catch(() => haptics.actionFailed())
-      .finally(() =>
-        setIntended(({ [id]: _settled, ...rest }) => rest),
-      )
+      .finally(() => {
+        inFlight.current.delete(id)
+        setIntended(({ [id]: _settled, ...rest }) => rest)
+      })
   }
 
+  // What the switches show, so Manage agrees with them mid-write.
+  const shownHidden = list
+    .filter((calendar) => !(intended[calendar.id] ?? !hidden.includes(calendar.id)))
+    .map((calendar) => calendar.id)
   const valueStyle = [styles.value, { color: tokens.muted }]
 
   return (
@@ -146,7 +177,7 @@ export function CalendarSettingsScreen() {
         </SettingsGroup>
         <SettingsGroup title={t.calendar.settings.calendars}>
           {list.map((calendar) => {
-            const visible = intended[calendar.id] ?? !hidden.includes(calendar.id)
+            const visible = !shownHidden.includes(calendar.id)
             return (
               <InsetRow
                 key={calendar.id}
@@ -210,7 +241,7 @@ export function CalendarSettingsScreen() {
           groupSlug={group.slug}
           timeZone={group.timeZone ?? deviceTimeZone()}
           calendars={list}
-          hiddenCalendarIds={hidden}
+          hiddenCalendarIds={shownHidden}
           groupName={group.name}
           overlays={preferences?.overlays ?? CALENDAR_OVERLAYS_OFF}
           onOverlay={(kind, on) => {

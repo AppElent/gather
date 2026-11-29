@@ -245,6 +245,7 @@ export const calendar = {
     opensIn: 'Opent in',
     manage: 'Agenda’s beheren…',
     eventsFrom: 'Afspraken van',
+    nobody: 'Niemand',
     viewFooter: 'De weergave die je in de agenda kiest, onthoudt hij ook.',
     scopeFooter:
       'Deze keuzes gelden alleen voor jou, in {group}. Agenda’s en afspraken deel je met je groep.',

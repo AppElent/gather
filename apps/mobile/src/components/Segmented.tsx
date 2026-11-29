@@ -62,6 +62,8 @@ export function Segmented<Value extends string>({
             accessibilityRole="button"
             accessibilityState={{ selected: isOn }}
             accessibilityLabel={option.accessibilityLabel ?? option.label}
+            // A compact segment is 32 pt: reach the 44 pt minimum vertically.
+            hitSlop={compact ? COMPACT_HIT_SLOP : undefined}
             onPress={() => {
               if (!isOn) haptics.selectionChanged()
               onChange(option.value)
@@ -88,6 +90,9 @@ export function Segmented<Value extends string>({
     </View>
   )
 }
+
+/** (44 − 32) / 2: a compact segment is 32 pt tall; this meets `SIZE.hitMin`. */
+const COMPACT_HIT_SLOP = { top: 6, bottom: 6 }
 
 const styles = StyleSheet.create({
   track: {

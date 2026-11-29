@@ -106,6 +106,16 @@ export function CalendarScreen({
   const [navigation, setNavigation] = useState(() =>
     initialCalendarNavigation(today, preferredView),
   )
+  // "Opens in" changed in Calendar settings while this root stayed mounted
+  // under it: show that view on the way back, keeping the date and scroll.
+  // A change made here already matches, so this does nothing then.
+  useEffect(() => {
+    setNavigation((current) =>
+      current.preferredView === preferredView
+        ? current
+        : setCalendarView(current, preferredView),
+    )
+  }, [preferredView])
   /**
    * The date of the first agenda row while the person scrolls. It drives the
    * header (month, week, selection) and Add, but never moves the list: only a
@@ -214,7 +224,7 @@ export function CalendarScreen({
           }
           onView={(view: CalendarView) => {
             setNavigation((current) => setCalendarView(current, view))
-            onViewChange(view)
+            if (view !== navigation.preferredView) onViewChange(view)
           }}
         />
         {/* box-none: the row itself never takes a touch, but the draft pill does. */}

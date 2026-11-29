@@ -242,6 +242,8 @@ export const calendar = {
     opensIn: 'Opens in',
     manage: 'Manage calendars…',
     eventsFrom: 'Events from',
+    /** A people filter that keeps no one: the calendar shows no events. */
+    nobody: 'Nobody',
     viewFooter: 'The view you pick in the calendar is remembered too.',
     scopeFooter:
       'These choices are only for you, in {group}. Calendars and events are shared with your group.',

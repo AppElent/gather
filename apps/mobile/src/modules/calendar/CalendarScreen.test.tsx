@@ -21,6 +21,7 @@ const captured = vi.hoisted(() => ({
   onSettle: undefined as
     | ((progress: number, velocity: number) => void)
     | undefined,
+  onDragUp: undefined as (() => void) | undefined,
   screenOptions: undefined as Record<string, unknown> | undefined,
   headerButtons: undefined as Record<string, unknown> | undefined,
 }))
@@ -92,8 +93,9 @@ vi.mock('./CalendarHeader', () => ({
   },
 }))
 vi.mock('./CalendarAgenda', () => ({
-  CalendarAgenda: (props: { selectedDate: string }) => {
+  CalendarAgenda: (props: { selectedDate: string; onDragUp: () => void }) => {
     captured.agendaSelectedDate = props.selectedDate
+    captured.onDragUp = props.onDragUp
     return null
   },
 }))
@@ -204,5 +206,44 @@ test('the view switch picks a view and follows a drag of the strip', () => {
   })
   expect(captured.presentation).toBe('month')
   expect(baseProps.onViewChange).toHaveBeenLastCalledWith('month')
+  view.unmount()
+})
+
+test('after an automatic collapse, tapping the shown Week saves it', () => {
+  const view = mount(
+    createElement(CalendarScreen, {
+      ...baseProps,
+      preferredView: 'month',
+      today: '2026-11-24',
+    }),
+  )
+  expect(captured.presentation).toBe('month')
+  act(() => captured.onDragUp?.())
+  expect(captured.presentation).toBe('week')
+  expect(baseProps.onViewChange).not.toHaveBeenCalled()
+
+  act(() => captured.onView?.('week'))
+  expect(baseProps.onViewChange).toHaveBeenCalledWith('week')
+  // Now Week is the preference too: tapping it again saves nothing more.
+  act(() => captured.onView?.('week'))
+  expect(baseProps.onViewChange).toHaveBeenCalledOnce()
+  view.unmount()
+})
+
+test('a view picked in Calendar settings shows when you come back', () => {
+  const view = mount(
+    createElement(CalendarScreen, { ...baseProps, today: '2026-11-24' }),
+  )
+  expect(captured.presentation).toBe('week')
+  view.rerender(
+    createElement(CalendarScreen, {
+      ...baseProps,
+      preferredView: 'agenda',
+      today: '2026-11-24',
+    }),
+  )
+  expect(captured.presentation).toBe('agenda')
+  // It came from the server: nothing is saved back.
+  expect(baseProps.onViewChange).not.toHaveBeenCalled()
   view.unmount()
 })

@@ -555,9 +555,10 @@ export function CalendarHeader(props: CalendarHeaderProps) {
               { value: 'agenda', label: t.calendar.views.agenda },
             ]}
             value={props.presentation}
-            onChange={(view) => {
-              if (view !== props.presentation) props.onView(view)
-            }}
+            // Every tap, the selected segment too: after an automatic collapse
+            // Week is shown but Month is still the saved view, and tapping
+            // Week is how a Member keeps it.
+            onChange={props.onView}
           />
         </View>
       </View>

@@ -143,15 +143,16 @@ test('Today jumps to today, and the switch shows the presentation', () => {
   view.unmount()
 })
 
-test('a segment picks its view; the one already shown does nothing', () => {
+test('every segment tap reaches onView, the one already shown too', () => {
   props.onView.mockClear()
   const view = mount(
     createElement(CalendarHeader, { ...props, presentation: 'week' }),
   )
   act(() => segment(view.container, 'Agenda')?.click())
   expect(props.onView).toHaveBeenCalledWith('agenda')
+  // The screen decides whether that saves: after an automatic collapse it does.
   act(() => segment(view.container, 'Week')?.click())
-  expect(props.onView).toHaveBeenCalledOnce()
+  expect(props.onView).toHaveBeenLastCalledWith('week')
   view.unmount()
 })
 
