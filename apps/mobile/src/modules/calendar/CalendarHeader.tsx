@@ -44,6 +44,8 @@ export interface CalendarHeaderProps {
   progress: number
   events: readonly CalendarEvent[]
   people: readonly CalendarPerson[]
+  /** Days with a planned dinner or a due task shown (APP-343): a small ring. */
+  overlayDates?: ReadonlySet<string>
   onSelectDate: (date: string) => void
   onPage: (direction: -1 | 1) => void
   onToggle: () => void
@@ -71,12 +73,20 @@ function displayDate(
  */
 function DayMarks({
   marks,
+  overlay = false,
 }: {
   marks: ReturnType<typeof visibleMarksForDate>
+  /** A meal or task on the day: a hollow ring, never an event's dot. */
+  overlay?: boolean
 }) {
   const tokens = useTokens('home')
   return (
     <View style={styles.marks}>
+      {overlay ? (
+        <View
+          style={[styles.overlayMark, { borderColor: tokens.tintOf('kitchen').text }]}
+        />
+      ) : null}
       {marks.marks.map((mark) => (
         <Text
           key={mark.key}
@@ -146,11 +156,17 @@ function MonthDays({
   today,
   events,
   people,
+  overlayDates,
   onSelectDate,
   rowsStyle,
 }: Pick<
   CalendarHeaderProps,
-  'activeDate' | 'today' | 'events' | 'people' | 'onSelectDate'
+  | 'activeDate'
+  | 'today'
+  | 'events'
+  | 'people'
+  | 'onSelectDate'
+  | 'overlayDates'
 > & {
   /** Slides the weeks under the weekday strip while the header resizes. */
   rowsStyle?: AnimatedStyle<ViewStyle>
@@ -210,7 +226,7 @@ function MonthDays({
                     {Number(date.slice(-2))}
                   </Text>
                 </View>
-                <DayMarks marks={marks} />
+                <DayMarks marks={marks} overlay={overlayDates?.has(date)} />
               </Pressable>
             )
           })}
@@ -229,10 +245,16 @@ function WeekDays({
   today,
   events,
   people,
+  overlayDates,
   onSelectDate,
 }: Pick<
   CalendarHeaderProps,
-  'activeDate' | 'today' | 'events' | 'people' | 'onSelectDate'
+  | 'activeDate'
+  | 'today'
+  | 'events'
+  | 'people'
+  | 'onSelectDate'
+  | 'overlayDates'
 >) {
   const tokens = useTokens('home')
   const { locale } = useI18n()
@@ -284,7 +306,7 @@ function WeekDays({
                   {Number(date.slice(-2))}
                 </Text>
               </View>
-              <DayMarks marks={marks} />
+              <DayMarks marks={marks} overlay={overlayDates?.has(date)} />
             </Pressable>
           )
         })}
@@ -662,6 +684,7 @@ const styles = StyleSheet.create({
   dayText: { ...TYPE.bodyStrong, ...TABULAR },
   bar: { position: 'absolute', height: 4 },
   marks: { flexDirection: 'row', minHeight: 13, alignItems: 'center', gap: 1 },
+  overlayMark: { width: 6, height: 6, borderRadius: 3, borderWidth: 1.5 },
   mark: { ...TYPE.footnoteStrong },
   more: { ...TYPE.footnoteStrong, ...TABULAR },
 })

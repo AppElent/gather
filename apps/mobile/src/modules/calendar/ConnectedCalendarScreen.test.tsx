@@ -20,6 +20,7 @@ vi.mock('../../observability/native-presentation', () => ({
   showAlert: vi.fn(),
   usePrompt: () => vi.fn(),
 }))
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@clerk/expo', () => ({ useAuth: () => ({ userId: 'user_1' }) }))
 vi.mock('convex/react', () => ({
   useMutation: () => vi.fn(),

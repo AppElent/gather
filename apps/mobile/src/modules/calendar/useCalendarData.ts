@@ -5,6 +5,13 @@ import {
   filterCalendarEvents,
 } from '@gather/core/calendar'
 import {
+  CALENDAR_OVERLAYS_OFF,
+  type CalendarOverlays,
+  type OverlayMeal,
+  type OverlayTask,
+  overlayDays,
+} from '@gather/core/calendar-overlay'
+import {
   applySourceReport,
   calendarSourceKey,
   isMonthLoaded,
@@ -33,6 +40,22 @@ export interface CalendarConnectedData extends CalendarScreenData {
     complete: boolean,
   ) => void
   preferencesReady: boolean
+  /** The Member's two switches in this Group (APP-343). */
+  overlays: CalendarOverlays
+}
+
+/**
+ * One month's dinners and due tasks, or nothing while both switches are off.
+ * The server reads only what is switched on; the same three months as the
+ * events, so the overlay never runs ahead of them.
+ */
+function useOverlayMonth(groupSlug: string, month: string, on: boolean) {
+  return useQuery(
+    api.calendar.overlay,
+    on
+      ? { groupSlug, from: monthStart(month), toExclusive: addMonths(monthStart(month), 1) }
+      : 'skip',
+  )
 }
 
 export function useCalendarData(
@@ -73,6 +96,22 @@ export function useCalendarData(
       ),
     [activeDate],
   )
+  const overlays = preferences?.overlays ?? CALENDAR_OVERLAYS_OFF
+  const overlayOn = overlays.meals || overlays.tasks
+  const before = useOverlayMonth(groupSlug, months[0], overlayOn)
+  const current = useOverlayMonth(groupSlug, months[1], overlayOn)
+  const after = useOverlayMonth(groupSlug, months[2], overlayOn)
+  const overlay = useMemo(() => {
+    if (!overlayOn) return undefined
+    const meals: OverlayMeal[] = []
+    const tasks: OverlayTask[] = []
+    for (const answer of [before, current, after]) {
+      if (!answer) continue
+      meals.push(...answer.meals)
+      tasks.push(...answer.tasks)
+    }
+    return overlayDays(meals, tasks)
+  }, [after, before, current, overlayOn])
   const pages = calendars.results
   const sources = useMemo(
     () =>
@@ -141,6 +180,8 @@ export function useCalendarData(
     view: preferences?.view ?? 'week',
     peopleFilter: preferences?.peopleFilter ?? null,
     preferencesReady: preferences !== undefined,
+    overlays,
+    overlay,
     sources,
     onEvents,
     monthLoaded,

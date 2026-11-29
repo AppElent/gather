@@ -13,6 +13,7 @@
     "./baby-events": "./src/babyEvents.ts",
     "./barcodes": "./src/barcodes.ts",
     "./calendar": "./src/calendar.ts",
+    "./calendar-overlay": "./src/calendarOverlay.ts",
     "./calendar-sources": "./src/calendarSources.ts",
     "./calendar-subscriptions": "./src/calendarSubscriptions.ts",
     "./civil-date": "./src/civilDate.ts",

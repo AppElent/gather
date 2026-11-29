@@ -219,6 +219,21 @@ export const calendar = {
     repeatUntil: 'Repeat until',
     repeatCount: 'Number of times',
   },
+  /** APP-343: meals and tasks beside the events, set per Member. */
+  overlay: {
+    alsoShow: 'Also show',
+    meals: 'Meals',
+    mealsHint: 'What’s planned for dinner',
+    tasks: 'Tasks due',
+    tasksHint: 'Check off from the calendar',
+    footer:
+      'Only for you, in {group}. Tap a meal or task to open it in its own module.',
+    dinner: 'Dinner · {title}',
+    mealsTag: 'Meals',
+    tasksTag: 'Tasks',
+    markDone: 'Mark “{title}” done',
+    markOpen: 'Mark “{title}” not done',
+  },
   accessibility: {
     headerHandle: 'Toggle month and week views',
     viewMenu: 'Calendar view and options',

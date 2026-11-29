@@ -1,4 +1,5 @@
 import { CALENDAR_COLORS } from '@gather/core/calendar'
+import { resolveCalendarOverlays } from '@gather/core/calendar-overlay'
 import { addDays, daysBetween, isoWeekday } from '@gather/core/civil-date'
 import {
   type EventRepeat,
@@ -93,6 +94,8 @@ const scopeValidator = v.union(
 /** The longest window `listOccurrences` expands: two months and a bit. */
 const MAX_WINDOW_DAYS = 62
 
+const overlaysValidator = v.object({ meals: v.boolean(), tasks: v.boolean() })
+
 const calendarPagination = v.object({
   page: v.array(calendarOutput),
   isDone: v.boolean(),
@@ -151,6 +154,8 @@ export const preferences = query({
     view: calendarViewValidator,
     hiddenCalendarIds: v.array(v.id('calendars')),
     peopleFilter: v.union(v.null(), calendarPeopleFilterValidator),
+    // APP-343. Installed phones from before it ignore the field.
+    overlays: overlaysValidator,
   }),
   handler: async (ctx, args) => {
     const { membership } = await requireGroupBySlug(ctx, args.groupSlug)
@@ -158,7 +163,107 @@ export const preferences = query({
       view: membership.calendarView ?? 'week',
       hiddenCalendarIds: membership.hiddenCalendarIds ?? [],
       peopleFilter: membership.calendarPeopleFilter ?? null,
+      overlays: resolveCalendarOverlays(membership.calendarOverlays),
     }
+  },
+})
+
+/**
+ * The Group's planned dinners and its tasks due on the days of
+ * `[from, toExclusive)`, for the calendar's overlay (APP-343). Only what the
+ * caller switched on is read: with both off this reads nothing past the
+ * membership. Both reads are bounded by date indexes; tasks exist as rows
+ * only on local lists, so linked lists (Todoist) are not shown.
+ */
+export const overlay = query({
+  args: {
+    groupSlug: v.string(),
+    from: v.string(),
+    toExclusive: v.string(),
+  },
+  returns: v.object({
+    meals: v.array(
+      v.object({
+        id: v.id('plannedDinners'),
+        date: v.string(),
+        title: v.string(),
+        recipeId: v.optional(v.id('recipes')),
+      }),
+    ),
+    tasks: v.array(
+      v.object({
+        id: v.id('tasks'),
+        listId: v.id('taskLists'),
+        title: v.string(),
+        dueDate: v.string(),
+        done: v.boolean(),
+      }),
+    ),
+  }),
+  handler: async (ctx, args) => {
+    const { group, membership } = await requireGroupBySlug(ctx, args.groupSlug)
+    const days = daysBetween(args.from, args.toExclusive)
+    if (!(days > 0 && days <= MAX_WINDOW_DAYS))
+      throw new ConvexError('A calendar window is 1 to 62 days')
+    const overlays = resolveCalendarOverlays(membership.calendarOverlays)
+    const meals = overlays.meals
+      ? (
+          await ctx.db
+            .query('plannedDinners')
+            .withIndex('by_group_date', (q) =>
+              q
+                .eq('groupId', group._id)
+                .gte('date', args.from)
+                .lt('date', args.toExclusive),
+            )
+            .collect()
+        )
+          .filter((meal) => meal.slot === 'dinner')
+          .map((meal) => ({
+            id: meal._id,
+            date: meal.date,
+            title: meal.title,
+            ...(meal.recipeId ? { recipeId: meal.recipeId } : {}),
+          }))
+      : []
+    const tasks: {
+      id: Id<'tasks'>
+      listId: Id<'taskLists'>
+      title: string
+      dueDate: string
+      done: boolean
+    }[] = []
+    if (overlays.tasks) {
+      const lists = await ctx.db
+        .query('taskLists')
+        .withIndex('by_group', (q) => q.eq('groupId', group._id))
+        .collect()
+      const perList = await Promise.all(
+        lists
+          .filter((list) => list.provider === 'local')
+          .map((list) =>
+            ctx.db
+              .query('tasks')
+              .withIndex('by_list_and_due', (q) =>
+                q
+                  .eq('listId', list._id)
+                  .gte('dueDate', args.from)
+                  .lt('dueDate', args.toExclusive),
+              )
+              .collect(),
+          ),
+      )
+      for (const task of perList.flat())
+        if (task.dueDate)
+          tasks.push({
+            id: task._id,
+            listId: task.listId,
+            title: task.title,
+            dueDate: task.dueDate,
+            done: task.done,
+          })
+    }
+    return { meals, tasks }
   },
 })
 
@@ -563,6 +668,10 @@ export const setPreferences = mutation({
     groupSlug: v.string(),
     view: v.optional(calendarViewValidator),
     peopleFilter: v.optional(v.union(v.null(), calendarPeopleFilterValidator)),
+    // APP-343: either switch alone; the other keeps what it was.
+    overlays: v.optional(
+      v.object({ meals: v.optional(v.boolean()), tasks: v.optional(v.boolean()) }),
+    ),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -579,8 +688,16 @@ export const setPreferences = mutation({
         userIds: Id<'users'>[]
         includeUnassigned: boolean
       }
+      calendarOverlays?: { meals: boolean; tasks: boolean }
     } = {}
     if (args.view !== undefined) patch.calendarView = args.view
+    if (args.overlays !== undefined) {
+      const current = resolveCalendarOverlays(membership.calendarOverlays)
+      patch.calendarOverlays = {
+        meals: args.overlays.meals ?? current.meals,
+        tasks: args.overlays.tasks ?? current.tasks,
+      }
+    }
     if (args.peopleFilter !== undefined)
       patch.calendarPeopleFilter = args.peopleFilter ?? undefined
     if (Object.keys(patch).length > 0) await ctx.db.patch(membership._id, patch)

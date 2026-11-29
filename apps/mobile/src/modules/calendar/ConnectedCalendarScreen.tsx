@@ -15,6 +15,7 @@ import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { useGroup } from '../../group/GroupProvider'
 import { fmt, useI18n } from '../../i18n'
 import { showAlert } from '../../observability/native-presentation'
+import { moduleHref } from '../moduleDestination'
 import { AddEvent, type HandOver } from './AddEventComposer'
 import { CalendarEditor } from './CalendarEditor'
 import { CalendarEventSource } from './CalendarEventSource'
@@ -42,6 +43,7 @@ export function ConnectedCalendarScreen() {
   const data = useCalendarData(group.slug, activeDate)
   const setPreferences = useMutation(api.calendar.setPreferences)
   const visibility = useMutation(api.calendar.setCalendarVisibility)
+  const toggleTask = useMutation(api.tasks.toggleDone)
   const [editorVisible, setEditorVisible] = useState(false)
   const [composerOpen, setComposerOpen] = useState(false)
   const editor = useCalendarEditor()
@@ -203,6 +205,27 @@ export function ConnectedCalendarScreen() {
               void editor.deleteForEvent(event.eventId ?? event.id),
           })
         }
+        // APP-343: each opens where the record lives; the calendar only shows it.
+        onMeal={(meal) =>
+          router.push(
+            meal.recipeId
+              ? moduleHref('/all/recipes/recipe', { recipeId: meal.recipeId })
+              : moduleHref('/all/meal-planner'),
+          )
+        }
+        onTask={(task) =>
+          router.push({
+            pathname: '/all/tasks/task/[taskId]',
+            params: { taskId: task.id, listId: task.listId },
+          })
+        }
+        onToggleTask={(task) => {
+          void toggleTask({
+            groupSlug: group.slug,
+            taskId: task.id as Id<'tasks'>,
+            today,
+          })
+        }}
         hasDraft={editor.draft?.status === 'dismissed'}
         onResumeDraft={() => {
           editor.resume()
@@ -223,6 +246,14 @@ export function ConnectedCalendarScreen() {
           timeZone={group.timeZone ?? deviceTimeZone()}
           calendars={data.calendars}
           hiddenCalendarIds={data.hiddenCalendarIds ?? []}
+          groupName={group.name}
+          overlays={data.overlays}
+          onOverlay={(kind, on) => {
+            void setPreferences({
+              groupSlug: group.slug,
+              overlays: { [kind]: on },
+            })
+          }}
           onVisibility={(id, visible) => {
             void visibility({
               groupSlug: group.slug,

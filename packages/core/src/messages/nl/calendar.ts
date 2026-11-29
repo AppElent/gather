@@ -222,6 +222,21 @@ export const calendar = {
     repeatUntil: 'Herhalen tot',
     repeatCount: 'Aantal keer',
   },
+  /** APP-343: meals and tasks beside the events, set per Member. */
+  overlay: {
+    alsoShow: 'Ook tonen',
+    meals: 'Maaltijden',
+    mealsHint: 'Wat er gepland is voor het diner',
+    tasks: 'Taken die vervallen',
+    tasksHint: 'Af te vinken vanuit de agenda',
+    footer:
+      'Alleen voor jou, in {group}. Tik op een maaltijd of taak om hem in zijn eigen module te openen.',
+    dinner: 'Diner · {title}',
+    mealsTag: 'Maaltijden',
+    tasksTag: 'Taken',
+    markDone: '“{title}” afvinken',
+    markOpen: '“{title}” weer openzetten',
+  },
   accessibility: {
     headerHandle: 'Wissel tussen maand- en weekweergave',
     viewMenu: 'Agendaweergave en opties',
