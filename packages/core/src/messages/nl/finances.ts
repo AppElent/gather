@@ -469,6 +469,8 @@ export const finances = {
       'Vul in wat ieder van jullie ergens aan betaald heeft; Gather zegt wie wie wat schuldig is. Er wordt niets bewaard tenzij je het opslaat.',
     immutable:
       'Een bewaarde verdeling houdt de getallen waarmee hij is gemaakt. Dupliceer hem om iets te wijzigen.',
+    keptAsPot:
+      'Hij wordt bewaard als gesloten pot onder Kosten delen, met deze bedragen zoals ze zijn.',
     notice:
       'Gather bewaart dit niet. Verrekenen doen jullie onderling — geen saldo, geen historie.',
     web: {

@@ -369,6 +369,14 @@ describe('saving a split', () => {
     await expect(
       t.withIdentity(alice).mutation(api.pots.saveSplit, off),
     ).rejects.toThrow(/add up/)
+    const free = split(aliceId, carolId)
+    free.payments.push({
+      party: { userId: carolId, name: 'Carol' },
+      amountCents: 0,
+    })
+    await expect(
+      t.withIdentity(alice).mutation(api.pots.saveSplit, free),
+    ).rejects.toThrow(/zero/)
     const outsider = split(aliceId, bobId)
     await expect(
       t.withIdentity(alice).mutation(api.pots.saveSplit, outsider),

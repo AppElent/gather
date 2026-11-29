@@ -442,7 +442,7 @@ export function SplitScreen() {
       {saving ? (
         <NativeSheet
           title={text.split.saveThis}
-          subtitle={text.split.immutable}
+          subtitle={text.split.keptAsPot}
           onClose={() => setSaving(false)}
           footer={
             <PrimaryButton

@@ -545,6 +545,9 @@ export const finances = {
       'Add what each of you paid for one thing, and Gather says who owes whom. It keeps nothing unless you save it.',
     immutable:
       'A saved split keeps the figures that produced it. Duplicate it to change anything.',
+    /** The phone's save sheet: a kept split is a closed pot (APP-328). */
+    keptAsPot:
+      'It is kept as a closed pot under Shared costs, with these figures as they are.',
     notice:
       'Gather does not keep this. Settle it between yourselves — no balances, no history.',
     /** The web's own words (APP-329). */

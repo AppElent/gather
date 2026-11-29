@@ -735,6 +735,8 @@ export const saveSplit = mutation({
       split.transfers.length > MAX_SETTLEMENTS
     )
       throw new ConvexError('This split is too big to keep')
+    for (const payment of split.payments)
+      requireAmount(payment.amountCents, { allowZero: false })
     for (const cents of [
       split.totalCents,
       ...split.payments.map((p) => p.amountCents),
