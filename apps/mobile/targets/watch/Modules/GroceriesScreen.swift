@@ -158,6 +158,8 @@ final class GroceriesModel: ObservableObject {
       guard let read = Self.read(snapshot.data) else { throw WatchAPIError.failed(status: 200) }
       show(read, asOf: asked)
       failed = false
+    } catch is CancellationError {
+      // Left the screen or lowered the wrist mid-fetch: not a failure.
     } catch {
       if answer == nil { failed = true }
     }
