@@ -1,6 +1,7 @@
 /**
- * The two shapes only a pot draws: a row a Member ticks to include someone,
- * and a balance bar either side of a centre line (APP-324).
+ * The shapes only a pot draws: a row a Member ticks to include someone, a
+ * balance bar either side of a centre line (APP-324), and a transfer with its
+ * buttons (APP-325).
  */
 
 import type { ReactNode } from 'react'
@@ -143,7 +144,123 @@ export function BalanceRow({
   )
 }
 
+/**
+ * One transfer: "Bram → Anne", the amount, an optional line under it, and its
+ * buttons on a line of their own so long names never squeeze them.
+ */
+export function TransferRow({
+  label,
+  amount,
+  sub,
+  muted = false,
+  actions,
+  spoken,
+  last = false,
+}: {
+  label: string
+  amount: string
+  sub?: string
+  muted?: boolean
+  actions?: ReactNode
+  /** The row read as one sentence; its buttons stay their own focus stops. */
+  spoken: string
+  last?: boolean
+}) {
+  const tokens = useMoneyTokens()
+  return (
+    <View
+      style={[
+        styles.transfer,
+        !last && {
+          borderBottomColor: tokens.hair,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+        },
+      ]}
+    >
+      <View accessible accessibilityLabel={spoken} style={styles.transferTop}>
+        <View style={styles.text}>
+          <Text
+            style={[styles.label, { color: muted ? tokens.muted : tokens.ink }]}
+          >
+            {label}
+          </Text>
+          {sub ? (
+            <Text style={[styles.sub, { color: tokens.muted }]}>{sub}</Text>
+          ) : null}
+        </View>
+        <Text
+          style={[
+            styles.transferAmount,
+            { color: muted ? tokens.muted : tokens.ink },
+          ]}
+        >
+          {amount}
+        </Text>
+      </View>
+      {actions ? <View style={styles.actions}>{actions}</View> : null}
+    </View>
+  )
+}
+
+/** A small button inside a transfer row: filled for Pay, quiet otherwise. */
+export function TransferButton({
+  label,
+  spoken,
+  onPress,
+  filled = false,
+  disabled = false,
+}: {
+  label: string
+  spoken: string
+  onPress: () => void
+  filled?: boolean
+  disabled?: boolean
+}) {
+  const tokens = useMoneyTokens()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={spoken}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      hitSlop={6}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        filled
+          ? { backgroundColor: tokens.accent }
+          : { backgroundColor: tokens.surface2 },
+        pressed && styles.pressed,
+        disabled && styles.disabled,
+      ]}
+    >
+      <Text
+        style={[
+          styles.buttonLabel,
+          { color: filled ? tokens.onAccent : tokens.accentText },
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  )
+}
+
 const styles = StyleSheet.create({
+  transfer: { paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
+  transferTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  transferAmount: { ...TYPE.bodyStrong, ...TABULAR },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
+  button: {
+    minHeight: 34,
+    paddingHorizontal: 14,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonLabel: { ...TYPE.subhead, fontWeight: '600' },
+  pressed: { opacity: 0.7 },
+  disabled: { opacity: 0.5 },
   row: {
     minHeight: 52,
     flexDirection: 'row',

@@ -687,6 +687,16 @@ const GROUP_CONTENT: {
         .withIndex('by_group', (q) => q.eq('groupId', groupId)),
     ),
 
+  potSettlements: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'potSettlements',
+      ctx.db
+        .query('potSettlements')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
   potExpenses: (ctx, groupId, page) =>
     drain(
       ctx,
@@ -930,7 +940,8 @@ export async function detachFromGroup(
   }
 
   // A pot keeps a former Member by the name they had, so its balances still
-  // add up and its history still reads (ADR-0048); only the id goes.
+  // add up and its history still reads (ADR-0048); only the id goes, and
+  // the payment link they set, which can name them or their bank (APP-325).
   const participants = await ctx.db
     .query('potParticipants')
     .withIndex('by_group', (q) => q.eq('groupId', groupId))
@@ -939,6 +950,7 @@ export async function detachFromGroup(
     if (participant.party.userId !== userId) continue
     await ctx.db.patch(participant._id, {
       party: { name: participant.party.name },
+      paymentLink: undefined,
     })
   }
   const potLines = await ctx.db

@@ -41,7 +41,8 @@ export function PotHistoryScreen({ potId }: { potId: Id<'expensePots'> }) {
               {lines.map((line, index) => (
                 <Row
                   key={line._id}
-                  label={fmt(words.lines[line.kind], {
+                  // A kind newer than this build reads as its summary alone.
+                  label={fmt(words.lines[line.kind] ?? '{what}', {
                     by: line.by,
                     what: line.summary,
                   })}

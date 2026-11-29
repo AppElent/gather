@@ -12,13 +12,24 @@
  * can only choose the mode, the participants, their shares and, for exact
  * amounts, the figures, which must add up.
  *
- * Every write leaves a history line saying who did it. A closed pot is
- * read-only; closing and settling up are APP-325.
+ * Every write but a payment link leaves a history line saying who did it
+ * (installed apps know only the kinds they shipped with). A closed pot is
+ * read-only.
+ *
+ * Settling up (APP-325): the pot proposes the fewest transfers that bring
+ * everyone to zero (`fewestTransfers`), "Mark paid" records one as a
+ * settlement that the balances then count, and undo deletes it. A participant
+ * may have a payment-request link (Tikkie or bank, https only), on the pot or,
+ * for a Member, on their membership for every pot of the Group; Gather only
+ * opens it. A pot whose balances are all zero can be closed, and reopened.
  */
 
 import {
+  fewestTransfers,
+  paymentLinkOrNull,
   potBalances,
   potSplitProblem,
+  settledBalances,
   splitPotExpense,
 } from '@gather/core/finance'
 import { ConvexError, type Infer, v } from 'convex/values'
@@ -49,6 +60,8 @@ const HISTORY_LINES = 200
  * groceries, not a ledger.
  */
 const MAX_EXPENSES = 1_000
+/** The same bound for settlements, which a pot also reads whole. */
+const MAX_SETTLEMENTS = 1_000
 
 type Pot = Doc<'expensePots'>
 
@@ -79,18 +92,34 @@ async function expensesOf(ctx: QueryCtx, potId: Id<'expensePots'>) {
     .collect()
 }
 
-function balancesOf(
-  participants: Doc<'potParticipants'>[],
-  expenses: Doc<'potExpenses'>[],
-) {
-  return potBalances(
-    participants.map((p) => p._id),
-    expenses.map((expense) => ({
-      paidBy: expense.paidBy,
-      amountCents: expense.amountCents,
-      parts: expense.split.parts,
+async function settlementsOf(ctx: QueryCtx, potId: Id<'expensePots'>) {
+  return await ctx.db
+    .query('potSettlements')
+    .withIndex('by_pot', (q) => q.eq('potId', potId))
+    .collect()
+}
+
+/** Everything a pot's balances follow from, and the balances. */
+async function stateOf(ctx: QueryCtx, potId: Id<'expensePots'>) {
+  const participants = await participantsOf(ctx, potId)
+  const expenses = await expensesOf(ctx, potId)
+  const settlements = await settlementsOf(ctx, potId)
+  const balances = settledBalances(
+    potBalances(
+      participants.map((p) => p._id),
+      expenses.map((expense) => ({
+        paidBy: expense.paidBy,
+        amountCents: expense.amountCents,
+        parts: expense.split.parts,
+      })),
+    ),
+    settlements.map((s) => ({
+      from: s.from,
+      to: s.to,
+      amountCents: s.amountCents,
     })),
   )
+  return { participants, expenses, settlements, balances }
 }
 
 async function writeHistory(
@@ -132,9 +161,10 @@ export const list = query({
       .collect()
     const rows = await Promise.all(
       pots.map(async (pot) => {
-        const participants = await participantsOf(ctx, pot._id)
-        const expenses = await expensesOf(ctx, pot._id)
-        const balances = balancesOf(participants, expenses)
+        const { participants, expenses, balances } = await stateOf(
+          ctx,
+          pot._id,
+        )
         const mine = participants.find((p) => p.party.userId === user._id)
         return {
           _id: pot._id,
@@ -160,20 +190,40 @@ export const list = query({
   },
 })
 
-/** One pot: its participants with their balances, and its expenses, newest first. */
+/**
+ * One pot: its participants with their balances and payment links, its
+ * expenses newest first, the transfers that would settle it, and the
+ * settlements recorded so far.
+ */
 export const get = query({
   args: { groupSlug: v.string(), potId: v.id('expensePots') },
   handler: async (ctx, args) => {
     const found = await findInGroup(ctx, args.groupSlug, args.potId)
     if (!found) return null
     const { doc: pot, user } = found
-    const participants = await participantsOf(ctx, pot._id)
-    const expenses = await expensesOf(ctx, pot._id)
-    const balances = balancesOf(participants, expenses)
+    const { participants, expenses, settlements, balances } = await stateOf(
+      ctx,
+      pot._id,
+    )
+    // A Member's default link, from their membership in this Group; a Member
+    // who has left has none.
+    const defaults = new Map<string, string>()
+    for (const p of participants) {
+      if (p.party.userId === undefined) continue
+      const membership = await getMembership(ctx, pot.groupId, p.party.userId)
+      if (membership?.paymentLink)
+        defaults.set(p._id, membership.paymentLink)
+    }
+    const recorders = new Map<string, string>()
+    for (const s of settlements) {
+      if (recorders.has(s.createdBy)) continue
+      recorders.set(s.createdBy, (await ctx.db.get(s.createdBy))?.name ?? '')
+    }
     return {
       _id: pot._id,
       name: pot.name,
       status: pot.status,
+      closedAt: pot.closedAt ?? null,
       createdAt: pot.createdAt,
       totalCents: expenses.reduce((sum, e) => sum + e.amountCents, 0),
       myParticipantId:
@@ -184,7 +234,24 @@ export const get = query({
         userId: p.party.userId ?? null,
         guest: p.party.userId === undefined,
         balanceCents: balances.get(p._id) ?? 0,
+        /** The link "Pay" opens: this pot's own, else the Member's default. */
+        paymentLink: p.paymentLink ?? defaults.get(p._id) ?? null,
+        /** True when that link is the Member's default for every pot. */
+        linkEverywhere:
+          p.paymentLink === undefined && defaults.has(p._id),
       })),
+      transfers: fewestTransfers(balances),
+      settlements: settlements
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .map((s) => ({
+          _id: s._id,
+          from: s.from,
+          to: s.to,
+          amountCents: s.amountCents,
+          createdAt: s.createdAt,
+          byMe: s.createdBy === user._id,
+          by: recorders.get(s.createdBy) ?? '',
+        })),
       expenses: expenses
         .sort((a, b) =>
           a.date === b.date
@@ -330,16 +397,14 @@ export const remove = mutation({
     const found = await findInGroup(ctx, args.groupSlug, args.potId)
     if (!found) return
     const potId = found.doc._id
-    for (const table of ['potExpenses', 'potHistory'] as const) {
-      const rows =
-        table === 'potExpenses'
-          ? await expensesOf(ctx, potId)
-          : await ctx.db
-              .query('potHistory')
-              .withIndex('by_pot_at', (q) => q.eq('potId', potId))
-              .collect()
-      for (const row of rows) await ctx.db.delete(row._id)
-    }
+    for (const row of await expensesOf(ctx, potId)) await ctx.db.delete(row._id)
+    for (const row of await settlementsOf(ctx, potId))
+      await ctx.db.delete(row._id)
+    const lines = await ctx.db
+      .query('potHistory')
+      .withIndex('by_pot_at', (q) => q.eq('potId', potId))
+      .collect()
+    for (const row of lines) await ctx.db.delete(row._id)
     for (const row of await participantsOf(ctx, potId))
       await ctx.db.delete(row._id)
     await ctx.db.delete(potId)
@@ -469,5 +534,178 @@ export const removeExpense = mutation({
     requireOpen(pot)
     await ctx.db.delete(expense._id)
     await writeHistory(ctx, pot, user, 'expenseDeleted', expense.description)
+  },
+})
+
+async function requirePotOf(ctx: QueryCtx, potId: Id<'expensePots'>) {
+  const pot = await ctx.db.get(potId)
+  if (!pot) throw new ConvexError('Pot not found')
+  return pot
+}
+
+/**
+ * "Mark paid": record that `from` paid `to`. The amount may not take either of
+ * them past zero, so two Members marking the same transfer at once record it
+ * once, and the second is refused.
+ */
+export const settle = mutation({
+  args: {
+    groupSlug: v.string(),
+    potId: v.id('expensePots'),
+    from: v.id('potParticipants'),
+    to: v.id('potParticipants'),
+    amountCents: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const { doc: pot, user } = await requireInGroup(
+      ctx,
+      args.groupSlug,
+      args.potId,
+      'Pot not found',
+    )
+    requireOpen(pot)
+    const amountCents = requireAmount(args.amountCents, { allowZero: false })
+    if (args.from === args.to)
+      throw new ConvexError('A transfer goes between two people')
+    const { participants, settlements, balances } = await stateOf(ctx, pot._id)
+    const from = participants.find((p) => p._id === args.from)
+    const to = participants.find((p) => p._id === args.to)
+    if (!from || !to) throw new ConvexError('Both people have to be in the pot')
+    if (
+      -(balances.get(from._id) ?? 0) < amountCents ||
+      (balances.get(to._id) ?? 0) < amountCents
+    )
+      throw new ConvexError('This has already been settled')
+    if (settlements.length >= MAX_SETTLEMENTS)
+      throw new ConvexError('This pot is full: start a new one')
+
+    const id = await ctx.db.insert('potSettlements', {
+      groupId: pot.groupId,
+      potId: pot._id,
+      from: from._id,
+      to: to._id,
+      amountCents,
+      createdBy: user._id,
+      createdAt: Date.now(),
+    })
+    await writeHistory(
+      ctx,
+      pot,
+      user,
+      'settled',
+      `${from.party.name} → ${to.party.name}`,
+    )
+    return id
+  },
+})
+
+/** Undo a "Mark paid": the settlement goes and the balances move back. */
+export const undoSettlement = mutation({
+  args: { groupSlug: v.string(), settlementId: v.id('potSettlements') },
+  handler: async (ctx, args) => {
+    const found = await findInGroup(ctx, args.groupSlug, args.settlementId)
+    if (!found) return
+    const { doc: settlement, user } = found
+    const pot = await requirePotOf(ctx, settlement.potId)
+    requireOpen(pot)
+    const names = new Map(
+      (await participantsOf(ctx, pot._id)).map((p) => [p._id, p.party.name]),
+    )
+    await ctx.db.delete(settlement._id)
+    await writeHistory(
+      ctx,
+      pot,
+      user,
+      'settlementUndone',
+      `${names.get(settlement.from) ?? ''} → ${names.get(settlement.to) ?? ''}`,
+    )
+  },
+})
+
+/**
+ * Store or clear a participant's payment-request link. A Member sets only
+ * their own; anyone in the Group may set a guest's. `everywhere` makes it
+ * the caller's own default for every pot of the Group instead, so it is only
+ * for the caller's own participant; the pot then follows that default.
+ */
+export const setPaymentLink = mutation({
+  args: {
+    groupSlug: v.string(),
+    participantId: v.id('potParticipants'),
+    /** Empty clears it. */
+    link: v.string(),
+    everywhere: v.boolean(),
+  },
+  handler: async (ctx, args) => {
+    const { doc: participant, user } = await requireInGroup(
+      ctx,
+      args.groupSlug,
+      args.participantId,
+      'Not in this pot',
+    )
+    const pot = await requirePotOf(ctx, participant.potId)
+    requireOpen(pot)
+    const typed = args.link.trim()
+    const link = typed === '' ? undefined : paymentLinkOrNull(typed)
+    if (link === null)
+      throw new ConvexError('A payment link has to be an https link')
+
+    const mine = participant.party.userId === user._id
+    // Money owed to a Member goes to the link they chose: only they set it.
+    if (participant.party.userId !== undefined && !mine)
+      throw new ConvexError('Only they can set their own payment link')
+
+    if (args.everywhere) {
+      if (!mine)
+        throw new ConvexError('Only you can set your link for every pot')
+      const membership = await getMembership(ctx, pot.groupId, user._id)
+      if (!membership) throw new ConvexError('Not in this group')
+      await ctx.db.patch(membership._id, { paymentLink: link })
+      await ctx.db.patch(participant._id, { paymentLink: undefined })
+    } else {
+      // Your own default showing here, switched off or removed: it stops
+      // being your default, so it no longer reaches your other pots either.
+      if (mine && participant.paymentLink === undefined) {
+        const membership = await getMembership(ctx, pot.groupId, user._id)
+        if (membership?.paymentLink)
+          await ctx.db.patch(membership._id, { paymentLink: undefined })
+      }
+      await ctx.db.patch(participant._id, { paymentLink: link })
+    }
+  },
+})
+
+/** Close a pot whose balances are all zero. It becomes read-only. */
+export const close = mutation({
+  args: { groupSlug: v.string(), potId: v.id('expensePots') },
+  handler: async (ctx, args) => {
+    const { doc: pot, user } = await requireInGroup(
+      ctx,
+      args.groupSlug,
+      args.potId,
+      'Pot not found',
+    )
+    if (pot.status === 'closed') return
+    const { balances } = await stateOf(ctx, pot._id)
+    if ([...balances.values()].some((cents) => cents !== 0))
+      throw new ConvexError('Settle up first: not everyone is at zero')
+    await ctx.db.patch(pot._id, { status: 'closed', closedAt: Date.now() })
+    await writeHistory(ctx, pot, user, 'closed', pot.name)
+  },
+})
+
+/** Reopen a closed pot, so it can be changed again. */
+export const reopen = mutation({
+  args: { groupSlug: v.string(), potId: v.id('expensePots') },
+  handler: async (ctx, args) => {
+    const { doc: pot, user } = await requireInGroup(
+      ctx,
+      args.groupSlug,
+      args.potId,
+      'Pot not found',
+    )
+    if (pot.status === 'open') return
+    await ctx.db.patch(pot._id, { status: 'open', closedAt: undefined })
+    await writeHistory(ctx, pot, user, 'reopened', pot.name)
   },
 })

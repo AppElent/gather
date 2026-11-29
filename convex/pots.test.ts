@@ -325,6 +325,12 @@ describe('pots', () => {
         parts: [{ participantId: a }, { participantId: c }],
       }),
     )
+    await t.withIdentity(carol).mutation(api.pots.setPaymentLink, {
+      groupSlug: 'jansen',
+      participantId: c,
+      link: 'https://tikkie.me/pay/Carol/1',
+      everywhere: false,
+    })
     await t.run((ctx) => detachFromGroup(ctx, carolId, jansen))
     const pot = await t
       .withIdentity(alice)
@@ -334,6 +340,8 @@ describe('pots', () => {
       name: 'Carol',
       userId: null,
       balanceCents: 500,
+      // The link she set could name her or her bank: it goes with her.
+      paymentLink: null,
     })
   })
 

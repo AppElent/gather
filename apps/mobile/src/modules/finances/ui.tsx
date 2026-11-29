@@ -458,7 +458,7 @@ export function Field({
   value: string
   onChangeText: (next: string) => void
   placeholder?: string
-  keyboardType?: 'default' | 'decimal-pad' | 'numbers-and-punctuation'
+  keyboardType?: 'default' | 'decimal-pad' | 'numbers-and-punctuation' | 'url'
   autoFocus?: boolean
   prefix?: string
   suffix?: string
@@ -483,6 +483,9 @@ export function Field({
           placeholder={placeholder}
           placeholderTextColor={tokens.muted}
           keyboardType={keyboardType}
+          // A link is typed exactly as it is: no capitals, no corrections.
+          autoCapitalize={keyboardType === 'url' ? 'none' : undefined}
+          autoCorrect={keyboardType === 'url' ? false : undefined}
           inputAccessoryViewID={inputAccessoryViewID}
           autoFocus={autoFocus}
           style={[styles.input, { color: tokens.ink }]}
