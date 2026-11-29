@@ -101,6 +101,20 @@ final class TodayDayTests: XCTestCase {
     XCTAssertEqual(day.openTasks(hiding: done).map(\.id), ["t2"])
   }
 
+  func testAFreshAnswerSettlesMarksWhoseChangeLeftTheOutbox() throws {
+    let day = try decoded()
+    let refused = TaskDone(day.tasks[0])  // restored after a restart, then dropped by the outbox
+    let sending = TaskDone(day.tasks[1])  // in the outbox while the answer was asked for
+    let waiting = TaskDone(day.tasks[2])  // still offline
+    let later = TaskDone(TodayDay.Task(
+      id: "t9", title: "x", listName: "y", dueDate: nil, overdue: false, repeats: false))
+    let kept = TaskDone.settle(
+      [refused, sending, waiting, later], before: [refused, sending, waiting],
+      waitingBefore: [sending, waiting], waitingAfter: [waiting])
+    XCTAssertEqual(kept, [sending, waiting, later])
+    XCTAssertEqual(day.openTasks(hiding: kept).map(\.id), ["t1"])
+  }
+
   func testEmptyOnlyWhenNothingIsLeft() throws {
     let day = try decoded()
     XCTAssertFalse(day.isEmpty(hiding: []))

@@ -41,14 +41,32 @@ final class TodayModel: ObservableObject {
   /// Marked done here, or waiting in the outbox from before a restart.
   @Published private(set) var done: [TaskDone] = []
 
+  /// Moves on every load, so an answer that comes back after a newer one is dropped.
+  private var generation = 0
+
   func load(_ store: WatchStore, module: TodayModule) async {
-    done = Self.union(done, await store.waiting(TaskDone.kind).compactMap(TaskDone.init))
-    if day == nil, let copy = await store.cached(module) { day = Self.decode(copy.data) ?? day }
-    if let fresh = try? await store.fetch(module), let next = Self.decode(fresh.data) { day = next }
-    loading = false
+    generation += 1
+    let mine = generation
+    let waitingBefore = await waiting(store)
+    done = Self.union(done, waitingBefore)
+    let marksBefore = done
+    if day == nil, let copy = await store.cached(module), mine == generation {
+      day = Self.decode(copy.data) ?? day
+    }
+    if let fresh = try? await store.fetch(module), let next = Self.decode(fresh.data), mine == generation {
+      day = next
+      // A mark whose change had left the outbox before this answer was asked
+      // for, taken or refused for good, is the server's to show now: also one
+      // restored after a restart, which has no refusal callback.
+      let waitingAfter = await waiting(store)
+      done = TaskDone.settle(done, before: marksBefore, waitingBefore: waitingBefore, waitingAfter: waitingAfter)
+    }
+    if mine == generation { loading = false }
   }
 
   /// Hides the task at once, then queues `task.done`; a refusal puts it back.
+  /// Reads Today again once sent, so a repeating task's next occurrence that
+  /// is also due shows.
   func markDone(_ task: TodayDay.Task, store: WatchStore, module: TodayModule) {
     let mark = TaskDone(task)
     done = Self.union(done, [mark])
@@ -56,7 +74,12 @@ final class TodayModel: ObservableObject {
       await store.submit(TaskDone.kind, mark.fields, from: module) { _ in
         self?.done.removeAll { $0 == mark }
       }
+      await self?.load(store, module: module)
     }
+  }
+
+  private func waiting(_ store: WatchStore) async -> [TaskDone] {
+    await store.waiting(TaskDone.kind).compactMap(TaskDone.init)
   }
 
   private static func decode(_ data: Data) -> TodayDay? {
@@ -92,7 +115,7 @@ struct TodayScreen: View {
         ScrollView {
           VStack(spacing: 8) {
             NothingLeft(tomorrow: day.tomorrow)
-            StaleLine(day: day)
+            if !day.isCurrent(now: Date()) { StaleLine(day: day) }
             OfflineFooter()
           }
         }
@@ -129,7 +152,7 @@ struct TodayScreen: View {
         MealRow(meal: meal)
           .listRowBackground(RoundedRectangle(cornerRadius: 14).fill(Theme.row))
       }
-      StaleLine(day: day).listRowBackground(Color.clear)
+      if !day.isCurrent(now: Date()) { StaleLine(day: day).listRowBackground(Color.clear) }
       OfflineFooter().listRowBackground(Color.clear)
     }
   }
@@ -224,13 +247,9 @@ private struct StaleLine: View {
   let day: TodayDay
 
   var body: some View {
-    TimelineView(.everyMinute) { context in
-      if !day.isCurrent(now: context.date) {
-        Text("Copy of \(DueText.day(day.date))")
-          .font(.system(size: 11)).foregroundStyle(Theme.muted)
-          .frame(maxWidth: .infinity)
-      }
-    }
+    Text("Copy of \(DueText.day(day.date))")
+      .font(.system(size: 11)).foregroundStyle(Theme.muted)
+      .frame(maxWidth: .infinity)
   }
 }
 

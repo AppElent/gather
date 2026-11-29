@@ -175,6 +175,16 @@ public struct TaskDone: Equatable, Hashable, Sendable {
     return fields
   }
 
+  /// The marks to keep once a fresh answer arrived. A mark made before it was
+  /// asked for, whose change was in the outbox neither then nor now, was taken
+  /// or refused for good before the server answered: the answer shows it as it
+  /// is. Marks made since, and those still waiting, stay.
+  public static func settle(
+    _ done: [TaskDone], before: [TaskDone], waitingBefore: [TaskDone], waitingAfter: [TaskDone]
+  ) -> [TaskDone] {
+    done.filter { !before.contains($0) || waitingBefore.contains($0) || waitingAfter.contains($0) }
+  }
+
   public func matches(_ task: TodayDay.Task) -> Bool {
     task.id == taskId && (!repeats || task.dueDate == occurrence)
   }
