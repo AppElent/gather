@@ -35,6 +35,7 @@ import {
   exceptionsOf,
 } from './lib/calendar'
 import { feedUrl, fetchFeed, MAX_FEED_URL_LENGTH } from './lib/calendarFeeds'
+import { dropEventReminders, syncEventReminders } from './lib/eventReminders'
 import { requireGroupBySlug, requireInGroup } from './lib/groupAccess'
 import { requireIdentity } from './lib/sharing'
 import { literals } from './lib/validators'
@@ -563,6 +564,8 @@ async function applyEvents(
         })
       if (sameExceptions) {
         kept.add(id)
+        // A personal reminder follows the feed's change (APP-333).
+        if (!sameFields) await syncEventReminders(ctx, id, [])
         continue
       }
     }
@@ -575,9 +578,11 @@ async function applyEvents(
         cancelled: exception.cancelled,
         override: exception.override,
       })
+    if (current) await syncEventReminders(ctx, id, [])
   }
   for (const event of existing) {
     if (kept.has(event._id)) continue
+    await dropEventReminders(ctx, event)
     for (const exception of await exceptionsOf(ctx, event._id))
       await ctx.db.delete(exception._id)
     await ctx.db.delete(event._id)

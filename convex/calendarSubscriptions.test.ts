@@ -439,6 +439,44 @@ describe('refreshing', () => {
     )
   })
 
+  test('an event the feed drops takes its personal reminders with it (APP-333)', async () => {
+    const { t, bobId } = await seed()
+    const calendarId = await subscribeGoogle(t)
+    const board = await t.run((ctx) =>
+      ctx.db
+        .query('calendarEvents')
+        .withIndex('by_calendar', (q) => q.eq('calendarId', calendarId))
+        .filter((q) => q.eq(q.field('externalUid'), 'board-9@google.com'))
+        .unique(),
+    )
+    await t.withIdentity(bob).mutation(api.calendar.setReminder, {
+      groupSlug: 'sub-home',
+      eventId: board!._id,
+      minutes: 30,
+    })
+    const reminders = () =>
+      t.run(async (ctx) => ({
+        rows: await ctx.db
+          .query('calendarEventReminders')
+          .withIndex('by_user', (q) => q.eq('userId', bobId))
+          .collect(),
+        sends: (await ctx.db.query('scheduledNotifications').collect()).filter(
+          (row) => row.payload.kind === 'eventReminder',
+        ),
+      }))
+    expect((await reminders()).sends).toHaveLength(1)
+    vi.setSystemTime(NOW + 3_600_000)
+    feeds[GOOGLE_URL] = ics(
+      GOOGLE_EXPORT.replace(
+        /BEGIN:VEVENT\r\nDTSTART;TZID=Europe\/Amsterdam:20261208T190000[\s\S]*?END:VEVENT\r\n/,
+        '',
+      ),
+      { etag: '"v2"' },
+    )
+    await t.action(internal.calendarSubscriptions.refreshFeed, { calendarId })
+    expect(await reminders()).toEqual({ rows: [], sends: [] })
+  })
+
   test('an unchanged feed writes no event again', async () => {
     const { t } = await seed()
     const calendarId = await subscribeGoogle(t)
