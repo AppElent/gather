@@ -7,13 +7,14 @@ import {
   timesOnDate,
 } from '@gather/core/calendar'
 import { addMonths, minutesToClock } from '@gather/core/civil-date'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   FlatList,
   type FlatListProps,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
+  RefreshControl,
   StyleSheet,
   Text,
   View,
@@ -48,6 +49,8 @@ export interface CalendarAgendaProps {
   onSelectDate: (date: string) => void
   onEvent: (event: CalendarEvent) => void
   onDeleteEvent?: (event: CalendarEvent) => void
+  /** Pull to refresh: fetches the subscribed calendars again (APP-332). */
+  onRefresh?: () => Promise<unknown>
   onExpandGap?: (dates: readonly string[]) => void
   expandedDates?: readonly string[]
   listRef?: React.RefObject<FlatList<AgendaRow> | null>
@@ -97,6 +100,7 @@ export function CalendarAgenda({
   onSelectDate,
   onEvent,
   onDeleteEvent,
+  onRefresh,
   onExpandGap,
   expandedDates = [],
   listRef,
@@ -247,6 +251,8 @@ export function CalendarAgenda({
     }
   }
 
+  const [refreshing, setRefreshing] = useState(false)
+
   function renderEvent(event: CalendarEvent, date: string) {
     const who = event.assigneeIds
       .map((id) => peopleById.get(id) ?? t.calendar.formerMember)
@@ -259,6 +265,83 @@ export function CalendarAgenda({
       : t.calendar.allDay
     const span = spanPosition(event, date)
     const badge = span ? fmt(t.calendar.dayOfSpan, span) : null
+    const card = (
+      <Pressable
+        testID={`calendar-event-${event.id}`}
+        accessibilityRole="button"
+        accessibilityLabel={[
+          event.title,
+          when,
+          badge,
+          event.repeat ? t.calendar.repeats : null,
+        ]
+          .filter(Boolean)
+          .join(', ')}
+        onPress={() => onEvent(event)}
+        style={({ pressed }) => [
+          styles.event,
+          { backgroundColor: tokens.surface, borderColor: tokens.hair },
+          pressed && styles.pressed,
+        ]}
+      >
+        <View
+          style={[
+            styles.colorBar,
+            { backgroundColor: tokens.tintOf(event.color).fill },
+          ]}
+        />
+        <View style={styles.eventBody}>
+          <View style={styles.eventTop}>
+            <Text style={[styles.when, { color: tokens.muted }]}>
+              {when}
+            </Text>
+            <Text style={[styles.calendar, { color: tokens.muted }]}>
+              {event.calendarName ?? event.calendarId}
+            </Text>
+          </View>
+          <View style={styles.titleRow}>
+            <Text
+              style={[styles.eventTitle, { color: tokens.ink }]}
+              numberOfLines={2}
+            >
+              {event.title}
+              {event.repeat ? (
+                <Text style={{ color: tokens.muted }}> ↻</Text>
+              ) : null}
+            </Text>
+            {badge ? (
+              <Text
+                testID={`calendar-span-${event.id}-${date}`}
+                style={[
+                  styles.badge,
+                  { backgroundColor: tokens.tintOf('home').wash, color: tokens.ink },
+                ]}
+              >
+                {badge}
+              </Text>
+            ) : null}
+          </View>
+          {who ? (
+            <Text style={[styles.meta, { color: tokens.muted }]}>
+              {who}
+            </Text>
+          ) : null}
+          {event.location ? (
+            <Text style={[styles.meta, { color: tokens.muted }]}>
+              {event.location}
+            </Text>
+          ) : null}
+        </View>
+      </Pressable>
+    )
+    // A subscribed calendar's event (APP-332) opens to be read; it has no
+    // Edit, Duplicate or Delete here.
+    if (event.readOnly)
+      return (
+        <View key={`${event.id}:${date}`} style={styles.eventClip}>
+          {card}
+        </View>
+      )
     return (
       <NativeContextMenu
         key={`${event.id}:${date}`}
@@ -283,73 +366,7 @@ export function CalendarAgenda({
           deleteLabel={t.calendar.deleteEvent}
           onDelete={() => onDeleteEvent?.(event)}
         >
-          <Pressable
-            testID={`calendar-event-${event.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={[
-              event.title,
-              when,
-              badge,
-              event.repeat ? t.calendar.repeats : null,
-            ]
-              .filter(Boolean)
-              .join(', ')}
-            onPress={() => onEvent(event)}
-            style={({ pressed }) => [
-              styles.event,
-              { backgroundColor: tokens.surface, borderColor: tokens.hair },
-              pressed && styles.pressed,
-            ]}
-          >
-            <View
-              style={[
-                styles.colorBar,
-                { backgroundColor: tokens.tintOf(event.color).fill },
-              ]}
-            />
-            <View style={styles.eventBody}>
-              <View style={styles.eventTop}>
-                <Text style={[styles.when, { color: tokens.muted }]}>
-                  {when}
-                </Text>
-                <Text style={[styles.calendar, { color: tokens.muted }]}>
-                  {event.calendarName ?? event.calendarId}
-                </Text>
-              </View>
-              <View style={styles.titleRow}>
-                <Text
-                  style={[styles.eventTitle, { color: tokens.ink }]}
-                  numberOfLines={2}
-                >
-                  {event.title}
-                  {event.repeat ? (
-                    <Text style={{ color: tokens.muted }}> ↻</Text>
-                  ) : null}
-                </Text>
-                {badge ? (
-                  <Text
-                    testID={`calendar-span-${event.id}-${date}`}
-                    style={[
-                      styles.badge,
-                      { backgroundColor: tokens.tintOf('home').wash, color: tokens.ink },
-                    ]}
-                  >
-                    {badge}
-                  </Text>
-                ) : null}
-              </View>
-              {who ? (
-                <Text style={[styles.meta, { color: tokens.muted }]}>
-                  {who}
-                </Text>
-              ) : null}
-              {event.location ? (
-                <Text style={[styles.meta, { color: tokens.muted }]}>
-                  {event.location}
-                </Text>
-              ) : null}
-            </View>
-          </Pressable>
+          {card}
         </SwipeableRow>
         </View>
       </NativeContextMenu>
@@ -437,6 +454,18 @@ export function CalendarAgenda({
   return (
     <FlatList
       ref={listRef}
+      refreshControl={
+        onRefresh ? (
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true)
+              void onRefresh().finally(() => setRefreshing(false))
+            }}
+            tintColor={tokens.muted}
+          />
+        ) : undefined
+      }
       testID="calendar-agenda"
       data={rows}
       keyExtractor={(row) => row.key}

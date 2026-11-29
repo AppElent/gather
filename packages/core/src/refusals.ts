@@ -29,6 +29,14 @@ export const CALENDAR_REFUSAL_CODES = [
   // "this event only" edit tried to change what only a series has.
   'not-an-occurrence',
   'scope-not-allowed',
+  // APP-332: a subscribed calendar's events come from its feed only; and the
+  // link to subscribe to, or what was behind it.
+  'read-only',
+  'feed-invalid-url',
+  'feed-unreachable',
+  'feed-not-calendar',
+  'feed-too-large',
+  'too-many-subscriptions',
   ...CALENDAR_VALIDATION_KEYS,
 ] as const
 export type CalendarRefusalCode = (typeof CALENDAR_REFUSAL_CODES)[number]

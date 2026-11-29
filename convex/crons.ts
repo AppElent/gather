@@ -71,4 +71,12 @@ crons.daily(
   {},
 )
 
+// Subscribed calendars' iCal feeds (APP-332), about hourly.
+crons.hourly(
+  'refresh calendar subscriptions',
+  { minuteUTC: 7 },
+  internal.calendarSubscriptions.refreshAll,
+  {},
+)
+
 export default crons

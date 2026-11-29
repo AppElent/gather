@@ -183,6 +183,14 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   },
   // A repeating event's cancelled and edited occurrences (APP-330).
   calendarEventExceptions: { scope: 'group', index: 'by_group' },
+  // A subscription's link (APP-332) can be a secret address, so it stays.
+  calendarFeeds: {
+    scope: 'group',
+    parent: 'calendars',
+    index: 'by_calendar',
+    field: 'calendarId',
+    omit: ['url', 'etag', 'lastModified'],
+  },
   babies: {
     scope: 'group',
     index: 'by_group',

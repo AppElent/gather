@@ -3,6 +3,7 @@ import {
   type CalendarEvent,
   type CalendarPeopleFilter,
   type CalendarPerson,
+  type CalendarSubscriptionStatus,
   filterCalendarEvents,
   normalizeCalendarEvent,
 } from '@gather/core/calendar'
@@ -32,6 +33,8 @@ export interface WebCalendar {
   name: string
   color: CalendarColor
   readOnly: boolean
+  /** A subscribed calendar's status (APP-332); its link never comes here. */
+  subscription?: CalendarSubscriptionStatus
 }
 
 const PAGE = 100
@@ -68,6 +71,7 @@ export function useCalendars() {
           name: calendar.name,
           color: calendar.color ?? 'home',
           readOnly: isReadOnlySource(calendar.source),
+          subscription: calendar.subscription,
         }),
       ),
     [page.results],

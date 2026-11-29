@@ -133,6 +133,7 @@ export function useCalendarData(
       id: calendar._id,
       name: calendar.name,
       color: calendar.color ?? 'home',
+      subscription: calendar.subscription,
     })),
     events,
     people,

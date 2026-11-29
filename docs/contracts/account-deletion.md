@@ -53,6 +53,9 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
 - `calendarEventExceptions` (APP-330) carry a `groupId` as well as their
   event: a deleted Group drains them by `by_group` ahead of its calendars, and
   a deleted calendar drains each event's exceptions with the event.
+- A subscribed calendar's `calendarFeeds` row (APP-332), which holds its link,
+  is deleted with the calendar, ahead of its events, in both the Group's
+  cascade and `removeCalendar`.
 - **Deleting one list, calendar or child** (APP-878) deletes the parent row,
   then its children a page per transaction: the first page with the parent,
   the rest in `cascade.purgeChildren` steps. Nothing reaches them meanwhile,

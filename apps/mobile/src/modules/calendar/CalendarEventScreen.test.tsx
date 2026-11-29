@@ -18,11 +18,13 @@ const state = vi.hoisted(() => ({
   closeEditor: () => {},
   openEdit: vi.fn(),
   resume: vi.fn(),
+  readOnly: false,
 }))
 
 vi.mock('react-native', async () => {
   const h = (await import('react')).createElement
-  const box = ({ children }: Props) => h('div', null, children)
+  const box = ({ children, testID }: Props) =>
+    h('div', { 'data-testid': testID }, children)
   return {
     View: box,
     Text: box,
@@ -49,7 +51,14 @@ vi.mock('../../convex/queries', () => ({
   useQuery: (name: string) =>
     name === 'members'
       ? []
-      : { _id: 'e1', title: '', date: '2026-11-23', assigneeIds: [] },
+      : {
+          _id: 'e1',
+          title: '',
+          date: '2026-11-23',
+          assigneeIds: [],
+          calendarName: 'School holidays',
+          readOnly: state.readOnly || undefined,
+        },
   usePaginatedQuery: () => ({ results: [] }),
 }))
 vi.mock('../../group/GroupProvider', () => ({
@@ -57,13 +66,14 @@ vi.mock('../../group/GroupProvider', () => ({
 }))
 vi.mock('../../i18n', async () => {
   const { en } = await import('../../i18n/messages/en')
-  return { useI18n: () => ({ t: en, locale: 'en' }) }
+  const { fmt } = await import('@gather/core/i18n')
+  return { useI18n: () => ({ t: en, locale: 'en' }), fmt }
 })
 vi.mock('../../search/recentRecordsStore', () => ({ useRecordRecent: vi.fn() }))
 vi.mock('../../theme/tokens', () => ({
   RADIUS: {},
   TYPE: {},
-  useTokens: () => ({}),
+  useTokens: () => ({ tintOf: () => ({}) }),
 }))
 vi.mock('./calendarDraft', () => ({ isDraftDirty: () => state.dirty }))
 vi.mock('./useCalendarEditor', () => ({ useCalendarEditor: () => state }))
@@ -100,6 +110,22 @@ async function editAndShare(draftId: string, status: string) {
 afterEach(() => {
   forgetDrafts()
   state.dirty = true
+  state.readOnly = false
+  state.edit = () => {}
+})
+
+// A subscribed calendar's event (APP-332) says where it is from and has no
+// Edit.
+test('a read-only event shows its source and no Edit', () => {
+  state.readOnly = true
+  const view = mount(createElement(CalendarEventScreen, { eventId: 'e1' }))
+  const strip = view.container.querySelector(
+    '[data-testid="calendar-event-read-only"]',
+  )
+  expect(strip?.textContent).toBe('From School holidays · read only')
+  press()
+  expect(state.openEdit).not.toHaveBeenCalled()
+  view.unmount()
 })
 
 test('a copy a share closed is resumed, once', async () => {

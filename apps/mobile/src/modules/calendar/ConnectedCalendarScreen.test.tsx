@@ -21,7 +21,12 @@ vi.mock('../../observability/native-presentation', () => ({
   usePrompt: () => vi.fn(),
 }))
 vi.mock('@clerk/expo', () => ({ useAuth: () => ({ userId: 'user_1' }) }))
-vi.mock('convex/react', () => ({ useMutation: () => vi.fn() }))
+vi.mock('convex/react', () => ({
+  useMutation: () => vi.fn(),
+  useAction: () => vi.fn(),
+}))
+const push = vi.fn()
+vi.mock('expo-router', () => ({ useRouter: () => ({ push }) }))
 vi.mock('../../convex/api', () => ({
   api: new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }),
 }))
@@ -84,6 +89,12 @@ vi.mock('./CalendarScreen', () => ({
         type: 'button',
         'data-testid': 'open-event',
         onClick: () => props.onEvent({ id: 'event_1' }),
+      }),
+      createElement('button', {
+        type: 'button',
+        'data-testid': 'open-read-only-event',
+        onClick: () =>
+          props.onEvent({ id: 'event_2', eventId: 'event_2', readOnly: true }),
       }),
     ),
 }))
@@ -155,5 +166,19 @@ test('the menu does nothing while the full editor is up', () => {
 
   press(container, 'menu-add-event')
   expect(count(container, 'composer')).toBe(0)
+  unmount()
+})
+
+// A subscribed calendar's event opens to be read, never in the editor
+// (APP-332).
+test('a read-only event opens its own screen, not the editor', () => {
+  push.mockClear()
+  const { container, unmount } = mount(createElement(ConnectedCalendarScreen))
+  press(container, 'open-read-only-event')
+  expect(count(container, 'editor')).toBe(0)
+  expect(push).toHaveBeenCalledWith({
+    pathname: '/all/calendar/[eventId]',
+    params: { eventId: 'event_2' },
+  })
   unmount()
 })

@@ -10,10 +10,14 @@ import { useConfirmAction } from '../app/ConfirmAction'
 import { Dialog } from '../app/Dialog'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { fieldClass } from '../recipes/fields'
+import { SubscribeForm, SubscriptionStatus } from './CalendarSubscriptions'
 import { COLOR_BAR } from './colors'
 import type { WebCalendar } from './useCalendar'
 
-/** The phone's Calendars sheet: colour, delete and add. */
+/**
+ * The phone's Calendars sheet: colour, delete and add, and subscribing to a
+ * link (APP-332).
+ */
 export function CalendarsDialog({
   calendars,
   onClose,
@@ -64,12 +68,13 @@ export function CalendarsDialog({
                 <span className="min-w-32 flex-1 text-body break-words">
                   {calendar.name}
                 </span>
-                {calendar.readOnly ? (
-                  <span className="text-footnote text-[var(--muted)]">
-                    {words.web.readOnlyRow}
-                  </span>
-                ) : (
-                  <>
+                {calendar.subscription ? (
+                  <SubscriptionStatus
+                    calendarId={calendar.id}
+                    status={calendar.subscription}
+                  />
+                ) : null}
+                <>
                     <span className="flex">
                       {CALENDAR_COLORS.map((color) => {
                         const label = fmt(words.web.colorOf, {
@@ -115,7 +120,9 @@ export function CalendarsDialog({
                           title: fmt(words.confirmDelete, {
                             title: calendar.name,
                           }),
-                          body: words.deleteCalendarBody,
+                          body: calendar.subscription
+                            ? words.subscriptions.removeBody
+                            : words.deleteCalendarBody,
                           confirmLabel: messages.common.actions.delete,
                           run: () => remove({ groupSlug, id: calendar.id }),
                         })
@@ -124,8 +131,7 @@ export function CalendarsDialog({
                     >
                       <Trash2 className="size-4" aria-hidden="true" />
                     </button>
-                  </>
-                )}
+                </>
               </li>
             ))}
           </ul>
@@ -158,6 +164,7 @@ export function CalendarsDialog({
             {words.addCalendar}
           </button>
         </form>
+        <SubscribeForm />
       </Dialog>
       {dialog}
     </>

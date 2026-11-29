@@ -1,5 +1,6 @@
 import {
   CALENDAR_COLORS,
+  CALENDAR_FEED_ERRORS,
   CALENDAR_VIEWS,
   type CalendarColor,
   type CalendarEvent,
@@ -78,6 +79,21 @@ export const calendarOverrideValidator = v.object({
   notes: v.optional(v.string()),
   assigneeIds: v.optional(v.array(v.id('users'))),
 })
+
+/** A subscription's last refresh (APP-332), on its `calendars` row. */
+export const calendarSubscriptionValidator = v.object({
+  lastSyncedAt: v.optional(v.number()),
+  lastError: v.optional(literals(CALENDAR_FEED_ERRORS)),
+  eventCount: v.number(),
+})
+
+/**
+ * A subscribed calendar's events come from its feed alone (APP-332): no door
+ * adds, edits, moves or deletes one, the agents' included.
+ */
+export function requireWritable(calendar: Doc<'calendars'>) {
+  if (calendar.source === 'subscription') calendarError('read-only')
+}
 
 export const calendarPeopleFilterValidator = v.object({
   userIds: v.array(v.id('users')),
@@ -213,6 +229,7 @@ export function normalizedEvent(
       notes: event.notes,
       revision: event.revision,
       repeat: event.repeat,
+      readOnly: calendar.source === 'subscription' ? true : undefined,
     }),
     _id: event._id,
     eventId: event._id,

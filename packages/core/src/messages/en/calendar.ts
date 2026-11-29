@@ -132,6 +132,12 @@ export const calendar = {
     repeatUntilBeforeStart: 'The repeat ends before the event starts.',
   },
   errors: {
+    readOnly: 'Events from a subscribed calendar cannot be changed here.',
+    feedInvalidUrl: 'Paste a link that starts with https:// or webcal://.',
+    feedUnreachable: 'That link could not be reached. Check it and try again.',
+    feedNotCalendar: 'That link is not a calendar. Look for an iCal (.ics) link.',
+    feedTooLarge: 'That calendar is too large to subscribe to.',
+    tooManySubscriptions: 'A Group can have at most 10 subscriptions.',
     notAnOccurrence: 'This event is no longer in its series. Reload and try again.',
     scopeNotAllowed: 'A different calendar or repeat applies to this and following events, or the whole series.',
     save: 'Could not save this event. Try again.',
@@ -140,6 +146,29 @@ export const calendar = {
     conflict: 'This event changed. Your draft is still here.',
     deleted: 'This event was deleted. Save it as new or discard it.',
     storage: 'Your draft could not be saved locally.',
+  },
+  /** APP-332: calendars filled from an iCal link, read-only. */
+  subscriptions: {
+    heading: 'Subscriptions',
+    add: 'Subscribe to a link',
+    url: 'Calendar link',
+    urlPlaceholder: 'https:// or webcal://',
+    urlHelp: 'A school, club or Google Calendar link. Gather keeps it private and shows only its end.',
+    name: 'Name',
+    check: 'Check link',
+    checking: 'Checking…',
+    found: {
+      one: '{count} event, {from} to {to}',
+      other: '{count} events, {from} to {to}',
+    },
+    foundNone: 'No upcoming events in this calendar yet.',
+    subscribe: 'Subscribe',
+    updated: 'Updated {time}',
+    failed: 'Couldn’t update · last {time}',
+    failedNever: 'Couldn’t update yet',
+    retry: 'Retry',
+    source: 'From {calendar} · read only',
+    removeBody: 'Its events leave the calendar. You can subscribe to the link again.',
   },
   /** The web's Calendar page (APP-344). */
   web: {

@@ -9,7 +9,7 @@ import { onSheetsClosing } from '../../components/openSheets'
 import { api, type Id } from '../../convex/api'
 import { usePaginatedQuery, useQuery } from '../../convex/queries'
 import { useGroup } from '../../group/GroupProvider'
-import { useI18n } from '../../i18n'
+import { fmt, useI18n } from '../../i18n'
 import { useRecordRecent } from '../../search/recentRecordsStore'
 import { RADIUS, TYPE, useTokens } from '../../theme/tokens'
 import { draftKey, keepDraft, keptDraft } from '../../ui/composer-drafts'
@@ -119,6 +119,21 @@ export function CalendarEventScreen({ eventId }: { eventId: string }) {
         >
           {event.title}
         </Text>
+        {event.readOnly ? (
+          <View
+            testID="calendar-event-read-only"
+            style={[
+              styles.readOnly,
+              { backgroundColor: tokens.tintOf('home').wash },
+            ]}
+          >
+            <Text style={[styles.value, { color: tokens.ink }]}>
+              {fmt(t.calendar.subscriptions.source, {
+                calendar: event.calendarName,
+              })}
+            </Text>
+          </View>
+        ) : (
         <Pressable
           testID="calendar-event-edit"
           onPress={() => {
@@ -137,6 +152,7 @@ export function CalendarEventScreen({ eventId }: { eventId: string }) {
             {t.common.actions.edit}
           </Text>
         </Pressable>
+        )}
         <View
           style={[
             styles.card,
@@ -192,10 +208,9 @@ export function CalendarEventScreen({ eventId }: { eventId: string }) {
             id: member.userId,
             name: member.name,
           }))}
-          calendars={calendars.results.map((calendar) => ({
-            id: calendar._id,
-            name: calendar.name,
-          }))}
+          calendars={calendars.results
+            .filter((calendar) => !calendar.subscription)
+            .map((calendar) => ({ id: calendar._id, name: calendar.name }))}
           onClose={() => setEditing(false)}
         />
       ) : null}
@@ -212,6 +227,11 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADIUS.card,
     padding: 14,
+  },
+  readOnly: {
+    borderRadius: RADIUS.card,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   edit: {
     minHeight: 44,

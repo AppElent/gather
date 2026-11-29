@@ -24,6 +24,12 @@ export function useCalendarErrorText() {
   const refusals: Record<string, string> = {
     'calendar:not-an-occurrence': words.errors.notAnOccurrence,
     'calendar:scope-not-allowed': words.errors.scopeNotAllowed,
+    'calendar:read-only': words.errors.readOnly,
+    'calendar:feed-invalid-url': words.errors.feedInvalidUrl,
+    'calendar:feed-unreachable': words.errors.feedUnreachable,
+    'calendar:feed-not-calendar': words.errors.feedNotCalendar,
+    'calendar:feed-too-large': words.errors.feedTooLarge,
+    'calendar:too-many-subscriptions': words.errors.tooManySubscriptions,
   }
   for (const key of CALENDAR_VALIDATION_KEYS)
     refusals[`calendar:${key}`] = words.validation[key]

@@ -60,6 +60,7 @@ export function CalendarEventSource({
         notes: event.notes,
         repeat: event.repeat,
         revision: event.revision,
+        readOnly: event.readOnly,
       }),
     )
     onEvents(sourceKey, events, true)
