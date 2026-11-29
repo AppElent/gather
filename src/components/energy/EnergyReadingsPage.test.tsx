@@ -218,6 +218,55 @@ describe('EnergyReadingsPage', () => {
     expect(state.calls[0]?.args).toMatchObject({ export: false, gas: true })
   })
 
+  const gasOnly = (measured: string[]) => ({
+    hasManualSource: true,
+    lastReadingAt: PREVIOUS_AT,
+    measured,
+    channels: [
+      {
+        _id: 'c2',
+        kind: 'gas',
+        unit: 'm3',
+        previous: { value: 812.5, at: PREVIOUS_AT },
+        onDay: null,
+        next: null,
+      },
+    ],
+  })
+
+  test('typed gas while Home Assistant measures electricity offers no electricity meter', () => {
+    state.form = gasOnly(['gridImport'])
+    renderInGroup(<EnergyReadingsPage />)
+    expect(screen.getByLabelText(/^Gas/)).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Add your electricity meter' }),
+    ).toBeNull()
+  })
+
+  test('after Home Assistant disconnects, typed gas offers the electricity meter', async () => {
+    state.form = gasOnly([])
+    renderInGroup(<EnergyReadingsPage />)
+    expect(
+      screen.getByRole('heading', { name: 'Add your electricity meter' }),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: /Off-peak and normal apart/ }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Add electricity meter' }))
+    await waitFor(() => expect(state.calls).toHaveLength(1))
+    expect(state.calls[0]).toEqual({
+      name: 'energyReadings:setupChannels',
+      args: {
+        groupSlug: 'jansen-household',
+        split: true,
+        export: false,
+        gas: false,
+        sourceLabel: 'Meter readings',
+      },
+    })
+  })
+
   describe('deleting a typed reading', () => {
     const READING_AT = Date.parse('2026-11-10T11:00:00Z')
     beforeEach(() => {

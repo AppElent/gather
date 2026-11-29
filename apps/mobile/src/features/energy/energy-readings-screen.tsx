@@ -9,7 +9,9 @@
  * words too (`t.energy.refusals`).
  *
  * A Group that has not named its meters yet first says which it reads
- * (`energyReadings.setupChannels`).
+ * (`energyReadings.setupChannels`). A Group that typed only gas while Home
+ * Assistant measured electricity is offered the electricity meter below the
+ * form once nothing measures it (APP-723).
  *
  * Below the form, the readings typed lately (APP-714): swiping one left, or
  * holding it, offers Delete, and an alert asks before it goes.
@@ -19,6 +21,7 @@ import {
   amsterdamDayOf,
   checkEnergyReading,
   type EnergyReadingProblem,
+  energyNeedsElectricityMeter,
   parseMeterReading,
 } from '@gather/core/energy'
 import {
@@ -117,6 +120,13 @@ export function EnergyReadingsScreen() {
               onDay={setDay}
               channels={form.channels}
             />
+            {energyNeedsElectricityMeter(form) ? (
+              <MeterSetup
+                groupSlug={group.slug}
+                measured={form.measured}
+                electricityOnly
+              />
+            ) : null}
             <RecentReadings groupSlug={group.slug} />
           </>
         )}
@@ -409,13 +419,18 @@ function RecentReadings({ groupSlug }: { groupSlug: string }) {
   )
 }
 
-/** Which meters the Group reads, before the first reading. */
+/**
+ * Which meters the Group reads, before the first reading. `electricityOnly`
+ * adds the electricity meter to a site that reads other meters already.
+ */
 function MeterSetup({
   groupSlug,
   measured,
+  electricityOnly = false,
 }: {
   groupSlug: string
   measured: Form['measured']
+  electricityOnly?: boolean
 }) {
   const tokens = useTokens('home')
   const { t } = useI18n()
@@ -424,7 +439,9 @@ function MeterSetup({
   const [split, setSplit] = useState(true)
   const covered = measured.includes('gridImport')
   const [exported, setExported] = useState(false)
-  const [gas, setGas] = useState(!measured.includes('gas') && !covered)
+  const [gas, setGas] = useState(
+    !electricityOnly && !measured.includes('gas') && !covered,
+  )
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -460,7 +477,7 @@ function MeterSetup({
     },
     {
       key: 'export',
-      hidden: measured.includes('gridExport'),
+      hidden: electricityOnly || measured.includes('gridExport'),
       title: words.readings.setupExport,
       hint: words.readings.setupExportHint,
       value: exported,
@@ -468,7 +485,7 @@ function MeterSetup({
     },
     {
       key: 'gas',
-      hidden: measured.includes('gas'),
+      hidden: electricityOnly || measured.includes('gas'),
       title: words.readings.setupGas,
       hint: words.readings.setupGasHint,
       value: gas,
@@ -477,16 +494,27 @@ function MeterSetup({
   ].filter((each) => !each.hidden)
 
   return (
-    <View style={styles.form} testID="energy-meter-setup">
+    <View
+      style={styles.form}
+      testID={electricityOnly ? 'energy-electricity-setup' : 'energy-meter-setup'}
+    >
       <View style={styles.setupText}>
         <Text
           accessibilityRole="header"
           style={[TYPE.title3, { color: tokens.ink }]}
         >
-          {covered ? words.readings.measuredTitle : words.readings.setupTitle}
+          {electricityOnly
+            ? words.readings.electricityTitle
+            : covered
+              ? words.readings.measuredTitle
+              : words.readings.setupTitle}
         </Text>
         <Text style={[TYPE.body, { color: tokens.ink }]}>
-          {covered ? words.readings.measuredBody : words.readings.setupBody}
+          {electricityOnly
+            ? words.readings.electricityBody
+            : covered
+              ? words.readings.measuredBody
+              : words.readings.setupBody}
         </Text>
       </View>
       {switches.length > 0 ? (
@@ -523,8 +551,14 @@ function MeterSetup({
       ) : null}
       {covered && switches.length === 0 ? null : (
         <Button
-          label={words.readings.setupSubmit}
+          label={
+            electricityOnly
+              ? words.readings.electricitySubmit
+              : words.readings.setupSubmit
+          }
           group="home"
+          // Below the readings form, whose Save stays the one primary action.
+          variant={electricityOnly ? 'secondary' : 'primary'}
           busy={saving}
           onPress={submit}
           disabled={covered && !switches.some((each) => each.value)}

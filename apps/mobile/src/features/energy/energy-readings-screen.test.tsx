@@ -192,6 +192,51 @@ test('only a meter the connected source does not measure can be added', async ()
   view.unmount()
 })
 
+const gasMeter = { ...meter, _id: 'c2', kind: 'gas', tariff: undefined, unit: 'm3' }
+
+test('typed gas while Home Assistant measures electricity offers no electricity meter', () => {
+  energyState.queries['energyReadings:form'] = {
+    hasManualSource: true,
+    lastReadingAt: null,
+    measured: ['gridImport'],
+    channels: [gasMeter],
+  }
+  const view = mount(createElement(EnergyReadingsScreen))
+  expect(byTestId('energy-readings-save')).not.toBeNull()
+  expect(byTestId('energy-electricity-setup')).toBeNull()
+  view.unmount()
+})
+
+test('after Home Assistant disconnects, typed gas offers the electricity meter', async () => {
+  energyState.queries['energyReadings:form'] = {
+    hasManualSource: true,
+    lastReadingAt: null,
+    measured: [],
+    channels: [gasMeter],
+  }
+  const view = mount(createElement(EnergyReadingsScreen))
+  expect(byTestId('energy-readings-save')).not.toBeNull()
+  expect(byTestId('energy-electricity-setup')?.textContent).toContain(
+    en.energy.readings.electricityTitle,
+  )
+  expect(byTestId('energy-setup-export')).toBeNull()
+  expect(byTestId('energy-setup-gas')).toBeNull()
+  byTestId('energy-setup-split')?.click()
+  await settle()
+  byTestId('energy-setup-submit')?.click()
+  await settle()
+  expect(callsTo('energyReadings:setupChannels')).toEqual([
+    {
+      groupSlug: 'home',
+      split: false,
+      export: false,
+      gas: false,
+      sourceLabel: en.energy.site.manualSourceLabel,
+    },
+  ])
+  view.unmount()
+})
+
 test('the bar above each decimal keypad moves on and puts the keyboard away', () => {
   energyState.queries['energyReadings:form'] = {
     hasManualSource: true,

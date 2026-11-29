@@ -1301,10 +1301,59 @@ describe('never counting one meter twice', () => {
     expect((await form())?.measured).toEqual(['gridImport'])
     await seeded.as.mutation(api.energyReadings.setupChannels, SETUP)
     expect(await activeTyped(seeded)).toEqual(['gas'])
-    // The meter it left out is asked for once nothing measures it.
+    // No hidden electricity meter waits to come back (APP-723).
+    const typedKinds = async () => {
+      const sources = await rows(seeded.t, 'energySources')
+      const manual = sources.find((each) => each.kind === 'manual')?._id
+      return (await rows(seeded.t, 'energyChannels'))
+        .filter((each) => each.sourceId === manual)
+        .map((each) => each.kind)
+    }
+    expect(await typedKinds()).toEqual(['gas'])
+    await seeded.as.mutation(api.energySources.disconnect, HOME)
+    expect(await activeTyped(seeded)).toEqual(['gas'])
+    expect((await form())?.measured).toEqual([])
+    // The Member adds it then, as one counter or two.
+    await seeded.as.mutation(api.energyReadings.setupChannels, {
+      ...SETUP,
+      split: false,
+      gas: false,
+    })
+    expect(await activeTyped(seeded)).toEqual(['gas', 'gridImport'])
+    expect((await form())?.channels).toMatchObject([
+      { kind: 'gridImport', unit: 'kWh' },
+      { kind: 'gas' },
+    ])
+    expect((await form())?.channels[0]).not.toHaveProperty('tariff')
+    // Asking again adds nothing.
+    await expect(
+      seeded.as.mutation(api.energyReadings.setupChannels, SETUP),
+    ).rejects.toThrow()
+  })
+
+  test('meter setup adds no export meter a connected one measures whole', async () => {
+    const seeded = await seed()
+    await connect(seeded, [
+      IMPORT,
+      { kind: 'gridExport', statisticId: 'sensor.p1_export_tariff_1' },
+    ])
+    await seeded.as.mutation(api.energyReadings.setupChannels, {
+      ...SETUP,
+      export: true,
+    })
+    expect(await activeTyped(seeded)).toEqual(['gas'])
+    await seeded.as.mutation(api.energySources.disconnect, HOME)
+    expect(await activeTyped(seeded)).toEqual(['gas'])
+  })
+
+  test('a split meter partly measured keeps the tariff it chose', async () => {
+    const seeded = await seed()
+    await connect(seeded, [
+      { kind: 'gridImport', tariff: 't1', statisticId: 'sensor.p1_import_tariff_1' },
+    ])
+    await seeded.as.mutation(api.energyReadings.setupChannels, SETUP)
     await seeded.as.mutation(api.energySources.disconnect, HOME)
     expect(await activeTyped(seeded)).toEqual(['gridImport', 'gridImport', 'gas'])
-    expect((await form())?.measured).toEqual([])
   })
 
   test('setup while every meter is measured adds none, and keeps the readings', async () => {
