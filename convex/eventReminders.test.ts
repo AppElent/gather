@@ -711,6 +711,30 @@ describe('leaving and deleting', () => {
     )
     expect(rows.map((row) => row.minutes)).toEqual([30])
   })
+
+  test('leaving the Group takes their choices and sends with them', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    stubExpo()
+    const id = await addEvent(t, w)
+    await t.withIdentity(asBob).mutation(api.calendar.setReminder, {
+      groupSlug: 'house',
+      eventId: id,
+      minutes: 30,
+    })
+    expect((await queued(t)).map((row) => row.userId)).toEqual([w.bob])
+    await t.withIdentity(asBob).mutation(api.groups.leaveGroup, {
+      groupId: w.groupId,
+    })
+    const rows = await t.run(async (ctx) =>
+      ctx.db
+        .query('calendarEventReminders')
+        .withIndex('by_user', (q) => q.eq('userId', w.bob))
+        .collect(),
+    )
+    expect(rows).toEqual([])
+    expect(await queued(t)).toEqual([])
+  })
 })
 
 describe('backfillEventReminders', () => {
