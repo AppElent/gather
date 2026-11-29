@@ -64,3 +64,40 @@ export function clerkUserName(
     .join(' ')
   return clean(user.fullName) || parts || clean(user.username) || undefined
 }
+
+/**
+ * The `unsafeMetadata` key that records an account was asked for its name
+ * (APP-665). It lives on the Clerk user, not the device, so the question is
+ * asked once per account, on whichever app opens first.
+ */
+export const NAME_ASKED_KEY = 'nameAsked'
+
+/**
+ * Whether to ask this signed-in Clerk user for a name: they have none Gather
+ * can show, and they have not been asked before. A user still loading is never
+ * asked.
+ */
+export function shouldAskForName(
+  user:
+    | (Parameters<typeof clerkUserName>[0] & {
+        unsafeMetadata?: Record<string, unknown> | null
+      })
+    | null
+    | undefined,
+): boolean {
+  if (!user) return false
+  if (clerkUserName(user)) return false
+  return !user.unsafeMetadata?.[NAME_ASKED_KEY]
+}
+
+/**
+ * What the prompt writes to Clerk for a typed name, or null when it is blank.
+ * One field, so it all goes in the first name: splitting it into first and
+ * last would guess wrong on names like "van der Berg".
+ */
+export function namePromptUpdate(
+  typed: string,
+): { firstName: string } | null {
+  const firstName = typed.trim().replace(/\s+/g, ' ').slice(0, 80).trim()
+  return firstName ? { firstName } : null
+}

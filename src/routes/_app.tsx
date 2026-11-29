@@ -6,6 +6,7 @@ import { useEffect } from 'react'
 import { api } from '../../convex/_generated/api'
 import { AccountDeleteProvider } from '../components/account/AccountDeleteProvider'
 import { AccountDeleteUnderway } from '../components/account/AccountDeleteUnderway'
+import { NamePrompt } from '../components/account/NamePrompt'
 import { AppShell } from '../components/app/AppShell'
 import { useConvexAuthStalled } from '../integrations/convex/useConvexAuthStalled'
 import { useMessages } from '../lib/i18n'
@@ -99,6 +100,8 @@ function SignedInGate() {
   return (
     <AppShell>
       <Outlet />
+      {/* Once per account with no name (APP-665). */}
+      <NamePrompt />
     </AppShell>
   )
 }

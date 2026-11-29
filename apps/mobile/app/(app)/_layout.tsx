@@ -22,6 +22,7 @@ import { NoGroup } from '../../src/components/NoGroup'
 import { DropGate } from '../../src/drop/DropGate'
 import { AccountDeleteProvider } from '../../src/features/account/delete/account-delete-provider'
 import { AccountDeleteUnderwayScreen } from '../../src/features/account/delete/account-delete-underway-screen'
+import { NamePromptSheet } from '../../src/features/account/name-prompt/name-prompt-sheet'
 import { PushPermissionProvider } from '../../src/features/notifications/push/push-permission-provider'
 import { PushTaskDone } from '../../src/features/notifications/push/push-task-done'
 import { GroupProvider } from '../../src/group/GroupProvider'
@@ -86,6 +87,9 @@ export default function AppLayout() {
         <PushPermissionProvider>
         {/* A task reminder's Done button (APP-305). */}
         <PushTaskDone />
+        {/* Once per account with no name (APP-665); outside the Group gate,
+            so a new account with no Group yet is asked too. */}
+        <NamePromptSheet />
         <GroupProvider
           pending={<GroupPending />}
           none={<NoGroup onSignOut={signOut} />}

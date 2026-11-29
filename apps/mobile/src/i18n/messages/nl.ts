@@ -394,6 +394,9 @@ export const nl = {
 
     portal: coreNl.settings.accountPortal,
 
+    namePrompt: coreNl.settings.namePrompt,
+    noName: 'Niet ingesteld',
+
     editName: {
       title: 'Naam',
       description: 'Wat andere leden van je Groepen zien.',
