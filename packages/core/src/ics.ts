@@ -707,6 +707,12 @@ class Reader {
       }
       case 'YEARLY':
         if (byDay.length > 0) return null
+        // Moved around 29 February, leap years land on other days.
+        if (
+          shift !== 0 &&
+          [sourceDay!, date].some((day) => ['02-28', '02-29', '03-01'].includes(day.slice(5)))
+        )
+          return null
         if (rule.BYMONTH && Number(rule.BYMONTH) !== Number(date.slice(5, 7)))
           return null
         if (rule.BYMONTHDAY && Number(rule.BYMONTHDAY) !== Number(date.slice(8)))

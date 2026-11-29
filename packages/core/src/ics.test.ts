@@ -285,6 +285,10 @@ describe('importIcs: edge cases', () => {
     const monthEnd = imported(feed('DTSTART:20270131T233000Z', 'RRULE:FREQ=MONTHLY;COUNT=3'))
     expect(monthEnd.events[0]!.date).toBe('2027-02-01')
     expect(monthEnd.events[0]!.repeat).toBeUndefined()
+    // Yearly on 28 February at 23:30 UTC: 1 March here, 29 February in leap years.
+    const leap = imported(feed('DTSTART:20270228T233000Z', 'RRULE:FREQ=YEARLY;COUNT=3'))
+    expect(leap.events[0]!.date).toBe('2027-03-01')
+    expect(leap.events[0]!.repeat).toBeUndefined()
   })
 
   test('a calendar cut off before its end is not a calendar', () => {
