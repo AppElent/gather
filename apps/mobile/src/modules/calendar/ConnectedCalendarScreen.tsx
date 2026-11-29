@@ -52,9 +52,8 @@ export function ConnectedCalendarScreen() {
   const { userId } = useAuth()
   const me = useQuery(api.users.me)
 
-  const saveView = (view: CalendarView) => {
-    void setPreferences({ groupSlug: group.slug, view })
-  }
+  const saveView = (view: CalendarView) =>
+    setPreferences({ groupSlug: group.slug, view })
   const sourceNodes = data.sources.map((source) => (
     <CalendarEventSource
       key={source.sourceKey}

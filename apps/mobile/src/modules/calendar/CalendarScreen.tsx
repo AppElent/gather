@@ -22,6 +22,7 @@ import {
 import { type FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { haptics } from '../../feedback/haptics'
 import { useI18n } from '../../i18n'
 import { moduleSettingsRoute } from '../../settings/module-pages'
 import { RADIUS, TYPE, useTokens } from '../../theme/tokens'
@@ -74,7 +75,12 @@ export interface CalendarScreenProps {
   onRefresh?: () => Promise<unknown>
   preferredView: CalendarView
   sourceNodes: ReactNode
-  onViewChange: (view: CalendarView) => void
+  /**
+   * Saves the view. The promise settles once the saved view is back in
+   * `preferredView` (Convex resolves a mutation only after its queries show
+   * it), so the root can tell its own saves from a change made in Settings.
+   */
+  onViewChange: (view: CalendarView) => Promise<unknown>
   hasDraft: boolean
   onResumeDraft: () => void
   /** APP-343: open a meal or task in its own Module, or tick a task off. */
@@ -107,23 +113,23 @@ export function CalendarScreen({
     initialCalendarNavigation(today, preferredView),
   )
   /**
-   * Views this root saved that the server has not echoed yet. An echo is not
-   * a new choice: Month then Agenda tapped quickly must not bounce back to
-   * Month when Month's save lands first.
+   * This root's saves still in flight. While any is, `preferredView` may be
+   * an earlier one's echo, not a new choice: Month then Agenda tapped quickly
+   * must not bounce back to Month when Month's save lands first.
    */
-  const ownSaves = useRef<CalendarView[]>([])
+  const ownSaves = useRef(0)
   const saveView = (view: CalendarView) => {
-    ownSaves.current.push(view)
+    ownSaves.current += 1
     onViewChange(view)
+      .catch(() => haptics.actionFailed())
+      .finally(() => {
+        ownSaves.current -= 1
+      })
   }
   // "Opens in" changed in Calendar settings while this root stayed mounted
   // under it: show that view on the way back, keeping the date and scroll.
   useEffect(() => {
-    const echo = ownSaves.current.indexOf(preferredView)
-    if (echo >= 0) {
-      ownSaves.current.splice(0, echo + 1)
-      return
-    }
+    if (ownSaves.current > 0) return
     setNavigation((current) =>
       current.preferredView === preferredView
         ? current

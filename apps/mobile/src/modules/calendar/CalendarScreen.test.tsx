@@ -61,6 +61,9 @@ vi.mock('../../ui/module-header-buttons', () => ({
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }))
+vi.mock('../../feedback/haptics', () => ({
+  haptics: { actionFailed: () => {}, selectionChanged: () => {} },
+}))
 vi.mock('../../i18n', () => ({
   useI18n: () => ({ t: en, locale: 'en' }),
 }))
@@ -109,7 +112,7 @@ const baseProps = {
   onDeleteEvent: vi.fn(),
   preferredView: 'week' as const,
   sourceNodes: null,
-  onViewChange: vi.fn(),
+  onViewChange: vi.fn(async (_view: string): Promise<unknown> => null),
   hasDraft: false,
   onResumeDraft: vi.fn(),
 }
@@ -248,19 +251,41 @@ test('a view picked in Calendar settings shows when you come back', () => {
   view.unmount()
 })
 
-test('quick taps are not undone by their own saves landing', () => {
+test('quick taps are not undone by their own saves landing', async () => {
+  const saves: { resolve: () => void; reject: () => void }[] = []
+  baseProps.onViewChange.mockImplementation(
+    () =>
+      new Promise((resolve, reject) => {
+        saves.push({ resolve: () => resolve(null), reject })
+      }),
+  )
   const props = { ...baseProps, today: '2026-11-24' }
   const view = mount(createElement(CalendarScreen, props))
   act(() => captured.onView?.('month'))
   act(() => captured.onView?.('agenda'))
   expect(captured.presentation).toBe('agenda')
-  // Month's save echoes back first, then Agenda's: the switch stays put.
+  // Month's save echoes back first: the switch stays on Agenda.
   view.rerender(createElement(CalendarScreen, { ...props, preferredView: 'month' }))
   expect(captured.presentation).toBe('agenda')
+  await act(async () => saves[0]?.resolve())
   view.rerender(createElement(CalendarScreen, { ...props, preferredView: 'agenda' }))
-  expect(captured.presentation).toBe('agenda')
+  // The second save fails; nothing stays stuck after it.
+  await act(async () => saves[1]?.reject())
   // A change from Calendar settings after that still shows.
-  view.rerender(createElement(CalendarScreen, { ...props, preferredView: 'week' }))
-  expect(captured.presentation).toBe('week')
+  view.rerender(createElement(CalendarScreen, { ...props, preferredView: 'month' }))
+  expect(captured.presentation).toBe('month')
+  baseProps.onViewChange.mockImplementation(async () => null)
+  view.unmount()
+})
+
+test('a there-and-back tap leaves later Settings changes visible', async () => {
+  const props = { ...baseProps, today: '2026-11-24' }
+  const view = mount(createElement(CalendarScreen, props))
+  // Week to Month and back; only the final Week ever reaches the root.
+  await act(async () => captured.onView?.('month'))
+  await act(async () => captured.onView?.('week'))
+  view.rerender(createElement(CalendarScreen, props))
+  view.rerender(createElement(CalendarScreen, { ...props, preferredView: 'month' }))
+  expect(captured.presentation).toBe('month')
   view.unmount()
 })
