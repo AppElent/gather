@@ -2127,3 +2127,138 @@ describe('a solar channel switched off and on again (APP-1009)', () => {
     expect(solarOf('2026-12-09')).toBe(2)
   })
 })
+
+describe('two inverters and one total (APP-722)', () => {
+  const EAST = { kind: 'solar', statisticId: 'sensor.inverter_east' } as const
+  const WEST = { kind: 'solar', statisticId: 'sensor.inverter_west' } as const
+  const TOTAL = { kind: 'solar', statisticId: 'sensor.solar_total' } as const
+  const SOUTH = { kind: 'solar', statisticId: 'sensor.inverter_south' } as const
+  const HOURS = 48
+
+  /** Two inverters, 1 and 2 kWh an hour, and their total of 3. */
+  async function twoInverters() {
+    const seeded = await seed()
+    const from = THIS_HOUR - HOURS * HOUR
+    for (const { statisticId } of [EAST, WEST, SOUTH]) {
+      fake.statistics.push({
+        statistic_id: statisticId,
+        name: statisticId,
+        has_sum: true,
+        has_mean: false,
+        statistics_unit_of_measurement: 'kWh',
+        unit_class: 'energy',
+      })
+    }
+    fake.sums[EAST.statisticId] = counter(from, HOURS, 1)
+    fake.sums[WEST.statisticId] = counter(from, HOURS, 2)
+    fake.sums[TOTAL.statisticId] = counter(from, HOURS, 3)
+    await connect(seeded, [EAST, WEST], true)
+    return seeded
+  }
+  // The first hour is the baseline of the second.
+  const MEASURED = (HOURS - 1) * 3
+  const solar = async (as: Seeded['as']) =>
+    (
+      await as.query(api.energyUsage.month, {
+        ...HOME,
+        month: '2026-11',
+        today: '2026-11-20',
+      })
+    )?.totals.solarKwh
+  const retired = async (t: Seeded['t']) =>
+    (await rows(t, 'energyChannels')).filter(
+      (each) => each.retiredAt !== undefined,
+    )
+
+  test('both counted before anything changes', async () => {
+    const seeded = await twoInverters()
+    expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
+  })
+
+  test('re-pointed to the total with history, the hours count once', async () => {
+    const seeded = await twoInverters()
+    await connect(seeded, [TOTAL], true)
+    const channels = await rows(seeded.t, 'energyChannels')
+    const total = channels.find((each) => each.externalRef === TOTAL.statisticId)
+    const [subsumed] = await retired(seeded.t)
+    // From the total's first stored hour, not the year the import asked for.
+    expect(subsumed?.subsumedBy).toEqual({
+      channelId: total?._id,
+      from: THIS_HOUR - (HOURS - 1) * HOUR,
+    })
+    // Without it: the total's 3 an hour plus the retired inverter's own.
+    expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
+  })
+
+  test('re-pointed without history, the old hours stay; a later import still counts once', async () => {
+    const seeded = await twoInverters()
+    await connect(seeded, [TOTAL], false)
+    expect((await retired(seeded.t))[0]?.subsumedBy?.from).toBe(THIS_HOUR)
+    // The kept channel still holds its own inverter's past, so the other's
+    // hours are still needed.
+    expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
+    await connect(seeded, [TOTAL], true)
+    expect((await retired(seeded.t))[0]?.subsumedBy?.from).toBe(
+      THIS_HOUR - (HOURS - 1) * HOUR,
+    )
+    expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
+  })
+
+  test('a total with a shorter past leaves the inverters their hours before it', async () => {
+    const seeded = await twoInverters()
+    // A sensor made in Home Assistant ten hours ago.
+    fake.sums[TOTAL.statisticId] = counter(THIS_HOUR - 11 * HOUR, 11, 3)
+    await connect(seeded, [TOTAL], true)
+    expect((await retired(seeded.t))[0]?.subsumedBy?.from).toBe(
+      THIS_HOUR - 10 * HOUR,
+    )
+    expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
+  })
+
+  test('the total given another sensor no longer sums up the one it took over', async () => {
+    const seeded = await twoInverters()
+    await connect(seeded, [TOTAL], true)
+    // The kept channel reads one inverter again; the other's hours are its own.
+    await connect(seeded, [WEST], true)
+    const [off] = await retired(seeded.t)
+    expect(off?.externalRef).toBe(EAST.statisticId)
+    expect(off?.subsumedBy).toBeUndefined()
+    expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
+  })
+
+  test('a new inverter beside the total does not bring a subsumed one back', async () => {
+    const seeded = await twoInverters()
+    await connect(seeded, [TOTAL], true)
+    const [subsumed] = await retired(seeded.t)
+    await connect(seeded, [TOTAL, SOUTH])
+    const channels = await rows(seeded.t, 'energyChannels')
+    expect(channels).toHaveLength(3)
+    expect(channels.find((each) => each._id === subsumed?._id)).toMatchObject({
+      retiredAt: subsumed?.retiredAt,
+      subsumedBy: subsumed?.subsumedBy,
+    })
+  })
+
+  test('one inverter switched off keeps its hours', async () => {
+    const seeded = await twoInverters()
+    await connect(seeded, [EAST], true)
+    const [off] = await retired(seeded.t)
+    expect(off?.externalRef).toBe(WEST.statisticId)
+    expect(off?.subsumedBy).toBeUndefined()
+    expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
+  })
+
+  test('switched on again, a subsumed inverter is no longer subsumed', async () => {
+    const seeded = await twoInverters()
+    await connect(seeded, [TOTAL], true)
+    await connect(seeded, [EAST, WEST], true)
+    const channels = await rows(seeded.t, 'energyChannels')
+    expect(channels).toHaveLength(2)
+    expect(
+      channels.every(
+        (each) => each.retiredAt === undefined && each.subsumedBy === undefined,
+      ),
+    ).toBe(true)
+    expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
+  })
+})
