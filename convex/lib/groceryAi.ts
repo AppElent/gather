@@ -32,6 +32,8 @@ export function groceryAislePrompt(name: string): string {
   return [
     'Sort an item from a Dutch household shopping list into the aisle of a Dutch supermarket (Albert Heijn, Jumbo) where a shopper finds it.',
     'The item may be Dutch or English, a brand name, or misspelled. Choose "other" only for things a supermarket does not sell.',
+    'A product or brand you know is what it says. Any other word is most likely a misspelling: the grocery word that is one letter off, missing, added or swapped. Sort it into the aisle the aisle list gives that word.',
+    'A lone word that reads like a first name is a brand, not a person.',
     'A brand name is a product and goes where the thing it sells goes: cleaning and laundry brands to household. Fresh juice and smoothies go with drinks, unless clearly chilled dairy.',
     'Services, errands, appointments and chores are things to do, not products: they are "other".',
     '',
