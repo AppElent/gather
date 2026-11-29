@@ -21,6 +21,8 @@ vi.mock('../../observability/native-presentation', () => ({
   usePrompt: () => vi.fn(),
 }))
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('../../feedback/haptics', () => ({ haptics: {} }))
+vi.mock('../tasks/completeTask', () => ({ askCompleteSubtasks: vi.fn() }))
 vi.mock('@clerk/expo', () => ({ useAuth: () => ({ userId: 'user_1' }) }))
 vi.mock('convex/react', () => ({
   useMutation: () => vi.fn(),

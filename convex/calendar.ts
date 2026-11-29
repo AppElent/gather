@@ -197,6 +197,8 @@ export const overlay = query({
         title: v.string(),
         dueDate: v.string(),
         done: v.boolean(),
+        repeats: v.boolean(),
+        subtasks: v.optional(v.object({ done: v.number(), total: v.number() })),
       }),
     ),
   }),
@@ -232,6 +234,8 @@ export const overlay = query({
       title: string
       dueDate: string
       done: boolean
+      repeats: boolean
+      subtasks?: { done: number; total: number }
     }[] = []
     if (overlays.tasks) {
       const lists = await ctx.db
@@ -253,15 +257,35 @@ export const overlay = query({
               .collect(),
           ),
       )
-      for (const task of perList.flat())
-        if (task.dueDate)
-          tasks.push({
-            id: task._id,
-            listId: task.listId,
-            title: task.title,
-            dueDate: task.dueDate,
-            done: task.done,
-          })
+      for (const task of perList.flat()) {
+        if (!task.dueDate) continue
+        const repeats = task.repeat !== undefined
+        // Only an open one-off parent asks about its subtasks when ticked
+        // (docs/contracts/tasks.md), so only it reads them.
+        const children =
+          !task.done && !repeats && !task.parentTaskId
+            ? await ctx.db
+                .query('tasks')
+                .withIndex('by_parent', (q) => q.eq('parentTaskId', task._id))
+                .collect()
+            : []
+        tasks.push({
+          id: task._id,
+          listId: task.listId,
+          title: task.title,
+          dueDate: task.dueDate,
+          done: task.done,
+          repeats,
+          ...(children.length > 0
+            ? {
+                subtasks: {
+                  total: children.length,
+                  done: children.filter((child) => child.done).length,
+                },
+              }
+            : {}),
+        })
+      }
     }
     return { meals, tasks }
   },

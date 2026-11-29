@@ -226,4 +226,43 @@ describe('calendar overlay (APP-343)', () => {
     const result = await asAlice.query(api.calendar.overlay, window)
     expect(result.tasks.find((task) => task.id === binId)?.done).toBe(true)
   })
+
+  test('a parent carries its subtasks, so the tick asks as in Tasks', async () => {
+    const { t, binId, list, aliceId } = await seed()
+    await t.run(async (ctx) => {
+      for (const done of [false, true])
+        await ctx.db.insert('tasks', {
+          listId: list,
+          title: done ? 'Rinse it' : 'Wheel it out',
+          done,
+          createdBy: aliceId,
+          order: 0,
+          parentTaskId: binId,
+        })
+    })
+    const asAlice = t.withIdentity(alice)
+    await asAlice.mutation(api.calendar.setPreferences, {
+      groupSlug: home,
+      overlays: { meals: false, tasks: true },
+    })
+    const before = await asAlice.query(api.calendar.overlay, window)
+    expect(before.tasks.find((task) => task.id === binId)).toMatchObject({
+      repeats: false,
+      subtasks: { total: 2, done: 1 },
+    })
+    // "Complete all" from the calendar ticks the open subtask too.
+    await asAlice.mutation(api.tasks.toggleDone, {
+      taskId: binId,
+      groupSlug: home,
+      today: '2026-11-27',
+      withSubtasks: true,
+    })
+    const children = await t.run((ctx) =>
+      ctx.db
+        .query('tasks')
+        .withIndex('by_parent', (q) => q.eq('parentTaskId', binId))
+        .collect(),
+    )
+    expect(children.every((child) => child.done)).toBe(true)
+  })
 })

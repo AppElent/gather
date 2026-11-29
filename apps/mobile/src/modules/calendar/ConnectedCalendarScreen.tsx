@@ -5,6 +5,7 @@ import type {
   CalendarView,
 } from '@gather/core/calendar'
 import { todayIn } from '@gather/core/civil-date'
+import { asksAboutSubtasks } from '@gather/core/subtasks'
 import { deviceTimeZone } from '@gather/core/time-zones'
 import { useAction, useMutation } from 'convex/react'
 import { useRouter } from 'expo-router'
@@ -12,10 +13,12 @@ import { useState } from 'react'
 import { api, type Id } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
 import { confirmDestructive } from '../../feedback/confirmDestructive'
+import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
 import { fmt, useI18n } from '../../i18n'
 import { showAlert } from '../../observability/native-presentation'
 import { moduleHref } from '../moduleDestination'
+import { askCompleteSubtasks } from '../tasks/completeTask'
 import { AddEvent, type HandOver } from './AddEventComposer'
 import { CalendarEditor } from './CalendarEditor'
 import { CalendarEventSource } from './CalendarEventSource'
@@ -220,11 +223,24 @@ export function ConnectedCalendarScreen() {
           })
         }
         onToggleTask={(task) => {
-          void toggleTask({
-            groupSlug: group.slug,
-            taskId: task.id as Id<'tasks'>,
-            today,
-          })
+          // The same question a tick asks in Tasks (docs/contracts/tasks.md).
+          const run = (withSubtasks: boolean) => {
+            if (!task.done) haptics.itemCompleted()
+            toggleTask({
+              groupSlug: group.slug,
+              taskId: task.id as Id<'tasks'>,
+              today,
+              withSubtasks,
+            }).catch(() => haptics.actionFailed())
+          }
+          const shape = { done: task.done, ...(task.repeats ? { repeat: true } : {}) }
+          if (asksAboutSubtasks(shape, task.subtasks))
+            askCompleteSubtasks(
+              { title: task.title, subtasks: task.subtasks },
+              t,
+              run,
+            )
+          else run(false)
         }}
         hasDraft={editor.draft?.status === 'dismissed'}
         onResumeDraft={() => {

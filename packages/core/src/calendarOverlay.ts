@@ -8,6 +8,7 @@
  * and opens the record where it lives.
  */
 import { compareIsoDates } from './civilDate'
+import type { SubtaskProgress } from './subtasks'
 
 export interface CalendarOverlays {
   meals: boolean
@@ -46,6 +47,10 @@ export interface OverlayTask {
   title: string
   dueDate: string
   done: boolean
+  /** Whether it repeats; a repeating task's tick never asks about subtasks. */
+  repeats?: boolean
+  /** Its subtasks, when it has any, so a tick asks as it does in Tasks. */
+  subtasks?: SubtaskProgress
 }
 
 /** One day's quiet card under its events. */
