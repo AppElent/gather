@@ -52,7 +52,11 @@ import {
   potExpenseInputFields,
   potHistoryKindValidator,
 } from './lib/pots'
-import { requireBalanced, writeSavedSplitPot } from './lib/savedSplitPot'
+import {
+  requireBalanced,
+  savedSplitSettles,
+  writeSavedSplitPot,
+} from './lib/savedSplitPot'
 
 /** Enough for any trip; a guard against a runaway client, not a product limit. */
 const MAX_PARTICIPANTS = 50
@@ -747,6 +751,9 @@ export const saveSplit = mutation({
         throw new ConvexError('That amount is too large')
     }
     requireBalanced(split)
+    // A kept split is closed, so its transfers have to bring everyone to zero.
+    if (!savedSplitSettles(split))
+      throw new ConvexError('The transfers have to settle everyone')
 
     const names = new Map<Id<'users'>, string>()
     const party = async (p: { userId?: Id<'users'>; name: string }) => {

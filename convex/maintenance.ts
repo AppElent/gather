@@ -15,7 +15,7 @@ import {
   stapleKey,
   writableGroceryList,
 } from './lib/groceryStaples'
-import { savedSplitPot } from './lib/savedSplitPot'
+import { savedSplitPot, savedSplitSettles } from './lib/savedSplitPot'
 import { pickCanonicalUser } from './lib/sharing'
 import { stableDigest } from './lib/stableDigest'
 import { deleteStoredFile } from './lib/storedFiles'
@@ -559,7 +559,7 @@ export const migrateSplitScenarios = internalMutation({
     for (const scenario of page.page) {
       if (scenario.potId !== undefined) continue
       missing++
-      if (!savedSplitBalances(scenario)) unbalanced++
+      if (!savedSplitSettles(scenario)) unbalanced++
       if (apply) await savedSplitPot(ctx, scenario)
     }
     return {
@@ -573,22 +573,6 @@ export const migrateSplitScenarios = internalMutation({
     }
   },
 })
-
-/** Whether a saved split's payments, owed and transfers net to zero for all. */
-function savedSplitBalances(scenario: Doc<'splitScenarios'>) {
-  const net = new Map<string, number>()
-  const add = (party: { userId?: string; name: string }, cents: number) => {
-    const key = party.userId ?? `name:${party.name}`
-    net.set(key, (net.get(key) ?? 0) + cents)
-  }
-  for (const p of scenario.payments) add(p.party, p.amountCents)
-  for (const o of scenario.owed) add(o.party, -o.amountCents)
-  for (const t of scenario.transfers) {
-    add(t.from, t.amountCents)
-    add(t.to, -t.amountCents)
-  }
-  return [...net.values()].every((cents) => cents === 0)
-}
 
 /**
  * The tables the Nutrition Module kept, which left the schema with it

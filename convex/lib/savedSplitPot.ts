@@ -34,6 +34,28 @@ export function requireBalanced(args: {
     throw new ConvexError('A saved split has to add up to what was paid')
 }
 
+type Party = { userId?: string; name: string }
+
+/** Whether a saved split's payments, owed and transfers net to zero for all. */
+export function savedSplitSettles(scenario: {
+  payments: { party: Party; amountCents: number }[]
+  owed: { party: Party; amountCents: number }[]
+  transfers: { from: Party; to: Party; amountCents: number }[]
+}) {
+  const net = new Map<string, number>()
+  const add = (party: Party, cents: number) => {
+    const key = party.userId ?? `name:${party.name}`
+    net.set(key, (net.get(key) ?? 0) + cents)
+  }
+  for (const p of scenario.payments) add(p.party, p.amountCents)
+  for (const o of scenario.owed) add(o.party, -o.amountCents)
+  for (const t of scenario.transfers) {
+    add(t.from, t.amountCents)
+    add(t.to, -t.amountCents)
+  }
+  return [...net.values()].every((cents) => cents === 0)
+}
+
 type Track = <T extends TableNames>(id: Id<T>) => Id<T>
 
 /** The closed pot for `scenario`, unless it already has one. */

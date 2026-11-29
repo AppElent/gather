@@ -377,6 +377,11 @@ describe('saving a split', () => {
     await expect(
       t.withIdentity(alice).mutation(api.pots.saveSplit, free),
     ).rejects.toThrow(/zero/)
+    const unsettled = split(aliceId, carolId)
+    unsettled.transfers = []
+    await expect(
+      t.withIdentity(alice).mutation(api.pots.saveSplit, unsettled),
+    ).rejects.toThrow(/settle everyone/)
     const outsider = split(aliceId, bobId)
     await expect(
       t.withIdentity(alice).mutation(api.pots.saveSplit, outsider),
