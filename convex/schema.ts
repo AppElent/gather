@@ -503,6 +503,23 @@ export default defineSchema({
       filterFields: ['groupId'],
     }),
 
+  /**
+   * A photo in a note (APP-349), under the stored-files contract. The body
+   * shows it as `![caption](note-image:<id>)`; a save that takes that line out
+   * deletes the row and its file, and so does destroying the note.
+   */
+  noteImages: defineTable({
+    groupId: v.id('groups'),
+    noteId: v.id('notes'),
+    storageId: v.id('_storage'),
+    width: v.number(),
+    height: v.number(),
+    createdBy: v.id('users'),
+  })
+    .index('by_note', ['noteId'])
+    .index('by_group', ['groupId'])
+    .index('by_storageId', ['storageId']),
+
   mealEntries: defineTable({
     groupId: v.id('groups'),
     title: v.string(),

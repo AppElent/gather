@@ -25,6 +25,10 @@ that already means making Group content visible to a second Group.
   (`grocery-line`, `task-new`), one row per line through `useDropCommit` as a
   text Drop with the list already picked, so a line lands exactly as a shared
   one does. No Drop is pending and no chooser opens; the note is not changed.
+- **A photo can go to Notes** (APP-349): "Keep as a note" makes a note holding
+  only the photo (`noteImages.createWithPhoto`), and "Add to a note" puts it on
+  the note's last line in the same write (`noteImages.add` with `append`), so no
+  newer version can be overwritten. Both prepare it as `notePhoto`.
 - **Host rules preselect and never restrict.** `packages/core/src/dropRules.ts`
   (`DROP_HOST_RULES`) may put a destination on top; it may never take one off
   the sheet. A stale rule then costs one extra tap rather than a dead end.

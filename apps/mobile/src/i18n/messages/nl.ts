@@ -874,6 +874,7 @@ export const nl = {
     length: coreNl.notes.length,
     refusals: coreNl.notes.refusals,
     deleted: coreNl.notes.deleted,
+    photos: coreNl.notes.photos,
     title: 'Notities',
     pinned: 'Vastgezet',
     recent: 'Recent',

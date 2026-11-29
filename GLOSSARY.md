@@ -355,7 +355,8 @@ _Avoid_: Filter, Saved search, Virtual list
 **Note**:
 A Group-owned document of information its Members want to keep. Checkboxes in
 its contents belong to the document; they are not Tasks with assignments,
-due dates or reminders.
+due dates or reminders. A Note can hold photos, each on a line of
+its own (APP-349).
 
 **Recently deleted** (Notes):
 Where a deleted Note waits 30 days before the daily purge deletes it for good

@@ -225,3 +225,91 @@ describe('the toolbar', () => {
     expect(toggleCheck(doc, 1)).toBe(doc)
   })
 })
+
+describe('a photo line (APP-349)', () => {
+  const body = 'Packing\n![Beach](note-image:abc123)\nDone'
+
+  test('shows the marker and caption, and writes the line back', () => {
+    const doc = fromMarkdown(body)
+    expect(doc.text).toBe('Packing\n📷 Beach\nDone')
+    expect(toMarkdown(doc)).toBe(body)
+  })
+
+  test('typing on it edits the caption', () => {
+    const doc = fromMarkdown(body)
+    const end = 'Packing\n📷 Beach'.length
+    const { doc: next } = type(doc, at(end), 's', null)
+    expect(toMarkdown(next)).toBe(
+      'Packing\n![Beachs](note-image:abc123)\nDone',
+    )
+  })
+
+  test('backspace over the marker takes the photo out, keeping the caption', () => {
+    const doc = fromMarkdown(body)
+    const space = 'Packing\n📷'.length
+    const { doc: next } = type(
+      doc,
+      { start: space, end: space + 1 },
+      '',
+      null,
+    )
+    expect(next.text).toBe('Packing\nBeach\nDone')
+    expect(toMarkdown(next)).toBe('Packing\nBeach\nDone')
+  })
+
+  test('backspace at its start never joins the line above into the photo', () => {
+    const heading = fromMarkdown('## Title\n![](note-image:aaa)')
+    const start = 'Title\n'.length
+    const kept = type(heading, { start: start - 1, end: start }, '')
+    expect(toMarkdown(kept.doc)).toBe('## Title\n![](note-image:aaa)')
+    expect(kept.selection).toEqual({ start: start - 1, end: start - 1 })
+
+    const two = fromMarkdown('![](note-image:aaa)\n![](note-image:bbb)')
+    const second = '📷 \n'.length
+    const both = type(two, { start: second - 1, end: second }, '')
+    expect(toMarkdown(both.doc)).toBe(
+      '![](note-image:aaa)\n![](note-image:bbb)',
+    )
+    // Delete at a photo line's end does not pull the next line in either.
+    const after = fromMarkdown('![](note-image:aaa)\nDone')
+    const pulled = type(after, { start: 3, end: 4 }, '')
+    expect(toMarkdown(pulled.doc)).toBe('![](note-image:aaa)\nDone')
+  })
+
+  test('backspace at its start takes an empty line above away', () => {
+    const doc = fromMarkdown('Packing\n\n![](note-image:aaa)')
+    const start = 'Packing\n\n'.length
+    const next = type(doc, { start: start - 1, end: start }, '')
+    expect(toMarkdown(next.doc)).toBe('Packing\n![](note-image:aaa)')
+  })
+
+  test('backspace on an empty line below a photo takes that line away', () => {
+    const doc = fromMarkdown('![](note-image:aaa)\n\nDone')
+    const next = type(doc, { start: 3, end: 4 }, '')
+    expect(toMarkdown(next.doc)).toBe('![](note-image:aaa)\nDone')
+    expect(next.selection).toEqual({ start: 3, end: 3 })
+  })
+
+  test('a link laid over a selection with a photo leaves the photo', () => {
+    const doc = fromMarkdown(body)
+    const linked = setLink(
+      doc,
+      { start: 0, end: doc.text.length },
+      'https://example.com',
+    )
+    expect(toMarkdown(linked.doc)).toBe(
+      '[Packing](https://example.com)\n![Beach](note-image:abc123)\n[Done](https://example.com)',
+    )
+  })
+
+  test('a photo address is not a link to the toolbar', () => {
+    const doc = fromMarkdown(body)
+    expect(formatsAt(doc, at('Packing\n📷 Be'.length), null).link).toBeNull()
+  })
+
+  test('the caption copied off the line is plain text', () => {
+    const doc = fromMarkdown(body)
+    const { doc: next } = type(doc, at(doc.text.length), '\nBea', null)
+    expect(toMarkdown(next).endsWith('Done\nBea')).toBe(true)
+  })
+})

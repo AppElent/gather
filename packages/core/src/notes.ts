@@ -7,6 +7,12 @@
  */
 export const NOTE_MAX_CHARS = 100_000
 
+/**
+ * The most photos one note holds (APP-349), so destroying a page of notes
+ * stays inside one transaction.
+ */
+export const NOTE_MAX_PHOTOS = 20
+
 export function noteLength(note: { title: string; body: string }): number {
   return note.title.length + note.body.length
 }

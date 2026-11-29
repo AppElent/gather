@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when uploading, preparing, replacing, or deleting a photo or any Convex stored file.
-version: 2.2.0
+version: 2.4.0
 status: current
 ---
 
@@ -39,6 +39,18 @@ no blob outlives the last row that points at it.
   reopened on a kept draft takes up the upload its closed row started.
 - On the phone, local files are read with `expo-file-system`
   ([mobile bindings](../../apps/mobile/CODING_STANDARDS.md#bindings)).
+- **A note's photo lives as long as its line** (APP-349). A `noteImages` row is
+  shown by a line of the note's body, `![caption](note-image:<id>)`. A save of
+  the body that takes the line out deletes the row and its file
+  (`releaseUnreferenced`, only rows of that note), and destroying a note, for
+  good or with its Group, deletes all of its photos. A note in Recently deleted
+  keeps them. A photo is prepared as `notePhoto`, at most 20 to a note.
+- **A note's photo is private to its Group** (APP-349). It never gets a
+  `getUrl` address. `noteImages.list` answers `/notes/photo?id=<id>` on the
+  deployment's `.convex.site`, which hands the file only to a signed-in Member
+  of the photo's Group (the Convex token as `Authorization: Bearer`), while its
+  note is not in Recently deleted, and says 404 to everyone else. The data
+  export leaves the file out.
 - **Group deletion carries storage ids through its steps** rather than deleting
   inline; `cascade.releaseFiles` lets them go after the last page
   ([account deletion](account-deletion.md)). Deleting one child does the same
@@ -48,7 +60,7 @@ no blob outlives the last row that points at it.
 
 - A file uploaded before any row references it. It is the exception to the
   lifetime rule and is not yet handled.
-- Private files. `ctx.storage.getUrl` returns an unguessable but
+- Private files other than a note's photos. `ctx.storage.getUrl` returns an unguessable but
   unauthenticated URL that never expires: accepted for avatars, headers and
   keepsakes, not for anything a household would mind being readable by whoever
   holds a link.

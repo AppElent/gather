@@ -8,14 +8,19 @@
  * the body as Markdown (`@gather/core/note-markdown`), which the screen saves
  * as it saved plain text.
  */
+
+import { MenuView } from '@expo/ui/community/menu'
 import {
+  insertNoteImage,
   type NoteBlock,
   type NoteSpan,
   noteLinkFromInput,
   noteLinkUrl,
   parseNoteMarkdown,
+  removeNoteImage,
   toggleNoteCheck,
 } from '@gather/core/note-markdown'
+import { Image } from 'expo-image'
 import {
   type ReactNode,
   useCallback,
@@ -25,6 +30,7 @@ import {
   useState,
 } from 'react'
 import {
+  ActivityIndicator,
   Linking,
   Pressable,
   StyleSheet,
@@ -43,14 +49,16 @@ import {
   showAlert,
   usePrompt,
 } from '../../observability/native-presentation'
+import type { PhotoSource } from '../../photo/pickPhoto'
 import { UI_ICONS } from '../../theme/icons'
-import { type Tokens, TYPE } from '../../theme/tokens'
+import { RADIUS, type Tokens, TYPE } from '../../theme/tokens'
 import {
   applyTextChange,
   type CharStyle,
   type Edit,
   formatsAt,
   fromMarkdown,
+  isImageHref,
   type ListKind,
   lineEnd,
   lineMarker,
@@ -114,6 +122,25 @@ export function useNoteEditor(
   /** A prompt is up: the field losing focus to it does not end editing. */
   const prompting = useRef(false)
   const input = useRef<TextInputInstance>(null)
+  /**
+   * Bumped when the field's text is an edit this editor refused (a photo's
+   * line joined with another). The field is made again, as the native field
+   * keeps its own text when what it is given is unchanged, and takes the
+   * keyboard back; losing it meanwhile does not end editing.
+   */
+  const [redraw, setRedraw] = useState(0)
+  const redrawing = useRef(false)
+  useEffect(() => {
+    if (redraw === 0) return
+    input.current?.focus()
+    const at = selection.current
+    input.current?.setSelection(at.start, at.end)
+    // The old field's blur can come after the new one's focus.
+    const timer = setTimeout(() => {
+      redrawing.current = false
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [redraw])
 
   useEffect(() => {
     if (!forced) return
@@ -153,6 +180,11 @@ export function useNoteEditor(
       selection.current,
       typingRef.current,
     )
+    if (change.doc === docRef.current && next !== change.doc.text) {
+      native.current = null
+      redrawing.current = true
+      setRedraw((n) => n + 1)
+    }
     commit(change.doc, change.selection)
   }
 
@@ -238,6 +270,7 @@ export function useNoteEditor(
   return {
     editing,
     doc,
+    redraw,
     formats,
     forced,
     input,
@@ -262,7 +295,7 @@ export function useNoteEditor(
       setEditing(true)
     },
     onBlur() {
-      if (prompting.current) return
+      if (prompting.current || redrawing.current) return
       setEditing(false)
       setTyping(null)
       latest.current.onDone()
@@ -291,19 +324,44 @@ export function useNoteEditor(
       const next = toggleNoteCheck(known.current, line)
       if (next === known.current) return
       haptics.selectionChanged()
-      known.current = next
-      native.current = null
-      const made = fromMarkdown(next)
-      docRef.current = made
-      setDoc(made)
-      latest.current.onChange(next)
-      latest.current.onDone()
+      replaceBody(next)
     },
+    /** The line the cursor is on, where a photo picked now goes. */
+    caretLine() {
+      const at = selection.current.start
+      return lineStarts(docRef.current.text).filter((start) => start <= at)
+        .length - 1
+    },
+    /** Puts an added photo's line after line `line`, and saves (APP-349). */
+    insertImage(line: number, imageId: string) {
+      replaceBody(insertNoteImage(known.current, line, imageId))
+    },
+    /** Takes a photo's line out, and saves: the photo goes with it. */
+    removeImage(imageId: string) {
+      const next = removeNoteImage(known.current, imageId)
+      if (next !== known.current) replaceBody(next)
+    },
+  }
+
+  /** A change made while reading: saved at once, as leaving the editor does. */
+  function replaceBody(next: string) {
+    known.current = next
+    native.current = null
+    const made = fromMarkdown(next)
+    docRef.current = made
+    setDoc(made)
+    latest.current.onChange(next)
+    latest.current.onDone()
   }
 }
 
-function spanStyle(span: NoteSpan, tokens: Tokens): TextStyle {
+function spanStyle(
+  span: NoteSpan,
+  tokens: Tokens,
+  extra: TextStyle | null = null,
+): TextStyle {
   return {
+    ...extra,
     ...(span.bold ? { fontWeight: '700' as const } : {}),
     ...(span.italic ? { fontStyle: 'italic' as const } : {}),
     ...(span.href !== undefined
@@ -340,20 +398,162 @@ function plainText(block: NoteBlock) {
   return block.spans.map((span) => span.text).join('')
 }
 
+/** A photo as the body shows it: from the note, or the file just picked. */
+export interface NotePhotoSource {
+  uri: string
+  width: number
+  height: number
+  /** A note's own photo is private: fetched with the caller's token. */
+  headers?: Record<string, string>
+  /** Kept by its id, as the token in `headers` changes. */
+  cacheKey?: string
+}
+
+/** What the body needs to show its photos (APP-349). */
+export interface NoteBodyPhotos {
+  /** The photo of an id, or null when there is none to show. */
+  sourceOf: (imageId: string) => NotePhotoSource | null
+  /** Still loading: a line shows no "not available" yet. */
+  loading: boolean
+  /** A photo on its way up, shown after line `line`. */
+  pending: { line: number; uri: string; width: number; height: number } | null
+  onOpen: (imageId: string) => void
+}
+
+/** Wide, or as tall as a phone photo held upright, never taller. */
+function photoAspect(photo: { width: number; height: number }) {
+  return Math.max(photo.width / photo.height, 3 / 4)
+}
+
+function PhotoLine({
+  block,
+  index,
+  editor,
+  tokens,
+  photos,
+}: {
+  block: Extract<NoteBlock, { kind: 'image' }>
+  index: number
+  editor: NoteEditor
+  tokens: Tokens
+  photos: NoteBodyPhotos | undefined
+}) {
+  const { t } = useI18n()
+  const words = t.notes.photos
+  const caption = plainText(block)
+  const source = photos?.sourceOf(block.imageId) ?? null
+  return (
+    <View style={styles.photo}>
+      <Pressable
+        testID={`note-photo-${index}`}
+        accessibilityRole="imagebutton"
+        accessibilityLabel={caption || words.photo}
+        accessibilityHint={words.open}
+        onPress={() => photos?.onOpen(block.imageId)}
+        disabled={!source}
+      >
+        {source ? (
+          <Image
+            source={{
+              uri: source.uri,
+              headers: source.headers,
+              cacheKey: source.cacheKey,
+            }}
+            contentFit="cover"
+            transition={150}
+            style={[
+              styles.photoImage,
+              { aspectRatio: photoAspect(source), backgroundColor: tokens.hair },
+            ]}
+          />
+        ) : (
+          <View
+            style={[
+              styles.photoImage,
+              styles.photoMissing,
+              { backgroundColor: tokens.surface, borderColor: tokens.hair },
+            ]}
+          >
+            {photos?.loading ? null : (
+              <Text style={[styles.caption, { color: tokens.muted }]}>
+                {words.unavailable}
+              </Text>
+            )}
+          </View>
+        )}
+      </Pressable>
+      {caption ? (
+        <Text
+          onPress={() => editor.start(index)}
+          style={[styles.caption, { color: tokens.muted }]}
+        >
+          {caption}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+function PendingPhoto({
+  pending,
+  tokens,
+}: {
+  pending: NonNullable<NoteBodyPhotos['pending']>
+  tokens: Tokens
+}) {
+  const { t } = useI18n()
+  return (
+    <View
+      testID="note-photo-pending"
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={t.notes.photos.uploading}
+      style={styles.photo}
+    >
+      <Image
+        source={{ uri: pending.uri }}
+        contentFit="cover"
+        style={[
+          styles.photoImage,
+          styles.photoPending,
+          { aspectRatio: photoAspect(pending), backgroundColor: tokens.hair },
+        ]}
+      />
+      <View style={styles.photoBusy}>
+        <ActivityIndicator color={tokens.muted} />
+        <Text style={[styles.caption, { color: tokens.muted }]}>
+          {t.notes.photos.uploading}
+        </Text>
+      </View>
+    </View>
+  )
+}
+
 function ReadLine({
   block,
   index,
   editor,
   tokens,
+  photos,
 }: {
   block: NoteBlock
   index: number
   editor: NoteEditor
   tokens: Tokens
+  photos: NoteBodyPhotos | undefined
 }) {
   const { t } = useI18n()
   const text = plainText(block)
   const open = () => editor.start(index)
+  if (block.kind === 'image')
+    return (
+      <PhotoLine
+        block={block}
+        index={index}
+        editor={editor}
+        tokens={tokens}
+        photos={photos}
+      />
+    )
   const indent =
     'indent' in block ? { paddingLeft: block.indent.length * 8 } : null
   if (block.kind === 'heading')
@@ -468,9 +668,12 @@ function EditorText({ doc, tokens }: { doc: RichDoc; tokens: Tokens }) {
                 text: run.text,
                 ...(run.style.bold ? { bold: true } : {}),
                 ...(run.style.italic ? { italic: true } : {}),
-                ...(run.style.href !== null ? { href: run.style.href } : {}),
+                ...(run.style.href !== null && !isImageHref(run.style.href)
+                  ? { href: run.style.href }
+                  : {}),
               },
               tokens,
+              isImageHref(run.style.href) ? { color: tokens.muted } : null,
             )}
           >
             {run.text}
@@ -487,10 +690,12 @@ export function NoteBody({
   editor,
   tokens,
   placeholder,
+  photos,
 }: {
   editor: NoteEditor
   tokens: Tokens
   placeholder: string
+  photos?: NoteBodyPhotos
 }) {
   const blocks = useMemo(
     () => parseNoteMarkdown(editor.markdown),
@@ -501,10 +706,17 @@ export function NoteBody({
     if (editing) input.current?.focus()
   }, [editing, input])
 
+  const pending = photos?.pending ?? null
+  /** The pending photo goes after this line, or last. */
+  const pendingAt =
+    pending && blocks.length > 0
+      ? Math.min(Math.max(pending.line, 0), blocks.length - 1)
+      : -1
+
   if (!editing)
     return (
       <View testID="note-body-read" style={styles.read}>
-        {editor.markdown === '' ? (
+        {editor.markdown === '' && !pending ? (
           <Text
             testID="note-body-empty"
             onPress={() => editor.start()}
@@ -514,15 +726,23 @@ export function NoteBody({
           </Text>
         ) : (
           blocks.map((block, index) => (
-            <ReadLine
-              key={index}
-              block={block}
-              index={index}
-              editor={editor}
-              tokens={tokens}
-            />
+            <View key={index}>
+              <ReadLine
+                block={block}
+                index={index}
+                editor={editor}
+                tokens={tokens}
+                photos={photos}
+              />
+              {pending && index === pendingAt ? (
+                <PendingPhoto pending={pending} tokens={tokens} />
+              ) : null}
+            </View>
           ))
         )}
+        {pending && editor.markdown === '' ? (
+          <PendingPhoto pending={pending} tokens={tokens} />
+        ) : null}
         <Pressable
           accessibilityElementsHidden
           importantForAccessibility="no"
@@ -534,6 +754,7 @@ export function NoteBody({
 
   return (
     <TextInput
+      key={editor.redraw}
       testID="note-body"
       ref={input}
       onChangeText={editor.onChangeText}
@@ -583,13 +804,18 @@ function Tool({
   )
 }
 
-/** The bar above the keyboard (N1): heading, bold, italic, three lists, link. */
+/**
+ * The bar above the keyboard (N1): heading, bold, italic, three lists, link,
+ * and, given `onPhoto`, a photo from the camera or the library (I1).
+ */
 export function NoteFormatBar({
   editor,
   tokens,
+  onPhoto,
 }: {
   editor: NoteEditor
   tokens: Tokens
+  onPhoto?: (source: PhotoSource) => void
 }) {
   const { t } = useI18n()
   const words = t.notes.format
@@ -647,12 +873,56 @@ export function NoteFormatBar({
       >
         {(color) => <UI_ICONS.Link color={color} {...icon} />}
       </Tool>
+      {onPhoto ? (
+        <MenuView
+          testID="note-photo-tool"
+          style={styles.tool}
+          actions={[
+            { id: 'camera', title: t.notes.photos.take, image: 'camera' },
+            { id: 'library', title: t.notes.photos.choose, image: 'photo' },
+          ]}
+          onPressAction={(event) => {
+            const id = event.nativeEvent.event
+            if (id === 'camera' || id === 'library') onPhoto(id)
+          }}
+        >
+          <View
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={t.notes.photos.photo}
+            style={styles.toolInner}
+          >
+            <UI_ICONS.Camera color={tokens.ink} {...icon} />
+          </View>
+        </MenuView>
+      ) : null}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   read: { gap: 6, minHeight: 320 },
+  photo: { gap: 6, marginVertical: 4 },
+  photoImage: {
+    width: '100%',
+    borderRadius: RADIUS.thumb,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+  },
+  photoMissing: {
+    aspectRatio: 4 / 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  photoPending: { opacity: 0.45 },
+  photoBusy: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  caption: { ...TYPE.footnote },
   line: { ...TYPE.body, lineHeight: 24 },
   empty: { minHeight: 24 },
   heading: { ...TYPE.title3, fontWeight: '700', marginTop: 8 },
@@ -686,6 +956,12 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 40,
     borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toolInner: {
+    minHeight: 40,
+    alignSelf: 'stretch',
     alignItems: 'center',
     justifyContent: 'center',
   },

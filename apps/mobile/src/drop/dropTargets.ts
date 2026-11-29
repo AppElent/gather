@@ -265,6 +265,9 @@ export const DROP_ORDER = {
   text: ['note-new', 'note-append', 'task-new', 'grocery-line'],
   image: [
     'baby-memory',
+    // A photo kept with a note: a receipt, a whiteboard, the wifi sticker.
+    'note-new',
+    'note-append',
     'recipe-new-photo',
     'recipe-photo',
     'cheese-photo',

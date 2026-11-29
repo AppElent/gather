@@ -10,9 +10,14 @@ import {
   type QueryCtx,
   query,
 } from './_generated/server'
-import { rejectConnectedApps } from './lib/connectedApps'
+import { isConnectedApp, rejectConnectedApps } from './lib/connectedApps'
 import { findInGroup, requireGroupBySlug, requireInGroup } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
+import {
+  destroyNoteImages,
+  releaseFilesLater,
+  releaseUnreferenced,
+} from './lib/noteImages'
 import {
   findNotes,
   insertNote,
@@ -112,12 +117,15 @@ async function requireDeleted(
 }
 
 /**
- * Deletes a note for good. Every path that destroys a note but the Group
- * cascade comes here: deleting it for good, emptying Recently deleted, and the
- * daily purge.
+ * Deletes a note for good, with its photos (APP-349), and answers the files
+ * they held, for the caller to release once its page is done. Every path that
+ * destroys a note but the Group cascade comes here: deleting it for good,
+ * emptying Recently deleted, and the daily purge.
  */
 async function destroyNote(ctx: MutationCtx, note: Doc<'notes'>) {
+  const files = await destroyNoteImages(ctx, note._id)
   await ctx.db.delete(note._id)
+  return files
 }
 
 /** The most Recently deleted lists, and the most one Empty step destroys. */
@@ -422,6 +430,15 @@ export const update = mutation({
       ...(args.pinned !== undefined ? { pinned: args.pinned } : {}),
       ...(edited ? { updatedBy: user._id, updatedAt } : {}),
     })
+    // A photo whose line this save took out goes, row and file (APP-349).
+    // Not for a connected app, which deletes nothing (docs/runbooks/mcp.md):
+    // the photo stays until its line is back or the note is destroyed.
+    if (
+      args.body !== undefined &&
+      args.body !== doc.body &&
+      !(await isConnectedApp(ctx))
+    )
+      await releaseUnreferenced(ctx, doc, doc.body, args.body)
     return { status: 'saved' as const, updatedAt }
   },
 })
@@ -531,7 +548,7 @@ export const deleteForGood = mutation({
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
     const { doc } = await requireDeleted(ctx, args.groupSlug, args.noteId)
-    await destroyNote(ctx, doc)
+    await releaseFilesLater(ctx, await destroyNote(ctx, doc))
     return null
   },
 })
@@ -576,7 +593,9 @@ async function emptyPage(
     count: DELETED_PAGE,
     bytes: READ_BYTES,
   })
-  for (const note of page) await destroyNote(ctx, note)
+  const files: Id<'_storage'>[] = []
+  for (const note of page) files.push(...(await destroyNote(ctx, note)))
+  await releaseFilesLater(ctx, files)
   if (page.length > 0)
     await ctx.scheduler.runAfter(0, internal.notes.emptyDeletedStep, {
       groupId,

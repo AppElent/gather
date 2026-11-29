@@ -44,4 +44,14 @@ describe('lines of a note that can be sent (APP-350)', () => {
     expect(hasSelectableLines('# Title\n\n## More')).toBe(false)
     expect(hasSelectableLines('milk')).toBe(true)
   })
+
+  test('a photo is not something to send, captioned or not (APP-349)', () => {
+    const body = '![Receipt](note-image:abc)\n![](note-image:def)\nmilk'
+    expect(noteLines(body).map((line) => line.selectable)).toEqual([
+      false,
+      false,
+      true,
+    ])
+    expect(hasSelectableLines('![Receipt](note-image:abc)')).toBe(false)
+  })
 })

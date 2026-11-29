@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import {
+  insertNoteImage,
   type NoteBlock,
   type NoteSpan,
+  noteImageIds,
+  noteImageLine,
   noteLinkFromInput,
   noteLinkUrl,
   noteMarkdownText,
@@ -9,6 +12,7 @@ import {
   parseInline,
   parseNoteLine,
   parseNoteMarkdown,
+  removeNoteImage,
   toggleNoteCheck,
   writeInlineMarkdown,
   writeNoteLine,
@@ -231,4 +235,72 @@ test('a long line of unclosed marks reads in linear time', () => {
   const started = performance.now()
   expect(noteMarkdownText(line)).toBe(line)
   expect(performance.now() - started).toBeLessThan(1000)
+})
+
+describe('a photo line (APP-349)', () => {
+  test('reads as a photo with its caption', () => {
+    expect(parseNoteLine('![The ferry](note-image:abc123)')).toEqual({
+      kind: 'image',
+      imageId: 'abc123',
+      spans: [{ text: 'The ferry' }],
+    })
+    expect(parseNoteLine('![](note-image:abc123)')).toEqual({
+      kind: 'image',
+      imageId: 'abc123',
+      spans: [],
+    })
+  })
+
+  test('anything else stays text', () => {
+    for (const line of [
+      '![x](https://example.com/a.png)',
+      'see ![x](note-image:abc)',
+      '![x](note-image:abc) after',
+    ])
+      expect(parseNoteLine(line).kind).toBe('paragraph')
+  })
+
+  test('a caption with brackets reads back the same', () => {
+    const line = noteImageLine('abc', 'a [b] \\ c')
+    expect(parseNoteLine(line)).toEqual({
+      kind: 'image',
+      imageId: 'abc',
+      spans: [{ text: 'a [b] \\ c' }],
+    })
+    expect(writeNoteLine(parseNoteLine(line))).toBe(line)
+  })
+
+  test('text that looks like a photo is written as text', () => {
+    const block: NoteBlock = {
+      kind: 'paragraph',
+      spans: [{ text: '![x](note-image:abc)' }],
+    }
+    const written = writeNoteLine(block)
+    expect(parseNoteLine(written)).toEqual(block)
+  })
+
+  test('search and previews read the caption, not the address', () => {
+    const body = '![](note-image:a)\n![The ferry](note-image:b)'
+    expect(noteMarkdownText(body)).toBe('\nThe ferry')
+    expect(notePreview(body)).toBe('The ferry')
+  })
+
+  test('lists the photos a body shows, once each', () => {
+    expect(
+      noteImageIds('a\n![](note-image:x)\n![c](note-image:y)\n![](note-image:x)'),
+    ).toEqual(['x', 'y'])
+  })
+
+  test('a photo goes after the cursor line, or in place of an empty one', () => {
+    expect(insertNoteImage('', 0, 'p')).toBe('![](note-image:p)')
+    expect(insertNoteImage('a\nb', 0, 'p')).toBe('a\n![](note-image:p)\nb')
+    expect(insertNoteImage('a\n\nb', 1, 'p')).toBe('a\n![](note-image:p)\nb')
+    expect(insertNoteImage('a', 9, 'p')).toBe('a\n![](note-image:p)')
+  })
+
+  test('removing a photo leaves every other line as it was', () => {
+    expect(
+      removeNoteImage('a\n![x](note-image:p)\n*b*\n![](note-image:q)', 'p'),
+    ).toBe('a\n*b*\n![](note-image:q)')
+  })
 })

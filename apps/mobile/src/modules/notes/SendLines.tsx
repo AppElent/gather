@@ -213,6 +213,13 @@ function LineContent({ line, tokens }: { line: NoteLine; tokens: Tokens }) {
       </View>
     )
   }
+  // A photo reads as it does in the editor: the marker and its caption.
+  if (block.kind === 'image')
+    return (
+      <Text style={[styles.text, { color: tokens.muted }]}>
+        {text ? `📷 ${text}` : '📷'}
+      </Text>
+    )
   return (
     <View style={styles.listLine}>
       <Text

@@ -166,6 +166,10 @@ vi.mock('../../components/NativeSheet', async () => {
   }
 })
 vi.mock('./notesActions', () => ({ announceDeleted: () => {} }))
+// Photos have their own tests (`NotePhotos.test.tsx`).
+vi.mock('./NotePhotos', () => ({
+  useNotePhotos: () => ({ photos: undefined, add: () => {}, viewer: null }),
+}))
 vi.mock('./store', () => ({
   useNote: () => state.note,
   useNoteActions: () => ({

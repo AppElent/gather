@@ -102,11 +102,30 @@ export const notes = {
       copyFailed: 'Your version could not be copied. It is still here. {reason}',
     },
   },
+  /** Photos in a note (APP-349, designs/notes I1). */
+  photos: {
+    /** The format bar's button, and a photo's name when it has no caption. */
+    photo: 'Photo',
+    take: 'Take photo',
+    choose: 'Choose from library',
+    uploading: 'Uploading…',
+    failed: 'The photo could not be added. Try again.',
+    denied: 'Allow Gather to use your camera or photos in Settings to add one.',
+    /** A photo line whose photo is gone, or not loaded yet. */
+    unavailable: 'Photo not available',
+    open: 'Open photo',
+    delete: 'Delete photo',
+    deleteTitle: 'Delete this photo?',
+    deleteBody: 'It is deleted from the note for everyone in the group.',
+    close: 'Close',
+  },
   /** How much of the room a nearly full note uses: "98,500 of 100,000 characters". */
   length: '{count} of {max} characters',
   /** A refused write, keyed by the kind on the wire; the number is `NOTE_MAX_CHARS`. */
   refusals: {
     'notes:too-long':
       'A note can hold 100,000 characters, title included. Shorten it to save.',
+    'notes:too-many-photos':
+      'A note can hold 20 photos. Delete one to add another.',
   } satisfies Record<`notes:${NoteRefusalCode}`, string>,
 }

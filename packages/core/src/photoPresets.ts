@@ -69,6 +69,12 @@ export const PHOTO_PRESETS = {
    * card, and large enough to read small print on the back.
    */
   loyaltyCardPhoto: { aspect: 85.6 / 54, maxEdge: 1200, quality: 0.82 },
+  /**
+   * A photo in a note (APP-349): a whiteboard, a packing list, a receipt,
+   * shown full width and opened large, so it keeps a free frame and enough
+   * pixels to read handwriting when zoomed.
+   */
+  notePhoto: { aspect: null, maxEdge: 2048, quality: 0.82 },
 } as const satisfies Record<string, PhotoPreset>
 
 export type PhotoPresetName = keyof typeof PHOTO_PRESETS

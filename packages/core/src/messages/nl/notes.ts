@@ -90,9 +90,26 @@ export const notes = {
       copyFailed: 'Je versie kon niet worden gekopieerd. Ze staat er nog. {reason}',
     },
   },
+  photos: {
+    photo: 'Foto',
+    take: 'Foto maken',
+    choose: 'Kies uit bibliotheek',
+    uploading: 'Uploaden…',
+    failed: 'De foto kon niet worden toegevoegd. Probeer het opnieuw.',
+    denied:
+      'Geef Gather in Instellingen toegang tot je camera of foto’s om er een toe te voegen.',
+    unavailable: 'Foto niet beschikbaar',
+    open: 'Foto openen',
+    delete: 'Foto verwijderen',
+    deleteTitle: 'Deze foto verwijderen?',
+    deleteBody: 'Hij verdwijnt uit de notitie, voor iedereen in de groep.',
+    close: 'Sluiten',
+  },
   length: '{count} van {max} tekens',
   refusals: {
     'notes:too-long':
       'Een notitie kan 100.000 tekens bevatten, inclusief de titel. Kort de notitie in om te bewaren.',
+    'notes:too-many-photos':
+      'Een notitie kan 20 foto’s bevatten. Verwijder er een om een nieuwe toe te voegen.',
   },
 } satisfies typeof enNotes
