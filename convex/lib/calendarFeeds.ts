@@ -76,7 +76,7 @@ export function feedHint(url: string): string {
       last.length <= 16
         ? last
         : /\.[a-z0-9]{2,5}$/i.test(last)
-          ? `…${last.slice(-8)}`
+          ? `….${last.split('.').pop()}`
           : ''
     return tail ? `${parsed.hostname}/…/${tail}` : parsed.hostname
   } catch {

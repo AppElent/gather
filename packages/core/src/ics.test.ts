@@ -177,6 +177,27 @@ describe('importIcs: a Google export', () => {
     })
   })
 
+  test('a UTC Monday night is a Tuesday here, and so are its weekdays', () => {
+    const result = imported(
+      [
+        'BEGIN:VCALENDAR',
+        'BEGIN:VEVENT',
+        'UID:utc-weekly',
+        'DTSTART:20261207T233000Z',
+        'DTEND:20261208T000000Z',
+        'RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=3',
+        'SUMMARY:Late call',
+        'END:VEVENT',
+        'END:VCALENDAR',
+      ].join('\r\n'),
+    )
+    expect(result.events[0]).toMatchObject({
+      date: '2026-12-08',
+      startMinutes: 30,
+      repeat: { unit: 'week', weekdays: [2], ends: { count: 3 } },
+    })
+  })
+
   test('a rule Gather cannot repeat keeps its first occurrence', () => {
     const board = byUid('board-9@google.com')!
     expect(board.repeat).toBeUndefined()

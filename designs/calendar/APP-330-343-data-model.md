@@ -14,7 +14,7 @@ One schema change covers repeating (330) and multi-day (331); 332, 333 and 343 a
 | `externalUid` (new) | `v.optional(v.string())` | no | ICS `UID`, only on imported events |
 | `sourceTimeZone` (new) | `v.optional(v.string())` | no | ICS `TZID`; imported events keep the source zone (redesign record) |
 
-New index `by_calendar_uid` (`calendarId`, `externalUid`): a refresh updates instead of duplicating.
+A refresh updates instead of duplicating: it reads a calendar's events by `by_calendar` and matches them by `externalUid` (APP-332 built it without a `by_calendar_uid` index, which nothing needed).
 Occurrences are expanded server-side for the requested window; only exceptions are stored.
 
 ## calendarEventExceptions (new)

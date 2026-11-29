@@ -18,6 +18,6 @@ test('the hint never shows a token that ends the path', () => {
     feedHint('https://p01-caldav.icloud.com/published/2/MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0'),
   ).toBe('p01-caldav.icloud.com')
   expect(feedHint('https://example.com/feeds/school-holidays-2026-2027.ics')).toBe(
-    'example.com/…/…2027.ics',
+    'example.com/…/….ics',
   )
 })

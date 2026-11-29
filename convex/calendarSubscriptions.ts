@@ -467,8 +467,10 @@ async function refreshCalendar(ctx: ActionCtx, calendarId: Id<'calendars'>) {
       syncedAt: now,
     })
   } catch {
-    // Too much to write in one go: the last events stay, and the row says
-    // the refresh failed.
+    // Most likely too much to write in one go; `too-large` stands for any
+    // failure here. The last events stay, and the row says the refresh
+    // failed. The marker names no link.
+    console.error('calendar subscription: applying a refreshed feed failed')
     await ctx.runMutation(internal.calendarSubscriptions.recordResult, {
       calendarId,
       error: 'too-large',

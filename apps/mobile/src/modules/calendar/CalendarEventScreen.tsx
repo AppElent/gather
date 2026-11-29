@@ -22,7 +22,14 @@ function time(value?: number) {
   return value === undefined ? null : minutesToClock(value)
 }
 
-export function CalendarEventScreen({ eventId }: { eventId: string }) {
+export function CalendarEventScreen({
+  eventId,
+  occurrenceDate,
+}: {
+  eventId: string
+  /** One occurrence of a series, by the date it fell on. */
+  occurrenceDate?: string
+}) {
   const { group } = useGroup()
   const { userId } = useAuth()
   const { t, locale } = useI18n()
@@ -31,6 +38,7 @@ export function CalendarEventScreen({ eventId }: { eventId: string }) {
   const event = useQuery(api.calendar.getCalendarEvent, {
     groupSlug: group.slug,
     id: eventId as Id<'calendarEvents'>,
+    ...(occurrenceDate ? { occurrenceDate } : {}),
   })
   const calendars = usePaginatedQuery(
     api.calendar.listCalendars,

@@ -94,7 +94,12 @@ vi.mock('./CalendarScreen', () => ({
         type: 'button',
         'data-testid': 'open-read-only-event',
         onClick: () =>
-          props.onEvent({ id: 'event_2', eventId: 'event_2', readOnly: true }),
+          props.onEvent({
+            id: 'event_2:2026-12-09',
+            eventId: 'event_2',
+            occurrenceDate: '2026-12-09',
+            readOnly: true,
+          }),
       }),
     ),
 }))
@@ -178,7 +183,7 @@ test('a read-only event opens its own screen, not the editor', () => {
   expect(count(container, 'editor')).toBe(0)
   expect(push).toHaveBeenCalledWith({
     pathname: '/all/calendar/[eventId]',
-    params: { eventId: 'event_2' },
+    params: { eventId: 'event_2', occurrenceDate: '2026-12-09' },
   })
   unmount()
 })

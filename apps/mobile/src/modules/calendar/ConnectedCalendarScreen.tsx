@@ -154,7 +154,12 @@ export function ConnectedCalendarScreen() {
     event.readOnly
       ? router.push({
           pathname: '/all/calendar/[eventId]',
-          params: { eventId: event.eventId ?? event.id },
+          params: {
+            eventId: event.eventId ?? event.id,
+            ...(event.occurrenceDate
+              ? { occurrenceDate: event.occurrenceDate }
+              : {}),
+          },
         })
       : withDraftGuard(() => {
           editor.openEdit(event)

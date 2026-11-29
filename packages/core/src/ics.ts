@@ -590,7 +590,9 @@ class Reader {
         ? event.start.date
         : event.start.kind === 'local'
           ? event.start.date
-          : null
+          : event.start.kind === 'utc'
+            ? new Date(event.start.at).toISOString().slice(0, 10)
+            : null
     const shift =
       sourceDay === null
         ? 0
