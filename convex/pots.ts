@@ -25,9 +25,14 @@
  */
 
 import {
+  costFallsDueIn,
   fewestTransfers,
+  type PostMonth,
   paymentLinkOrNull,
+  postedCents,
+  postedSplit,
   potBalances,
+  potCategoryForCost,
   potSplitProblem,
   settledBalances,
   splitPotExpense,
@@ -276,6 +281,8 @@ export const get = query({
           paidBy: e.paidBy,
           category: e.category,
           split: e.split,
+          /** The month a linked recurring cost posted it for, else null. */
+          recurringMonth: e.recurring?.month ?? null,
         })),
     }
   },
@@ -417,6 +424,14 @@ export const remove = mutation({
     for (const row of lines) await ctx.db.delete(row._id)
     for (const row of await participantsOf(ctx, potId))
       await ctx.db.delete(row._id)
+    // A recurring cost booked into it stops posting (APP-327).
+    const costs = await ctx.db
+      .query('recurringCosts')
+      .withIndex('by_group', (q) => q.eq('groupId', found.doc.groupId))
+      .collect()
+    for (const cost of costs)
+      if (cost.potLink?.potId === potId)
+        await ctx.db.patch(cost._id, { potLink: undefined })
     await ctx.db.delete(potId)
   },
 })
@@ -799,3 +814,112 @@ export const saveSplit = mutation({
     })
   },
 })
+
+/**
+ * Refuse a link from a recurring cost to a pot that could not post (APP-327):
+ * the pot must be open and in the cost's Group, the payer one of its
+ * participants, and everyone the cost's split names a participant too. A
+ * cost with no split has nothing to divide, so it cannot be linked.
+ */
+export async function requireLinkablePot(
+  ctx: QueryCtx,
+  groupId: Id<'groups'>,
+  split: readonly { userId: Id<'users'>; percent: number }[] | undefined,
+  link: { potId: Id<'expensePots'>; payerParticipantId: Id<'potParticipants'> },
+  { mustBeOpen }: { mustBeOpen: boolean },
+) {
+  const pot = await ctx.db.get(link.potId)
+  if (!pot || pot.groupId !== groupId) throw new ConvexError('Pot not found')
+  // Editing a cost booked into a closed pot stays possible: reopening resumes.
+  if (mustBeOpen) requireOpen(pot)
+  const participants = await participantsOf(ctx, pot._id)
+  if (!participants.some((p) => p._id === link.payerParticipantId))
+    throw new ConvexError('Whoever pays has to be in the pot')
+  const shares = (split ?? []).filter((share) => share.percent > 0)
+  if (shares.length === 0)
+    throw new ConvexError('Give the cost a split before booking it into a pot')
+  const inPot = new Set(participants.map((p) => p.party.userId))
+  if (shares.some((share) => !inPot.has(share.userId)))
+    throw new ConvexError('Everyone in the split has to be in the pot')
+}
+
+/**
+ * Post a linked recurring cost into its pot for `month`, at most once
+ * (`by_recurring_month`). Whatever stands in the way — a month it is not due,
+ * a closed or full pot, a payer or a Member of the split no longer in it — is
+ * a skip rather than a failure: the job carries on with the next cost, and the
+ * Member sees no post that month. Returns whether it posted.
+ */
+export async function postRecurringCost(
+  ctx: MutationCtx,
+  cost: Doc<'recurringCosts'>,
+  month: PostMonth,
+): Promise<boolean> {
+  const link = cost.potLink
+  // Not in the month it was linked: the phone promised the next one.
+  if (!link || month <= link.since || !costFallsDueIn(cost.frequency, month))
+    return false
+  const already = await ctx.db
+    .query('potExpenses')
+    .withIndex('by_recurring_month', (q) =>
+      q.eq('recurring.costId', cost._id).eq('recurring.month', month),
+    )
+    .first()
+  if (already) return false
+
+  const pot = await ctx.db.get(link.potId)
+  if (!pot || pot.groupId !== cost.groupId || pot.status !== 'open')
+    return false
+  const participants = await participantsOf(ctx, pot._id)
+  const payer = participants.find((p) => p._id === link.payerParticipantId)
+  if (!payer) return false
+  const byUser = new Map(
+    participants
+      .filter((p) => p.party.userId !== undefined)
+      .map((p) => [p.party.userId as string, p._id as string]),
+  )
+  const shares = []
+  for (const share of cost.split ?? []) {
+    if (share.percent <= 0) continue
+    const participantId = byUser.get(share.userId)
+    if (!participantId) return false
+    shares.push({ participantId, percent: share.percent })
+  }
+  const amountCents = postedCents(cost)
+  if (amountCents <= 0 || amountCents > MAX_AMOUNT_CENTS) return false
+  const split = postedSplit(amountCents, payer._id, shares)
+  if (!split) return false
+  if ((await expensesOf(ctx, pot._id)).length >= MAX_EXPENSES) return false
+
+  const description = cost.name.slice(0, MAX_TEXT)
+  await ctx.db.insert('potExpenses', {
+    groupId: pot.groupId,
+    potId: pot._id,
+    description,
+    amountCents,
+    date: `${month}-01`,
+    paidBy: payer._id,
+    category: potCategoryForCost(cost.category),
+    split: {
+      mode: split.mode,
+      parts: split.parts.map((part) => ({
+        ...part,
+        participantId: part.participantId as Id<'potParticipants'>,
+      })),
+    },
+    recurring: { costId: cost._id, month },
+    createdBy: cost.createdByUserId,
+    updatedBy: cost.createdByUserId,
+    updatedAt: Date.now(),
+  })
+  // Nobody pressed anything: the line names the payer, whose cost it is.
+  await ctx.db.insert('potHistory', {
+    groupId: pot.groupId,
+    potId: pot._id,
+    at: Date.now(),
+    by: payer.party,
+    kind: 'expenseAdded',
+    summary: description,
+  })
+  return true
+}

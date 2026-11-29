@@ -79,4 +79,13 @@ crons.hourly(
   {},
 )
 
+// Recurring costs booked into a pot post their month (APP-327): the 1st,
+// 05:23 or 06:23 in Amsterdam.
+crons.monthly(
+  'post recurring costs to pots',
+  { day: 1, hourUTC: 4, minuteUTC: 23 },
+  internal.recurringCosts.postDue,
+  {},
+)
+
 export default crons

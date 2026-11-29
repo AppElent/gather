@@ -88,6 +88,8 @@ export interface RowProps {
   valueTone?: 'default' | 'up' | 'down'
   /** A row whose figure the app worked out rather than anybody typing it. */
   derived?: boolean
+  /** A short word beside the label, such as "Automatic". */
+  badge?: string
   last?: boolean
 }
 
@@ -102,6 +104,7 @@ export function Row({
   valueSub,
   valueTone = 'default',
   derived = false,
+  badge,
   last = false,
 }: RowProps) {
   const tokens = useMoneyTokens()
@@ -117,9 +120,28 @@ export function Row({
     <>
       {leading ? <View style={styles.leading}>{leading}</View> : null}
       <View style={styles.rowText}>
-        <Text style={[styles.rowLabel, { color: tokens.ink }]}>
-          {label}
-        </Text>
+        {badge ? (
+          <View style={styles.labelLine}>
+            <Text
+              style={[styles.rowLabel, styles.labelShrink, { color: tokens.ink }]}
+            >
+              {label}
+            </Text>
+            <Text
+              style={[
+                styles.badge,
+                // Group text goes on a surface, never on `wash`.
+                { backgroundColor: tokens.surface2, color: tokens.accentText },
+              ]}
+            >
+              {badge}
+            </Text>
+          </View>
+        ) : (
+          <Text style={[styles.rowLabel, { color: tokens.ink }]}>
+            {label}
+          </Text>
+        )}
         {sub ? (
           <Text style={[styles.sub, { color: tokens.muted }]}>
             {sub}
@@ -157,7 +179,9 @@ export function Row({
 
   // One focus stop, one sentence: a label and its figure only mean anything
   // together, so the reader is given them together.
-  const spoken = [label, sub, value, valueSub].filter(Boolean).join(', ')
+  const spoken = [label, badge, sub, value, valueSub]
+    .filter(Boolean)
+    .join(', ')
   const rowStyle = [
     styles.row,
     !last && {
@@ -543,6 +567,15 @@ const styles = StyleSheet.create({
   },
   rowText: { flex: 1, gap: 2 },
   rowLabel: { ...TYPE.body },
+  labelLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  labelShrink: { flexShrink: 1 },
+  badge: {
+    ...TYPE.footnoteStrong,
+    borderRadius: RADIUS.pill,
+    overflow: 'hidden',
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+  },
   rowValue: { alignItems: 'flex-end' },
   value: { ...TYPE.subhead, ...TABULAR, maxWidth: 160, textAlign: 'right' },
   valueSub: { ...TYPE.footnote, ...TABULAR },
