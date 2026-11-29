@@ -48,7 +48,14 @@ test('a checked link says how many events it holds and when', () => {
       { eventCount: 32, firstDate: '2026-12-21', lastDate: '2027-07-18' },
       'en-GB',
     ),
-  ).toBe('32 events, 21 Dec to 18 Jul')
+  ).toBe('32 events, 21 Dec 2026 to 18 Jul 2027')
+  expect(
+    previewLine(
+      words,
+      { eventCount: 4, firstDate: '2027-02-20', lastDate: '2027-07-18' },
+      'en-GB',
+    ),
+  ).toBe('4 events, 20 Feb to 18 Jul')
   expect(previewLine(words, { eventCount: 0 }, 'en-GB')).toBe(words.foundNone)
 })
 

@@ -57,11 +57,14 @@ export function previewLine(
 ): string {
   if (!preview.eventCount || !preview.firstDate || !preview.lastDate)
     return words.foundNone
+  // A feed spanning years names them, or "Dec 5 to Dec 31" reads as weeks.
+  const years = preview.firstDate.slice(0, 4) !== preview.lastDate.slice(0, 4)
   const date = (iso: string) =>
     new Date(`${iso}T12:00:00Z`).toLocaleDateString(locale, {
       timeZone: 'UTC',
       day: 'numeric',
       month: 'short',
+      ...(years ? { year: 'numeric' } : {}),
     })
   return fmt(plural(locale, preview.eventCount, words.found), {
     from: date(preview.firstDate),

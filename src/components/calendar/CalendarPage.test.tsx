@@ -500,7 +500,7 @@ describe('the dialog', () => {
     })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Check link' }))
     expect(
-      await within(dialog).findByText('32 events, Dec 21 to Jul 18'),
+      await within(dialog).findByText('32 events, Dec 21, 2026 to Jul 18, 2027'),
     ).toBeInTheDocument()
     fireEvent.change(within(dialog).getByLabelText('Name'), {
       target: { value: 'Holidays' },
