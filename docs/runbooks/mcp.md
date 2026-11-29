@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when connecting to, operating, or changing the Gather MCP server.
-version: 1.3.0
+version: 1.4.0
 ---
 
 # Gather MCP
@@ -72,6 +72,8 @@ Rules for every tool:
 
 - Every Group-scoped tool takes a `groupId` from `list_groups`. A Group the
   caller is not in reads as `Group not found`, the same as a missing one.
+  Only a client that can elicit may leave it out, and then the user picks it
+  (see [Elicitation](#elicitation)).
 - Create tools require an `idempotencyKey`. Convex stores it per person in
   `idempotencyKeys`; a retry with the same key returns the first row.
   `plan_meal` counts as a create: a retry with its key answers the first
@@ -100,9 +102,68 @@ Rules for every tool:
   only; anything else becomes "The Gather tool failed." and goes to Sentry.
 
 To add a tool, add it to a file in `src/lib/mcp/tools/` with `defineTool`, set
-`access`, and add a case to `src/lib/mcp/handler.test.ts`. A create tool needs
+`access`, and add a case to `src/lib/mcp/handler.test.ts`. When a skill
+describes the workflow the tool belongs to, change the skill in the same PR. A create tool needs
 its Convex mutation to take `idempotencyKey` and insert through `createOnce`
 (`convex/lib/idempotency.ts`).
+
+## Protocol revisions
+
+The endpoint runs MCP TypeScript SDK 2.x (`@modelcontextprotocol/server`). A
+request with the 2026-07-28 per-request `_meta` envelope goes to the SDK's
+`createMcpHandler` (strict, one JSON body per answer); any other request is a
+2025-era one and gets the stateless JSON transport Gather has always served
+(`src/lib/mcp/handler.ts`). Both build the same server from
+`createGatherMcpServer`, so the tools, views and skills are the same.
+
+## Skills
+
+The server's `instructions` hold only what every request needs: what Gather
+is, the Group rule, "IDs come from list tools", and confirm before writing.
+Workflows and domain rules are [Agent Skills](https://agentskills.io/specification)
+served through the Skills extension (`io.modelcontextprotocol/skills`): clients
+list them with `skills/list` and read them as `skill://<name>/SKILL.md`, and load
+one only when a request matches.
+
+| Skill | Scope | What it covers |
+| --- | --- | --- |
+| `pick-the-group` | `gather:read` | Choosing the Group with `list_groups`, asking when it is unclear, "Group not found". |
+| `household-calendar` | `gather:read` | "Today" from `get_current_user` and the Group's `timeZone`, date and time formats, `show_week_agenda` and `list_events`. |
+| `plan-meals-for-a-week` | `gather:write` | `list_meal_plan`, `list_recipes`, proposing a plan, `plan_meal` with one meal per slot, `replace`, and idempotency keys. |
+| `manage-tasks` | `gather:write` | Task lists, `create_task`, `update_task`, subtasks, assignees, repeating tasks, and idempotency keys. |
+
+- Each skill is `src/lib/mcp/skills/<name>/SKILL.md`; Vite bundles the folder
+  (`import.meta.glob`) because the Worker has no file system.
+- `metadata.access` (`read` or `write`) decides who sees a skill. A read-only
+  token lists, gets and reads only the read skills; the others answer
+  `-32602`, as an unlisted tool does. A skill grants nothing: the tools and
+  Convex still decide.
+- Changing a skill: bump its `metadata.version`. The changed bytes change its
+  published digest, so clients ask the user to approve the new version.
+- A read skill names no write tool; `src/lib/mcp/skills.test.ts` checks that
+  every tool a skill names exists and that its digests match the served bytes.
+
+## Elicitation
+
+Where the client declares form elicitation (2026-07-28 `clientCapabilities`,
+`elicitation.form`), Gather asks the user instead of letting the agent guess:
+
+- **Which Group.** For such a client `groupId` is optional on every Group
+  tool. Left out, the tool answers `input_required` with a choice of the
+  user's Groups by name; the client retries with the answer and the tool runs
+  in that Group. A Group the user is not in is asked again.
+- **Replacing a meal.** `plan_meal` with `replace: true` on a taken slot asks
+  "Replace "Snert", the dinner planned on … in Home?" before writing. An empty
+  slot is not asked about. When the Group was left out too, both are asked in
+  one form.
+- Declining or closing a question saves nothing and answers "Not saved: …"
+  ("Nothing read: …" for a read). The retry carries the same arguments and
+  `idempotencyKey`; Gather keeps no state between the rounds.
+
+A client without form elicitation, and every 2025-era client (the stateless
+fallback has no stream to ask on), sees `groupId` required and `plan_meal`
+writes on the first call: the agent asks in chat, as `instructions` and the
+skills tell it to.
 
 ## Views
 
@@ -166,6 +227,9 @@ the push fails.
    equal to the endpoint and both Gather scopes in `scopes_supported`.
 3. Connect Claude.ai to staging, ask "Which Gather groups am I in?", then call
    each tool with realistic input.
+4. Claude Code: `claude mcp add --transport http gather <endpoint>`, then
+   `/mcp`: the server lists its skills, and a matching request ("plan dinners
+   for next week in Gather") loads `plan-meals-for-a-week`.
 
 ## Troubleshooting
 

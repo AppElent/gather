@@ -1,20 +1,26 @@
 import { en as coreEn } from '@gather/core/messages'
 import { registerAppTool } from '@modelcontextprotocol/ext-apps/server'
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
+import type {
+  CallToolResult,
+  InputRequiredResult,
+  McpServer,
+  ServerContext,
+  ToolAnnotations,
+} from '@modelcontextprotocol/server'
 import type {
   FunctionArgs,
   FunctionReference,
   FunctionReturnType,
 } from 'convex/server'
 import { ConvexError, type Value } from 'convex/values'
-import type { z } from 'zod'
+import { z } from 'zod'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { GROUP_REFUSAL_MESSAGES } from '../../../../convex/lib/groupAccess'
 import { reportError } from '../../observability/report'
 import { MCP_SCOPES, type McpAccess } from '../auth'
 import { type ViewName, viewUri } from '../views/types'
+import { askFirst, type Confirmation, optionalGroupId } from './elicit'
 
 /** The Convex calls tools make, as the signed-in user. ConvexHttpClient fits. */
 export type GatherBackend = {
@@ -36,6 +42,11 @@ export type ToolContext = {
   /** Fetches the OAuth userinfo document for the caller's token. */
   userInfo: () => Promise<Record<string, unknown> | undefined>
   now: () => Date
+  /**
+   * The client declared form elicitation on this request (protocol revision
+   * 2026-07-28), so a tool may ask the user instead of the agent guessing.
+   */
+  canElicit?: boolean
 }
 
 type Shape = Record<string, z.ZodType>
@@ -50,6 +61,8 @@ type ToolDefinition<Input extends Shape> = {
   annotations?: Omit<ToolAnnotations, 'title' | 'readOnlyHint'>
   /** Hosts with MCP Apps render this view with the result. */
   view?: ViewName
+  /** A write the user confirms first, where the client can ask them. */
+  confirm?: Confirmation<z.infer<z.ZodObject<Input>>>
   run: (
     args: z.infer<z.ZodObject<Input>>,
     context: ToolContext,
@@ -68,6 +81,9 @@ export function defineTool<Input extends Shape>(
  * Registers only the tools the token's scopes allow. A write grant implies
  * read: a client that asked for `gather:write` alone still sees the read
  * tools, because Convex lets the same token read.
+ *
+ * Where the client can elicit, `groupId` is optional: left out, Gather asks
+ * the user which Group. Other clients see it required, as before.
  */
 export function registerTools(
   server: McpServer,
@@ -78,10 +94,14 @@ export function registerTools(
   const canRead = canWrite || context.access.scopes.has(MCP_SCOPES.read)
   for (const tool of tools) {
     if (!(tool.access === 'read' ? canRead : canWrite)) continue
+    const input =
+      context.canElicit && 'groupId' in tool.input
+        ? { ...tool.input, groupId: optionalGroupId }
+        : tool.input
     const config = {
       title: tool.title,
       description: tool.description,
-      inputSchema: tool.input,
+      inputSchema: z.object(input),
       annotations: {
         title: tool.title,
         readOnlyHint: tool.access === 'read',
@@ -92,9 +112,16 @@ export function registerTools(
         ...tool.annotations,
       },
     }
-    const callback = async (args: unknown) => {
+    const callback = async (
+      args: unknown,
+      ctx: ServerContext,
+    ): Promise<CallToolResult | InputRequiredResult> => {
       try {
-        return toolResult(await tool.run(args as never, context))
+        const answered = context.canElicit
+          ? await askFirst(tool, args as Record<string, unknown>, context, ctx)
+          : { args }
+        if ('result' in answered) return answered.result
+        return toolResult(await tool.run(answered.args as never, context))
       } catch (error) {
         return toolError(error)
       }
@@ -118,7 +145,7 @@ export class ToolInputError extends Error {
   }
 }
 
-export function toolResult(value: unknown) {
+export function toolResult(value: unknown): CallToolResult {
   const structured =
     value && typeof value === 'object' && !Array.isArray(value)
       ? (value as Record<string, unknown>)
@@ -199,7 +226,7 @@ function refusalText(error: ConvexError<Value>): string {
  * of the wrong kind, say) is the caller's mistake. Anything else is a fault:
  * it goes to Sentry and the agent hears only that the tool failed.
  */
-export function toolError(error: unknown) {
+export function toolError(error: unknown): CallToolResult {
   if (error instanceof ToolInputError) return errorResult(error.message)
   if (error instanceof ConvexError) return errorResult(refusalText(error))
   if (error instanceof Error && /ArgumentValidationError/.test(error.message))

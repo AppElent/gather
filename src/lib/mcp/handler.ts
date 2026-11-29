@@ -1,4 +1,9 @@
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import {
+	CLIENT_CAPABILITIES_META_KEY,
+	createMcpHandler,
+	isLegacyRequest,
+	WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import { ConvexHttpClient } from "convex/browser";
 import {
 	authChallenge,
@@ -54,7 +59,7 @@ export function corsHeaders(request: Request): Headers {
 		headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
 		headers.set(
 			"Access-Control-Allow-Headers",
-			"Authorization, Content-Type, Accept, Mcp-Protocol-Version",
+			"Authorization, Content-Type, Accept, Mcp-Protocol-Version, Mcp-Method, Mcp-Name",
 		);
 		headers.set(
 			"Access-Control-Expose-Headers",
@@ -153,21 +158,62 @@ export async function handleGatherMcpRequest(
 	const imageOrigin = options.createBackend
 		? undefined
 		: new URL(convexUrl()).origin;
-	const server = createGatherMcpServer({
-		backend,
-		access,
-		endpointUrl: mcpResourceUrl(request),
-		now: options.now ?? (() => new Date()),
-		userInfo: () =>
-			(options.fetchUserInfo ?? ((a) => fetchUserInfo(issuer, a)))(access),
-	}, imageOrigin);
-	const transport = new WebStandardStreamableHTTPServerTransport({
-		sessionIdGenerator: undefined,
-		enableJsonResponse: true,
-	});
-	await server.connect(transport);
-	const response = await transport.handleRequest(request);
+	// 2025-era clients get the stateless JSON transport Gather always served;
+	// 2026-07-28 clients (per-request envelope) get the SDK's handler, which
+	// is where skills listing and elicitation round trips live.
+	const legacy = await isLegacyRequest(request);
+	const canElicit = !legacy && (await declaresFormElicitation(request));
+	const factory = () =>
+		createGatherMcpServer(
+			{
+				backend,
+				access,
+				endpointUrl: mcpResourceUrl(request),
+				now: options.now ?? (() => new Date()),
+				userInfo: () =>
+					(options.fetchUserInfo ?? ((a) => fetchUserInfo(issuer, a)))(access),
+				canElicit,
+			},
+			imageOrigin,
+		);
+	let response: Response;
+	if (legacy) {
+		const server = await factory();
+		const transport = new WebStandardStreamableHTTPServerTransport({
+			sessionIdGenerator: undefined,
+			enableJsonResponse: true,
+		});
+		await server.connect(transport);
+		response = await transport.handleRequest(request);
+	} else {
+		// No tool sends mid-call notifications, so every answer is one JSON body.
+		response = await createMcpHandler(factory, { legacy: "reject" }).fetch(
+			request,
+		);
+	}
 	return withHeaders(response, corsHeaders(request));
+}
+
+/**
+ * Whether the request's client capabilities (the 2026-07-28 `_meta`
+ * envelope) include form elicitation. `elicitation: {}` means form, as in
+ * the 2025 revisions; a client that lists only `url` cannot answer a form.
+ */
+async function declaresFormElicitation(request: Request): Promise<boolean> {
+	let body: unknown;
+	try {
+		body = await request.clone().json();
+	} catch {
+		return false;
+	}
+	const capabilities = (
+		body as {
+			params?: { _meta?: Record<string, { elicitation?: unknown }> };
+		}
+	)?.params?._meta?.[CLIENT_CAPABILITIES_META_KEY];
+	const elicitation = capabilities?.elicitation;
+	if (!elicitation || typeof elicitation !== "object") return false;
+	return "form" in elicitation || !("url" in elicitation);
 }
 
 function convexBackend(token: string): GatherBackend {

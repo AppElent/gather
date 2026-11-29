@@ -548,22 +548,44 @@ describe('Gather MCP endpoint', () => {
     expect(backend.calls.some((call) => call.name === 'tasks:add')).toBe(false)
   })
 
+  // SDK 2.x answers an unknown tool as a protocol error (-32602), as the
+  // 2026-07-28 revision says, not as a tool result.
+  async function unknownToolError(
+    backend: GatherBackend,
+    name: string,
+    args: Record<string, unknown>,
+    scopes?: string[],
+  ) {
+    const response = await handleGatherMcpRequest(
+      rpc('tools/call', { name, arguments: args }),
+      options(backend, scopes),
+    )
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as {
+      result?: unknown
+      error?: { code: number; message: string }
+    }
+    expect(body.result).toBeUndefined()
+    return body.error
+  }
+
   it('refuses a write tool on a read-only token as an unknown tool', async () => {
     const backend = fakeBackend()
-    const out = await callTool(
+    const error = await unknownToolError(
       backend,
       'create_note',
       { groupId: 'group_home', idempotencyKey: KEY, title: 'x', body: 'y' },
       ['gather:read'],
     )
-    expect(out.isError).toBe(true)
+    expect(error?.code).toBe(-32602)
+    expect(error?.message).toMatch(/create_note not found/)
     expect(backend.calls).toEqual([])
   })
 
   it('answers an unknown tool with an error', async () => {
-    const out = await callTool(fakeBackend(), 'delete_everything', {})
-    expect(out.isError).toBe(true)
-    expect(out.content[0].text).toMatch(/not found/i)
+    const error = await unknownToolError(fakeBackend(), 'delete_everything', {})
+    expect(error?.code).toBe(-32602)
+    expect(error?.message).toMatch(/not found/i)
   })
 
   it('refuses invalid arguments before calling Convex', async () => {

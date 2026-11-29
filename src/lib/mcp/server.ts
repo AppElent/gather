@@ -1,4 +1,5 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { McpServer } from '@modelcontextprotocol/server'
+import { skillCatalogFor } from './skills'
 import { accountTools } from './tools/account'
 import { calendarTools } from './tools/calendar'
 import {
@@ -23,19 +24,22 @@ export const GATHER_MCP_TOOLS: readonly AnyToolDefinition[] = [
   ...viewTools,
 ]
 
-const INSTRUCTIONS = `Gather is the user's household app: recipes, a meal plan, task lists, notes, and calendars, shared within Groups (a household, a club).
+/**
+ * Only what every request needs: what Gather is, the Group rule, and where
+ * ids come from. Workflows and domain rules are skills (`./skills/`), which
+ * clients load only when a request matches.
+ */
+export const INSTRUCTIONS = `Gather is the user's household app: recipes, a meal plan, task lists, notes, and calendars, shared within Groups (a household, a club).
 - Everything belongs to a Group. Call list_groups first and pass a groupId to every other tool; ask which Group when the user has several and it is unclear.
 - IDs come from list tools; never invent them. "Not found" covers both a missing record and one outside that Group.
-- Dates are the Group's local calendar days (YYYY-MM-DD); times are local HH:MM. Call get_current_user for the current time.
-- Every create tool takes an idempotencyKey: generate a fresh UUID per intended write and reuse it only to retry that same write. plan_meal needs none: a day has one meal per slot (breakfast, lunch, dinner), and a taken slot is refused unless replace is true.
-- show_week_agenda, show_task_list and show_recipe show interactive views where the client supports them; prefer them when the user wants to see a week, a list or a recipe.
-- Confirm with the user before adding or changing anything they did not clearly ask for. Agents cannot delete anything; deleting happens in the app.`
+- Confirm with the user before adding or changing anything they did not clearly ask for.
+- Workflows and domain rules are this server's skills: where the client offers them, load the one that matches the request.`
 
-export function createGatherMcpServer(
+export async function createGatherMcpServer(
   context: ToolContext,
   /** Where recipe photos load from (Convex file storage), for the view CSP. */
   imageOrigin?: string,
-): McpServer {
+): Promise<McpServer> {
   // Clients show these instead of guessing an icon from the domain.
   const site = new URL(context.endpointUrl).origin
   const server = new McpServer(
@@ -54,5 +58,6 @@ export function createGatherMcpServer(
   )
   registerTools(server, GATHER_MCP_TOOLS, context)
   registerViewResources(server, context, imageOrigin)
+  ;(await skillCatalogFor(context.access)).attach(server)
   return server
 }
