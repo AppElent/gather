@@ -60,6 +60,7 @@ import type * as lib_energyPriceDay from "../lib/energyPriceDay.js";
 import type * as lib_energyPriceRows from "../lib/energyPriceRows.js";
 import type * as lib_energyUsage from "../lib/energyUsage.js";
 import type * as lib_energyWritePace from "../lib/energyWritePace.js";
+import type * as lib_eventReminders from "../lib/eventReminders.js";
 import type * as lib_finance from "../lib/finance.js";
 import type * as lib_groceryAi from "../lib/groceryAi.js";
 import type * as lib_groceryCategories from "../lib/groceryCategories.js";
@@ -217,6 +218,7 @@ declare const fullApi: ApiFromModules<{
   "lib/energyPriceRows": typeof lib_energyPriceRows;
   "lib/energyUsage": typeof lib_energyUsage;
   "lib/energyWritePace": typeof lib_energyWritePace;
+  "lib/eventReminders": typeof lib_eventReminders;
   "lib/finance": typeof lib_finance;
   "lib/groceryAi": typeof lib_groceryAi;
   "lib/groceryCategories": typeof lib_groceryCategories;

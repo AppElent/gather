@@ -82,7 +82,7 @@ export function mayNotify(
 /** The record a notification opens. */
 export type NotificationTarget =
   | { type: 'task'; id: string }
-  | { type: 'event'; id: string }
+  | { type: 'event'; id: string; occurrenceDate?: string }
   /** Energy › Prices on this day (APP-499). */
   | { type: 'energyPrices'; day: string }
 

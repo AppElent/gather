@@ -1,6 +1,11 @@
 import { useAuth } from '@clerk/expo'
 import { normalizeCalendarEvent } from '@gather/core/calendar'
 import { minutesToClock } from '@gather/core/civil-date'
+import {
+  type EventReminderSetting,
+  reminderChoiceLabel,
+} from '@gather/core/event-reminders'
+import { useMutation } from 'convex/react'
 import { Stack } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -8,11 +13,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { onSheetsClosing } from '../../components/openSheets'
 import { api, type Id } from '../../convex/api'
 import { usePaginatedQuery, useQuery } from '../../convex/queries'
+import { EventReminderSheet } from '../../features/notifications/event-reminder-sheet'
 import { useGroup } from '../../group/GroupProvider'
 import { fmt, useI18n } from '../../i18n'
+import { showAlert } from '../../observability/native-presentation'
 import { useRecordRecent } from '../../search/recentRecordsStore'
 import { RADIUS, TYPE, useTokens } from '../../theme/tokens'
 import { draftKey, keepDraft, keptDraft } from '../../ui/composer-drafts'
+import { InsetList, InsetRow } from '../../ui/inset-list'
+import { SectionLabel } from '../../ui/section-label'
 import { CalendarEditor } from './CalendarEditor'
 import { useRepeatSummary } from './CalendarRepeatField'
 import { isDraftDirty } from './calendarDraft'
@@ -46,6 +55,23 @@ export function CalendarEventScreen({
     { initialNumItems: 100 },
   )
   const members = useQuery(api.groups.members, { slug: group.slug })
+  // The caller's own reminder (APP-333): theirs only, set on any event.
+  const reminder = useQuery(api.calendar.reminder, {
+    groupSlug: group.slug,
+    eventId: eventId as Id<'calendarEvents'>,
+  })
+  const setReminder = useMutation(
+    api.calendar.setReminder,
+  ).withOptimisticUpdate((store, args) => {
+    const query = { groupSlug: args.groupSlug, eventId: args.eventId }
+    const current = store.getQuery(api.calendar.reminder, query)
+    if (current)
+      store.setQuery(api.calendar.reminder, query, {
+        ...current,
+        setting: args.minutes,
+      })
+  })
+  const [choosingReminder, setChoosingReminder] = useState(false)
   const [editing, setEditing] = useState(false)
   const controller = useCalendarEditor()
   const { summary } = useRepeatSummary()
@@ -87,6 +113,7 @@ export function CalendarEventScreen({
       </>
     )
 
+  const reminderWords = t.notifications.eventReminders
   const start = time(event.startMinutes)
   const end = time(event.endMinutes)
   const model = normalizeCalendarEvent({
@@ -208,7 +235,59 @@ export function CalendarEventScreen({
             </Text>
           ) : null}
         </View>
+        {reminder ? (
+          <View style={styles.section}>
+            <SectionLabel>{reminderWords.forYou}</SectionLabel>
+            <InsetList>
+              <InsetRow
+                testID="calendar-event-reminder"
+                title={reminderWords.reminder}
+                trailing={
+                  <Text style={{ color: tokens.muted }}>
+                    {reminderChoiceLabel(
+                      shownReminder(reminder, event.allDay),
+                      event.allDay,
+                      reminderWords.choices,
+                    )}
+                  </Text>
+                }
+                chevron
+                onPress={() => setChoosingReminder(true)}
+              />
+            </InsetList>
+            <Text style={[styles.label, { color: tokens.muted }]}>
+              {reminderWords.onlyYou}
+            </Text>
+          </View>
+        ) : null}
       </ScrollView>
+      {choosingReminder && reminder ? (
+        <EventReminderSheet
+          allDay={event.allDay}
+          selected={shownReminder(reminder, event.allDay)}
+          personDefault={
+            event.allDay || !reminder.assigned ? undefined : reminder.personDefault
+          }
+          footnote={reminderWords.onlyYou}
+          onClose={() => setChoosingReminder(false)}
+          onChoose={(choice) => {
+            // A real default chosen again is no choice: it follows the
+            // default. Anyone else's choice is kept as made: somebody on one
+            // occurrence only is reminded by default, and an all-day series
+            // can have a timed occurrence, so "Off" there is kept too.
+            const isDefault =
+              !event.allDay &&
+              reminder.assigned &&
+              choice === reminder.personDefault
+            const minutes = isDefault ? null : choice
+            setReminder({
+              groupSlug: group.slug,
+              eventId: event._id,
+              minutes,
+            }).catch(() => showAlert(reminderWords.failed))
+          }}
+        />
+      ) : null}
       {editing && controller.draft ? (
         <CalendarEditor
           controller={controller}
@@ -223,6 +302,24 @@ export function CalendarEventScreen({
         />
       ) : null}
     </>
+  )
+}
+
+/**
+ * What the Reminder row shows: the person's choice, else what they get
+ * without one: their default on a timed event they are on, none otherwise.
+ */
+function shownReminder(
+  reminder: {
+    setting: EventReminderSetting | null
+    personDefault: EventReminderSetting
+    assigned: boolean
+  },
+  allDay: boolean,
+): EventReminderSetting {
+  return (
+    reminder.setting ??
+    (allDay || !reminder.assigned ? 'off' : reminder.personDefault)
   )
 }
 
@@ -249,5 +346,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   label: { ...TYPE.footnote },
+  section: { gap: 7 },
   value: { ...TYPE.body },
 })

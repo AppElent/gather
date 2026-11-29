@@ -2,6 +2,10 @@ import { CALENDAR_COLORS } from '@gather/core/calendar'
 import { resolveCalendarOverlays } from '@gather/core/calendar-overlay'
 import { addDays, daysBetween, isoWeekday } from '@gather/core/civil-date'
 import {
+  DEFAULT_EVENT_REMINDER,
+  isEventReminderSetting,
+} from '@gather/core/event-reminders'
+import {
   type EventRepeat,
   isOccurrence,
   normalizeEventRepeat,
@@ -38,9 +42,19 @@ import {
   validateEventFields,
 } from './lib/calendar'
 import { feedHint } from './lib/calendarFeeds'
+import {
+  copyEventReminders,
+  dropEventReminders,
+  reminderAudience,
+  reminderRowOf,
+  syncEventReminder,
+  syncEventReminders,
+} from './lib/eventReminders'
 import { requireGroupBySlug, requireInGroup } from './lib/groupAccess'
 import { purgeChildrenPage } from './lib/groupCascade'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
+import { eventReminderSettingValidator } from './lib/notificationFields'
+import { notify } from './lib/notifications'
 
 const nullableNumber = v.union(v.null(), v.number())
 
@@ -413,6 +427,10 @@ export const updateEvent = mutation({
     requireWritable(current.calendar)
     requireWritable(destination.doc)
     const series = current.event
+    // Who the reminders concerned before this edit, so somebody taken off
+    // the event stops getting one (APP-333).
+    const before = await reminderAudience(ctx, series)
+    const previousAssignees = new Set(series.assigneeIds ?? [])
     const currentRevision = series.revision ?? 0
     if (currentRevision !== args.expectedRevision) calendarError('conflict')
     const occurrenceDate = series.repeat ? args.occurrenceDate : undefined
@@ -461,6 +479,7 @@ export const updateEvent = mutation({
       if (destination.doc._id !== series.calendarId || repeatChanged)
         calendarError('scope-not-allowed')
       const stored = storedEventFields({ ...fields, repeat: null })
+      const shownBefore = await exceptionAt(ctx, series._id, occurrenceDate!)
       await writeException(ctx, current.group._id, series, occurrenceDate!, {
         override: {
           title: stored.title,
@@ -478,6 +497,15 @@ export const updateEvent = mutation({
       })
       const revision = currentRevision + 1
       await ctx.db.patch(series._id, { revision })
+      await afterEventWrite(ctx, current.group._id, current.user._id, series._id, {
+        before,
+        // The occurrence's own people, if it had them, else the series'.
+        previousAssignees: new Set(
+          shownBefore?.override?.assigneeIds ?? previousAssignees,
+        ),
+        assignees: stored.assigneeIds,
+        occurrenceDate,
+      })
       return { id: series._id, revision }
     }
 
@@ -530,6 +558,17 @@ export const updateEvent = mutation({
             ...(rekey ? shiftedException(exception, shift) : {}),
           })
       }
+      await copyEventReminders(ctx, series._id, id)
+      await afterEventWrite(ctx, current.group._id, current.user._id, series._id, {
+        before,
+        previousAssignees,
+        assignees: [],
+      })
+      await afterEventWrite(ctx, current.group._id, current.user._id, id, {
+        before,
+        previousAssignees,
+        assignees: next.assigneeIds,
+      })
       return { id, revision: 0 }
     }
 
@@ -573,9 +612,54 @@ export const updateEvent = mutation({
     if (rekey && series.repeat)
       for (const exception of await exceptionsOf(ctx, series._id))
         await ctx.db.patch(exception._id, shiftedException(exception, shift))
+    await afterEventWrite(ctx, current.group._id, current.user._id, series._id, {
+      before,
+      previousAssignees,
+      assignees: patch.assigneeIds,
+    })
     return { id: current.event._id, revision }
   },
 })
+
+/**
+ * What follows every write to an event (APP-333): the reminders of everybody
+ * it concerned before or concerns now are queued again, and each person put
+ * on it by somebody else is told, once.
+ */
+async function afterEventWrite(
+  ctx: MutationCtx,
+  groupId: Id<'groups'>,
+  by: Id<'users'>,
+  eventId: Id<'calendarEvents'>,
+  {
+    before,
+    previousAssignees,
+    assignees,
+    occurrenceDate,
+  }: {
+    before: readonly Id<'users'>[]
+    previousAssignees: ReadonlySet<Id<'users'>>
+    assignees: readonly Id<'users'>[]
+    /** Set when one occurrence was written, so the notice names that day. */
+    occurrenceDate?: string
+  },
+) {
+  await syncEventReminders(ctx, eventId, before)
+  const added = assignees.filter(
+    (id) => id !== by && !previousAssignees.has(id),
+  )
+  if (added.length > 0)
+    await notify(
+      ctx,
+      added,
+      {
+        kind: 'eventAssignment',
+        groupId,
+        target: { type: 'event', id: eventId, occurrenceDate },
+      },
+      { by },
+    )
+}
 
 /** Whether `next` is the stored rule, whatever order its keys came in. */
 function sameRepeat(
@@ -682,6 +766,8 @@ async function writeException(
 
 /** Delete an event and every exception of it. */
 async function deleteEvent(ctx: MutationCtx, id: Id<'calendarEvents'>) {
+  const event = await ctx.db.get(id)
+  if (event) await dropEventReminders(ctx, event)
   for (const exception of await exceptionsOf(ctx, id))
     await ctx.db.delete(exception._id)
   await ctx.db.delete(id)
@@ -845,12 +931,20 @@ export const addCalendarEvent = mutation({
       user._id,
       'calendarEvents',
       args.idempotencyKey,
-      () =>
-        ctx.db.insert('calendarEvents', {
-          ...storedEventFields(fields),
+      async () => {
+        const stored = storedEventFields(fields)
+        const id = await ctx.db.insert('calendarEvents', {
+          ...stored,
           revision: 0,
           createdBy: user._id,
-        }),
+        })
+        await afterEventWrite(ctx, calendar.groupId, user._id, id, {
+          before: [],
+          previousAssignees: new Set(),
+          assignees: stored.assigneeIds,
+        })
+        return id
+      },
     )
   },
 })
@@ -902,11 +996,13 @@ export const removeCalendarEvent = mutation({
     if (!isOccurrence(event.repeat!, event.date, occurrenceDate!))
       calendarError('not-an-occurrence')
     const revision = (event.revision ?? 0) + 1
+    const before = await reminderAudience(ctx, event)
     if (scope === 'this') {
       await writeException(ctx, group._id, event, occurrenceDate!, {
         cancelled: true,
       })
       await ctx.db.patch(event._id, { revision })
+      await syncEventReminders(ctx, event._id, before)
       return
     }
     if (occurrencesBefore(event.repeat!, event.date, occurrenceDate!) === 0)
@@ -918,6 +1014,7 @@ export const removeCalendarEvent = mutation({
     for (const exception of await exceptionsOf(ctx, event._id))
       if (exception.occurrenceDate >= occurrenceDate!)
         await ctx.db.delete(exception._id)
+    await syncEventReminders(ctx, event._id, before)
   },
 })
 
@@ -955,3 +1052,70 @@ async function subscriptionStatus(ctx: QueryCtx, calendar: Doc<'calendars'>) {
     feedHint: feed ? feedHint(feed.url) : '',
   }
 }
+
+/**
+ * The caller's own reminder for an event (APP-333): what they chose for it,
+ * or null for their default, and that default. Any Member may read and set
+ * one, on any calendar, a read-only one included.
+ */
+export const reminder = query({
+  args: { groupSlug: v.string(), eventId: v.id('calendarEvents') },
+  returns: v.union(
+    v.null(),
+    v.object({
+      setting: v.union(v.null(), eventReminderSettingValidator),
+      personDefault: eventReminderSettingValidator,
+      /** On the event, so the default reminds them; else only a choice does. */
+      assigned: v.boolean(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    // Gone, like `getCalendarEvent`: the screen shows that, not an error.
+    if (!(await ctx.db.get(args.eventId))) return null
+    const { event, user } = await eventInGroup(ctx, args.groupSlug, args.eventId)
+    const row = await reminderRowOf(ctx, event._id, user._id)
+    // On the series, or on an occurrence of it: the default reminds them there.
+    const assigned =
+      (event.assigneeIds ?? []).includes(user._id) ||
+      (!!event.repeat &&
+        (await exceptionsOf(ctx, event._id)).some((exception) =>
+          exception.override?.assigneeIds?.includes(user._id),
+        ))
+    return {
+      setting: row?.minutes ?? null,
+      personDefault: user.eventReminderDefault ?? DEFAULT_EVENT_REMINDER,
+      assigned,
+    }
+  },
+})
+
+/**
+ * Set the caller's own reminder for an event: minutes before it, `off`, or
+ * null to follow their default again. Only theirs: nobody else's reminder
+ * changes, and the event itself is not written.
+ */
+export const setReminder = mutation({
+  args: {
+    groupSlug: v.string(),
+    eventId: v.id('calendarEvents'),
+    minutes: v.union(v.null(), eventReminderSettingValidator),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { event, user } = await eventInGroup(ctx, args.groupSlug, args.eventId)
+    if (args.minutes !== null && !isEventReminderSetting(args.minutes))
+      throw new ConvexError('That is not a reminder')
+    const row = await reminderRowOf(ctx, event._id, user._id)
+    if (args.minutes === null) {
+      if (row) await ctx.db.delete(row._id)
+    } else if (row) await ctx.db.patch(row._id, { minutes: args.minutes })
+    else
+      await ctx.db.insert('calendarEventReminders', {
+        eventId: event._id,
+        userId: user._id,
+        minutes: args.minutes,
+      })
+    await syncEventReminder(ctx, event._id, user._id)
+    return null
+  },
+})

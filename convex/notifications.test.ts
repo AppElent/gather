@@ -593,6 +593,7 @@ describe('switches and mutes', () => {
         eventAssignments: true,
       },
       mutedGroupIds: [],
+      eventReminderDefault: 15,
     })
     expect(
       (await t.withIdentity(asBob).query(api.notifications.settings, {}))

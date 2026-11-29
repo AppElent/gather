@@ -1291,6 +1291,8 @@ export const en = {
    * reminder, is assigned something, or asks here, never at launch.
    */
   notifications: {
+    /** Event reminders and "you were added" (APP-333), shared with the push. */
+    eventReminders: coreEn.notifications.eventReminders,
     title: 'Notifications',
     description:
       'These follow your account to every phone you sign in on, and apply in every group.',

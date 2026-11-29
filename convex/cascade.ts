@@ -270,6 +270,15 @@ async function finishAccount(
         return true
       },
     )) &&
+    // Their own reminders for events (APP-333); the sends went just above.
+    (await drain(
+      ctx,
+      page,
+      'calendarEventReminders',
+      ctx.db
+        .query('calendarEventReminders')
+        .withIndex('by_user', (q) => q.eq('userId', userId)),
+    )) &&
     (await drain(
       ctx,
       page,

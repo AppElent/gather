@@ -56,6 +56,7 @@ import {
 import { mealPreferencesFields } from './lib/mealPreferences'
 import {
   energyCheapestPushValidator,
+  eventReminderSettingValidator,
   notificationPayloadValidator,
   notificationSwitchesValidator,
   pushLocaleValidator,
@@ -136,6 +137,10 @@ export default defineSchema({
     // Absent, or a switch absent inside it, means on; a Group is muted on its
     // membership row below.
     notificationSwitches: v.optional(notificationSwitchesValidator),
+    // How long before a timed event this person is reminded, in every Group
+    // (APP-333): minutes, or `off`. Absent is 15 minutes
+    // (`DEFAULT_EVENT_REMINDER`); an all-day event has none unless set on it.
+    eventReminderDefault: v.optional(eventReminderSettingValidator),
   }).index('by_clerkId', ['clerkId']),
 
   groups: defineTable({
@@ -695,6 +700,24 @@ export default defineSchema({
   })
     .index('by_event_date', ['eventId', 'occurrenceDate'])
     .index('by_group', ['groupId']),
+
+  /**
+   * One person's own reminder for one event (APP-333): minutes before it, or
+   * `off`, in place of their default (`users.eventReminderDefault`). For a
+   * repeating event it is the series', and only the next occurrence is
+   * scheduled (`lib/eventReminders.ts`).
+   *
+   * **Personal** (ADR-0003): a `userId` and no `groupId`; the Group is the
+   * event's. It goes with the event, with the person's account, and when
+   * they leave the event's Group. The export writes the person's own.
+   */
+  calendarEventReminders: defineTable({
+    eventId: v.id('calendarEvents'),
+    userId: v.id('users'),
+    minutes: eventReminderSettingValidator,
+  })
+    .index('by_event_user', ['eventId', 'userId'])
+    .index('by_user', ['userId']),
 
   integrationConnections: defineTable({
     groupId: v.id('groups'),
