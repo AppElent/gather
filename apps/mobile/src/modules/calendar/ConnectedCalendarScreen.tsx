@@ -9,7 +9,7 @@ import { asksAboutSubtasks } from '@gather/core/subtasks'
 import { deviceTimeZone } from '@gather/core/time-zones'
 import { useAction, useMutation } from 'convex/react'
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, type Id } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
 import { confirmDestructive } from '../../feedback/confirmDestructive'
@@ -47,6 +47,7 @@ export function ConnectedCalendarScreen() {
   const setPreferences = useMutation(api.calendar.setPreferences)
   const visibility = useMutation(api.calendar.setCalendarVisibility)
   const toggleTask = useMutation(api.tasks.toggleDone)
+  const pendingTasks = useRef(new Set<string>())
   const [editorVisible, setEditorVisible] = useState(false)
   const [composerOpen, setComposerOpen] = useState(false)
   const editor = useCalendarEditor()
@@ -224,14 +225,21 @@ export function ConnectedCalendarScreen() {
         }
         onToggleTask={(task) => {
           // The same question a tick asks in Tasks (docs/contracts/tasks.md).
+          // One write per task at a time: a second tap before the answer
+          // arrives would toggle it back.
+          if (pendingTasks.current.has(task.id)) return
           const run = (withSubtasks: boolean) => {
+            if (pendingTasks.current.has(task.id)) return
+            pendingTasks.current.add(task.id)
             if (!task.done) haptics.itemCompleted()
             toggleTask({
               groupSlug: group.slug,
               taskId: task.id as Id<'tasks'>,
               today,
               withSubtasks,
-            }).catch(() => haptics.actionFailed())
+            })
+              .catch(() => haptics.actionFailed())
+              .finally(() => pendingTasks.current.delete(task.id))
           }
           const shape = { done: task.done, ...(task.repeats ? { repeat: true } : {}) }
           if (asksAboutSubtasks(shape, task.subtasks))
