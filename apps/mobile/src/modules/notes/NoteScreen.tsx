@@ -39,6 +39,7 @@ import { useRecordRecent } from '../../search/recentRecordsStore'
 import { UI_ICONS } from '../../theme/icons'
 import { TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { draftKey } from '../../ui/composer-drafts'
+import { useUndoToast } from '../../ui/undo-toast'
 import { useDebouncedText } from '../../ui/use-debounced-text'
 import {
   announceHeld,
@@ -60,8 +61,16 @@ import {
   rememberOwnSave,
   type TheirNote,
 } from './noteConflict'
+import { hasSelectableLines, selectedTexts } from './noteLines'
 import { announceDeleted } from './notesActions'
 import { type NoteText, noteWhen, preview, unsavedText } from './noteText'
+import {
+  type LineDestination,
+  NoteLineBar,
+  NoteLineSelect,
+  SendLinesSheet,
+  useSendNoteLines,
+} from './SendLines'
 import { useNote, useNoteActions } from './store'
 
 /** From here on the note says how full it is. */
@@ -150,6 +159,70 @@ export function Note({ noteId }: { noteId: string }) {
 
   const { userId } = useAuth()
   const { group } = useGroup()
+
+  // Select lines (APP-350): a selection by line index, and the sheet that
+  // sends them. The note itself is never changed by it.
+  const [selecting, setSelecting] = useState(false)
+  // The body as it was when selecting began: an edit arriving from someone
+  // else must not shift which lines the indices point at.
+  const [frozen, setFrozen] = useState('')
+  const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set())
+  const [sendOpen, setSendOpen] = useState(false)
+  const [sendingTo, setSendingTo] = useState<string | null>(null)
+  const sendLines = useSendNoteLines(group)
+  const linesToast = useUndoToast()
+  function stopSelecting() {
+    setSelecting(false)
+    setChosen(new Set())
+    setSendOpen(false)
+  }
+  function toggleLine(index: number) {
+    haptics.selectionChanged()
+    setChosen((was) => {
+      const next = new Set(was)
+      if (next.has(index)) next.delete(index)
+      else next.add(index)
+      return next
+    })
+  }
+  async function sendTo(destination: LineDestination) {
+    if (sendingTo) return
+    const texts = selectedTexts(frozen, chosen)
+    if (texts.length === 0) return
+    setSendingTo(destination.listId)
+    const result = await sendLines(destination, texts)
+    if (!mounted.current) return
+    setSendingTo(null)
+    const words = t.notes.lines
+    if (result.sent > 0) {
+      const href = result.ok
+        ? result.href
+        : destination.target.route({ id: destination.listId })
+      linesToast.show({
+        message: fmt(words.sent, {
+          count: String(result.sent),
+          list: destination.listName,
+        }),
+        undo: { label: words.view, onPress: () => router.push(href) },
+      })
+    }
+    if (result.ok) {
+      haptics.itemSaved()
+      stopSelecting()
+      return
+    }
+    haptics.actionFailed()
+    reportError(result.error)
+    if (result.sent > 0) stopSelecting()
+    showAlert(
+      result.sent > 0
+        ? fmt(words.partly, {
+            sent: String(result.sent),
+            count: String(texts.length),
+          })
+        : words.failed,
+    )
+  }
   const key = draftKey(userId, group._id, `notes:${noteId}`)
   /** After a sign-out, what this screen still writes is dropped. */
   const session = useRef(heldSession())
@@ -584,9 +657,21 @@ export function Note({ noteId }: { noteId: string }) {
       <Stack.Screen
         options={{
           headerShown: true,
-          title: '',
+          title: selecting ? t.notes.lines.select : '',
           headerRight: () =>
-            editor.editing ? (
+            selecting ? (
+              <Pressable
+                testID="note-lines-done"
+                accessibilityRole="button"
+                onPress={stopSelecting}
+                hitSlop={8}
+                style={styles.headerButton}
+              >
+                <Text style={[styles.done, { color: tokens.accentText }]}>
+                  {t.notes.lines.done}
+                </Text>
+              </Pressable>
+            ) : editor.editing ? (
               <Pressable
                 testID="note-done"
                 accessibilityRole="button"
@@ -607,6 +692,15 @@ export function Note({ noteId }: { noteId: string }) {
                   title: note.pinned ? t.notes.unpin : t.notes.pin,
                   image: 'pin',
                 },
+                ...(hasSelectableLines(body.draft)
+                  ? [
+                      {
+                        id: 'select',
+                        title: t.notes.lines.select,
+                        image: 'checkmark.circle' as const,
+                      },
+                    ]
+                  : []),
                 {
                   id: 'delete',
                   title: t.notes.delete,
@@ -619,6 +713,11 @@ export function Note({ noteId }: { noteId: string }) {
                 if (action === 'pin') {
                   actions.togglePin(note)
                   haptics.selectionChanged()
+                }
+                if (action === 'select') {
+                  setChosen(new Set())
+                  setFrozen(body.draft)
+                  setSelecting(true)
                 }
                 if (action === 'delete') {
                   // To Recently deleted (APP-346): the list says so, with Undo.
@@ -658,6 +757,7 @@ export function Note({ noteId }: { noteId: string }) {
               title.change(next)
             }}
             onBlur={title.flush}
+            editable={!selecting}
             placeholder={t.notes.titlePlaceholder}
             placeholderTextColor={tokens.muted}
             multiline
@@ -718,11 +818,20 @@ export function Note({ noteId }: { noteId: string }) {
             ) : null}
           </View>
 
-          <NoteBody
-            editor={editor}
-            tokens={tokens}
-            placeholder={t.notes.bodyPlaceholder}
-          />
+          {selecting ? (
+            <NoteLineSelect
+              body={frozen}
+              selected={chosen}
+              onToggle={toggleLine}
+              tokens={tokens}
+            />
+          ) : (
+            <NoteBody
+              editor={editor}
+              tokens={tokens}
+              placeholder={t.notes.bodyPlaceholder}
+            />
+          )}
         </ScrollView>
 
         {clashed.title || clashed.body ? (
@@ -806,7 +915,25 @@ export function Note({ noteId }: { noteId: string }) {
             <NoteFormatBar editor={editor} tokens={tokens} />
           </View>
         ) : null}
+        {selecting ? (
+          <NoteLineBar
+            count={selectedTexts(frozen, chosen).length}
+            onSend={() => setSendOpen(true)}
+            tokens={tokens}
+          />
+        ) : null}
+        {linesToast.toast}
       </KeyboardAvoidingView>
+
+      {selecting && sendOpen ? (
+        <SendLinesSheet
+          group={group}
+          count={selectedTexts(frozen, chosen).length}
+          busy={sendingTo}
+          onPick={(destination) => void sendTo(destination)}
+          onClose={() => setSendOpen(false)}
+        />
+      ) : null}
 
       {conflict && sheetOpen ? (
         <NoteConflictSheet

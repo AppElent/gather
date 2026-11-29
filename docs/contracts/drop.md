@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing the share sheet, a Drop, its destinations, host rules, or expo-share-intent.
-version: 1.8.2
+version: 1.9.0
 status: current
 ---
 
@@ -20,6 +20,11 @@ that already means making Group content visible to a second Group.
   Module that accepts nothing declares an empty list, and a new Module fails
   `pnpm typecheck` until somebody answers. `DROP_ORDER` is the declared order
   per kind (`url`, `text`, `image`).
+- **Lines of a note reuse the registry** (APP-350). ⋯ › Select lines in a
+  note sends the chosen lines to the destinations `NOTE_LINE_ORDER` names
+  (`grocery-line`, `task-new`), one row per line through `useDropCommit` as a
+  text Drop with the list already picked, so a line lands exactly as a shared
+  one does. No Drop is pending and no chooser opens; the note is not changed.
 - **Host rules preselect and never restrict.** `packages/core/src/dropRules.ts`
   (`DROP_HOST_RULES`) may put a destination on top; it may never take one off
   the sheet. A stale rule then costs one extra tap rather than a dead end.
