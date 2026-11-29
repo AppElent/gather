@@ -709,7 +709,7 @@ describe('a session that changes after the confirmation (APP-396)', () => {
   )
 
   test.each(unactivated)(
-    '%s during the gatherData purge: this phone forgets the account, and nobody is signed out or told (APP-873)',
+    '%s during the gatherData purge: this phone forgets the account and says so, and nobody is signed out (APP-873, APP-955)',
     async (_, change) => {
       const purge = deferred()
       state.purge = () => purge.promise
@@ -720,7 +720,8 @@ describe('a session that changes after the confirmation (APP-396)', () => {
       change()
       purge.resolve()
       await settle()
-      expect(state.order).toEqual(['purge', 'forget'])
+      expect(state.order).toEqual(['purge', 'forget', 'told'])
+      expect(state.told).toBe(1)
       expect(state.endedSessions).toEqual([])
       expect(view.container.textContent).toBe('delete screen: idle')
     },
