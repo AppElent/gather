@@ -5,6 +5,9 @@
  * The split is worked out live as the Member types (`draftResult`), and Save
  * waits until it adds up. The server works it out again on save and freezes
  * it on the expense, so this screen's sums are a preview, never the record.
+ *
+ * A receipt photo sits under the amount (APP-326, `PotReceipt`); what "Read
+ * receipt" suggests fills the fields only once the Member ticks it.
  */
 
 import { localIsoDate, localMidnight } from '@gather/core/civil-date'
@@ -29,8 +32,10 @@ import { fmt } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, TABULAR, TYPE } from '../../theme/tokens'
 import { POT_CATEGORY_ICONS } from './icons'
+import { PotReceipt } from './PotReceipt'
 import { CheckRow } from './potUi'
 import {
+  applyReceipt,
   centsToInput,
   type DraftStatus,
   draftResult,
@@ -139,6 +144,9 @@ function Editor({ pot, expense }: { pot: Pot; expense?: Expense }) {
       : {},
   )
   const [choosingPayer, setChoosingPayer] = useState(false)
+  /** `undefined` leaves the saved receipt alone; `null` takes it off. */
+  const [receiptId, setReceiptId] = useState<string | null | undefined>()
+  const [uploading, setUploading] = useState(false)
 
   const draft: SplitDraft = {
     amount,
@@ -150,7 +158,7 @@ function Editor({ pot, expense }: { pot: Pot; expense?: Expense }) {
     exact,
   }
   const result = draftResult(draft)
-  const canSave = result.canSave && description.trim() !== ''
+  const canSave = result.canSave && description.trim() !== '' && !uploading
   const names = new Map(pot.participants.map((p) => [p._id as string, p.name]))
 
   function save() {
@@ -169,11 +177,12 @@ function Editor({ pot, expense }: { pot: Pot; expense?: Expense }) {
         })),
       },
     }
+    const receipt = receiptId as Id<'_storage'> | null | undefined
     attempt(
       () =>
         expense
-          ? update({ ...input, expenseId: expense._id })
-          : add({ ...input, potId: pot._id }),
+          ? update({ ...input, expenseId: expense._id, receiptId: receipt })
+          : add({ ...input, potId: pot._id, receiptId: receipt ?? undefined }),
       () => router.back(),
     )
   }
@@ -248,6 +257,21 @@ function Editor({ pot, expense }: { pot: Pot; expense?: Expense }) {
             placeholder={words.descriptionPlaceholder}
           />
         </Card>
+
+        <PotReceipt
+          expenseId={expense?._id}
+          saved={expense?.receipt ?? null}
+          value={receiptId}
+          onChange={setReceiptId}
+          onBusyChange={setUploading}
+          onUse={(reading, ticked) => {
+            const filled = applyReceipt(reading, ticked, locale)
+            if (filled.amount !== undefined) setAmount(filled.amount)
+            if (filled.date !== undefined) setDate(filled.date)
+            if (filled.description !== undefined)
+              setDescription(filled.description)
+          }}
+        />
 
         <Card>
           <View

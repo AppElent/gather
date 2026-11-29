@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when uploading, preparing, replacing, or deleting a photo or any Convex stored file.
-version: 2.4.0
+version: 2.5.0
 status: current
 ---
 
@@ -23,7 +23,9 @@ no blob outlives the last row that points at it.
   table already listed (a Loyalty card's front and back photos). That registry is what stops a blob being deleted from under a table
   nobody registered. Each column also needs a `by_<column>` index in the schema
   (fails to compile without it), so a release reads at most one row however many
-  there are (APP-876).
+  there are (APP-876). A file one level down in an object column is listed by
+  its dotted path (`potExpenses` `receipt.storageId`, APP-326) and indexed as
+  `by_receipt_storageId`.
 - **A stored file lives exactly as long as some row points at it.** Every
   path that orphans a file calls `deleteStoredFile` / `replaceStoredFile`
   *after* the write that let go, behind the access check the mutation already
@@ -51,16 +53,27 @@ no blob outlives the last row that points at it.
   of the photo's Group (the Convex token as `Authorization: Bearer`), while its
   note is not in Recently deleted, and says 404 to everyone else. The data
   export leaves the file out.
+- **An expense's receipt is private to its Group** (APP-326), the same way:
+  `pots.get` answers `/pots/receipt?id=<expenseId>`, which hands the file only
+  to a signed-in Member of the expense's Group and says 404 to everyone else.
+  Its file id never leaves the server either: "Read receipt" names a saved
+  receipt by its expense, and a save refuses a file some row already holds,
+  so a receipt cannot be borrowed onto another row or kept past its expense.
+  The data export leaves the receipt out.
 - **Group deletion carries storage ids through its steps** rather than deleting
   inline; `cascade.releaseFiles` lets them go after the last page
   ([account deletion](account-deletion.md)). Deleting one child does the same
   with its log's photos (APP-878).
+- **An action that reads a file's bytes checks whose file it is** with
+  `storedFileHolder`: "Read receipt" sends a photo to the AI only when it is a
+  receipt on one of the caller’s Group’s expenses, named by that expense, or a fresh upload no row
+  holds yet (APP-326).
 
 ## Out of scope
 
 - A file uploaded before any row references it. It is the exception to the
   lifetime rule and is not yet handled.
-- Private files other than a note's photos. `ctx.storage.getUrl` returns an unguessable but
+- Private files other than a note's photos and a receipt. `ctx.storage.getUrl` returns an unguessable but
   unauthenticated URL that never expires: accepted for avatars, headers and
   keepsakes, not for anything a household would mind being readable by whoever
   holds a link.

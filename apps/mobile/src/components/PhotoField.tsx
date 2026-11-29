@@ -71,6 +71,11 @@ export interface PhotoFieldProps {
   /** The URL of a photo already on this row, if it has one. */
   photoUrl?: string | null
   /**
+   * How a private `photoUrl` is asked for (a receipt, APP-326): the caller's
+   * token, and the cache key it is kept under. A local preview needs neither.
+   */
+  photoRequest?: { headers: Record<string, string>; cacheKey: string }
+  /**
    * `undefined` while nothing has changed, a storage id once one is picked,
    * `null` once the existing one is taken off.
    */
@@ -107,6 +112,7 @@ export interface PhotoFieldProps {
 
 export function PhotoField({
   photoUrl,
+  photoRequest,
   value,
   onChange,
   generateUploadUrl,
@@ -213,7 +219,11 @@ export function PhotoField({
 
       {shown ? (
         <Image
-          source={{ uri: shown }}
+          source={
+            shown === preview || !photoRequest
+              ? { uri: shown }
+              : { uri: shown, ...photoRequest }
+          }
           style={[styles.preview, { backgroundColor: tokens.surface2 }]}
           contentFit="cover"
           accessibilityLabel={labels.alt}

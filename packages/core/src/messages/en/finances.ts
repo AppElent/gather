@@ -466,6 +466,33 @@ export const finances = {
     chooseSomeone: 'Choose who shares this expense.',
     deleteExpense: 'Delete expense',
     deleteExpenseBody: 'The balances are worked out again without it.',
+    /** A photo of the receipt on an expense, read by AI (APP-326). */
+    receipt: {
+      heading: 'Receipt',
+      take: 'Take photo',
+      choose: 'Choose photo',
+      replace: 'Replace',
+      remove: 'Remove',
+      uploading: 'Uploading…',
+      denied: 'Gather needs access to your camera or photos to add a receipt.',
+      failed: 'Could not add that photo',
+      alt: 'Photo of the receipt',
+      read: 'Read receipt',
+      reading: 'Reading…',
+      sheetTitle: 'This is on the receipt',
+      sheetSub: 'Pick what to use. You can still change everything afterwards.',
+      amount: 'Amount',
+      date: 'Date',
+      shop: 'Shop, as description',
+      use: 'Use {what}',
+      /** `{left}` AI requests left today. */
+      note: 'Read with AI: counts as 1 AI request today ({left} left). Check the amount before you save.',
+      fillMyself: 'Fill in myself',
+      useThese: 'Use these',
+      unreadable: 'Could not read the receipt. Fill it in yourself.',
+      limit: 'You have used today’s {limit} AI requests. Fill it in yourself, or read it tomorrow.',
+      waiting: 'Waiting for the photo…',
+    },
     historyEmpty: 'Nothing has happened in this pot yet.',
     /** `{by}` is who did it, `{what}` the expense, person or pot it was about. */
     lines: {

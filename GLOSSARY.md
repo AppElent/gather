@@ -111,6 +111,12 @@ cost; it edits and deletes like any other expense, and unlinking stops only
 the posts still to come.
 _Avoid_: Standing order, Direct debit, Subscription
 
+**Receipt**:
+The photo of the till slip on an **Expense**, at most one. "Read receipt"
+suggests its amount, date and shop with one AI request; a Member ticks what to
+use, so a figure read off it is still one the Member confirmed.
+_Avoid_: Bon (in English copy), Scan
+
 **Balance**:
 What a participant in a **Pot** paid minus their share of its expenses,
 adjusted by **Settlements**. It is derived and never typed, and a pot's

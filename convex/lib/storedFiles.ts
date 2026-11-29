@@ -38,7 +38,7 @@
  */
 
 import type { DataModel, Doc, Id, TableNames } from '../_generated/dataModel'
-import type { MutationCtx } from '../_generated/server'
+import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { requireCurrentUser } from './sharing'
 
 /**
@@ -48,11 +48,55 @@ import { requireCurrentUser } from './sharing'
  * branded string and so is assignable *to* every plain `string` column, which
  * would make every table in the schema look like a file holder.
  */
-type StoredFileField<T extends TableNames> = {
+type TopStoredFileField<T extends TableNames> = {
   [K in keyof Doc<T>]-?: [NonNullable<Doc<T>[K]>] extends [Id<'_storage'>]
     ? K
     : never
 }[keyof Doc<T>]
+
+/**
+ * A `_storage` id one level down, inside an object column, as the dotted path
+ * an index names (`receipt.storageId`, APP-326).
+ */
+type NestedStoredFileField<T extends TableNames> = {
+  [K in keyof Doc<T> & string]-?: NonNullable<Doc<T>[K]> extends infer O
+    ? O extends string | number | boolean | ArrayBuffer | unknown[]
+      ? never
+      : O extends object
+        ? {
+            // An untyped (`any`) field is not a file column.
+            [F in keyof O & string]-?: 0 extends 1 & O[F]
+              ? never
+              : [NonNullable<O[F]>] extends [Id<'_storage'>]
+                ? `${K}.${F}`
+                : never
+          }[keyof O & string]
+        : never
+    : never
+}[keyof Doc<T> & string]
+
+type StoredFileField<T extends TableNames> =
+  | TopStoredFileField<T>
+  | NestedStoredFileField<T>
+
+/** `receipt.storageId` is indexed as `by_receipt_storageId`. */
+type IndexSuffix<F extends string> = F extends `${infer A}.${infer B}`
+  ? `${A}_${IndexSuffix<B>}`
+  : F
+
+function indexOf(field: string): string {
+  return `by_${field.replaceAll('.', '_')}`
+}
+
+/** The value at a field, or a dotted path into an object column. */
+function valueAt(row: unknown, field: string): unknown {
+  let value = row
+  for (const key of field.split('.')) {
+    if (typeof value !== 'object' || value === null) return undefined
+    value = (value as Record<string, unknown>)[key]
+  }
+  return value
+}
 
 /** Every table whose rows can point at a stored file. */
 type FileHolder = {
@@ -80,6 +124,7 @@ const FILE_HOLDERS = {
   tastingSubjects: ['photoId'],
   loyaltyCards: ['frontPhotoId', 'backPhotoId'],
   noteImages: ['storageId'],
+  potExpenses: ['receipt.storageId'],
 } as const satisfies { [T in FileHolder]: readonly StoredFileField<T>[] }
 
 type UnlistedFileField = {
@@ -92,11 +137,14 @@ type EveryFileFieldListed = [UnlistedFileField] extends [never] ? true : never
 const everyFileFieldListed: EveryFileFieldListed = true
 void everyFileFieldListed
 
-/** A listed column needs an index on it, named `by_<column>`. */
+/**
+ * A listed column needs an index on it, named `by_<column>`; a dotted path
+ * names it with underscores (`by_receipt_storageId`).
+ */
 type UnindexedFileField = {
   [T in FileHolder]: {
     [F in StoredFileField<T> & string]: DataModel[T]['indexes'] extends Record<
-      `by_${F}`,
+      `by_${IndexSuffix<F>}`,
       [F, ...string[]]
     >
       ? never
@@ -124,17 +172,28 @@ interface FileHolderQuery {
   ): { first(): Promise<unknown> }
 }
 
-/** Is any row — in any table — still pointing at this file? */
-async function isStillReferenced(ctx: MutationCtx, id: Id<'_storage'>) {
+/**
+ * The first row — in any table — pointing at this file, or null. An action
+ * that reads a file's bytes asks this to check whose file it is (APP-326).
+ */
+export async function storedFileHolder(
+  ctx: Pick<QueryCtx, 'db'>,
+  id: Id<'_storage'>,
+): Promise<{ table: FileHolder; row: Doc<FileHolder> } | null> {
   for (const table of Object.keys(FILE_HOLDERS) as FileHolder[]) {
     for (const field of fileFieldsOf(table)) {
       const holder = await (ctx.db.query(table) as unknown as FileHolderQuery)
-        .withIndex(`by_${field}`, (q) => q.eq(field, id))
+        .withIndex(indexOf(field), (q) => q.eq(field, id))
         .first()
-      if (holder) return true
+      if (holder) return { table, row: holder as Doc<FileHolder> }
     }
   }
-  return false
+  return null
+}
+
+/** Is any row — in any table — still pointing at this file? */
+async function isStillReferenced(ctx: MutationCtx, id: Id<'_storage'>) {
+  return (await storedFileHolder(ctx, id)) !== null
 }
 
 /**
@@ -194,7 +253,7 @@ export function storedFileIdsOf<T extends TableNames>(
 ): Id<'_storage'>[] {
   const ids: Id<'_storage'>[] = []
   for (const field of fileFieldsOf(table)) {
-    const id = (row as Record<string, unknown>)[field]
+    const id = valueAt(row, field)
     if (typeof id === 'string') ids.push(id as Id<'_storage'>)
   }
   return ids
