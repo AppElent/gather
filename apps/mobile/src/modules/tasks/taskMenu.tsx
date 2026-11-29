@@ -241,7 +241,9 @@ export function useTaskSheets({
   const confirmLinkedDelete = (task: Task) => {
     const list = lists?.find((each) => each._id === task.listId)
     const provider = providerName(list?.provider ?? 'todoist')
-    if (!list?.capabilities?.delete) {
+    // Lists not loaded yet: ask anyway, the server still refuses an old
+    // connection.
+    if (list && !list.capabilities?.delete) {
       showReconnectToDelete(provider, t)
       return
     }

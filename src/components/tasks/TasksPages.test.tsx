@@ -686,7 +686,11 @@ describe('what a review found (APP-308)', () => {
       fireEvent.click(
         dialog.getByRole('button', { name: 'Go to group settings' }),
       )
-      await waitFor(() => expect(state.navigated).toHaveLength(1))
+      await waitFor(() =>
+        expect(state.navigated).toEqual([
+          expect.objectContaining({ to: '/group-settings' }),
+        ]),
+      )
       expect(calls('taskLists:writeTask')).toEqual([])
     })
   })

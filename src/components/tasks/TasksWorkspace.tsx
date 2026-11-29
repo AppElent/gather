@@ -193,7 +193,7 @@ export function TasksWorkspace({ children }: { children: ReactNode }) {
         title: fmt(linked.reconnectTitle, { provider }),
         body: fmt(linked.reconnectBody, { provider }),
         confirmLabel: t.tasks.external.goToSettings,
-        run: () => navigate(linkTo('settings')),
+        run: () => navigate(linkTo('groupSettings')),
       })
       return
     }
