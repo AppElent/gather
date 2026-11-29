@@ -4,8 +4,8 @@
  *
  * A line is one block of the Markdown body (`@gather/core/note-markdown`). A
  * checklist, bulleted, numbered or plain line can be sent; a heading names
- * the lines under it and is not itself something to buy or do, and an empty
- * line says nothing. What is sent is the line's text as it reads, with no
+ * the lines under it and is not itself something to buy or do, nor is a
+ * photo (APP-349), and an empty line says nothing. What is sent is the line's text as it reads, with no
  * Markdown and no list marker in it.
  *
  * Pure, so the rule is tested without a phone.
@@ -39,7 +39,8 @@ export function noteLines(body: string): NoteLine[] {
       index,
       block,
       text,
-      selectable: block.kind !== 'heading' && text !== '',
+      selectable:
+        block.kind !== 'heading' && block.kind !== 'image' && text !== '',
     }
   })
 }
