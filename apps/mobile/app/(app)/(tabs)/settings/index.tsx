@@ -22,6 +22,7 @@ import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { getWatchState } from '../../../../modules/watch-connectivity'
 import { SearchField } from '../../../../src/components/SearchField'
 import { openWebPage } from '../../../../src/feedback/openWebPage'
 import { useGroup } from '../../../../src/group/GroupProvider'
@@ -78,6 +79,7 @@ export default function Settings() {
     // both ways from a plain Node runtime.
     __DEV__,
     moduleShown,
+    getWatchState().supported,
   )
   const searching = query.trim().length > 0
   const hits = searchSettings(sections, query)

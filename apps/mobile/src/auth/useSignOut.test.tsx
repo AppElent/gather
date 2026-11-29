@@ -33,7 +33,7 @@ import { useEndSession, useForgetAccount, useSignOut } from './useSignOut'
 
 const state = vi.hoisted(() => ({
   map: new Map<string, string>(),
-  released: [] as unknown[],
+  released: [] as [string, unknown][],
   release: (): Promise<void> => Promise.resolve(),
   // What was still on the phone at each call of Clerk's `signOut`.
   signedOutWith: [] as string[][],
@@ -43,6 +43,7 @@ const state = vi.hoisted(() => ({
   activated: [] as unknown[],
   // `undefined` is Clerk between sessions; `null` is nobody signed in.
   sessionId: 'sess_1' as string | null | undefined,
+  watchForgotten: 0,
 }))
 
 const store = vi.hoisted(() => ({
@@ -63,6 +64,7 @@ const clerk = vi.hoisted(() => ({
   },
   signOut: (options: unknown) => {
     state.signedOutWith.push([...state.map.keys()])
+    state.released.push(['clerk:signOut', options])
     state.signOutArgs.push(options)
     return state.signOut()
   },
@@ -83,8 +85,20 @@ vi.mock('convex/react', () => ({
   },
 }))
 vi.mock('../convex/api', () => ({
-  api: { notifications: { releaseDevice: 'notifications:releaseDevice' } },
+  api: {
+    notifications: { releaseDevice: 'notifications:releaseDevice' },
+    watch: { forgetSession: 'watch:forgetSession' },
+  },
 }))
+vi.mock('../features/watch/pairing/watch-pairing-provider', () => ({
+  forgetWatchOnThisPhone: () => {
+    state.watchForgotten += 1
+  },
+}))
+
+/** The push release calls, without the watch's and Clerk's. */
+const releases = () =>
+  state.released.filter(([name]) => name === 'notifications:releaseDevice')
 vi.mock('react-native', () => ({
   AppState: { addEventListener: () => ({ remove: () => {} }) },
   Platform: { OS: 'ios' },
@@ -119,6 +133,7 @@ beforeEach(() => {
   state.signOut = () => Promise.resolve()
   state.activated = []
   state.sessionId = 'sess_1'
+  state.watchForgotten = 0
   setStoreForTests(store as never)
   setHeldStoreForTests(store as never)
   writeHeld('user_alex:group_1:notes:n1', { body: { text: 'mine', over: [''] } })
@@ -151,9 +166,8 @@ test.each(['useForgetAccount', 'useSignOut'] as const)(
     expect([...state.map.keys()]).toEqual([RELEASE_KEY])
     expect(readHeld('user_alex:group_1:notes:n1')).toBeUndefined()
     expect(pendingPushRelease()).toEqual(registration)
-    expect(state.released).toEqual([
-      ['notifications:releaseDevice', registration],
-    ])
+    expect(releases()).toEqual([['notifications:releaseDevice', registration]])
+    expect(state.watchForgotten).toBe(1)
 
     await settle()
     expect(pendingPushRelease()).toBeNull()
@@ -175,9 +189,25 @@ test.each(['useForgetAccount', 'useSignOut'] as const)(
   (hook) => {
     state.map.delete('gather:push:registration')
     leave(hook)
-    expect(state.released).toEqual([])
+    expect(releases()).toEqual([])
   },
 )
+
+test('useSignOut ends the watch keys of the session before the session (APP-658)', () => {
+  leave('useSignOut')
+  expect(state.released.map(([name]) => name)).toEqual([
+    'watch:forgetSession',
+    'notifications:releaseDevice',
+    'clerk:signOut',
+  ])
+  expect(state.released[0]).toEqual(['watch:forgetSession', { sessionId: 'sess_1' }])
+})
+
+test('useForgetAccount asks the server nothing for the watch: the session is already gone', () => {
+  leave('useForgetAccount')
+  expect(state.released.map(([name]) => name)).toEqual(['notifications:releaseDevice'])
+  expect(state.watchForgotten).toBe(1)
+})
 
 test('useSignOut ends the Clerk session once, after the clears', () => {
   leave('useSignOut')

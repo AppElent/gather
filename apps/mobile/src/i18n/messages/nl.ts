@@ -451,6 +451,41 @@ export const nl = {
       'Dit is het gedeelde testaccount, dus het kan niet worden gewijzigd.',
   },
 
+  watch: {
+    title: 'Apple Watch',
+    name: 'Apple Watch',
+    paired: 'Gekoppeld · gezien om {time}',
+    pairedOn: 'Gekoppeld · gezien op {date}',
+    pairedNotSeen: 'Gekoppeld · nog niet gezien',
+    pairing: 'Koppelen met {group}…',
+    onTheWatch: 'Op de watch',
+    group: 'Groep',
+    groceryList: 'Boodschappenlijst',
+    defaultList: 'Standaardlijst',
+    chooseGroup: 'Groep op de watch',
+    chooseList: 'Boodschappenlijst op de watch',
+    footer:
+      'De watch toont Boodschappen, Vandaag en Kaarten in de volgorde van je modules. Wat je op de watch doet, zie je hier meteen.',
+    unpair: 'Ontkoppelen',
+    unpairNote:
+      'Ontkoppelen haalt Gather-gegevens van de watch. Uitloggen doet dat ook.',
+    unpairTitle: 'Apple Watch ontkoppelen?',
+    unpairBody:
+      'De Gather-gegevens gaan van de watch af. Op je telefoon en je andere apparaten blijft alles staan.',
+    notPaired: {
+      title: 'Nog geen watch gekoppeld',
+      body: 'Zet Gather op je Apple Watch in de Watch-app op je iPhone. Open het daarna op je watch; Gather koppelt dan vanzelf aan {group}.',
+    },
+    unpaired: {
+      title: 'Watch ontkoppeld',
+      body: 'Gather blijft van je watch af tot je hem opnieuw koppelt.',
+      action: 'Opnieuw koppelen',
+    },
+    failed:
+      'De watch kon niet worden gekoppeld of ontkoppeld. Controleer je verbinding en probeer het opnieuw.',
+    retry: 'Opnieuw proberen',
+  },
+
   kitchen: {
     name: 'Naam',
     quantity: 'Hoeveelheid (optioneel)',

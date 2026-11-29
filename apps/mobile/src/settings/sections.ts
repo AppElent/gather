@@ -47,6 +47,7 @@ export type SettingsEntryId =
   | 'notifications'
   | 'appearance'
   | 'language'
+  | 'apple-watch'
   | ModuleSettingsId
   | 'privacy'
   | 'data-sources'
@@ -66,6 +67,7 @@ export type SettingsHref =
   | '/settings/notifications'
   | '/settings/appearance'
   | '/settings/language'
+  | '/settings/apple-watch'
   | '/settings/labs'
   | '/settings/labs/finance'
   | `/settings/${ModuleSettingsId}`
@@ -168,6 +170,11 @@ export function settingsSections(
    * reason as `labs`.
    */
   moduleShown: (moduleId: string) => boolean = () => true,
+  /**
+   * Whether this phone can pair an Apple Watch (`modules/watch-connectivity`):
+   * an iPhone with the module, not an iPad or Android (APP-658).
+   */
+  appleWatch = false,
 ): SettingsSection[] {
   const modules = MODULE_SETTINGS_PAGES.filter(moduleShown)
     .map(
@@ -271,6 +278,15 @@ export function settingsSections(
           value: t.settings.language.names[values.locale],
           href: '/settings/language',
         },
+        ...(appleWatch
+          ? [
+              {
+                id: 'apple-watch' as const,
+                label: t.watch.title,
+                href: '/settings/apple-watch' as const,
+              },
+            ]
+          : []),
       ],
     },
     /**

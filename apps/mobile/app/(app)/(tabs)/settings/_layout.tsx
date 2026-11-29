@@ -63,6 +63,10 @@ export default function SettingsLayout() {
         options={{ headerShown: true, title: t.notifications.title }}
       />
       <Stack.Screen
+        name="apple-watch"
+        options={{ headerShown: true, title: t.watch.title }}
+      />
+      <Stack.Screen
         name="appearance"
         options={{ headerShown: true, title: t.settings.appearance.title }}
       />

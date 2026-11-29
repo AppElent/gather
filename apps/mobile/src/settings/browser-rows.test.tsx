@@ -56,6 +56,9 @@ vi.mock('expo-router', () => ({
   router: { push: state.push },
   Stack: { Screen: () => null },
 }))
+vi.mock('../../modules/watch-connectivity', () => ({
+  getWatchState: () => ({ supported: false }),
+}))
 vi.mock('expo-updates', () => ({
   updateId: null,
   isEmbeddedLaunch: true,

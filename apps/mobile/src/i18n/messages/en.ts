@@ -656,6 +656,52 @@ export const en = {
     testAccount: 'This is the shared test account, so it cannot be changed.',
   },
 
+  /**
+   * Settings › Apple Watch (APP-658, `designs/watch/Phone.dc.html`). The
+   * watch's own words are in `targets/watch/Localizable.xcstrings`.
+   */
+  watch: {
+    title: 'Apple Watch',
+    /** The paired watch's row; WatchConnectivity does not say its name. */
+    name: 'Apple Watch',
+    /** `{time}` is today's time of the watch's last call. */
+    paired: 'Paired · seen at {time}',
+    /** `{date}` is the day of the watch's last call, before today. */
+    pairedOn: 'Paired · seen on {date}',
+    pairedNotSeen: 'Paired · not seen yet',
+    /** While the first key is on its way; `{group}` is the Group's name. */
+    pairing: 'Pairing with {group}…',
+    onTheWatch: 'On the watch',
+    group: 'Group',
+    groceryList: 'Grocery list',
+    /** The Group's own grocery list, which the watch shows unless another is picked. */
+    defaultList: 'Default list',
+    chooseGroup: 'Group on the watch',
+    chooseList: 'Grocery list on the watch',
+    footer:
+      'The watch shows Groceries, Today and Cards in the order of your modules. What you do on the watch shows here straight away.',
+    unpair: 'Unpair',
+    unpairNote:
+      'Unpairing removes Gather’s data from the watch. Signing out does too.',
+    unpairTitle: 'Unpair your Apple Watch?',
+    unpairBody:
+      'Gather’s data is removed from the watch. Everything stays on your phone and your other devices.',
+    notPaired: {
+      title: 'No watch paired yet',
+      /** `{group}` is the Current Group's name. */
+      body: 'Put Gather on your Apple Watch in the Watch app on your iPhone. Then open it on your watch; Gather pairs with {group} by itself.',
+    },
+    /** After Unpair: the watch is not paired again by itself. */
+    unpaired: {
+      title: 'Watch unpaired',
+      body: 'Gather stays off your watch until you pair it again.',
+      action: 'Pair again',
+    },
+    failed:
+      'The watch could not be paired or unpaired. Check your connection and try again.',
+    retry: 'Try again',
+  },
+
   kitchen: {
     name: 'Name',
     quantity: 'Quantity (optional)',
