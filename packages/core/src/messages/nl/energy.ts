@@ -109,7 +109,7 @@ export const energy = {
     previousNone: 'Nog geen stand',
     replaces: 'Vervangt {value} {unit} die voor deze dag getypt is',
     lower:
-      'Lager dan de vorige stand ({value}). Nieuwe meter? Voeg dan een nieuw kanaal toe onder Bronnen.',
+      'Lager dan de vorige stand ({value}). Nieuwe meter? Kies dan Meter vervangen onder Bronnen.',
     higher: 'Hoger dan de volgende stand ({value} op {date}).',
     notANumber: 'Typ een getal, zoals 24219,8.',
     negative: 'Een meterstand is nooit lager dan nul.',
@@ -356,6 +356,32 @@ export const energy = {
       enelogicMissing: 'Een meetpunt staat niet meer in Enelogic: {statistics}.',
       statisticStale: 'Een sensor meldt niets meer aan Home Assistant: {statistics}.',
     },
+    /** Een getypte meter vervangen (APP-721). */
+    metersHeading: 'Meterstanden',
+    meterLast: 'Laatste stand {value} {unit} · {date}',
+    meterNone: 'Nog geen stand',
+    swapAction: 'Meter vervangen',
+    swapTitle: 'Meter vervangen',
+    swapChannels: 'Welke kanalen',
+    swapChannelsHint: 'Laag en normaal staan samen aan: ze zitten in dezelfde meter.',
+    swapDate: 'Vervangen op',
+    swapOld: 'Laatste stand oude meter · {channel} (optioneel)',
+    swapOldHint: 'Staat op het briefje van de monteur. Minstens {value} {unit} ({date}).',
+    swapOldHintNone: 'Staat op het briefje van de monteur.',
+    swapNew: 'Eerste stand nieuwe meter · {channel}',
+    swapNewHint: 'Mag lager zijn dan de oude meter: het is een nieuw kanaal.',
+    swapNewNeeded: 'Typ de eerste stand van de nieuwe meter.',
+    swapConfirm: 'Vervang',
+    swapSaving: 'Vervangen…',
+    swapDone: 'Meter vervangen.',
+    replacedHeading: 'Vervangen meters',
+    replacedName: '{channel} (oude meter)',
+    replacedLine: {
+      one: 'Vervangen op {date} · 1 stand blijft bewaard',
+      other: 'Vervangen op {date} · {count} standen blijven bewaard',
+    },
+    replacedNote:
+      'Oude meters tellen mee in je historie en komen niet terug als je Home Assistant koppelt of loskoppelt.',
     channelStale: 'Meldt niets meer',
     channelStaleSub: '{source} · meldt niets meer',
     homeProblem: '{source}: {line}',
@@ -662,7 +688,7 @@ export const energy = {
     notFound: 'Dat adres hoort niet bij deze Groep.',
     readingInvalid: 'Typ voor elke stand een getal.',
     readingLower:
-      'Een stand is lager dan de vorige. Nieuwe meter? Voeg dan een nieuw kanaal toe onder Bronnen.',
+      'Een stand is lager dan de vorige. Nieuwe meter? Kies dan Meter vervangen onder Bronnen.',
     readingHigher: 'Een stand is hoger dan een latere.',
     readingInFuture: 'Kies vandaag of een eerdere dag.',
     channelsExist: 'Deze meters zijn er al.',
@@ -701,5 +727,8 @@ export const energy = {
     enelogicNotConnected: 'Log eerst in bij Enelogic.',
     registerNotFound:
       'Een gekozen register staat niet in je Enelogic-account. Lees de meetpunten opnieuw.',
+    swapBeforeReading:
+      'De oude meter heeft een stand na die dag. Kies die dag of een latere.',
+    tooManySwaps: 'Dit adres heeft al 24 vervangen meters.',
   },
 } satisfies Messages['energy']

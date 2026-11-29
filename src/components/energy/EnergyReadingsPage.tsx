@@ -3,10 +3,7 @@ import {
   type EnergyReadingProblem,
   parseMeterReading,
 } from '@gather/core/energy'
-import {
-  energyChannelName,
-  formatEnergyNumber,
-} from '@gather/core/energy-present'
+import { energyChannelName } from '@gather/core/energy-present'
 import { readEnergyRefusal } from '@gather/core/refusals'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
@@ -24,6 +21,7 @@ import {
   FIELD,
   PRIMARY,
   readingDate,
+  readingNumber,
   useEnergyRefusal,
   useEnergyToday,
 } from './energyShared'
@@ -31,12 +29,6 @@ import {
 type ReadingForm = NonNullable<FunctionReturnType<typeof api.energyReadings.form>>
 type Channel = ReadingForm['channels'][number]
 type RecentReading = FunctionReturnType<typeof api.energyReadings.recent>[number]
-
-/** As many decimals as the meter gave, at most three: 24.219,8 or 8.123,456. */
-function readingNumber(value: number, locale: string): string {
-  const decimals = Math.min(3, (String(value).split('.')[1] ?? '').length)
-  return formatEnergyNumber(value, locale, Math.max(1, decimals))
-}
 
 /**
  * Typing meter readings (APP-494, design section 10).

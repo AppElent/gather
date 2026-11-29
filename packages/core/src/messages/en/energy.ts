@@ -128,7 +128,7 @@ export const energy = {
     previousNone: 'No reading yet',
     replaces: 'Replaces {value} {unit} typed for this day',
     lower:
-      'Lower than the previous reading ({value}). New meter? Then add a new channel under Sources.',
+      'Lower than the previous reading ({value}). New meter? Then choose Replace meter under Sources.',
     higher: 'Higher than the next reading ({value} on {date}).',
     notANumber: 'Type a number, such as 24219,8.',
     negative: 'A meter reading is never below zero.',
@@ -381,6 +381,32 @@ export const energy = {
       enelogicMissing: 'A measuring point is no longer in Enelogic: {statistics}.',
       statisticStale: 'A sensor stopped reporting to Home Assistant: {statistics}.',
     },
+    /** Replacing a typed meter (APP-721). */
+    metersHeading: 'Meter readings',
+    meterLast: 'Last reading {value} {unit} · {date}',
+    meterNone: 'No reading yet',
+    swapAction: 'Replace meter',
+    swapTitle: 'Replace meter',
+    swapChannels: 'Which channels',
+    swapChannelsHint: 'Low and normal are on together: they are in the same meter.',
+    swapDate: 'Replaced on',
+    swapOld: 'Last reading old meter · {channel} (optional)',
+    swapOldHint: 'On the engineer’s note. At least {value} {unit} ({date}).',
+    swapOldHintNone: 'On the engineer’s note.',
+    swapNew: 'First reading new meter · {channel}',
+    swapNewHint: 'May be lower than the old meter: it is a new channel.',
+    swapNewNeeded: 'Type the first reading of the new meter.',
+    swapConfirm: 'Replace',
+    swapSaving: 'Replacing…',
+    swapDone: 'Meter replaced.',
+    replacedHeading: 'Replaced meters',
+    replacedName: '{channel} (old meter)',
+    replacedLine: {
+      one: 'Replaced on {date} · 1 reading kept',
+      other: 'Replaced on {date} · {count} readings kept',
+    },
+    replacedNote:
+      'Old meters count in your history and do not come back when you connect or disconnect Home Assistant.',
     /** Under a channel whose sensor stopped reporting (APP-728). */
     channelStale: 'Stopped reporting',
     /** The phone's channel row: its source, then that it stopped. */
@@ -698,7 +724,7 @@ export const energy = {
     notFound: 'That address is not in this Group.',
     readingInvalid: 'Type a number for each reading.',
     readingLower:
-      'A reading is lower than the one before it. New meter? Then add a new channel under Sources.',
+      'A reading is lower than the one before it. New meter? Then choose Replace meter under Sources.',
     readingHigher: 'A reading is higher than a later one.',
     readingInFuture: 'Pick today or an earlier day.',
     channelsExist: 'These meters are already there.',
@@ -737,5 +763,8 @@ export const energy = {
     enelogicNotConnected: 'Sign in at Enelogic first.',
     registerNotFound:
       'A picked register is not in your Enelogic account. Read the measuring points again.',
+    swapBeforeReading:
+      'The old meter has a reading after that day. Pick that day or a later one.',
+    tooManySwaps: 'This address already has 24 replaced meters.',
   } satisfies Record<EnergyRefusalCode, string>,
 }

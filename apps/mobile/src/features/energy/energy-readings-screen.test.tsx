@@ -83,7 +83,7 @@ test('a reading lower than the previous one is refused in its row, without savin
   byTestId('energy-readings-save')?.click()
   await settle()
   expect(byTestId('energy-reading-c1-problem')?.textContent).toBe(
-    'Lower than the previous reading (1,234.5). New meter? Then add a new channel under Sources.',
+    'Lower than the previous reading (1,234.5). New meter? Then choose Replace meter under Sources.',
   )
   expect(callsTo('energyReadings:save')).toEqual([])
   view.unmount()

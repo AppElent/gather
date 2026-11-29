@@ -178,6 +178,25 @@ export function energyReadingMoment(day: string, now: number): number | null {
   return amsterdamDayStart(day) + 12 * HOUR_MS
 }
 
+/** Replaced meters a site keeps at most (APP-721). */
+export const ENERGY_REPLACED_METERS_MAX = 24
+
+/**
+ * Which typed meters a swap starts with (APP-721): the off-peak and normal
+ * counters of a split meter are in one meter, so picking either picks both;
+ * any other meter is just itself.
+ */
+export function energySwapDefault<
+  T extends { _id: string; kind: string; tariff?: string },
+>(meters: readonly T[], pickedId: string): T['_id'][] {
+  const picked = meters.find((each) => each._id === pickedId)
+  if (!picked) return []
+  if (!picked.tariff) return [picked._id]
+  return meters
+    .filter((each) => each.kind === picked.kind && each.tariff !== undefined)
+    .map((each) => each._id)
+}
+
 export interface EnergyReadingPoint {
   at: number
   value: number

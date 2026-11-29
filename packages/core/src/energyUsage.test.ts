@@ -24,6 +24,7 @@ import {
   energyMonthDays,
   energyNetMetering,
   energyReadingMoment,
+  energySwapDefault,
   forecastMonthCents,
   netMeteringOn,
   netMeteringPossibleIn,
@@ -558,5 +559,22 @@ describe('energyMonthCost', () => {
 
   test('no cost at all is no figure', () => {
     expect(energyMonthCost({ costStatus: 'noData', cost: null })).toBeNull()
+  })
+})
+
+describe('energySwapDefault', () => {
+  const meters = [
+    { _id: 't1', kind: 'gridImport', tariff: 't1' },
+    { _id: 't2', kind: 'gridImport', tariff: 't2' },
+    { _id: 'e1', kind: 'gridExport', tariff: 't1' },
+    { _id: 'gas', kind: 'gas' },
+  ]
+  test('off-peak and normal of one meter go together', () => {
+    expect(energySwapDefault(meters, 't2')).toEqual(['t1', 't2'])
+    expect(energySwapDefault(meters, 'e1')).toEqual(['e1'])
+  })
+  test('any other meter is just itself, and an unknown one nothing', () => {
+    expect(energySwapDefault(meters, 'gas')).toEqual(['gas'])
+    expect(energySwapDefault(meters, 'nope')).toEqual([])
   })
 })

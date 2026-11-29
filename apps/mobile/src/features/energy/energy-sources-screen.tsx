@@ -5,12 +5,17 @@
  * sources to add. Connecting Home Assistant is for admins.
  */
 import { MenuView } from '@expo/ui/community/menu'
+import { amsterdamDayOf } from '@gather/core/energy'
 import {
   type EnergyChannelRow,
+  energyChannelName,
   energyChannelRows,
   energyManualLine,
   energySourceLine,
   energyStaleStatistics,
+  energyUnitName,
+  formatEnergyDate,
+  formatEnergyNumber,
 } from '@gather/core/energy-present'
 import { readEnergyRefusal } from '@gather/core/refusals'
 import { useMutation } from 'convex/react'
@@ -35,6 +40,8 @@ import { moduleTile } from '../../ui/module-tile'
 import { washScreenOptions } from '../../ui/screen-header'
 import { SectionLabel } from '../../ui/section-label'
 import { WashHeader } from '../../ui/wash-header'
+import { decimalsOf } from './energy-number-text'
+import { EnergySwapMeterSheet } from './energy-swap-meter-sheet'
 
 type SourceList = NonNullable<FunctionReturnType<typeof api.energySources.list>>
 
@@ -119,6 +126,12 @@ function Sources({ list }: { list: SourceList }) {
     void openWebPage(ENELOGIC_WEB_URL, t.errors.openPageFailed)
   const open = (path: '/all/energy/readings' | '/all/energy/connect') =>
     router.push(moduleHref(path))
+  const [swapping, setSwapping] = useState<Id<'energyChannels'> | null>(null)
+  const [swapped, setSwapped] = useState(false)
+  const number = (value: number) =>
+    formatEnergyNumber(value, locale, decimalsOf(value))
+  const dateOf = (at: number) =>
+    formatEnergyDate(amsterdamDayOf(at), locale, 'dayMonth')
 
   return (
     <>
@@ -160,6 +173,102 @@ function Sources({ list }: { list: SourceList }) {
           </InsetList>
         )}
       </View>
+
+      {list.meters.length > 0 ? (
+        <View style={styles.section}>
+          <SectionLabel>{copy.metersHeading}</SectionLabel>
+          <InsetList testID="energy-meters">
+            {list.meters.map((meter) => {
+              const name = energyChannelName(meter, words)
+              return (
+                <InsetRow
+                  key={meter._id}
+                  testID={`energy-meter-${meter._id}`}
+                  title={name}
+                  subtitle={
+                    meter.last
+                      ? fmt(copy.meterLast, {
+                          value: number(meter.last.value),
+                          unit: energyUnitName(meter.unit, words),
+                          date: dateOf(meter.last.at),
+                        })
+                      : copy.meterNone
+                  }
+                  trailing={
+                    <MenuView
+                      testID={`energy-meter-menu-${meter._id}`}
+                      title={name}
+                      shouldOpenOnLongPress={false}
+                      onOpenMenu={() => haptics.menuOpened()}
+                      actions={[{ id: 'swap', title: copy.swapAction }]}
+                      onPressAction={({ nativeEvent }) => {
+                        if (nativeEvent.event !== 'swap') return
+                        setSwapped(false)
+                        setSwapping(meter._id)
+                      }}
+                    >
+                      <View
+                        accessible
+                        accessibilityRole="button"
+                        accessibilityLabel={fmt(t.common.rowActions, {
+                          item: name,
+                        })}
+                        style={styles.more}
+                      >
+                        <UI_ICONS.Ellipsis size={20} color={tokens.muted} />
+                      </View>
+                    </MenuView>
+                  }
+                />
+              )
+            })}
+          </InsetList>
+          {swapped ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[TYPE.footnote, styles.note, { color: tokens.ink }]}
+            >
+              {copy.swapDone}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {list.replaced.length > 0 ? (
+        <View style={styles.section}>
+          <SectionLabel>{copy.replacedHeading}</SectionLabel>
+          <InsetList testID="energy-replaced">
+            {list.replaced.map((meter) => (
+              <InsetRow
+                key={meter._id}
+                testID={`energy-replaced-${meter._id}`}
+                title={fmt(copy.replacedName, {
+                  channel: energyChannelName(meter, words),
+                })}
+                subtitle={fmt(
+                  plural(locale, meter.readingCount, copy.replacedLine),
+                  { date: dateOf(meter.retiredAt) },
+                )}
+              />
+            ))}
+          </InsetList>
+          <Text style={[TYPE.footnote, styles.note, { color: tokens.muted }]}>
+            {copy.replacedNote}
+          </Text>
+        </View>
+      ) : null}
+
+      {swapping ? (
+        <EnergySwapMeterSheet
+          meters={list.meters}
+          pickedId={swapping}
+          onClose={() => setSwapping(null)}
+          onDone={() => {
+            setSwapping(null)
+            setSwapped(true)
+          }}
+        />
+      ) : null}
 
       <View style={styles.section}>
         <SectionLabel>{copy.channelsHeading}</SectionLabel>
@@ -344,4 +453,10 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   flex: { flex: 1 },
+  more: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 })
