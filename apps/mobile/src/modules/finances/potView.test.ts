@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  applyReceipt,
   byDate,
   draftResult,
+  receiptFields,
   type SplitDraft,
   shortLink,
   splitHow,
@@ -136,6 +138,33 @@ describe('shortLink', () => {
     expect(shortLink('https://bunq.me/Anne')).toBe('bunq.me/Anne')
     expect(shortLink('https://tikkie.me/pay/Anne/abcdefghij4F2A')).toBe(
       'tikkie.me/pay/Anne/a…4F2A',
+    )
+  })
+})
+
+describe('receipt suggestions (APP-326)', () => {
+  const reading = {
+    amountCents: 12640,
+    date: '2026-11-14',
+    shop: 'Albert Heijn Den Burg',
+  }
+
+  it('lists only what was read', () => {
+    expect(receiptFields(reading)).toEqual(['amount', 'date', 'shop'])
+    expect(receiptFields({ shop: 'Jumbo' })).toEqual(['shop'])
+  })
+
+  it('fills in only the ticked fields', () => {
+    expect(applyReceipt(reading, new Set(['amount', 'shop']), 'nl')).toEqual({
+      amount: '126,40',
+      description: 'Albert Heijn Den Burg',
+    })
+    expect(applyReceipt(reading, new Set(['date']), 'en')).toEqual({
+      date: '2026-11-14',
+    })
+    expect(applyReceipt(reading, new Set(), 'en')).toEqual({})
+    expect(applyReceipt({}, new Set(['amount', 'date', 'shop']), 'en')).toEqual(
+      {},
     )
   })
 })

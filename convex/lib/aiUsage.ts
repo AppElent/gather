@@ -6,7 +6,8 @@
  * (`recipeNutrition.estimateNutrition`), reading recipe lines for the
  * grocery list (`groceryLines.read`, APP-312), Plan mijn week
  * (`mealPlanDrafts.propose` and `.regenerate`, APP-319) and Iets anders /
- * Nieuw idee (`mealIdeas.swap` and `.idea`, APP-320) — and all spend from this one
+ * Nieuw idee (`mealIdeas.swap` and `.idea`, APP-320) and Bon lezen
+ * (`pots.readReceipt`, APP-326) — and all spend from this one
  * budget, per person per UTC day. Any new action that calls a model takes a
  * call from `takeAiCall` (or `aiUsage.takeCounted`) first; the limit is not
  * per feature on purpose, so a new one cannot quietly double what a person

@@ -1117,6 +1117,8 @@ export default defineSchema({
     recurring: v.optional(
       v.object({ costId: v.id('recurringCosts'), month: v.string() }),
     ),
+    // A photo of the receipt (APP-326), prepared under the `receiptPhoto` preset.
+    receipt: v.optional(v.object({ storageId: v.id('_storage') })),
     createdBy: v.id('users'),
     updatedBy: v.id('users'),
     updatedAt: v.number(),
@@ -1124,7 +1126,8 @@ export default defineSchema({
     .index('by_pot_date', ['potId', 'date'])
     .index('by_group', ['groupId'])
     // At most one post per cost per month.
-    .index('by_recurring_month', ['recurring.costId', 'recurring.month']),
+    .index('by_recurring_month', ['recurring.costId', 'recurring.month'])
+    .index('by_receipt_storageId', ['receipt.storageId']),
 
   // One recorded payment between two participants of a pot: `from` paid `to`
   // (APP-325). Balances count it; undo deletes the row.

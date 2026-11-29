@@ -75,6 +75,13 @@ export const PHOTO_PRESETS = {
    * pixels to read handwriting when zoomed.
    */
   notePhoto: { aspect: null, maxEdge: 2048, quality: 0.82 },
+  /**
+   * A photo of a receipt on a pot's expense (APP-326). Free-framed and never
+   * cropped: a till roll is long and narrow, and the total sits at the bottom.
+   * The longest edge leaves the small print readable, both to a Member zooming
+   * in and to the one AI call that reads the amount, date and shop off it.
+   */
+  receiptPhoto: { aspect: null, maxEdge: 2000, quality: 0.85 },
 } as const satisfies Record<string, PhotoPreset>
 
 export type PhotoPresetName = keyof typeof PHOTO_PRESETS

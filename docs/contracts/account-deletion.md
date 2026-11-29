@@ -111,7 +111,10 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   snapshot of the person's name, so a Member who leaves stays named in the
   pot and its balances still add up: `detachFromGroup` strips their
   `userId` and the payment links on their participants, and the pot then
-  shows them as a name without an account.
+  shows them as a name without an account. An expense's receipt photo
+  (APP-326) is let go after the expense, after its pot, and with the Group's
+  files after the cascade's last page; an account that leaves a Group others
+  are still in leaves the Group's receipts with them, as its other content.
 - A table of a person's own rows (`userId`, no `groupId`: `aiUsage`,
   `idempotencyKeys`, `pushDevices`, `scheduledNotifications`) is not in the
   cascade; `cascade.finishAccount` deletes it by index, so a new one is added

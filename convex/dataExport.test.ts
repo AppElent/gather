@@ -465,6 +465,7 @@ async function household(t: Harness): Promise<Household> {
         mode: 'equal',
         parts: [{ participantId: potParticipant, owedCents: 10 }],
       },
+      receipt: { storageId: await ctx.storage.store(new Blob(['receipt'])) },
       createdBy: alice,
       updatedBy: alice,
       updatedAt: 0,
@@ -757,6 +758,9 @@ describe('what the file contains', () => {
     expect(card).not.toHaveProperty('backPhotoId')
     expect(card.frontPhotoUrl).toEqual(expect.stringContaining('http'))
     expect(card.backPhotoUrl).toEqual(expect.stringContaining('http'))
+    // A receipt is private to the Group (APP-326): no file address leaves.
+    expect(household.potExpenses[0]).not.toHaveProperty('receipt')
+    expect(JSON.stringify(household.potExpenses)).not.toContain('http')
     const given = household.tasks.find((task) => task.title === 'Task 0')
     expect(given?.assigneeId).toBe('Bob')
     expect(given?.assignmentNotice).toEqual({ by: 'Alice', at: 0 })

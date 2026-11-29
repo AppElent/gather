@@ -220,7 +220,9 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   splitScenarios: { scope: 'group', index: 'by_group' },
   expensePots: { scope: 'group', index: 'by_group_status' },
   potParticipants: { scope: 'group', index: 'by_group' },
-  potExpenses: { scope: 'group', index: 'by_group' },
+  // A receipt photo (APP-326) is private to the Group, as a note's photo is,
+  // so no file address leaves.
+  potExpenses: { scope: 'group', index: 'by_group', omit: ['receipt'] },
   potHistory: { scope: 'group', index: 'by_group' },
   potSettlements: { scope: 'group', index: 'by_group' },
   holdings: { scope: 'group', index: 'by_group' },

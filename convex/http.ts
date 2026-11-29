@@ -30,6 +30,7 @@ import { internal } from './_generated/api'
 import { httpAction } from './_generated/server'
 import { verifiedAppleUserIds } from './lib/clerkUsers'
 import { notePhoto } from './lib/noteImagesHttp'
+import { potReceipt } from './lib/potReceiptsHttp'
 import { svixHeaders, verifySvix } from './lib/svix'
 import { tvToken } from './lib/tvHttp'
 import { changes, read } from './lib/watchHttp'
@@ -127,6 +128,11 @@ http.route({
   path: '/notes/photo',
   method: 'GET',
   handler: notePhoto,
+})
+http.route({
+  path: '/pots/receipt',
+  method: 'GET',
+  handler: potReceipt,
 })
 http.route({
   path: '/watch/v1/modules',

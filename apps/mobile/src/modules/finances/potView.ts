@@ -156,3 +156,43 @@ export function shortLink(link: string): string {
   const bare = link.replace(/^https:\/\//i, '')
   return bare.length <= 28 ? bare : `${bare.slice(0, 20)}…${bare.slice(-4)}`
 }
+
+/** What "Read receipt" answered (APP-326): each field only when it was read. */
+export interface ReceiptReading {
+  amountCents?: number
+  date?: string
+  shop?: string
+}
+
+export type ReceiptField = 'amount' | 'date' | 'shop'
+
+/** The fields a reading has, in the order the sheet lists them. */
+export function receiptFields(reading: ReceiptReading): ReceiptField[] {
+  const fields: ReceiptField[] = []
+  if (reading.amountCents !== undefined) fields.push('amount')
+  if (reading.date !== undefined) fields.push('date')
+  if (reading.shop !== undefined) fields.push('shop')
+  return fields
+}
+
+/**
+ * The form values the ticked suggestions fill in. An unticked one, or one the
+ * receipt did not show, changes nothing: the Member confirms every field.
+ */
+export function applyReceipt(
+  reading: ReceiptReading,
+  ticked: ReadonlySet<ReceiptField>,
+  locale: string,
+): { amount?: string; date?: string; description?: string } {
+  return {
+    ...(ticked.has('amount') && reading.amountCents !== undefined
+      ? { amount: centsToInput(reading.amountCents, locale) }
+      : {}),
+    ...(ticked.has('date') && reading.date !== undefined
+      ? { date: reading.date }
+      : {}),
+    ...(ticked.has('shop') && reading.shop !== undefined
+      ? { description: reading.shop }
+      : {}),
+  }
+}

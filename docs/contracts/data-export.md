@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when adding a Convex table, changing what "Export your data" contains, or changing who may see a row or column.
-version: 2.4.0
+version: 2.5.0
 status: current
 ---
 
@@ -72,6 +72,8 @@ everything user-owned belongs to a Group or to a person
   body names it by id. Its `storageId` is an omitted column: a note's photo is
   private to its Group ([stored files](stored-files.md)), and a file address in
   the export would work for whoever holds it.
+- **An expense's receipt is left out** (APP-326): `potExpenses.receipt` is an
+  omitted column, for the same reason. The expense itself goes out.
 - **Recently deleted notes go out** (APP-346): a note in Recently deleted is
   still the Group's, so it is in the file with its `deletedAt` and, as a name,
   its `deletedBy`.

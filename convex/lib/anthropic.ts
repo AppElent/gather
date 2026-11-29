@@ -10,6 +10,18 @@ export interface AnthropicTool {
   input_schema: { type: 'object' } & Record<string, unknown>
 }
 
+/** One block of a user message: text, or an image sent as base64 (APP-326). */
+export type AnthropicContentBlock =
+  | { type: 'text'; text: string }
+  | {
+      type: 'image'
+      source: {
+        type: 'base64'
+        media_type: 'image/jpeg' | 'image/png' | 'image/webp'
+        data: string
+      }
+    }
+
 export function anthropicApiKey(): string | undefined {
   return process.env.ANTHROPIC_API_KEY
 }
@@ -34,7 +46,8 @@ export async function callAnthropicTool({
   model?: string
   tool: AnthropicTool
   maxTokens: number
-  prompt: string
+  /** Text, or blocks for a question that carries an image. */
+  prompt: string | AnthropicContentBlock[]
   fetchImpl?: typeof fetch
 }): Promise<Record<string, unknown> | null> {
   let data: { content?: Array<Record<string, unknown>> }

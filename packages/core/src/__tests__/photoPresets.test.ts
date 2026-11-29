@@ -16,8 +16,17 @@ describe('photo presets', () => {
       'memoryPhoto',
       'notePhoto',
       'profilePhoto',
+      'receiptPhoto',
       'recipePhoto',
     ])
+  })
+
+  test('a receipt keeps its free frame and enough pixels for small print', () => {
+    expect(photoPreset('receiptPhoto')).toEqual({
+      aspect: null,
+      maxEdge: 2000,
+      quality: 0.85,
+    })
   })
 
   test('a Loyalty card photo is framed like a bank card, no larger than 1200px', () => {

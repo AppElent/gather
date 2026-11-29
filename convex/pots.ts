@@ -22,6 +22,18 @@
  * may have a payment-request link (Tikkie or bank, https only), on the pot or,
  * for a Member, on their membership for every pot of the Group; Gather only
  * opens it. A pot whose balances are all zero can be closed, and reopened.
+ *
+ * Receipts (APP-326): an expense may hold one photo of its receipt, stored
+ * under the `receiptPhoto` preset and let go with the expense, the pot or the Group
+ * (`docs/contracts/stored-files.md`). "Read receipt" (`readReceipt`) sends the
+ * photo to one AI call against the person's daily cap and answers the total,
+ * date and shop as suggestions; the phone fills nothing in until the Member
+ * ticks them, and the server sees them only as an ordinary save.
+ *
+ * A receipt is private to its Group, as a note's photo is (stored-files
+ * contract): `get` answers this deployment's `/pots/receipt` route, which
+ * hands the file only to a signed-in Member of the expense's Group
+ * (`receiptFileOf`), never a `getUrl` address that works for whoever holds it.
  */
 
 import {
@@ -39,8 +51,18 @@ import {
 } from '@gather/core/finance'
 import { ConvexError, type Infer, v } from 'convex/values'
 
+import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
-import { type MutationCtx, mutation, type QueryCtx, query } from './_generated/server'
+import {
+  action,
+  internalQuery,
+  type MutationCtx,
+  mutation,
+  type QueryCtx,
+  query,
+} from './_generated/server'
+import { DAILY_AI_CALLS } from './lib/aiUsage'
+import { anthropicApiKey } from './lib/anthropic'
 import {
   requireAmount,
   requireIsoDate,
@@ -58,10 +80,22 @@ import {
   potHistoryKindValidator,
 } from './lib/pots'
 import {
+  MAX_RECEIPT_BYTES,
+  readReceiptWithAi,
+  toBase64,
+} from './lib/receiptAi'
+import {
   requireBalanced,
   savedSplitSettles,
   writeSavedSplitPot,
 } from './lib/savedSplitPot'
+import { getCurrentUser, requireIdentity } from './lib/sharing'
+import {
+  deleteStoredFile,
+  replaceStoredFile,
+  signedInUploadUrl,
+  storedFileHolder,
+} from './lib/storedFiles'
 
 /** Enough for any trip; a guard against a runaway client, not a product limit. */
 const MAX_PARTICIPANTS = 50
@@ -283,6 +317,15 @@ export const get = query({
           split: e.split,
           /** The month a linked recurring cost posted it for, else null. */
           recurringMonth: e.recurring?.month ?? null,
+          /** The receipt photo, if the expense has one (APP-326). */
+          receipt: e.receipt
+            ? {
+                url: receiptPhotoUrl(e._id),
+                // Changes when the receipt is replaced: the phone's cache
+                // key. The file id itself never leaves (stored files).
+                version: e.updatedAt,
+              }
+            : null,
         })),
     }
   },
@@ -414,7 +457,8 @@ export const remove = mutation({
     const found = await findInGroup(ctx, args.groupSlug, args.potId)
     if (!found) return
     const potId = found.doc._id
-    for (const row of await expensesOf(ctx, potId)) await ctx.db.delete(row._id)
+    const expenses = await expensesOf(ctx, potId)
+    for (const row of expenses) await ctx.db.delete(row._id)
     for (const row of await settlementsOf(ctx, potId))
       await ctx.db.delete(row._id)
     const lines = await ctx.db
@@ -433,8 +477,63 @@ export const remove = mutation({
       if (cost.potLink?.potId === potId)
         await ctx.db.patch(cost._id, { potLink: undefined })
     await ctx.db.delete(potId)
+    // After the rows let go: the receipts go with the pot (stored files).
+    for (const row of expenses) await deleteStoredFile(ctx, row.receipt?.storageId)
   },
 })
+
+/** The upload door for a receipt photo; the save then names the id. */
+export const generateUploadUrl = mutation({
+  args: {},
+  handler: async (ctx) => await signedInUploadUrl(ctx),
+})
+
+/** Where a receipt is fetched, with the caller's token, from `/pots/receipt`. */
+export function receiptPhotoUrl(expenseId: string) {
+  return `${process.env.CONVEX_SITE_URL ?? ''}/pots/receipt?id=${expenseId}`
+}
+
+/**
+ * The file behind `/pots/receipt?id=`: only for a signed-in Member of the
+ * expense's Group. Every other answer is null, so the route says the same
+ * "not found" to all.
+ */
+export const receiptFileOf = internalQuery({
+  args: { expenseId: v.string() },
+  returns: v.union(v.id('_storage'), v.null()),
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId('potExpenses', args.expenseId)
+    if (!id) return null
+    const user = await getCurrentUser(ctx)
+    if (!user) return null
+    const row = await ctx.db.get(id)
+    if (!row?.receipt || !(await getMembership(ctx, row.groupId, user._id)))
+      return null
+    return row.receipt.storageId
+  },
+})
+
+/** Receipts are photos Gather prepared: a JPEG, or an image the AI reads. */
+const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
+type ReceiptType = (typeof RECEIPT_TYPES)[number]
+
+function receiptTypeOf(contentType: string | undefined): ReceiptType | null {
+  return RECEIPT_TYPES.find((type) => type === contentType) ?? null
+}
+
+/**
+ * A receipt id a save may take: a fresh upload of an image of a sane size.
+ * A file some row already holds is refused, so a receipt cannot be borrowed
+ * from another Group's row, or kept alive after its own expense is deleted.
+ */
+async function requireReceiptFile(ctx: QueryCtx, storageId: Id<'_storage'>) {
+  const file = await ctx.db.system.get(storageId)
+  if (!file) throw new ConvexError('The receipt photo did not upload')
+  if (!receiptTypeOf(file.contentType) || file.size > MAX_RECEIPT_BYTES)
+    throw new ConvexError('A receipt has to be a photo')
+  if (await storedFileHolder(ctx, storageId))
+    throw new ConvexError('The receipt photo did not upload')
+}
 
 const expenseArgs = v.object(potExpenseInputFields)
 
@@ -497,9 +596,10 @@ export const addExpense = mutation({
     groupSlug: v.string(),
     potId: v.id('expensePots'),
     ...potExpenseInputFields,
+    receiptId: v.optional(v.id('_storage')),
   },
   handler: async (ctx, args) => {
-    const { groupSlug, potId, ...input } = args
+    const { groupSlug, potId, receiptId, ...input } = args
     const { doc: pot, user } = await requireInGroup(
       ctx,
       groupSlug,
@@ -509,10 +609,12 @@ export const addExpense = mutation({
     const expense = await buildExpense(ctx, pot, input)
     if ((await expensesOf(ctx, pot._id)).length >= MAX_EXPENSES)
       throw new ConvexError('This pot is full: start a new one')
+    if (receiptId) await requireReceiptFile(ctx, receiptId)
     const id = await ctx.db.insert('potExpenses', {
       groupId: pot.groupId,
       potId: pot._id,
       ...expense,
+      ...(receiptId ? { receipt: { storageId: receiptId } } : {}),
       createdBy: user._id,
       updatedBy: user._id,
       updatedAt: Date.now(),
@@ -527,9 +629,11 @@ export const updateExpense = mutation({
     groupSlug: v.string(),
     expenseId: v.id('potExpenses'),
     ...potExpenseInputFields,
+    /** Absent leaves the receipt alone; null takes it off. */
+    receiptId: v.optional(v.union(v.id('_storage'), v.null())),
   },
   handler: async (ctx, args) => {
-    const { groupSlug, expenseId, ...input } = args
+    const { groupSlug, expenseId, receiptId, ...input } = args
     const { doc: existing, user } = await requireInGroup(
       ctx,
       groupSlug,
@@ -539,11 +643,18 @@ export const updateExpense = mutation({
     const pot = await ctx.db.get(existing.potId)
     if (!pot) throw new ConvexError('Expense not found')
     const expense = await buildExpense(ctx, pot, input)
+    const previous = existing.receipt?.storageId
+    if (receiptId && receiptId !== previous)
+      await requireReceiptFile(ctx, receiptId)
     await ctx.db.patch(existing._id, {
       ...expense,
+      ...(receiptId === undefined
+        ? {}
+        : { receipt: receiptId ? { storageId: receiptId } : undefined }),
       updatedBy: user._id,
       updatedAt: Date.now(),
     })
+    await replaceStoredFile(ctx, previous, receiptId)
     await writeHistory(ctx, pot, user, 'expenseChanged', expense.description)
   },
 })
@@ -558,6 +669,7 @@ export const removeExpense = mutation({
     if (!pot) return
     requireOpen(pot)
     await ctx.db.delete(expense._id)
+    await deleteStoredFile(ctx, expense.receipt?.storageId)
     await writeHistory(ctx, pot, user, 'expenseDeleted', expense.description)
   },
 })
@@ -923,3 +1035,110 @@ export async function postRecurringCost(
   })
   return true
 }
+
+/**
+ * Which photo the caller may have read: the receipt on one of their Group's
+ * expenses (`expenseId`), or a fresh upload no row holds yet (`storageId`; a
+ * new or replaced receipt is read before it is saved). A saved receipt's file
+ * id never reaches the phone, and any row's file — a loyalty card, another
+ * Group's receipt — is not theirs to send to the AI.
+ */
+export const receiptToRead = internalQuery({
+  args: receiptToReadArgs(),
+  returns: v.union(
+    v.object({
+      storageId: v.id('_storage'),
+      contentType: v.union(...RECEIPT_TYPES.map((type) => v.literal(type))),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const { group } = await requireGroupBySlug(ctx, args.groupSlug)
+    let storageId: Id<'_storage'>
+    if (args.expenseId) {
+      const expense = await ctx.db.get(args.expenseId)
+      if (!expense?.receipt || expense.groupId !== group._id) return null
+      storageId = expense.receipt.storageId
+    } else if (args.storageId) {
+      if (await storedFileHolder(ctx, args.storageId)) return null
+      storageId = args.storageId
+    } else return null
+    const file = await ctx.db.system.get(storageId)
+    if (!file || file.size > MAX_RECEIPT_BYTES) return null
+    const contentType = receiptTypeOf(file.contentType)
+    if (!contentType) return null
+    return { storageId, contentType }
+  },
+})
+
+/** A saved expense's receipt, or a fresh upload: one of the two. */
+function receiptToReadArgs() {
+  return {
+    groupSlug: v.string(),
+    expenseId: v.optional(v.id('potExpenses')),
+    storageId: v.optional(v.id('_storage')),
+  }
+}
+
+const readReceiptResult = v.union(
+  v.object({
+    status: v.literal('read'),
+    used: v.number(),
+    limit: v.number(),
+    amountCents: v.optional(v.number()),
+    date: v.optional(v.string()),
+    shop: v.optional(v.string()),
+  }),
+  v.object({ status: v.literal('limit'), limit: v.number() }),
+  v.object({ status: v.literal('unreadable') }),
+)
+
+/**
+ * "Read receipt": one AI call, counted against the person's daily cap, that
+ * reads the total, date and shop off the photo. Suggestions only: nothing is
+ * written. Without an answer, or with nothing usable in it, the Member fills
+ * the expense in themselves ("Kon de bon niet lezen").
+ */
+export const readReceipt = action({
+  args: receiptToReadArgs(),
+  returns: readReceiptResult,
+  // Annotated: an action that runs an internal function would otherwise infer
+  // its type from the generated api that includes it.
+  handler: async (ctx, args): Promise<Infer<typeof readReceiptResult>> => {
+    const identity = await requireIdentity(ctx)
+    const file: {
+      storageId: Id<'_storage'>
+      contentType: ReceiptType
+    } | null = await ctx.runQuery(internal.pots.receiptToRead, args)
+    if (!file) throw new ConvexError('Receipt not found')
+    const apiKey = anthropicApiKey()
+    if (!apiKey) return { status: 'unreadable' as const }
+    const blob = await ctx.storage.get(file.storageId)
+    if (!blob) throw new ConvexError('Receipt not found')
+    const used: number | null = await ctx.runMutation(
+      internal.aiUsage.takeCounted,
+      { clerkId: identity.subject },
+    )
+    if (used === null) return { status: 'limit' as const, limit: DAILY_AI_CALLS }
+    const reading = await readReceiptWithAi(
+      {
+        data: toBase64(new Uint8Array(await blob.arrayBuffer())),
+        mediaType: file.contentType,
+      },
+      apiKey,
+    )
+    if (
+      !reading ||
+      (reading.amountCents === undefined &&
+        reading.date === undefined &&
+        reading.shop === undefined)
+    )
+      return { status: 'unreadable' as const }
+    return {
+      status: 'read' as const,
+      used,
+      limit: DAILY_AI_CALLS,
+      ...reading,
+    }
+  },
+})
