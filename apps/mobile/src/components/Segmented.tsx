@@ -33,15 +33,27 @@ export function Segmented<Value extends string>({
   options,
   value,
   onChange,
+  compact = false,
 }: {
   options: readonly SegmentedOption<Value>[]
   value: Value
   onChange: (next: Value) => void
+  /**
+   * The 36 pt switch under a Module's native bar (Calendar's views, APP-627):
+   * a smaller label, and the options not chosen in the muted ink.
+   */
+  compact?: boolean
 }) {
   const tokens = useTokens()
 
   return (
-    <View style={[styles.track, { backgroundColor: tokens.surface2 }]}>
+    <View
+      style={[
+        styles.track,
+        compact && styles.compactTrack,
+        { backgroundColor: tokens.surface2 },
+      ]}
+    >
       {options.map((option) => {
         const isOn = option.value === value
         return (
@@ -50,18 +62,25 @@ export function Segmented<Value extends string>({
             accessibilityRole="button"
             accessibilityState={{ selected: isOn }}
             accessibilityLabel={option.accessibilityLabel ?? option.label}
+            // A compact segment is 32 pt: reach the 44 pt minimum vertically.
+            hitSlop={compact ? COMPACT_HIT_SLOP : undefined}
             onPress={() => {
               if (!isOn) haptics.selectionChanged()
               onChange(option.value)
             }}
             style={({ pressed }) => [
               styles.option,
+              compact && styles.compactOption,
               { backgroundColor: isOn ? tokens.surface : 'transparent' },
               pressed && styles.pressed,
             ]}
           >
             <Text
-              style={[styles.label, { color: tokens.ink }]}
+              style={[
+                styles.label,
+                compact && styles.compactLabel,
+                { color: compact && !isOn ? tokens.muted : tokens.ink },
+              ]}
             >
               {option.label}
             </Text>
@@ -71,6 +90,9 @@ export function Segmented<Value extends string>({
     </View>
   )
 }
+
+/** (44 − 32) / 2: a compact segment is 32 pt tall; this meets `SIZE.hitMin`. */
+const COMPACT_HIT_SLOP = { top: 6, bottom: 6 }
 
 const styles = StyleSheet.create({
   track: {
@@ -91,5 +113,9 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.pill,
   },
   label: { ...TYPE.bodyStrong, textAlign: 'center' },
+  compactTrack: { gap: 0, padding: 2 },
+  // 32 pt inside the 2 pt track: 36 pt in all, as the approved design draws.
+  compactOption: { minHeight: 32, paddingVertical: 0 },
+  compactLabel: { ...TYPE.subhead, fontWeight: '600' },
   pressed: { opacity: 0.75 },
 })

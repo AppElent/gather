@@ -18,6 +18,7 @@ import type { Href } from 'expo-router'
 
 export const MODULE_SETTINGS_PAGES = [
   'baby-log',
+  'calendar',
   'groceries',
   'meal-planner',
   'tasks',
@@ -26,16 +27,26 @@ export const MODULE_SETTINGS_PAGES = [
 export type ModuleSettingsId = (typeof MODULE_SETTINGS_PAGES)[number]
 
 /**
- * Whose settings a page holds: the Group's (written for everyone in it), or
- * this phone's. Settings › Modules names the Group beside a Group page, since
- * nothing else on that screen says which household is about to be edited.
+ * Whose settings a page holds: the Group's (written for everyone in it), the
+ * Member's own in this Group (on their `memberships` row, APP-627), or this
+ * phone's. Settings › Modules names the Group beside a Group or Member page,
+ * since nothing else on that screen says which household is about to be
+ * edited.
  */
+export type ModuleSettingsScope = 'group' | 'member' | 'phone'
+
 export const MODULE_SETTINGS_SCOPE = {
   'baby-log': 'group',
+  calendar: 'member',
   groceries: 'group',
   'meal-planner': 'group',
   tasks: 'phone',
-} as const satisfies Record<ModuleSettingsId, 'group' | 'phone'>
+} as const satisfies Record<ModuleSettingsId, ModuleSettingsScope>
+
+/** Whether a page's settings belong to one Group, so its row names it. */
+export function namesGroup(moduleId: ModuleSettingsId) {
+  return MODULE_SETTINGS_SCOPE[moduleId] !== 'phone'
+}
 
 /** Which stack the page is pushed in: the Module's own, or Settings'. */
 export type ModuleSettingsDoor = 'all' | 'settings'

@@ -10,7 +10,6 @@ import type {
   OverlayMeal,
   OverlayTask,
 } from '@gather/core/calendar-overlay'
-import Constants from 'expo-constants'
 import { Stack } from 'expo-router'
 import {
   type ReactNode,
@@ -20,21 +19,17 @@ import {
   useRef,
   useState,
 } from 'react'
-import {
-  type FlatList,
-  Platform,
-  Pressable,
-  StatusBar,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { type FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { haptics } from '../../feedback/haptics'
 import { useI18n } from '../../i18n'
+import { moduleSettingsRoute } from '../../settings/module-pages'
 import { RADIUS, TYPE, useTokens } from '../../theme/tokens'
+import { ModuleHeaderButtons } from '../../ui/module-header-buttons'
 import { CalendarAgenda } from './CalendarAgenda'
 import { CalendarHeader } from './CalendarHeader'
+import { monthTitle } from './calendarLabels'
 import {
   agendaRangeAround,
   agendaRangeForJump,
@@ -80,11 +75,12 @@ export interface CalendarScreenProps {
   onRefresh?: () => Promise<unknown>
   preferredView: CalendarView
   sourceNodes: ReactNode
-  onViewChange: (view: CalendarView) => void
-  onOpenCalendars: () => void
-  onOpenPeople: () => void
-  /** The header menu's Add event: opens the composer. */
-  onAddEvent: () => void
+  /**
+   * Saves the view. The promise settles once the saved view is back in
+   * `preferredView` (Convex resolves a mutation only after its queries show
+   * it), so the root can tell its own saves from a change made in Settings.
+   */
+  onViewChange: (view: CalendarView) => Promise<unknown>
   hasDraft: boolean
   onResumeDraft: () => void
   /** APP-343: open a meal or task in its own Module, or tick a task off. */
@@ -103,28 +99,43 @@ export function CalendarScreen({
   preferredView,
   sourceNodes,
   onViewChange,
-  onOpenCalendars,
-  onOpenPeople,
-  onAddEvent,
   hasDraft,
   onResumeDraft,
   onMeal,
   onTask,
   onToggleTask,
 }: CalendarScreenProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const tokens = useTokens('home')
   const insets = useSafeAreaInsets()
-  const topInset = Math.max(
-    insets.top,
-    StatusBar.currentHeight ?? 0,
-    Constants.statusBarHeight ?? 0,
-    Platform.OS === 'android' ? 52 : 0,
-  )
   const listRef = useRef<FlatList<AgendaRow>>(null)
   const [navigation, setNavigation] = useState(() =>
     initialCalendarNavigation(today, preferredView),
   )
+  /**
+   * This root's saves still in flight. While any is, `preferredView` may be
+   * an earlier one's echo, not a new choice: Month then Agenda tapped quickly
+   * must not bounce back to Month when Month's save lands first.
+   */
+  const ownSaves = useRef(0)
+  const saveView = (view: CalendarView) => {
+    ownSaves.current += 1
+    onViewChange(view)
+      .catch(() => haptics.actionFailed())
+      .finally(() => {
+        ownSaves.current -= 1
+      })
+  }
+  // "Opens in" changed in Calendar settings while this root stayed mounted
+  // under it: show that view on the way back, keeping the date and scroll.
+  useEffect(() => {
+    if (ownSaves.current > 0) return
+    setNavigation((current) =>
+      current.preferredView === preferredView
+        ? current
+        : setCalendarView(current, preferredView),
+    )
+  }, [preferredView])
   /**
    * The date of the first agenda row while the person scrolls. It drives the
    * header (month, week, selection) and Add, but never moves the list: only a
@@ -176,12 +187,32 @@ export function CalendarScreen({
     // The preference, not the presentation: after an automatic collapse the
     // header already shows Week, and a drag that keeps it there is a choice.
     if (next.preferredView !== navigation.preferredView)
-      onViewChange(next.preferredView)
+      saveView(next.preferredView)
   }
 
   return (
     <>
-      <Stack.Screen options={{ headerShown: false }} />
+      {/* The native bar every Module root has (APP-627): back, the visible
+          month inline, then search and the gear. Today and the views sit in
+          the row under it. */}
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: monthTitle(shownDate, locale),
+          headerLargeTitle: false,
+          headerTransparent: false,
+          headerShadowVisible: false,
+          headerStyle: { backgroundColor: tokens.ground },
+          headerRight: () => (
+            <ModuleHeaderButtons
+              testID="calendar"
+              moduleLabel={t.modules.byId.calendar.label}
+              search="calendar"
+              settingsHref={moduleSettingsRoute('calendar', 'all')}
+            />
+          ),
+        }}
+      />
       <View
         testID="calendar-screen"
         style={[
@@ -197,7 +228,6 @@ export function CalendarScreen({
           today={today}
           presentation={navigation.presentation}
           progress={navigation.headerProgress}
-          topInset={topInset}
           events={data.events}
           people={data.people}
           overlayDates={overlayDates}
@@ -214,11 +244,8 @@ export function CalendarScreen({
           }
           onView={(view: CalendarView) => {
             setNavigation((current) => setCalendarView(current, view))
-            onViewChange(view)
+            if (view !== navigation.preferredView) saveView(view)
           }}
-          onOpenCalendars={onOpenCalendars}
-          onOpenPeople={onOpenPeople}
-          onAddEvent={onAddEvent}
         />
         {/* box-none: the row itself never takes a touch, but the draft pill does. */}
         <View style={styles.status} pointerEvents="box-none">

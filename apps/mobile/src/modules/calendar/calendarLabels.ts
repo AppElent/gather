@@ -7,3 +7,14 @@
 export function headingCase(text: string, locale: string) {
   return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)
 }
+
+/** The month a date is in, as the Calendar's native title shows it: "November 2026". */
+export function monthTitle(date: string, locale: string) {
+  return headingCase(
+    new Date(`${date}T12:00:00`).toLocaleDateString(locale, {
+      month: 'long',
+      year: 'numeric',
+    }),
+    locale,
+  )
+}

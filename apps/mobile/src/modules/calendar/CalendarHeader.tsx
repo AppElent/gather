@@ -1,4 +1,3 @@
-import { MenuView } from '@expo/ui/community/menu'
 import {
   type CalendarEvent,
   type CalendarPerson,
@@ -29,12 +28,9 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets'
 
 import { WeekdayStrip } from '../../components/MonthGridView'
+import { Segmented } from '../../components/Segmented'
 import { useI18n } from '../../i18n'
-import { useModuleSearch } from '../../search/ModuleSearchButton'
-import { UI_ICONS } from '../../theme/icons'
-import { RADIUS, SIZE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
-import { headingCase } from './calendarLabels'
-import { calendarMenuActions, pressCalendarMenu } from './calendarMenu'
+import { RADIUS, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { settleTarget } from './calendarNavigation'
 
 export interface CalendarHeaderProps {
@@ -51,12 +47,8 @@ export interface CalendarHeaderProps {
   onToggle: () => void
   /** A vertical header drag ended at `progress` (0 week, 1 month), moving at `velocity` points a second (positive is down). */
   onSettle: (progress: number, velocity: number) => void
+  /** The view switch under the native bar (APP-627). */
   onView: (view: CalendarView) => void
-  onOpenCalendars: () => void
-  onOpenPeople: () => void
-  /** Opens the add-event composer, the same one as the floating button. */
-  onAddEvent: () => void
-  topInset?: number
 }
 
 function displayDate(
@@ -342,10 +334,8 @@ const SPRING = {
 }
 
 export function CalendarHeader(props: CalendarHeaderProps) {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const tokens = useTokens('home')
-  const More = UI_ICONS.CircleEllipsis
-  const search = useModuleSearch('calendar')
   /** What the header shows, 0 week to 1 month: the finger's, then the spring's. */
   const shown = useSharedValue(props.progress)
   /** While a drag or a settle runs, the header is clipped to `shown`. */
@@ -525,13 +515,6 @@ export function CalendarHeader(props: CalendarHeaderProps) {
           previous: t.calendar.accessibility.previousWeek,
           next: t.calendar.accessibility.nextWeek,
         }
-  const title = headingCase(
-    displayDate(props.activeDate, locale, {
-      month: 'long',
-      year: 'numeric',
-    }),
-    locale,
-  )
 
   return (
     <Animated.View
@@ -543,54 +526,40 @@ export function CalendarHeader(props: CalendarHeaderProps) {
     >
       {/* Measured here, inside the clip: this view keeps its natural height
           whatever the container is clipped to. */}
-      <View onLayout={onLayout} style={{ paddingTop: props.topInset ?? 0 }}>
+      <View onLayout={onLayout}>
+      {/* Under the native bar, which holds the month, search and the gear
+          (APP-627): Today, then the views. The selection is the presentation,
+          so a drag between Week and Month moves it too. */}
       <View style={styles.toolbar}>
         <Pressable
           testID="calendar-today"
           accessibilityRole="button"
           accessibilityLabel={t.calendar.accessibility.today}
           onPress={() => props.onSelectDate(props.today)}
-          style={styles.today}
+          hitSlop={4}
+          style={[
+            styles.today,
+            { backgroundColor: tokens.surface, borderColor: tokens.hair },
+          ]}
         >
           <Text style={[styles.todayText, { color: tokens.accentText }]}>
             {t.calendar.today}
           </Text>
         </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={title}
-          onPress={() => props.onSelectDate(props.activeDate)}
-          style={styles.titleButton}
-        >
-          <Text style={[styles.title, { color: tokens.ink }]}>{title}</Text>
-        </Pressable>
-        <View style={styles.actions}>
-          {/* Search first, as in every Module's header (APP-613). */}
-          <Pressable
-            testID="calendar-search"
-            accessibilityRole="button"
-            accessibilityLabel={search.label}
-            onPress={search.open}
-            style={[styles.iconButton, { backgroundColor: tokens.surface2 }]}
-          >
-            <UI_ICONS.Search size={19} color={tokens.ink} />
-          </Pressable>
-          <MenuView
-            shouldOpenOnLongPress={false}
-            actions={calendarMenuActions(t, props.presentation)}
-            onPressAction={({ nativeEvent }) =>
-              pressCalendarMenu(nativeEvent.event, props)
-            }
-          >
-            <Pressable
-              testID="calendar-view-menu"
-              accessibilityRole="button"
-              accessibilityLabel={t.calendar.accessibility.viewMenu}
-              style={[styles.iconButton, { backgroundColor: tokens.surface2 }]}
-            >
-              <More size={19} color={tokens.ink} />
-            </Pressable>
-          </MenuView>
+        <View testID="calendar-view-switch" style={styles.views}>
+          <Segmented<CalendarView>
+            compact
+            options={[
+              { value: 'month', label: t.calendar.views.month },
+              { value: 'week', label: t.calendar.views.week },
+              { value: 'agenda', label: t.calendar.views.agenda },
+            ]}
+            value={props.presentation}
+            // Every tap, the selected segment too: after an automatic collapse
+            // Week is shown but Month is still the saved view, and tapping
+            // Week is how a Member keeps it.
+            onChange={props.onView}
+          />
         </View>
       </View>
       {/* One drag surface over the handle and the dates: vertical moves
@@ -648,24 +617,22 @@ const styles = StyleSheet.create({
   container: { overflow: 'hidden', paddingHorizontal: 12 },
   rowsClip: { overflow: 'hidden' },
   toolbar: {
-    minHeight: 54,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+    gap: 10,
+    paddingHorizontal: 4,
   },
-  today: { minWidth: 54, minHeight: SIZE.hitMin, justifyContent: 'center' },
-  todayText: { ...TYPE.bodyStrong },
-  titleButton: { flexShrink: 1, minHeight: SIZE.hitMin, justifyContent: 'center' },
-  title: { ...TYPE.title2 },
-  actions: { flexDirection: 'row', gap: 7 },
-  iconButton: {
-    width: SIZE.hitMin,
-    height: SIZE.hitMin,
+  // The approved 36 pt pill; `hitSlop` makes its target 44 pt.
+  today: {
+    minHeight: 36,
+    paddingHorizontal: 14,
     borderRadius: RADIUS.pill,
-    alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
     justifyContent: 'center',
   },
+  todayText: { ...TYPE.subhead, fontWeight: '600' },
+  views: { flex: 1 },
   handleArea: { minHeight: 26, alignItems: 'center', justifyContent: 'center' },
   handle: { width: 42, height: 5, borderRadius: 3 },
   pager: { flexDirection: 'row', alignItems: 'center' },

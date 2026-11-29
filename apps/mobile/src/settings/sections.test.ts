@@ -25,7 +25,7 @@ describe('the Settings list', () => {
       sections.map(({ id, entries }) => [id, entries.map((e) => e.id)]),
     ).toEqual([
       ['account', ['account', 'groups', 'notifications']],
-      ['modules', ['baby-log', 'groceries', 'meal-planner', 'tasks']],
+      ['modules', ['baby-log', 'calendar', 'groceries', 'meal-planner', 'tasks']],
       ['phone', ['appearance', 'language']],
       ['about', ['privacy', 'data-sources', 'report-problem']],
     ])
@@ -116,6 +116,8 @@ describe('the Settings list', () => {
   test("a Module's row names the Group it edits, since nothing else on the screen does", () => {
     expect(sections[1].entries.map(({ value }) => value)).toEqual([
       'Huize Jansen',
+      // Calendar's are the Member's own, but still in this Group (APP-627).
+      'Huize Jansen',
       'Huize Jansen',
       'Huize Jansen',
       // Tasks settings are this phone's, the same in every Group.
@@ -124,12 +126,18 @@ describe('the Settings list', () => {
   })
 
   test('a Group name is searchable, which is what putting it in the value buys', () => {
-    expect(idsFor('huize')).toEqual(['baby-log', 'groceries', 'meal-planner'])
+    expect(idsFor('huize')).toEqual([
+      'baby-log',
+      'calendar',
+      'groceries',
+      'meal-planner',
+    ])
   })
 
   test('every Module row opens the page its gear opens, in the Settings stack (APP-611)', () => {
     expect(sections[1].entries.map(({ href }) => href)).toEqual([
       '/settings/baby-log',
+      '/settings/calendar',
       '/settings/groceries',
       '/settings/meal-planner',
       '/settings/tasks',
@@ -151,6 +159,7 @@ describe('the Settings list', () => {
       (id) => id !== 'baby-log',
     )
     expect(live[1].entries.map(({ id }) => id)).toEqual([
+      'calendar',
       'groceries',
       'meal-planner',
       'tasks',
