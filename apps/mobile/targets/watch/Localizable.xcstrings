@@ -1,6 +1,39 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@, check off": {
+      "comment": "VoiceOver, an open grocery item; %@ is its name and amount.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, afvinken"
+          }
+        }
+      }
+    },
+    "%@, put back": {
+      "comment": "VoiceOver, a checked grocery item; %@ is its name and amount.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, terugzetten"
+          }
+        }
+      }
+    },
+    "%@, waiting to be added": {
+      "comment": "VoiceOver, an item added on the watch the server has not read yet.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, wacht op toevoegen"
+          }
+        }
+      }
+    },
     "%lld appointments": {
       "comment": "Today row summary, first half: events today.",
       "localizations": {
@@ -176,6 +209,17 @@
         }
       }
     },
+    "Add": {
+      "comment": "Groceries, the button that opens dictation to add an item.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toevoegen"
+          }
+        }
+      }
+    },
     "Add them in Gather on your iPhone.": {
       "comment": "Cards, empty: adding cards happens on the phone.",
       "localizations": {
@@ -183,6 +227,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Voeg ze toe in Gather op je iPhone."
+          }
+        }
+      }
+    },
+    "Added": {
+      "comment": "Groceries, the two-second card showing the item as Gather read it.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toegevoegd"
           }
         }
       }
@@ -264,6 +319,17 @@
         }
       }
     },
+    "Everything is in your basket": {
+      "comment": "Groceries, nothing left open on the list.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles in je mandje"
+          }
+        }
+      }
+    },
     "Gather": {
       "comment": "The app's name, in the title bar before the Group is known.",
       "shouldTranslate": false
@@ -297,6 +363,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laat dit nummer intypen aan de kassa."
+          }
+        }
+      }
+    },
+    "In your basket · %lld": {
+      "comment": "Groceries, the header above checked items; %lld is how many.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In je mandje · %lld"
           }
         }
       }
@@ -345,6 +422,17 @@
         }
       }
     },
+    "Make one in Gather on your iPhone.": {
+      "comment": "Groceries, under “No grocery list yet”.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maak er een in Gather op je iPhone."
+          }
+        }
+      }
+    },
     "No cards yet": {
       "comment": "Cards: the Group has no loyalty cards.",
       "localizations": {
@@ -352,6 +440,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nog geen kaarten"
+          }
+        }
+      }
+    },
+    "No grocery list yet": {
+      "comment": "Groceries, when the Group keeps no grocery list in Gather.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog geen boodschappenlijst"
           }
         }
       }
@@ -374,6 +473,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niet bijgewerkt"
+          }
+        }
+      }
+    },
+    "Nothing left on the %@ list.": {
+      "comment": "Groceries, under “Everything is in your basket”; %@ is the list's name.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niets meer op de lijst van %@."
           }
         }
       }
@@ -547,6 +657,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opnieuw"
+          }
+        }
+      }
+    },
+    "What do you need?": {
+      "comment": "Groceries, the prompt of the system input behind Add.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wat heb je nodig?"
           }
         }
       }

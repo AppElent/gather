@@ -140,6 +140,16 @@ final class WatchClientTests: XCTestCase {
     }
   }
 
+  func testACancelledRequestIsNotOffline() async {
+    do {
+      _ = try await WatchClient(pairing: pairing, transport: FakeTransport(error: URLError(.cancelled)))
+        .get("groceries")
+      XCTFail("expected cancellation")
+    } catch {
+      XCTAssertTrue(error is CancellationError)
+    }
+  }
+
   func testPostsChanges() async throws {
     let transport = FakeTransport(status: 200, body: #"{"version":1,"results":[{"key":"k-12345678","ok":true,"taskId":"t"}]}"#)
     let results = try await WatchClient(pairing: pairing, transport: transport)

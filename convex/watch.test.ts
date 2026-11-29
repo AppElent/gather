@@ -564,20 +564,37 @@ describe('reading', () => {
     const { t, groceries, market } = await setup()
     await task(t, groceries, 'melk', { category: 'dairy', quantity: 2 })
     await task(t, groceries, 'iets')
-    await task(t, groceries, 'kaas', { done: true, doneAt: 2000 })
+    await task(t, groceries, 'kaas', {
+      category: 'cheese_deli',
+      done: true,
+      doneAt: 2000,
+    })
     await task(t, groceries, 'oud', { done: true, doneAt: 500 })
-    await t.run((ctx) => ctx.db.patch(groceries, { checkedClearedAt: 1000 }))
+    await t.run((ctx) =>
+      ctx.db.patch(groceries, {
+        checkedClearedAt: 1000,
+        aisleOrder: ['other', 'dairy'],
+      }),
+    )
     await task(t, market, 'bloemen')
     const { key } = await pair(t)
-    expect(await (await get(t, 'groceries', key)).json()).toMatchObject({
+    const answer = await (await get(t, 'groceries', key)).json()
+    expect(answer).toMatchObject({
       version: 1,
       list: { id: groceries, name: 'Boodschappen' },
       sections: [
-        { aisle: 'dairy', items: [{ title: 'melk', quantity: 2 }] },
-        { aisle: 'other', items: [{ title: 'iets' }] },
+        { aisle: 'other', items: [{ title: 'iets', aisle: 'other' }] },
+        {
+          aisle: 'dairy',
+          items: [{ title: 'melk', quantity: 2, aisle: 'dairy' }],
+        },
       ],
-      checked: [{ title: 'kaas' }],
+      // Its aisle travels along, so the watch can put it back offline.
+      checked: [{ title: 'kaas', aisle: 'cheese_deli' }],
     })
+    // Every aisle, the list's own first, for an aisle the watch fills offline.
+    expect(answer.aisleOrder.slice(0, 3)).toEqual(['other', 'dairy', 'produce'])
+    expect(answer.aisleOrder).toHaveLength(14)
     const other = await pair(t, { groceryListId: market })
     expect(await (await get(t, 'groceries', other.key)).json()).toMatchObject({
       list: { id: market },

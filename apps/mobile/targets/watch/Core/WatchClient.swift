@@ -68,6 +68,9 @@ public struct WatchClient: Sendable {
       (data, response) = try await transport.send(request)
     } catch is CancellationError {
       throw CancellationError()
+    } catch let error as URLError where error.code == .cancelled {
+      // The screen asking went away (a lowered wrist): not a lost network.
+      throw CancellationError()
     } catch {
       throw WatchAPIError.offline
     }

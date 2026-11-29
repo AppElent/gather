@@ -28,6 +28,9 @@ final class WatchStore: ObservableObject {
   /// The last refresh failed and there is no copy to show.
   @Published private(set) var failedWithoutCopy = false
   @Published private(set) var pendingChanges = 0
+  /// What waits in the outbox, oldest first, so a Module draws its changes
+  /// made offline over its last copy, also after the app was closed.
+  @Published private(set) var pending: [Change] = []
 
   private var pairing: Pairing?
   private let cache: SnapshotCache
@@ -172,24 +175,42 @@ final class WatchStore: ObservableObject {
 
   // MARK: - Changes
 
-  /// Queues a change and sends it when it can. The Module shows it at once;
-  /// `onRefused` runs if the server refuses it for good, to undo it.
+  /// Queues a change and sends it when it can. The Module shows it at once
+  /// and gets the queued change back, or nil when it could not be kept;
+  /// `onRefused` runs if the server refuses it for good, to undo it, and
+  /// `onApplied` when the server took it.
+  @discardableResult
   func submit(
     _ kind: String, _ fields: [String: JSONValue], from module: any WatchModule,
+    onApplied: @escaping @MainActor (ChangeResult) -> Void = { _ in },
     onRefused: @escaping @MainActor (ChangeResult) -> Void = { _ in }
-  ) async {
+  ) async -> Change? {
     precondition(module.changes.contains(kind), "\(module.id) does not send \(kind)")
+    let change: Change
     do {
-      let change = try await outbox.enqueue(kind: kind, fields: fields)
+      change = try await outbox.enqueue(kind: kind, fields: fields)
       refusals[change.key] = onRefused
+      applied[change.key] = onApplied
     } catch {
       NSLog("[watch] could not queue \(kind): \(error)")
       Haptics.refused()
-      return
+      return nil
     }
     Haptics.changed()
-    pendingChanges = await outbox.count
-    guard let pairing else { return }
+    await countPending()
+    guard let pairing else { return change }
+    if await flush(WatchClient(pairing: pairing, transport: transport)) == .keyRevoked {
+      await wipe(phase: .revoked)
+    }
+    return change
+  }
+
+  /// Sends what waits in the outbox, if anything: a Module's own refresh
+  /// calls it, so changes go out once the server answers again, also when
+  /// the network path never changed.
+  func sendPending() async {
+    guard pendingChanges > 0, let pairing else { return }
+    if let pausedUntil, pausedUntil > Date() { return }
     if await flush(WatchClient(pairing: pairing, transport: transport)) == .keyRevoked {
       await wipe(phase: .revoked)
     }
@@ -202,6 +223,12 @@ final class WatchStore: ObservableObject {
   }
 
   private var refusals: [String: @MainActor (ChangeResult) -> Void] = [:]
+  private var applied: [String: @MainActor (ChangeResult) -> Void] = [:]
+
+  private func countPending() async {
+    pending = await outbox.pending
+    pendingChanges = pending.count
+  }
 
   /// Sends the outbox; returns why it stopped, if it did. Nil when the
   /// pairing changed meanwhile: that answer was for another key.
@@ -209,12 +236,19 @@ final class WatchStore: ObservableObject {
     let started = epoch
     let outcome = await outbox.flush { changes in try await client.send(changes) }
     guard epoch == started else { return nil }
-    for result in outcome.applied { if let key = result.key { refusals[key] = nil } }
+    for result in outcome.applied {
+      guard let key = result.key else { continue }
+      refusals[key] = nil
+      applied.removeValue(forKey: key)?(result)
+    }
     for result in outcome.rejected {
-      if let key = result.key, let undo = refusals.removeValue(forKey: key) { undo(result) }
+      if let key = result.key {
+        applied[key] = nil
+        refusals.removeValue(forKey: key)?(result)
+      }
       Haptics.refused()
     }
-    pendingChanges = outcome.remaining
+    await countPending()
     if let stopped = outcome.stoppedBy, stopped != .keyRevoked { handle(stopped) }
     return outcome.stoppedBy
   }
@@ -263,15 +297,17 @@ final class WatchStore: ObservableObject {
     await cache.wipe()
     await outbox.wipe()
     refusals = [:]
+    applied = [:]
     modules = []
     updatedAt = nil
     pendingChanges = 0
+    pending = []
     failedWithoutCopy = false
     isOffline = false
   }
 
   private func loadCopies() async {
-    pendingChanges = await outbox.count
+    await countPending()
     guard pairing != nil else { return }
     if let snapshot = await cache.load(Self.modulesSnapshot, version: Self.modulesVersion),
       let list = try? JSONDecoder().decode(ModuleList.self, from: snapshot.data)

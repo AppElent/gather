@@ -1,8 +1,8 @@
 import SwiftUI
 
 // The three MVP Modules' start-list rows (`designs/watch/Main.dc.html`,
-// direction A). Each one's screens are its own issue and replace
-// `ModulePlaceholder`: Groceries APP-655, Loyalty cards APP-657. Today is
+// direction A). Each one's screens are its own issue: Groceries APP-655
+// (`GroceriesScreen`), Loyalty cards APP-657 (`CardsScreen`). Today is
 // `TodayModule.swift` (APP-656).
 
 struct GroceriesModule: WatchModule {
@@ -19,7 +19,7 @@ struct GroceriesModule: WatchModule {
     String(localized: "\(entry.count("open")) open")
   }
 
-  func root(_ store: WatchStore) -> AnyView { AnyView(ModulePlaceholder(module: self)) }
+  func root(_ store: WatchStore) -> AnyView { AnyView(GroceriesScreen(module: self, store: store)) }
 }
 
 struct CardsModule: WatchModule {
