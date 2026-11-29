@@ -1638,9 +1638,14 @@ export const groceryHabits = query({
     // A name open on another grocery list (another store) is not suggested
     // here (APP-568): the first list in the Group's order names it.
     const otherStore = new Map<string, string>()
+    // A repeating item waiting off its list for its next date is not on it.
+    const today = groupToday(group)
     for (const list of [...grocery].sort((a, b) => a.order - b.order)) {
       if (list._id === target._id) continue
-      for (const task of await openOn(list)) {
+      const onList = (await withEverChecked(ctx, await openOn(list))).filter(
+        (task) => onShoppingList(task, today),
+      )
+      for (const task of onList) {
         const key = groceryTitleKey(task.title)
         if (!otherStore.has(key)) otherStore.set(key, list.name)
       }

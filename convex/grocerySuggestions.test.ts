@@ -569,6 +569,33 @@ describe('a name open on another store’s list (APP-568)', () => {
     expect(there.elsewhere).toEqual([])
   })
 
+  test('a repeating item waiting off the other list for its date does not count', async () => {
+    const s = await seed()
+    await bought(s, s.groceries, 'melk', [12, 8, 4])
+    await s.t.run(async (ctx) => {
+      const taskId = await ctx.db.insert('tasks', {
+        listId: s.market,
+        title: 'melk',
+        done: false,
+        dueDate: '2999-01-01',
+        repeat: { mode: 'afterDone', every: 1, unit: 'week' },
+        createdBy: s.userId,
+        order: 0,
+      })
+      await ctx.db.insert('taskCompletions', {
+        groupId: s.groupId,
+        taskId,
+        completedBy: s.userId,
+        completedAt: s.now,
+        completedOn: '2026-11-29',
+        nextDueDate: '2999-01-01',
+      })
+    })
+    const here = await read(s)
+    expect(titles(here.suggestions)).toEqual(['melk'])
+    expect(here.elsewhere).toEqual([])
+  })
+
   test('a list that is not a grocery list does not count', async () => {
     const s = await seed()
     await bought(s, s.groceries, 'melk', [12, 8, 4])
@@ -618,6 +645,23 @@ describe('the hidden names of a list (APP-568)', () => {
       lists.find((l) => l._id === s.groceries)?.hiddenSuggestionCount,
     ).toBe(2)
     expect(lists.find((l) => l._id === s.market)?.hiddenSuggestionCount).toBe(0)
+  })
+
+  test('Show again takes a stored key that is not its own key again', async () => {
+    const s = await seed()
+    // "pindakaas" is kept as a key that keys to something else again.
+    await s.as.mutation(api.taskLists.hideSuggestion, {
+      groupSlug: SLUG,
+      listId: s.groceries,
+      title: 'pindakaas',
+    })
+    const [stored] = (await read(s)).hidden
+    await s.as.mutation(api.taskLists.unhideSuggestion, {
+      groupSlug: SLUG,
+      listId: s.groceries,
+      title: stored.key,
+    })
+    expect((await read(s)).hidden).toEqual([])
   })
 
   test('Show all again empties them on this list only', async () => {

@@ -517,14 +517,21 @@ export const hideSuggestion = mutation({
   },
 })
 
-/** The undo of `hideSuggestion`: the name can be suggested again. */
+/**
+ * The undo of `hideSuggestion`: the name can be suggested again. Takes the
+ * title, or a stored key exactly as the Hidden suggestions sheet has it
+ * (APP-568): a key is not always its own key again ("pindakaas" is kept as
+ * "pindakas", which keys to something else).
+ */
 export const unhideSuggestion = mutation({
   args: { listId: v.id('taskLists'), groupSlug: v.string(), title: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const list = await requireSuggestionsList(ctx, args.groupSlug, args.listId)
-    const key = suggestionKey(args.title)
     const hidden = list.hiddenSuggestions ?? []
+    const key = hidden.includes(args.title)
+      ? args.title
+      : suggestionKey(args.title)
     if (!hidden.includes(key)) return null
     const rest = hidden.filter((name) => name !== key)
     await ctx.db.patch(args.listId, {

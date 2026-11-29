@@ -8,7 +8,7 @@
  */
 import { capitalise } from '@gather/core/groceries'
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import { NativeSheet } from '../../components/NativeSheet'
 import { haptics } from '../../feedback/haptics'
@@ -48,7 +48,8 @@ export function HiddenSuggestionsSheet({
 
   const showAgain = (name: { key: string; title: string }) => {
     leave(name.key, true)
-    actions.unhideSuggestion(list.id, name.title).then(
+    // By its stored key: a key is not always its own key again (APP-568).
+    actions.unhideSuggestion(list.id, name.key).then(
       () => {
         haptics.selectionChanged()
         if (hidden.length === 1) onClose()
@@ -75,9 +76,15 @@ export function HiddenSuggestionsSheet({
       title={words.title}
       onClose={onClose}
       background="ground"
+      maxHeight={0.94}
+      fill
       doneBar
     >
-      <View style={styles.body} testID="hidden-suggestions">
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        testID="hidden-suggestions"
+      >
         <Text style={[styles.intro, { color: tokens.muted }]}>
           {fmt(words.intro, { list: list.name })}
         </Text>
@@ -112,7 +119,7 @@ export function HiddenSuggestionsSheet({
         <Text style={[styles.footer, { color: tokens.muted }]}>
           {words.footer}
         </Text>
-      </View>
+      </ScrollView>
     </NativeSheet>
   )
 }
@@ -152,6 +159,7 @@ function HiddenRow({
 }
 
 const styles = StyleSheet.create({
+  scroll: { flex: 1 },
   body: { gap: SPACE[4] },
   intro: { ...TYPE.subhead, paddingHorizontal: SPACE[1] },
   row: {
