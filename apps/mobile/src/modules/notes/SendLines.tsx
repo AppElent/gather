@@ -469,7 +469,7 @@ function SheetRow({
         {children}
       </View>
       <View style={styles.sheetRowText}>
-        <Text style={[styles.text, { color: tokens.ink }]}>{label}</Text>
+        <Text style={[styles.label, { color: tokens.ink }]}>{label}</Text>
         {detail ? (
           <Text style={[styles.detail, { color: tokens.muted }]}>{detail}</Text>
         ) : null}
@@ -568,5 +568,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sheetRowText: { flex: 1, gap: 1 },
+  label: { ...TYPE.body },
   detail: { ...TYPE.footnote },
 })
