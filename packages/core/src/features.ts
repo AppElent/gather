@@ -423,6 +423,7 @@ export const FEATURES = defineFeatures([
       mobile: [
         '(app)/(tabs)/all/calendar/**',
         '(app)/(tabs)/search/calendar/**',
+        '(app)/(tabs)/settings/calendar',
       ],
     },
   },

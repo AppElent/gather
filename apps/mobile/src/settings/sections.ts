@@ -22,9 +22,9 @@ import { legalPageUrl } from '@gather/core/legal'
 import type { Messages } from '../i18n'
 import {
   MODULE_SETTINGS_PAGES,
-  MODULE_SETTINGS_SCOPE,
   type ModuleSettingsId,
   moduleSettingsHref,
+  namesGroup,
 } from './module-pages'
 
 export type SettingsSectionId =
@@ -181,9 +181,7 @@ export function settingsSections(
       (id): SettingsEntry => ({
         id,
         label: t.modules.byId[id].label,
-        ...(MODULE_SETTINGS_SCOPE[id] === 'group'
-          ? { value: values.groupName }
-          : {}),
+        ...(namesGroup(id) ? { value: values.groupName } : {}),
         href: moduleSettingsHref(id, 'settings'),
       }),
     )

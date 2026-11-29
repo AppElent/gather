@@ -84,18 +84,12 @@ vi.mock('./CalendarEditor', () => ({
 }))
 vi.mock('./CalendarScreen', () => ({
   CalendarScreen: (props: {
-    onAddEvent: () => void
     onEvent: (event: unknown) => void
     onToggleTask: (task: unknown) => void
   }) =>
     createElement(
       'div',
       null,
-      createElement('button', {
-        type: 'button',
-        'data-testid': 'menu-add-event',
-        onClick: props.onAddEvent,
-      }),
       createElement('button', {
         type: 'button',
         'data-testid': 'open-event',
@@ -205,33 +199,13 @@ test('a second tap on a task ring waits for the first to land', async () => {
   unmount()
 })
 
-test('the menu opens the add button’s composer, once', () => {
+// The ⋯ menu is gone (APP-627): the floating button is the one way to add.
+test('the floating button opens the composer', () => {
   const { container, unmount } = mount(createElement(ConnectedCalendarScreen))
   expect(count(container, 'composer')).toBe(0)
-
-  press(container, 'menu-add-event')
-  expect(count(container, 'composer')).toBe(1)
-  expect(count(container, 'add-event')).toBe(0)
-
-  // Chosen again while it is open, it is still the one composer.
-  press(container, 'menu-add-event')
-  expect(count(container, 'composer')).toBe(1)
-
-  // Closed, the floating button is back and opens the same composer.
-  press(container, 'composer')
-  expect(count(container, 'add-event')).toBe(1)
   press(container, 'add-event')
   expect(count(container, 'composer')).toBe(1)
-  unmount()
-})
-
-test('the menu does nothing while the full editor is up', () => {
-  const { container, unmount } = mount(createElement(ConnectedCalendarScreen))
-  press(container, 'open-event')
-  expect(count(container, 'editor')).toBe(1)
-
-  press(container, 'menu-add-event')
-  expect(count(container, 'composer')).toBe(0)
+  expect(count(container, 'add-event')).toBe(0)
   unmount()
 })
 

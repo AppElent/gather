@@ -1,9 +1,5 @@
 import { useAuth } from '@clerk/expo'
-import type {
-  CalendarEvent,
-  CalendarPeopleFilter,
-  CalendarView,
-} from '@gather/core/calendar'
+import type { CalendarEvent, CalendarView } from '@gather/core/calendar'
 import { todayIn } from '@gather/core/civil-date'
 import { asksAboutSubtasks } from '@gather/core/subtasks'
 import { deviceTimeZone } from '@gather/core/time-zones'
@@ -24,7 +20,6 @@ import { dueLabel } from '../tasks/taskDates'
 import { AddEvent, type HandOver } from './AddEventComposer'
 import { CalendarEditor } from './CalendarEditor'
 import { CalendarEventSource } from './CalendarEventSource'
-import { CalendarFilters } from './CalendarFilters'
 import { CalendarManagementSheet } from './CalendarManagementSheet'
 import { CalendarScreen } from './CalendarScreen'
 import { isDraftDirty } from './calendarDraft'
@@ -43,7 +38,6 @@ export function ConnectedCalendarScreen() {
     setLastToday(today)
     if (activeDate === lastToday) setActiveDate(today)
   }
-  const [filterSheet, setFilterSheet] = useState<'people' | null>(null)
   const [management, setManagement] = useState(false)
   const data = useCalendarData(group.slug, activeDate)
   const setPreferences = useMutation(api.calendar.setPreferences)
@@ -60,17 +54,6 @@ export function ConnectedCalendarScreen() {
 
   const saveView = (view: CalendarView) => {
     void setPreferences({ groupSlug: group.slug, view })
-  }
-  const savePeople = (peopleFilter: CalendarPeopleFilter | null) => {
-    void setPreferences({
-      groupSlug: group.slug,
-      peopleFilter: peopleFilter
-        ? {
-            userIds: [...peopleFilter.userIds] as Id<'users'>[],
-            includeUnassigned: peopleFilter.includeUnassigned,
-          }
-        : null,
-    })
   }
   const sourceNodes = data.sources.map((source) => (
     <CalendarEventSource
@@ -188,12 +171,6 @@ export function ConnectedCalendarScreen() {
         onActiveDate={setActiveDate}
         preferredView={data.view}
         sourceNodes={sourceNodes}
-        onOpenCalendars={() => setManagement(true)}
-        onOpenPeople={() => setFilterSheet('people')}
-        // The floating button's composer: already open, it stays the one.
-        onAddEvent={() => {
-          if (!composerHidden) setComposerOpen(true)
-        }}
         onViewChange={saveView}
         onEvent={openEvent}
         onRefresh={refreshAll}
@@ -285,14 +262,6 @@ export function ConnectedCalendarScreen() {
           setEditorVisible(true)
         }}
       />
-      {filterSheet ? (
-        <CalendarFilters
-          people={data.people}
-          peopleFilter={data.peopleFilter}
-          onClose={() => setFilterSheet(null)}
-          onPeople={savePeople}
-        />
-      ) : null}
       {management ? (
         <CalendarManagementSheet
           groupSlug={group.slug}

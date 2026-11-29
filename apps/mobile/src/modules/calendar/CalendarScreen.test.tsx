@@ -2,7 +2,8 @@
 /**
  * Calendar's selected date follows a Group time zone change when the person
  * was sitting on today, and stays put when they had picked another day
- * (APP-834).
+ * (APP-834). The root draws the native bar with the month, search and the
+ * gear, and the view switch follows the presentation (APP-627).
  */
 import type { ReactNode } from 'react'
 import { act, createElement } from 'react'
@@ -15,6 +16,13 @@ const captured = vi.hoisted(() => ({
   headerToday: '' as string,
   agendaSelectedDate: '' as string,
   onSelectDate: undefined as ((date: string) => void) | undefined,
+  presentation: '' as string,
+  onView: undefined as ((view: 'month' | 'week' | 'agenda') => void) | undefined,
+  onSettle: undefined as
+    | ((progress: number, velocity: number) => void)
+    | undefined,
+  screenOptions: undefined as Record<string, unknown> | undefined,
+  headerButtons: undefined as Record<string, unknown> | undefined,
 }))
 
 vi.mock('react-native', async () => {
@@ -35,7 +43,20 @@ vi.mock('react-native', async () => {
   }
 })
 vi.mock('expo-constants', () => ({ default: { statusBarHeight: 0 } }))
-vi.mock('expo-router', () => ({ Stack: { Screen: () => null } }))
+vi.mock('expo-router', () => ({
+  Stack: {
+    Screen: ({ options }: { options: Record<string, unknown> }) => {
+      captured.screenOptions = options
+      return null
+    },
+  },
+}))
+vi.mock('../../ui/module-header-buttons', () => ({
+  ModuleHeaderButtons: (props: Record<string, unknown>) => {
+    captured.headerButtons = props
+    return null
+  },
+}))
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }))
@@ -56,11 +77,17 @@ vi.mock('./CalendarHeader', () => ({
   CalendarHeader: (props: {
     activeDate: string
     today: string
+    presentation: string
     onSelectDate: (date: string) => void
+    onView: (view: 'month' | 'week' | 'agenda') => void
+    onSettle: (progress: number, velocity: number) => void
   }) => {
     captured.headerActiveDate = props.activeDate
     captured.headerToday = props.today
     captured.onSelectDate = props.onSelectDate
+    captured.presentation = props.presentation
+    captured.onView = props.onView
+    captured.onSettle = props.onSettle
     return null
   },
 }))
@@ -81,9 +108,6 @@ const baseProps = {
   preferredView: 'week' as const,
   sourceNodes: null,
   onViewChange: vi.fn(),
-  onOpenCalendars: vi.fn(),
-  onOpenPeople: vi.fn(),
-  onAddEvent: vi.fn(),
   hasDraft: false,
   onResumeDraft: vi.fn(),
 }
@@ -94,6 +118,9 @@ beforeEach(() => {
   captured.agendaSelectedDate = ''
   captured.onSelectDate = undefined
   baseProps.onActiveDate.mockClear()
+  baseProps.onViewChange.mockClear()
+  captured.screenOptions = undefined
+  captured.headerButtons = undefined
 })
 
 test('selected date follows a zone change when sitting on today', () => {
@@ -128,5 +155,54 @@ test('a date the person chose stays put when the zone changes', () => {
   expect(captured.headerToday).toBe('2026-11-25')
   expect(captured.headerActiveDate).toBe('2026-12-10')
   expect(captured.agendaSelectedDate).toBe('2026-12-10')
+  view.unmount()
+})
+
+test('the root shows the native bar: the month inline, then search and the gear', () => {
+  const view = mount(
+    createElement(CalendarScreen, { ...baseProps, today: '2026-11-24' }),
+  )
+  expect(captured.screenOptions).toMatchObject({
+    headerShown: true,
+    title: 'November 2026',
+    headerLargeTitle: false,
+  })
+  const headerRight = captured.screenOptions?.headerRight as () => ReactNode
+  mount(createElement(() => headerRight()))
+  expect(captured.headerButtons).toMatchObject({
+    moduleLabel: 'Calendar',
+    search: 'calendar',
+    settingsHref: '/all/calendar/settings',
+  })
+
+  // The title follows the visible date.
+  act(() => {
+    captured.onSelectDate?.('2027-01-05')
+  })
+  expect(captured.screenOptions?.title).toBe('January 2027')
+  view.unmount()
+})
+
+test('the view switch picks a view and follows a drag of the strip', () => {
+  const view = mount(
+    createElement(CalendarScreen, { ...baseProps, today: '2026-11-24' }),
+  )
+  expect(captured.presentation).toBe('week')
+
+  act(() => {
+    captured.onView?.('agenda')
+  })
+  expect(captured.presentation).toBe('agenda')
+  expect(baseProps.onViewChange).toHaveBeenLastCalledWith('agenda')
+
+  act(() => {
+    captured.onView?.('week')
+  })
+  // Dragged open: the switch now says Month, and so does the preference.
+  act(() => {
+    captured.onSettle?.(1, 0)
+  })
+  expect(captured.presentation).toBe('month')
+  expect(baseProps.onViewChange).toHaveBeenLastCalledWith('month')
   view.unmount()
 })

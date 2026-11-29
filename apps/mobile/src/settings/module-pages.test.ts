@@ -6,7 +6,9 @@ import { describe, expect, test } from 'vitest'
 import {
   hasModuleSettings,
   MODULE_SETTINGS_PAGES,
+  MODULE_SETTINGS_SCOPE,
   moduleSettingsHref,
+  namesGroup,
 } from './module-pages'
 
 const TABS = '../../app/(app)/(tabs)'
@@ -32,6 +34,13 @@ describe('Module settings pages (APP-611)', () => {
       expect(hasModuleSettings(id)).toBe(false)
     }
     expect(hasModuleSettings('tasks')).toBe(true)
+  })
+
+  test("Calendar's settings are the Member's own, in one Group (APP-627)", () => {
+    expect(MODULE_SETTINGS_SCOPE.calendar).toBe('member')
+    expect(namesGroup('calendar')).toBe(true)
+    expect(namesGroup('groceries')).toBe(true)
+    expect(namesGroup('tasks')).toBe(false)
   })
 
   test('the gear pushes inside All, the Settings row inside Settings', () => {

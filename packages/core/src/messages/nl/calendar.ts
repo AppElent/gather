@@ -237,9 +237,20 @@ export const calendar = {
     markDone: '“{title}” afvinken',
     markOpen: '“{title}” weer openzetten',
   },
+  /** APP-627: de instellingenpagina van de module, achter het tandwiel. */
+  settings: {
+    view: 'Weergave',
+    calendars: 'Agenda’s',
+    people: 'Personen',
+    opensIn: 'Opent in',
+    manage: 'Agenda’s beheren…',
+    eventsFrom: 'Afspraken van',
+    viewFooter: 'De weergave die je in de agenda kiest, onthoudt hij ook.',
+    scopeFooter:
+      'Deze keuzes gelden alleen voor jou, in {group}. Agenda’s en afspraken deel je met je groep.',
+  },
   accessibility: {
     headerHandle: 'Wissel tussen maand- en weekweergave',
-    viewMenu: 'Agendaweergave en opties',
     today: 'Ga naar vandaag',
     add: 'Afspraak toevoegen',
     save: 'Afspraak bewaren',
