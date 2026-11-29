@@ -103,6 +103,14 @@ description and how it splits over the pot's participants. Every figure in it
 is one a Member typed or confirmed.
 _Avoid_: Bill, Payment, Transaction
 
+**Automatic expense**:
+An **Expense** a Recurring cost posted into the **Pot** it is linked to, on the
+1st of a month it falls due, paid by the participant the link names and split
+by the cost's **Split ratio** (APP-327). A Member confirmed it by linking the
+cost; it edits and deletes like any other expense, and unlinking stops only
+the posts still to come.
+_Avoid_: Standing order, Direct debit, Subscription
+
 **Balance**:
 What a participant in a **Pot** paid minus their share of its expenses,
 adjusted by **Settlements**. It is derived and never typed, and a pot's

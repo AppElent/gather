@@ -326,6 +326,23 @@ export const finances = {
       notice:
         'A share is how you divide this cost between you. Nothing accrues and nothing is settled — that is what Shared costs is for.',
       comparisonSoon: 'Comparing what this could cost elsewhere comes later.',
+      // Booked into a pot (APP-327).
+      inAPot: 'In a pot',
+      pot: 'Pot',
+      paidBy: 'Paid by',
+      noPot: 'None',
+      choosePot: 'Book into a pot',
+      choosePayer: 'Who pays it',
+      noPots: 'There is no open pot yet. Start one under Shared costs.',
+      /** `{amount}` lands in `{pot}`; `{next}` is a day such as "1 Dec". */
+      potFoot:
+        'On the 1st of every month it falls due, an automatic expense of {amount} lands in {pot}, split as above. Next: {next}. Unlinking stops new expenses; earlier ones stay.',
+      potFootUnlinked:
+        'Book it into a pot, and Gather adds it there on the 1st of every month it falls due, split as above.',
+      needsSplit: 'Give the cost a split first: the pot divides it the same way.',
+      /** `{names}` are the Members of the split who are not in `{pot}`. */
+      notInPot: 'Not in {pot} yet: {names}. Add them to book it there.',
+      unlink: 'Unlink from {pot}',
     },
   },
 
@@ -418,6 +435,11 @@ export const finances = {
       'Every expense and its history go with it. There is no undo.',
     /** `{name}` paid, then how it was split. */
     paidBySub: '{name} paid · {how}',
+    /** A recurring cost's post (APP-327): `{name}` and the month it is for. */
+    automaticTitle: '{name} · {month}',
+    automatic: 'Automatic',
+    automaticFoot:
+      'Automatic = posted from a standing cost on the 1st. You can edit it here; the standing cost stays as it is.',
     equallyOver: 'equally over {count}',
     byShares: 'by shares {ratio}',
     exactAmounts: 'exact amounts',

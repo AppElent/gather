@@ -269,6 +269,20 @@ export const finances = {
       notice:
         'Een deel is hoe jullie deze last onderling verdelen. Er loopt niets op en er wordt niets verrekend — daar is Kosten delen voor.',
       comparisonSoon: 'Vergelijken wat dit elders zou kosten komt later.',
+      inAPot: 'In een pot',
+      pot: 'Pot',
+      paidBy: 'Betaald door',
+      noPot: 'Geen',
+      choosePot: 'In een pot boeken',
+      choosePayer: 'Wie betaalt het',
+      noPots: 'Er is nog geen open pot. Begin er een bij Kosten delen.',
+      potFoot:
+        'Op de 1e van elke maand waarin hij betaald wordt, komt er een automatische uitgave van {amount} in {pot}, verdeeld zoals hierboven. Volgende: {next}. Ontkoppelen stopt nieuwe uitgaven; eerdere blijven staan.',
+      potFootUnlinked:
+        'Boek hem in een pot, dan zet Gather hem daar op de 1e van elke maand waarin hij betaald wordt, verdeeld zoals hierboven.',
+      needsSplit: 'Geef de vaste last eerst een verdeling: de pot verdeelt hem net zo.',
+      notInPot: 'Nog niet in {pot}: {names}. Voeg ze toe om hem daar te boeken.',
+      unlink: 'Ontkoppelen van {pot}',
     },
   },
 
@@ -350,6 +364,10 @@ export const finances = {
     deletePotBody:
       'Alle uitgaven en de geschiedenis gaan mee. Dit kun je niet ongedaan maken.',
     paidBySub: '{name} betaalde · {how}',
+    automaticTitle: '{name} · {month}',
+    automatic: 'Automatisch',
+    automaticFoot:
+      'Automatisch = geboekt uit een vaste last op de 1e. Aanpassen kan hier; de vaste last blijft zoals hij is.',
     equallyOver: 'gelijk over {count}',
     byShares: 'naar delen {ratio}',
     exactAmounts: 'exacte bedragen',

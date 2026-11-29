@@ -1014,6 +1014,15 @@ export default defineSchema({
     createdByUserId: v.id('users'),
     ...recurringCostFields,
     order: v.number(),
+    // Book it into a pot (APP-327): on the 1st of every month it falls due, a
+    // job posts an automatic expense there, paid by this participant and split
+    // by `split`. Unlinking clears it; what was posted stays.
+    potLink: v.optional(
+      v.object({
+        potId: v.id('expensePots'),
+        payerParticipantId: v.id('potParticipants'),
+      }),
+    ),
   }).index('by_group', ['groupId']),
 
   savingsGoals: defineTable({
@@ -1078,12 +1087,19 @@ export default defineSchema({
     category: potCategoryValidator,
     // Frozen on save; the parts add up to `amountCents`.
     split: potSplitValidator,
+    // Posted by the monthly job from a linked recurring cost (APP-327), for
+    // `month` (YYYY-MM). It edits and deletes like any other expense.
+    recurring: v.optional(
+      v.object({ costId: v.id('recurringCosts'), month: v.string() }),
+    ),
     createdBy: v.id('users'),
     updatedBy: v.id('users'),
     updatedAt: v.number(),
   })
     .index('by_pot_date', ['potId', 'date'])
-    .index('by_group', ['groupId']),
+    .index('by_group', ['groupId'])
+    // At most one post per cost per month.
+    .index('by_recurring_month', ['recurring.costId', 'recurring.month']),
 
   // One recorded payment between two participants of a pot: `from` paid `to`
   // (APP-325). Balances count it; undo deletes the row.

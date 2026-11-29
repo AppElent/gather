@@ -246,7 +246,19 @@ export function PotScreen({ potId }: { potId: Id<'expensePots'> }) {
                           accessibilityElementsHidden
                         />
                       }
-                      label={expense.description}
+                      label={
+                        expense.recurringMonth
+                          ? fmt(words.automaticTitle, {
+                              name: expense.description,
+                              month: format.month(
+                                `${expense.recurringMonth}-01`,
+                              ),
+                            })
+                          : expense.description
+                      }
+                      badge={
+                        expense.recurringMonth ? words.automatic : undefined
+                      }
                       sub={fmt(words.paidBySub, {
                         name: names.get(expense.paidBy) ?? '',
                         how: splitHow(expense.split, words),
@@ -263,6 +275,9 @@ export function PotScreen({ potId }: { potId: Id<'expensePots'> }) {
             </View>
           ))
         )}
+        {pot.expenses.some((expense) => expense.recurringMonth) ? (
+          <Notice>{words.automaticFoot}</Notice>
+        ) : null}
         {open ? (
           <Card>
             <AddRow

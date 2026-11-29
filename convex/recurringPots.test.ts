@@ -1,0 +1,469 @@
+import { describe, expect, test, vi } from 'vitest'
+
+import {
+  alice,
+  bob,
+  carol,
+  seedGroup,
+  seedMember,
+  testConvex,
+} from '../test/convexHarness'
+import { api, internal } from './_generated/api'
+import type { Id } from './_generated/dataModel'
+
+/**
+ * Recurring costs booked into a pot (APP-327): the link and its refusals,
+ * and the monthly job that posts an automatic expense with the cost's split
+ * ratio, at most once per cost per month.
+ */
+
+/** Alice and Carol share the Jansen household; Bob is in another Group. */
+async function seed() {
+  const t = testConvex()
+  const ids = await t.run(async (ctx) => {
+    const aliceId = await ctx.db.insert('users', {
+      clerkId: alice.subject,
+      name: 'Alice',
+      email: alice.email,
+    })
+    const bobId = await ctx.db.insert('users', {
+      clerkId: bob.subject,
+      name: 'Bob',
+      email: bob.email,
+    })
+    const carolId = await ctx.db.insert('users', {
+      clerkId: carol.subject,
+      name: 'Carol',
+      email: carol.email,
+    })
+    const jansen = await seedGroup(ctx, {
+      name: 'Jansen Household',
+      slug: 'jansen',
+      inviteCode: 'jansen',
+    })
+    const devries = await seedGroup(ctx, {
+      name: 'De Vries Household',
+      slug: 'de-vries',
+      inviteCode: 'devries',
+    })
+    await seedMember(ctx, jansen, aliceId, 'admin')
+    await seedMember(ctx, jansen, carolId, 'member')
+    await seedMember(ctx, devries, bobId, 'admin')
+    return { aliceId, bobId, carolId }
+  })
+  const as = t.withIdentity(alice)
+  const potId = await as.mutation(api.pots.create, {
+    groupSlug: 'jansen',
+    name: 'Household',
+    memberIds: [ids.carolId],
+    guests: [],
+  })
+  const pot = await as.query(api.pots.get, { groupSlug: 'jansen', potId })
+  if (!pot) throw new Error('no pot')
+  const [a, c] = pot.participants.map((p) => p._id)
+  return { t, as, ...ids, potId, a, c }
+}
+
+type Seeded = Awaited<ReturnType<typeof seed>>
+
+async function energy(
+  { as, aliceId, carolId }: Seeded,
+  frequency: 'monthly' | 'quarterly' | 'weekly' = 'monthly',
+) {
+  return await as.mutation(api.recurringCosts.create, {
+    groupSlug: 'jansen',
+    name: 'Energy',
+    amountCents: 14_801,
+    frequency,
+    category: 'utilities',
+    split: [
+      { userId: aliceId, percent: 50 },
+      { userId: carolId, percent: 50 },
+    ],
+  })
+}
+
+async function automatic(s: Seeded) {
+  const pot = await s.as.query(api.pots.get, {
+    groupSlug: 'jansen',
+    potId: s.potId,
+  })
+  return (pot?.expenses ?? []).filter((e) => e.recurringMonth !== null)
+}
+
+describe('linking a recurring cost to a pot', () => {
+  test('stores the pot and the payer', async () => {
+    const s = await seed()
+    const id = await energy(s)
+    await s.as.mutation(api.recurringCosts.linkToPot, {
+      id,
+      groupSlug: 'jansen',
+      potId: s.potId,
+      payerParticipantId: s.a,
+    })
+    const cost = await s.as.query(api.recurringCosts.get, {
+      id,
+      groupSlug: 'jansen',
+    })
+    expect(cost?.potLink).toEqual({ potId: s.potId, payerParticipantId: s.a })
+  })
+
+  test('refuses a cost without a split', async () => {
+    const s = await seed()
+    const id = await s.as.mutation(api.recurringCosts.create, {
+      groupSlug: 'jansen',
+      name: 'Netflix',
+      amountCents: 1399,
+      frequency: 'monthly',
+      category: 'media',
+    })
+    await expect(
+      s.as.mutation(api.recurringCosts.linkToPot, {
+        id,
+        groupSlug: 'jansen',
+        potId: s.potId,
+        payerParticipantId: s.a,
+      }),
+    ).rejects.toThrow(/split/)
+  })
+
+  test('refuses a split that names a Member outside the pot', async () => {
+    const s = await seed()
+    const id = await energy(s)
+    const soloPot = await s.as.mutation(api.pots.create, {
+      groupSlug: 'jansen',
+      name: 'Alice alone',
+      memberIds: [],
+      guests: [],
+    })
+    const solo = await s.as.query(api.pots.get, {
+      groupSlug: 'jansen',
+      potId: soloPot,
+    })
+    await expect(
+      s.as.mutation(api.recurringCosts.linkToPot, {
+        id,
+        groupSlug: 'jansen',
+        potId: soloPot,
+        payerParticipantId: solo?.participants[0]._id as Id<'potParticipants'>,
+      }),
+    ).rejects.toThrow(/has to be in the pot/)
+  })
+
+  test('refuses a payer from another pot, and a pot of another Group', async () => {
+    const s = await seed()
+    const id = await energy(s)
+    const other = await s.as.mutation(api.pots.create, {
+      groupSlug: 'jansen',
+      name: 'Other',
+      memberIds: [s.carolId],
+      guests: [],
+    })
+    const otherPot = await s.as.query(api.pots.get, {
+      groupSlug: 'jansen',
+      potId: other,
+    })
+    await expect(
+      s.as.mutation(api.recurringCosts.linkToPot, {
+        id,
+        groupSlug: 'jansen',
+        potId: s.potId,
+        payerParticipantId: otherPot?.participants[0]
+          ._id as Id<'potParticipants'>,
+      }),
+    ).rejects.toThrow(/Whoever pays/)
+
+    const bobPot = await s.t.withIdentity(bob).mutation(api.pots.create, {
+      groupSlug: 'de-vries',
+      name: 'Bob’s',
+      memberIds: [],
+      guests: [],
+    })
+    await expect(
+      s.as.mutation(api.recurringCosts.linkToPot, {
+        id,
+        groupSlug: 'jansen',
+        potId: bobPot,
+        payerParticipantId: s.a,
+      }),
+    ).rejects.toThrow(/Pot not found/)
+    // And Bob cannot link Alice's cost at all.
+    await expect(
+      s.t.withIdentity(bob).mutation(api.recurringCosts.linkToPot, {
+        id,
+        groupSlug: 'de-vries',
+        potId: bobPot,
+        payerParticipantId: s.a,
+      }),
+    ).rejects.toThrow()
+  })
+
+  test('a linked cost keeps a split its pot can post', async () => {
+    const s = await seed()
+    const id = await energy(s)
+    await s.as.mutation(api.recurringCosts.linkToPot, {
+      id,
+      groupSlug: 'jansen',
+      potId: s.potId,
+      payerParticipantId: s.a,
+    })
+    await expect(
+      s.as.mutation(api.recurringCosts.update, {
+        id,
+        groupSlug: 'jansen',
+        name: 'Energy',
+        amountCents: 14_801,
+        frequency: 'monthly',
+        category: 'utilities',
+        split: [],
+      }),
+    ).rejects.toThrow(/split/)
+  })
+})
+
+describe('the monthly job', () => {
+  test('posts an automatic expense with the cost’s split, once a month', async () => {
+    const s = await seed()
+    const id = await energy(s)
+    await s.as.mutation(api.recurringCosts.linkToPot, {
+      id,
+      groupSlug: 'jansen',
+      potId: s.potId,
+      payerParticipantId: s.a,
+    })
+
+    const first = await s.t.mutation(internal.recurringCosts.postDue, {
+      month: '2026-12',
+    })
+    expect(first).toEqual({ posted: 1, done: true })
+    // Twice in the same month posts nothing new.
+    const again = await s.t.mutation(internal.recurringCosts.postDue, {
+      month: '2026-12',
+    })
+    expect(again.posted).toBe(0)
+
+    const posts = await automatic(s)
+    expect(posts).toHaveLength(1)
+    expect(posts[0]).toMatchObject({
+      description: 'Energy',
+      amountCents: 14_801,
+      date: '2026-12-01',
+      paidBy: s.a,
+      category: 'other',
+      recurringMonth: '2026-12',
+      split: {
+        mode: 'shares',
+        // The rounding cent goes to Alice, who pays.
+        parts: [
+          { participantId: s.a, shares: 50, owedCents: 7401 },
+          { participantId: s.c, shares: 50, owedCents: 7400 },
+        ],
+      },
+    })
+    const pot = await s.as.query(api.pots.get, {
+      groupSlug: 'jansen',
+      potId: s.potId,
+    })
+    expect(pot?.participants.map((p) => p.balanceCents)).toEqual([7400, -7400])
+
+    const history = await s.as.query(api.pots.history, {
+      groupSlug: 'jansen',
+      potId: s.potId,
+    })
+    expect(history?.[0]).toMatchObject({
+      kind: 'expenseAdded',
+      by: 'Alice',
+      summary: 'Energy',
+    })
+
+    // The next month posts again.
+    await s.t.mutation(internal.recurringCosts.postDue, { month: '2027-01' })
+    expect(await automatic(s)).toHaveLength(2)
+  })
+
+  test('skips a month a quarterly cost is not due', async () => {
+    const s = await seed()
+    const id = await energy(s, 'quarterly')
+    await s.as.mutation(api.recurringCosts.linkToPot, {
+      id,
+      groupSlug: 'jansen',
+      potId: s.potId,
+      payerParticipantId: s.c,
+    })
+    const may = await s.t.mutation(internal.recurringCosts.postDue, {
+      month: '2026-05',
+    })
+    expect(may.posted).toBe(0)
+    const april = await s.t.mutation(internal.recurringCosts.postDue, {
+      month: '2026-04',
+    })
+    expect(april.posted).toBe(1)
+    expect((await automatic(s))[0]).toMatchObject({
+      date: '2026-04-01',
+      amountCents: 14_801,
+    })
+  })
+
+  test('posts a weekly cost’s month', async () => {
+    const s = await seed()
+    const id = await energy(s, 'weekly')
+    await s.as.mutation(api.recurringCosts.linkToPot, {
+      id,
+      groupSlug: 'jansen',
+      potId: s.potId,
+      payerParticipantId: s.a,
+    })
+    await s.t.mutation(internal.recurringCosts.postDue, { month: '2026-02' })
+    // €148.01 a week is €7,696.52 a year, €641.38 a month.
+    expect((await automatic(s))[0].amountCents).toBe(64_138)
+  })
+
+  test('an automatic expense edits and deletes like any other', async () => {
+    const s = await seed()
+    const id = await energy(s)
+    await s.as.mutation(api.recurringCosts.linkToPot, {
+      id,
+      groupSlug: 'jansen',
+      potId: s.potId,
+      payerParticipantId: s.a,
+    })
+    await s.t.mutation(internal.recurringCosts.postDue, { month: '2026-12' })
+    const [post] = await automatic(s)
+
+    await s.t.withIdentity(carol).mutation(api.pots.updateExpense, {
+      groupSlug: 'jansen',
+      expenseId: post._id,
+      description: 'Energy (estimate)',
+      amountCents: 15_000,
+      date: post.date,
+      paidBy: s.a,
+      category: 'other',
+      split: { mode: 'equal', parts: [{ participantId: s.a }, { participantId: s.c }] },
+    })
+    const [edited] = await automatic(s)
+    expect(edited).toMatchObject({
+      description: 'Energy (estimate)',
+      amountCents: 15_000,
+      recurringMonth: '2026-12',
+    })
+    // The cost itself is untouched.
+    const cost = await s.as.query(api.recurringCosts.get, {
+      id,
+      groupSlug: 'jansen',
+    })
+    expect(cost?.amountCents).toBe(14_801)
+
+    await s.as.mutation(api.pots.removeExpense, {
+      groupSlug: 'jansen',
+      expenseId: post._id,
+    })
+    expect(await automatic(s)).toHaveLength(0)
+  })
+
+  test('unlinking stops future posts and keeps past ones', async () => {
+    const s = await seed()
+    const id = await energy(s)
+    await s.as.mutation(api.recurringCosts.linkToPot, {
+      id,
+      groupSlug: 'jansen',
+      potId: s.potId,
+      payerParticipantId: s.a,
+    })
+    await s.t.mutation(internal.recurringCosts.postDue, { month: '2026-12' })
+    await s.as.mutation(api.recurringCosts.unlinkFromPot, {
+      id,
+      groupSlug: 'jansen',
+    })
+    const later = await s.t.mutation(internal.recurringCosts.postDue, {
+      month: '2027-01',
+    })
+    expect(later.posted).toBe(0)
+    const posts = await automatic(s)
+    expect(posts.map((p) => p.recurringMonth)).toEqual(['2026-12'])
+  })
+
+  test('skips a closed pot, and deleting the pot unlinks the cost', async () => {
+    const s = await seed()
+    const id = await energy(s)
+    await s.as.mutation(api.recurringCosts.linkToPot, {
+      id,
+      groupSlug: 'jansen',
+      potId: s.potId,
+      payerParticipantId: s.a,
+    })
+    await s.as.mutation(api.pots.close, { groupSlug: 'jansen', potId: s.potId })
+    const closed = await s.t.mutation(internal.recurringCosts.postDue, {
+      month: '2026-12',
+    })
+    expect(closed.posted).toBe(0)
+
+    await s.as.mutation(api.pots.remove, { groupSlug: 'jansen', potId: s.potId })
+    const cost = await s.as.query(api.recurringCosts.get, {
+      id,
+      groupSlug: 'jansen',
+    })
+    expect(cost?.potLink).toBeUndefined()
+  })
+
+  test('skips a cost whose split lost a Member who left', async () => {
+    const s = await seed()
+    const id = await energy(s)
+    await s.as.mutation(api.recurringCosts.linkToPot, {
+      id,
+      groupSlug: 'jansen',
+      potId: s.potId,
+      payerParticipantId: s.a,
+    })
+    // Leaving clears the cost's split (groupCascade.detachFromGroup).
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch(id, { split: undefined })
+    })
+    const result = await s.t.mutation(internal.recurringCosts.postDue, {
+      month: '2026-12',
+    })
+    expect(result.posted).toBe(0)
+  })
+
+  test('walks every cost a page at a time', async () => {
+    vi.useFakeTimers()
+    try {
+      const s = await seed()
+      const ids: Id<'recurringCosts'>[] = []
+      for (let i = 0; i < 23; i++) ids.push(await energy(s))
+      for (const id of ids)
+        await s.as.mutation(api.recurringCosts.linkToPot, {
+          id,
+          groupSlug: 'jansen',
+          potId: s.potId,
+          payerParticipantId: s.a,
+        })
+      const first = await s.t.mutation(internal.recurringCosts.postDue, {
+        month: '2026-12',
+      })
+      expect(first.done).toBe(false)
+      await s.t.finishAllScheduledFunctions(vi.runAllTimers)
+      expect(await automatic(s)).toHaveLength(23)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('the default month is the current one', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(Date.UTC(2026, 11, 1, 4, 23)))
+      const s = await seed()
+      const id = await energy(s)
+      await s.as.mutation(api.recurringCosts.linkToPot, {
+        id,
+        groupSlug: 'jansen',
+        potId: s.potId,
+        payerParticipantId: s.a,
+      })
+      await s.t.mutation(internal.recurringCosts.postDue, {})
+      expect((await automatic(s))[0].date).toBe('2026-12-01')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

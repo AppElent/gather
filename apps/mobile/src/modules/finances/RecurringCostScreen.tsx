@@ -1,5 +1,6 @@
 /**
- * One recurring cost: the two figures, the four fields, and who pays what.
+ * One recurring cost: the two figures, the four fields, who pays what, and
+ * the pot it is booked into (APP-327).
  *
  * This is where the struck Subscription comparison tool's job lands (ADR-0025).
  * Comparing what this cost could be bought for belongs beside the cost itself
@@ -28,6 +29,7 @@ import { useQuery } from '../../convex/queries'
 import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { fmt } from '../../i18n'
 import { useSheetResume } from '../../ui/sheet-drafts'
+import { PotLinkSection } from './PotLinkSection'
 import {
   Card,
   Chip,
@@ -269,6 +271,7 @@ export function RecurringCostScreen({
         </Card>
 
         <Notice>{text.recurringCosts.cost.notice}</Notice>
+        <PotLinkSection cost={cost} />
         <Notice>{text.recurringCosts.cost.comparisonSoon}</Notice>
         <PrimaryButton label={text.actions.delete} onPress={confirmDelete} />
         <Disclaimer />
