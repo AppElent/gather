@@ -76,7 +76,13 @@ describe('EnergyContractPage', () => {
     fireEvent.change(screen.getAllByLabelText('Inkoopvergoeding')[0] as HTMLElement, {
       target: { value: '0,02' },
     })
-    type('Terugleververgoeding', '-0,01')
+    type('Terugleververgoeding', '0,07')
+    type('Terugleverkosten', '0,02')
+    expect(
+      screen.getByText(
+        'Wat je leverancier per teruggeleverde kWh rekent. Telt ook mee met salderen.',
+      ),
+    ).toBeInTheDocument()
     fireEvent.change(screen.getAllByLabelText('Energiebelasting')[0] as HTMLElement, {
       target: { value: '0,1088' },
     })
@@ -97,7 +103,9 @@ describe('EnergyContractPage', () => {
         kind: 'dynamic',
         supplierName: 'Zonneplan',
         importMarkupEurPerKwh: 0.02,
-        exportFeeEurPerKwh: -0.01,
+        exportFeeEurPerKwh: 0.07 - 0.02,
+        exportCreditEurPerKwh: 0.07,
+        exportChargeEurPerKwh: 0.02,
         energyTaxEurPerKwh: 0.1088,
         gasMarkupEurPerM3: undefined,
         gasTaxEurPerM3: undefined,
@@ -146,6 +154,31 @@ describe('EnergyContractPage', () => {
       contractId: 'k2',
       terms: { monthlyFixedCents: 750, yearlyTaxCreditCents: 63519 },
     })
+  })
+
+  test('a contract from before the split shows its negative fee as the charge', async () => {
+    state.contracts = [LATEST]
+    renderInGroup(<EnergyContractPage />)
+    expect(screen.getByLabelText('Export credit')).toHaveValue('0')
+    expect(screen.getByLabelText('Export charge')).toHaveValue('0.01')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(state.calls).toHaveLength(1))
+    expect(state.calls[0]).toMatchObject({
+      terms: {
+        exportFeeEurPerKwh: -0.01,
+        exportCreditEurPerKwh: 0,
+        exportChargeEurPerKwh: 0.01,
+      },
+    })
+  })
+
+  test('a negative credit or charge is caught before saving', () => {
+    state.contracts = [LATEST]
+    renderInGroup(<EnergyContractPage />)
+    type('Export charge', '-0.01')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Check the amounts')
+    expect(state.calls).toEqual([])
   })
 
   test('a new contract from a date starts from the latest with no date', async () => {

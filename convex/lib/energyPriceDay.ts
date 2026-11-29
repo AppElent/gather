@@ -9,6 +9,7 @@ import {
   amsterdamDayStart,
   DEFAULT_ENERGY_PRICE_PROVIDER,
   energyContractOn,
+  energyExportFee,
   energyImportPrice,
   energyPriceHours,
   netMeteringOn,
@@ -38,7 +39,7 @@ export async function priceDay(
     )
   const netted = contract ? netMeteringOn(contract, day) : false
   const exportFeeEurPerKwh =
-    contract && !netted ? contract.exportFeeEurPerKwh : null
+    contract && !netted ? energyExportFee(contract) : null
 
   if (feed?.scope === 'account') {
     const [own, known] = await Promise.all([

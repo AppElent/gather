@@ -227,8 +227,12 @@ export const energy = {
     groupDynamic: 'Electricity, on top of the market price',
     groupFixed: 'Electricity, fixed tariff',
     importMarkup: 'Purchase fee',
-    exportFee: 'Export fee',
-    exportFeeHint: 'What you get per kWh back. A cost is a minus.',
+    exportCredit: 'Export credit',
+    exportCreditHint:
+      'What your supplier pays you per exported kWh, on top of the market price. Often 0.',
+    exportCharge: 'Export charge',
+    exportChargeHint:
+      'What your supplier charges per exported kWh. Also counts with net metering.',
     energyTax: 'Energy tax',
     tariffT2: 'Normal (T2)',
     tariffT1: 'Off-peak (T1)',

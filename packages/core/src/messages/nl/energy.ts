@@ -204,8 +204,12 @@ export const energy = {
     groupDynamic: 'Stroom, bovenop de marktprijs',
     groupFixed: 'Stroom, vast tarief',
     importMarkup: 'Inkoopvergoeding',
-    exportFee: 'Terugleververgoeding',
-    exportFeeHint: 'Wat je per kWh terugkrijgt. Kosten zijn een min.',
+    exportCredit: 'Terugleververgoeding',
+    exportCreditHint:
+      'Wat je leverancier je per teruggeleverde kWh betaalt, boven op de beursprijs. Vaak 0.',
+    exportCharge: 'Terugleverkosten',
+    exportChargeHint:
+      'Wat je leverancier per teruggeleverde kWh rekent. Telt ook mee met salderen.',
     energyTax: 'Energiebelasting',
     tariffT2: 'Normaal (T2)',
     tariffT1: 'Dal (T1)',

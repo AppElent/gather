@@ -98,7 +98,10 @@ export const energyContractTermsValidator = v.object({
   kind: energyContractKindValidator,
   supplierName: v.optional(v.string()),
   importMarkupEurPerKwh: v.number(),
+  // Credit minus charge; phones from before APP-634 send only this.
   exportFeeEurPerKwh: v.number(),
+  exportCreditEurPerKwh: v.optional(v.number()),
+  exportChargeEurPerKwh: v.optional(v.number()),
   energyTaxEurPerKwh: v.number(),
   gasMarkupEurPerM3: v.optional(v.number()),
   gasTaxEurPerM3: v.optional(v.number()),

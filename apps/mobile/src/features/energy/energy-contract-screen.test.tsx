@@ -63,7 +63,8 @@ test('a first dynamic contract is sent with its fixed costs in cents', async () 
   const view = mount(createElement(EnergyContractScreen))
   typeInto(byTestId('energy-contract-supplier'), 'Frank Energie')
   typeInto(byTestId('energy-contract-importMarkup'), '0.02')
-  typeInto(byTestId('energy-contract-exportFee'), '0.01')
+  typeInto(byTestId('energy-contract-exportCredit'), '0.07')
+  typeInto(byTestId('energy-contract-exportCharge'), '0.02')
   typeInto(byTestId('energy-contract-energyTax'), '0.1088')
   typeInto(byTestId('energy-contract-monthlyFixed'), '28.05')
   typeInto(byTestId('energy-contract-yearlyCredit'), '524.95')
@@ -83,7 +84,9 @@ test('a first dynamic contract is sent with its fixed costs in cents', async () 
     validFrom: '2026-11-23',
     supplierName: 'Frank Energie',
     importMarkupEurPerKwh: 0.02,
-    exportFeeEurPerKwh: 0.01,
+    exportFeeEurPerKwh: 0.07 - 0.02,
+    exportCreditEurPerKwh: 0.07,
+    exportChargeEurPerKwh: 0.02,
     energyTaxEurPerKwh: 0.1088,
     vatPercent: 21,
     monthlyFixedCents: 2805,
@@ -102,5 +105,31 @@ test('a required amount left blank is refused without saving', async () => {
     en.energy.contract.invalid,
   )
   expect(callsTo('energyContracts:save')).toEqual([])
+  view.unmount()
+})
+
+test('a contract from before the split shows its negative fee as the export charge', async () => {
+  energyState.queries['energyContracts:list'] = [
+    {
+      _id: 'k1',
+      terms: {
+        validFrom: '2026-01-01',
+        kind: 'dynamic',
+        importMarkupEurPerKwh: 0.02,
+        exportFeeEurPerKwh: -0.01,
+        energyTaxEurPerKwh: 0.1,
+        vatPercent: 21,
+        monthlyFixedCents: 0,
+        netMetering: true,
+      },
+    },
+  ]
+  const view = mount(createElement(EnergyContractScreen))
+  await settle()
+  const value = (id: string) =>
+    (byTestId(id) as HTMLInputElement | null)?.value ??
+    byTestId(id)?.getAttribute('value')
+  expect(value('energy-contract-exportCredit')).toBe('0')
+  expect(value('energy-contract-exportCharge')).toBe('0.01')
   view.unmount()
 })

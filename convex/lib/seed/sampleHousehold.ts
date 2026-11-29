@@ -1805,6 +1805,8 @@ export const SAMPLE_ENERGY_CONTRACT = {
   supplierName: 'Eneco',
   importMarkupEurPerKwh: 0,
   exportFeeEurPerKwh: 0,
+  exportCreditEurPerKwh: 0,
+  exportChargeEurPerKwh: 0,
   energyTaxEurPerKwh: 0.1088,
   gasTaxEurPerM3: 0.6,
   fixedTariffs: { t1: 0.27, t2: 0.29, export: 0.06, gas: 1.1 },
