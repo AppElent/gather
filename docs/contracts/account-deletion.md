@@ -43,6 +43,11 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   documents no revoke endpoint, so disconnecting or deleting the Group drops
   the source's `secret` and Enelogic keeps the grant until it expires or the
   household removes Gather in their Enelogic account.
+- **A HomeWizard token is forgotten on the server, not on the meter**
+  (APP-498): the meter keeps "local/gather" in its list of allowed users until
+  someone removes it in the HomeWizard app. Disconnecting drops the source's
+  `secret`, so no phone gets the token again; deleting the Group also drains
+  its `energyHomeWizardDevices` rows.
 - The files of the deleted rows travel along and are released after the last
   page, ten per step, when no row of the Group can keep one. A step that failed
   for good is run again by hand with its own arguments, which hold their ids.
@@ -80,7 +85,8 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
 - **Removing an Energy address** (APP-579, admins only, never through a
   connected app) deletes the address, then every row with its `siteId` a
   page per transaction (`cascade.purgeChildren`): the sources and price feeds
-  with their tokens and keys first, then each channel after its readings and
+  with their tokens and keys first (a HomeWizard source after its paired
+  meters, APP-498), then each channel after its readings and
   hours, then the panels, battery and contracts. A feed's account prices go
   after it (`cascade.purgeAccountPrices`). Every Energy read resolves the
   address first, so nothing reaches the rest meanwhile and the Module shows

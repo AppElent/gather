@@ -6,6 +6,7 @@ export const ENERGY_GROUP_TABLES = [
   'energySites',
   'energyContracts',
   'energySources',
+  'energyHomeWizardDevices',
   'energyChannels',
   'energyAssets',
   'energyReadings',
@@ -61,6 +62,16 @@ export async function insertEnergyHousehold(
     secret: ENERGY_SECRETS.source,
     status: 'ok',
     connectedByUserId: userId,
+  })
+  // A paired HomeWizard meter (APP-498), under the one source for brevity.
+  await ctx.db.insert('energyHomeWizardDevices', {
+    groupId,
+    sourceId,
+    serial: '5c2fafabcdef',
+    productType: 'HWE-P1',
+    lastIp: '192.168.1.42',
+    lastReadAt: Date.UTC(2026, 10, 1, 8),
+    lastReadByUserId: userId,
   })
   const assetId = await ctx.db.insert('energyAssets', {
     groupId,

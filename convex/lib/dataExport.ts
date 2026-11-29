@@ -233,6 +233,12 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
     index: 'by_group',
     omit: ['baseUrl', 'secret'],
   },
+  // A paired meter, without where it was found on the home network (APP-498).
+  energyHomeWizardDevices: {
+    scope: 'group',
+    index: 'by_group',
+    omit: ['lastIp'],
+  },
   energyAssets: { scope: 'group', index: 'by_group' },
   energyChannels: { scope: 'group', index: 'by_group' },
   energyReadings: { scope: 'group', index: 'by_group' },

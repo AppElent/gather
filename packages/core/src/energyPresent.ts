@@ -387,13 +387,27 @@ export function energyStaleStatistics(
 
 /** A connected source's line under Sources, and whether it is a problem. */
 export function energySourceLine(
-  source: EnergySourceState & { channelCount: number },
+  source: EnergySourceState & { channelCount: number; lastReadBy?: string },
   now: number,
   words: EnergyWords,
   locale: string,
 ): { text: string; problem: boolean } {
   const problem = energySourceProblemLine(source, now, words, locale)
   if (problem) return { text: problem, problem: true }
+  // A phone reads HomeWizard at home: whose, and when (APP-498).
+  if (source.kind === 'homeWizard') {
+    const copy = words.homeWizard
+    if (source.lastSyncedAt === undefined) {
+      return { text: copy.notReadYet, problem: false }
+    }
+    const when = formatEnergyMoment(source.lastSyncedAt, now, locale)
+    return {
+      text: source.lastReadBy
+        ? fmt(copy.lastRead, { when, name: source.lastReadBy })
+        : fmt(copy.lastReadNoName, { when }),
+      problem: false,
+    }
+  }
   const stale = energyStaleStatistics(source)
   if (stale.length > 0) {
     const text = fmt(words.sources.problems.statisticStale, {

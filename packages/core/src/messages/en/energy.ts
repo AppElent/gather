@@ -400,7 +400,10 @@ export const energy = {
     adminsConnectEnelogic: 'Only admins of the Group can connect Enelogic.',
     homeWizard: 'HomeWizard directly',
     soon: 'Coming soon',
-    homeWizardSoon: 'Coming soon. Through Home Assistant it already works.',
+    /** The web's row: pairing happens on the phone, at home (APP-498). */
+    homeWizardOnPhone: 'Pair it in the Gather app on your iPhone, at home.',
+    addHomeWizardSub: 'Straight from your P1 meter, at home with the app open',
+    adminsPairHomeWizard: 'Only admins of the Group can pair HomeWizard.',
     adminsConnect: 'Only admins of the Group can connect Home Assistant.',
     tariffs: '{name} (off-peak, normal)',
     battery: 'Battery charged and discharged',
@@ -572,6 +575,45 @@ export const energy = {
     body: 'Average {price} per kWh.',
     bodyNegative: '{windows} below zero.',
     tap: 'Tap for the prices.',
+  },
+  /** HomeWizard on the phone, at home (APP-498). */
+  homeWizard: {
+    title: 'HomeWizard',
+    onlyAtHome: 'Only at home, with the app open',
+    onlyAtHomeBody:
+      'HomeWizard only talks to your home network. Gather reads the meters when someone opens the app at home; totals are always right, only the hourly detail may be missing.',
+    foundHeading: 'Found on this network',
+    searching: 'Searching your home network…',
+    noneFound: 'No meters found on this network yet.',
+    foundNote:
+      'Searching uses the iOS Local Network permission. Not found? Switch on the local API in the HomeWizard app.',
+    paired: 'Paired',
+    pair: 'Pair',
+    searchAgain: 'Search again',
+    pressButton: 'Press the button on your {device}',
+    pressButtonBody:
+      'Once, to allow this phone. After that other phones in your group can read too when they are at home.',
+    timeLeft: '{time} left',
+    timedOut: 'The button was not pressed in time.',
+    tryAgain: 'Try again',
+    saving: 'Saving…',
+    unreachable: 'The meter does not answer. Is this phone on the home wifi?',
+    notAvailable: 'Pairing HomeWizard works on iPhone for now.',
+    product: {
+      p1: 'P1 meter',
+      kwhMeter: 'kWh meter',
+      battery: 'Plug-In Battery',
+    },
+    lastRead: 'Last read {when} by {name} · at home',
+    lastReadNoName: 'Last read {when} · at home',
+    notReadYet: 'Not read yet: it reads when someone opens the app at home',
+    sourceNote:
+      'Gather only reads when someone opens the app at home. If nobody was home, the next read fills the gap as one block.',
+    disconnect: 'Disconnect HomeWizard',
+    disconnectTitle: 'Disconnect HomeWizard?',
+    disconnectBody:
+      'Phones forget the meters and stop reading. What was already read stays.',
+    cancel: 'Cancel',
   },
   /** Prices per hour, and where they come from (APP-493). */
   prices: {
@@ -828,5 +870,9 @@ export const energy = {
     readingBeforeSwap:
       'This meter was placed after that day. Its readings start on the day of the replacement.',
     siteExists: 'This Group already has an address.',
+    homeWizardInvalid: 'That is not a HomeWizard meter Gather can read. Search again.',
+    homeWizardNotPaired: 'HomeWizard is not paired at this address.',
+    homeWizardCovered:
+      'Another source already measures everything these meters measure.',
   } satisfies Record<EnergyRefusalCode, string>,
 }

@@ -163,6 +163,18 @@ async function purgeEnergySite(
       ctx.db
         .query('energySources')
         .withIndex('by_site', (q) => q.eq('siteId', siteId)),
+      // APP-498: a HomeWizard source's paired meters, and where they were.
+      (source) =>
+        drain(
+          ctx,
+          page,
+          'energyHomeWizardDevices',
+          ctx.db
+            .query('energyHomeWizardDevices')
+            .withIndex('by_source_serial', (q) =>
+              q.eq('sourceId', source._id),
+            ),
+        ),
     )) &&
     (await drain(
       ctx,
@@ -369,6 +381,17 @@ const GROUP_CONTENT: {
       'energySources',
       ctx.db
         .query('energySources')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
+  // APP-498: where a paired HomeWizard was last found; its token is the source's.
+  energyHomeWizardDevices: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'energyHomeWizardDevices',
+      ctx.db
+        .query('energyHomeWizardDevices')
         .withIndex('by_group', (q) => q.eq('groupId', groupId)),
     ),
 

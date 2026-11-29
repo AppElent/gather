@@ -25,6 +25,7 @@ import type * as energyCheapestPush from "../energyCheapestPush.js";
 import type * as energyContracts from "../energyContracts.js";
 import type * as energyEnelogic from "../energyEnelogic.js";
 import type * as energyHomeAssistant from "../energyHomeAssistant.js";
+import type * as energyHomeWizard from "../energyHomeWizard.js";
 import type * as energyPriceFetch from "../energyPriceFetch.js";
 import type * as energyPrices from "../energyPrices.js";
 import type * as energyReadings from "../energyReadings.js";
@@ -182,6 +183,7 @@ declare const fullApi: ApiFromModules<{
   energyContracts: typeof energyContracts;
   energyEnelogic: typeof energyEnelogic;
   energyHomeAssistant: typeof energyHomeAssistant;
+  energyHomeWizard: typeof energyHomeWizard;
   energyPriceFetch: typeof energyPriceFetch;
   energyPrices: typeof energyPrices;
   energyReadings: typeof energyReadings;

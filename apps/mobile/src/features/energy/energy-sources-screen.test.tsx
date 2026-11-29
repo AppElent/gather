@@ -340,3 +340,51 @@ test('the address opens its sheet, for every Member (APP-579)', () => {
   expect(energyState.pushes).toEqual(['/all/energy/address'])
   view.unmount()
 })
+
+test('HomeWizard pairs on this phone for an admin, and a Member is told who can (APP-498)', () => {
+  energyState.queries['energySources:list'] = list
+  const admin = mount(createElement(EnergySourcesScreen))
+  const add = byTestId('energy-add-homewizard')
+  expect(add?.textContent).toContain(en.energy.sources.addHomeWizardSub)
+  add?.click()
+  expect(energyState.pushes).toEqual(['/all/energy/homewizard'])
+  admin.unmount()
+
+  energyState.pushes = []
+  energyState.queries['energySources:list'] = { ...list, canManage: false }
+  const member = mount(createElement(EnergySourcesScreen))
+  const row = byTestId('energy-add-homewizard')
+  expect(row?.textContent).toContain(en.energy.sources.adminsPairHomeWizard)
+  row?.click()
+  expect(energyState.pushes).toEqual([])
+  member.unmount()
+})
+
+test('a paired HomeWizard says whose phone read it last, at home (APP-498)', () => {
+  energyState.queries['energySources:list'] = {
+    ...list,
+    sources: [
+      ...list.sources,
+      {
+        _id: 'hw',
+        kind: 'homeWizard',
+        label: 'HomeWizard',
+        status: 'ok',
+        connected: true,
+        lastSyncedAt: Date.parse('2026-11-23T11:02:00Z'),
+        lastReadBy: 'Bram',
+        channelCount: 2,
+        readings: [],
+      },
+    ],
+  }
+  const view = mount(createElement(EnergySourcesScreen))
+  const row = byTestId('energy-source-row-homeWizard')
+  expect(row?.textContent).toContain('12:02')
+  expect(row?.textContent).toContain('Bram')
+  expect(document.body.textContent).toContain(en.energy.homeWizard.sourceNote)
+  expect(byTestId('energy-add-homewizard')).toBeNull()
+  row?.click()
+  expect(energyState.pushes).toEqual(['/all/energy/homewizard'])
+  view.unmount()
+})

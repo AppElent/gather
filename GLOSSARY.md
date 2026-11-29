@@ -589,7 +589,8 @@ Where an Address's readings come from (NL _Bron_): Home Assistant, Enelogic,
 HomeWizard, or meter readings a Member types. Read-only: Gather caches what a
 source reports and never writes to it or controls a device (ADR-0051). Typing
 meter readings is a full source, not a fallback. A source's token never leaves
-the server.
+the server, except HomeWizard's: its meters answer only on the home network,
+so a Member's phone reads them there with the token pairing gave (APP-498).
 _Avoid_: Integration, Connection, Device
 
 **Channel** (Energy):

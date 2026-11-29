@@ -23,6 +23,7 @@ import { DropGate } from '../../src/drop/DropGate'
 import { AccountDeleteProvider } from '../../src/features/account/delete/account-delete-provider'
 import { AccountDeleteUnderwayScreen } from '../../src/features/account/delete/account-delete-underway-screen'
 import { NamePromptSheet } from '../../src/features/account/name-prompt/name-prompt-sheet'
+import { HomeWizardReader } from '../../src/features/energy/homewizard/homewizard-reader'
 import { PushPermissionProvider } from '../../src/features/notifications/push/push-permission-provider'
 import { PushTaskDone } from '../../src/features/notifications/push/push-task-done'
 import { WatchPairingProvider } from '../../src/features/watch/pairing/watch-pairing-provider'
@@ -99,6 +100,8 @@ export default function AppLayout() {
           {/* Inside both gates, because the chooser needs the Group and needs this
               stack to be pushed onto. The Drop itself was captured further up. */}
           <DropGate />
+          {/* Reads a paired HomeWizard while the app is open at home (APP-498). */}
+          <HomeWizardReader />
           {/* Pairs this phone's Apple Watch by itself (APP-658); needs the
               Current Group, and Settings › Apple Watch reads it. */}
           <WatchPairingProvider>

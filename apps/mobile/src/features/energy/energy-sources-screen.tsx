@@ -122,10 +122,17 @@ function Sources({ list }: { list: SourceList }) {
     (each) => each.kind === 'homeAssistant',
   )
   const enelogic = list.sources.some((each) => each.kind === 'enelogic')
+  const homeWizard = list.sources.some(
+    (each) => each.kind === 'homeWizard' && each.connected,
+  )
   const openEnelogic = () =>
     void openWebPage(ENELOGIC_WEB_URL, t.errors.openPageFailed)
   const open = (
-    path: '/all/energy/readings' | '/all/energy/connect' | '/all/energy/address',
+    path:
+      | '/all/energy/readings'
+      | '/all/energy/connect'
+      | '/all/energy/address'
+      | '/all/energy/homewizard',
   ) => router.push(moduleHref(path))
   const [swapping, setSwapping] = useState<Id<'energyChannels'> | null>(null)
   const [swapped, setSwapped] = useState(false)
@@ -151,9 +158,13 @@ function Sources({ list }: { list: SourceList }) {
                 : energySourceLine(source, now, words, locale)
               const path = manual
                 ? ('/all/energy/readings' as const)
-                : list.canManage && source.kind === 'homeAssistant'
-                  ? ('/all/energy/connect' as const)
-                  : null
+                : !list.canManage
+                  ? null
+                  : source.kind === 'homeAssistant'
+                    ? ('/all/energy/connect' as const)
+                    : source.kind === 'homeWizard'
+                      ? ('/all/energy/homewizard' as const)
+                      : null
               const press = path
                 ? () => open(path)
                 : list.canManage && source.kind === 'enelogic'
@@ -173,6 +184,11 @@ function Sources({ list }: { list: SourceList }) {
             })}
           </InsetList>
         )}
+        {homeWizard ? (
+          <Text style={[TYPE.footnote, styles.note, { color: tokens.muted }]}>
+            {words.homeWizard.sourceNote}
+          </Text>
+        ) : null}
       </View>
 
       {list.meters.length > 0 ? (
@@ -350,11 +366,22 @@ function Sources({ list }: { list: SourceList }) {
               onPress={list.canManage ? openEnelogic : undefined}
             />
           )}
-          <InsetRow
-            key="homeWizard"
-            title={copy.homeWizard}
-            subtitle={copy.homeWizardSoon}
-          />
+          {homeWizard ? null : (
+            <InsetRow
+              key="homeWizard"
+              testID="energy-add-homewizard"
+              title={copy.homeWizard}
+              subtitle={
+                list.canManage
+                  ? copy.addHomeWizardSub
+                  : copy.adminsPairHomeWizard
+              }
+              chevron={list.canManage}
+              onPress={
+                list.canManage ? () => open('/all/energy/homewizard') : undefined
+              }
+            />
+          )}
         </InsetList>
       </View>
 

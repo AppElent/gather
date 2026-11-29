@@ -86,6 +86,9 @@ function Sources({ list }: { list: SourceList }) {
   const enelogic = list.sources.some((each) => each.kind === 'enelogic')
   const [swapping, setSwapping] = useState<Id<'energyChannels'> | null>(null)
   const [swapped, setSwapped] = useState(false)
+  const homeWizard = list.sources.some(
+    (each) => each.kind === 'homeWizard' && each.connected,
+  )
 
   return (
     <>
@@ -284,7 +287,14 @@ function Sources({ list }: { list: SourceList }) {
               value=""
             />
           )}
-          <ValueRow label={copy.homeWizard} sub={copy.homeWizardSoon} value="" />
+          {homeWizard ? null : (
+            // Pairing happens on the phone, at home (APP-498).
+            <ValueRow
+              label={copy.homeWizard}
+              sub={copy.homeWizardOnPhone}
+              value=""
+            />
+          )}
         </RowList>
       </Section>
     </>

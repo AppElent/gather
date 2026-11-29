@@ -52,6 +52,7 @@ const HOUR_MS = 3_600_000
 const connectedKindValidator = v.union(
   v.literal('homeAssistant'),
   v.literal('enelogic'),
+  v.literal('homeWizard'),
 )
 /** A brand, so the same in every language. */
 const HOME_ASSISTANT_LABEL = 'Home Assistant'
@@ -114,6 +115,8 @@ export const list = query({
           connected: v.boolean(),
           lastSyncedAt: v.optional(v.number()),
           lastError: v.optional(v.string()),
+          /** HomeWizard: whose phone read it last (APP-498). */
+          lastReadBy: v.optional(v.string()),
           channelCount: v.number(),
           /** Typed meters only: when each was last read. */
           readings: v.array(
@@ -249,6 +252,9 @@ export const list = query({
             connected: source.kind === 'manual' || Boolean(source.secret),
             lastSyncedAt: source.lastSyncedAt,
             lastError: source.lastError,
+            ...(source.kind === 'homeWizard'
+              ? await lastReader(ctx, source._id)
+              : {}),
             channelCount: own.length,
             readings,
           }
@@ -268,6 +274,21 @@ export const list = query({
     }
   },
 })
+
+/** The Member whose phone read a HomeWizard last, by name. */
+async function lastReader(ctx: QueryCtx, sourceId: Id<'energySources'>) {
+  const devices = await ctx.db
+    .query('energyHomeWizardDevices')
+    .withIndex('by_source_serial', (q) => q.eq('sourceId', sourceId))
+    .collect()
+  const last = devices
+    .filter((each) => each.lastReadAt !== undefined)
+    .sort((a, b) => (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0))[0]
+  const user = last?.lastReadByUserId
+    ? await ctx.db.get(last.lastReadByUserId)
+    : null
+  return user ? { lastReadBy: user.name } : {}
+}
 
 /**
  * Say which of the site's panels or batteries a channel measures (APP-1011),

@@ -124,6 +124,9 @@ vi.mock('../name-prompt/name-prompt-sheet', () => ({
 vi.mock('../../watch/pairing/watch-pairing-provider', () => ({
   WatchPairingProvider: ({ children }: { children: ReactNode }) => children,
 }))
+vi.mock('../../energy/homewizard/homewizard-reader', () => ({
+  HomeWizardReader: () => null,
+}))
 vi.mock('../../notifications/push/push-permission-provider', () => ({
   PushPermissionProvider: ({ children }: { children: ReactNode }) => children,
 }))

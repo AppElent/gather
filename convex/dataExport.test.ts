@@ -829,6 +829,9 @@ describe('what the file holds back', () => {
     expect(household.energyPriceFeeds[0]).not.toHaveProperty('secret')
     expect(data.omittedFields.energySources).toEqual(['baseUrl', 'secret'])
     expect(data.omittedFields.energyPriceFeeds).toEqual(['secret'])
+    // A meter's home network address stays home (APP-498).
+    expect(household.energyHomeWizardDevices[0]).not.toHaveProperty('lastIp')
+    expect(data.omittedFields.energyHomeWizardDevices).toEqual(['lastIp'])
     expect(text).not.toContain('ha.example.com')
     expect(text).not.toContain(ENERGY_SECRETS.source)
     expect(text).not.toContain(ENERGY_SECRETS.feed)
