@@ -24,15 +24,53 @@ vi.mock('../../../convex/_generated/api', () => {
 })
 
 vi.mock('convex/react', () => {
+  // One answer per query and the events it was read from, as Convex keeps
+  // an answer until it changes.
+  const occurrences = (args: {
+    calendarId?: string
+    from?: string
+    toExclusive?: string
+  }) => {
+    const key = `occurrences${JSON.stringify(args)}`
+    const known = state.pages.get(key) as
+      | { events: unknown; results: unknown }
+      | undefined
+    if (known?.events === state.events) return known.results
+    const results = state.events.filter(
+      (event) =>
+        event.calendarId === args.calendarId &&
+        String(event.endDate ?? event.date) >= String(args.from) &&
+        String(event.date) < String(args.toExclusive),
+    )
+    state.pages.set(key, { events: state.events, results })
+    return results
+  }
   const eventById = (id: unknown) =>
     state.events.find((event) => event.id === id) ?? null
   return {
-    useQuery: (name: string) =>
+    useQuery: (
+      name: string,
+      args: { calendarId?: string; from?: string; toExclusive?: string },
+    ) =>
       name === 'calendar:preferences'
         ? state.preferences
-        : name === "groups:members" ? MEMBERS : undefined,
-    useQueries: (queries: { event?: { args: { id: string } } }) =>
-      queries.event ? { event: eventById(queries.event.args.id) } : {},
+        : name === 'groups:members'
+          ? MEMBERS
+          : name === 'calendar:listOccurrences'
+            ? occurrences(args)
+            : undefined,
+    useQueries: (queries: {
+      event?: { args: { id: string; occurrenceDate?: string } }
+    }) =>
+      queries.event
+        ? {
+            event: eventById(
+              queries.event.args.occurrenceDate
+                ? `${queries.event.args.id}:${queries.event.args.occurrenceDate}`
+                : queries.event.args.id,
+            ),
+          }
+        : {},
     usePaginatedQuery: (
       name: string,
       args: { calendarId?: string; from?: string; toExclusive?: string },
@@ -365,7 +403,7 @@ describe('the dialog', () => {
     renderInGroup(<CalendarPage day={DAY} event="e2" />)
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     type('Title', 'Late lunch')
-    type('Date', '2026-11-25')
+    type('Start date', '2026-11-25')
     save()
     await waitFor(() =>
       expect(lastSearch()).toEqual({ day: '2026-11-25', event: 'e2' }),
@@ -458,5 +496,173 @@ describe('the keyboard', () => {
     renderInGroup(<CalendarPage day={DAY} event="e1" />)
     press('Escape', within(panel()).getByRole('button', { name: 'Edit' }))
     expect(lastSearch()).toEqual({ day: DAY })
+  })
+})
+
+describe('multi-day and repeating events (APP-330, 331)', () => {
+  const type = (name: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(name), { target: { value } })
+  const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  const weekly = {
+    unit: 'week',
+    every: 1,
+    weekdays: [2],
+    ends: { never: true },
+  }
+  const swim = event('s1:2026-11-24', 'Swim', {
+    _id: 's1',
+    eventId: 's1',
+    occurrenceDate: '2026-11-24',
+    repeat: weekly,
+    startMinutes: 1020,
+    endMinutes: 1080,
+  })
+  const holiday = event('h1', 'Holiday', {
+    date: '2026-11-21',
+    endDate: '2026-11-25',
+    allDay: true,
+    startMinutes: undefined,
+    endMinutes: undefined,
+  })
+
+  test('a holiday is a bar in the month and on each of its days', () => {
+    state.events = [holiday, swim]
+    renderInGroup(<CalendarPage day={DAY} />)
+    const bars = document.querySelectorAll('[data-bar="h1"]')
+    // Saturday and Sunday of one week, cut off; Monday to Wednesday of the next.
+    expect(bars).toHaveLength(2)
+    expect(bars[0]).toHaveAttribute('data-continues-after')
+    expect(bars[1]).toHaveAttribute('data-continues')
+    expect(
+      screen.getByRole('button', { name: 'Tuesday, November 24, 2 events' }),
+    ).toBeInTheDocument()
+    expect(
+      within(panel()).getByRole('link', { name: /^Holiday, all day, Day 4 of 5/ }),
+    ).toBeInTheDocument()
+    expect(
+      within(panel()).getByRole('link', { name: /^Swim, 17:00–18:00, Repeats/ }),
+    ).toHaveAttribute('href', '/calendar?day=2026-11-24&event=s1%3A2026-11-24')
+  })
+
+  test('an occurrence shows its rule, and opens by its own name', () => {
+    state.events = [swim]
+    renderInGroup(<CalendarPage day={DAY} event="s1:2026-11-24" />)
+    expect(within(panel()).getByText('Weekly on Tuesday')).toBeInTheDocument()
+  })
+
+  test('saving one occurrence asks which ones, then sends that', async () => {
+    state.events = [swim]
+    renderInGroup(<CalendarPage day={DAY} event="s1:2026-11-24" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    type('Title', 'Swim gala')
+    save()
+    const ask = screen.getByRole('alertdialog', {
+      name: 'This is a repeating event',
+    })
+    fireEvent.click(within(ask).getByRole('button', { name: 'This event only' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls('calendar:updateEvent')).toEqual([
+      expect.objectContaining({
+        id: 's1',
+        title: 'Swim gala',
+        repeat: weekly,
+        endDate: null,
+        occurrenceDate: '2026-11-24',
+        scope: 'this',
+      }),
+    ])
+    expect(lastSearch()).toEqual({ day: DAY, event: 's1:2026-11-24' })
+  })
+
+  test('one occurrence moves to another day and keeps its series’ rule', async () => {
+    state.events = [swim]
+    renderInGroup(<CalendarPage day={DAY} event="s1:2026-11-24" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    type('Start date', '2026-11-26')
+    save()
+    const ask = screen.getByRole('alertdialog')
+    fireEvent.click(within(ask).getByRole('button', { name: 'This event only' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls('calendar:updateEvent')).toEqual([
+      expect.objectContaining({
+        date: '2026-11-26',
+        repeat: weekly,
+        scope: 'this',
+      }),
+    ])
+  })
+
+  test('another rule is never one occurrence’s', () => {
+    state.events = [swim]
+    renderInGroup(<CalendarPage day={DAY} event="s1:2026-11-24" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    type('Repeat', 'day')
+    save()
+    const ask = screen.getByRole('alertdialog')
+    expect(
+      within(ask).queryByRole('button', { name: 'This event only' }),
+    ).toBeNull()
+    expect(
+      within(ask).getAllByRole('button').map((button) => button.textContent),
+    ).toEqual(['This and following events', 'All events in the series', 'Cancel'])
+  })
+
+  test('deleting one occurrence asks, and cancels only that one', async () => {
+    state.events = [swim]
+    renderInGroup(<CalendarPage day={DAY} event="s1:2026-11-24" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete event' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete this event only' }),
+    )
+    await waitFor(() =>
+      expect(calls('calendar:removeCalendarEvent')).toEqual([
+        {
+          groupSlug: 'jansen-household',
+          id: 's1',
+          occurrenceDate: '2026-11-24',
+          scope: 'this',
+        },
+      ]),
+    )
+  })
+
+  test('an end before the start keeps Save off; the next day fixes a night', async () => {
+    renderInGroup(<CalendarPage day={DAY} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Event on this day' }))
+    type('Title', 'Night shift')
+    fireEvent.click(screen.getByLabelText('All-day'))
+    type('Start time', '22:00')
+    type('End time', '06:00')
+    expect(screen.getByText('Ends before it starts')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.click(
+      screen.getByRole('button', { name: /^Set end to Wednesday/ }),
+    )
+    expect(screen.getByLabelText('End date')).toHaveValue('2026-11-25')
+    expect(
+      screen.getByText('An event that runs past midnight shows on both days.'),
+    ).toBeInTheDocument()
+    save()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls('calendar:addCalendarEvent')[0]).toMatchObject({
+      date: DAY,
+      endDate: '2026-11-25',
+      startMinutes: 1320,
+      endMinutes: 360,
+    })
+  })
+
+  test('a new event can repeat every week, or by a rule of its own', async () => {
+    renderInGroup(<CalendarPage day={DAY} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Event on this day' }))
+    type('Title', 'Bins')
+    type('Repeat', 'custom')
+    fireEvent.click(screen.getByRole('button', { name: 'Thursday' }))
+    expect(screen.getByText('Weekly on Tue, Thu')).toBeInTheDocument()
+    save()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(calls('calendar:addCalendarEvent')[0]).toMatchObject({
+      repeat: { unit: 'week', every: 1, weekdays: [2, 4], ends: { never: true } },
+    })
   })
 })

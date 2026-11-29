@@ -748,6 +748,37 @@ describe('Gather MCP endpoint', () => {
     },
   )
 
+  it('moves a multi-day event, or one occurrence, keeping its own length', async () => {
+    const backend = fakeBackend({
+      'calendar:getCalendarEvent': () => ({
+        _id: 'event_1',
+        id: 'event_1:2026-11-20',
+        calendarId: 'cal_1',
+        calendarName: 'Family',
+        title: 'Camp',
+        date: '2026-11-20',
+        endDate: '2026-11-22',
+        occurrenceDate: '2026-11-20',
+        allDay: true,
+        assigneeIds: [],
+        location: '',
+        notes: '',
+        revision: 1,
+      }),
+      'calendar:updateEvent': () => ({ id: 'event_1', revision: 2 }),
+    })
+    const out = await callTool(backend, 'update_event', {
+      groupId: 'group_home',
+      eventId: 'event_1',
+      date: '2026-11-25',
+    })
+    expect(out.isError).toBeUndefined()
+    expect(backend.calls.at(-1)?.args).toMatchObject({
+      date: '2026-11-25',
+      endDate: '2026-11-27',
+    })
+  })
+
   it('updates an event from its current revision, keeping what was not passed', async () => {
     const backend = fakeBackend({
       'calendar:getCalendarEvent': () => ({
@@ -782,12 +813,14 @@ describe('Gather MCP endpoint', () => {
       calendarId: 'cal_1',
       title: 'Dentist',
       date: '2026-11-20',
+      endDate: null,
       allDay: false,
       startMinutes: 630,
       endMinutes: 660,
       assigneeIds: ['user_a'],
       location: 'Main St',
       notes: null,
+      repeat: null,
     })
   })
 
@@ -1117,24 +1150,21 @@ describe('Gather MCP endpoint', () => {
         isDone: true,
         continueCursor: '',
       }),
-      'calendar:listEvents': () => ({
-        page: [
-          {
-            _id: 'event_1',
-            calendarId: 'cal_1',
-            calendarName: 'Family',
-            title: 'Dentist',
-            date: '2026-11-19',
-            allDay: false,
-            startMinutes: 540,
-            endMinutes: 600,
-            location: '',
-            notes: '',
-          },
-        ],
-        isDone: true,
-        continueCursor: '',
-      }),
+      'calendar:listOccurrences': () => [
+        {
+          _id: 'event_1',
+          id: 'event_1',
+          calendarId: 'cal_1',
+          calendarName: 'Family',
+          title: 'Dentist',
+          date: '2026-11-19',
+          allDay: false,
+          startMinutes: 540,
+          endMinutes: 600,
+          location: '',
+          notes: '',
+        },
+      ],
     })
     const out = await callTool(backend, 'show_week_agenda', {
       groupId: 'group_home',

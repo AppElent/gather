@@ -110,12 +110,15 @@ function fieldValues(draft: EventDraft): Required<CalendarFieldValues> {
     calendarId: draft.calendarId,
     title: draft.title.trim(),
     date: draft.date,
+    // The quick composer makes one-day events; All details spans and repeats.
+    endDate: null,
     allDay: !timed,
     startMinutes: timed ? timed.start : null,
     endMinutes: timed ? timed.end : null,
     assigneeIds: [...draft.assigneeIds],
     location: draft.location.trim(),
     notes: draft.notes.trim(),
+    repeat: null,
   }
 }
 

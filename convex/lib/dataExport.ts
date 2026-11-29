@@ -181,6 +181,8 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
     index: 'by_calendar',
     field: 'calendarId',
   },
+  // A repeating event's cancelled and edited occurrences (APP-330).
+  calendarEventExceptions: { scope: 'group', index: 'by_group' },
   babies: {
     scope: 'group',
     index: 'by_group',

@@ -8,12 +8,14 @@ import { useConfirmAction } from '../app/ConfirmAction'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { CalendarsDialog } from './CalendarsDialog'
 import { EventDialog } from './EventDialog'
+import { isOccurrence, ScopeDialog } from './ScopeDialog'
 import type { WebCalendar } from './useCalendar'
 
 type Open =
   | { kind: 'create'; day: string }
   | { kind: 'edit'; event: CalendarEvent }
   | { kind: 'calendars' }
+  | { kind: 'delete'; event: CalendarEvent }
 
 /** Add, edit and delete, the same from the page, the panel and own pages. */
 export function useCalendarEditing({
@@ -56,19 +58,37 @@ export function useCalendarEditing({
       ),
     edit: (event: CalendarEvent) => setOpen({ kind: 'edit', event }),
     manage: () => setOpen({ kind: 'calendars' }),
+    /** One occurrence of a series asks which ones go (APP-330). */
     remove: (event: CalendarEvent) =>
-      confirm({
-        title: fmt(words.confirmDelete, { title: event.title }),
-        confirmLabel: messages.common.actions.delete,
-        run: async () => {
-          await remove({ groupSlug, id: event.id as Id<'calendarEvents'> })
-          onDeleted(event)
-        },
-      }),
+      isOccurrence(event)
+        ? setOpen({ kind: 'delete', event })
+        : confirm({
+            title: fmt(words.confirmDelete, { title: event.title }),
+            confirmLabel: messages.common.actions.delete,
+            run: async () => {
+              await remove({ groupSlug, id: storedId(event) })
+              onDeleted(event)
+            },
+          }),
     dialogs: (
       <>
         {open?.kind === 'calendars' ? (
           <CalendarsDialog calendars={calendars} onClose={close} />
+        ) : open?.kind === 'delete' ? (
+          <ScopeDialog
+            kind="delete"
+            onClose={close}
+            onChoose={async (scope) => {
+              await remove({
+                groupSlug,
+                id: storedId(open.event),
+                occurrenceDate: open.event.occurrenceDate,
+                scope,
+              })
+              close()
+              onDeleted(open.event)
+            }}
+          />
         ) : open ? (
           <EventDialog
             event={open.kind === 'edit' ? open.event : undefined}
@@ -89,3 +109,7 @@ export function useCalendarEditing({
     ),
   }
 }
+
+/** The stored row an event or an occurrence of a series is. */
+export const storedId = (event: CalendarEvent) =>
+  (event.eventId ?? event.id) as Id<'calendarEvents'>

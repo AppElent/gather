@@ -25,6 +25,10 @@ export const CALENDAR_REFUSAL_CODES = [
   'conflict',
   'assignee-not-member',
   'person-not-member',
+  // APP-330: the occurrence named is not one of its series (any more), and a
+  // "this event only" edit tried to change what only a series has.
+  'not-an-occurrence',
+  'scope-not-allowed',
   ...CALENDAR_VALIDATION_KEYS,
 ] as const
 export type CalendarRefusalCode = (typeof CALENDAR_REFUSAL_CODES)[number]

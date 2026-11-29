@@ -10,7 +10,7 @@
  */
 import {
   filterCalendarEvents,
-  orderCalendarEvents,
+  orderForDay,
 } from '@gather/core/calendar'
 import { addDays, compareIsoDates } from '@gather/core/civil-date'
 import {
@@ -25,7 +25,7 @@ import { bySmartOrder, inSmartList } from '@gather/core/smart-lists'
 import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { internalQuery, type QueryCtx } from './_generated/server'
-import { normalizedEvent } from './lib/calendar'
+import { clockOnDate, occurrencesIn } from './lib/calendar'
 import { isGroceryList, OPEN_ITEMS_SCAN_LIMIT } from './lib/groceryCategories'
 import { completionDay, withEverChecked } from './lib/taskRepeat'
 import {
@@ -96,33 +96,37 @@ async function eventsOn(
     .query('calendars')
     .withIndex('by_group', (q) => q.eq('groupId', group._id))
     .collect()
+  // Repeating events on that day and multi-day ones that run through it
+  // (APP-330, 331), each with its times on that day.
   const perCalendar = await Promise.all(
-    calendars.map(async (calendar) =>
-      (
-        await ctx.db
-          .query('calendarEvents')
-          .withIndex('by_calendar_date', (q) =>
-            q.eq('calendarId', calendar._id).eq('date', date),
-          )
-          .take(WATCH_ROWS)
-      ).map((event) => normalizedEvent(event, calendar)),
+    calendars.map((calendar) =>
+      occurrencesIn(ctx, calendar, date, addDays(date, 1)),
     ),
   )
-  return orderCalendarEvents(
+  return orderForDay(
     filterCalendarEvents(
       perCalendar.flat(),
       membership.hiddenCalendarIds ?? [],
       membership.calendarPeopleFilter ?? null,
     ),
-  ).map((event) => ({
-    id: event.id,
-    title: event.title,
-    allDay: event.allDay,
-    startMinutes: event.startMinutes,
-    endMinutes: event.endMinutes,
-    location: event.location,
-    color: event.color,
-  }))
+    date,
+  )
+    .slice(0, WATCH_ROWS)
+    .map((event) => {
+      const times = clockOnDate(event, date)
+      return {
+        id: event.id,
+        title: event.title,
+        allDay: event.allDay,
+        startMinutes: times?.startMinutes,
+        endMinutes:
+          times?.endMinutes === undefined
+            ? undefined
+            : Math.min(times.endMinutes, 1439),
+        location: event.location,
+        color: event.color,
+      }
+    })
 }
 
 /** Open tasks due today or before, as the phone's Today list has them. */

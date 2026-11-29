@@ -372,6 +372,17 @@ span several days, cross midnight, or repeat. It may involve zero or more curren
 Members and carry a location and notes; an event from an external subscription
 is read-only in Gather.
 
+**Occurrence**:
+One date on which a repeating Calendar event happens. Occurrences are worked
+out from the event's repeat rule when a window is read, never stored; one is
+named by its event and its date.
+_Avoid_: Instance, Copy
+
+**Exception**:
+The one stored change to a single Occurrence: it is moved or edited ("This
+event only"), or cancelled. A cancelled Occurrence leaves the rest of the
+series as it was. Exceptions are kept when the series is edited.
+
 **Calendar visibility**:
 One Member's choice of which shared Calendars to show in one Group. It changes
 only that Member's view; it never changes a Calendar or its events.

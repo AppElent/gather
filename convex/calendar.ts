@@ -1,9 +1,17 @@
 import { CALENDAR_COLORS } from '@gather/core/calendar'
+import { addDays, daysBetween, isoWeekday } from '@gather/core/civil-date'
+import {
+  type EventRepeat,
+  isOccurrence,
+  normalizeEventRepeat,
+  occurrencesBefore,
+  splitRepeat,
+} from '@gather/core/event-repeat'
 import { calendarRefusal } from '@gather/core/refusals'
 import { paginationOptsValidator } from 'convex/server'
 import { ConvexError, v } from 'convex/values'
-import type { Id } from './_generated/dataModel'
-import { mutation, query } from './_generated/server'
+import type { Doc, Id } from './_generated/dataModel'
+import { type MutationCtx, mutation, query } from './_generated/server'
 import {
   calendarColorValidator,
   calendarError,
@@ -11,7 +19,12 @@ import {
   calendarViewValidator,
   currentGroupMembers,
   eventInGroup,
+  eventRepeatValidator,
+  exceptionAt,
+  exceptionsOf,
   normalizedEvent,
+  occurrenceOf,
+  occurrencesIn,
   storedEventFields,
   validateAssignees,
   validateEventFields,
@@ -40,6 +53,7 @@ const eventOutput = v.object({
   color: calendarColorValidator,
   title: v.string(),
   date: v.string(),
+  endDate: v.optional(v.string()),
   allDay: v.boolean(),
   startMinutes: v.optional(v.number()),
   endMinutes: v.optional(v.number()),
@@ -47,7 +61,20 @@ const eventOutput = v.object({
   location: v.string(),
   notes: v.string(),
   revision: v.number(),
+  repeat: v.optional(eventRepeatValidator),
+  eventId: v.optional(v.id('calendarEvents')),
+  occurrenceDate: v.optional(v.string()),
 })
+
+/** Which occurrences a change to one occurrence of a series is for. */
+const scopeValidator = v.union(
+  v.literal('this'),
+  v.literal('following'),
+  v.literal('series'),
+)
+
+/** The longest window `listOccurrences` expands: two months and a bit. */
+const MAX_WINDOW_DAYS = 62
 
 const calendarPagination = v.object({
   page: v.array(calendarOutput),
@@ -154,6 +181,34 @@ export const listEvents = query({
   },
 })
 
+/**
+ * One calendar's events on the days of `[from, toExclusive)`, repeating ones
+ * expanded and multi-day ones on every day they run into (APP-330, 331).
+ * Clients from these issues on read this; `listEvents` stays for installed
+ * phones, which see each event on its first day only.
+ */
+export const listOccurrences = query({
+  args: {
+    groupSlug: v.string(),
+    calendarId: v.id('calendars'),
+    from: v.string(),
+    toExclusive: v.string(),
+  },
+  returns: v.array(eventOutput),
+  handler: async (ctx, args) => {
+    const { doc: calendar } = await requireInGroup(
+      ctx,
+      args.groupSlug,
+      args.calendarId,
+      calendarRefusal('not-found'),
+    )
+    const days = daysBetween(args.from, args.toExclusive)
+    if (!(days > 0 && days <= MAX_WINDOW_DAYS))
+      throw new ConvexError('A calendar window is 1 to 62 days')
+    return await occurrencesIn(ctx, calendar, args.from, args.toExclusive)
+  },
+})
+
 export const updateCalendar = mutation({
   args: {
     groupSlug: v.string(),
@@ -187,6 +242,15 @@ export const updateEvent = mutation({
     assigneeIds: v.array(v.id('users')),
     location: v.union(v.null(), v.string()),
     notes: v.union(v.null(), v.string()),
+    // APP-331. Absent (installed phones): the event keeps its length, moved
+    // with `date`. Null: one day.
+    endDate: v.optional(v.union(v.null(), v.string())),
+    // APP-330. Absent: the rule stays. Null: it stops repeating.
+    repeat: v.optional(v.union(v.null(), eventRepeatValidator)),
+    // Which occurrence of a series was edited, by the date it fell on, and
+    // what the edit is for. Absent: the series itself, as before.
+    occurrenceDate: v.optional(v.string()),
+    scope: v.optional(scopeValidator),
   },
   returns: v.object({ id: v.id('calendarEvents'), revision: v.number() }),
   handler: async (ctx, args) => {
@@ -197,24 +261,150 @@ export const updateEvent = mutation({
       args.calendarId,
       calendarRefusal('not-found'),
     )
-    const currentRevision = current.event.revision ?? 0
-    if (currentRevision !== args.expectedRevision)
-      calendarError('conflict')
-    validateEventFields(args)
+    const series = current.event
+    const currentRevision = series.revision ?? 0
+    if (currentRevision !== args.expectedRevision) calendarError('conflict')
+    const occurrenceDate = series.repeat ? args.occurrenceDate : undefined
+    if (
+      occurrenceDate !== undefined &&
+      !isOccurrence(series.repeat!, series.date, occurrenceDate)
+    )
+      calendarError('not-an-occurrence')
+    // How far the edit moved the occurrence from the day it showed on: a
+    // moved one's override date, not the day it fell on.
+    const shown =
+      occurrenceDate === undefined
+        ? undefined
+        : ((await exceptionAt(ctx, series._id, occurrenceDate))?.override
+            ?.date ?? occurrenceDate)
+    const shift = shown === undefined ? 0 : daysBetween(shown, args.date)
+    const endDate =
+      args.endDate === undefined
+        ? series.endDate
+          ? addDays(args.date, daysBetween(series.date, series.endDate))
+          : null
+        : args.endDate
+    const repeatChanged =
+      args.repeat !== undefined &&
+      !sameRepeat(args.repeat, series.repeat ?? null, series.date)
+    const fields = {
+      ...args,
+      calendarId: destination.doc._id,
+      endDate,
+      repeat: args.repeat === undefined ? series.repeat : args.repeat,
+    }
+    const scope = occurrenceDate === undefined ? 'series' : (args.scope ?? 'series')
+    // One occurrence is checked on its own; a series as it is stored, below.
+    if (scope === 'this') validateEventFields({ ...fields, repeat: null })
     await validateAssignees(
       ctx,
       destination.group._id,
       args.assigneeIds,
-      current.event.assigneeIds ?? [],
+      series.assigneeIds ?? [],
     )
-    const patch = storedEventFields({
-      ...args,
-      calendarId: destination.doc._id,
-    })
+    const first =
+      occurrenceDate !== undefined &&
+      occurrencesBefore(series.repeat!, series.date, occurrenceDate) === 0
+
+    if (scope === 'this') {
+      if (destination.doc._id !== series.calendarId || repeatChanged)
+        calendarError('scope-not-allowed')
+      const stored = storedEventFields({ ...fields, repeat: null })
+      await writeException(ctx, current.group._id, series, occurrenceDate!, {
+        override: {
+          title: stored.title,
+          date: stored.date,
+          // Its own last day, even the first: one day of a multi-day series
+          // stays one day.
+          endDate: stored.endDate ?? stored.date,
+          allDay: stored.allDay,
+          startMinutes: stored.startMinutes,
+          endMinutes: stored.endMinutes,
+          location: stored.location ?? '',
+          notes: stored.notes ?? '',
+          assigneeIds: stored.assigneeIds,
+        },
+      })
+      const revision = currentRevision + 1
+      await ctx.db.patch(series._id, { revision })
+      return { id: series._id, revision }
+    }
+
+    // A moved series keeps falling on the days it had, that much later, and
+    // its exceptions move with it.
+    const rekey = shift !== 0 && !repeatChanged
+
+    if (scope === 'following' && !first) {
+      const start = addDays(occurrenceDate!, shift)
+      const next = storedEventFields({
+        ...fields,
+        date: start,
+        endDate: endDate ? addDays(start, daysBetween(args.date, endDate)) : null,
+      })
+      if (fields.repeat && !next.repeat) calendarError('invalidRepeat')
+      const split = splitRepeat(
+        series.repeat!,
+        series.date,
+        occurrenceDate!,
+        repeatChanged && next.repeat ? next.repeat : series.repeat!,
+      )
+      const after = rekey
+        ? shiftedRepeat(split.after, occurrenceDate!, start)
+        : split.after
+      validateEventFields({
+        ...fields,
+        date: start,
+        endDate: next.endDate ?? null,
+        repeat: next.repeat ? after : null,
+      })
+      await ctx.db.patch(series._id, {
+        repeat: split.before,
+        revision: currentRevision + 1,
+      })
+      const id = await ctx.db.insert('calendarEvents', {
+        ...next,
+        repeat: next.repeat ? after : undefined,
+        revision: 0,
+        createdBy: current.user._id,
+      })
+      // The later exceptions belong to the new series now; the edited one is
+      // what the new series starts as, so its own exception goes.
+      for (const exception of await exceptionsOf(ctx, series._id)) {
+        if (exception.occurrenceDate < occurrenceDate!) continue
+        if (exception.occurrenceDate === occurrenceDate)
+          await ctx.db.delete(exception._id)
+        else
+          await ctx.db.patch(exception._id, {
+            eventId: id,
+            ...(rekey ? shiftedException(exception, shift) : {}),
+          })
+      }
+      return { id, revision: 0 }
+    }
+
+    // The whole series (or a single event). An occurrence's edit moves the
+    // series by as many days as it moved that occurrence, and keeps the
+    // exceptions (gather#227 is open on whether a series edit should drop
+    // them; this keeps them).
+    const date =
+      occurrenceDate === undefined ? args.date : addDays(series.date, shift)
+    const seriesFields = {
+      ...fields,
+      date,
+      endDate: endDate ? addDays(date, daysBetween(args.date, endDate)) : null,
+      repeat:
+        shift !== 0 && !repeatChanged && series.repeat
+          ? shiftedRepeat(series.repeat, series.date, date)
+          : fields.repeat,
+    }
+    validateEventFields(seriesFields)
+    const patch = storedEventFields(seriesFields)
+    if (seriesFields.repeat && !patch.repeat) calendarError('invalidRepeat')
     const unchanged =
       current.event.calendarId === patch.calendarId &&
       current.event.title === patch.title &&
       current.event.date === patch.date &&
+      current.event.endDate === patch.endDate &&
       (current.event.allDay ??
         (current.event.startMinutes === undefined &&
           current.event.endMinutes === undefined)) === patch.allDay &&
@@ -223,13 +413,128 @@ export const updateEvent = mutation({
       JSON.stringify(current.event.assigneeIds ?? []) ===
         JSON.stringify(patch.assigneeIds) &&
       (current.event.location ?? '') === (patch.location ?? '') &&
-      (current.event.notes ?? '') === (patch.notes ?? '')
+      (current.event.notes ?? '') === (patch.notes ?? '') &&
+      JSON.stringify(current.event.repeat ?? null) ===
+        JSON.stringify(patch.repeat ?? null)
     const revision = unchanged ? currentRevision : currentRevision + 1
     if (!unchanged)
       await ctx.db.patch(current.event._id, { ...patch, revision })
+    if (rekey && series.repeat)
+      for (const exception of await exceptionsOf(ctx, series._id))
+        await ctx.db.patch(exception._id, shiftedException(exception, shift))
     return { id: current.event._id, revision }
   },
 })
+
+/** Whether `next` is the stored rule, whatever order its keys came in. */
+function sameRepeat(
+  next: EventRepeat | null,
+  stored: EventRepeat | null,
+  start: string,
+) {
+  const normalized = next ? normalizeEventRepeat(next, start) : null
+  return canonical(normalized) === canonical(stored)
+}
+
+const canonical = (value: unknown) =>
+  JSON.stringify(value, (_, each) =>
+    each && typeof each === 'object' && !Array.isArray(each)
+      ? Object.fromEntries(
+          Object.entries(each).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : each,
+  )
+
+/** An exception moved with its series, by `days`. */
+function shiftedException(exception: Doc<'calendarEventExceptions'>, days: number) {
+  const override = exception.override
+  return {
+    occurrenceDate: addDays(exception.occurrenceDate, days),
+    override: override && {
+      ...override,
+      date: override.date && addDays(override.date, days),
+      endDate: override.endDate && addDays(override.endDate, days),
+    },
+  }
+}
+
+/**
+ * A rule moved with its series: weekly days and a monthly day follow the
+ * start by as many days as it moved, so the series keeps falling on the
+ * occurrences it had, a few days later.
+ */
+function shiftedRepeat(
+  repeat: EventRepeat,
+  from: string,
+  to: string,
+): EventRepeat {
+  const days = daysBetween(from, to)
+  // Its last day moves too, so the last occurrence is kept.
+  const ends =
+    'until' in repeat.ends
+      ? { until: addDays(repeat.ends.until, days) }
+      : repeat.ends
+  return { ...shiftedDays(repeat, from, to, days), ends }
+}
+
+function shiftedDays(
+  repeat: EventRepeat,
+  from: string,
+  to: string,
+  days: number,
+): EventRepeat {
+  if (repeat.unit === 'week' && repeat.weekdays)
+    return {
+      ...repeat,
+      weekdays: repeat.weekdays.map(
+        (day) => ((((day - 1 + days) % 7) + 7) % 7) + 1,
+      ),
+    }
+  if (
+    repeat.unit === 'month' &&
+    repeat.monthRule &&
+    'day' in repeat.monthRule &&
+    repeat.monthRule.day === Number(from.slice(8))
+  )
+    return { ...repeat, monthRule: { day: Number(to.slice(8)) } }
+  if (repeat.unit === 'month' && repeat.monthRule && 'nth' in repeat.monthRule)
+    return {
+      ...repeat,
+      monthRule: { ...repeat.monthRule, weekday: isoWeekday(to) },
+    }
+  return repeat
+}
+
+/** One occurrence's exception, written over whatever it had. */
+async function writeException(
+  ctx: MutationCtx,
+  groupId: Id<'groups'>,
+  series: Doc<'calendarEvents'>,
+  occurrenceDate: string,
+  value: Pick<Doc<'calendarEventExceptions'>, 'cancelled' | 'override'>,
+) {
+  const existing = await exceptionAt(ctx, series._id, occurrenceDate)
+  if (existing) await ctx.db.replace(existing._id, {
+    groupId,
+    eventId: series._id,
+    occurrenceDate,
+    ...value,
+  })
+  else
+    await ctx.db.insert('calendarEventExceptions', {
+      groupId,
+      eventId: series._id,
+      occurrenceDate,
+      ...value,
+    })
+}
+
+/** Delete an event and every exception of it. */
+async function deleteEvent(ctx: MutationCtx, id: Id<'calendarEvents'>) {
+  for (const exception of await exceptionsOf(ctx, id))
+    await ctx.db.delete(exception._id)
+  await ctx.db.delete(id)
+}
 
 export const setPreferences = mutation({
   args: {
@@ -336,6 +641,8 @@ export const addCalendarEvent = mutation({
     assigneeIds: v.optional(v.array(v.id('users'))),
     location: v.optional(v.string()),
     notes: v.optional(v.string()),
+    endDate: v.optional(v.string()),
+    repeat: v.optional(eventRepeatValidator),
     idempotencyKey: idempotencyKeyValidator,
   },
   handler: async (ctx, args) => {
@@ -357,6 +664,8 @@ export const addCalendarEvent = mutation({
       assigneeIds: args.assigneeIds ?? [],
       location: args.location ?? null,
       notes: args.notes ?? null,
+      endDate: args.endDate ?? null,
+      repeat: args.repeat ?? null,
     }
     validateEventFields(fields)
     await validateAssignees(ctx, calendar.groupId, fields.assigneeIds)
@@ -377,7 +686,12 @@ export const addCalendarEvent = mutation({
 
 /** One event's own destination, including when Search opened it cold. */
 export const getCalendarEvent = query({
-  args: { groupSlug: v.string(), id: v.id('calendarEvents') },
+  args: {
+    groupSlug: v.string(),
+    id: v.id('calendarEvents'),
+    // One occurrence of a repeating event, by the date it fell on (APP-330).
+    occurrenceDate: v.optional(v.string()),
+  },
   returns: v.union(v.null(), eventOutput),
   handler: async (ctx, args) => {
     await requireGroupBySlug(ctx, args.groupSlug)
@@ -389,15 +703,45 @@ export const getCalendarEvent = query({
       event.calendarId,
       calendarRefusal('not-found'),
     )
+    if (event.repeat && args.occurrenceDate)
+      return await occurrenceOf(ctx, event, calendar, args.occurrenceDate)
     return normalizedEvent(event, calendar)
   },
 })
 
 export const removeCalendarEvent = mutation({
-  args: { groupSlug: v.string(), id: v.id('calendarEvents') },
+  args: {
+    groupSlug: v.string(),
+    id: v.id('calendarEvents'),
+    // APP-330: one occurrence of a series, and what the delete is for.
+    // Absent: the event, every occurrence with it.
+    occurrenceDate: v.optional(v.string()),
+    scope: v.optional(scopeValidator),
+  },
   handler: async (ctx, args) => {
-    await eventInGroup(ctx, args.groupSlug, args.id)
-    await ctx.db.delete(args.id)
+    const { event, group } = await eventInGroup(ctx, args.groupSlug, args.id)
+    const occurrenceDate = event.repeat ? args.occurrenceDate : undefined
+    const scope = occurrenceDate === undefined ? 'series' : (args.scope ?? 'series')
+    if (scope === 'series') return await deleteEvent(ctx, event._id)
+    if (!isOccurrence(event.repeat!, event.date, occurrenceDate!))
+      calendarError('not-an-occurrence')
+    const revision = (event.revision ?? 0) + 1
+    if (scope === 'this') {
+      await writeException(ctx, group._id, event, occurrenceDate!, {
+        cancelled: true,
+      })
+      await ctx.db.patch(event._id, { revision })
+      return
+    }
+    if (occurrencesBefore(event.repeat!, event.date, occurrenceDate!) === 0)
+      return await deleteEvent(ctx, event._id)
+    await ctx.db.patch(event._id, {
+      repeat: splitRepeat(event.repeat!, event.date, occurrenceDate!).before,
+      revision,
+    })
+    for (const exception of await exceptionsOf(ctx, event._id))
+      if (exception.occurrenceDate >= occurrenceDate!)
+        await ctx.db.delete(exception._id)
   },
 })
 

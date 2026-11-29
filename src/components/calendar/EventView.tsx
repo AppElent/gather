@@ -1,11 +1,18 @@
 import type { CalendarEvent, CalendarPerson } from '@gather/core/calendar'
+import { describeEventRepeat, type EventRepeat } from '@gather/core/event-repeat'
 import { ChevronLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useI18n, useMessages } from '../../lib/i18n'
 import { buttonClass } from '../app/buttons'
 import { EmptyState } from '../app/EmptyState'
-import { dayTitle, eventTime } from './calendarView'
+import {
+  dayAndMonth,
+  eventWhen,
+  shortDate,
+  weekdayName,
+} from './calendarView'
 import { COLOR_BAR } from './colors'
+import { RepeatMark } from './EventRow'
 
 export interface BackAction {
   label: string
@@ -55,6 +62,7 @@ export function EventView({
 }) {
   const { locale, messages } = useI18n()
   const words = messages.calendar
+  const summary = useRepeatSummary()
   return (
     <section className="grid gap-3 p-[18px]">
       {back ? <Back {...back} /> : null}
@@ -68,8 +76,7 @@ export function EventView({
             {event.title}
           </h2>
           <p className="m-0 mt-1 text-subhead text-[var(--muted)]">
-            {dayTitle(event.date, locale)} ·{' '}
-            {eventTime(event, words.web.allDayRow)}
+            {eventWhen(event, locale, words.web.allDayRow)}
           </p>
         </div>
       </div>
@@ -79,6 +86,12 @@ export function EventView({
         </p>
       ) : null}
       <dl className="m-0 rounded-2xl bg-[var(--ground)]">
+        {event.repeat ? (
+          <Fact label={words.repeats}>
+            <RepeatMark className="mr-1 size-3.5 text-[var(--muted)]" />
+            {summary(event.repeat, event.date)}
+          </Fact>
+        ) : null}
         <Fact label={words.calendar}>{event.calendarName ?? ''}</Fact>
         <Fact label={words.who}>
           {event.assigneeIds.length > 0
@@ -112,6 +125,19 @@ export function EventView({
       )}
     </section>
   )
+}
+
+/** "Weekly on Tuesday until 1 Jan 2027": a rule in a line, in this locale. */
+export function useRepeatSummary() {
+  const { locale, messages } = useI18n()
+  const words = messages.calendar.repeat
+  return (repeat: EventRepeat, start: string) =>
+    describeEventRepeat(repeat, start, words.summary, words.nth, {
+      weekday: (day) => weekdayName(day, locale),
+      weekdayShort: (day) => weekdayName(day, locale, 'short'),
+      date: (date) => shortDate(date, locale),
+      dayAndMonth: (date) => dayAndMonth(date, locale),
+    })
 }
 
 /** A Member's name; somebody who left the Group is not nameless. */

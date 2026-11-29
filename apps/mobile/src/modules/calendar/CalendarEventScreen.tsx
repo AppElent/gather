@@ -14,6 +14,7 @@ import { useRecordRecent } from '../../search/recentRecordsStore'
 import { RADIUS, TYPE, useTokens } from '../../theme/tokens'
 import { draftKey, keepDraft, keptDraft } from '../../ui/composer-drafts'
 import { CalendarEditor } from './CalendarEditor'
+import { useRepeatSummary } from './CalendarRepeatField'
 import { isDraftDirty } from './calendarDraft'
 import { useCalendarEditor } from './useCalendarEditor'
 
@@ -39,6 +40,7 @@ export function CalendarEventScreen({ eventId }: { eventId: string }) {
   const members = useQuery(api.groups.members, { slug: group.slug })
   const [editing, setEditing] = useState(false)
   const controller = useCalendarEditor()
+  const { summary } = useRepeatSummary()
   // A share closed the editor (APP-622): which draft it was on, so Edit comes
   // back on that one, a copy included. The draft itself is the editor's own.
   const keptKey = draftKey(userId, group._id, `calendar:event:${eventId}`)
@@ -86,13 +88,20 @@ export function CalendarEventScreen({ eventId }: { eventId: string }) {
     location: event.location,
     notes: event.notes,
     revision: event.revision,
+    endDate: event.endDate,
+    repeat: event.repeat,
   })
-  const when = new Date(`${event.date}T12:00:00`).toLocaleDateString(locale, {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  })
+  const day = (date: string) =>
+    new Date(`${date}T12:00:00`).toLocaleDateString(locale, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    })
+  // A multi-day event runs from its first day to its last (APP-331).
+  const when = event.endDate
+    ? `${day(event.date)} – ${day(event.endDate)}`
+    : day(event.date)
   return (
     <>
       <Stack.Screen options={{ headerShown: true, title: event.title }} />
@@ -145,6 +154,14 @@ export function CalendarEventScreen({ eventId }: { eventId: string }) {
                 ? `${start}–${end}`
                 : t.calendar.time}
           </Text>
+          {event.repeat ? (
+            <Text
+              testID="calendar-event-repeat"
+              style={[styles.value, { color: tokens.ink }]}
+            >
+              ↻ {summary(event.repeat, event.date)}
+            </Text>
+          ) : null}
           <Text style={[styles.value, { color: tokens.ink }]}>
             {event.assigneeIds.length
               ? event.assigneeIds

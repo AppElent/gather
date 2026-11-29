@@ -56,12 +56,14 @@ describe('event composer draft', () => {
       calendarId: 'cal-family',
       title: 'Verjaardag oma',
       date: '2026-11-28',
+      endDate: null,
       allDay: true,
       startMinutes: null,
       endMinutes: null,
       assigneeIds: [],
       location: '',
       notes: '',
+      repeat: null,
     })
   })
 

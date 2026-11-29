@@ -1,3 +1,4 @@
+import { eventCoversDate } from '@gather/core/calendar'
 import { todayIn } from '@gather/core/civil-date'
 import { z } from 'zod'
 import { api } from '../../../../convex/_generated/api'
@@ -100,7 +101,7 @@ export const viewTools = [
         return {
           date,
           events: events
-            .filter((event) => event.date === date)
+            .filter((event) => eventCoversDate(event, date))
             .sort(
               (a, b) =>
                 Number(!a.allDay) - Number(!b.allDay) ||

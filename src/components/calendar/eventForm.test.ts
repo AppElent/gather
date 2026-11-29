@@ -4,8 +4,10 @@ import {
   defaultStart,
   emptyEvent,
   isChanged,
+  moveDate,
   moveStart,
   savedFields,
+  withPreset,
 } from './eventForm'
 
 const timed = (startMinutes: number | null, endMinutes: number | null) => ({
@@ -64,4 +66,42 @@ describe('savedFields', () => {
 test('reads a time field', () => {
   expect(clockToMinutes('08:30')).toBe(510)
   expect(clockToMinutes('')).toBeNull()
+})
+
+describe('Starts, Ends and Repeat (APP-330, 331)', () => {
+  test('a new first day keeps the length and a preset follows it', () => {
+    const values = {
+      ...emptyEvent('2026-11-24', 'c1'),
+      endDate: '2026-11-26',
+      repeat: withPreset('week', null, '2026-11-24'),
+    }
+    expect(moveDate(values, '2026-11-26')).toEqual({
+      date: '2026-11-26',
+      endDate: '2026-11-28',
+      repeat: { unit: 'week', every: 1, weekdays: [4], ends: { never: true } },
+    })
+  })
+
+  test('a custom rule stays the Member’s own', () => {
+    const custom = {
+      unit: 'week' as const,
+      every: 2,
+      weekdays: [1, 3],
+      ends: { never: true as const },
+    }
+    expect(
+      moveDate({ ...emptyEvent('2026-11-24', 'c1'), repeat: custom }, '2026-12-01')
+        .repeat,
+    ).toBe(custom)
+    expect(withPreset('custom', custom, '2026-11-24')).toBe(custom)
+    expect(withPreset('never', custom, '2026-11-24')).toBeNull()
+  })
+
+  test('one day is saved without an end date', () => {
+    const one = emptyEvent('2026-11-24', 'c1')
+    expect(savedFields(one).endDate).toBeNull()
+    expect(savedFields({ ...one, endDate: '2026-11-25' }).endDate).toBe(
+      '2026-11-25',
+    )
+  })
 })
