@@ -3,6 +3,7 @@
 import { sanitizeBreadcrumb, sanitizeEvent } from '@gather/core/sentry-privacy'
 import * as Sentry from '@sentry/cloudflare'
 import handler from '@tanstack/react-start/server-entry'
+import { legalRedirect } from './lib/legalRedirect'
 import {
   environmentFromHostname,
   isLocalReportingUrl,
@@ -63,6 +64,9 @@ export default {
     // Scanner probes get a plain 404 without rendering the app (APP-466).
     const probe = probeResponse(request)
     if (probe) return probe
+    // The privacy policy and support page moved to appelent.nl (APP-630).
+    const legal = legalRedirect(request)
+    if (legal) return legal
     // Wrangler hands a local `wrangler dev` its production bindings, so the
     // hostname — not the bindings — decides. Bypass before any span or capture.
     if (!dsn || isLocalReportingUrl(request.url)) return handler.fetch(request)

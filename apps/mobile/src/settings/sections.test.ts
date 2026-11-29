@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { en } from '../i18n/messages/en'
 import { nl } from '../i18n/messages/nl'
 import {
-  PRIVACY_STATEMENT_URL,
+  privacyStatementUrl,
   searchSettings,
   settingsSections,
 } from './sections'
@@ -31,12 +31,15 @@ describe('the Settings list', () => {
     ])
   })
 
-  test('the privacy statement is a web page, not a screen', () => {
+  test('the privacy policy is the shared page on appelent.nl, not a screen', () => {
     const privacy = sections[3].entries[0]
     expect(privacy).toMatchObject({
-      label: 'Privacy statement',
-      url: PRIVACY_STATEMENT_URL,
+      label: 'Privacy policy',
+      url: 'https://appelent.nl/en/privacy#app-gather',
     })
+    expect(privacyStatementUrl('nl')).toBe(
+      'https://appelent.nl/privacy#app-gather',
+    )
     expect(privacy.href).toBeUndefined()
     expect(idsFor('privacy')).toEqual(['privacy'])
   })

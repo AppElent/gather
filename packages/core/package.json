@@ -31,6 +31,7 @@
     "./groups": "./src/groups.ts",
     "./home-today": "./src/homeToday.ts",
     "./i18n": "./src/i18n.ts",
+    "./legal": "./src/legal.ts",
     "./linked-tasks": "./src/linkedTasks.ts",
     "./linked-lists": "./src/linkedLists.ts",
     "./loyalty-cards": "./src/loyaltyCards.ts",

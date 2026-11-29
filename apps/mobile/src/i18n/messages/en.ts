@@ -487,7 +487,7 @@ export const en = {
     },
 
     /** Opens the web's statement in a browser; the words are the web's own. */
-    privacy: coreEn.privacy.title,
+    privacy: coreEn.legal.privacy,
     /** Opens the web's About page, where the data sources are credited. */
     dataSources: coreEn.shell.about.dataSources.title,
 

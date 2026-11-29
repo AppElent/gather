@@ -143,12 +143,13 @@ export const FEATURES = defineFeatures([
     },
   },
   {
-    // The phone's Settings links to the web page (PRIVACY_STATEMENT_URL).
+    // The web and the phone link to the shared policy on appelent.nl
+    // (APP-630); the web's old /privacy answers 301 there from src/server.ts.
     id: 'privacy',
     kind: 'floor',
     status: 'parity',
     platforms: ['web', 'mobile'],
-    routes: { web: ['privacy'] },
+    routes: {},
   },
   {
     // Leaving a Group is account management. The server holds the rule (the

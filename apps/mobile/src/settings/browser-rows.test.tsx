@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import Emails from '../../app/(app)/(tabs)/settings/account/email'
 import Settings from '../../app/(app)/(tabs)/settings/index'
 import { mount, settle } from '../testing/dom'
-import { ABOUT_PAGE_URL, PRIVACY_STATEMENT_URL } from './sections'
+import { ABOUT_PAGE_URL, privacyStatementUrl } from './sections'
 
 type Props = Record<string, unknown> & { children?: ReactNode }
 
@@ -146,13 +146,13 @@ function findRow(label: string) {
 describe.each([
   [
     'en',
-    'Privacy statement',
+    'Privacy policy',
     'Data sources',
     'This page could not be opened. Try again.',
   ],
   [
     'nl',
-    'Privacyverklaring',
+    'Privacybeleid',
     'Gegevensbronnen',
     'Deze pagina kon niet worden geopend. Probeer het opnieuw.',
   ],
@@ -164,7 +164,7 @@ describe.each([
     })
 
     test.each([
-      ['Privacy', privacyLabel, PRIVACY_STATEMENT_URL],
+      ['Privacy', privacyLabel, privacyStatementUrl(locale)],
       ['Data sources', dataSourcesLabel, ABOUT_PAGE_URL],
     ])(
       '%s shows an alert when the browser cannot open, and opens on retry',
