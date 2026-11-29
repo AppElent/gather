@@ -128,6 +128,16 @@ vi.mock('./NoteBody', async () => {
     NoteFormatBar: () => null,
   }
 })
+// Selecting lines has its own tests (`SendLines.test.tsx`, `noteLines.test.ts`).
+vi.mock('./SendLines', () => ({
+  NoteLineBar: () => null,
+  NoteLineSelect: () => null,
+  SendLinesSheet: () => null,
+  useSendNoteLines: () => async () => ({ ok: false, sent: 0, error: null }),
+}))
+vi.mock('../../ui/undo-toast', () => ({
+  useUndoToast: () => ({ show: () => {}, hide: () => {}, toast: null }),
+}))
 vi.mock('../../observability/report', () => ({
   reportError: (error: unknown) => state.reported.push(error),
 }))

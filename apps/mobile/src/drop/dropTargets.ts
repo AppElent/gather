@@ -273,6 +273,28 @@ export const DROP_ORDER = {
   ],
 } as const satisfies Record<DropKind, readonly DropTargetId[]>
 
+/**
+ * Where lines picked out of a note can go (APP-350): the text destinations
+ * that write one row per line into a list. Not the Notes targets, since the
+ * lines are in a note already. Groceries first, as designs/notes L2 draws it.
+ */
+export const NOTE_LINE_ORDER = ['grocery-line', 'task-new'] as const satisfies
+  readonly (typeof DROP_ORDER.text)[number][]
+
+export type NoteLineTarget = Extract<
+  DropTarget,
+  { id: (typeof NOTE_LINE_ORDER)[number] }
+>
+
+/** The note-line destinations this build shows, in `NOTE_LINE_ORDER`. */
+export function targetsForNoteLines(
+  shown: (moduleId: ModuleId) => boolean = () => true,
+): NoteLineTarget[] {
+  return NOTE_LINE_ORDER.map(
+    (id) => dropTargetById(id) as NoteLineTarget,
+  ).filter((target) => shown(target.module))
+}
+
 const BY_ID: Record<string, DropTarget> = Object.fromEntries(
   Object.values(DROP_TARGETS as Record<string, readonly DropTarget[]>).flatMap(
     (targets) => targets.map((target) => [target.id, target] as const),

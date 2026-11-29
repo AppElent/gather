@@ -22,6 +22,7 @@ import {
   type DropTarget,
   dropTargetById,
   targetsForDrop,
+  targetsForNoteLines,
 } from './dropTargets'
 
 const idsFor = (kind: 'url' | 'text' | 'image', host?: string) =>
@@ -182,5 +183,29 @@ describe('the registry itself', () => {
       pathname: '/all/groceries',
       params: { listId: 'list-1' },
     })
+  })
+})
+
+describe('where lines of a note can go (APP-350)', () => {
+  test('the grocery list and a task list, from the Drop registry', () => {
+    const targets = targetsForNoteLines()
+    expect(targets.map((target) => target.id)).toEqual([
+      'grocery-line',
+      'task-new',
+    ])
+    for (const target of targets) {
+      expect(target).toBe(dropTargetById(target.id))
+      // Every one writes into a list a person picks, and takes text.
+      expect(['grocery-list', 'task-list']).toContain(target.picks)
+      expect(idsFor('text')).toContain(target.id)
+    }
+  })
+
+  test('a Module the build hides is not offered', () => {
+    expect(
+      targetsForNoteLines((module) => module !== 'groceries').map(
+        (target) => target.id,
+      ),
+    ).toEqual(['task-new'])
   })
 })

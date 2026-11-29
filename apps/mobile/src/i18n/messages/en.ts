@@ -1224,6 +1224,37 @@ export const en = {
     pin: 'Pin',
     unpin: 'Unpin',
     delete: 'Delete note',
+    /**
+     * Sending lines of a note to a list (APP-350, designs/notes L1–L2). The
+     * lines stay in the note.
+     */
+    lines: {
+      /** The ⋯ menu item, and the header while choosing. */
+      select: 'Select lines',
+      done: 'Done',
+      selectedOne: '1 line selected',
+      selected: '{count} lines selected',
+      sendTo: 'Send to…',
+      /** The sheet's title. */
+      sendOne: 'Send 1 line to…',
+      send: 'Send {count} lines to…',
+      stay: 'The lines also stay in the note.',
+      groceries: 'Groceries',
+      tasks: 'Tasks',
+      /** A task list's open count, under its name. */
+      open: '{count} open',
+      newList: 'New task list…',
+      newListTitle: 'New task list',
+      newListCreate: 'Create',
+      newListCancel: 'Cancel',
+      noLists: 'No lists to send to yet.',
+      /** The toast after sending, with View opening the list. */
+      sent: '{count} to {list}',
+      view: 'View',
+      failed: 'The lines could not be sent. Try again.',
+      /** Some went before one failed: those stay on the list. */
+      partly: '{sent} of {count} lines were sent before it failed.',
+    },
     /** The formatting bar above the keyboard, and the link it asks for (APP-345). */
     format: {
       bar: 'Formatting',
