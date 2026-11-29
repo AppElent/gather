@@ -111,7 +111,9 @@ export const update = mutation({
     await validateSplit(ctx, group._id, args.split ?? [])
     // A booked cost keeps a split its pot can post (APP-327).
     if (doc.potLink)
-      await requireLinkablePot(ctx, group._id, args.split, doc.potLink)
+      await requireLinkablePot(ctx, group._id, args.split, doc.potLink, {
+        mustBeOpen: false,
+      })
     await ctx.db.patch(args.id, {
       name: requireName(args.name),
       amountCents: requireAmount(args.amountCents, { allowZero: false }),
@@ -148,7 +150,9 @@ export const linkToPot = mutation({
       potId: args.potId,
       payerParticipantId: args.payerParticipantId,
     }
-    await requireLinkablePot(ctx, group._id, doc.split, potLink)
+    await requireLinkablePot(ctx, group._id, doc.split, potLink, {
+      mustBeOpen: true,
+    })
     await ctx.db.patch(doc._id, { potLink })
   },
 })

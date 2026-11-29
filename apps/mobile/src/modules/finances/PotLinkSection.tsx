@@ -87,6 +87,7 @@ export function PotLinkSection({ cost }: { cost: LinkableCost }) {
   return (
     <>
       <Section title={words.inAPot} />
+      {sheet === null ? failure : null}
       <Card>
         <Row
           label={words.pot}

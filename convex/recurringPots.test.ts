@@ -396,6 +396,19 @@ describe('the monthly job', () => {
       month: '2026-12',
     })
     expect(closed.posted).toBe(0)
+    // Its cost still edits while the pot is closed.
+    await s.as.mutation(api.recurringCosts.update, {
+      id,
+      groupSlug: 'jansen',
+      name: 'Energy',
+      amountCents: 15_000,
+      frequency: 'monthly',
+      category: 'utilities',
+      split: [
+        { userId: s.aliceId, percent: 50 },
+        { userId: s.carolId, percent: 50 },
+      ],
+    })
 
     await s.as.mutation(api.pots.remove, { groupSlug: 'jansen', potId: s.potId })
     const cost = await s.as.query(api.recurringCosts.get, {
@@ -405,7 +418,7 @@ describe('the monthly job', () => {
     expect(cost?.potLink).toBeUndefined()
   })
 
-  test('skips a cost whose split lost a Member who left', async () => {
+  test('a Member of the split leaving unlinks the cost', async () => {
     const s = await seed()
     const id = await energy(s)
     await s.as.mutation(api.recurringCosts.linkToPot, {
@@ -414,10 +427,16 @@ describe('the monthly job', () => {
       potId: s.potId,
       payerParticipantId: s.a,
     })
-    // Leaving clears the cost's split (groupCascade.detachFromGroup).
-    await s.t.run(async (ctx) => {
-      await ctx.db.patch(id, { split: undefined })
+    const groupId = await s.t.run(
+      async (ctx) => (await ctx.db.get(id))?.groupId as Id<'groups'>,
+    )
+    await s.t.withIdentity(carol).mutation(api.groups.leaveGroup, { groupId })
+    const cost = await s.as.query(api.recurringCosts.get, {
+      id,
+      groupSlug: 'jansen',
     })
+    expect(cost?.split).toBeUndefined()
+    expect(cost?.potLink).toBeUndefined()
     const result = await s.t.mutation(internal.recurringCosts.postDue, {
       month: '2026-12',
     })

@@ -826,10 +826,12 @@ export async function requireLinkablePot(
   groupId: Id<'groups'>,
   split: readonly { userId: Id<'users'>; percent: number }[] | undefined,
   link: { potId: Id<'expensePots'>; payerParticipantId: Id<'potParticipants'> },
+  { mustBeOpen }: { mustBeOpen: boolean },
 ) {
   const pot = await ctx.db.get(link.potId)
   if (!pot || pot.groupId !== groupId) throw new ConvexError('Pot not found')
-  requireOpen(pot)
+  // Editing a cost booked into a closed pot stays possible: reopening resumes.
+  if (mustBeOpen) requireOpen(pot)
   const participants = await participantsOf(ctx, pot._id)
   if (!participants.some((p) => p._id === link.payerParticipantId))
     throw new ConvexError('Whoever pays has to be in the pot')

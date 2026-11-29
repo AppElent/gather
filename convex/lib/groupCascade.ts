@@ -1158,7 +1158,8 @@ async function detachPhase(
           after,
           async (cost) => {
             if (!cost.split?.some((share) => share.userId === userId)) return
-            await ctx.db.patch(cost._id, { split: undefined })
+            // Without a split it cannot post, so it leaves its pot too (APP-327).
+            await ctx.db.patch(cost._id, { split: undefined, potLink: undefined })
           },
         ),
       )
