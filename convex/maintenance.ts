@@ -877,6 +877,7 @@ const USER_REFERENCES: {
   potParticipants: { party: 'repoint' },
   potExpenses: { createdBy: 'repoint', updatedBy: 'repoint' },
   potHistory: { by: 'repoint' },
+  potSettlements: { createdBy: 'repoint' },
   holdings: { createdByUserId: 'repoint' },
   holdingTransactions: { createdByUserId: 'repoint' },
   netWorthEntries: { createdByUserId: 'repoint' },

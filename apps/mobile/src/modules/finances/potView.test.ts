@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { byDate, draftResult, type SplitDraft, splitHow } from './potView'
+import {
+  byDate,
+  draftResult,
+  type SplitDraft,
+  shortLink,
+  splitHow,
+  transferOffer,
+} from './potView'
 
 const words = {
   equallyOver: 'equally over {count}',
@@ -91,5 +98,44 @@ describe('byDate', () => {
       ['2026-11-15', 1],
       ['2026-11-14', 2],
     ])
+  })
+})
+
+describe('transferOffer', () => {
+  const links: Record<string, string | null> = {
+    anne: 'https://tikkie.me/pay/Anne/1',
+    noor: null,
+  }
+  const linkOf = (id: string) => links[id] ?? null
+
+  it('offers Pay only on your own transfer to someone with a link', () => {
+    expect(transferOffer({ from: 'bram', to: 'anne' }, 'bram', linkOf)).toEqual({
+      payLink: 'https://tikkie.me/pay/Anne/1',
+      note: 'hasLink',
+    })
+    expect(transferOffer({ from: 'sam', to: 'anne' }, 'bram', linkOf)).toEqual({
+      payLink: null,
+      note: null,
+    })
+  })
+
+  it('says when the person paid has no link', () => {
+    expect(transferOffer({ from: 'bram', to: 'noor' }, 'bram', linkOf)).toEqual({
+      payLink: null,
+      note: 'noLink',
+    })
+    expect(transferOffer({ from: 'sam', to: 'noor' }, null, linkOf)).toEqual({
+      payLink: null,
+      note: 'noLink',
+    })
+  })
+})
+
+describe('shortLink', () => {
+  it('drops the scheme and shortens a long link', () => {
+    expect(shortLink('https://bunq.me/Anne')).toBe('bunq.me/Anne')
+    expect(shortLink('https://tikkie.me/pay/Anne/abcdefghij4F2A')).toBe(
+      'tikkie.me/pay/Anne/a…4F2A',
+    )
   })
 })

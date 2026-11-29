@@ -209,6 +209,7 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   potParticipants: { scope: 'group', index: 'by_group' },
   potExpenses: { scope: 'group', index: 'by_group' },
   potHistory: { scope: 'group', index: 'by_group' },
+  potSettlements: { scope: 'group', index: 'by_group' },
   holdings: { scope: 'group', index: 'by_group' },
   holdingTransactions: { scope: 'group', index: 'by_group' },
   financeSettings: { scope: 'group', index: 'by_group' },

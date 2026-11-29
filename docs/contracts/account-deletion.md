@@ -79,11 +79,14 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   either is deleted. A Member who leaves a shared Group stays named on the
   completions they made until their account is gone; after that the history
   reads "Someone".
-- **Expense pots** (ADR-0048, APP-324): `expensePots` and its three children
-  (`potParticipants`, `potExpenses`, `potHistory`) each carry the `groupId`,
+- **Expense pots** (ADR-0048, APP-324, APP-325): `expensePots` and its four
+  children (`potParticipants`, `potExpenses`, `potSettlements`, `potHistory`)
+  each carry the `groupId`,
   so the Group cascade reaches the children by `by_group` before their pot.
   Deleting one pot deletes its children in the same transaction; a pot holds
-  at most 1,000 expenses so that stays inside one mutation. A participant and a history line keep a
+  at most 1,000 expenses and 1,000 settlements so that stays inside one
+  mutation. A Member's default payment link lives on their membership and goes
+  with it when they leave. A participant and a history line keep a
   snapshot of the person's name, so a Member who leaves stays named in the
   pot and its balances still add up: `detachFromGroup` strips only their
   `userId`, and the pot then shows them as a name without an account.

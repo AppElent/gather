@@ -189,6 +189,9 @@ export default defineSchema({
     // This person sends themselves no push notifications from this Group
     // (APP-298). One person's choice, like Pins, and it goes with the row.
     notificationsMuted: v.optional(v.boolean()),
+    // This person's https payment-request link for the pots of this Group,
+    // unless a pot has its own (APP-325). One person's choice, like Pins.
+    paymentLink: v.optional(v.string()),
     // The cheapest hours tomorrow, pushed once a day after the prices arrive
     // (APP-499). One person's choice in this Group; absent means off.
     energyCheapestPush: v.optional(energyCheapestPushValidator),
@@ -1004,6 +1007,9 @@ export default defineSchema({
     potId: v.id('expensePots'),
     party: splitPartyValidator,
     order: v.number(),
+    // An https Tikkie or bank payment-request link for this pot (APP-325).
+    // Gather only opens it; it never moves money.
+    paymentLink: v.optional(v.string()),
   })
     .index('by_pot', ['potId'])
     .index('by_group', ['groupId']),
@@ -1023,6 +1029,20 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index('by_pot_date', ['potId', 'date'])
+    .index('by_group', ['groupId']),
+
+  // One recorded payment between two participants of a pot: `from` paid `to`
+  // (APP-325). Balances count it; undo deletes the row.
+  potSettlements: defineTable({
+    groupId: v.id('groups'),
+    potId: v.id('expensePots'),
+    from: v.id('potParticipants'),
+    to: v.id('potParticipants'),
+    amountCents: v.number(),
+    createdBy: v.id('users'),
+    createdAt: v.number(),
+  })
+    .index('by_pot', ['potId'])
     .index('by_group', ['groupId']),
 
   // Who changed what in a pot. `by` and `summary` are frozen, so an old line

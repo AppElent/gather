@@ -687,6 +687,16 @@ const GROUP_CONTENT: {
         .withIndex('by_group', (q) => q.eq('groupId', groupId)),
     ),
 
+  potSettlements: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'potSettlements',
+      ctx.db
+        .query('potSettlements')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
   potExpenses: (ctx, groupId, page) =>
     drain(
       ctx,

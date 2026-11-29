@@ -80,7 +80,7 @@ export const COUNTED = [
       'recurringCosts',
       'savingsGoals',
       'splitScenarios',
-      // A pot's participants and history lines are not records of their
+      // A pot's participants, settlements and history lines are not records of their
       // own: the pots and their expenses are what a person counts.
       'expensePots',
       'potExpenses',

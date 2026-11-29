@@ -131,3 +131,28 @@ export function byDate<E extends { date: string }>(expenses: readonly E[]) {
   }
   return groups
 }
+
+/**
+ * What a transfer row offers (APP-325). "Pay" only on your own transfer to
+ * someone with a link, and it opens that link; everyone else gets only "Mark
+ * paid". The line under it says whether the person paid has a link, on your
+ * own transfer, or when they have none.
+ */
+export function transferOffer(
+  transfer: { from: string; to: string },
+  myParticipantId: string | null,
+  linkOf: (participantId: string) => string | null,
+) {
+  const link = linkOf(transfer.to)
+  const mine = myParticipantId !== null && transfer.from === myParticipantId
+  return {
+    payLink: mine && link ? link : null,
+    note: mine || !link ? (link ? 'hasLink' : 'noLink') : null,
+  } as const
+}
+
+/** "tikkie.me/pay/…4F2A": a payment link short enough for a row. */
+export function shortLink(link: string): string {
+  const bare = link.replace(/^https:\/\//i, '')
+  return bare.length <= 28 ? bare : `${bare.slice(0, 20)}…${bare.slice(-4)}`
+}

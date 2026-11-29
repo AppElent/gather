@@ -31,7 +31,7 @@ export const POT_SPLIT_MODES = ['equal', 'shares', 'exact'] as const
 export const MAX_POT_SHARES = 100
 export type PotSplitMode = (typeof POT_SPLIT_MODES)[number]
 
-/** What a pot's history line records. `settled` and later arrive with APP-325. */
+/** What a pot’s history line records. */
 export const POT_HISTORY_KINDS = [
   'potCreated',
   'expenseAdded',
@@ -169,4 +169,156 @@ export function potBalances(
     }
   }
   return balances
+}
+
+/** One payment between two participants: `from` paid `to`. */
+export interface PotSettlement {
+  from: string
+  to: string
+  amountCents: Cents
+}
+
+/**
+ * Balances once the recorded settlements are counted: paying moves the payer
+ * up and the person paid down by the same amount, so the sum stays zero.
+ */
+export function settledBalances(
+  balances: ReadonlyMap<string, Cents>,
+  settlements: readonly PotSettlement[],
+): Map<string, Cents> {
+  const next = new Map(balances)
+  for (const settlement of settlements) {
+    next.set(
+      settlement.from,
+      (next.get(settlement.from) ?? 0) + settlement.amountCents,
+    )
+    next.set(settlement.to, (next.get(settlement.to) ?? 0) - settlement.amountCents)
+  }
+  return next
+}
+
+/**
+ * Past this many people who are not at zero, the exact search below gets too
+ * slow to run on every read and the greedy pairing is used for everyone.
+ */
+const EXACT_UP_TO = 16
+
+/**
+ * The fewest transfers that bring every balance to zero (APP-325).
+ *
+ * A group of k people whose balances add up to zero can always settle among
+ * themselves in k − 1 transfers, so the fewest overall is the number of
+ * people minus the most such groups the pot splits into. That split is found
+ * exactly (a search over subsets, fine up to `EXACT_UP_TO` people with a
+ * balance); inside each group the largest debtor pays the largest creditor
+ * until everyone is square, which is what people expect to see: whoever
+ * booked the cottage gets paid back by each of the others, not in a chain.
+ *
+ * Deterministic: the same balances in the same order give the same transfers.
+ */
+export function fewestTransfers(
+  balances: ReadonlyMap<string, Cents>,
+): PotSettlement[] {
+  const people = [...balances].filter(([, cents]) => cents !== 0)
+  if (people.length === 0) return []
+  const groups =
+    people.length <= EXACT_UP_TO ? zeroSumGroups(people) : [people]
+  return groups.flatMap(pairOff)
+}
+
+/** The most disjoint zero-sum groups `people` splits into. */
+function zeroSumGroups(
+  people: readonly (readonly [string, Cents])[],
+): (readonly [string, Cents])[][] {
+  const n = people.length
+  const full = (1 << n) - 1
+  const sum = new Array<number>(1 << n).fill(0)
+  const best = new Array<number>(1 << n).fill(0)
+  for (let mask = 1; mask <= full; mask++) {
+    const low = mask & -mask
+    const index = 31 - Math.clz32(low)
+    sum[mask] = sum[mask ^ low] + people[index][1]
+    let most = 0
+    for (let i = 0; i < n; i++) {
+      if (mask & (1 << i)) most = Math.max(most, best[mask ^ (1 << i)])
+    }
+    best[mask] = most + (sum[mask] === 0 ? 1 : 0)
+  }
+
+  // Walk back from everyone, taking one person off at a time along a path
+  // that keeps the most zero-sum masks; consecutive zero-sum masks on it
+  // differ by exactly one group.
+  const groups: (readonly [string, Cents])[][] = []
+  let current: (readonly [string, Cents])[] = []
+  let mask = full
+  while (mask !== 0) {
+    const want = best[mask] - (sum[mask] === 0 ? 1 : 0)
+    let pick = -1
+    for (let i = 0; i < n; i++) {
+      if (mask & (1 << i) && best[mask ^ (1 << i)] === want) {
+        pick = i
+        break
+      }
+    }
+    current.push(people[pick])
+    mask ^= 1 << pick
+    if (sum[mask] === 0) {
+      groups.push(current)
+      current = []
+    }
+  }
+  // Keep each group in the order the people were given.
+  const order = new Map(people.map(([id], index) => [id, index]))
+  return groups
+    .map((group) =>
+      group.sort((a, b) => (order.get(a[0]) ?? 0) - (order.get(b[0]) ?? 0)),
+    )
+    .sort((a, b) => (order.get(a[0][0]) ?? 0) - (order.get(b[0][0]) ?? 0))
+}
+
+/** Largest debtor pays largest creditor until a zero-sum group is square. */
+function pairOff(group: readonly (readonly [string, Cents])[]): PotSettlement[] {
+  const debtors = group
+    .filter(([, cents]) => cents < 0)
+    .map(([id, cents]) => ({ id, left: -cents }))
+  const creditors = group
+    .filter(([, cents]) => cents > 0)
+    .map(([id, cents]) => ({ id, left: cents }))
+  const transfers: PotSettlement[] = []
+  const largest = (list: { left: number }[]) =>
+    list.reduce(
+      (top, item, index) => (item.left > list[top].left ? index : top),
+      0,
+    )
+  while (debtors.length > 0 && creditors.length > 0) {
+    const d = largest(debtors)
+    const c = largest(creditors)
+    const amount = Math.min(debtors[d].left, creditors[c].left)
+    transfers.push({
+      from: debtors[d].id,
+      to: creditors[c].id,
+      amountCents: amount,
+    })
+    debtors[d].left -= amount
+    creditors[c].left -= amount
+    if (debtors[d].left === 0) debtors.splice(d, 1)
+    if (creditors[c].left === 0) creditors.splice(c, 1)
+  }
+  return transfers
+}
+
+/** Long enough for any Tikkie or bank link; a guard, not a product limit. */
+export const MAX_PAYMENT_LINK = 500
+
+const PAYMENT_LINK = /^https:\/\/[^\s/?#@:]+\.[^\s/?#@:]+(?::\d+)?(?:[/?#]\S*)?$/i
+
+/**
+ * The payment-request link to store, or null when it is not one: https only,
+ * a host with a dot, no spaces and no sign-in part (APP-325). Gather only
+ * opens it; it never moves money itself.
+ */
+export function paymentLinkOrNull(text: string): string | null {
+  const link = text.trim()
+  if (link.length === 0 || link.length > MAX_PAYMENT_LINK) return null
+  return PAYMENT_LINK.test(link) ? link : null
 }

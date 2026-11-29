@@ -455,6 +455,15 @@ async function household(t: Harness): Promise<Household> {
       kind: 'potCreated',
       summary: 'Weekend',
     })
+    await ctx.db.insert('potSettlements', {
+      groupId: household,
+      potId,
+      from: potParticipant,
+      to: potParticipant,
+      amountCents: 10,
+      createdBy: alice,
+      createdAt: 0,
+    })
     const holdingId = await ctx.db.insert('holdings', {
       groupId: household,
       createdByUserId: alice,

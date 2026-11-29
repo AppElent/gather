@@ -3,10 +3,12 @@
  * expenses by date (APP-324).
  *
  * Balances are read live from the server, which works them out from the
- * frozen split of every expense; the screen never sums them itself.
- * Settling up and closing a pot arrive with APP-325.
+ * frozen split of every expense and the settlements; the screen never sums
+ * them itself. "Settle up" opens the transfers (APP-325); a pot where everyone
+ * is at zero can be closed, and a closed pot reopened.
  */
 
+import { dayIn } from '@gather/core/civil-date'
 import { useMutation } from 'convex/react'
 import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
@@ -16,6 +18,7 @@ import { NativeSheet } from '../../components/NativeSheet'
 import { api, type Id } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
 import { confirmDestructive } from '../../feedback/confirmDestructive'
+import { useGroup } from '../../group/GroupProvider'
 import { fmt, plural, useI18n } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
 import { TYPE } from '../../theme/tokens'
@@ -29,6 +32,7 @@ import {
   Field,
   Figure,
   Notice,
+  PrimaryButton,
   Row,
   ScreenScroll,
   Section,
@@ -44,6 +48,11 @@ export function PotScreen({ potId }: { potId: Id<'expensePots'> }) {
   const { groupSlug, format, text } = useFinances()
   const words = text.pots
   const pot = useQuery(api.pots.get, { groupSlug, potId })
+  const close = useMutation(api.pots.close)
+  const reopen = useMutation(api.pots.reopen)
+  const { attempt, failure } = useFinanceWrite()
+  const { group } = useGroup()
+  const dayOf = dayIn(group.timeZone)
   const [more, setMore] = useState(false)
 
   const HistoryIcon = FINANCE_ICONS.History
@@ -83,13 +92,32 @@ export function PotScreen({ potId }: { potId: Id<'expensePots'> }) {
       ),
     )
 
-  const heroCaption = !mine
-    ? words.notInPot
-    : myCents < 0
-      ? words.youOwe
-      : myCents > 0
-        ? words.youAreOwed
-        : words.square
+  const settleUp = () =>
+    router.push(moduleHref('/all/shared-costs/settle', { potId }))
+  // Everyone at zero after something happened in the pot: it can be closed.
+  const square =
+    pot.transfers.length === 0 &&
+    (pot.expenses.length > 0 || pot.settlements.length > 0)
+  const lastSettled = pot.settlements[0]?.createdAt
+
+  const heroCaption = square
+    ? words.allSquare
+    : !mine
+      ? words.notInPot
+      : myCents < 0
+        ? words.youOwe
+        : myCents > 0
+          ? words.youAreOwed
+          : words.square
+  const heroSub =
+    square && lastSettled !== undefined
+      ? fmt(plural(locale, pot.settlements.length, words.settlementsSub), {
+          when: `${format.date(dayOf(lastSettled))} ${format.time(lastSettled)}`,
+        })
+      : fmt(words.heroSub, {
+          total: format.money(pot.totalCents),
+          expenses: plural(locale, pot.expenses.length, words.expenses),
+        })
 
   return (
     <>
@@ -136,16 +164,30 @@ export function PotScreen({ potId }: { potId: Id<'expensePots'> }) {
         }}
       />
       <ScreenScroll>
+        {failure}
         <Card padded>
           <Figure
             caption={heroCaption}
-            amount={format.money(Math.abs(myCents))}
-            sub={fmt(words.heroSub, {
-              total: format.money(pot.totalCents),
-              expenses: plural(locale, pot.expenses.length, words.expenses),
-            })}
+            amount={format.money(square ? 0 : Math.abs(myCents))}
+            sub={heroSub}
           />
+          {open && pot.transfers.length > 0 ? (
+            <View style={styles.heroButton}>
+              <PrimaryButton label={words.settleUp} onPress={settleUp} />
+            </View>
+          ) : null}
         </Card>
+        {open ? null : (
+          <>
+            <Notice>{words.closedNotice}</Notice>
+            <PrimaryButton
+              label={words.reopenPot}
+              onPress={() =>
+                attempt(() => reopen({ groupSlug, potId }), () => {})
+              }
+            />
+          </>
+        )}
 
         <Section title={words.balances} />
         <Card>
@@ -170,6 +212,17 @@ export function PotScreen({ potId }: { potId: Id<'expensePots'> }) {
           })}
         </Card>
         <Notice>{words.balanceFoot}</Notice>
+        {open && square ? (
+          <>
+            <PrimaryButton
+              label={words.closePot}
+              onPress={() =>
+                attempt(() => close({ groupSlug, potId }), () => {})
+              }
+            />
+            <Notice>{words.closeFoot}</Notice>
+          </>
+        ) : null}
 
         <Section title={words.expensesHead} />
         {pot.expenses.length === 0 ? (
@@ -227,6 +280,10 @@ export function PotScreen({ potId }: { potId: Id<'expensePots'> }) {
           potId={potId}
           potName={pot.name}
           inPot={pot.participants}
+          onSettleUp={() => {
+            setMore(false)
+            settleUp()
+          }}
           onClose={() => setMore(false)}
           onDeleted={() => {
             setMore(false)
@@ -242,12 +299,14 @@ function MoreSheet({
   potId,
   potName,
   inPot,
+  onSettleUp,
   onClose,
   onDeleted,
 }: {
   potId: Id<'expensePots'>
   potName: string
   inPot: { userId: string | null; name: string }[]
+  onSettleUp: () => void
   onClose: () => void
   onDeleted: () => void
 }) {
@@ -277,6 +336,9 @@ function MoreSheet({
   return (
     <NativeSheet title={words.more} onClose={onClose}>
       {failure}
+      <Card>
+        <Row label={words.settleUp} chevron onPress={onSettleUp} last />
+      </Card>
       <Section title={words.addPerson} />
       <Card>
         {missing.map((member, index) => (
@@ -326,6 +388,7 @@ function MoreSheet({
 
 const styles = StyleSheet.create({
   headerButtons: { flexDirection: 'row', gap: 18, alignItems: 'center' },
+  heroButton: { marginTop: 12 },
   day: { gap: 6, marginBottom: 6 },
   date: { ...TYPE.footnoteStrong, paddingHorizontal: 4 },
 })
