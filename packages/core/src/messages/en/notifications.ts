@@ -29,6 +29,46 @@ export const notifications = {
     title: 'New TV signed in',
     body: 'A new TV signed in to your account: {name}',
   },
+  /**
+   * Event reminders and "you were added" (APP-333): the push words, the
+   * choices of the Reminder sheet, and the rows that set them. `{count}` is
+   * a number, `{time}` a clock time.
+   */
+  eventReminders: {
+    push: {
+      now: '{title} · now',
+      inMinutes: '{title} · in {count} min',
+      inHours: '{title} · in {count} h',
+      inDays: '{title} · in {count} d',
+      allDay: 'All day',
+    },
+    /** Someone else put you on an event: title over "{title} · {when}". */
+    added: {
+      title: '{name} added you',
+      someone: 'Someone',
+    },
+    choices: {
+      none: 'None',
+      atTime: 'At time of event',
+      minutesBefore: '{count} min before',
+      hourBefore: '1 hour before',
+      hoursBefore: '{count} hours before',
+      dayBefore: '1 day before',
+      daysBefore: '{count} days before',
+      allDayOnDay: 'At {time} on the day',
+      allDayDayBefore: 'At {time} the day before',
+      allDayDaysBefore: 'At {time}, {count} days before',
+    },
+    reminder: 'Reminder',
+    forYou: 'For you',
+    yourDefault: 'Your default',
+    onlyYou: 'Your reminder is only for you.',
+    defaultReminder: 'Default reminder',
+    addedSwitch: 'When someone adds you',
+    defaultDescription:
+      'All-day events get no reminder unless you set one. Applies in all your groups.',
+    failed: 'Your reminder could not be saved. Try again.',
+  },
   /** A due day in a push, as `{weekday} {day} {month}`: "Sat 21 Nov". */
   short: {
     weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],

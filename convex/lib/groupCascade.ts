@@ -36,11 +36,13 @@
  * one, when none of this Group's rows can be what keeps it.
  */
 
+import { eventReminderKey } from '@gather/core/event-reminders'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
+import { dropMemberEventReminders } from './eventReminders'
 import type { GroupScopedTable } from './groupAccess'
-import { cancelJob } from './notifications'
+import { cancelJob, cancelScheduled } from './notifications'
 import {
   charge,
   drain,
@@ -63,6 +65,32 @@ export type ChildParent =
   | { table: 'calendars'; id: Id<'calendars'> }
   | { table: 'babies'; id: Id<'babies'> }
   | { table: 'energySites'; id: Id<'energySites'> }
+
+/**
+ * Everybody's reminders for an event about to go, a page at a time, with
+ * each one's queued send (APP-333). True means none are left.
+ */
+async function dropEventRemindersPage(
+  ctx: MutationCtx,
+  page: PurgePage,
+  event: Doc<'calendarEvents'>,
+): Promise<boolean> {
+  const key = eventReminderKey(event._id)
+  for (const userId of new Set(event.assigneeIds ?? []))
+    await cancelScheduled(ctx, userId, key)
+  return await drain(
+    ctx,
+    page,
+    'calendarEventReminders',
+    ctx.db
+      .query('calendarEventReminders')
+      .withIndex('by_event_user', (q) => q.eq('eventId', event._id)),
+    async (row) => {
+      await cancelScheduled(ctx, row.userId, key)
+      return true
+    },
+  )
+}
 
 /**
  * Delete a page of a parent's children. True means none are left.
@@ -118,16 +146,18 @@ async function purgeChildren(
         ctx.db
           .query('calendarEvents')
           .withIndex('by_calendar', (q) => q.eq('calendarId', parent.id)),
-        // A repeating event's exceptions go ahead of it (APP-330).
-        (event) =>
-          drain(
+        // A repeating event's exceptions go ahead of it (APP-330), and
+        // everybody's reminders for it with their sends (APP-333).
+        async (event) =>
+          (await dropEventRemindersPage(ctx, page, event)) &&
+          (await drain(
             ctx,
             page,
             'calendarEventExceptions',
             ctx.db
               .query('calendarEventExceptions')
               .withIndex('by_event_date', (q) => q.eq('eventId', event._id)),
-          ),
+          )),
       )
     case 'babies':
       return drain(
@@ -560,6 +590,9 @@ const GROUP_CONTENT: {
           ctx.db
             .query('calendarEvents')
             .withIndex('by_calendar', (q) => q.eq('calendarId', calendar._id)),
+          // Everybody's reminders for each event go ahead of it (APP-333);
+          // their queued sends go with the Group's, by `payload.groupId`.
+          (event) => dropEventRemindersPage(ctx, page, event),
         )),
     ),
 
@@ -1438,6 +1471,9 @@ async function detachPage(
  * A **pot participant** and a pot history line keep the name and lose the id,
  * as a saved split does: the pot has to keep adding up (ADR-0048).
  *
+ * Every reminder they chose for one of the Group's events goes at once, with
+ * its queued send (APP-333): there are a person's few, by `by_user`.
+ *
  * The other walks are in `detachPhase`.
  */
 export async function detachFromGroup(
@@ -1445,6 +1481,7 @@ export async function detachFromGroup(
   userId: Id<'users'>,
   groupId: Id<'groups'>,
 ): Promise<void> {
+  await dropMemberEventReminders(ctx, userId, groupId)
   await deleteWatchDevices(
     ctx,
     userId,

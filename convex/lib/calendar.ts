@@ -252,7 +252,7 @@ export async function exceptionsOf(
 /** More than a series of ten years of weekly changes needs. */
 const MAX_EXCEPTIONS = 1000
 
-function asException(
+export function asException(
   doc: Doc<'calendarEventExceptions'>,
 ): CalendarOccurrenceException {
   return {

@@ -21,6 +21,7 @@
     "./decimal": "./src/decimal.ts",
     "./domain": "./src/domain.ts",
     "./event-repeat": "./src/eventRepeat.ts",
+    "./event-reminders": "./src/eventReminders.ts",
     "./ics": "./src/ics.ts",
     "./energy": "./src/energy.ts",
     "./energy-present": "./src/energyPresent.ts",

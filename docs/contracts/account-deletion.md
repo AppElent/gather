@@ -143,6 +143,12 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   `detachFromGroup` clears that Member's reminders in the Group and cancels
   their sends, so a Member who left or deleted their account is not reminded
   and the task shows no reminder for them. An account merge repoints it.
+- **An event reminder belongs to the person who set it**
+  (`calendarEventReminders`, APP-333). It is a personal table (`userId`, no
+  `groupId`): `finishAccount` drains it by `by_user`, and an account merge
+  repoints it. Deleting an event, its calendar or its Group drops the event's
+  rows and cancels the reminder sends with them; `detachFromGroup` drops the
+  Member's rows on that Group's events and cancels their sends.
 - The shared grocery aisle cache (`groceryCategoryCache`) and its global
   daily counter (`groceryAiUsage`) carry no Group or person id, so neither a
   Group's nor an account's deletion touches them. While a question is out the

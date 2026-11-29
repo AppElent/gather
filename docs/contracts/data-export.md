@@ -28,7 +28,7 @@ everything user-owned belongs to a Group or to a person
   one of their Groups are not included: they belong to, and are exported with,
   their home Group.
 - **Another Member's own records stay theirs.** A person's own tables (today
-  only `aiUsage`) are read by the caller's own id and nothing else. Another Member's `memberships` row keeps
+  `aiUsage` and `calendarEventReminders`) are read by the caller's own id and nothing else. Another Member's `memberships` row keeps
   only who they are and their role; their Pins and calendar choices are theirs
   ([ADR-0005](../adr/0005-pins-belong-to-a-person-in-a-group.md)).
 - **People by display name, never by identifier.** Every user id anywhere in a

@@ -27,8 +27,14 @@
  * replaced therefore does nothing, and a cancelled key has no row to match.
  */
 
+import { minutesToClock } from '@gather/core/civil-date'
 import { isEnergyCheapestPush } from '@gather/core/energy'
 import { energyCheapestPushMessage } from '@gather/core/energy-present'
+import {
+  effectiveReminder,
+  eventReminderBody,
+  eventReminderTitle,
+} from '@gather/core/event-reminders'
 import { fmt } from '@gather/core/i18n'
 import { en, nl } from '@gather/core/messages'
 import {
@@ -37,12 +43,14 @@ import {
   mayNotify,
   type NotificationKind,
   notificationPath,
+  shortDay,
 } from '@gather/core/notifications'
 import { TASK_REMINDER_CATEGORY } from '@gather/core/task-reminders'
 import type { Infer } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
+import { type NormalizedEvent, normalizedEvent, occurrenceOf } from './calendar'
 import { priceDay } from './energyPriceDay'
 import { priceFeedOf } from './energyPriceRows'
 import { primarySiteOf } from './energyUsage'
@@ -76,14 +84,11 @@ const MESSAGES = { en, nl } as const
 async function recordOf(
   ctx: QueryCtx,
   payload: NotificationPayload,
-): Promise<{
-  title: string
-  group: Doc<'groups'>
-  task?: Doc<'tasks'>
-} | null> {
+): Promise<DeliveryRecord | null> {
   let title: string
   let groupId: Id<'groups'>
   let task: Doc<'tasks'> | undefined
+  let event: NormalizedEvent | undefined
   if (payload.target.type === 'task') {
     const found = await ctx.db.get(payload.target.id)
     if (!found) return null
@@ -95,11 +100,20 @@ async function recordOf(
     title = found.title
     groupId = list.groupId
   } else if (payload.target.type === 'event') {
-    const event = await ctx.db.get(payload.target.id)
-    if (!event) return null
-    const calendar = await ctx.db.get(event.calendarId)
+    const found = await ctx.db.get(payload.target.id)
+    if (!found) return null
+    const calendar = await ctx.db.get(found.calendarId)
     if (!calendar) return null
-    title = event.title
+    // One occurrence of a repeating event (APP-333): as it is now, and
+    // nothing when it was cancelled on its own.
+    const occurrenceDate = payload.target.occurrenceDate
+    const occurrence =
+      found.repeat && occurrenceDate
+        ? await occurrenceOf(ctx, found, calendar, occurrenceDate)
+        : normalizedEvent(found, calendar)
+    if (!occurrence) return null
+    event = occurrence
+    title = occurrence.title
     groupId = calendar.groupId
   } else {
     // Energy's push has no record to name (`energyDelivery`).
@@ -107,7 +121,18 @@ async function recordOf(
   }
   if (groupId !== payload.groupId) return null
   const group = await ctx.db.get(groupId)
-  return group ? { title, group, task } : null
+  return group ? { title, group, task, event } : null
+}
+
+/** What a send reads about its record, when it sends. */
+interface DeliveryRecord {
+  title: string
+  group: Doc<'groups'>
+  task?: Doc<'tasks'>
+  /** The event, or the one occurrence of it, a calendar push is about. */
+  event?: NormalizedEvent
+  /** How many minutes ahead an event reminder was set for, for this person. */
+  reminderMinutes?: number
 }
 
 /**
@@ -154,9 +179,53 @@ function bodyOf(
 function messageOf(
   payload: NotificationPayload,
   locale: keyof typeof MESSAGES,
-  record: { title: string; group: Doc<'groups'>; task?: Doc<'tasks'> },
+  record: DeliveryRecord,
   giverName: string | null,
 ): { title: string; body: string } {
+  const words = MESSAGES[locale].notifications
+  // An event coming up (APP-333): "Swimming lesson · in 15 min" over
+  // "09:30 · Sports centre pool".
+  if (
+    payload.kind === 'eventReminder' &&
+    record.event &&
+    record.reminderMinutes !== undefined
+  )
+    return {
+      title: eventReminderTitle(
+        record.event.title,
+        record.reminderMinutes,
+        record.event.allDay,
+        words.eventReminders.push,
+      ),
+      body: eventReminderBody(
+        record.event,
+        record.group.name,
+        words.eventReminders.push,
+      ),
+    }
+  // Somebody put you on an event: "Anne added you" over
+  // "Parents' evening · Thu 3 Dec 19:30".
+  if (payload.kind === 'eventAssignment' && record.event) {
+    const name = giverName?.trim() || words.eventReminders.added.someone
+    // A whole repeating series has no one day to name; its first may be
+    // long past.
+    const series =
+      !!record.event.repeat &&
+      !(payload.target.type === 'event' && payload.target.occurrenceDate)
+    const day = series ? null : shortDay(record.event.date, words.short)
+    const time =
+      series ||
+      record.event.allDay ||
+      record.event.startMinutes === undefined
+        ? null
+        : minutesToClock(record.event.startMinutes)
+    return {
+      title: fmt(words.eventReminders.added.title, { name }),
+      body: [record.event.title, [day, time].filter(Boolean).join(' ')]
+        .filter(Boolean)
+        .join(' · '),
+    }
+  }
   if (payload.kind === 'taskAssignment' && record.task) {
     return {
       title: record.group.name,
@@ -173,6 +242,39 @@ function messageOf(
     title: record.title,
     body: bodyOf(payload.kind, locale, record.group.name),
   }
+}
+
+/** Who caused a notification sent now, named in it (APP-333). */
+export interface DeliveryOptions {
+  by?: Id<'users'>
+}
+
+/** A person's name, while their account is live. */
+async function nameOf(ctx: QueryCtx, userId: Id<'users'>) {
+  const user = await ctx.db.get(userId)
+  return user && !user.deletedAt ? user.name : null
+}
+
+/** This person's reminder for the event, in minutes, as it is now. */
+async function reminderMinutesOf(
+  ctx: QueryCtx,
+  userId: Id<'users'>,
+  record: DeliveryRecord,
+): Promise<number | null> {
+  const event = record.event
+  const user = await ctx.db.get(userId)
+  if (!event || !user) return null
+  const row = await ctx.db
+    .query('calendarEventReminders')
+    .withIndex('by_event_user', (q) =>
+      q.eq('eventId', event.eventId).eq('userId', userId),
+    )
+    .first()
+  // A default reminds only the people on it now: someone taken off since it
+  // was queued (by leaving the Group, say) is not told.
+  if (typeof row?.minutes !== 'number' && !event.assigneeIds.includes(userId))
+    return null
+  return effectiveReminder(event, row?.minutes, user.eventReminderDefault)
 }
 
 /** The name of whoever gave this task, while their account is live. */
@@ -193,19 +295,26 @@ export async function queueDelivery(
   ctx: MutationCtx,
   userId: Id<'users'>,
   payload: NotificationPayload,
+  { by }: DeliveryOptions = {},
 ): Promise<number> {
   if (!(await mayDeliver(ctx, userId, payload))) return 0
   if (payload.target.type === 'energyPrices')
     return await energyDelivery(ctx, userId, payload, payload.target.day)
   const record = await recordOf(ctx, payload)
   if (!record) return 0
+  if (payload.kind === 'eventReminder') {
+    const minutes = await reminderMinutesOf(ctx, userId, record)
+    // Turned off since it was queued: nothing to tell.
+    if (minutes === null) return 0
+    record.reminderMinutes = minutes
+  }
   const devices = await ctx.db
     .query('pushDevices')
     .withIndex('by_user', (q) => q.eq('userId', userId))
     .collect()
   if (devices.length === 0) return 0
   const url = notificationPath(record.group.slug, payload.target)
-  const giverName = await giverOf(ctx, record.task)
+  const giverName = by ? await nameOf(ctx, by) : await giverOf(ctx, record.task)
   const messages: PushMessage[] = devices.map((device) => ({
     to: device.token,
     ...messageOf(payload, device.locale, record, giverName),
@@ -316,11 +425,13 @@ export async function notify(
   ctx: MutationCtx,
   userIds: readonly Id<'users'>[],
   payload: NotificationPayload,
+  options: DeliveryOptions = {},
 ): Promise<void> {
   const unique = [...new Set(userIds)]
   if (unique.length > MAX_RECIPIENTS)
     throw new Error(`notify: at most ${MAX_RECIPIENTS} recipients`)
-  for (const userId of unique) await queueDelivery(ctx, userId, payload)
+  for (const userId of unique)
+    await queueDelivery(ctx, userId, payload, options)
 }
 
 function checkKey(dedupeKey: string) {

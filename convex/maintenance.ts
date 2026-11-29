@@ -8,6 +8,10 @@ import { v } from 'convex/values'
 import type { Doc, Id, TableNames } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import { internalMutation, internalQuery } from './_generated/server'
+import {
+  missingEventReminders,
+  syncEventReminder,
+} from './lib/eventReminders'
 import { recentListItems, recogniseGroceryTitle } from './lib/groceryCategories'
 import {
   findStaple,
@@ -953,6 +957,9 @@ const USER_REFERENCES: {
   // Two rows for one key fold back into one at the next schedule or send
   // (`lib/notifications.ts`), so the merge only repoints them.
   scheduledNotifications: { userId: 'repoint' },
+  // An event's reminder (APP-333): two merged accounts may both have one for
+  // the same event, and `reminderRowOf` reads the first.
+  calendarEventReminders: { userId: 'repoint' },
   recipes: { createdByUserId: 'repoint' },
   // The reminder's send is repointed with `scheduledNotifications` above.
   tasks: {
@@ -1238,3 +1245,66 @@ async function mergeUserInto(
     groupIdsAfterMerge: [...keepGroupIds],
   }
 }
+
+/**
+ * Queue the reminders events stored before APP-333 never got: everybody on an
+ * event (or with a choice for it) whose next reminder has no queued send.
+ * Events written since queue their own, so re-running finds nothing new.
+ *
+ * One page of events per call. Dry unless `{ apply: true }`; run it passing
+ * back `cursor` until `more` is false, then a dry run from the start where
+ * every page reports `missing` zero. Counts only in the answer.
+ * **End condition:** the dev and production results are recorded in
+ * docs/migrations/README.md; then delete this, its test and
+ * `missingEventReminders`.
+ */
+const EVENT_REMINDER_BATCH = 50
+
+export const backfillEventReminders = internalMutation({
+  args: {
+    apply: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    // Rows per call, at most the default; tests use a small one to page.
+    batch: v.optional(v.number()),
+  },
+  returns: v.object({
+    apply: v.boolean(),
+    scanned: v.number(),
+    missing: v.number(),
+    queued: v.number(),
+    more: v.boolean(),
+    cursor: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    const apply = args.apply ?? false
+    const numItems = Math.max(
+      1,
+      Math.min(
+        EVENT_REMINDER_BATCH,
+        Math.floor(args.batch ?? EVENT_REMINDER_BATCH),
+      ),
+    )
+    const page = await ctx.db
+      .query('calendarEvents')
+      .paginate({ numItems, cursor: args.cursor ?? null })
+    let missing = 0
+    let queued = 0
+    for (const event of page.page) {
+      const people = await missingEventReminders(ctx, event)
+      missing += people.length
+      if (!apply) continue
+      for (const userId of people) {
+        await syncEventReminder(ctx, event._id, userId)
+        queued++
+      }
+    }
+    return {
+      apply,
+      scanned: page.page.length,
+      missing: apply ? 0 : missing,
+      queued,
+      more: !page.isDone,
+      cursor: page.continueCursor,
+    }
+  },
+})

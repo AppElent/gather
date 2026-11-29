@@ -15,7 +15,13 @@ export const notificationKindValidator = v.union(
 /** The record a notification opens, by id; its title is read when it sends. */
 export const notificationTargetValidator = v.union(
   v.object({ type: v.literal('task'), id: v.id('tasks') }),
-  v.object({ type: v.literal('event'), id: v.id('calendarEvents') }),
+  v.object({
+    type: v.literal('event'),
+    id: v.id('calendarEvents'),
+    // The occurrence of a repeating event a reminder is for (APP-333), by
+    // the date it originally fell on.
+    occurrenceDate: v.optional(v.string()),
+  }),
   /** Energy › Prices on a day (APP-499): `YYYY-MM-DD`, Amsterdam time. */
   v.object({ type: v.literal('energyPrices'), day: v.string() }),
 )
@@ -53,3 +59,9 @@ export const energyCheapestPushValidator = v.object({
   blockHours: v.number(),
   includeNegative: v.boolean(),
 })
+
+/** Minutes before an event, or `off` (APP-333, `@gather/core/event-reminders`). */
+export const eventReminderSettingValidator = v.union(
+  v.number(),
+  v.literal('off'),
+)

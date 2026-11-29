@@ -20,6 +20,10 @@
  */
 
 import {
+  DEFAULT_EVENT_REMINDER,
+  isEventReminderSetting,
+} from '@gather/core/event-reminders'
+import {
   isExpoPushToken,
   NOTIFICATION_SWITCHES,
   resolveSwitches,
@@ -35,8 +39,10 @@ import {
   query,
 } from './_generated/server'
 import { rejectConnectedApps } from './lib/connectedApps'
+import { eventsOfPerson, syncEventReminder } from './lib/eventReminders'
 import { requireGroupBySlug } from './lib/groupAccess'
 import {
+  eventReminderSettingValidator,
   notificationPayloadValidator,
   pushLocaleValidator,
   pushPlatformValidator,
@@ -56,6 +62,9 @@ export const MAX_DEVICES = 10
 
 /** The refusal for a token that is not an Expo push token. */
 export const INVALID_PUSH_TOKEN = 'Not an Expo push token'
+
+/** The refusal for a reminder that is not minutes from 0 to a week, or off. */
+export const INVALID_EVENT_REMINDER = 'That is not a reminder'
 
 /** A row this recent outlives a session list that may predate it. */
 export const SESSION_GRACE_MS = 10 * 60 * 1000
@@ -364,6 +373,8 @@ export const settings = query({
         eventAssignments: v.boolean(),
       }),
       mutedGroupIds: v.array(v.id('groups')),
+      // APP-333: minutes before a timed event, or off.
+      eventReminderDefault: eventReminderSettingValidator,
     }),
   ),
   handler: async (ctx) => {
@@ -378,6 +389,8 @@ export const settings = query({
       mutedGroupIds: memberships
         .filter((m) => m.notificationsMuted)
         .map((m) => m.groupId),
+      eventReminderDefault:
+        user.eventReminderDefault ?? DEFAULT_EVENT_REMINDER,
     }
   },
 })
@@ -392,6 +405,42 @@ export const setSwitch = mutation({
     await ctx.db.patch(user._id, {
       notificationSwitches: { ...user.notificationSwitches, [name]: enabled },
     })
+    return null
+  },
+})
+
+/**
+ * How long before a timed event the caller is reminded, in every Group
+ * (APP-333). The events it reaches are queued again after this commits.
+ */
+export const setEventReminderDefault = mutation({
+  args: { minutes: eventReminderSettingValidator },
+  returns: v.null(),
+  handler: async (ctx, { minutes }) => {
+    await rejectConnectedApps(ctx)
+    const user = await requireCurrentUser(ctx)
+    if (!isEventReminderSetting(minutes))
+      throw new ConvexError(INVALID_EVENT_REMINDER)
+    await ctx.db.patch(user._id, { eventReminderDefault: minutes })
+    await ctx.scheduler.runAfter(
+      0,
+      internal.notifications.resyncEventReminders,
+      { userId: user._id },
+    )
+    return null
+  },
+})
+
+/** Queue again every event reminder a person's default reaches. */
+export const resyncEventReminders = internalMutation({
+  args: { userId: v.id('users') },
+  returns: v.null(),
+  handler: async (ctx, { userId }) => {
+    const user = await ctx.db.get(userId)
+    if (!user || user.deletedAt) return null
+    const now = Date.now()
+    for (const eventId of await eventsOfPerson(ctx, user, now))
+      await syncEventReminder(ctx, eventId, userId, now)
     return null
   },
 })
@@ -453,7 +502,16 @@ export const fireScheduled = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, { rowId, generation }) => {
+    const row = await ctx.db.get(rowId)
     await fire(ctx, rowId, generation)
+    // A repeating event's reminder queues the next occurrence's as this one
+    // goes (APP-333): only one is ever waiting.
+    if (
+      row?.generation === generation &&
+      row.payload.kind === 'eventReminder' &&
+      row.payload.target.type === 'event'
+    )
+      await syncEventReminder(ctx, row.payload.target.id, row.userId)
     return null
   },
 })

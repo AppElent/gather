@@ -10,8 +10,13 @@
  *
  * Existing rows and controls only: `InsetList` rows with a native switch.
  */
+import {
+  DEFAULT_EVENT_REMINDER,
+  reminderChoiceLabel,
+} from '@gather/core/event-reminders'
 import type { NotificationSwitch } from '@gather/core/notifications'
 import { useMutation } from 'convex/react'
+import { useState } from 'react'
 import { Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SettingsCard } from '../../../components/SettingsCard'
@@ -24,6 +29,7 @@ import { SPACE, TYPE, useTokens } from '../../../theme/tokens'
 import { Button } from '../../../ui/button'
 import { InsetList, InsetRow } from '../../../ui/inset-list'
 import { SectionLabel } from '../../../ui/section-label'
+import { EventReminderSheet } from '../event-reminder-sheet'
 import { usePushPermission } from '../use-push-permission'
 
 const AREAS = [
@@ -73,6 +79,23 @@ export function NotificationSettingsScreen() {
     )
   })
 
+  // The default reminder for timed events (APP-333, design H2).
+  const setEventReminderDefault = useMutation(
+    api.notifications.setEventReminderDefault,
+  ).withOptimisticUpdate((store, { minutes }) => {
+    const current = store.getQuery(api.notifications.settings, {})
+    if (current)
+      store.setQuery(
+        api.notifications.settings,
+        {},
+        { ...current, eventReminderDefault: minutes },
+      )
+  })
+  const [choosingDefault, setChoosingDefault] = useState(false)
+  const reminderWords = text.eventReminders
+  const reminderDefault =
+    settings?.eventReminderDefault ?? DEFAULT_EVENT_REMINDER
+
   const failed = () => showAlert(text.failed)
   const muted = new Set<Id<'groups'>>(settings?.mutedGroupIds ?? [])
 
@@ -110,10 +133,32 @@ export function NotificationSettingsScreen() {
         <View key={area} style={styles.section}>
           <SectionLabel>{text[area]}</SectionLabel>
           <InsetList>
+            {area === 'calendar' ? (
+              <InsetRow
+                testID="notifications-event-reminder-default"
+                title={reminderWords.defaultReminder}
+                trailing={
+                  <Text style={{ color: tokens.muted }}>
+                    {reminderChoiceLabel(
+                      reminderDefault,
+                      false,
+                      reminderWords.choices,
+                    )}
+                  </Text>
+                }
+                chevron
+                onPress={() => setChoosingDefault(true)}
+              />
+            ) : null}
             {(
               [
                 [reminders, text.reminders],
-                [assignments, text.assignments],
+                [
+                  assignments,
+                  area === 'calendar'
+                    ? reminderWords.addedSwitch
+                    : text.assignments,
+                ],
               ] as const
             ).map(([name, label]) => (
               <InsetRow
@@ -136,6 +181,11 @@ export function NotificationSettingsScreen() {
               />
             ))}
           </InsetList>
+          {area === 'calendar' ? (
+            <Text style={[styles.footnote, { color: tokens.muted }]}>
+              {reminderWords.defaultDescription}
+            </Text>
+          ) : null}
         </View>
       ))}
 
@@ -168,6 +218,17 @@ export function NotificationSettingsScreen() {
           {text.groupsDescription}
         </Text>
       </View>
+      {choosingDefault ? (
+        <EventReminderSheet
+          allDay={false}
+          selected={reminderDefault}
+          footnote={reminderWords.defaultDescription}
+          onClose={() => setChoosingDefault(false)}
+          onChoose={(minutes) => {
+            setEventReminderDefault({ minutes }).catch(failed)
+          }}
+        />
+      ) : null}
     </ScrollView>
   )
 }

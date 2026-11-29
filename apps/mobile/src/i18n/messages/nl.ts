@@ -959,6 +959,8 @@ export const nl = {
   },
 
   notifications: {
+    /** Event reminders and "you were added" (APP-333), shared with the push. */
+    eventReminders: coreNl.notifications.eventReminders,
     title: 'Meldingen',
     description:
       'Deze gaan mee met je account naar elke telefoon waarop je inlogt, en gelden in elke Groep.',
