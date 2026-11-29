@@ -17,7 +17,10 @@ const pluginRequire = createRequire(mobileRequire.resolve('@expo/config-plugins'
 const xcode = pluginRequire('xcode')
 const { addVersionSyncPhases, versionSyncScript, PHASE_NAME } = mobileRequire('./plugins/with-extension-versions.js')
 
-/** An app and two extensions, shaped like the project prebuild writes. */
+/**
+ * An app, two extensions and the watch app, shaped like the project prebuild
+ * writes. The watch comes first: the app is picked by its SDK, not by order.
+ */
 const PBXPROJ = `// !$*UTF8*$!
 {
 	archiveVersion = 1;
@@ -25,6 +28,16 @@ const PBXPROJ = `// !$*UTF8*$!
 	objectVersion = 46;
 	objects = {
 /* Begin PBXNativeTarget section */
+		AAAAAAAAAAAAAAAAAAAAAAA0 /* watch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CCCCCCCCCCCCCCCCCCCCCCC0;
+			buildPhases = ();
+			buildRules = ();
+			dependencies = ();
+			name = watch;
+			productName = watch;
+			productType = "com.apple.product-type.application";
+		};
 		AAAAAAAAAAAAAAAAAAAAAAA1 /* GatherPreview */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = CCCCCCCCCCCCCCCCCCCCCCC1;
@@ -57,6 +70,11 @@ const PBXPROJ = `// !$*UTF8*$!
 		};
 /* End PBXNativeTarget section */
 /* Begin XCBuildConfiguration section */
+		BBBBBBBBBBBBBBBBBBBBBBB0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = { INFOPLIST_FILE = ../targets/watch/Info.plist; SDKROOT = watchos; };
+			name = Release;
+		};
 		BBBBBBBBBBBBBBBBBBBBBBB1 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = { INFOPLIST_FILE = GatherPreview/Info.plist; };
@@ -74,6 +92,7 @@ const PBXPROJ = `// !$*UTF8*$!
 		};
 /* End XCBuildConfiguration section */
 /* Begin XCConfigurationList section */
+		CCCCCCCCCCCCCCCCCCCCCCC0 = { isa = XCConfigurationList; buildConfigurations = (BBBBBBBBBBBBBBBBBBBBBBB0 /* Release */); defaultConfigurationName = Release; };
 		CCCCCCCCCCCCCCCCCCCCCCC1 = { isa = XCConfigurationList; buildConfigurations = (BBBBBBBBBBBBBBBBBBBBBBB1 /* Release */); defaultConfigurationName = Release; };
 		CCCCCCCCCCCCCCCCCCCCCCC2 = { isa = XCConfigurationList; buildConfigurations = (BBBBBBBBBBBBBBBBBBBBBBB2 /* Release */); defaultConfigurationName = Release; };
 		CCCCCCCCCCCCCCCCCCCCCCC3 = { isa = XCConfigurationList; buildConfigurations = (BBBBBBBBBBBBBBBBBBBBBBB3 /* Release */); defaultConfigurationName = Release; };
@@ -115,12 +134,32 @@ const phasesOf = (project: ReturnType<typeof parse>, name: string) => {
 }
 
 describe('addVersionSyncPhases', () => {
-  test('adds one phase to each app extension and none to the app', () => {
+  test('adds one phase to each app extension and the watch app, and none to the app', () => {
     const project = parse()
-    expect(addVersionSyncPhases(project)).toEqual(['ShareExtension', 'widgets'])
+    expect(addVersionSyncPhases(project)).toEqual(['ShareExtension', 'widgets', 'watch'])
     expect(phasesOf(project, 'ShareExtension')).toHaveLength(1)
     expect(phasesOf(project, 'widgets')).toHaveLength(1)
+    expect(phasesOf(project, 'watch')).toHaveLength(1)
     expect(phasesOf(project, 'GatherPreview')).toHaveLength(0)
+  })
+
+  test("reads the iOS app's plist even when the watch app is listed first", () => {
+    const project = parse()
+    addVersionSyncPhases(project)
+    const scripts = Object.values<Record<string, unknown>>(project.hash.project.objects.PBXShellScriptBuildPhase)
+      .filter((candidate) => typeof candidate === 'object')
+      .map((phase) => String(phase.shellScript))
+    expect(scripts).toHaveLength(3)
+    for (const script of scripts) {
+      expect(script).toContain('GatherPreview/Info.plist')
+      expect(script).not.toContain('targets/watch')
+    }
+  })
+
+  test('fails loudly when it cannot tell which application is the app', () => {
+    const project = parse()
+    project.pbxXCBuildConfigurationSection().BBBBBBBBBBBBBBBBBBBBBBB0.buildSettings.SDKROOT = 'iphoneos'
+    expect(() => addVersionSyncPhases(project)).toThrow(/one iOS application target, found 2/)
   })
 
   test('is idempotent', () => {
@@ -150,6 +189,7 @@ describe('addVersionSyncPhases', () => {
     expect(settings.BBBBBBBBBBBBBBBBBBBBBBB1.buildSettings.ENABLE_USER_SCRIPT_SANDBOXING).toBeUndefined()
     expect(settings.BBBBBBBBBBBBBBBBBBBBBBB2.buildSettings.ENABLE_USER_SCRIPT_SANDBOXING).toBe('NO')
     expect(settings.BBBBBBBBBBBBBBBBBBBBBBB3.buildSettings.ENABLE_USER_SCRIPT_SANDBOXING).toBe('NO')
+    expect(settings.BBBBBBBBBBBBBBBBBBBBBBB0.buildSettings.ENABLE_USER_SCRIPT_SANDBOXING).toBe('NO')
   })
 
   test('fails loudly when the app target has no Info.plist', () => {

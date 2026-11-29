@@ -1,7 +1,7 @@
 ---
 type: runbook
-description: Read when building, running, or verifying the phone app on a device or emulator, including a Release build on the simulator, store screenshots, a Drop and the quick-actions entry points.
-version: 1.4.1
+description: Read when building, running, or verifying the phone app on a device or emulator, including a Release build on the simulator, the Apple Watch app, store screenshots, a Drop and the quick-actions entry points.
+version: 1.5.0
 ---
 
 # Mobile verification
@@ -88,9 +88,15 @@ pnpm env:apply local --only file          # the bundle reads apps/mobile/.env.lo
 cd apps/mobile && APP_VARIANT=development pnpm exec expo prebuild --platform ios
 cd ios && pod install
 SENTRY_DISABLE_AUTO_UPLOAD=true xcodebuild -workspace GatherDev.xcworkspace \
-  -scheme GatherDev -configuration Release -sdk iphonesimulator \
+  -scheme GatherDev -configuration Release \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath build build
 ```
+
+- **No `-sdk iphonesimulator`.** The destination already picks the iOS
+  simulator for the app; `-sdk` would force the embedded watch app
+  (`targets/watch/`) onto the iOS SDK too, and it fails
+  (`'verticalPage' is unavailable in iOS`). The build embeds
+  `Watch/watch.app` (watchsimulator) next to the extensions.
 
 - **Keep signing on.** Do not pass `CODE_SIGNING_ALLOWED=NO`. A simulator
   build is signed ad hoc, and Xcode writes the app's entitlements into the
@@ -104,6 +110,81 @@ SENTRY_DISABLE_AUTO_UPLOAD=true xcodebuild -workspace GatherDev.xcworkspace \
   (`ErrorRecovery: could not recover from error, crashing` in
   `xcrun simctl spawn <udid> log show`).
 - `SENTRY_DISABLE_AUTO_UPLOAD=true`: a local build has no Sentry auth token.
+
+## The Apple Watch app
+
+The watch app is `apps/mobile/targets/watch/` (APP-654): SwiftUI,
+watchOS 11, linked into the Xcode project by `@bacons/apple-targets` at
+prebuild. `Core/` is Foundation only (pairing, HTTP client, snapshot cache,
+outbox); `Shell/` and `Modules/` are the watch's UI and system glue. The
+phone half is the local Expo module `apps/mobile/modules/watch-connectivity/`.
+
+### Unit tests, on the Mac
+
+`Core/` is also a Swift package (`targets/Package.swift`), so its tests run
+without a simulator:
+
+```
+pnpm --filter @gather/mobile watch:test
+```
+
+It runs `swift test` with its build output in `node_modules/.cache/`, outside
+`targets/`: the folder is a fingerprint source,
+and build output there would change the local fingerprint. CI does not run
+these (it has no Xcode); run them for every change to `targets/watch/Core/`.
+
+### On a watch simulator
+
+`agent-device`, the T3 device tools and `scripts/run-mobile.mjs` drive iOS
+only, so the watch is driven with `simctl` by hand. After `expo prebuild`
+(above), from `apps/mobile/ios`:
+
+```
+# Once: a watch paired with an iPhone simulator.
+xcrun simctl create agent-gather-watch "Apple Watch Series 11 (46mm)"   # or any listed watch type
+xcrun simctl pair <watch udid> <iphone udid>
+xcrun simctl boot <watch udid>
+
+# The watch app alone (seconds; no pods, no Metro):
+xcodebuild -project GatherDev.xcodeproj -target watch -configuration Debug \
+  -sdk watchsimulator SYMROOT=$PWD/build-watch build
+xcrun simctl install <watch udid> build-watch/Debug-watchsimulator/watch.app
+xcrun simctl launch <watch udid> com.appelent.gather.dev.watchkitapp
+xcrun simctl io <watch udid> screenshot watch.png
+```
+
+- Without a key the watch shows "Open Gather op je iPhone". The key reaches
+  it from the phone (Settings › Apple Watch, APP-658) as WatchConnectivity's
+  application context, which needs the paired iPhone simulator running the
+  phone app. A cold start can see `isWatchAppInstalled` false for a few
+  seconds; the phone module queues the context and sends it when that
+  changes.
+- Without a phone, a Debug build takes the context as a launch argument:
+  base64 of the JSON the phone would send (`deviceKey`, `siteUrl`,
+  `groupId`, `groupName`, `moduleOrder`), because the argument domain reads
+  raw JSON as a plist. Release compiles this out.
+  `xcrun simctl launch <watch udid> com.appelent.gather.dev.watchkitapp -GatherWatchContext "$(base64 < context.json)"`.
+  A real dev key comes from `watch:pair` (`pnpm exec convex run --identity …`);
+  keep it out of logs and the PR. A well-formed key the server does not know
+  (`gw_` and 64 zeros) shows the revoked screen.
+- `simctl pair_activate` between two watches leaves the phone's session
+  inactive until the phone app relaunched (APP-652).
+- Delete the simulators you made when done (`xcrun simctl delete <udid>`).
+
+### Build numbers
+
+`plugins/with-extension-versions.js` copies the app's `CFBundleVersion` and
+`CFBundleShortVersionString` into every extension and the watch app at build
+time, because App Store Connect requires the watch app's version to match the
+iPhone app's. To check it without EAS, set the app's source plist to a number
+before a Release build, then read the watch's built plist:
+
+```
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion 77" GatherDev/Info.plist
+# … the Release build above …
+/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" \
+  build/Build/Products/Release-iphonesimulator/GatherDev.app/Watch/watch.app/Info.plist   # 77
+```
 
 ## Store screenshots
 

@@ -1,0 +1,391 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%lld appointments": {
+      "comment": "Today row summary, first half: events today.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld appointment"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld appointments"
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld afspraak"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld afspraken"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld cards": {
+      "comment": "Cards row summary: the Group's loyalty cards.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld card"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cards"
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kaart"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld kaarten"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld changes waiting": {
+      "comment": "Footer: online, but the server asked for some changes again.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld change waiting"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld changes waiting"
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld wijziging wacht"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld wijzigingen wachten"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld open": {
+      "comment": "Groceries row summary: open items on the list.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld open"
+          }
+        }
+      }
+    },
+    "%lld tasks": {
+      "comment": "Today row summary, second half: tasks due or overdue.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks"
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld taak"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld taken"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Cards": {
+      "comment": "Start-list row: the Loyalty cards Module.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaarten"
+          }
+        }
+      }
+    },
+    "Gather": {
+      "comment": "The app's name, in the title bar before the Group is known.",
+      "shouldTranslate": false
+    },
+    "Gather could not reach your group.": {
+      "comment": "Under 'Not updated'.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gather kon de groep niet bereiken."
+          }
+        }
+      }
+    },
+    "Groceries": {
+      "comment": "Start-list row: the Groceries Module.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boodschappen"
+          }
+        }
+      }
+    },
+    "Link it again in Gather on your iPhone, under Settings › Apple Watch.": {
+      "comment": "Under 'This watch is unlinked'. Same words as the phone's Settings › Apple Watch.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppel opnieuw in Gather op je iPhone, bij Instellingen › Apple Watch."
+          }
+        }
+      }
+    },
+    "Linking with %@": {
+      "comment": "Pairing: the key arrived, the first answer has not. %@ is the Group's name.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppelen met %@"
+          }
+        }
+      }
+    },
+    "Linking…": {
+      "comment": "Pairing, when the phone sent no Group name.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppelen…"
+          }
+        }
+      }
+    },
+    "Not on the watch yet": {
+      "comment": "A Module whose watch screens have not been built yet.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog niet op de watch"
+          }
+        }
+      }
+    },
+    "Not updated": {
+      "comment": "Error: the watch could not reach the server and has no copy to show.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet bijgewerkt"
+          }
+        }
+      }
+    },
+    "Offline": {
+      "comment": "Footer under a Module's copy while the watch is offline and nothing waits.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offline"
+          }
+        }
+      }
+    },
+    "Offline · %lld changes waiting": {
+      "comment": "Footer under a Module's copy: offline, with changes in the outbox.",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Offline · %lld change waiting"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Offline · %lld changes waiting"
+                }
+              }
+            }
+          }
+        },
+        "nl": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Offline · %lld wijziging wacht"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Offline · %lld wijzigingen wachten"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "One moment, your iPhone is sending the details.": {
+      "comment": "Under 'Linking with …'.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Even geduld, je iPhone stuurt de gegevens."
+          }
+        }
+      }
+    },
+    "Open Gather on your iPhone": {
+      "comment": "Not paired: the watch has no key yet. There is no input on the watch.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Gather op je iPhone"
+          }
+        }
+      }
+    },
+    "This watch is unlinked": {
+      "comment": "Key revoked: after unpairing, signing out or leaving the Group. The local copy was wiped.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze watch is ontkoppeld"
+          }
+        }
+      }
+    },
+    "Today": {
+      "comment": "Start-list row: the Today Module.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vandaag"
+          }
+        }
+      }
+    },
+    "Try again": {
+      "comment": "The error screen's button.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opnieuw"
+          }
+        }
+      }
+    },
+    "Your watch then links to your group by itself.": {
+      "comment": "Under 'Open Gather on your iPhone'.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dan koppelt je watch vanzelf aan je groep."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

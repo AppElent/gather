@@ -14,7 +14,8 @@
     "deploy:preview": "eas build --platform ios --profile preview --auto-submit",
     "deploy:prod": "eas build --platform ios --profile production",
     "build:preview:android": "eas build --platform android --profile preview-internal",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "watch:test": "swift test --package-path targets --scratch-path node_modules/.cache/watch-core"
   },
   "dependencies": {
     "@bacons/apple-targets": "5.0.0",
