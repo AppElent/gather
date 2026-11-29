@@ -373,7 +373,9 @@ export const energy = {
     adminsConnectEnelogic: 'Alleen beheerders van de Groep kunnen Enelogic koppelen.',
     homeWizard: 'HomeWizard rechtstreeks',
     soon: 'Binnenkort',
-    homeWizardSoon: 'Binnenkort. Via Home Assistant werkt het al.',
+    homeWizardOnPhone: 'Koppel het in de Gather-app op je iPhone, thuis.',
+    addHomeWizardSub: 'Rechtstreeks van je P1-meter, thuis met de app open',
+    adminsPairHomeWizard: 'Alleen beheerders van de Groep kunnen HomeWizard koppelen.',
     adminsConnect: 'Alleen beheerders van de Groep kunnen Home Assistant koppelen.',
     tariffs: '{name} (dal, normaal)',
     battery: 'Batterij geladen en ontladen',
@@ -532,6 +534,44 @@ export const energy = {
     body: 'Gemiddeld {price} per kWh.',
     bodyNegative: '{windows} onder nul.',
     tap: 'Tik voor de prijzen.',
+  },
+  homeWizard: {
+    title: 'HomeWizard',
+    onlyAtHome: 'Alleen thuis, met de app open',
+    onlyAtHomeBody:
+      'HomeWizard praat alleen met je thuisnetwerk. Gather leest de meters als iemand de app thuis opent; totalen kloppen altijd, alleen het detail per uur kan ontbreken.',
+    foundHeading: 'Gevonden op dit netwerk',
+    searching: 'Je thuisnetwerk doorzoeken…',
+    noneFound: 'Nog geen meters gevonden op dit netwerk.',
+    foundNote:
+      'Zoeken gebruikt de toestemming Lokaal netwerk van iOS. Niet gevonden? Zet in de HomeWizard-app de lokale API aan.',
+    paired: 'Gekoppeld',
+    pair: 'Koppel',
+    searchAgain: 'Opnieuw zoeken',
+    pressButton: 'Druk op de knop van je {device}',
+    pressButtonBody:
+      'Eén keer, om deze telefoon toe te laten. Daarna kunnen ook andere telefoons in je groep lezen zodra ze thuis zijn.',
+    timeLeft: 'Nog {time}',
+    timedOut: 'De knop is niet op tijd ingedrukt.',
+    tryAgain: 'Probeer opnieuw',
+    saving: 'Opslaan…',
+    unreachable: 'De meter antwoordt niet. Zit deze telefoon op de wifi thuis?',
+    notAvailable: 'HomeWizard koppelen werkt voorlopig op de iPhone.',
+    product: {
+      p1: 'P1-meter',
+      kwhMeter: 'kWh-meter',
+      battery: 'Plug-In Battery',
+    },
+    lastRead: 'Laatst gelezen {when} door {name} · thuis',
+    lastReadNoName: 'Laatst gelezen {when} · thuis',
+    notReadYet: 'Nog niet gelezen: dat gebeurt als iemand de app thuis opent',
+    sourceNote:
+      'Gather leest alleen als iemand de app thuis opent. Was niemand thuis, dan vult de volgende lezing het gat als één blok aan.',
+    disconnect: 'HomeWizard ontkoppelen',
+    disconnectTitle: 'HomeWizard ontkoppelen?',
+    disconnectBody:
+      'Telefoons vergeten de meters en stoppen met lezen. Wat al gelezen is, blijft.',
+    cancel: 'Annuleren',
   },
   prices: {
     title: 'Prijzen',
@@ -788,5 +828,10 @@ export const energy = {
     readingBeforeSwap:
       'Deze meter is na die dag geplaatst. Zijn standen beginnen op de dag van de vervanging.',
     siteExists: 'Deze Groep heeft al een adres.',
+    homeWizardInvalid:
+      'Dat is geen HomeWizard-meter die Gather kan lezen. Zoek opnieuw.',
+    homeWizardNotPaired: 'HomeWizard is niet gekoppeld op dit adres.',
+    homeWizardCovered:
+      'Een andere bron meet al alles wat deze meters meten.',
   },
 } satisfies Messages['energy']

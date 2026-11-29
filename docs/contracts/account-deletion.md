@@ -43,6 +43,11 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   documents no revoke endpoint, so disconnecting or deleting the Group drops
   the source's `secret` and Enelogic keeps the grant until it expires or the
   household removes Gather in their Enelogic account.
+- **A HomeWizard token is forgotten on the server, not on the meter**
+  (APP-498): the meter keeps "local/gather" in its list of allowed users until
+  someone removes it in the HomeWizard app. Disconnecting drops the source's
+  `secret`, so no phone gets the token again; deleting the Group also drains
+  its `energyHomeWizardDevices` rows.
 - The files of the deleted rows travel along and are released after the last
   page, ten per step, when no row of the Group can keep one. A step that failed
   for good is run again by hand with its own arguments, which hold their ids.

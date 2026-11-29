@@ -1,4 +1,5 @@
 {
   "NSCameraUsageDescription": "Gather uses the camera so you can scan a loyalty card’s barcode, or take a photo for a recipe, a loyalty card, a baby-log memory, a tasting or your profile.",
-  "NSPhotoLibraryUsageDescription": "Gather uses your photos so you can add one to a recipe, a loyalty card, a baby-log memory, a tasting or your profile."
+  "NSPhotoLibraryUsageDescription": "Gather uses your photos so you can add one to a recipe, a loyalty card, a baby-log memory, a tasting or your profile.",
+  "NSLocalNetworkUsageDescription": "Gather looks for your HomeWizard meters on your home network and reads them while you have the app open at home."
 }

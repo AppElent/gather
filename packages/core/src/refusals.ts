@@ -212,6 +212,10 @@ export const ENERGY_REFUSAL_CODES = [
   'readingBeforeSwap',
   // APP-579: one address per Group, for now.
   'siteExists',
+  // APP-498: HomeWizard on the phone.
+  'homeWizardInvalid',
+  'homeWizardNotPaired',
+  'homeWizardCovered',
 ] as const
 export type EnergyRefusalCode = (typeof ENERGY_REFUSAL_CODES)[number]
 

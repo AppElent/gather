@@ -372,6 +372,17 @@ const GROUP_CONTENT: {
         .withIndex('by_group', (q) => q.eq('groupId', groupId)),
     ),
 
+  // APP-498: where a paired HomeWizard was last found; its token is the source's.
+  energyHomeWizardDevices: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'energyHomeWizardDevices',
+      ctx.db
+        .query('energyHomeWizardDevices')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
   // A feed's account prices carry no Group id and are some 35,000 rows a year:
   // they are found through the feed's id and deleted a page at a time by
   // `cascade.purgeAccountPrices`. Nothing writes new ones meanwhile, because a

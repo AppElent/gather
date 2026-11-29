@@ -20,7 +20,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.appelent.gather",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocalNetworkUsageDescription": "Gather looks for your HomeWizard meters on your home network and reads them while you have the app open at home.",
+        "NSBonjourServices": ["_hwenergy._tcp", "_homewizard._tcp"]
       },
       "usesAppleSignIn": true
     },

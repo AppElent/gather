@@ -267,3 +267,39 @@ describe('what removing an address lists (APP-579)', () => {
     ).toEqual(['1 contract'])
   })
 })
+
+describe('a HomeWizard source (APP-498)', () => {
+  const NOW = Date.UTC(2026, 10, 20, 17, 30)
+  const source = {
+    kind: 'homeWizard',
+    label: 'HomeWizard',
+    status: 'ok' as const,
+    channelCount: 5,
+  }
+
+  test('says when and by whom it was last read at home', () => {
+    expect(
+      energySourceLine(
+        { ...source, lastSyncedAt: Date.UTC(2026, 10, 20, 17, 2), lastReadBy: 'Bram' },
+        NOW,
+        en.energy,
+        'en',
+      ),
+    ).toEqual({ text: 'Last read 18:02 by Bram · at home', problem: false })
+    expect(
+      energySourceLine(
+        { ...source, lastSyncedAt: Date.UTC(2026, 10, 20, 17, 2) },
+        NOW,
+        en.energy,
+        'en',
+      ).text,
+    ).toBe('Last read 18:02 · at home')
+  })
+
+  test('says it waits for someone at home before its first read', () => {
+    expect(energySourceLine(source, NOW, en.energy, 'en')).toEqual({
+      text: 'Not read yet: it reads when someone opens the app at home',
+      problem: false,
+    })
+  })
+})

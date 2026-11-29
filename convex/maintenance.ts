@@ -948,6 +948,7 @@ const USER_REFERENCES: {
   energySites: { createdByUserId: 'repoint' },
   energySources: { connectedByUserId: 'repoint' },
   energyReadings: { enteredByUserId: 'repoint' },
+  energyHomeWizardDevices: { lastReadByUserId: 'repoint' },
   seedRuns: { restoreDefaultGroup: 'repoint' },
 }
 

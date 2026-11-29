@@ -41,6 +41,7 @@ export function primaryEnergySite<
 
 export * from './energyEnelogic'
 export * from './energyHomeAssistant'
+export * from './energyHomeWizard'
 export * from './energyPrices'
 export * from './energySolar'
 export * from './energyUsage'

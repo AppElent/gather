@@ -58,9 +58,11 @@ everything user-owned belongs to a Group or to a person
 - **No secrets or server addresses.** `integrationConnections.accessToken`,
   `groups.inviteCode`, the Energy tokens and keys (`energySources.secret`,
   `energyPriceFeeds.secret`), Home Assistant's address
-  (`energySources.baseUrl`, APP-696), and a subscribed calendar's link and
-  cache headers (`calendarFeeds.url`, `etag`, `lastModified`, APP-332; a
-  feed link often carries its own token) are omitted columns, listed in the file's
+  (`energySources.baseUrl`, APP-696), a HomeWizard meter's home network
+  address (`energyHomeWizardDevices.lastIp`, APP-498), and a subscribed
+  calendar's link and cache headers (`calendarFeeds.url`, `etag`,
+  `lastModified`, APP-332; a feed link often carries its own token) are
+  omitted columns, listed in the file's
   `omittedFields`. An `energySources` row still goes out with its non-secret
   metadata so the file records that the connection exists.
 - **A note's search text stays out** (APP-701): `notes.searchText` repeats its
@@ -69,7 +71,7 @@ everything user-owned belongs to a Group or to a person
   still the Group's, so it is in the file with its `deletedAt` and, as a name,
   its `deletedBy`.
 - **Energy goes out with its Group, prices stay in** (ADR-0051). Addresses,
-  contracts, sources, channels, assets, readings and hourly intervals are
+  contracts, sources, paired HomeWizard meters (`energyHomeWizardDevices`), channels, assets, readings and hourly intervals are
   Group content. `energyPrices` is excluded as reference data: a market price
   belongs to no Group, and an account price is the provider's published
   tariff, fetchable again with the Group's key.

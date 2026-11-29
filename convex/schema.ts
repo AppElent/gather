@@ -1379,6 +1379,28 @@ export default defineSchema({
     .index('by_site_kind', ['siteId', 'kind'])
     .index('by_kind_status', ['kind', 'status']),
 
+  /**
+   * A HomeWizard meter a phone paired on the home network (APP-498,
+   * `designs/energy/APP-579-634-data-model.md`). Its token is in the source's
+   * `secret`; this row says where a phone last found it, and when and by whom
+   * it was last read. `groupId` as for every Group-scoped table.
+   */
+  energyHomeWizardDevices: defineTable({
+    groupId: v.id('groups'),
+    sourceId: v.id('energySources'),
+    /** Twelve hex digits, lowercase. */
+    serial: v.string(),
+    /** "HWE-P1", "HWE-KWH1", "HWE-KWH3", "HWE-BAT". */
+    productType: v.string(),
+    /** Where a phone last reached it on the home network. */
+    lastIp: v.optional(v.string()),
+    lastReadAt: v.optional(v.number()),
+    /** Attribution only: whose phone read it last. */
+    lastReadByUserId: v.optional(v.id('users')),
+  })
+    .index('by_group', ['groupId'])
+    .index('by_source_serial', ['sourceId', 'serial']),
+
   /** One meter or sensor of a site, supplied by exactly one source. */
   energyChannels: defineTable({
     groupId: v.id('groups'),
