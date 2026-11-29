@@ -104,7 +104,9 @@ export function CalendarSettingsScreen() {
   }))
 
   const saveView = (next: CalendarView) => {
-    if (next === view) return
+    // Against what is known, not the 'week' shown before preferences load:
+    // picking Week then must still save it.
+    if (next === (pendingView?.view ?? preferences?.view)) return
     haptics.selectionChanged()
     const pending = { view: next }
     setPendingView(pending)

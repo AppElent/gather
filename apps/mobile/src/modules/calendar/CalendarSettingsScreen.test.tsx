@@ -250,6 +250,17 @@ function holdCalls(mock: typeof state.setPreferences) {
   return releases
 }
 
+test('Week picked before preferences load is still saved', () => {
+  state.preferences = undefined
+  const view = mount(createElement(CalendarSettingsScreen))
+  act(() => state.menu?.onPressAction({ nativeEvent: { event: 'week' } }))
+  expect(state.setPreferences).toHaveBeenCalledWith({
+    groupSlug: 'huize',
+    view: 'week',
+  })
+  view.unmount()
+})
+
 test('a later view choice wins over earlier saves still landing', async () => {
   state.preferences = { ...(state.preferences as object), view: 'week' }
   const releases = holdCalls(state.setPreferences)
