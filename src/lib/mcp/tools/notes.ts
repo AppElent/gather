@@ -135,7 +135,7 @@ export const noteTools = [
     name: 'update_note',
     title: 'Update note',
     description:
-      "Change a note's title, body, or pinned state. The body you pass replaces the whole body. When someone else changed the note after the version you read, nothing is written and the error names their version: read it again and decide.",
+      "Change a note's title, body, or pinned state. The body you pass replaces the whole body. When anyone changed the note after the version you read, including the person you act for in the app, nothing is written and the error names their version: read it again and decide.",
     access: 'write',
     annotations: { idempotentHint: true },
     input: {

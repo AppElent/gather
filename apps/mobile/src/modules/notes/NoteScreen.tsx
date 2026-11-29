@@ -53,9 +53,11 @@ import {
 import { NoteBody, NoteFormatBar, useNoteEditor } from './NoteBody'
 import { NoteConflictSheet } from './NoteConflictSheet'
 import {
+  isOwnSave,
   type NoteBase,
   nextBase,
   overlaps,
+  rememberOwnSave,
   type TheirNote,
 } from './noteConflict'
 import { announceDeleted } from './notesActions'
@@ -258,8 +260,12 @@ export function Note({ noteId }: { noteId: string }) {
           // This screen's own save may have landed since this one was sent.
           const now = baseRef.current
           const typedOn = now && now.updatedAt > from.updatedAt ? now : from
-          // They changed the other field only: sent again from their version.
-          if (!overlaps(patch, typedOn, theirs)) {
+          // They changed the other field only, or it is this phone's own
+          // save: sent again from that version.
+          if (
+            isOwnSave(id, theirs) ||
+            !overlaps(patch, typedOn, theirs)
+          ) {
             baseRef.current = {
               title: theirs.title,
               body: theirs.body,
@@ -272,6 +278,8 @@ export function Note({ noteId }: { noteId: string }) {
           return
         }
         if (settled() && mounted.current) setStatus('saved')
+        if (result)
+          rememberOwnSave(id, result.updatedAt, { ...saved, ...patch })
         if (result && result.updatedAt >= (baseRef.current?.updatedAt ?? 0))
           baseRef.current = { ...saved, ...patch, updatedAt: result.updatedAt }
         landed(patch)
