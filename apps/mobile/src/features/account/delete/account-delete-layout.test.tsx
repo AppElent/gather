@@ -121,6 +121,9 @@ vi.mock('../../../drop/DropGate', () => ({ DropGate: () => null }))
 vi.mock('../name-prompt/name-prompt-sheet', () => ({
   NamePromptSheet: () => null,
 }))
+vi.mock('../../watch/pairing/watch-pairing-provider', () => ({
+  WatchPairingProvider: ({ children }: { children: ReactNode }) => children,
+}))
 vi.mock('../../notifications/push/push-permission-provider', () => ({
   PushPermissionProvider: ({ children }: { children: ReactNode }) => children,
 }))

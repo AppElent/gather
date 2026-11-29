@@ -133,6 +133,17 @@ export const FEATURES = defineFeatures([
     },
   },
   {
+    // Pairing reaches the watch through the iPhone's WatchConnectivity
+    // (APP-658); the web has no watch to hand a key to.
+    id: 'apple-watch',
+    kind: 'product',
+    status: 'exclusive',
+    platforms: ['mobile'],
+    reason:
+      'The Apple Watch is paired through the iPhone it is paired with (APP-658), so its settings live in the phone’s Settings. The web cannot reach a watch.',
+    routes: { mobile: ['(app)/(tabs)/settings/apple-watch'] },
+  },
+  {
     id: 'theme',
     kind: 'floor',
     status: 'parity',

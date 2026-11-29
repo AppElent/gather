@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing what a paired Apple Watch may call, its key, or the /watch/v1 routes.
-version: 1.1.0
+version: 1.2.0
 status: current
 ---
 
@@ -33,6 +33,21 @@ for one Member in one Group (APP-653).
   `src/features/watch/pairing/watch-pairing-context.ts`). The watch keeps it
   in its own Keychain only, takes a `siteUrl` only over https, and ignores a
   key that is not `gw_` and 64 lower-case hex digits.
+- **The phone pairs by itself** (APP-658,
+  `src/features/watch/pairing/watch-pairing-provider.tsx`). Once the watch is
+  paired with the iPhone and has Gather, the phone asks `watch.pair` for the
+  Current Group, with one `installId` per phone, so a new watch replaces the
+  old one's key. It keeps the pairing in its own Keychain (unlocked, this
+  device only) and hands the same key over again on each launch; the native
+  module resends it when the watch app is installed or the active watch
+  changes. Switching the Current Group re-pairs the watch in the new Group, unless
+  the watch already shows that Group: then it keeps its key and its unsent
+  changes. A
+  Group or grocery list picked on Settings › Apple Watch re-pairs it too.
+  Ontkoppelen there revokes the key and sends `{ unpaired: true }`, and the
+  phone pairs again only when asked. Sign-out sends `{ unpaired: true }` and
+  calls `watch.forgetSession`. A kept key the server no longer lists is
+  dropped.
 - **The watch forgets.** A 401 or 403 on any route, or `unpaired`, deletes the
   key, every Module's copy and the outbox on the watch.
 - **Connected apps cannot pair**, list or revoke watches.

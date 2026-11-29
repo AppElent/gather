@@ -14,6 +14,10 @@
  * it is kept on the phone until the server confirms it, and
  * `PushReleaseRetry` sends it again on the next launch if it did not land.
  *
+ * The Apple Watch this phone paired is told to forget its key and copies, and
+ * its key ends with the session (`watch.forgetSession`, APP-658). A sign-out
+ * that never reaches the server is caught by Clerk's session webhook.
+ *
  * Only one session ends (APP-824): Clerk's `signOut` without a `sessionId`
  * ends every session on the phone.
  */
@@ -28,6 +32,7 @@ import {
   confirmPushRelease,
   moveRegistrationToRelease,
 } from '../features/notifications/push/push-device'
+import { forgetWatchOnThisPhone } from '../features/watch/pairing/watch-pairing-provider'
 import { clearRetainedGroup } from '../group/retainedGroup'
 import { forgetHeldNotes } from '../modules/notes/heldText'
 
@@ -44,6 +49,8 @@ export function useForgetAccount(): () => void {
     clearLastKnown()
     // A note's unsaved text kept on this phone (APP-829).
     forgetHeldNotes()
+    // The watch wipes its key and copies; its key ends with the session.
+    forgetWatchOnThisPhone()
     const registration = moveRegistrationToRelease()
     if (registration)
       release(registration)
@@ -57,9 +64,12 @@ export function useForgetAccount(): () => void {
 export function useEndSession(): (sessionId: string) => void {
   const clerk = useClerk()
   const forgetAccount = useForgetAccount()
+  const forgetWatchSession = useMutation(api.watch.forgetSession)
 
   return useCallback(
     (sessionId: string) => {
+      // Sent before the session ends, which it needs; not waited for.
+      forgetWatchSession({ sessionId }).catch(() => {})
       forgetAccount()
       // A failed request can leave Clerk between sessions, which the app shows
       // as loading for good. The person has left either way; a session that
@@ -72,7 +82,7 @@ export function useEndSession(): (sessionId: string) => void {
         })
         .catch(() => {})
     },
-    [clerk, forgetAccount],
+    [clerk, forgetAccount, forgetWatchSession],
   )
 }
 

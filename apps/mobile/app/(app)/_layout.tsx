@@ -25,6 +25,7 @@ import { AccountDeleteUnderwayScreen } from '../../src/features/account/delete/a
 import { NamePromptSheet } from '../../src/features/account/name-prompt/name-prompt-sheet'
 import { PushPermissionProvider } from '../../src/features/notifications/push/push-permission-provider'
 import { PushTaskDone } from '../../src/features/notifications/push/push-task-done'
+import { WatchPairingProvider } from '../../src/features/watch/pairing/watch-pairing-provider'
 import { GroupProvider } from '../../src/group/GroupProvider'
 import { groupUnwindActions, type NavState } from '../../src/group/groupUnwind'
 import { useI18n } from '../../src/i18n'
@@ -98,6 +99,9 @@ export default function AppLayout() {
           {/* Inside both gates, because the chooser needs the Group and needs this
               stack to be pushed onto. The Drop itself was captured further up. */}
           <DropGate />
+          {/* Pairs this phone's Apple Watch by itself (APP-658); needs the
+              Current Group, and Settings › Apple Watch reads it. */}
+          <WatchPairingProvider>
           <Stack
             layout={({ state, descriptors, children }) => (
               <ShakeToReportGate
@@ -116,6 +120,7 @@ export default function AppLayout() {
             <Stack.Screen name="open-notification" />
             <Stack.Screen name="drop" />
           </Stack>
+          </WatchPairingProvider>
         </GroupProvider>
         </PushPermissionProvider>
       </ConvexSessionGate>

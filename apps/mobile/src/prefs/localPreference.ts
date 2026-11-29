@@ -43,6 +43,10 @@ export const PREFERENCE_KEYS = {
   pushExplained: 'gather:push:explained',
   /** The Loyalty card on screen when Gather was left (APP-443). */
   openLoyaltyCard: 'gather:loyalty-cards:open-card',
+  /** The watch install `watch.pair` names for this phone (APP-658). */
+  watchInstallId: 'gather:watch:install-id',
+  /** The account that pressed Ontkoppelen on this phone (APP-658). */
+  watchOptedOut: 'gather:watch:opted-out',
 } as const
 
 /**

@@ -218,6 +218,28 @@ describe('the Settings list', () => {
   })
 })
 
+describe('Apple Watch (APP-658)', () => {
+  const values = {
+    appearance: 'dark',
+    locale: 'en',
+    groupName: 'Huize Jansen',
+    accountName: 'Eric Jansen',
+    accountEmail: 'eric@example.com',
+  } as const
+
+  test('is a row on this phone only where a watch can be paired', () => {
+    const withWatch = settingsSections(en, values, false, () => true, true)
+    expect(withWatch[2]).toMatchObject({ id: 'phone' })
+    expect(withWatch[2].entries.at(-1)).toEqual({
+      id: 'apple-watch',
+      label: 'Apple Watch',
+      href: '/settings/apple-watch',
+    })
+    expect(searchSettings(withWatch, 'watch').map(({ entry }) => entry.id)).toEqual(['apple-watch'])
+    expect(sections[2].entries.map(({ id }) => id)).not.toContain('apple-watch')
+  })
+})
+
 describe('searching the Settings list', () => {
   test('finds a setting by its label, whatever the casing', () => {
     expect(idsFor('LANG')).toEqual(['language'])
