@@ -96,12 +96,20 @@ export function useWatchPairing(): WatchPairingValue {
 let leaving = false
 
 /**
+ * Bumped by each sign-out: work already on its way when it happened (a
+ * `watch.pair` in flight) checks it before keeping or handing over a key, so
+ * the dead key never follows the wipe to the watch.
+ */
+let signOuts = 0
+
+/**
  * Sign-out on this phone (`auth/useSignOut.ts`): the watch wipes its key and
  * copies, and the phone forgets the pairing. The server ends the key with the
  * session (`watch.forgetSession`). An Ontkoppelen stays: it is this account's.
  */
 export function forgetWatchOnThisPhone() {
   leaving = true
+  signOuts += 1
   updateWatchContext(watchUnpairedContext()).catch(() => {})
   void clearPairing()
 }
@@ -124,6 +132,10 @@ export function WatchPairingProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [failedAction, setFailedAction] = useState<'pair' | 'unpair' | null>(null)
   const failed = failedAction !== null
+  // A Group or list picked on Settings that failed: Try again picks it again.
+  const failedChoice = useRef<{ groupId: Id<'groups'>; groceryListId: Id<'taskLists'> | null } | null>(
+    null,
+  )
   const running = useRef(false)
   // A new mount is a new sign-in: read once, before the first plan.
   useState(() => {
@@ -172,6 +184,7 @@ export function WatchPairingProvider({ children }: { children: ReactNode }) {
     async (groupId: string, groceryListId: string | null) => {
       const target = groups.find((each) => each._id === groupId)
       if (!target || !userId || !sessionId) return
+      const since = signOuts
       const answer = await pair({
         groupSlug: target.slug,
         installId: watchInstallId(),
@@ -190,7 +203,12 @@ export function WatchPairingProvider({ children }: { children: ReactNode }) {
         followedGroupId: group._id,
         groceryListId,
       }
+      if (since !== signOuts) return
       await savePairing(next)
+      if (since !== signOuts) {
+        await clearPairing()
+        return
+      }
       setStored(next)
       await updateWatchContext(context)
       setSent(sentSignature(next, order))
@@ -260,9 +278,11 @@ export function WatchPairingProvider({ children }: { children: ReactNode }) {
       running.current = true
       setBusy(true)
       setFailedAction(null)
+      failedChoice.current = null
       try {
         await pairWith(groupId, groceryListId)
       } catch {
+        failedChoice.current = { groupId, groceryListId }
         setFailedAction('pair')
       } finally {
         running.current = false
@@ -297,10 +317,15 @@ export function WatchPairingProvider({ children }: { children: ReactNode }) {
   }, [revoke, stored])
 
   const retry = useCallback(() => {
+    const choice = failedChoice.current
+    if (choice) {
+      void choose(choice.groupId, choice.groceryListId)
+      return
+    }
     if (userId) clearOptedOut(userId)
     setOptedOut(false)
     setFailedAction(null)
-  }, [userId])
+  }, [userId, choose])
 
   const row = devices?.find((each) => each.deviceId === stored?.deviceId)
   const value = useMemo<WatchPairingValue>(

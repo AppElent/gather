@@ -31,6 +31,9 @@ const state = vi.hoisted(() => ({
   groupId: 'group_home',
   keys: [] as string[],
   authenticated: true,
+  /** Holds `watch.pair` until released; `fail` makes the next one throw. */
+  hold: null as Promise<void> | null,
+  fail: false,
 }))
 
 const groups = [
@@ -57,6 +60,11 @@ vi.mock('convex/react', () => ({
       state.revokes.push(args)
       state.devices = state.devices.filter((device) => device.deviceId !== args.deviceId)
       return null
+    }
+    if (state.hold) await state.hold
+    if (state.fail) {
+      state.fail = false
+      throw new Error('offline')
     }
     state.pairs.push(args)
     const deviceId = `device_${state.pairs.length}`
@@ -125,6 +133,8 @@ beforeEach(() => {
   state.groupId = 'group_home'
   state.keys = [KEY_1, KEY_2]
   state.authenticated = true
+  state.hold = null
+  state.fail = false
 })
 
 function rerender() {
@@ -241,4 +251,33 @@ test('Try again clears only this account’s Ontkoppelen, never another’s', as
   await until(() => current?.failed === true)
   act(() => current?.retry())
   expect(state.prefs.get('gather:watch:opted-out')).toBe('user_other')
+})
+
+test('a pairing on its way when the Member signs out never reaches the watch', async () => {
+  let release = () => {}
+  state.hold = new Promise((resolve) => {
+    release = resolve
+  })
+  open()
+  await until(() => current?.busy === true)
+  act(() => forgetWatchOnThisPhone())
+  await act(async () => release())
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  expect(state.contexts).toEqual([{ unpaired: true }])
+  expect(state.keychain).toBeNull()
+})
+
+test('Try again picks the Group that failed to be picked again', async () => {
+  open()
+  await until(() => state.contexts.length === 1)
+  state.fail = true
+  await act(async () => {
+    await current?.choose('group_club' as never, null)
+  })
+  expect(current?.failedAction).toBe('pair')
+  expect(current?.pairing?.groupId).toBe('group_home')
+
+  act(() => current?.retry())
+  await until(() => current?.pairing?.groupId === 'group_club' && !current.failed)
+  expect(state.contexts.at(-1)).toMatchObject({ deviceKey: KEY_2, groupId: 'group_club' })
 })
