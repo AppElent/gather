@@ -167,6 +167,8 @@ const REFUSAL_KINDS: Record<string, string> = {
     'That repeating event does not fall on occurrenceDate. List the events again.',
   'calendar:scope-not-allowed':
     'Moving one occurrence to another calendar or changing its repeat needs scope following or series.',
+  'calendar:read-only':
+    'That calendar is a read-only subscription. Its events change only in their source.',
   ...Object.fromEntries(
     Object.entries(coreEn.calendar.validation).map(([key, text]) => [
       `calendar:${key}`,

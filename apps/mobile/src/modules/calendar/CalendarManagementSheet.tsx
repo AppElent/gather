@@ -1,4 +1,7 @@
-import type { CalendarEvent } from '@gather/core/calendar'
+import type {
+  CalendarEvent,
+  CalendarSubscriptionStatus,
+} from '@gather/core/calendar'
 import { useMutation } from 'convex/react'
 import { useState } from 'react'
 import {
@@ -16,9 +19,18 @@ import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { fmt, useI18n } from '../../i18n'
 import { RADIUS, TYPE, useTokens } from '../../theme/tokens'
 import { useSheetDraft } from '../../ui/sheet-drafts'
+import { SubscribeForm, SubscriptionStatus } from './CalendarSubscriptions'
+
+type ManagedCalendar = {
+  id: string
+  name: string
+  color?: CalendarEvent['color']
+  subscription?: CalendarSubscriptionStatus
+}
 
 export function CalendarManagementSheet({
   groupSlug,
+  timeZone,
   calendars,
   hiddenCalendarIds,
   onVisibility,
@@ -26,7 +38,9 @@ export function CalendarManagementSheet({
   onClose,
 }: {
   groupSlug: string
-  calendars: { id: string; name: string; color?: CalendarEvent['color'] }[]
+  /** The Group's zone, for when a subscription was last updated. */
+  timeZone: string
+  calendars: ManagedCalendar[]
   hiddenCalendarIds: readonly string[]
   onVisibility: (id: string, visible: boolean) => void
   onCreated?: (id: string) => void
@@ -49,10 +63,9 @@ export function CalendarManagementSheet({
     'money',
     'tasting',
   ]
-  return (
-    <NativeSheet title={t.calendar.calendars} onClose={onClose} maxHeight={0.8}>
-      <ScrollView contentContainerStyle={styles.content}>
-        {calendars.map((calendar) => {
+  const own = calendars.filter((calendar) => !calendar.subscription)
+  const subscriptions = calendars.filter((calendar) => calendar.subscription)
+  const renderRow = (calendar: ManagedCalendar) => {
           const visible = !hiddenCalendarIds.includes(calendar.id)
           return (
             <View
@@ -77,9 +90,19 @@ export function CalendarManagementSheet({
                   },
                 ]}
               />
-              <Text style={[styles.name, { color: tokens.ink }]}>
-                {calendar.name}
-              </Text>
+              <View style={styles.name}>
+                <Text style={[TYPE.subhead, { color: tokens.ink }]}>
+                  {calendar.name}
+                </Text>
+                {calendar.subscription ? (
+                  <SubscriptionStatus
+                    groupSlug={groupSlug}
+                    calendarId={calendar.id}
+                    status={calendar.subscription}
+                    timeZone={timeZone}
+                  />
+                ) : null}
+              </View>
               <View style={styles.colorChoices}>
                 {colors.map((color) => (
                   <Pressable
@@ -111,7 +134,9 @@ export function CalendarManagementSheet({
                     title: fmt(t.calendar.confirmDelete, {
                       title: calendar.name,
                     }),
-                    message: t.calendar.deleteCalendarBody,
+                    message: calendar.subscription
+                      ? t.calendar.subscriptions.removeBody
+                      : t.calendar.deleteCalendarBody,
                     confirm: t.common.actions.delete,
                     cancel: t.common.actions.cancel,
                     onConfirm: () =>
@@ -123,7 +148,11 @@ export function CalendarManagementSheet({
               </Pressable>
             </View>
           )
-        })}
+  }
+  return (
+    <NativeSheet title={t.calendar.calendars} onClose={onClose} maxHeight={0.8}>
+      <ScrollView contentContainerStyle={styles.content}>
+        {own.map(renderRow)}
         <View style={[styles.add, { borderColor: tokens.hair }]}>
           <TextInput
             value={name}
@@ -155,6 +184,14 @@ export function CalendarManagementSheet({
             </Text>
           </Pressable>
         </View>
+        <Text
+          accessibilityRole="header"
+          style={[styles.heading, { color: tokens.muted }]}
+        >
+          {t.calendar.subscriptions.heading}
+        </Text>
+        {subscriptions.map(renderRow)}
+        <SubscribeForm groupSlug={groupSlug} />
       </ScrollView>
     </NativeSheet>
   )
@@ -172,7 +209,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   swatch: { width: 10, height: 10, borderRadius: 5 },
-  name: { ...TYPE.subhead, flex: 1 },
+  name: { flex: 1, paddingVertical: 8, gap: 2 },
+  heading: { ...TYPE.footnoteStrong, marginTop: 12, textTransform: 'uppercase' },
   colorChoices: { flexDirection: 'row', gap: 4 },
   color: { width: 18, height: 18, borderRadius: 9 },
   chosen: { borderWidth: 2 },

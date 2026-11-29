@@ -91,6 +91,15 @@ vi.mock('convex/react', () => {
       state.pages.set(key, page)
       return page
     },
+    useAction: (name: string) => async (args: Record<string, unknown>) => {
+      state.calls.push([name, args])
+      if (state.refuse[name]) throw state.refuse[name]
+      return name === 'calendarSubscriptions:preview'
+        ? { eventCount: 32, firstDate: '2026-12-21', lastDate: '2027-07-18' }
+        : name === 'calendarSubscriptions:subscribe'
+          ? 'new-id'
+          : null
+    },
     useMutation: (name: string) => async (args: Record<string, unknown>) => {
       state.calls.push([name, args])
       if (state.refuse[name]) throw state.refuse[name]
@@ -161,13 +170,25 @@ beforeEach(() => {
   state.preferences = { view: 'week', hiddenCalendarIds: [], peopleFilter: null }
   state.calendars = [
     { _id: 'family', name: 'Family', color: 'home', source: 'local' },
-    { _id: 'school', name: 'School', color: 'tasting', source: 'ical' },
+    {
+      _id: 'school',
+      name: 'School',
+      color: 'tasting',
+      source: 'subscription',
+      subscription: {
+        eventCount: 5,
+        lastSyncedAt: Date.UTC(2026, 10, 20, 8, 0),
+        lastError: 'unreachable',
+        feedHint: 'calendar.google.com/…/basic.ics',
+      },
+    },
   ]
   state.events = [
     event('e1', 'Doctor', { assigneeIds: ['u1', 'left'] }),
     event('e2', 'Lunch', { startMinutes: 720, endMinutes: 780 }),
     event('e3', 'Parents’ evening', {
       calendarId: 'school',
+      calendarName: 'School',
       startMinutes: 1170,
       endMinutes: 1200,
     }),
@@ -320,7 +341,9 @@ describe('an event', () => {
 
   test('from a subscribed calendar is read-only and says so', () => {
     renderInGroup(<CalendarPage day={DAY} event="e3" />)
-    expect(within(panel()).getByText(/^Read-only/)).toBeInTheDocument()
+    expect(
+      within(panel()).getByText('From School · read only'),
+    ).toBeInTheDocument()
     expect(within(panel()).queryByRole('button', { name: 'Edit' })).toBeNull()
     expect(
       within(panel()).queryByRole('button', { name: 'Delete event' }),
@@ -455,6 +478,61 @@ describe('the dialog', () => {
     })
     fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
     expect(screen.getByLabelText('Title')).toHaveValue('Half')
+  })
+
+  // APP-332: a subscription says how its latest refresh went, shows only the
+  // end of its link, and a pasted link is checked before subscribing.
+  test('a subscription shows its status, and a link is checked, then subscribed', async () => {
+    renderInGroup(<CalendarPage day={DAY} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Calendars…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Calendars' })
+    expect(within(dialog).getByText(/^Couldn’t update · last/)).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('· calendar.google.com/…/basic.ics'),
+    ).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }))
+    expect(calls('calendarSubscriptions:refresh')).toEqual([
+      { groupSlug: 'jansen-household', calendarId: 'school' },
+    ])
+
+    fireEvent.change(within(dialog).getByLabelText('Calendar link'), {
+      target: { value: 'webcal://example.com/school.ics' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check link' }))
+    expect(
+      await within(dialog).findByText('32 events, Dec 21, 2026 to Jul 18, 2027'),
+    ).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Name'), {
+      target: { value: 'Holidays' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Subscribe' }))
+    await waitFor(() =>
+      expect(calls('calendarSubscriptions:subscribe')).toEqual([
+        {
+          groupSlug: 'jansen-household',
+          url: 'webcal://example.com/school.ics',
+          name: 'Holidays',
+          color: 'money',
+        },
+      ]),
+    )
+  })
+
+  test('a refused link says why', async () => {
+    const { ConvexError } = await import('convex/values')
+    state.refuse['calendarSubscriptions:preview'] = new ConvexError({
+      kind: 'calendar:feed-invalid-url',
+    })
+    renderInGroup(<CalendarPage day={DAY} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Calendars…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Calendars' })
+    fireEvent.change(within(dialog).getByLabelText('Calendar link'), {
+      target: { value: 'http://192.168.1.1/x.ics' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check link' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Paste a link that starts with https:// or webcal://.',
+    )
   })
 
   test('without a calendar, adding one comes first', () => {

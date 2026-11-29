@@ -132,6 +132,12 @@ export const calendar = {
     repeatUntilBeforeStart: 'De herhaling eindigt voordat de afspraak begint.',
   },
   errors: {
+    readOnly: 'Afspraken uit een abonnement kun je hier niet wijzigen.',
+    feedInvalidUrl: 'Plak een link die begint met https:// of webcal://.',
+    feedUnreachable: 'Die link was niet bereikbaar. Controleer hem en probeer het opnieuw.',
+    feedNotCalendar: 'Die link is geen agenda. Zoek een iCal-link (.ics).',
+    feedTooLarge: 'Die agenda is te groot om op te abonneren.',
+    tooManySubscriptions: 'Een groep kan hoogstens 10 abonnementen hebben.',
     notAnOccurrence: 'Deze afspraak hoort niet meer bij de reeks. Laad opnieuw en probeer het nog eens.',
     scopeNotAllowed: 'Een andere agenda of herhaling geldt voor deze en volgende afspraken, of de hele reeks.',
     save: 'Deze afspraak kon niet worden bewaard. Probeer het opnieuw.',
@@ -141,6 +147,29 @@ export const calendar = {
     deleted:
       'Deze afspraak is verwijderd. Bewaar hem als nieuw of verwijder het concept.',
     storage: 'Je concept kon niet lokaal worden opgeslagen.',
+  },
+  /** APP-332: calendars filled from an iCal link, read-only. */
+  subscriptions: {
+    heading: 'Abonnementen',
+    add: 'Abonneren op een link',
+    url: 'Agendalink',
+    urlPlaceholder: 'https:// of webcal://',
+    urlHelp: 'Een link van school, de club of Google Agenda. Gather houdt hem privé en toont alleen het einde.',
+    name: 'Naam',
+    check: 'Link controleren',
+    checking: 'Controleren…',
+    found: {
+      one: '{count} afspraak, {from} tot {to}',
+      other: '{count} afspraken, {from} tot {to}',
+    },
+    foundNone: 'Nog geen komende afspraken in deze agenda.',
+    subscribe: 'Abonneren',
+    updated: 'Bijgewerkt {time}',
+    failed: 'Kon niet bijwerken · laatst {time}',
+    failedNever: 'Kon nog niet bijwerken',
+    retry: 'Opnieuw',
+    source: 'Uit {calendar} · alleen-lezen',
+    removeBody: 'De afspraken verdwijnen uit de agenda. Je kunt je later opnieuw op de link abonneren.',
   },
   web: {
     primary: 'Afspraak',

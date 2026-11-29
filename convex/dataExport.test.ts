@@ -293,6 +293,19 @@ async function household(t: Harness): Promise<Household> {
       occurrenceDate: '2026-10-27',
       cancelled: true,
     })
+    // A subscription (APP-332), whose link can be a secret address.
+    const schoolId = await ctx.db.insert('calendars', {
+      groupId: household,
+      name: 'School',
+      source: 'subscription',
+      createdBy: alice,
+      subscription: { lastSyncedAt: 0, eventCount: 0 },
+    })
+    await ctx.db.insert('calendarFeeds', {
+      calendarId: schoolId,
+      url: 'https://calendar.example.com/secret-feed-token/basic.ics',
+      etag: '"v1"',
+    })
 
     // The baby log, with a photo on a memory.
     const babyId = await ctx.db.insert('babies', {
@@ -655,6 +668,7 @@ describe('what the file contains', () => {
     for (const [table, rows] of Object.entries(household)) {
       expect(rows.length, table).toBeGreaterThan(0)
     }
+    expect(JSON.stringify(household.calendarFeeds)).not.toContain('secret-feed-token')
     // The page of tasks, five more, the repeating one (APP-303) and its
     // subtask (APP-304), which names its parent by the id the file gives it.
     expect(household.tasks).toHaveLength(PAGE_SIZE + 7)

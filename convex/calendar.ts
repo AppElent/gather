@@ -11,11 +11,17 @@ import { calendarRefusal } from '@gather/core/refusals'
 import { paginationOptsValidator } from 'convex/server'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
-import { type MutationCtx, mutation, query } from './_generated/server'
+import {
+  type MutationCtx,
+  mutation,
+  type QueryCtx,
+  query,
+} from './_generated/server'
 import {
   calendarColorValidator,
   calendarError,
   calendarPeopleFilterValidator,
+  calendarSubscriptionValidator,
   calendarViewValidator,
   currentGroupMembers,
   eventInGroup,
@@ -25,10 +31,12 @@ import {
   normalizedEvent,
   occurrenceOf,
   occurrencesIn,
+  requireWritable,
   storedEventFields,
   validateAssignees,
   validateEventFields,
 } from './lib/calendar'
+import { feedHint } from './lib/calendarFeeds'
 import { requireGroupBySlug, requireInGroup } from './lib/groupAccess'
 import { purgeChildrenPage } from './lib/groupCascade'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
@@ -40,9 +48,17 @@ const calendarOutput = v.object({
   _creationTime: v.number(),
   groupId: v.id('groups'),
   name: v.string(),
-  source: v.literal('local'),
+  source: v.union(v.literal('local'), v.literal('subscription')),
   createdBy: v.id('users'),
   color: calendarColorValidator,
+  // APP-332: a subscription's last refresh, and the end of its link: never
+  // the link itself, which can be a secret address.
+  subscription: v.optional(
+    v.object({
+      ...calendarSubscriptionValidator.fields,
+      feedHint: v.string(),
+    }),
+  ),
 })
 
 const eventOutput = v.object({
@@ -64,6 +80,7 @@ const eventOutput = v.object({
   repeat: v.optional(eventRepeatValidator),
   eventId: v.optional(v.id('calendarEvents')),
   occurrenceDate: v.optional(v.string()),
+  readOnly: v.optional(v.boolean()),
 })
 
 /** Which occurrences a change to one occurrence of a series is for. */
@@ -115,10 +132,13 @@ export const listCalendars = query({
       .order('asc')
       .paginate(args.paginationOpts)
     return {
-      page: page.page.map((calendar) => ({
-        ...calendar,
-        color: calendar.color ?? ('home' as const),
-      })),
+      page: await Promise.all(
+        page.page.map(async (calendar) => ({
+          ...calendar,
+          color: calendar.color ?? ('home' as const),
+          subscription: await subscriptionStatus(ctx, calendar),
+        })),
+      ),
       isDone: page.isDone,
       continueCursor: page.continueCursor,
     }
@@ -261,6 +281,8 @@ export const updateEvent = mutation({
       args.calendarId,
       calendarRefusal('not-found'),
     )
+    requireWritable(current.calendar)
+    requireWritable(destination.doc)
     const series = current.event
     const currentRevision = series.revision ?? 0
     if (currentRevision !== args.expectedRevision) calendarError('conflict')
@@ -610,6 +632,13 @@ export const removeCalendar = mutation({
       args.id,
       calendarRefusal('not-found'),
     )
+    // A subscription's link goes with it (APP-332); a refresh under way finds
+    // no calendar and writes nothing.
+    const feed = await ctx.db
+      .query('calendarFeeds')
+      .withIndex('by_calendar', (q) => q.eq('calendarId', calendar._id))
+      .unique()
+    if (feed) await ctx.db.delete(feed._id)
     // The events go after it, a page at a time (APP-878).
     await ctx.db.delete(calendar._id)
     await purgeChildrenPage(ctx, { table: 'calendars', id: calendar._id }, [])
@@ -652,6 +681,7 @@ export const addCalendarEvent = mutation({
       args.calendarId,
       calendarRefusal('not-found'),
     )
+    requireWritable(calendar)
     const fields = {
       calendarId: calendar._id,
       title: args.title,
@@ -719,7 +749,12 @@ export const removeCalendarEvent = mutation({
     scope: v.optional(scopeValidator),
   },
   handler: async (ctx, args) => {
-    const { event, group } = await eventInGroup(ctx, args.groupSlug, args.id)
+    const { event, group, calendar } = await eventInGroup(
+      ctx,
+      args.groupSlug,
+      args.id,
+    )
+    requireWritable(calendar)
     const occurrenceDate = event.repeat ? args.occurrenceDate : undefined
     const scope = occurrenceDate === undefined ? 'series' : (args.scope ?? 'series')
     if (scope === 'series') return await deleteEvent(ctx, event._id)
@@ -764,3 +799,18 @@ export const setCalendarVisibility = mutation({
     await ctx.db.patch(membership._id, { hiddenCalendarIds: [...hidden] })
   },
 })
+
+/** What a Member sees of a subscription: its status and the end of its link. */
+async function subscriptionStatus(ctx: QueryCtx, calendar: Doc<'calendars'>) {
+  if (calendar.source !== 'subscription') return undefined
+  const feed = await ctx.db
+    .query('calendarFeeds')
+    .withIndex('by_calendar', (q) => q.eq('calendarId', calendar._id))
+    .unique()
+  return {
+    eventCount: calendar.subscription?.eventCount ?? 0,
+    lastSyncedAt: calendar.subscription?.lastSyncedAt,
+    lastError: calendar.subscription?.lastError,
+    feedHint: feed ? feedHint(feed.url) : '',
+  }
+}

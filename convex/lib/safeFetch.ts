@@ -40,6 +40,12 @@ export function isUrlSafeToFetch(url: string): boolean {
     if (host.includes('::ffff:')) return false
     // IPv6 loopback, unique-local (fc00::/7), and link-local (fe80::/10)
     if (host === '::1' || host === '::') return false
+    // Multicast (ff00::/8).
+    if (host.startsWith('ff')) return false
+    // Forms that can embed an IPv4 address: IPv4-compatible (::7f00:1),
+    // NAT64 (64:ff9b::/96) and 6to4 (2002::/16).
+    if (host.startsWith('::')) return false
+    if (host.startsWith('64:ff9b:') || host.startsWith('2002:')) return false
     if (
       host.startsWith('fe80:') ||
       host.startsWith('fc') ||
@@ -60,6 +66,10 @@ export function isUrlSafeToFetch(url: string): boolean {
     if (a === 192 && b === 168) return false // 192.168.0.0/16
     if (a === 169 && b === 254) return false // link-local, incl. cloud metadata
     if (a === 0) return false // 0.0.0.0/8
+    if (a === 100 && b >= 64 && b <= 127) return false // 100.64.0.0/10, CGNAT
+    if (a === 198 && (b === 18 || b === 19)) return false // 198.18.0.0/15
+    if (a === 192 && b === 0 && Number(ipv4Match[3]) === 0) return false // 192.0.0.0/24
+    if (a >= 224) return false // multicast, reserved and broadcast
   }
 
   return true

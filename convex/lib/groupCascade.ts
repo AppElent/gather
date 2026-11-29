@@ -65,7 +65,7 @@ export type ChildParent =
  * history goes ahead of it (APP-303): by the task, since a list's completions
  * have no index of their own.
  */
-function purgeChildren(
+async function purgeChildren(
   ctx: MutationCtx,
   parent: ChildParent,
   page: PurgePage,
@@ -92,6 +92,19 @@ function purgeChildren(
         },
       )
     case 'calendars':
+      // A subscription's link goes first (APP-332): `removeCalendar` already
+      // deleted it, and this is the cascade's own guarantee.
+      if (
+        !(await drain(
+          ctx,
+          page,
+          'calendarFeeds',
+          ctx.db
+            .query('calendarFeeds')
+            .withIndex('by_calendar', (q) => q.eq('calendarId', parent.id)),
+        ))
+      )
+        return false
       return drain(
         ctx,
         page,
@@ -502,15 +515,23 @@ const GROUP_CONTENT: {
       ctx.db
         .query('calendars')
         .withIndex('by_group', (q) => q.eq('groupId', groupId)),
-      (calendar) =>
-        drain(
+      async (calendar) =>
+        (await drain(
+          ctx,
+          page,
+          'calendarFeeds',
+          ctx.db
+            .query('calendarFeeds')
+            .withIndex('by_calendar', (q) => q.eq('calendarId', calendar._id)),
+        )) &&
+        (await drain(
           ctx,
           page,
           'calendarEvents',
           ctx.db
             .query('calendarEvents')
             .withIndex('by_calendar', (q) => q.eq('calendarId', calendar._id)),
-        ),
+        )),
     ),
 
   recipes: (ctx, groupId, page) =>

@@ -58,6 +58,29 @@ describe('isUrlSafeToFetch', () => {
   test('blocks IPv4-mapped IPv6 loopback', () => {
     expect(isUrlSafeToFetch('http://[::ffff:127.0.0.1]/')).toBe(false)
   })
+
+  // Carrier-grade NAT, benchmarking, IETF protocol, multicast and reserved
+  // IPv4, and IPv6 multicast, unspecified, NAT64 and 6to4 (APP-332).
+  test.each([
+    'https://100.64.0.1/',
+    'https://100.127.255.255/',
+    'https://198.18.0.1/',
+    'https://192.0.0.8/',
+    'https://224.0.0.1/',
+    'https://255.255.255.255/',
+    'https://[ff02::1]/',
+    'https://[::]/',
+    'https://[64:ff9b::7f00:1]/',
+    'https://[2002:7f00:1::]/',
+  ])('blocks %s', (url) => {
+    expect(isUrlSafeToFetch(url)).toBe(false)
+  })
+
+  test('allows public addresses next to the blocked ranges', () => {
+    expect(isUrlSafeToFetch('https://100.128.0.1/')).toBe(true)
+    expect(isUrlSafeToFetch('https://198.20.0.1/')).toBe(true)
+    expect(isUrlSafeToFetch('https://223.255.255.1/')).toBe(true)
+  })
 })
 
 describe('safeFetch', () => {

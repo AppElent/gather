@@ -366,6 +366,12 @@ A named, Group-scoped collection of events. A Group may have none, one, or many;
 a member chooses which calendars are shown in the Calendar Module.
 _Avoid_: The calendar, Schedule (when referring to the collection)
 
+**Subscription** (Calendar):
+A Calendar whose events come from an iCal link a Member pasted (a school, a
+club, a Google Calendar), refreshed hourly and read-only in Gather (APP-332).
+Its link stays on the server; Members see only its end.
+_Avoid_: Sync, Import, Feed (in the UI)
+
 **Calendar event**:
 A Group-scoped occurrence in a Calendar, either all-day or timed, which may
 span several days, cross midnight, or repeat. It may involve zero or more current

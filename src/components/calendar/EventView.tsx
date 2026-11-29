@@ -2,7 +2,7 @@ import type { CalendarEvent, CalendarPerson } from '@gather/core/calendar'
 import { describeEventRepeat, type EventRepeat } from '@gather/core/event-repeat'
 import { ChevronLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useI18n, useMessages } from '../../lib/i18n'
+import { fmt, useI18n, useMessages } from '../../lib/i18n'
 import { buttonClass } from '../app/buttons'
 import { EmptyState } from '../app/EmptyState'
 import {
@@ -82,7 +82,9 @@ export function EventView({
       </div>
       {readOnly ? (
         <p className="m-0 rounded-[var(--radius-control)] bg-[var(--surface-2)] px-3.5 py-2.5 text-subhead">
-          {words.web.readOnly}
+          {event.calendarName
+            ? fmt(words.subscriptions.source, { calendar: event.calendarName })
+            : words.web.readOnly}
         </p>
       ) : null}
       <dl className="m-0 rounded-2xl bg-[var(--ground)]">

@@ -2,6 +2,7 @@ import type {
   AgendaRow,
   CalendarEvent,
   CalendarPerson,
+  CalendarSubscriptionStatus,
   CalendarView,
 } from '@gather/core/calendar'
 import Constants from 'expo-constants'
@@ -42,7 +43,13 @@ import {
 } from './calendarNavigation'
 
 export interface CalendarScreenData {
-  calendars: { id: string; name: string; color?: CalendarEvent['color'] }[]
+  calendars: {
+    id: string
+    name: string
+    color?: CalendarEvent['color']
+    /** A subscribed calendar (APP-332) is read-only. */
+    subscription?: CalendarSubscriptionStatus
+  }[]
   /** Normalized, with hidden calendars and the people filter already applied. */
   events: CalendarEvent[]
   people: CalendarPerson[]
@@ -61,6 +68,8 @@ export interface CalendarScreenProps {
   onActiveDate: (date: string) => void
   onEvent: (event: CalendarEvent) => void
   onDeleteEvent: (event: CalendarEvent) => void
+  /** Pull to refresh, when the Group has subscriptions (APP-332). */
+  onRefresh?: () => Promise<unknown>
   preferredView: CalendarView
   sourceNodes: ReactNode
   onViewChange: (view: CalendarView) => void
@@ -78,6 +87,7 @@ export function CalendarScreen({
   onActiveDate,
   onEvent,
   onDeleteEvent,
+  onRefresh,
   preferredView,
   sourceNodes,
   onViewChange,
@@ -230,6 +240,7 @@ export function CalendarScreen({
           onSelectDate={jumpToDate}
           onEvent={onEvent}
           onDeleteEvent={onDeleteEvent}
+          onRefresh={onRefresh}
           onExpandGap={(dates) => {
             setExpandedDates((current) => [...new Set([...current, ...dates])])
             if (dates[0]) jumpToDate(dates[0])

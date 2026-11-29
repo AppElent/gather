@@ -170,7 +170,9 @@ export function CalendarEditorCard({
         ? t.calendar.errors.conflict
         : draft.error === 'deleted'
           ? t.calendar.errors.deleted
-          : draft.error === 'storage'
+          : draft.error === 'read-only'
+            ? t.calendar.errors.readOnly
+            : draft.error === 'storage'
             ? t.calendar.errors.storage
             : draft.error === 'offline'
               ? t.calendar.errors.offline

@@ -44,7 +44,34 @@ export interface CalendarEventInput {
    * `<eventId>:<occurrenceDate>`. Only on occurrences of a repeating event.
    */
   occurrenceDate?: string
+  /** From a subscribed calendar (APP-332): nobody edits or deletes it here. */
+  readOnly?: boolean
 }
+
+/**
+ * Why a subscribed calendar's latest refresh failed (APP-332). Its events
+ * stay as the last good one left them.
+ */
+export const CALENDAR_FEED_ERRORS = [
+  'unreachable',
+  'not-calendar',
+  'too-large',
+] as const
+export type CalendarFeedError = (typeof CALENDAR_FEED_ERRORS)[number]
+
+/**
+ * What a Member sees of a subscription (APP-332): how its latest refresh went
+ * and a hint of its link (`calendar.google.com/…/basic.ics`), never the link.
+ */
+export interface CalendarSubscriptionStatus {
+  lastSyncedAt?: number
+  lastError?: CalendarFeedError
+  eventCount: number
+  feedHint: string
+}
+
+/** The most subscriptions one Group keeps, each fetched every hour. */
+export const MAX_CALENDAR_SUBSCRIPTIONS = 10
 
 export interface CalendarEvent extends CalendarEventInput {
   allDay: boolean

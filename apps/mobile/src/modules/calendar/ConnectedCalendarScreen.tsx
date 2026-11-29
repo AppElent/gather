@@ -5,7 +5,9 @@ import type {
   CalendarView,
 } from '@gather/core/calendar'
 import { todayIn } from '@gather/core/civil-date'
-import { useMutation } from 'convex/react'
+import { deviceTimeZone } from '@gather/core/time-zones'
+import { useAction, useMutation } from 'convex/react'
+import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { api, type Id } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
@@ -129,11 +131,40 @@ export function ConnectedCalendarScreen() {
     editorVisible &&
     Boolean(editor.draft) &&
     editor.draft?.status !== 'dismissed'
+  const router = useRouter()
+  // New events go to the Group's own calendars, never a subscription.
+  const writable = data.calendars.filter((calendar) => !calendar.subscription)
+  const refreshSubscription = useAction(api.calendarSubscriptions.refresh)
+  const subscribed = data.calendars.filter((calendar) => calendar.subscription)
+  // Pull to refresh fetches each subscription again; one that fails says so
+  // on its row in Calendars.
+  const refreshAll = subscribed.length
+    ? () =>
+        Promise.allSettled(
+          subscribed.map((calendar) =>
+            refreshSubscription({
+              groupSlug: group.slug,
+              calendarId: calendar.id as never,
+            }),
+          ),
+        )
+    : undefined
   const openEvent = (event: CalendarEvent) =>
-    withDraftGuard(() => {
-      editor.openEdit(event)
-      setEditorVisible(true)
-    })
+    // A subscribed calendar's event (APP-332) is read, never edited, here.
+    event.readOnly
+      ? router.push({
+          pathname: '/all/calendar/[eventId]',
+          params: {
+            eventId: event.eventId ?? event.id,
+            ...(event.occurrenceDate
+              ? { occurrenceDate: event.occurrenceDate }
+              : {}),
+          },
+        })
+      : withDraftGuard(() => {
+          editor.openEdit(event)
+          setEditorVisible(true)
+        })
   return (
     <>
       <CalendarScreen
@@ -155,6 +186,7 @@ export function ConnectedCalendarScreen() {
         }}
         onViewChange={saveView}
         onEvent={openEvent}
+        onRefresh={refreshAll}
         onDeleteEvent={(event) =>
           event.repeat && event.occurrenceDate && event.eventId
             ? askEventScope('delete', t, (scope) =>
@@ -188,6 +220,7 @@ export function ConnectedCalendarScreen() {
       {management ? (
         <CalendarManagementSheet
           groupSlug={group.slug}
+          timeZone={group.timeZone ?? deviceTimeZone()}
           calendars={data.calendars}
           hiddenCalendarIds={data.hiddenCalendarIds ?? []}
           onVisibility={(id, visible) => {
@@ -203,7 +236,7 @@ export function ConnectedCalendarScreen() {
       ) : null}
       <AddEvent
         key={userId ?? 'signed-out'}
-        calendars={data.calendars}
+        calendars={writable}
         people={data.people}
         date={activeDate}
         hidden={composerHidden}
@@ -215,7 +248,7 @@ export function ConnectedCalendarScreen() {
         <CalendarEditor
           controller={editor}
           people={data.people}
-          calendars={data.calendars}
+          calendars={writable}
           onCreateCalendar={() => setManagement(true)}
           onClose={() => setEditorVisible(false)}
         />

@@ -57,8 +57,10 @@ everything user-owned belongs to a Group or to a person
   and deleted with the Group.
 - **No secrets or server addresses.** `integrationConnections.accessToken`,
   `groups.inviteCode`, the Energy tokens and keys (`energySources.secret`,
-  `energyPriceFeeds.secret`), and Home Assistant's address
-  (`energySources.baseUrl`, APP-696) are omitted columns, listed in the file's
+  `energyPriceFeeds.secret`), Home Assistant's address
+  (`energySources.baseUrl`, APP-696), and a subscribed calendar's link and
+  cache headers (`calendarFeeds.url`, `etag`, `lastModified`, APP-332; a
+  feed link often carries its own token) are omitted columns, listed in the file's
   `omittedFields`. An `energySources` row still goes out with its non-secret
   metadata so the file records that the connection exists.
 - **A note's search text stays out** (APP-701): `notes.searchText` repeats its

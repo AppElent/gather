@@ -10,6 +10,7 @@ import {
   calendarColorValidator,
   calendarOverrideValidator,
   calendarPeopleFilterValidator,
+  calendarSubscriptionValidator,
   calendarViewValidator,
   eventRepeatValidator,
 } from './lib/calendar'
@@ -609,10 +610,30 @@ export default defineSchema({
   calendars: defineTable({
     groupId: v.id('groups'),
     name: v.string(),
-    source: v.literal('local'),
+    // APP-332: a subscription is a read-only calendar Gather fills from an
+    // iCal link, whose URL is in `calendarFeeds`.
+    source: v.union(v.literal('local'), v.literal('subscription')),
     createdBy: v.id('users'),
     color: v.optional(calendarColorValidator),
+    // A subscription's last refresh, shown as "Updated 14:02" or "Couldn't
+    // update · last 09:00". `lastError` is set while the latest one failed.
+    subscription: v.optional(calendarSubscriptionValidator),
   }).index('by_group', ['groupId']),
+
+  /**
+   * Where a subscribed calendar is fetched from (APP-332). Server-only: the URL
+   * can be a secret address (a Google "secret address in iCal format"), so no
+   * public function returns it, only `feedHint`'s end of it.
+   */
+  calendarFeeds: defineTable({
+    calendarId: v.id('calendars'),
+    url: v.string(),
+    etag: v.optional(v.string()),
+    lastModified: v.optional(v.string()),
+    // The last refresh started, so a Retry or pull-to-refresh does not run
+    // again while one is under way.
+    lastAttemptAt: v.optional(v.number()),
+  }).index('by_calendar', ['calendarId']),
 
   calendarEvents: defineTable({
     calendarId: v.id('calendars'),
@@ -633,6 +654,10 @@ export default defineSchema({
     // How it repeats (APP-330); absent does not. Occurrences are worked out
     // per window (`lib/calendar.ts`); only exceptions are stored.
     repeat: v.optional(eventRepeatValidator),
+    // APP-332: an imported event's ICS `UID`, and the zone its times came in
+    // (a timed one is stored on the Group's clock).
+    externalUid: v.optional(v.string()),
+    sourceTimeZone: v.optional(v.string()),
   })
     .index('by_calendar', ['calendarId'])
     .index('by_calendar_date', ['calendarId', 'date'])
