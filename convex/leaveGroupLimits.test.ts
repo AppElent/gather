@@ -170,7 +170,28 @@ test('every walk goes on from where the page stopped', async () => {
   const h = await home()
   const { t, aliceId, bobId, homeId, listId } = h
   await t.run(async (ctx) => {
+    const potId = await ctx.db.insert('expensePots', {
+      groupId: homeId,
+      name: 'Holiday',
+      status: 'open',
+      createdBy: bobId,
+      createdAt: 1,
+    })
     for (let i = 0; i < 600; i += 1) {
+      await ctx.db.insert('potParticipants', {
+        groupId: homeId,
+        potId,
+        party: { userId: aliceId, name: 'Alice' },
+        order: i,
+      })
+      await ctx.db.insert('potHistory', {
+        groupId: homeId,
+        potId,
+        at: i,
+        by: { userId: aliceId, name: 'Alice' },
+        kind: 'expenseAdded',
+        summary: `Line ${i}`,
+      })
       await ctx.db.insert('tasks', {
         listId,
         title: `Task ${i}`,
@@ -226,8 +247,20 @@ test('every walk goes on from where the page stopped', async () => {
     staples: (await ctx.db.query('groceryStaples').collect()).filter(
       (staple) => staple.keptBy?.includes(aliceId),
     ).length,
+    participants: (await ctx.db.query('potParticipants').collect()).filter(
+      (p) => p.party.userId || p.party.name !== 'Alice',
+    ).length,
+    history: (await ctx.db.query('potHistory').collect()).filter(
+      (line) => line.by.userId || line.by.name !== 'Alice',
+    ).length,
   }))
-  expect(left).toEqual({ tasks: 0, splits: 0, staples: 0 })
+  expect(left).toEqual({
+    tasks: 0,
+    splits: 0,
+    staples: 0,
+    participants: 0,
+    history: 0,
+  })
   expect(await assigned(h, h.calendarId)).toEqual({ alice: 0, bob: 600 })
 }, 60_000)
 
