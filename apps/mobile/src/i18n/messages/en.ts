@@ -1247,7 +1247,6 @@ export const en = {
       newListTitle: 'New task list',
       newListCreate: 'Create',
       newListCancel: 'Cancel',
-      noLists: 'No lists to send to yet.',
       /** The toast after sending, with View opening the list. */
       sent: '{count} to {list}',
       view: 'View',

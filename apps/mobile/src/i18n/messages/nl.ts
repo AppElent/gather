@@ -904,7 +904,6 @@ export const nl = {
       newListTitle: 'Nieuwe takenlijst',
       newListCreate: 'Maken',
       newListCancel: 'Annuleren',
-      noLists: 'Nog geen lijsten om naartoe te sturen.',
       sent: '{count} naar {list}',
       view: 'Bekijk',
       failed: 'De regels konden niet worden verstuurd. Probeer het opnieuw.',

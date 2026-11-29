@@ -15,7 +15,15 @@ import { moduleById } from '@gather/core/modules'
 import { useMutation } from 'convex/react'
 import type { Href } from 'expo-router'
 import { type ReactNode, useCallback } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { NativeSheet } from '../../components/NativeSheet'
@@ -66,7 +74,7 @@ export function useSendNoteLines(group: AmbientGroup) {
             pick: { id: destination.listId },
           })
           if (result.ok !== true)
-            return { ok: false, sent, error: new Error(String(result.ok)) }
+            return { ok: false, sent, error: new Error(result.ok === false ? result.problem : 'Asked for a list') }
           href = result.href
           sent += 1
         } catch (error) {
@@ -296,6 +304,7 @@ export function SendLinesSheet({
   onClose: () => void
 }) {
   const tokens = useTokens()
+  const { height } = useWindowDimensions()
   const { t } = useI18n()
   const words = t.notes.lines
   const prompt = usePrompt()
@@ -354,7 +363,10 @@ export function SendLinesSheet({
       {lists === undefined ? (
         <ActivityIndicator color={tokens.muted} style={styles.loading} />
       ) : (
-        <View style={styles.groups}>
+        <ScrollView
+          style={{ maxHeight: height * 0.6 }}
+          contentContainerStyle={styles.groups}
+        >
           {targets.map((target) => {
             const rows = rowsFor(target)
             const tasks = target.id === 'task-new'
@@ -415,7 +427,7 @@ export function SendLinesSheet({
               </View>
             )
           })}
-        </View>
+        </ScrollView>
       )}
     </NativeSheet>
   )

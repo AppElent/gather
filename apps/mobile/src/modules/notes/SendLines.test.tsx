@@ -43,6 +43,8 @@ vi.mock('react-native', async () => {
       )
   return {
     View: dom('div'),
+    ScrollView: dom('div'),
+    useWindowDimensions: () => ({ width: 390, height: 844 }),
     Text: dom('span'),
     ActivityIndicator: () => null,
     Pressable: ({ children, testID, onPress, accessibilityState }: Props) =>
