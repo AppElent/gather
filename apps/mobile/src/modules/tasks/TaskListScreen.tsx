@@ -69,6 +69,7 @@ import {
   inCheckedSection,
   onShoppingList,
 } from './groceryList'
+import { HiddenSuggestionsSheet } from './HiddenSuggestionsSheet'
 import { TASK_ICONS, TASK_LIST_GLYPHS } from './icons'
 import { AppearanceSheet } from './listFace'
 import { PackingProgress, UncheckAll } from './packing'
@@ -130,6 +131,7 @@ export function TaskList({
   const [renamingList, setRenamingList] = useState(false)
   const [restyling, setRestyling] = useState(false)
   const [editingSections, setEditingSections] = useState(false)
+  const [showingHidden, setShowingHidden] = useState(false)
   const [reordering, setReordering] = useState(false)
   // A drop the server refused puts Reorder mode back to the list's saved
   // order, which a remount reads, and says so (APP-534). Without it the mode
@@ -239,6 +241,7 @@ export function TaskList({
     if (action === 'delete') confirmDeleteList()
     if (action === 'clear-checked') clearChecked()
     if (action === 'suggestions') toggleSuggestions()
+    if (action === 'hidden-suggestions') setShowingHidden(true)
     menuExtras.find((extra) => extra.id === action)?.onPress()
   }
 
@@ -444,6 +447,21 @@ export function TaskList({
                             ? ('lightbulb' as const)
                             : ('lightbulb.slash' as const),
                         },
+                        // The names hidden from the strip, to show again
+                        // (APP-568); only while there are any.
+                        ...(list.hiddenSuggestionCount > 0
+                          ? [
+                              {
+                                id: 'hidden-suggestions',
+                                title: `${t.tasks.grocery.suggestions.hiddenList.menu} · ${plural(
+                                  locale,
+                                  list.hiddenSuggestionCount,
+                                  t.tasks.grocery.suggestions.hiddenList.count,
+                                )}`,
+                                image: 'eye.slash' as const,
+                              },
+                            ]
+                          : []),
                       ]
                     : []),
                   ...menuExtras.map(({ id, title, image }) => ({
@@ -717,6 +735,18 @@ export function TaskList({
       ) : null}
       {editingSections ? (
         <SectionsSheet list={list} onClose={() => setEditingSections(false)} />
+      ) : null}
+      {showingHidden ? (
+        <HiddenSuggestionsSheet
+          list={list}
+          onClose={() => setShowingHidden(false)}
+          onAllShown={() => {
+            setShowingHidden(false)
+            undoToast.show({
+              message: t.tasks.grocery.suggestions.hiddenList.allShown,
+            })
+          }}
+        />
       ) : null}
     </>
   )

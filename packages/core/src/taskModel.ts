@@ -90,6 +90,11 @@ export interface TaskList {
    */
   suggestionsOff: boolean
   /**
+   * How many names Members hid from its suggestions (APP-568). 0 from an
+   * older server.
+   */
+  hiddenSuggestionCount: number
+  /**
    * Its sections in order (APP-357). Empty for a list without any, for a
    * linked list, and from a server older than sections.
    */
@@ -185,6 +190,7 @@ export interface ListRow {
   checkedClearedAt?: number | null
   aisleOrder?: readonly GroceryAisle[] | null
   suggestionsOff?: boolean
+  hiddenSuggestionCount?: number
   sections?: TaskSection[]
   /** `delete` is absent from a server older than APP-753. */
   capabilities?: { write: boolean; delete?: boolean }
@@ -288,6 +294,7 @@ export function listView(
     checkedClearedAt: list.checkedClearedAt ?? null,
     aisleOrder: list.aisleOrder ?? null,
     suggestionsOff: list.suggestionsOff ?? false,
+    hiddenSuggestionCount: list.hiddenSuggestionCount ?? 0,
     sections: list.sections ?? [],
     ...(entry?.assignable ? { assignable: entry.assignable } : {}),
     ...listFace(list),

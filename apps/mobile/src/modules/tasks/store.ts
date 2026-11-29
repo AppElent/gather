@@ -588,6 +588,7 @@ export function useTaskActions() {
   const setSuggestions = useMutation(api.taskLists.setSuggestions)
   const hideSuggestion = useMutation(api.taskLists.hideSuggestion)
   const unhideSuggestion = useMutation(api.taskLists.unhideSuggestion)
+  const unhideAllSuggestions = useMutation(api.taskLists.unhideAllSuggestions)
   const markSeen = useMutation(api.tasks.markAssignmentSeen)
   const reorderSubtasks = useMutation(api.tasks.reorderSubtasks)
   const setReminder = useMutation(api.tasks.setReminder)
@@ -1075,6 +1076,9 @@ export function useTaskActions() {
       hideSuggestion({ listId: listId as Id<'taskLists'>, groupSlug, title }),
     unhideSuggestion: (listId: string, title: string) =>
       unhideSuggestion({ listId: listId as Id<'taskLists'>, groupSlug, title }),
+    /** Every hidden name back on the list's suggestions (APP-568). */
+    unhideAllSuggestions: (listId: string) =>
+      unhideAllSuggestions({ listId: listId as Id<'taskLists'>, groupSlug }),
     /** A step of a task, on its list and in its section (APP-304). */
     addSubtask: (
       parent: Pick<Task, 'id' | 'listId'>,

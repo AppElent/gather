@@ -9,6 +9,7 @@ import {
   grocerySuggestions,
   isGroceryQuantity,
   roundGroceryQuantity,
+  SUGGESTIONS_LIMIT,
 } from '@gather/core/groceries'
 import { onShoppingList } from '@gather/core/grocery-list'
 import { taskRefusal } from '@gather/core/refusals'
@@ -1515,15 +1516,20 @@ async function newestAcross(
  *   with the usual interval and amount: the composer completes from them.
  * - `suggestions`: the "Maybe needed" strip, computed here by the plain rule
  *   in `@gather/core/groceries` (`grocerySuggestions`), no AI: bought at least
- *   three times, the usual interval has passed, not open on this list, not
- *   hidden from it, at most eight. Empty when the list has them switched off.
+ *   three times, the usual interval has passed, not open on this list or
+ *   on another grocery list (another store, APP-568), not hidden from it, at
+ *   most eight. Empty when the list has them switched off.
+ * - `elsewhere`: the due names left out because another grocery list has
+ *   them open, with that list's name, for the strip's aside (APP-568).
+ * - `hidden`: the names hidden from this list, newest first, for its Hidden
+ *   suggestions sheet (APP-568), also while suggestions are off.
  *
  * History is the checked items of the Group's grocery lists, as Recent reads
  * it (`by_list_and_done_at`, no table of its own): the newest
  * `GROCERY_HABITS_WINDOW` across all of them together (APP-427). Items
  * checked before `doneAt` existed count at the moment they were added, read
  * only while the stamped history leaves room. What is open is read from this
- * list alone, through `by_list_and_done`.
+ * list and from the Group's other grocery lists, through `by_list_and_done`.
  *
  * `now` is when "due" is measured from. The phone sends the hour it is, so
  * the strip moves on while the screen stays open (APP-427); without it (an
@@ -1538,6 +1544,13 @@ export const groceryHabits = query({
   returns: v.object({
     habits: v.array(groceryHabitValidator),
     suggestions: v.array(groceryHabitValidator),
+    // Due names left out because they are open on another grocery list,
+    // with that list's name, for the strip's aside (APP-568).
+    elsewhere: v.array(
+      v.object({ key: v.string(), title: v.string(), listName: v.string() }),
+    ),
+    // The names hidden from this list, newest first (APP-568).
+    hidden: v.array(v.object({ key: v.string(), title: v.string() })),
   }),
   handler: async (ctx, args) => {
     const { group, doc: target } = await requireInGroup(
@@ -1547,7 +1560,7 @@ export const groceryHabits = query({
       'List not found',
     )
     if (target.provider !== 'local' || !isGroceryList(group, target)) {
-      return { habits: [], suggestions: [] }
+      return { habits: [], suggestions: [], elsewhere: [], hidden: [] }
     }
     const lists = await ctx.db
       .query('taskLists')
@@ -1596,24 +1609,61 @@ export const groceryHabits = query({
       }),
     )
     const habits = groceryHabitsOf(purchases)
+    // The hidden names by the newest title they were bought as; a name no
+    // longer in the history by its key (APP-568).
+    const titleOf = new Map(habits.map((habit) => [habit.key, habit.title]))
+    const hidden = (target.hiddenSuggestions ?? [])
+      .map((key) => ({ key, title: titleOf.get(key) ?? key }))
+      .reverse()
     if (target.suggestionsOff) {
-      return { habits: habits.slice(0, GROCERY_HABITS_LIMIT), suggestions: [] }
+      return {
+        habits: habits.slice(0, GROCERY_HABITS_LIMIT),
+        suggestions: [],
+        elsewhere: [],
+        hidden,
+      }
     }
-    const open = await ctx.db
-      .query('tasks')
-      .withIndex('by_list_and_done', (q) =>
-        q.eq('listId', target._id).eq('done', false),
-      )
-      .take(OPEN_ITEMS_SCAN_LIMIT)
+    const openOn = (list: Doc<'taskLists'>) =>
+      ctx.db
+        .query('tasks')
+        .withIndex('by_list_and_done', (q) =>
+          q.eq('listId', list._id).eq('done', false),
+        )
+        .take(OPEN_ITEMS_SCAN_LIMIT)
+    const open = await openOn(target)
     const exclude = new Set([
       ...open.map((task) => groceryTitleKey(task.title)),
       ...(target.hiddenSuggestions ?? []),
     ])
+    // A name open on another grocery list (another store) is not suggested
+    // here (APP-568): the first list in the Group's order names it.
+    const otherStore = new Map<string, string>()
+    for (const list of [...grocery].sort((a, b) => a.order - b.order)) {
+      if (list._id === target._id) continue
+      for (const task of await openOn(list)) {
+        const key = groceryTitleKey(task.title)
+        if (!otherStore.has(key)) otherStore.set(key, list.name)
+      }
+    }
     const now =
       args.now !== undefined && Number.isFinite(args.now) ? args.now : Date.now()
+    const due = grocerySuggestions(habits, {
+      now,
+      exclude,
+      limit: Number.POSITIVE_INFINITY,
+    })
     return {
       habits: habits.slice(0, GROCERY_HABITS_LIMIT),
-      suggestions: grocerySuggestions(habits, { now, exclude }),
+      suggestions: due
+        .filter((habit) => !otherStore.has(habit.key))
+        .slice(0, SUGGESTIONS_LIMIT),
+      elsewhere: due.flatMap((habit) => {
+        const listName = otherStore.get(habit.key)
+        return listName === undefined
+          ? []
+          : [{ key: habit.key, title: habit.title, listName }]
+      }).slice(0, SUGGESTIONS_LIMIT),
+      hidden,
     }
   },
 })

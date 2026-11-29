@@ -5,7 +5,9 @@
  * - the "Maybe needed" strip above the aisles: up to eight names the server
  *   says are due (`tasks.groceryHabits`). A tap adds the name with its usual
  *   amount; press and hold opens its menu with Hide, which hides it for good
- *   (with Undo). Hidden when empty, switched off, or read-only.
+ *   (with Undo, and the list's Hidden suggestions sheet, APP-568). Hidden
+ *   when empty, switched off, or read-only. A name open on another store's
+ *   list is left out, and the aside says so (APP-568).
  * - the composer's autocomplete: what is typed, completed from the Group's
  *   history first, then from the bundled names (`groceryCompletions`), the
  *   typed part in 600. A tap adds that name; a name already open on the list
@@ -123,6 +125,16 @@ export function SuggestionStrip({
   const shown = (habits?.suggestions ?? []).filter((h) => !gone.has(h.key))
   if (shown.length === 0) return null
 
+  // A due name open on another store's list is not suggested here; the
+  // aside says why, in place of the press-and-hold hint (APP-568).
+  const elsewhere = habits?.elsewhere?.[0]
+  const aside = elsewhere
+    ? fmt(s.elsewhere, {
+        name: capitalise(elsewhere.title),
+        list: elsewhere.listName,
+      })
+    : s.hint
+
   const leave = (key: string, leaving: boolean) =>
     setGone((keys) => {
       const next = new Set(keys)
@@ -174,7 +186,7 @@ export function SuggestionStrip({
         >
           {s.title}
         </Text>
-        <Text style={[styles.aside, { color: tokens.muted }]}>{s.hint}</Text>
+        <Text style={[styles.aside, { color: tokens.muted }]}>{aside}</Text>
       </View>
       <ScrollView
         horizontal

@@ -140,11 +140,12 @@ describe('groceryHabits', () => {
     await bought(s, s.groceries, 'brood', [3, 2, 1])
     await open(s, s.groceries, '2 pakken Melk')
     expect(titles((await read(s)).suggestions)).toEqual(['brood'])
-    // Open on another grocery list does not count for this one.
-    // Both bought three times: the most recently bought comes first.
-    expect(titles((await read(s, s.market)).suggestions)).toEqual([
-      'brood',
-      'melk',
+    // On another store's list it is not suggested either, and the aside
+    // names the list it is open on (APP-568).
+    const market = await read(s, s.market)
+    expect(titles(market.suggestions)).toEqual(['brood'])
+    expect(market.elsewhere).toEqual([
+      { key: 'melk', title: 'melk', listName: 'Boodschappen' },
     ])
   })
 
@@ -231,7 +232,12 @@ describe('groceryHabits', () => {
   test('answers nothing for a list that is not a grocery list', async () => {
     const s = await seed()
     await bought(s, s.groceries, 'melk', [12, 8, 4])
-    expect(await read(s, s.chores)).toEqual({ habits: [], suggestions: [] })
+    expect(await read(s, s.chores)).toEqual({
+      habits: [],
+      suggestions: [],
+      elsewhere: [],
+      hidden: [],
+    })
   })
 
   test('refuses someone outside the Group', async () => {
@@ -543,5 +549,117 @@ describe('Put back all keeps the history (APP-427)', () => {
     expect(removed).toBe(1)
     const ids = (await tasksOn(s, s.groceries)).map((row) => row._id).sort()
     expect(ids).toEqual([melk, kaas, added[0]].sort())
+  })
+})
+
+describe('a name open on another store’s list (APP-568)', () => {
+  test('is not suggested here, and says which list it is on', async () => {
+    const s = await seed()
+    await bought(s, s.groceries, 'melk', [12, 8, 4])
+    await bought(s, s.groceries, 'brood', [3, 2, 1])
+    await open(s, s.market, '2 pak Melk')
+    const here = await read(s)
+    expect(titles(here.suggestions)).toEqual(['brood'])
+    expect(here.elsewhere).toEqual([
+      { key: 'melk', title: 'melk', listName: 'Markt' },
+    ])
+    // On the list it is open on, it is simply on the list.
+    const there = await read(s, s.market)
+    expect(titles(there.suggestions)).toEqual(['brood'])
+    expect(there.elsewhere).toEqual([])
+  })
+
+  test('a list that is not a grocery list does not count', async () => {
+    const s = await seed()
+    await bought(s, s.groceries, 'melk', [12, 8, 4])
+    await open(s, s.chores, 'melk')
+    const here = await read(s)
+    expect(titles(here.suggestions)).toEqual(['melk'])
+    expect(here.elsewhere).toEqual([])
+  })
+
+  test('a hidden name is not named in the aside either', async () => {
+    const s = await seed()
+    await bought(s, s.groceries, 'melk', [12, 8, 4])
+    await open(s, s.market, 'melk')
+    await s.as.mutation(api.taskLists.hideSuggestion, {
+      groupSlug: SLUG,
+      listId: s.groceries,
+      title: 'melk',
+    })
+    expect((await read(s)).elsewhere).toEqual([])
+  })
+})
+
+describe('the hidden names of a list (APP-568)', () => {
+  test('are read newest first by the title they were bought as', async () => {
+    const s = await seed()
+    await bought(s, s.groceries, 'Melk', [12, 8, 4])
+    for (const title of ['2 pak melk', 'kattenvoer'])
+      await s.as.mutation(api.taskLists.hideSuggestion, {
+        groupSlug: SLUG,
+        listId: s.groceries,
+        title,
+      })
+    expect((await read(s)).hidden).toEqual([
+      // No longer in the history: its key is all there is.
+      { key: 'kattenvoer', title: 'kattenvoer' },
+      { key: 'melk', title: 'Melk' },
+    ])
+    // With suggestions off they can still be shown again.
+    await s.as.mutation(api.taskLists.setSuggestions, {
+      groupSlug: SLUG,
+      listId: s.groceries,
+      on: false,
+    })
+    expect((await read(s)).hidden).toHaveLength(2)
+    const lists = await s.as.query(api.taskLists.list, { groupSlug: SLUG })
+    expect(
+      lists.find((l) => l._id === s.groceries)?.hiddenSuggestionCount,
+    ).toBe(2)
+    expect(lists.find((l) => l._id === s.market)?.hiddenSuggestionCount).toBe(0)
+  })
+
+  test('Show all again empties them on this list only', async () => {
+    const s = await seed()
+    await bought(s, s.groceries, 'melk', [12, 8, 4])
+    for (const listId of [s.groceries, s.market])
+      await s.as.mutation(api.taskLists.hideSuggestion, {
+        groupSlug: SLUG,
+        listId,
+        title: 'melk',
+      })
+    await s.as.mutation(api.taskLists.unhideAllSuggestions, {
+      groupSlug: SLUG,
+      listId: s.groceries,
+    })
+    expect(titles((await read(s)).suggestions)).toEqual(['melk'])
+    expect((await read(s)).hidden).toEqual([])
+    expect(
+      (await s.t.run((ctx) => ctx.db.get(s.groceries)))?.hiddenSuggestions,
+    ).toBeUndefined()
+    expect((await read(s, s.market)).hidden).toEqual([
+      { key: 'melk', title: 'melk' },
+    ])
+  })
+
+  test('Show all again refuses a list that is not a grocery list', async () => {
+    const s = await seed()
+    await expect(
+      s.as.mutation(api.taskLists.unhideAllSuggestions, {
+        groupSlug: SLUG,
+        listId: s.chores,
+      }),
+    ).rejects.toThrow('That is not a grocery list')
+  })
+
+  test('Show all again refuses someone outside the Group', async () => {
+    const s = await seed()
+    await expect(
+      s.t.withIdentity(bob).mutation(api.taskLists.unhideAllSuggestions, {
+        groupSlug: SLUG,
+        listId: s.groceries,
+      }),
+    ).rejects.toThrow()
   })
 })
