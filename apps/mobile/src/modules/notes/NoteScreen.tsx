@@ -163,6 +163,9 @@ export function Note({ noteId }: { noteId: string }) {
   // Select lines (APP-350): a selection by line index, and the sheet that
   // sends them. The note itself is never changed by it.
   const [selecting, setSelecting] = useState(false)
+  // The body as it was when selecting began: an edit arriving from someone
+  // else must not shift which lines the indices point at.
+  const [frozen, setFrozen] = useState('')
   const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set())
   const [sendOpen, setSendOpen] = useState(false)
   const [sendingTo, setSendingTo] = useState<string | null>(null)
@@ -184,7 +187,7 @@ export function Note({ noteId }: { noteId: string }) {
   }
   async function sendTo(destination: LineDestination) {
     if (sendingTo) return
-    const texts = selectedTexts(body.draft, chosen)
+    const texts = selectedTexts(frozen, chosen)
     if (texts.length === 0) return
     setSendingTo(destination.listId)
     const result = await sendLines(destination, texts)
@@ -713,6 +716,7 @@ export function Note({ noteId }: { noteId: string }) {
                 }
                 if (action === 'select') {
                   setChosen(new Set())
+                  setFrozen(body.draft)
                   setSelecting(true)
                 }
                 if (action === 'delete') {
@@ -816,7 +820,7 @@ export function Note({ noteId }: { noteId: string }) {
 
           {selecting ? (
             <NoteLineSelect
-              body={body.draft}
+              body={frozen}
               selected={chosen}
               onToggle={toggleLine}
               tokens={tokens}
@@ -913,7 +917,7 @@ export function Note({ noteId }: { noteId: string }) {
         ) : null}
         {selecting ? (
           <NoteLineBar
-            count={selectedTexts(body.draft, chosen).length}
+            count={selectedTexts(frozen, chosen).length}
             onSend={() => setSendOpen(true)}
             tokens={tokens}
           />
@@ -924,7 +928,7 @@ export function Note({ noteId }: { noteId: string }) {
       {selecting && sendOpen ? (
         <SendLinesSheet
           group={group}
-          count={selectedTexts(body.draft, chosen).length}
+          count={selectedTexts(frozen, chosen).length}
           busy={sendingTo}
           onPick={(destination) => void sendTo(destination)}
           onClose={() => setSendOpen(false)}
