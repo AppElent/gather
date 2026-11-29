@@ -49,7 +49,7 @@ import {
   requireGroupBySlug,
   requireInGroup,
 } from './lib/groupAccess'
-import { mealSlotValidator, quickLimitValidator } from './lib/kitchen'
+import { mealSlotValidator } from './lib/kitchen'
 import { askIdea, askSwaps, type MealIdeaPromptInput } from './lib/mealIdeasAi'
 import { mealAt, mealPreferencesOf, membersOf } from './lib/mealPlan'
 import { recipesVisibleIn } from './lib/recipeShares'
@@ -389,7 +389,6 @@ const snapshotValidator = v.object({
   prepMinutes: v.optional(v.number()),
   recipeId: v.optional(v.id('recipes')),
   mealEntryId: v.optional(v.id('mealEntries')),
-  quickLimit: v.optional(quickLimitValidator),
 })
 
 /**
@@ -433,7 +432,6 @@ export const choose = mutation({
             prepMinutes: replaced.prepMinutes,
             recipeId: replaced.recipeId,
             mealEntryId: replaced.mealEntryId,
-            quickLimit: replaced.quickLimit,
           }
         : null,
     }
@@ -480,7 +478,6 @@ export const unchoose = mutation({
       prepMinutes: args.previous.prepMinutes,
       recipeId: recipe && isVisibleToGroups(recipe, [group._id]) ? recipe._id : undefined,
       mealEntryId: entry && entry.groupId === group._id ? entry._id : undefined,
-      quickLimit: args.previous.quickLimit,
     })
     return true
   },
