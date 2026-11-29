@@ -15,6 +15,7 @@ import {
   MAX_CALENDAR_SUBSCRIPTIONS,
 } from '@gather/core/calendar'
 import { addDays, todayIn } from '@gather/core/civil-date'
+import { eventReminderKey } from '@gather/core/event-reminders'
 import { type IcsImport, importIcs, parseIcs } from '@gather/core/ics'
 import { type CalendarRefusalCode, calendarRefusal } from '@gather/core/refusals'
 import { ConvexError, v } from 'convex/values'
@@ -35,8 +36,9 @@ import {
   exceptionsOf,
 } from './lib/calendar'
 import { feedUrl, fetchFeed, MAX_FEED_URL_LENGTH } from './lib/calendarFeeds'
-import { dropEventReminders, syncEventReminders } from './lib/eventReminders'
+import { syncEventReminder } from './lib/eventReminders'
 import { requireGroupBySlug, requireInGroup } from './lib/groupAccess'
+import { cancelScheduled } from './lib/notifications'
 import { requireIdentity } from './lib/sharing'
 import { literals } from './lib/validators'
 
@@ -520,6 +522,10 @@ async function applyEvents(
     ),
   )
   const kept = new Set<Id<'calendarEvents'>>()
+  // Personal reminders follow in their own job (APP-333): a feed that
+  // changes every event must still fit this transaction.
+  const changed: Id<'calendarEvents'>[] = []
+  const dropped: Id<'calendarEvents'>[] = []
   for (const event of events) {
     const { exceptions, ...rest } = event
     const fields = {
@@ -565,7 +571,7 @@ async function applyEvents(
       if (sameExceptions) {
         kept.add(id)
         // A personal reminder follows the feed's change (APP-333).
-        if (!sameFields) await syncEventReminders(ctx, id, [])
+        if (!sameFields) changed.push(id)
         continue
       }
     }
@@ -578,16 +584,74 @@ async function applyEvents(
         cancelled: exception.cancelled,
         override: exception.override,
       })
-    if (current) await syncEventReminders(ctx, id, [])
+    if (current) changed.push(id)
   }
   for (const event of existing) {
     if (kept.has(event._id)) continue
-    await dropEventReminders(ctx, event)
+    dropped.push(event._id)
     for (const exception of await exceptionsOf(ctx, event._id))
       await ctx.db.delete(exception._id)
     await ctx.db.delete(event._id)
   }
+  if (changed.length > 0 || dropped.length > 0)
+    await ctx.scheduler.runAfter(
+      0,
+      internal.calendarSubscriptions.syncFeedReminders,
+      { changed, dropped },
+    )
 }
+
+/** Events per call of `syncFeedReminders`, each a few reads. */
+const FEED_REMINDER_BATCH = 200
+
+/**
+ * After a refresh, the personal reminders of the events it changed or dropped
+ * (APP-333). A subscribed event has nobody on it, so its reminders are the
+ * rows people made: requeued for a changed event, withdrawn and deleted for a
+ * dropped one. A page at a time; the rest goes to the next call.
+ */
+export const syncFeedReminders = internalMutation({
+  args: {
+    changed: v.array(v.id('calendarEvents')),
+    dropped: v.array(v.id('calendarEvents')),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const dropped = args.dropped.slice(0, FEED_REMINDER_BATCH)
+    const changed = args.changed.slice(
+      0,
+      FEED_REMINDER_BATCH - dropped.length,
+    )
+    for (const eventId of dropped) {
+      const rows = await ctx.db
+        .query('calendarEventReminders')
+        .withIndex('by_event_user', (q) => q.eq('eventId', eventId))
+        .collect()
+      for (const row of rows) {
+        await cancelScheduled(ctx, row.userId, eventReminderKey(eventId))
+        await ctx.db.delete(row._id)
+      }
+    }
+    for (const eventId of changed) {
+      const rows = await ctx.db
+        .query('calendarEventReminders')
+        .withIndex('by_event_user', (q) => q.eq('eventId', eventId))
+        .collect()
+      for (const row of rows) await syncEventReminder(ctx, eventId, row.userId)
+    }
+    const rest = {
+      changed: args.changed.slice(changed.length),
+      dropped: args.dropped.slice(dropped.length),
+    }
+    if (rest.changed.length > 0 || rest.dropped.length > 0)
+      await ctx.scheduler.runAfter(
+        0,
+        internal.calendarSubscriptions.syncFeedReminders,
+        rest,
+      )
+    return null
+  },
+})
 
 /** JSON with keys in order and undefined left out, to compare stored rows. */
 function canonical(value: unknown): string {

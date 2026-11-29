@@ -81,6 +81,12 @@ const refusalOf = async (work: Promise<unknown>) => {
   throw new Error('expected a refusal')
 }
 
+/** Run the reminder job a refresh schedules, and nothing queued later. */
+async function settle(t: Awaited<ReturnType<typeof seed>>['t']) {
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  await t.finishInProgressScheduledFunctions()
+}
+
 async function subscribeGoogle(t: Awaited<ReturnType<typeof seed>>['t']) {
   return await t.withIdentity(alice).action(api.calendarSubscriptions.subscribe, {
     groupSlug: 'sub-home',
@@ -474,7 +480,44 @@ describe('refreshing', () => {
       { etag: '"v2"' },
     )
     await t.action(internal.calendarSubscriptions.refreshFeed, { calendarId })
+    await settle(t)
     expect(await reminders()).toEqual({ rows: [], sends: [] })
+  })
+
+  test('an event the feed moves moves its personal reminders (APP-333)', async () => {
+    const { t } = await seed()
+    const calendarId = await subscribeGoogle(t)
+    const board = await t.run((ctx) =>
+      ctx.db
+        .query('calendarEvents')
+        .withIndex('by_calendar', (q) => q.eq('calendarId', calendarId))
+        .filter((q) => q.eq(q.field('externalUid'), 'board-9@google.com'))
+        .unique(),
+    )
+    await t.withIdentity(bob).mutation(api.calendar.setReminder, {
+      groupSlug: 'sub-home',
+      eventId: board!._id,
+      minutes: 30,
+    })
+    const sends = async () =>
+      (await t.run((ctx) => ctx.db.query('scheduledNotifications').collect()))
+        .filter((row) => row.payload.kind === 'eventReminder')
+        .map((row) => row.at)
+    expect(await sends()).toEqual([Date.parse('2026-12-08T17:30:00Z')])
+    vi.setSystemTime(NOW + 3_600_000)
+    feeds[GOOGLE_URL] = ics(
+      GOOGLE_EXPORT.replace(
+        'DTSTART;TZID=Europe/Amsterdam:20261208T190000',
+        'DTSTART;TZID=Europe/Amsterdam:20261208T200000',
+      ).replace(
+        'DTEND;TZID=Europe/Amsterdam:20261208T200000',
+        'DTEND;TZID=Europe/Amsterdam:20261208T210000',
+      ),
+      { etag: '"v2"' },
+    )
+    await t.action(internal.calendarSubscriptions.refreshFeed, { calendarId })
+    await settle(t)
+    expect(await sends()).toEqual([Date.parse('2026-12-08T18:30:00Z')])
   })
 
   test('an unchanged feed writes no event again', async () => {
