@@ -121,8 +121,8 @@ describe('grocery recognition eval', () => {
 
   // The dictionary answers most lines, so the scores above hardly move when
   // the fallback gets worse. These measure only the lines the recorded model
-  // answered: 41/44 tuned and 16/16 fresh in the APP-802 recording, with room
-  // for one more miss in each.
+  // answered: 44/44 tuned and 16/16 fresh in the APP-1015 recording (41/44
+  // in APP-802), with room for noise between recordings.
   it('places at least 90% of the lines the AI answered in the exact aisle, tuned and fresh', () => {
     const freshWithCache = runGroceryEval(fresh, groceryDictionary(), cache)
     expect(freshWithCache.bySource.cache).toBeGreaterThan(0)
@@ -130,6 +130,13 @@ describe('grocery recognition eval', () => {
       expect(report.ai.total).toBeGreaterThanOrEqual(10)
       expect(report.ai.accuracy).toBeGreaterThanOrEqual(0.9)
     }
+  })
+
+  // APP-1015: a brand that reads like a first name, and a one-letter typo of
+  // a grocery word, were the misses of the APP-802 recording.
+  it('records the brand and typo misses of APP-802 in their aisle', () => {
+    expect(snapshot.answers.andy).toBe('household')
+    expect(snapshot.answers.rij).toBe('pasta_world')
   })
 
   it('reads amount, unit and name right on at least 98% of lines', () => {
