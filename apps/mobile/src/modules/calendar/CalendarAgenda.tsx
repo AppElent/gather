@@ -6,6 +6,11 @@ import {
   spanPosition,
   timesOnDate,
 } from '@gather/core/calendar'
+import type {
+  OverlayDay,
+  OverlayMeal,
+  OverlayTask,
+} from '@gather/core/calendar-overlay'
 import { addMonths, minutesToClock } from '@gather/core/civil-date'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -24,6 +29,7 @@ import { NativeContextMenu } from '../../components/NativeContextMenu'
 import { SwipeableRow } from '../../components/SwipeableRow'
 import { fmt, useI18n } from '../../i18n'
 import { RADIUS, TABULAR, TYPE, useTokens } from '../../theme/tokens'
+import { CalendarOverlayCard } from './CalendarOverlayCard'
 import { headingCase } from './calendarLabels'
 import { agendaMonths } from './calendarNavigation'
 
@@ -63,6 +69,14 @@ export interface CalendarAgendaProps {
   onVisibleDate?: (date: string) => void
   /** The person dragged the list upward, toward later dates. */
   onDragUp?: () => void
+  /**
+   * Each day's dinner and due tasks the Member chose to see (APP-343). A day
+   * with only these still gets its own row, not a "No events" gap.
+   */
+  overlay?: ReadonlyMap<string, OverlayDay>
+  onMeal?: (meal: OverlayMeal) => void
+  onTask?: (task: OverlayTask) => void
+  onToggleTask?: (task: OverlayTask) => void
   /** The person scrolled near the first loaded day: load the month before. */
   onLoadEarlier?: () => void
   /** The list came near its last loaded day: load the month after. */
@@ -108,6 +122,10 @@ export function CalendarAgenda({
   onDragUp,
   onLoadEarlier,
   onLoadLater,
+  overlay,
+  onMeal,
+  onTask,
+  onToggleTask,
 }: CalendarAgendaProps) {
   const { t, locale } = useI18n()
   const tokens = useTokens('home')
@@ -115,6 +133,9 @@ export function CalendarAgenda({
   // either end then leaves every row already on screen, and its key, alone,
   // which is what lets the list hold its place while it grows.
   const rows = useMemo(() => {
+    const shownDates = overlay
+      ? [...expandedDates, ...overlay.keys()]
+      : expandedDates
     return agendaMonths({ from, toExclusive }).flatMap(
       (month): AgendaListRow[] => {
         const monthRows = agendaRows(
@@ -123,7 +144,7 @@ export function CalendarAgenda({
           addMonths(month, 1),
           today,
           selectedDate,
-          expandedDates,
+          shownDates,
         )
         // Same rows and keys either way, so a month whose events land holds
         // its place in the list; only the empty rows' words change.
@@ -131,7 +152,16 @@ export function CalendarAgenda({
         return monthRows.map((row) => ({ ...row, loading: true }))
       },
     )
-  }, [events, expandedDates, from, monthLoaded, selectedDate, toExclusive, today])
+  }, [
+    events,
+    expandedDates,
+    from,
+    monthLoaded,
+    overlay,
+    selectedDate,
+    toExclusive,
+    today,
+  ])
   const peopleById = useMemo(
     () => new Map(people.map((person) => [person.id, person.name])),
     [people],
@@ -409,6 +439,7 @@ export function CalendarAgenda({
         </Pressable>
       )
     }
+    const extras = overlay?.get(item.date)
     const label = headingCase(
       new Date(`${item.date}T12:00:00`).toLocaleDateString(locale, {
         weekday: 'long',
@@ -438,7 +469,7 @@ export function CalendarAgenda({
             {item.date === today ? `${t.calendar.today} · ${label}` : label}
           </Text>
         </Pressable>
-        {item.events.length === 0 ? (
+        {item.events.length === 0 && !extras ? (
           <Text style={[styles.empty, { color: tokens.muted }]}>
             {item.loading
               ? t.calendar.loadingEvents
@@ -447,6 +478,15 @@ export function CalendarAgenda({
         ) : (
           item.events.map((event) => renderEvent(event, item.date))
         )}
+        {extras ? (
+          <CalendarOverlayCard
+            date={item.date}
+            day={extras}
+            onMeal={(meal) => onMeal?.(meal)}
+            onTask={(task) => onTask?.(task)}
+            onToggleTask={(task) => onToggleTask?.(task)}
+          />
+        ) : null}
       </View>
     )
   }

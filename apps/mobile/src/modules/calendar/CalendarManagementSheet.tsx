@@ -2,12 +2,14 @@ import type {
   CalendarEvent,
   CalendarSubscriptionStatus,
 } from '@gather/core/calendar'
+import type { CalendarOverlays } from '@gather/core/calendar-overlay'
 import { useMutation } from 'convex/react'
 import { useState } from 'react'
 import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -36,8 +38,15 @@ export function CalendarManagementSheet({
   onVisibility,
   onCreated,
   onClose,
+  groupName,
+  overlays,
+  onOverlay,
 }: {
   groupSlug: string
+  /** APP-343: the Group the Also show switches are for, named in the footer. */
+  groupName?: string
+  overlays?: CalendarOverlays
+  onOverlay?: (kind: keyof CalendarOverlays, on: boolean) => void
   /** The Group's zone, for when a subscription was last updated. */
   timeZone: string
   calendars: ManagedCalendar[]
@@ -152,6 +161,53 @@ export function CalendarManagementSheet({
   return (
     <NativeSheet title={t.calendar.calendars} onClose={onClose} maxHeight={0.8}>
       <ScrollView contentContainerStyle={styles.content}>
+        {overlays && onOverlay ? (
+          <View testID="calendar-also-show">
+            <Text style={[styles.sectionHead, { color: tokens.muted }]}>
+              {t.calendar.overlay.alsoShow}
+            </Text>
+            <View
+              style={[
+                styles.section,
+                { borderColor: tokens.hair, backgroundColor: tokens.surface },
+              ]}
+            >
+              {(['meals', 'tasks'] as const).map((kind, index) => (
+                <View
+                  key={kind}
+                  style={[
+                    styles.switchRow,
+                    index > 0 && {
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderTopColor: tokens.hair,
+                    },
+                  ]}
+                >
+                  <View style={styles.switchText}>
+                    <Text style={[styles.switchLabel, { color: tokens.ink }]}>
+                      {t.calendar.overlay[kind]}
+                    </Text>
+                    <Text style={[styles.switchHint, { color: tokens.muted }]}>
+                      {kind === 'meals'
+                        ? t.calendar.overlay.mealsHint
+                        : t.calendar.overlay.tasksHint}
+                    </Text>
+                  </View>
+                  <Switch
+                    testID={`calendar-overlay-switch-${kind}`}
+                    accessibilityLabel={t.calendar.overlay[kind]}
+                    value={overlays[kind]}
+                    disabled={!serviceActionsEnabled}
+                    onValueChange={(on) => onOverlay(kind, on)}
+                  />
+                </View>
+              ))}
+            </View>
+            <Text style={[styles.sectionFoot, { color: tokens.muted }]}>
+              {fmt(t.calendar.overlay.footer, { group: groupName ?? '' })}
+            </Text>
+          </View>
+        ) : null}
         {own.map(renderRow)}
         <View style={[styles.add, { borderColor: tokens.hair }]}>
           <TextInput
@@ -199,6 +255,29 @@ export function CalendarManagementSheet({
 
 const styles = StyleSheet.create({
   content: { gap: 10 },
+  sectionHead: {
+    ...TYPE.footnote,
+    textTransform: 'uppercase',
+    paddingHorizontal: 12,
+    paddingBottom: 6,
+  },
+  section: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADIUS.card,
+    overflow: 'hidden',
+  },
+  switchRow: {
+    minHeight: 58,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  switchText: { flex: 1, gap: 2 },
+  switchLabel: { ...TYPE.body },
+  switchHint: { ...TYPE.footnote },
+  sectionFoot: { ...TYPE.footnote, paddingHorizontal: 12, paddingTop: 6 },
   row: {
     minHeight: 58,
     borderWidth: StyleSheet.hairlineWidth,

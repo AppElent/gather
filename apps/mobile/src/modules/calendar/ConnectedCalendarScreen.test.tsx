@@ -13,6 +13,8 @@ import { mount } from '../../testing/dom'
 
 const state = vi.hoisted(() => ({
   draft: null as null | { status: string },
+  mutate: vi.fn(),
+  showUndo: vi.fn(),
 }))
 
 vi.mock('react-native', () => ({ Alert: { alert: vi.fn() } }))
@@ -20,9 +22,17 @@ vi.mock('../../observability/native-presentation', () => ({
   showAlert: vi.fn(),
   usePrompt: () => vi.fn(),
 }))
+vi.mock('../../feedback/haptics', () => ({
+  haptics: { itemCompleted: vi.fn(), actionFailed: vi.fn() },
+}))
+vi.mock('../../ui/undo-toast', () => ({
+  useUndoToast: () => ({ show: state.showUndo, toast: null }),
+}))
+vi.mock('../tasks/taskDates', () => ({ dueLabel: (date: string) => date }))
+vi.mock('../tasks/completeTask', () => ({ askCompleteSubtasks: vi.fn() }))
 vi.mock('@clerk/expo', () => ({ useAuth: () => ({ userId: 'user_1' }) }))
 vi.mock('convex/react', () => ({
-  useMutation: () => vi.fn(),
+  useMutation: () => state.mutate,
   useAction: () => vi.fn(),
 }))
 const push = vi.fn()
@@ -76,6 +86,7 @@ vi.mock('./CalendarScreen', () => ({
   CalendarScreen: (props: {
     onAddEvent: () => void
     onEvent: (event: unknown) => void
+    onToggleTask: (task: unknown) => void
   }) =>
     createElement(
       'div',
@@ -89,6 +100,19 @@ vi.mock('./CalendarScreen', () => ({
         type: 'button',
         'data-testid': 'open-event',
         onClick: () => props.onEvent({ id: 'event_1' }),
+      }),
+      createElement('button', {
+        type: 'button',
+        'data-testid': 'toggle-task',
+        onClick: () =>
+          props.onToggleTask({
+            id: 'task_1',
+            listId: 'list_1',
+            title: 'Bin out',
+            dueDate: '2026-11-27',
+            done: false,
+            repeats: false,
+          }),
       }),
       createElement('button', {
         type: 'button',
@@ -142,6 +166,43 @@ const count = (container: HTMLElement, testId: string) =>
 
 beforeEach(() => {
   state.draft = null
+  state.mutate.mockReset()
+  state.showUndo.mockReset()
+})
+
+test('a repeating task ticked off offers the same undo as in Tasks', async () => {
+  state.mutate.mockResolvedValueOnce({
+    completionId: 'completion_1',
+    dueDate: '2026-12-04',
+  })
+  const { container, unmount } = mount(createElement(ConnectedCalendarScreen))
+  press(container, 'toggle-task')
+  await act(async () => {})
+  expect(state.showUndo).toHaveBeenCalledTimes(1)
+  const toast = state.showUndo.mock.calls[0][0]
+  expect(toast.message).toBe(en.tasks.repeat.completed)
+  state.mutate.mockResolvedValueOnce(null)
+  await act(async () => toast.undo.onPress())
+  expect(state.mutate).toHaveBeenLastCalledWith({
+    completionId: 'completion_1',
+    groupSlug: 'home',
+  })
+  unmount()
+})
+
+test('a second tap on a task ring waits for the first to land', async () => {
+  let land = () => {}
+  state.mutate.mockImplementation(
+    () => new Promise<void>((resolve) => (land = resolve)),
+  )
+  const { container, unmount } = mount(createElement(ConnectedCalendarScreen))
+  press(container, 'toggle-task')
+  press(container, 'toggle-task')
+  expect(state.mutate).toHaveBeenCalledTimes(1)
+  await act(async () => land())
+  press(container, 'toggle-task')
+  expect(state.mutate).toHaveBeenCalledTimes(2)
+  unmount()
 })
 
 test('the menu opens the add button’s composer, once', () => {

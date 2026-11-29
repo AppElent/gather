@@ -5,12 +5,18 @@ import type {
   CalendarSubscriptionStatus,
   CalendarView,
 } from '@gather/core/calendar'
+import type {
+  OverlayDay,
+  OverlayMeal,
+  OverlayTask,
+} from '@gather/core/calendar-overlay'
 import Constants from 'expo-constants'
 import { Stack } from 'expo-router'
 import {
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -59,6 +65,8 @@ export interface CalendarScreenData {
    * Left out, every month counts as loaded.
    */
   monthLoaded?: (month: string) => boolean
+  /** Each day's dinner and due tasks, when the Member shows them (APP-343). */
+  overlay?: ReadonlyMap<string, OverlayDay>
 }
 
 export interface CalendarScreenProps {
@@ -79,6 +87,10 @@ export interface CalendarScreenProps {
   onAddEvent: () => void
   hasDraft: boolean
   onResumeDraft: () => void
+  /** APP-343: open a meal or task in its own Module, or tick a task off. */
+  onMeal?: (meal: OverlayMeal) => void
+  onTask?: (task: OverlayTask) => void
+  onToggleTask?: (task: OverlayTask) => void
 }
 
 export function CalendarScreen({
@@ -96,6 +108,9 @@ export function CalendarScreen({
   onAddEvent,
   hasDraft,
   onResumeDraft,
+  onMeal,
+  onTask,
+  onToggleTask,
 }: CalendarScreenProps) {
   const { t } = useI18n()
   const tokens = useTokens('home')
@@ -127,6 +142,10 @@ export function CalendarScreen({
   const [expandedDates, setExpandedDates] = useState<readonly string[]>([])
   /** The whole months the agenda has loaded; scrolling grows it at either end. */
   const [range, setRange] = useState(() => agendaRangeAround(today))
+  const overlayDates = useMemo(
+    () => (data.overlay ? new Set(data.overlay.keys()) : undefined),
+    [data.overlay],
+  )
 
   // When `today` moves (a Group zone change or midnight rollover), a calendar
   // sitting on the previous today follows it; a date the person chose stays put.
@@ -181,6 +200,7 @@ export function CalendarScreen({
           topInset={topInset}
           events={data.events}
           people={data.people}
+          overlayDates={overlayDates}
           onSelectDate={jumpToDate}
           onPage={(direction) =>
             jumpToDate(
@@ -236,6 +256,10 @@ export function CalendarScreen({
           events={data.events}
           people={data.people}
           monthLoaded={data.monthLoaded}
+          overlay={data.overlay}
+          onMeal={onMeal}
+          onTask={onTask}
+          onToggleTask={onToggleTask}
           expandedDates={expandedDates}
           onSelectDate={jumpToDate}
           onEvent={onEvent}

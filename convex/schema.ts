@@ -188,6 +188,12 @@ export default defineSchema({
     hiddenCalendarIds: v.optional(v.array(v.id('calendars'))),
     calendarView: v.optional(calendarViewValidator),
     calendarPeopleFilter: v.optional(calendarPeopleFilterValidator),
+    // Whether this person's calendar also shows the Group's planned dinners
+    // and its tasks due that day (APP-343). One person's choice in this Group;
+    // absent means both off.
+    calendarOverlays: v.optional(
+      v.object({ meals: v.boolean(), tasks: v.boolean() }),
+    ),
     // This person sends themselves no push notifications from this Group
     // (APP-298). One person's choice, like Pins, and it goes with the row.
     notificationsMuted: v.optional(v.boolean()),
@@ -369,6 +375,8 @@ export default defineSchema({
     .index('by_assignee', ['assigneeId'])
     // A task's subtasks without reading the rest of its list (APP-304).
     .index('by_parent', ['parentTaskId'])
+    // A list's tasks due in a window, for the calendar's overlay (APP-343).
+    .index('by_list_and_due', ['listId', 'dueDate'])
     .searchIndex('search_title', {
       searchField: 'title',
       filterFields: ['listId', 'done', 'createdBy'],

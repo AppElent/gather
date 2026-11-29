@@ -5,16 +5,22 @@ import type {
   CalendarView,
 } from '@gather/core/calendar'
 import { todayIn } from '@gather/core/civil-date'
+import { asksAboutSubtasks } from '@gather/core/subtasks'
 import { deviceTimeZone } from '@gather/core/time-zones'
 import { useAction, useMutation } from 'convex/react'
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, type Id } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
 import { confirmDestructive } from '../../feedback/confirmDestructive'
+import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
 import { fmt, useI18n } from '../../i18n'
 import { showAlert } from '../../observability/native-presentation'
+import { useUndoToast } from '../../ui/undo-toast'
+import { moduleHref } from '../moduleDestination'
+import { askCompleteSubtasks } from '../tasks/completeTask'
+import { dueLabel } from '../tasks/taskDates'
 import { AddEvent, type HandOver } from './AddEventComposer'
 import { CalendarEditor } from './CalendarEditor'
 import { CalendarEventSource } from './CalendarEventSource'
@@ -29,7 +35,7 @@ import { useCalendarEditor } from './useCalendarEditor'
 
 export function ConnectedCalendarScreen() {
   const { group } = useGroup()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const today = todayIn(group.timeZone)
   const [activeDate, setActiveDate] = useState(today)
   const [lastToday, setLastToday] = useState(today)
@@ -42,6 +48,10 @@ export function ConnectedCalendarScreen() {
   const data = useCalendarData(group.slug, activeDate)
   const setPreferences = useMutation(api.calendar.setPreferences)
   const visibility = useMutation(api.calendar.setCalendarVisibility)
+  const toggleTask = useMutation(api.tasks.toggleDone)
+  const pendingTasks = useRef(new Set<string>())
+  const undoCompletion = useMutation(api.tasks.undoCompletion)
+  const { show: showUndo, toast: undoToast } = useUndoToast()
   const [editorVisible, setEditorVisible] = useState(false)
   const [composerOpen, setComposerOpen] = useState(false)
   const editor = useCalendarEditor()
@@ -203,6 +213,72 @@ export function ConnectedCalendarScreen() {
               void editor.deleteForEvent(event.eventId ?? event.id),
           })
         }
+        // APP-343: each opens where the record lives; the calendar only shows it.
+        onMeal={(meal) =>
+          router.push(
+            meal.recipeId
+              ? moduleHref('/all/recipes/recipe', { recipeId: meal.recipeId })
+              : moduleHref('/all/meal-planner'),
+          )
+        }
+        onTask={(task) =>
+          router.push({
+            pathname: '/all/tasks/task/[taskId]',
+            params: { taskId: task.id, listId: task.listId },
+          })
+        }
+        onToggleTask={(task) => {
+          // The same question a tick asks in Tasks (docs/contracts/tasks.md).
+          // One write per task at a time: a second tap before the answer
+          // arrives would toggle it back.
+          if (pendingTasks.current.has(task.id)) return
+          const run = (withSubtasks: boolean) => {
+            if (pendingTasks.current.has(task.id)) return
+            pendingTasks.current.add(task.id)
+            if (!task.done) haptics.itemCompleted()
+            toggleTask({
+              groupSlug: group.slug,
+              taskId: task.id as Id<'tasks'>,
+              today,
+              withSubtasks,
+            })
+              .then((done) => {
+                // A repeating task moved on: the same "Next: … · Undo" as
+                // in Tasks.
+                if (!done) return
+                showUndo({
+                  message: fmt(t.tasks.repeat.completed, {
+                    date: dueLabel(done.dueDate, today, locale, {
+                      today: t.tasks.task.today,
+                      tomorrow: t.tasks.task.tomorrow,
+                    }),
+                  }),
+                  undo: {
+                    label: t.tasks.repeat.undo,
+                    onPress: () => {
+                      undoCompletion({
+                        completionId: done.completionId,
+                        groupSlug: group.slug,
+                      }).catch(() => {
+                        haptics.actionFailed()
+                        showUndo({ message: t.tasks.repeat.undoFailed })
+                      })
+                    },
+                  },
+                })
+              })
+              .catch(() => haptics.actionFailed())
+              .finally(() => pendingTasks.current.delete(task.id))
+          }
+          const shape = { done: task.done, ...(task.repeats ? { repeat: true } : {}) }
+          if (asksAboutSubtasks(shape, task.subtasks))
+            askCompleteSubtasks(
+              { title: task.title, subtasks: task.subtasks },
+              t,
+              run,
+            )
+          else run(false)
+        }}
         hasDraft={editor.draft?.status === 'dismissed'}
         onResumeDraft={() => {
           editor.resume()
@@ -223,6 +299,14 @@ export function ConnectedCalendarScreen() {
           timeZone={group.timeZone ?? deviceTimeZone()}
           calendars={data.calendars}
           hiddenCalendarIds={data.hiddenCalendarIds ?? []}
+          groupName={group.name}
+          overlays={data.overlays}
+          onOverlay={(kind, on) => {
+            void setPreferences({
+              groupSlug: group.slug,
+              overlays: { [kind]: on },
+            })
+          }}
           onVisibility={(id, visible) => {
             void visibility({
               groupSlug: group.slug,
@@ -253,6 +337,7 @@ export function ConnectedCalendarScreen() {
           onClose={() => setEditorVisible(false)}
         />
       ) : null}
+      {undoToast}
     </>
   )
 }
