@@ -12,6 +12,7 @@ import {
   asId,
   defineTool,
   groupSlug,
+  myGroups,
   publicDoc,
   ToolInputError,
 } from './define'
@@ -115,6 +116,37 @@ export const mealPlanTools = [
       'Plan a recipe (recipeId from list_recipes) or a quick meal (quickMealId from list_meal_plan) for one meal slot of one day. A slot that already has a meal is refused unless replace is true; replacing keeps that meal\'s servings and note unless you pass new ones. Leave servings out to follow who eats along.',
     access: 'write',
     annotations: { idempotentHint: true },
+    confirm: {
+      // Only a replace can overwrite a meal someone planned.
+      withGroup: ({ replace, slot, date }) =>
+        replace ? `Replace the ${slot} already planned on ${date}` : undefined,
+      async question({ groupId, replace, slot, date }, context) {
+        if (!replace) return undefined
+        const group = (await myGroups(context)).find((g) => g._id === groupId)
+        if (!group) return undefined
+        const week = await context.backend.query(api.mealPlan.week, {
+          groupSlug: group.slug,
+          from: date,
+          to: date,
+        })
+        const taken = week.meals.find(
+          (meal) => meal.date === date && meal.slot === slot,
+        )
+        if (!taken) return undefined
+        return {
+          message: `Replace "${taken.title}", the ${slot} planned on ${date} in ${group.name}?`,
+          // The meal shown: a yes for it does not replace one planned since.
+          about: JSON.stringify([
+            group._id,
+            date,
+            slot,
+            taken._id,
+            taken.recipeId ?? taken.mealEntryId ?? null,
+            taken.title,
+          ]),
+        }
+      },
+    },
     input: {
       groupId,
       idempotencyKey,

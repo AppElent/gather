@@ -3,7 +3,7 @@ import {
   RESOURCE_MIME_TYPE,
   registerAppResource,
 } from '@modelcontextprotocol/ext-apps/server'
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import type { McpServer } from '@modelcontextprotocol/server'
 import { MCP_SCOPES } from '../auth'
 import type { ToolContext } from '../tools/define'
 import { VIEW_NAMES, type ViewName, viewUri } from './types'

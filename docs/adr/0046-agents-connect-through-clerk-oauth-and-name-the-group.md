@@ -1,7 +1,7 @@
 ---
 type: decision
 description: Read before changing how MCP clients authenticate, which MCP tools exist or may write, or how a connected app is gated in Convex.
-version: 1.0.0
+version: 1.1.0
 status: accepted
 date: 2026-11-17
 ---
@@ -65,6 +65,21 @@ household's slug, and an agent copies ids rather than typing names. Inside a
 Group, "missing" and "in another Group" stay one answer, as everywhere
 (ADR-0009); the calendar's `deleted` and `not-found` read the same.
 
+Where the client can elicit (MCP 2026-07-28, APP-1019), the agent may leave
+`groupId` out and Gather asks the user to pick one of their Groups. That is
+still a named Group, named by the user rather than guessed; there is no
+default.
+
+## What the agent is told
+
+The server's `instructions` carry only the rules every request needs: the
+Group rule, that ids come from list tools, and confirming before a write.
+Workflows and domain rules (dates and time zones, one meal per slot,
+idempotency keys, tasks) are skills served over MCP and loaded only when a
+request matches; a skill about writes is offered only with `gather:write`
+(APP-1019). Tool descriptions still state each tool's own contract, because a
+client without skills sees only them.
+
 ## Writes
 
 Write tools create or update; there are no delete tools. Every create tool
@@ -84,7 +99,9 @@ write is overwritten. The app's own editor has the same window.
 - **Cloudflare Agents SDK** (the toolkit MCP standard's default): Gather already
   runs TanStack Start on the Worker, and the stateless MCP SDK transport
   (`WebStandardStreamableHTTPServerTransport`, JSON responses, POST only) fits
-  in a route with no Durable Object. Same choice as Foundry.
+  in a route with no Durable Object. Same choice as Foundry. Since APP-1019 the
+  route also serves 2026-07-28 clients through SDK 2.x's `createMcpHandler`,
+  still stateless.
 - **A default or Current Group for agents:** rejected by Eric on 12 Nov 2026;
   a write landing in a Group nobody named is what ADR-0007 prevents.
 - **The slug as the Group argument:** works, but an agent would show and pass

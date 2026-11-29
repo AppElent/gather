@@ -1,4 +1,10 @@
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import {
+	CLIENT_CAPABILITIES_META_KEY,
+	createMcpHandler,
+	isLegacyRequest,
+	readRequestBody,
+	WebStandardStreamableHTTPServerTransport,
+} from "@modelcontextprotocol/server";
 import { ConvexHttpClient } from "convex/browser";
 import {
 	authChallenge,
@@ -54,7 +60,7 @@ export function corsHeaders(request: Request): Headers {
 		headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
 		headers.set(
 			"Access-Control-Allow-Headers",
-			"Authorization, Content-Type, Accept, Mcp-Protocol-Version",
+			"Authorization, Content-Type, Accept, Mcp-Protocol-Version, Mcp-Method, Mcp-Name",
 		);
 		headers.set(
 			"Access-Control-Expose-Headers",
@@ -153,21 +159,91 @@ export async function handleGatherMcpRequest(
 	const imageOrigin = options.createBackend
 		? undefined
 		: new URL(convexUrl()).origin;
-	const server = createGatherMcpServer({
-		backend,
-		access,
-		endpointUrl: mcpResourceUrl(request),
-		now: options.now ?? (() => new Date()),
-		userInfo: () =>
-			(options.fetchUserInfo ?? ((a) => fetchUserInfo(issuer, a)))(access),
-	}, imageOrigin);
-	const transport = new WebStandardStreamableHTTPServerTransport({
-		sessionIdGenerator: undefined,
-		enableJsonResponse: true,
-	});
-	await server.connect(transport);
-	const response = await transport.handleRequest(request);
+	// 2025-era clients get the stateless JSON transport Gather always served;
+	// 2026-07-28 clients (per-request envelope) get the SDK's handler, which
+	// is where skills listing and elicitation round trips live.
+	// The body is read once, under the SDK's own bound, and handed on parsed.
+	const body = await readBody(request);
+	if (body.tooLarge) {
+		return withHeaders(
+			Response.json(
+				{
+					jsonrpc: "2.0",
+					id: null,
+					error: { code: -32600, message: "Request body too large" },
+				},
+				{ status: 413 },
+			),
+			corsHeaders(request),
+		);
+	}
+	const { parsedBody } = body;
+	const legacy = await isLegacyRequest(request, parsedBody);
+	const canElicit = !legacy && declaresFormElicitation(parsedBody);
+	const factory = () =>
+		createGatherMcpServer(
+			{
+				backend,
+				access,
+				endpointUrl: mcpResourceUrl(request),
+				now: options.now ?? (() => new Date()),
+				userInfo: () =>
+					(options.fetchUserInfo ?? ((a) => fetchUserInfo(issuer, a)))(access),
+				canElicit,
+			},
+			imageOrigin,
+		);
+	let response: Response;
+	if (legacy) {
+		const server = await factory();
+		const transport = new WebStandardStreamableHTTPServerTransport({
+			sessionIdGenerator: undefined,
+			enableJsonResponse: true,
+		});
+		await server.connect(transport);
+		response = await transport.handleRequest(request, { parsedBody });
+	} else {
+		// No tool sends mid-call notifications, so every answer is one JSON body.
+		response = await createMcpHandler(factory, { legacy: "reject" }).fetch(
+			request,
+			{ parsedBody },
+		);
+	}
 	return withHeaders(response, corsHeaders(request));
+}
+
+/**
+ * Whether the request's client capabilities (the 2026-07-28 `_meta`
+ * envelope) include form elicitation. `elicitation: {}` means form, as in
+ * the 2025 revisions; a client that lists only `url` cannot answer a form.
+ */
+function declaresFormElicitation(body: unknown): boolean {
+	const capabilities = (
+		body as {
+			params?: { _meta?: Record<string, { elicitation?: unknown }> };
+		}
+	)?.params?._meta?.[CLIENT_CAPABILITIES_META_KEY];
+	const elicitation = capabilities?.elicitation;
+	if (!elicitation || typeof elicitation !== "object") return false;
+	return "form" in elicitation || !("url" in elicitation);
+}
+
+/**
+ * A POST body, read at most once and at most `DEFAULT_MAX_REQUEST_BODY_SIZE`
+ * (the bound the SDK applies itself). Not JSON, or not a POST: no parsed body,
+ * and the SDK reads the request and answers the error itself.
+ */
+async function readBody(
+	request: Request,
+): Promise<{ tooLarge: true } | { tooLarge: false; parsedBody?: unknown }> {
+	if (request.method !== "POST" || !request.body) return { tooLarge: false };
+	const read = await readRequestBody(request.clone());
+	if (read.tooLarge) return { tooLarge: true };
+	try {
+		return { tooLarge: false, parsedBody: JSON.parse(read.text) };
+	} catch {
+		return { tooLarge: false };
+	}
 }
 
 function convexBackend(token: string): GatherBackend {
