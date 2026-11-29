@@ -94,30 +94,3 @@ export async function cancelSend(ctx: MutationCtx, task: Doc<'tasks'>) {
   if (task.reminder)
     await cancelScheduled(ctx, task.reminder.userId, taskReminderKey(task._id))
 }
-
-/**
- * A departing Member's reminders in one Group go with them, sends included:
- * nothing would reach them there, and the task should not show a reminder
- * for somebody who is not in the household.
- */
-export async function dropMemberReminders(
-  ctx: MutationCtx,
-  userId: Id<'users'>,
-  groupId: Id<'groups'>,
-) {
-  const lists = await ctx.db
-    .query('taskLists')
-    .withIndex('by_group', (q) => q.eq('groupId', groupId))
-    .collect()
-  for (const list of lists) {
-    const tasks = await ctx.db
-      .query('tasks')
-      .withIndex('by_list', (q) => q.eq('listId', list._id))
-      .collect()
-    for (const task of tasks) {
-      if (task.reminder?.userId !== userId) continue
-      await cancelSend(ctx, task)
-      await ctx.db.patch(task._id, { reminder: undefined })
-    }
-  }
-}

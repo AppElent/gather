@@ -160,6 +160,17 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   split naming them is cleared, a saved split scenario keeps their name
   without their id, a calendar event drops them from its assignees, and a
   staple they kept (`groceryStaples.keptBy`, APP-681) no longer names them.
+- **Leaving goes at once; the rows that name them follow** (APP-881). The
+  membership goes in the leaving transaction (or in the account's step for
+  that Group), with the Group's watches and meal-preference default and a
+  first page of the walk over its tasks, costs, scenarios, pot
+  participants and history, meals, staples, events and edited
+  occurrences. The rest goes a page per step (`cascade.detachMember`, the
+  same 500 rows or about 2 MiB, read or written), each step going on from
+  the row the last one stopped at. Access does not wait for it: everything
+  resolves a membership first. A step stops when the Group is gone or the
+  person is a Member of it again, since what names them then names a
+  Member. A step that failed is run again by hand with its own arguments.
 - **Shared is read again when the purge reaches the Group** (APP-882). The
   solo and shared Groups are split when the purge starts; by the time a
   shared one's step runs, everybody else in it may be gone or being deleted
@@ -319,6 +330,8 @@ subscribes `user.created` and `user.updated` and delivers (Clerk → Webhooks
   once its scheduled steps have run.
 - Deleting an account removes its solo Groups, leaves shared Groups intact
   without the person and with an admin, and finally removes the Clerk user.
+- Leaving a shared Group, or deleting an account in one, works however many
+  rows the Group holds, and touches nobody else's.
 - On the phone and the web, a Clerk refusal after the purge has started stays
   on screen, with Try again and Sign out, until one of them succeeds.
 - On the web, nothing is deleted until Clerk has confirmed a recent sign-in.

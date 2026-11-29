@@ -35,7 +35,8 @@ export function charge(page: PurgePage, row: Record<string, unknown>): void {
   page.bytes += getDocumentSize(row as Record<string, Value>)
 }
 
-function isSpent(page: PurgePage): boolean {
+/** Whether this page may read or write no more. */
+export function isSpent(page: PurgePage): boolean {
   return page.rows >= ROWS_PER_PAGE || page.bytes >= BYTES_PER_PAGE
 }
 

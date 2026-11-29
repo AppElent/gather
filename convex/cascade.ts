@@ -16,9 +16,12 @@ import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import { internalMutation } from './_generated/server'
 import { writePauseMs } from './lib/energyWritePace'
+import { getMembership } from './lib/groupAccess'
 import {
+  DETACH_PHASES,
   destroyGroup,
   detachFromGroup,
+  detachStep,
   purgeChildrenPage,
   purgeGroupPage,
 } from './lib/groupCascade'
@@ -107,6 +110,36 @@ export const purgeChildren = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     await purgeChildrenPage(ctx, args.parent, args.storageIds)
+    return null
+  },
+})
+
+const detachMark = v.object({ at: v.number(), id: v.string() })
+
+/**
+ * Take a Member who left a Group, or deleted their account, out of the rest
+ * of its rows, a page per step (APP-881). Their membership is already gone.
+ *
+ * Nothing is left to do when the Group is gone, because its rows go with it,
+ * or when the person is a Member of it again: what names them then names a
+ * Member. A step that failed is run again with its own arguments.
+ */
+export const detachMember = internalMutation({
+  args: {
+    userId: v.id('users'),
+    groupId: v.id('groups'),
+    cursor: v.object({
+      phase: v.union(...DETACH_PHASES.map((phase) => v.literal(phase))),
+      after: v.optional(detachMark),
+      parentId: v.optional(v.string()),
+      inner: v.optional(detachMark),
+    }),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if (!(await ctx.db.get(args.groupId))) return null
+    if (await getMembership(ctx, args.groupId, args.userId)) return null
+    await detachStep(ctx, args.userId, args.groupId, args.cursor)
     return null
   },
 })
