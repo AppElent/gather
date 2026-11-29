@@ -724,7 +724,10 @@ describe('reading', () => {
     expect(await (await get(t, 'today', key)).json()).toMatchObject({
       version: 1,
       date: today,
-      events: [{ title: 'Koffie' }, { title: 'Tandarts' }],
+      events: [
+        { title: 'Koffie', calendarName: 'Thuis' },
+        { title: 'Tandarts', calendarName: 'Thuis' },
+      ],
       tasks: [
         { title: 'Te laat', overdue: true, listName: 'Klusjes' },
         { title: 'Vandaag', overdue: false },

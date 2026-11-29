@@ -125,6 +125,8 @@ async function eventsOn(
             : Math.min(times.endMinutes, 1439),
         location: event.location,
         color: event.color,
+        /** A tapped event shows its time, place and calendar (APP-656). */
+        calendarName: event.calendarName,
       }
     })
 }

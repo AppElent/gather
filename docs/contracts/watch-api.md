@@ -64,7 +64,7 @@ and carry `version`.
 | --- | --- |
 | `GET /watch/v1/modules` | The Group's name and, for `groceries`, `today` and `cards`, the version and counts. The Member's own Module order is kept on the phone, so this order is Gather's |
 | `GET /watch/v1/groceries` | The watch's grocery list by aisle, and what is in the basket. The watch's own list when it has one, else the Group's; `list: null` when Gather keeps none itself |
-| `GET /watch/v1/today` | The Group's day: events (the Member's calendar filters apply), due and overdue tasks, meals, tomorrow's first event |
+| `GET /watch/v1/today` | The Group's day: events (the Member's calendar filters apply) with their calendar's name, due and overdue tasks, meals, tomorrow's first event |
 | `GET /watch/v1/cards` | The Group's own loyalty cards, each with `barcode` |
 | `POST /watch/v1/changes` | `{ changes: [...] }`, 1 to 50, at most 64 KB. `{ results: [...] }` in the same order |
 
