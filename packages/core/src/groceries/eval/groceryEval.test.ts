@@ -101,7 +101,8 @@ describe('grocery recognition eval', () => {
 
   // APP-802: the gate above scores the dictionary alone and missed a prompt
   // line that sent errands ("stomerij") to household. The same lines with the
-  // recorded model answers: 33/45 from the dictionary, so at most one lost.
+  // recorded model answers: 33/45 when set, the same as the dictionary alone,
+  // with room for one more miss.
   it('leaves at least 70% of the non-grocery lines in Overig with the shared AI cache', () => {
     const { total, correct } = withCache.perAisle.other
     expect(total).toBeGreaterThanOrEqual(40)
@@ -120,8 +121,8 @@ describe('grocery recognition eval', () => {
 
   // The dictionary answers most lines, so the scores above hardly move when
   // the fallback gets worse. These measure only the lines the recorded model
-  // answered: 42/44 tuned and 16/16 fresh when set (APP-750), with room for
-  // one more miss in each.
+  // answered: 41/44 tuned and 16/16 fresh in the APP-802 recording, with room
+  // for one more miss in each.
   it('places at least 90% of the lines the AI answered in the exact aisle, tuned and fresh', () => {
     const freshWithCache = runGroceryEval(fresh, groceryDictionary(), cache)
     expect(freshWithCache.bySource.cache).toBeGreaterThan(0)
