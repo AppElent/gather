@@ -226,6 +226,8 @@ describe('fetching refuses private and local addresses', () => {
     'http://www.schoolvakanties.nl/feed.ics',
     'https://127.0.0.1/feed.ics',
     'https://localhost/feed.ics',
+    'https://localhost./feed.ics',
+    'https://metadata.google.internal./computeMetadata/v1/',
     'webcal://10.0.0.8/feed.ics',
     'https://192.168.1.10/feed.ics',
     'https://169.254.169.254/latest/meta-data',
@@ -410,7 +412,8 @@ describe('refreshing', () => {
     const before = await t.run((ctx) =>
       ctx.db
         .query('calendarEvents')
-        .withIndex('by_calendar_uid', (q) => q.eq('calendarId', calendarId).eq('externalUid', 'call-5678@google.com'))
+        .withIndex('by_calendar', (q) => q.eq('calendarId', calendarId))
+        .filter((q) => q.eq(q.field('externalUid'), 'call-5678@google.com'))
         .unique(),
     )
     vi.setSystemTime(NOW + 3_600_000)

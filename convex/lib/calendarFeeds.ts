@@ -51,6 +51,9 @@ function isFetchable(url: string): boolean {
   const parsed = new URL(url)
   if (parsed.protocol !== 'https:') return false
   const host = parsed.hostname.toLowerCase()
+  // A trailing dot names the same host (`localhost.`) and would slip past the
+  // name checks; no feed needs one.
+  if (host.endsWith('.')) return false
   // Names that only mean something inside a network.
   if (!host.includes('.') && !host.includes(':')) return false
   if (/\.(local|internal|lan|home|arpa)$/.test(host)) return false
@@ -67,7 +70,14 @@ export function feedHint(url: string): string {
     const parsed = new URL(url)
     const segments = parsed.pathname.split('/').filter(Boolean)
     const last = segments[segments.length - 1] ?? ''
-    const tail = last.length > 16 ? `…${last.slice(-8)}` : last
+    // A long last segment with no file extension is likely the token itself
+    // (iCloud's `/published/2/<token>`): only the host is shown then.
+    const tail =
+      last.length <= 16
+        ? last
+        : /\.[a-z0-9]{2,5}$/i.test(last)
+          ? `…${last.slice(-8)}`
+          : ''
     return tail ? `${parsed.hostname}/…/${tail}` : parsed.hostname
   } catch {
     return ''

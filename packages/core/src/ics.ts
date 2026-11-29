@@ -299,6 +299,11 @@ export interface IcsImportOptions {
   from: string
   /** The most events one calendar keeps. */
   limit: number
+  /**
+   * Today in the Group's zone. Over `limit`, events still running or ahead
+   * of it are kept before past ones.
+   */
+  today?: string
   /** A title for an event with none: the subscription's name. */
   untitled: string
 }
@@ -391,7 +396,7 @@ export function importIcs(parsed: ParsedIcs, options: IcsImportOptions): IcsImpo
         compareIsoDates(a.date, b.date) ||
         (a.startMinutes ?? -1) - (b.startMinutes ?? -1),
     )
-  const events = current.slice(0, options.limit)
+  const events = keepWithin(current, options.limit, options.today)
   for (const event of events)
     event.exceptions = event.exceptions
       .sort((a, b) => compareIsoDates(a.occurrenceDate, b.occurrenceDate))
@@ -401,6 +406,26 @@ export function importIcs(parsed: ParsedIcs, options: IcsImportOptions): IcsImpo
     unsupportedRules,
     skipped: byUid.size - events.length,
   }
+}
+
+/**
+ * At most `limit` of `sorted`: what is still running or ahead of `today`
+ * first, then the most recent past events, in date order.
+ */
+function keepWithin(
+  sorted: ImportedEvent[],
+  limit: number,
+  today: string | undefined,
+): ImportedEvent[] {
+  if (sorted.length <= limit) return sorted
+  if (!today) return sorted.slice(0, limit)
+  const ahead = sorted.filter((event) => compareIsoDates(lastDay(event), today) >= 0)
+  const past = sorted.filter((event) => compareIsoDates(lastDay(event), today) < 0)
+  const kept = new Set([
+    ...ahead.slice(0, limit),
+    ...past.slice(Math.max(0, past.length - Math.max(0, limit - ahead.length))),
+  ])
+  return sorted.filter((event) => kept.has(event))
 }
 
 /** The last day an event (or series) can show on; far ahead for "never". */

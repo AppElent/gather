@@ -2,7 +2,13 @@ import { describe, expect, test } from 'vitest'
 import { GOOGLE_EXPORT, SCHOOL_HOLIDAYS } from './__fixtures__/ics/feeds'
 import { importIcs, parseDuration, parseIcs, parseTime, zoneOf } from './ics'
 
-const options = {
+const options: {
+  timeZone: string
+  from: string
+  limit: number
+  untitled: string
+  today?: string
+} = {
   timeZone: 'Europe/Amsterdam',
   from: '2026-06-01',
   limit: 1000,
@@ -90,6 +96,21 @@ describe('importIcs: Dutch school holidays', () => {
       'Voorjaarsvakantie',
     ])
     expect(result.skipped).toBe(3)
+  })
+
+  test('over the limit, what is still ahead is kept before what is past', () => {
+    const result = imported(SCHOOL_HOLIDAYS, { limit: 2, today: '2027-03-15' })
+    expect(result.events.map(({ title }) => title)).toEqual([
+      'Koningsdag',
+      'Zomervakantie',
+    ])
+    const room = imported(SCHOOL_HOLIDAYS, { limit: 3, today: '2027-05-01' })
+    // The most recent past event fills the room left.
+    expect(room.events.map(({ title }) => title)).toEqual([
+      'Voorjaarsvakantie',
+      'Koningsdag',
+      'Zomervakantie',
+    ])
   })
 
   test('the date of an all-day event does not move with the zone', () => {

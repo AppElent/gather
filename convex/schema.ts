@@ -656,8 +656,6 @@ export default defineSchema({
     sourceTimeZone: v.optional(v.string()),
   })
     .index('by_calendar', ['calendarId'])
-    // A refresh finds the event it updates by its UID, so it never duplicates.
-    .index('by_calendar_uid', ['calendarId', 'externalUid'])
     .index('by_calendar_date', ['calendarId', 'date'])
     // Multi-day events by their last day, so a window finds the ones that
     // started before it and run into it.

@@ -399,6 +399,7 @@ function importOrRefuse(
     timeZone: timeZone ?? 'Europe/Amsterdam',
     from: addDays(today, -PAST_DAYS),
     limit: MAX_EVENTS,
+    today,
     untitled,
   })
 }
@@ -436,26 +437,43 @@ async function refreshCalendar(ctx: ActionCtx, calendarId: Id<'calendars'>) {
       calendarId,
       syncedAt: now,
     })
-  const parsed = parseIcs(fetched.text)
-  if (!parsed)
+  const today = todayIn(feed.timeZone, now)
+  let imported: IcsImport | null
+  try {
+    const parsed = parseIcs(fetched.text)
+    imported = parsed
+      ? importIcs(parsed, {
+          timeZone: feed.timeZone ?? 'Europe/Amsterdam',
+          from: addDays(today, -PAST_DAYS),
+          limit: MAX_EVENTS,
+          today,
+          untitled: feed.name,
+        })
+      : null
+  } catch {
+    imported = null
+  }
+  if (!imported)
     return await ctx.runMutation(internal.calendarSubscriptions.recordResult, {
       calendarId,
       error: 'not-calendar',
     })
-  const today = todayIn(feed.timeZone, now)
-  const imported = importIcs(parsed, {
-    timeZone: feed.timeZone ?? 'Europe/Amsterdam',
-    from: addDays(today, -PAST_DAYS),
-    limit: MAX_EVENTS,
-    untitled: feed.name,
-  })
-  await ctx.runMutation(internal.calendarSubscriptions.applyFeed, {
-    calendarId,
-    events: imported.events,
-    etag: fetched.etag,
-    lastModified: fetched.lastModified,
-    syncedAt: now,
-  })
+  try {
+    await ctx.runMutation(internal.calendarSubscriptions.applyFeed, {
+      calendarId,
+      events: imported.events,
+      etag: fetched.etag,
+      lastModified: fetched.lastModified,
+      syncedAt: now,
+    })
+  } catch {
+    // Too much to write in one go: the last events stay, and the row says
+    // the refresh failed.
+    await ctx.runMutation(internal.calendarSubscriptions.recordResult, {
+      calendarId,
+      error: 'too-large',
+    })
+  }
 }
 
 async function feedOf(ctx: MutationCtx, calendarId: Id<'calendars'>) {
