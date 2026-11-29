@@ -18,7 +18,7 @@ import {
   mergeSourceEvents,
 } from '@gather/core/calendar-sources'
 import { addMonths, monthStart } from '@gather/core/civil-date'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '../../convex/api'
 import { usePaginatedQuery, useQuery } from '../../convex/queries'
 
@@ -49,6 +49,8 @@ export interface CalendarConnectedData extends CalendarScreenData {
  * The server reads only what is switched on; the same three months as the
  * events, so the overlay never runs ahead of them.
  */
+type OverlayAnswer = { meals: OverlayMeal[]; tasks: OverlayTask[] }
+
 function useOverlayMonth(groupSlug: string, month: string, on: boolean) {
   return useQuery(
     api.calendar.overlay,
@@ -101,17 +103,44 @@ export function useCalendarData(
   const before = useOverlayMonth(groupSlug, months[0], overlayOn)
   const current = useOverlayMonth(groupSlug, months[1], overlayOn)
   const after = useOverlayMonth(groupSlug, months[2], overlayOn)
+  // Months already read stay while the agenda still shows them, as events
+  // do; a new Group or a changed switch starts over.
+  const overlayKey = `${groupSlug}:${overlays.meals}:${overlays.tasks}`
+  const [keptOverlay, setKeptOverlay] = useState<{
+    key: string
+    months: Record<string, OverlayAnswer>
+  }>({ key: overlayKey, months: {} })
+  useEffect(() => {
+    setKeptOverlay((kept) => {
+      const same = kept.key === overlayKey
+      const next = same ? { ...kept.months } : {}
+      let changed = !same
+      ;[before, current, after].forEach((answer, index) => {
+        if (!answer || next[months[index]] === answer) return
+        next[months[index]] = answer
+        changed = true
+      })
+      return changed ? { key: overlayKey, months: next } : kept
+    })
+  }, [after, before, current, months, overlayKey])
   const overlay = useMemo(() => {
     if (!overlayOn) return undefined
     const meals: OverlayMeal[] = []
     const tasks: OverlayTask[] = []
-    for (const answer of [before, current, after]) {
+    const kept = keptOverlay.key === overlayKey ? keptOverlay.months : {}
+    const answers: Record<string, OverlayAnswer | undefined> = {
+      ...kept,
+      [months[0]]: before ?? kept[months[0]],
+      [months[1]]: current ?? kept[months[1]],
+      [months[2]]: after ?? kept[months[2]],
+    }
+    for (const answer of Object.values(answers)) {
       if (!answer) continue
       meals.push(...answer.meals)
       tasks.push(...answer.tasks)
     }
     return overlayDays(meals, tasks)
-  }, [after, before, current, overlayOn])
+  }, [after, before, current, keptOverlay, months, overlayKey, overlayOn])
   const pages = calendars.results
   const sources = useMemo(
     () =>
