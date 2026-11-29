@@ -1178,9 +1178,28 @@ export const en = {
     pin: 'Pin',
     unpin: 'Unpin',
     delete: 'Delete note',
-    /** The formatting bar above the keyboard. Drawn, not wired — see the screen. */
-    formatting:
-      'Formatting is drawn, not wired: this prototype is about the shape.',
+    /** The formatting bar above the keyboard, and the link it asks for (APP-345). */
+    format: {
+      bar: 'Formatting',
+      heading: 'Heading',
+      bold: 'Bold',
+      italic: 'Italic',
+      bullets: 'Bulleted list',
+      numbers: 'Numbered list',
+      checklist: 'Checklist',
+      link: 'Link',
+      linkTitle: 'Link',
+      linkMessage: 'A web address, email address or phone number.',
+      linkAdd: 'Add link',
+      linkRemove: 'Remove link',
+      linkCancel: 'Cancel',
+      linkInvalid:
+        'That is not a web address, email address or phone number, so no link was added.',
+      /** Ends editing the body; the note was saving all along. */
+      done: 'Done',
+      /** A checklist line, read aloud: its text follows. */
+      check: 'Tick',
+    },
     /** A note edited today says so rather than giving the date. */
     today: 'Today',
     /** A save failed for another reason than the note's own rules (APP-829). */

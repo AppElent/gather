@@ -6,9 +6,8 @@
  * needs an Edit button first has decided otherwise on the reader's behalf.
  * Typing writes; leaving is done.
  *
- * The bar above the keyboard is drawn and not wired, and says so. Whether Notes
- * gets rich text at all is a question about the schema — a `body` column holds
- * a string, and Markdown, HTML and a block model are three different products.
+ * The body is Markdown, shown formatted and edited with the bar above the
+ * keyboard (APP-345, `NoteBody`); this screen saves it as text, as before.
  */
 import { useAuth } from '@clerk/expo'
 import { MenuView } from '@expo/ui/community/menu'
@@ -30,7 +29,6 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
@@ -39,7 +37,7 @@ import { showAlert } from '../../observability/native-presentation'
 import { reportError } from '../../observability/report'
 import { useRecordRecent } from '../../search/recentRecordsStore'
 import { UI_ICONS } from '../../theme/icons'
-import { RADIUS, TABULAR, TYPE, useTokens } from '../../theme/tokens'
+import { TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { draftKey } from '../../ui/composer-drafts'
 import { useDebouncedText } from '../../ui/use-debounced-text'
 import {
@@ -52,6 +50,7 @@ import {
   readHeld,
   writeHeld,
 } from './heldText'
+import { NoteBody, NoteFormatBar, useNoteEditor } from './NoteBody'
 import { NoteConflictSheet } from './NoteConflictSheet'
 import {
   type NoteBase,
@@ -68,12 +67,8 @@ const COUNT_FROM = NOTE_MAX_CHARS * 0.95
 
 const FIELDS = ['title', 'body'] as const
 
-/** Drawn, not wired. The letters are the affordance, not an icon set. */
-const FORMATS = ['B', 'I', 'H', '•', '1.', '☑'] as const
-
 export function Note({ noteId }: { noteId: string }) {
   const tokens = useTokens('home')
-  const insets = useSafeAreaInsets()
   const { t, locale } = useI18n()
   const router = useRouter()
   const actions = useNoteActions()
@@ -96,6 +91,14 @@ export function Note({ noteId }: { noteId: string }) {
     save('title', next),
   )
   const body = useDebouncedText(note?.body ?? '', (next) => save('body', next))
+  const editor = useNoteEditor(
+    body.draft,
+    (next) => {
+      setRefused(null)
+      body.change(next)
+    },
+    body.flush,
+  )
 
   // Text the note has no room for (APP-805), or whose save failed (APP-829):
   // on screen, not saved. It goes with the next edit that makes it fit, and is
@@ -561,7 +564,20 @@ export function Note({ noteId }: { noteId: string }) {
         options={{
           headerShown: true,
           title: '',
-          headerRight: () => (
+          headerRight: () =>
+            editor.editing ? (
+              <Pressable
+                testID="note-done"
+                accessibilityRole="button"
+                onPress={editor.done}
+                hitSlop={8}
+                style={styles.headerButton}
+              >
+                <Text style={[styles.done, { color: tokens.accentText }]}>
+                  {t.notes.format.done}
+                </Text>
+              </Pressable>
+            ) : (
             <MenuView
               testID="note-menu"
               actions={[
@@ -601,7 +617,7 @@ export function Note({ noteId }: { noteId: string }) {
                 />
               </View>
             </MenuView>
-          ),
+            ),
         }}
       />
       <KeyboardAvoidingView
@@ -681,24 +697,11 @@ export function Note({ noteId }: { noteId: string }) {
             ) : null}
           </View>
 
-          <TextInput
-            testID="note-body"
-            value={body.draft}
-            onChangeText={(next) => {
-              setRefused(null)
-              body.change(next)
-            }}
-            onBlur={body.flush}
+          <NoteBody
+            editor={editor}
+            tokens={tokens}
             placeholder={t.notes.bodyPlaceholder}
-            placeholderTextColor={tokens.muted}
-            multiline
-            accessibilityLabel={t.notes.bodyPlaceholder}
-            style={[styles.body, { color: tokens.ink }]}
           />
-
-          <Text style={[styles.footnote, { color: tokens.muted }]}>
-            {t.notes.formatting}
-          </Text>
         </ScrollView>
 
         {clashed.title || clashed.body ? (
@@ -772,31 +775,16 @@ export function Note({ noteId }: { noteId: string }) {
           </View>
         ) : null}
 
-        <View
-          style={[
-            styles.toolbar,
-            {
-              backgroundColor: tokens.surface,
-              borderTopColor: tokens.hair,
-              paddingBottom: insets.bottom > 0 ? insets.bottom - 8 : 8,
-            },
-          ]}
-        >
-          {FORMATS.map((format) => (
-            <Pressable
-              key={format}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: true }}
-              accessibilityLabel={format}
-              disabled
-              style={styles.format}
-            >
-              <Text style={[styles.formatText, { color: tokens.muted }]}>
-                {format}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        {editor.editing ? (
+          <View
+            style={[
+              styles.toolbar,
+              { backgroundColor: tokens.surface, borderTopColor: tokens.hair },
+            ]}
+          >
+            <NoteFormatBar editor={editor} tokens={tokens} />
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
 
       {conflict && sheetOpen ? (
@@ -835,13 +823,6 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   metaText: { ...TYPE.footnote },
-  body: {
-    ...TYPE.body,
-    minHeight: 320,
-    padding: 0,
-    textAlignVertical: 'top',
-  },
-  footnote: { ...TYPE.footnote },
   room: {
     paddingHorizontal: 16,
     paddingVertical: 8,
@@ -853,19 +834,8 @@ const styles = StyleSheet.create({
   clashAction: { minHeight: 44, justifyContent: 'center' },
   clashActionText: { ...TYPE.footnoteStrong },
   toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingTop: 8,
+    paddingBottom: 6,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  format: {
-    minWidth: 44,
-    minHeight: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: RADIUS.pill,
-  },
-  formatText: { ...TYPE.bodyStrong },
+  done: { ...TYPE.bodyStrong },
 })

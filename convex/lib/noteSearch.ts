@@ -1,3 +1,4 @@
+import { noteMarkdownText, notePreview } from '@gather/core/note-markdown'
 import { isNoteTooLong } from '@gather/core/notes'
 import { noteRefusal } from '@gather/core/refusals'
 import type { WithoutSystemFields } from 'convex/server'
@@ -34,10 +35,12 @@ type NoteText = Pick<Doc<'notes'>, 'title' | 'body'>
 /**
  * What `notes.searchText` holds: the text `search_text` indexes. Derived from
  * title and body, so every write of either goes through `insertNote` or
- * `patchNote`, which keep it in step (`noteWrites.test.ts`).
+ * `patchNote`, which keep it in step (`noteWrites.test.ts`). The body's
+ * Markdown is left out (APP-345): its words are searched, not its `**` or a
+ * link's address.
  */
 export function noteSearchText({ title, body }: NoteText): string {
-  return `${title}\n${body}`
+  return `${title}\n${noteMarkdownText(body)}`
 }
 
 /**
@@ -306,10 +309,8 @@ export const EXCERPT_MAX = 200
  * catalog text: the phone's row wraps, so without it a cut would not show.
  */
 export function noteExcerpt(body: string): string {
-  const start = body.search(/\S/)
-  if (start === -1) return ''
-  const end = body.indexOf('\n', start)
-  const line = body.slice(start, end === -1 ? undefined : end).trimEnd()
+  // Without its Markdown (APP-345): `## Packing` reads `Packing`.
+  const line = notePreview(body)
   if (line.length <= EXCERPT_MAX) return line
   let cut = EXCERPT_MAX
   const last = line.charCodeAt(cut - 1)

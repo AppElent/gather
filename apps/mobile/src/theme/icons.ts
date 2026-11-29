@@ -53,7 +53,10 @@ import ImagePlus from 'lucide-react-native/icons/image-plus'
 import Info from 'lucide-react-native/icons/info'
 import KeyRound from 'lucide-react-native/icons/key-round'
 import Grid from 'lucide-react-native/icons/layout-grid'
+import Link from 'lucide-react-native/icons/link'
+import List from 'lucide-react-native/icons/list'
 import ListChecks from 'lucide-react-native/icons/list-checks'
+import ListOrdered from 'lucide-react-native/icons/list-ordered'
 import Mail from 'lucide-react-native/icons/mail'
 import MapPin from 'lucide-react-native/icons/map-pin'
 import Maximize2 from 'lucide-react-native/icons/maximize-2'
@@ -126,6 +129,11 @@ export const UI_ICONS = {
   /** The shared photo row's two answers: take one, or pick one. */
   Camera: glyph(Camera, 'camera'),
   ImagePlus: glyph(ImagePlus, 'photo.badge.plus'),
+  /** A note's formatting bar (APP-345): lists and a link. */
+  List: glyph(List, 'list.bullet'),
+  ListOrdered: glyph(ListOrdered, 'list.number'),
+  Checklist: glyph(ListChecks, 'checklist'),
+  Link: glyph(Link, 'link'),
   Check: glyph(Check, 'checkmark'),
   ChevronDown: glyph(ChevronDown, 'chevron.down'),
   ChevronLeft: glyph(ChevronLeft, 'chevron.left'),

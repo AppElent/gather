@@ -1,4 +1,5 @@
 import { dayIn, todayIn } from '@gather/core/civil-date'
+import { notePreview } from '@gather/core/note-markdown'
 import { runtimeTimeZone } from '@gather/core/time-zones'
 
 /**
@@ -40,14 +41,12 @@ export function noteWhen(
   }
 }
 
-/** The first line with anything on it, which is what a preview is. */
+/**
+ * The first line with anything on it, which is what a preview is, without
+ * its Markdown (APP-345).
+ */
 export function preview(body: string): string {
-  return (
-    body
-      .split('\n')
-      .find((line) => line.trim().length > 0)
-      ?.trim() ?? ''
-  )
+  return notePreview(body)
 }
 
 export interface NoteText {

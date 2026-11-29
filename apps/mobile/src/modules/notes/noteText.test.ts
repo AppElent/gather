@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { noteWhen, unsavedText } from './noteText'
+import { noteWhen, preview, unsavedText } from './noteText'
 
 afterEach(() => vi.useRealTimers())
 
@@ -22,4 +22,9 @@ test("noteWhen uses the Group's day and clock when a zone is set", () => {
   const recent = Date.parse('2026-11-24T21:00:00Z')
   expect(noteWhen(recent, 'en', 'Today', 'Asia/Tokyo')).toContain('Today')
   expect(noteWhen(recent, 'en', 'Today', 'Asia/Tokyo')).toContain('06:00')
+})
+
+test('a preview is the first line with words, without its Markdown', () => {
+  expect(preview('\n## Texel **weekend**\n- [ ] jackets')).toBe('Texel weekend')
+  expect(preview('Call the plumber after 9')).toBe('Call the plumber after 9')
 })
