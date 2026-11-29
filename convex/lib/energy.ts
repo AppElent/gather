@@ -108,3 +108,12 @@ export const energyContractTermsValidator = v.object({
   yearlyTaxCreditCents: v.optional(v.number()),
   netMetering: v.boolean(),
 })
+
+/**
+ * A stretch a channel was switched off and on again (APP-1009). The stretch
+ * it is off now is still its `retiredAt`.
+ */
+export const energyOffPeriodValidator = v.object({
+  from: v.number(),
+  to: v.number(),
+})

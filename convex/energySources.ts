@@ -43,6 +43,7 @@ import {
   mostChannelsInAMonth,
 } from './lib/energyChannelLimit'
 import { reconcileManualChannels } from './lib/energyManual'
+import { switchOnPatch } from './lib/energyOffPeriods'
 import { primarySiteOf, siteAssets } from './lib/energyUsage'
 import { requireGroupBySlug } from './lib/groupAccess'
 
@@ -561,7 +562,8 @@ export async function applyChannels(
   ) =>
     ctx.db.patch(channel._id, {
       externalRef: statisticId,
-      retiredAt: undefined,
+      // Switched on again, it keeps the stretch it was off (APP-1009).
+      ...switchOnPatch(channel, Date.now()),
     })
   for (const choice of args.channels) {
     const same = take(
