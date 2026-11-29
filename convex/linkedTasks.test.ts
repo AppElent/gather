@@ -307,18 +307,137 @@ describe('taskLists.writeTask', () => {
     expect(JSON.parse(String(last?.[1]?.body))).toEqual({ project_id: 'garden' })
   })
 
-  test('a delete is refused and never reaches Todoist', async () => {
-    const { t, todoist } = await seed()
-    const fetchImpl = vi.fn()
-    vi.stubGlobal('fetch', fetchImpl)
-    await expect(
-      t.withIdentity(alice).action(api.taskLists.writeTask, {
-        listId: todoist.listId,
-        groupSlug: HOME,
-        write: { kind: 'delete', taskId: 't1' } as never,
-      }),
-    ).rejects.toThrow()
-    expect(fetchImpl).not.toHaveBeenCalled()
+  describe('a delete (APP-753)', () => {
+    const remove = { kind: 'delete', taskId: 't1' } as const
+    const grantDelete = (
+      t: Awaited<ReturnType<typeof seed>>['t'],
+      connectionId: Id<'integrationConnections'>,
+    ) =>
+      t.run((ctx) =>
+        ctx.db.patch(connectionId, {
+          scopes: ['data:read_write', 'data:delete'],
+        }),
+      )
+
+    test('on a connection made before the delete scope asks to reconnect, and sends nothing', async () => {
+      const { t, todoist } = await seed()
+      const fetchMock = todoistAnswers(() => json({}))
+      expect(
+        await t.withIdentity(alice).action(api.taskLists.writeTask, {
+          listId: todoist.listId,
+          groupSlug: HOME,
+          write: remove,
+        }),
+      ).toEqual({ status: 'error', reason: 'reconnect-to-delete' })
+      expect(fetchMock).not.toHaveBeenCalled()
+      // The same connection still writes.
+      todoistAnswers((method, _, body) => {
+        if (method === 'GET') {
+          return json({ id: 'n1', content: 'x', priority: 1, project_id: 'proj' })
+        }
+        const [{ uuid, temp_id }] = JSON.parse(
+          new URLSearchParams(body).get('commands') ?? '[]',
+        )
+        return json({
+          sync_status: { [uuid]: 'ok' },
+          temp_id_mapping: { [temp_id]: 'n1' },
+        })
+      })
+      expect(
+        await t.withIdentity(alice).action(api.taskLists.writeTask, {
+          listId: todoist.listId,
+          groupSlug: HOME,
+          write: create,
+        }),
+      ).toMatchObject({ status: 'ok' })
+    })
+
+    test('deletes the task in Todoist once the connection may', async () => {
+      const { t, todoist } = await seed()
+      await grantDelete(t, todoist.connectionId)
+      const fetchMock = todoistAnswers((method) =>
+        method === 'GET'
+          ? json({ id: 't1', content: 'x', priority: 1, project_id: 'proj' })
+          : new Response(null, { status: 204 }),
+      )
+      expect(
+        await t.withIdentity(alice).action(api.taskLists.writeTask, {
+          listId: todoist.listId,
+          groupSlug: HOME,
+          write: remove,
+        }),
+      ).toEqual({ status: 'ok', refresh: false, tasks: [] })
+      const last = fetchMock.mock.calls.at(-1)
+      expect(last?.[0]).toMatch(/\/tasks\/t1$/)
+      expect(last?.[1]?.method).toBe('DELETE')
+    })
+
+    test('a task of another project is not found, and nothing is deleted', async () => {
+      const { t, todoist } = await seed()
+      await grantDelete(t, todoist.connectionId)
+      const fetchMock = todoistAnswers(() =>
+        json({ id: 't1', content: 'x', priority: 1, project_id: 'elsewhere' }),
+      )
+      expect(
+        await t.withIdentity(alice).action(api.taskLists.writeTask, {
+          listId: todoist.listId,
+          groupSlug: HOME,
+          write: remove,
+        }),
+      ).toEqual({ status: 'error', reason: 'not-found' })
+      expect(
+        fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE'),
+      ).toEqual([])
+    })
+
+    test('stays in the app: a connected app may not delete', async () => {
+      const { t, todoist } = await seed()
+      await grantDelete(t, todoist.connectionId)
+      const fetchMock = todoistAnswers(() => json({}))
+      await expect(
+        t
+          .withIdentity({
+            ...alice,
+            client_id: 'client_claude',
+            scope: 'gather:read gather:write',
+          })
+          .action(api.taskLists.writeTask, {
+            listId: todoist.listId,
+            groupSlug: HOME,
+            write: remove,
+          }),
+      ).rejects.toThrow()
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    test('lists and connections say whether it may delete', async () => {
+      const { t, todoist } = await seed()
+      const read = async () => {
+        const lists = await t
+          .withIdentity(alice)
+          .query(api.taskLists.list, { groupSlug: HOME })
+        const connections = await t
+          .withIdentity(alice)
+          .query(api.integrations.listConnections, { groupSlug: HOME })
+        return {
+          lists: Object.fromEntries(
+            lists.map((l) => [l.name, l.capabilities.delete]),
+          ),
+          connections: Object.fromEntries(
+            connections.map((c) => [c.provider, c.reconnectToDelete]),
+          ),
+        }
+      }
+      expect(await read()).toEqual({
+        lists: { todoist: false, notion: false, local: false },
+        connections: { todoist: true, notion: false },
+      })
+      await grantDelete(t, todoist.connectionId)
+      expect(await read()).toEqual({
+        lists: { todoist: true, notion: false, local: false },
+        connections: { todoist: false, notion: false },
+      })
+    })
   })
 
   test('a connection that is gone asks to reconnect', async () => {
@@ -350,7 +469,7 @@ test('lists say who can be written, and installed phones still see linked ones r
   })
 })
 
-test('a new Todoist connection asks to read and write, and names where to return', async () => {
+test('a new Todoist connection asks to read, write and delete, and names where to return', async () => {
   const { t } = await seed()
   vi.stubEnv('TODOIST_CLIENT_ID', 'client')
   const url = await t.withIdentity(alice).action(api.integrations.getAuthorizeUrl, {
@@ -360,7 +479,7 @@ test('a new Todoist connection asks to read and write, and names where to return
   })
   expect(Object.fromEntries(new URL(url).searchParams)).toEqual({
     client_id: 'client',
-    scope: 'data:read_write',
+    scope: 'data:read_write,data:delete',
     redirect_uri: 'https://gather.example/integrations/callback',
     state: 's',
   })
@@ -390,6 +509,29 @@ test('finishing a Todoist connection repeats the redirect URI it set out with', 
     client_secret: 'secret',
     code: 'code',
     redirect_uri: 'https://gather.example/integrations/callback',
+  })
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+test('reconnecting an older Todoist connection lets it delete (APP-753)', async () => {
+  const { t, todoist } = await seed()
+  vi.stubEnv('TODOIST_CLIENT_ID', 'client')
+  vi.stubEnv('TODOIST_CLIENT_SECRET', 'secret')
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ access_token: 'new-token' })),
+  )
+  await t.withIdentity(alice).action(api.integrations.completeOAuth, {
+    provider: 'todoist',
+    groupSlug: HOME,
+    code: 'code',
+    redirectUri: 'https://gather.example/integrations/callback',
+  })
+  // The same connection, so its lists keep their place.
+  expect(await t.run((ctx) => ctx.db.get(todoist.connectionId))).toMatchObject({
+    accessToken: 'new-token',
+    scopes: ['data:read_write', 'data:delete'],
   })
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()

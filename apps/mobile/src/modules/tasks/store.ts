@@ -837,6 +837,9 @@ export function useTaskActions() {
     setNotes: (id: string, notes: string) => patch(id, { notes }),
     deleteTask: (id: string) =>
       remove({ taskId: id as Id<'tasks'>, groupSlug }),
+    /** A linked task deleted in its provider, subtasks too (APP-753). */
+    deleteLinkedTask: (task: Pick<Task, 'id' | 'listId'>) =>
+      write(task.listId, { kind: 'delete', taskId: task.id }),
     /** A linked task under another on its list, or out of it with null. */
     moveUnder: (task: Pick<Task, 'id' | 'listId'>, parentId: string | null) =>
       write(task.listId, { kind: 'move', taskId: task.id, parentId }),

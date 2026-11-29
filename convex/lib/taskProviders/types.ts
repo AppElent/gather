@@ -166,6 +166,16 @@ export interface TaskProviderWriter {
     fetchImpl?: typeof fetch,
   ): Promise<WriteOutcome>
   /**
+   * Deletes the task, its subtasks with it, from the provider (APP-753). Needs
+   * a connection granted the provider's delete scope (`grantsDelete`).
+   */
+  deleteTask(
+    accessToken: string,
+    config: SourceConfig,
+    taskId: string,
+    fetchImpl?: typeof fetch,
+  ): Promise<WriteOutcome>
+  /**
    * Into another source of the same connection, with its subtasks, at the top
    * of it: out of its parent and its section (APP-821).
    */

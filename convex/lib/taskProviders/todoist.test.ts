@@ -1,5 +1,11 @@
 import { describe, expect, test, vi } from 'vitest'
-import { dueOnDay, mapTodoistTask, todoistAdapter } from './todoist'
+import {
+  dueOnDay,
+  grantsDelete,
+  mapTodoistTask,
+  TODOIST_SCOPES,
+  todoistAdapter,
+} from './todoist'
 import {
   ProviderAuthError,
   ProviderTaskNotFoundError,
@@ -664,6 +670,26 @@ describe('Todoist writes (APP-448)', () => {
     expect(outcome.tasks[0].parentExternalId).toBeUndefined()
   })
 
+  test('deletes a task of the project, and Todoist its subtasks with it (APP-753)', async () => {
+    const todoist = fakeTodoist({
+      'GET /tasks/t1': apiTask(),
+      'DELETE /tasks/t1': null,
+    })
+    expect(
+      await writer.deleteTask('tok', config, 't1', todoist.fetchImpl),
+    ).toEqual({ tasks: [], refresh: false })
+    expect(todoist.writes()).toEqual([
+      expect.objectContaining({ method: 'DELETE', path: '/tasks/t1' }),
+    ])
+  })
+
+  test('a task gone before its delete is not found', async () => {
+    const todoist = fakeTodoist({ 'GET /tasks/t1': apiTask() })
+    await expect(
+      writer.deleteTask('tok', config, 't1', todoist.fetchImpl),
+    ).rejects.toBeInstanceOf(ProviderTaskNotFoundError)
+  })
+
   test('to a list of the same project moves nothing', async () => {
     const todoist = fakeTodoist({ 'GET /tasks/t1': apiTask() })
     expect(
@@ -679,6 +705,7 @@ describe('Todoist writes (APP-448)', () => {
     ['reopen', (f) => writer.reopenTask('tok', config, 't1', f)],
     ['move', (f) => writer.moveTask('tok', config, 't1', null, f)],
     ['move to list', (f) => writer.moveToSource('tok', config, 't1', { sourceId: 'other' }, f)],
+    ['delete', (f) => writer.deleteTask('tok', config, 't1', f)],
   ]
 
   test.each(everyWrite)('%s refuses a task of another project', async (_, run) => {
@@ -700,6 +727,7 @@ describe('Todoist writes (APP-448)', () => {
       'POST /tasks/t1/close': refuse,
       'POST /tasks/t1/reopen': refuse,
       'POST /tasks/t1/move': refuse,
+      'DELETE /tasks/t1': refuse,
     })
   }
 
@@ -768,6 +796,26 @@ describe('Todoist writes (APP-448)', () => {
     await expect(
       writer.updateTask('tok', config, 't1', { title: 'x' }, todoist.fetchImpl),
     ).rejects.toThrow(/refused/)
+  })
+})
+
+describe('the delete scope (APP-753)', () => {
+  test('a new connection asks to delete as well', () => {
+    expect(TODOIST_SCOPES).toEqual(['data:read_write', 'data:delete'])
+  })
+
+  test('only a Todoist connection granted data:delete may delete', () => {
+    expect(
+      grantsDelete({ provider: 'todoist', scopes: [...TODOIST_SCOPES] }),
+    ).toBe(true)
+    // Made before Gather recorded scopes: it still writes, and may not delete.
+    expect(grantsDelete({ provider: 'todoist' })).toBe(false)
+    expect(
+      grantsDelete({ provider: 'todoist', scopes: ['data:read_write'] }),
+    ).toBe(false)
+    expect(grantsDelete({ provider: 'notion', scopes: ['data:delete'] })).toBe(
+      false,
+    )
   })
 })
 

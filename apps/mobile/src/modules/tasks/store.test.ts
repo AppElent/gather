@@ -74,7 +74,10 @@ function listRow(id: string, provider: 'local' | 'notion' | 'todoist') {
     aisleOrder: null,
     suggestionsOff: false,
     writable: provider === 'local',
-    capabilities: { write: provider !== 'notion' },
+    capabilities: {
+      write: provider !== 'notion',
+      delete: provider === 'todoist',
+    },
     sections: [] as { id: string; name: string }[],
   }
 }
@@ -481,6 +484,7 @@ describe('what the writes send', () => {
     name: 'Chores',
     provider: 'local',
     writable: true,
+    deleteNeedsReconnect: false,
     grocery: false,
     checkedClearedAt: null,
     aisleOrder: null,
@@ -1089,6 +1093,42 @@ describe('a linked list is written to in its provider first (APP-448)', () => {
       mergeTasks([listRow('given', 'todoist')], {}, externalSnapshot()).lists[0]
         .assignable,
     ).toEqual(assignable)
+  })
+
+  test('a deleted task leaves with its subtasks (APP-753)', async () => {
+    await syncExternalList(
+      'deleting',
+      answering(row('a'), row('a1', { parentExternalId: 'a' }), row('b')),
+    )
+    await writeLinkedTask(
+      'deleting',
+      { kind: 'delete', taskId: 'a' },
+      taken([]),
+      answering(row('b')),
+    )
+    expect(rows('deleting')).toEqual(['b'])
+  })
+
+  test('a connection older than the delete scope keeps its list writable (APP-753)', async () => {
+    const fetchTasks = answering(row('a'))
+    await syncExternalList('no-delete', fetchTasks)
+    await expect(
+      writeLinkedTask(
+        'no-delete',
+        { kind: 'delete', taskId: 'a' },
+        () =>
+          Promise.resolve({
+            status: 'error' as const,
+            reason: 'reconnect-to-delete' as const,
+          }),
+        fetchTasks,
+      ),
+    ).rejects.toMatchObject({ reason: 'reconnect-to-delete' })
+    expect(externalSnapshot().get('no-delete')?.sync).toBe('synced')
+    expect(rows('no-delete')).toEqual(['a'])
+    expect(writable('no-delete')).toBe(true)
+    // Nothing was sent, so the list is not read again.
+    expect(fetchTasks).toHaveBeenCalledTimes(1)
   })
 
   test('a read-only connection asks to reconnect and changes nothing', async () => {

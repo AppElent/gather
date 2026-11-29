@@ -136,4 +136,43 @@ describe('what the panel does', () => {
       '/group-settings',
     )
   })
+
+  test('asks an older Todoist connection to reconnect before it can delete (APP-753)', async () => {
+    connections.value = [
+      {
+        _id: 'conn_2',
+        provider: 'todoist',
+        accountLabel: 'Todoist',
+        connectedByName: 'Alice',
+        reconnectToDelete: true,
+      },
+    ]
+    renderPanel()
+    expect(
+      screen.getByText(
+        'Reconnect to let Gather delete Todoist tasks. Its lists keep working until then.',
+      ),
+    ).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }))
+    await waitFor(() => {
+      expect(calls.value['integrations:getAuthorizeUrl']).toEqual([
+        expect.objectContaining({ provider: 'todoist' }),
+      ])
+    })
+  })
+
+  test('a connection that may delete has no reconnect', () => {
+    connections.value = [
+      { ...NOTION, reconnectToDelete: false },
+      {
+        _id: 'conn_2',
+        provider: 'todoist',
+        accountLabel: 'Todoist',
+        connectedByName: 'Alice',
+        reconnectToDelete: false,
+      },
+    ]
+    renderPanel()
+    expect(screen.queryByRole('button', { name: 'Reconnect' })).toBeNull()
+  })
 })

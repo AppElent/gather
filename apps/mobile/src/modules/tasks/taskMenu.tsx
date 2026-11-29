@@ -19,6 +19,7 @@ import { useGroup } from '../../group/GroupProvider'
 import { fmt, type Messages, useI18n } from '../../i18n'
 import { useUndoToast } from '../../ui/undo-toast'
 import { useCompleteTask } from './completeTask'
+import { providerName } from './providerName'
 import { ReminderSheet } from './ReminderSheet'
 import { RepeatSheet } from './RepeatSheet'
 import { MoveToSectionSheet } from './sections'
@@ -30,10 +31,16 @@ import {
   PrioritySheet,
   RenameSheet,
 } from './sheets'
-import { onMoved, onOccurrenceCompleted, takeMove, useTaskActions } from './store'
+import {
+  onMoved,
+  onOccurrenceCompleted,
+  takeMove,
+  useTaskActions,
+  useTaskLists,
+} from './store'
 import { dueLabel } from './taskDates'
 import type { Task } from './types'
-import { useWriteFailed } from './writeFailed'
+import { showReconnectToDelete, useWriteFailed } from './writeFailed'
 
 /**
  * The menu, in the order the detail screen lists the same properties.
@@ -124,19 +131,27 @@ export function taskMenuActions(
       id: 'delete',
       title: t.common.actions.delete,
       image: 'trash',
-      // Gather does not delete a task from its provider.
-      attributes: {
-        destructive: true,
-        disabled: !writable,
-        hidden: Boolean(task.linked),
-      },
+      // A linked task is deleted in its provider too (APP-753).
+      attributes: { destructive: true, disabled: !writable },
     },
   ]
 }
 
 /** The delete confirm's body: a parent's subtasks go with it (APP-304). */
-export function deleteMessage(task: Pick<Task, 'subtasks'>, t: Messages) {
+export function deleteMessage(
+  task: Pick<Task, 'subtasks'>,
+  t: Messages,
+  /** A linked task's provider, which deletes it too (APP-753). */
+  provider?: string,
+) {
   const count = task.subtasks?.total ?? 0
+  if (provider) {
+    const words = t.tasks.linkedWrite.delete
+    if (count === 0) return fmt(words.body, { provider })
+    return count === 1
+      ? fmt(words.bodyOne, { provider })
+      : fmt(words.bodyMany, { provider, count })
+  }
   if (count === 0) return t.tasks.list.deleteBody
   return count === 1
     ? t.tasks.subtasks.deleteBodyOne
@@ -192,6 +207,7 @@ export function useTaskSheets({
   } | null>(null)
   const completeTask = useCompleteTask()
   const writeFailed = useWriteFailed()
+  const lists = useTaskLists()
   const close = () => setOpen(null)
   const task =
     open &&
@@ -201,7 +217,11 @@ export function useTaskSheets({
         (!open.linkedListId || each.listId === open.linkedListId),
     )
 
-  const confirmDelete = (task: Task) =>
+  const confirmDelete = (task: Task) => {
+    if (task.linked) {
+      confirmLinkedDelete(task)
+      return
+    }
     confirmDestructive({
       title: fmt(t.tasks.list.deleteTitle, { title: task.title }),
       message: deleteMessage(task, t),
@@ -212,6 +232,34 @@ export function useTaskSheets({
         if (task.id === aboutTaskId) onGone?.()
       },
     })
+  }
+
+  /**
+   * In its provider first (ADR-0020). A connection older than the delete
+   * scope says how to get it instead of asking (APP-753).
+   */
+  const confirmLinkedDelete = (task: Task) => {
+    const list = lists?.find((each) => each._id === task.listId)
+    const provider = providerName(list?.provider ?? 'todoist')
+    // Lists not loaded yet: ask anyway, the server still refuses an old
+    // connection.
+    if (list && !list.capabilities?.delete) {
+      showReconnectToDelete(provider, t)
+      return
+    }
+    confirmDestructive({
+      title: fmt(t.tasks.list.deleteTitle, { title: task.title }),
+      message: deleteMessage(task, t, provider),
+      confirm: t.common.actions.delete,
+      cancel: t.common.actions.cancel,
+      onConfirm: () => {
+        actions.deleteLinkedTask(task).then(() => {
+          haptics.itemSaved()
+          if (task.id === aboutTaskId) onGone?.()
+        }, writeFailed)
+      },
+    })
+  }
 
   const onAction = (task: Task, action: string) => {
     switch (action) {

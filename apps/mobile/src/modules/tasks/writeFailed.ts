@@ -27,6 +27,18 @@ export function linkedFailureWords(
   }
 }
 
+/**
+ * Why a linked task cannot be deleted yet (APP-753): its connection is older
+ * than the delete scope, and reconnecting happens on the web.
+ */
+export function showReconnectToDelete(provider: string, t: Messages) {
+  const words = t.tasks.linkedWrite.delete
+  showAlert(
+    fmt(words.reconnectTitle, { provider }),
+    fmt(words.reconnectBody, { provider }),
+  )
+}
+
 export function useWriteFailed() {
   const { t } = useI18n()
   const lists = useTaskLists()

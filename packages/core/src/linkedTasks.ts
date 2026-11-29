@@ -20,6 +20,7 @@ export type LinkedWriteShape =
   | { kind: 'setDone'; taskId: string; done: boolean }
   | { kind: 'move'; taskId: string }
   | { kind: 'moveToList'; taskId: string }
+  | { kind: 'delete'; taskId: string }
 
 /** Whether a row is the task itself or anywhere under it. */
 function isWithin(
@@ -47,8 +48,8 @@ export function applyLinkedWrite<T extends LinkedRow>(
   answered: readonly T[],
 ): T[] {
   const byId = new Map<string, LinkedRow>(rows.map((row) => [row.externalId, row]))
-  if (write.kind === 'moveToList') {
-    // Gone to another list, its subtasks with it.
+  if (write.kind === 'moveToList' || write.kind === 'delete') {
+    // Gone to another list or deleted, its subtasks with it.
     return rows.filter((row) => !isWithin(row, write.taskId, byId))
   }
   const answers = new Map(answered.map((row) => [row.externalId, row]))

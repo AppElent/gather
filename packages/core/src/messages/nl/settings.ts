@@ -171,6 +171,9 @@ export const settings = {
       'Gekoppelde lijsten laden niet meer totdat de koppeling is hersteld.',
     disconnectFailed: 'Kon {provider} niet loskoppelen.',
     startFailed: 'Kon de koppeling niet starten — probeer het opnieuw.',
+    reconnectToDelete:
+      'Koppel opnieuw zodat Gather {provider}-taken kan verwijderen. De lijsten blijven tot die tijd werken.',
+    reconnect: 'Opnieuw koppelen',
   },
 
   group: {

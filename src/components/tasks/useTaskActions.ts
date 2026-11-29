@@ -291,6 +291,9 @@ export function useTaskActions() {
     markAssignmentSeen: (id: string) =>
       markSeen({ taskId: id as Id<'tasks'>, groupSlug }),
     remove: (id: string) => remove({ taskId: id as Id<'tasks'>, groupSlug }),
+    /** A linked task deleted in its provider, subtasks too (APP-753). */
+    removeLinked: (task: Pick<Task, 'id' | 'listId'>) =>
+      write(task.listId, { kind: 'delete', taskId: task.id }),
     moveToList: (id: string, listId: string) =>
       moveToList({
         taskId: id as Id<'tasks'>,

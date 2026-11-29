@@ -288,10 +288,24 @@ export const tasks = {
         'This task is not in the {provider} list any more. The list is loading again.',
       'not-assignable':
         'This person is not in this {provider} project, or uses another email address there. Nothing was changed.',
+      'reconnect-to-delete':
+        'This {provider} connection may not delete tasks yet. Reconnect {provider} in the group’s settings on the web; everything else keeps working. Nothing was deleted.',
       stale:
         'This list is not up to date with {provider}. Refresh it, then try again.',
       failed:
         '{provider} did not confirm this change. Check the list before you try again.',
+    },
+    /** Deleting a linked task, which deletes it in its provider (APP-753). */
+    delete: {
+      body: 'It is deleted in {provider} too. This cannot be undone.',
+      bodyOne:
+        'It is deleted in {provider} too, with its subtask. This cannot be undone.',
+      bodyMany:
+        'It is deleted in {provider} too, with its {count} subtasks. This cannot be undone.',
+      /** A connection made before Gather asked to delete. */
+      reconnectTitle: 'Reconnect {provider} to delete',
+      reconnectBody:
+        'Gather now asks {provider} for permission to delete tasks. This connection is older, so it can read and change tasks but not delete them. Reconnect {provider} in the group’s settings on the web. Your lists keep working until then.',
     },
     /** A task going under another one on its list, and back out. */
     moveUnder: 'Move under a task…',

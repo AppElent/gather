@@ -53,6 +53,12 @@ export interface TaskList {
    * list itself (its name, order, sections) is Gather's is `provider`.
    */
   writable: boolean
+  /**
+   * A writable linked list whose connection may not delete (APP-753): it was
+   * made before Gather asked to, and has to be reconnected first. False for
+   * every local list.
+   */
+  deleteNeedsReconnect: boolean
   display: ListDisplay
   order: number
   sync: ListSync
@@ -180,7 +186,8 @@ export interface ListRow {
   aisleOrder?: readonly GroceryAisle[] | null
   suggestionsOff?: boolean
   sections?: TaskSection[]
-  capabilities?: { write: boolean }
+  /** `delete` is absent from a server older than APP-753. */
+  capabilities?: { write: boolean; delete?: boolean }
   /** A linked list's connection; absent from a server older than APP-821. */
   connectionId?: string | null
 }
@@ -270,6 +277,10 @@ export function listView(
     name: list.name,
     provider: list.provider,
     writable: list.provider === 'local' ? list.writable : linkedWritable,
+    deleteNeedsReconnect:
+      list.provider !== 'local' &&
+      linkedWritable &&
+      !list.capabilities?.delete,
     display: list.display,
     order: list.order,
     sync,

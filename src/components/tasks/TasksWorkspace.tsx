@@ -8,8 +8,10 @@ import { externalSnapshot } from '@gather/core/linked-lists'
 import { possibleParents } from '@gather/core/linked-tasks'
 import { asksAboutSubtasks } from '@gather/core/subtasks'
 import type { Task, TaskList } from '@gather/core/task-model'
+import { useNavigate } from '@tanstack/react-router'
 import { createContext, type ReactNode, useContext, useState } from 'react'
 import { fmt, useI18n } from '../../lib/i18n'
+import { linkTo } from '../../lib/links'
 import { buttonClass } from '../app/buttons'
 import { useConfirmAction } from '../app/ConfirmAction'
 import { Dialog } from '../app/Dialog'
@@ -67,6 +69,7 @@ export function TasksWorkspace({ children }: { children: ReactNode }) {
   const { confirm, dialog: confirmDialog } = useConfirmAction()
   const { show, fail } = useTasksNotices()
   const [dialog, setDialog] = useState<TaskDialog | null>(null)
+  const navigate = useNavigate()
   const close = () => setDialog(null)
 
   const run = (task: Task, withSubtasks: boolean) => {
@@ -163,7 +166,60 @@ export function TasksWorkspace({ children }: { children: ReactNode }) {
           }),
       })
     }
+    if (list.writable && !local) {
+      items.push({
+        id: 'delete',
+        label: words.menu.delete,
+        danger: true,
+        onSelect: () => confirmLinkedDelete(task, list, onGone),
+      })
+    }
     return items
+  }
+
+  /**
+   * In its provider first (ADR-0020). A connection older than the delete
+   * scope says how to get it instead of asking (APP-753).
+   */
+  const confirmLinkedDelete = (
+    task: Task,
+    list: TaskList,
+    onGone?: () => void,
+  ) => {
+    const provider = providerName(list.provider)
+    const linked = t.tasks.linkedWrite.delete
+    if (list.deleteNeedsReconnect) {
+      confirm({
+        title: fmt(linked.reconnectTitle, { provider }),
+        body: fmt(linked.reconnectBody, { provider }),
+        confirmLabel: t.tasks.external.goToSettings,
+        run: () => navigate(linkTo('groupSettings')),
+      })
+      return
+    }
+    const count = task.subtasks?.total ?? 0
+    confirm({
+      title: fmt(words.deleteTitle, { title: task.title }),
+      body:
+        count === 0
+          ? fmt(linked.body, { provider })
+          : count === 1
+            ? fmt(linked.bodyOne, { provider })
+            : fmt(linked.bodyMany, { provider, count }),
+      confirmLabel: t.common.actions.delete,
+      errorFallback: words.failed,
+      run: async () => {
+        try {
+          await actions.removeLinked(task)
+        } catch (error) {
+          // Says why in the notice, which knows the provider's reasons.
+          fail(error)
+          return
+        }
+        onGone?.()
+        show({ message: fmt(words.deleted, { title: task.title }) })
+      },
+    })
   }
 
   const choose = (work: () => Promise<unknown>, done?: string) => {
