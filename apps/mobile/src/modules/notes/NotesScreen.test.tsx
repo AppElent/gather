@@ -9,7 +9,7 @@
  * `onEndReached` for the test to call.
  */
 import type { ReactNode } from 'react'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { mount } from '../../testing/dom'
 import { Notes } from './NotesScreen'
@@ -18,6 +18,12 @@ const state = vi.hoisted(() => ({
   list: {} as Record<string, unknown>,
   loadMore: vi.fn(),
   onEndReached: undefined as (() => void) | undefined,
+  onAction: {} as Record<string, (action: string) => void>,
+  deleted: undefined as { notes: { id: string }[]; more: boolean } | undefined,
+  calls: [] as [string, string][],
+  toasts: [] as { message: string; undo?: { label: string; onPress: () => void } }[],
+  pushed: [] as unknown[],
+  heard: undefined as ((note: { id: string; title: string }) => void) | undefined,
 }))
 
 vi.mock('react-native', async () => {
@@ -67,14 +73,15 @@ vi.mock('react-native-safe-area-context', () => ({
 }))
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
-  useRouter: () => ({ push: () => {} }),
+  useRouter: () => ({ push: (to: unknown) => state.pushed.push(to) }),
 }))
 vi.mock('../../group/GroupProvider', () => ({
   useGroup: () => ({ group: { _id: 'g1', slug: 'home' } }),
 }))
 vi.mock('../../i18n', async () => {
   const { en } = await import('../../i18n/messages/en')
-  return { useI18n: () => ({ t: en, locale: 'en' }) }
+  const { fmt, plural } = await import('@gather/core/i18n')
+  return { fmt, plural, useI18n: () => ({ t: en, locale: 'en' }) }
 })
 vi.mock('../../feedback/haptics', () => ({
   haptics: new Proxy({}, { get: () => () => {} }),
@@ -91,7 +98,26 @@ vi.mock('../../components/LoadingSkeleton', () => ({
   ),
 }))
 vi.mock('../../components/NativeContextMenu', () => ({
-  NativeContextMenu: ({ children }: { children: ReactNode }) => children,
+  NativeContextMenu: ({
+    children,
+    onAction,
+  }: {
+    children: ReactNode & { props?: { testID?: string } }
+    onAction: (action: string) => void
+  }) => {
+    const id = (children as { props?: { testID?: string } }).props?.testID
+    if (id) state.onAction[id] = onAction
+    return children
+  },
+}))
+vi.mock('../../theme/icons', () => ({
+  UI_ICONS: new Proxy({}, { get: () => () => null }),
+}))
+vi.mock('../../ui/undo-toast', () => ({
+  useUndoToast: () => ({
+    show: (toast: (typeof state.toasts)[number]) => state.toasts.push(toast),
+    toast: null,
+  }),
 }))
 vi.mock('../../ui/button', () => ({
   Button: ({ label, testID }: { label: string; testID: string }) => (
@@ -110,10 +136,23 @@ vi.mock('../../ui/section-label', () => ({
   ),
 }))
 vi.mock('./AddNoteComposer', () => ({ AddNote: () => null }))
-vi.mock('./notesActions', () => ({ confirmDeleteNote: () => {} }))
+vi.mock('./notesActions', () => ({
+  useDeletedNotice: (heard: typeof state.heard) => {
+    state.heard = heard
+  },
+}))
 vi.mock('./store', () => ({
   useNotesList: () => ({ ...state.list, loadMore: state.loadMore }),
-  useNoteActions: () => ({ togglePin: () => {}, deleteNote: () => {} }),
+  useDeletedNotes: () => state.deleted,
+  useNoteActions: () => ({
+    togglePin: () => {},
+    deleteNote: async (id: string) => {
+      state.calls.push(['delete', id])
+    },
+    restoreNote: async (id: string) => {
+      state.calls.push(['restore', id])
+    },
+  }),
 }))
 
 const note = (id: string, title: string, pinned = false) => ({
@@ -137,6 +176,12 @@ const q = (view: { container: HTMLElement }, id: string) =>
   view.container.querySelector(`[data-testid="${id}"]`)
 
 beforeEach(() => {
+  state.onAction = {}
+  state.deleted = undefined
+  state.calls = []
+  state.toasts = []
+  state.pushed = []
+  state.heard = undefined
   state.loadMore.mockClear()
   state.onEndReached = undefined
   state.list = list()
@@ -199,4 +244,44 @@ test('says it is loading, then says there are no notes', () => {
   expect(q(empty, 'loading')).toBeNull()
   expect(empty.container.textContent).toContain('No notes yet')
   empty.unmount()
+})
+
+describe('deleting (APP-346)', () => {
+  test('asks nothing, and says so with an Undo that restores', () => {
+    state.list = list({ rest: [note('a', 'Boiler')] })
+    const view = mount(<Notes />)
+    state.onAction['note-a']('delete')
+    expect(state.calls).toEqual([['delete', 'a']])
+    expect(state.toasts).toHaveLength(1)
+    expect(state.toasts[0].message).toBe('“Boiler” deleted')
+    expect(state.toasts[0].undo?.label).toBe('Undo')
+    state.toasts[0].undo?.onPress()
+    expect(state.calls).toEqual([
+      ['delete', 'a'],
+      ['restore', 'a'],
+    ])
+    view.unmount()
+  })
+
+  test("says so for a note its own screen deleted", () => {
+    const view = mount(<Notes />)
+    state.heard?.({ id: 'b', title: '' })
+    expect(state.toasts[0].message).toBe('“Untitled note” deleted')
+    view.unmount()
+  })
+
+  test('a row under the list leads to Recently deleted while it holds any', () => {
+    state.list = list({ rest: [note('a', 'Boiler')] })
+    state.deleted = { notes: [{ id: 'x' }, { id: 'y' }, { id: 'z' }], more: false }
+    const view = mount(<Notes />)
+    const row = q(view, 'notes-recently-deleted')
+    expect(row?.textContent).toContain('Recently deleted')
+    expect(row?.textContent).toContain('3 notes · kept 30 days')
+    view.unmount()
+
+    state.deleted = { notes: [], more: false }
+    const none = mount(<Notes />)
+    expect(q(none, 'notes-recently-deleted')).toBeNull()
+    none.unmount()
+  })
 })

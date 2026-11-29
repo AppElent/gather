@@ -59,7 +59,7 @@ import {
   overlaps,
   type TheirNote,
 } from './noteConflict'
-import { confirmDeleteNote } from './notesActions'
+import { announceDeleted } from './notesActions'
 import { type NoteText, noteWhen, preview, unsavedText } from './noteText'
 import { useNote, useNoteActions } from './store'
 
@@ -584,10 +584,12 @@ export function Note({ noteId }: { noteId: string }) {
                   haptics.selectionChanged()
                 }
                 if (action === 'delete') {
-                  confirmDeleteNote(note, t, () => {
-                    actions.deleteNote(note.id)
-                    router.back()
-                  })
+                  // To Recently deleted (APP-346): the list says so, with Undo.
+                  actions.deleteNote(note.id).catch((error: unknown) =>
+                    reportError(error),
+                  )
+                  announceDeleted(note)
+                  router.back()
                 }
               }}
             >

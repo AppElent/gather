@@ -458,10 +458,17 @@ export default defineSchema({
     // Title and body, for `search_text`; written by `lib/noteSearch.ts` only,
     // never shown. Optional until `migrations:backfillNoteSearchText` has run.
     searchText: v.optional(v.string()),
+    // Recently deleted (APP-346): set when a Member deletes the note, cleared
+    // when one restores it. A deleted note is hidden from every read but
+    // Recently deleted, and purged 30 days later (`notes.purgeExpired`).
+    deletedAt: v.optional(v.number()),
+    deletedBy: v.optional(v.id('users')),
   })
     .index('by_group', ['groupId'])
     // Newest first, page by page (`notes.listPage`, APP-700).
     .index('by_group_and_updatedAt', ['groupId', 'updatedAt'])
+    // Recently deleted, newest first, and the daily purge (APP-346).
+    .index('by_group_and_deletedAt', ['groupId', 'deletedAt'])
     // Title and body together (APP-701).
     .searchIndex('search_text', {
       searchField: 'searchText',

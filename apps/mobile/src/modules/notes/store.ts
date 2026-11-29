@@ -69,6 +69,33 @@ export function useNotesList() {
   }
 }
 
+/** A note in Recently deleted (APP-346). */
+export interface DeletedNote {
+  id: string
+  title: string
+  deletedAt: number
+  /** Who deleted it; null when that account no longer exists. */
+  deletedByName: string | null
+  deletedByMe: boolean
+}
+
+/**
+ * The Current Group's Recently deleted, most recently deleted first;
+ * undefined while it loads. `more` says there are others behind these.
+ */
+export function useDeletedNotes():
+  | { notes: DeletedNote[]; more: boolean }
+  | undefined {
+  const { group } = useGroup()
+  const deleted = useQuery(api.notes.listDeleted, { groupSlug: group.slug })
+  return (
+    deleted && {
+      notes: deleted.notes.map(({ _id, ...note }) => ({ id: _id, ...note })),
+      more: deleted.more,
+    }
+  )
+}
+
 /** One note; undefined while it loads, null when the Group has no such note. */
 export function useNote(noteId: string): Note | null | undefined {
   const { group } = useGroup()
@@ -82,6 +109,9 @@ export function useNoteActions() {
   const create = useMutation(api.notes.create)
   const update = useMutation(api.notes.update)
   const remove = useMutation(api.notes.remove)
+  const restore = useMutation(api.notes.restore)
+  const destroy = useMutation(api.notes.deleteForGood)
+  const empty = useMutation(api.notes.emptyDeleted)
 
   return {
     /**
@@ -125,7 +155,13 @@ export function useNoteActions() {
         groupSlug,
         pinned: !note.pinned,
       }),
+    /** Into Recently deleted (APP-346), where it can be restored for 30 days. */
     deleteNote: (id: string) =>
       remove({ noteId: id as Id<'notes'>, groupSlug }),
+    restoreNote: (id: string) =>
+      restore({ noteId: id as Id<'notes'>, groupSlug }),
+    deleteForGood: (id: string) =>
+      destroy({ noteId: id as Id<'notes'>, groupSlug }),
+    emptyDeleted: () => empty({ groupSlug }),
   }
 }

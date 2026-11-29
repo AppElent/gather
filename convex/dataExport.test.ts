@@ -814,6 +814,27 @@ describe('what the file holds back', () => {
   })
 })
 
+describe('Recently deleted (APP-346)', () => {
+  test('a deleted note goes out, with when and by whom', async () => {
+    const t = testConvex()
+    const fixture = await household(t)
+    const deletedAt = Date.UTC(2026, 9, 10)
+    await t.run(async (ctx) => {
+      const wifi = (await ctx.db.query('notes').collect()).find(
+        (note) => note.title === 'Wifi',
+      )
+      if (!wifi) throw new Error('no Wifi note')
+      await ctx.db.patch(wifi._id, { deletedAt, deletedBy: fixture.bob })
+    })
+    const data = (await exportAs(t, asAlice).run()) as GatherExport
+    const [wifi] = groupOf(data, 'household').notes
+    expect(wifi).toMatchObject({ title: 'Wifi', deletedAt })
+    // A person, by name, as `createdBy` is: Bob made it and deleted it.
+    expect(wifi.deletedBy).toBe(wifi.createdBy)
+    expect(wifi.deletedBy).not.toBe(fixture.bob)
+  })
+})
+
 describe('reading a page', () => {
   test('is refused for a Group the person is not in', async () => {
     const t = testConvex()
