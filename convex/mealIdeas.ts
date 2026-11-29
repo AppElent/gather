@@ -457,7 +457,9 @@ export const unchoose = mutation({
       v.object({
         ...snapshotFields,
         // Retired time limit (APP-974), ignored: a phone may still hold a
-        // snapshot `choose` handed out before the field was dropped.
+        // snapshot `choose` handed out before the field was dropped. Goes once
+        // the next production OTA reached every installed build
+        // (docs/migrations/README.md).
         quickLimit: v.optional(v.number()),
       }),
       v.null(),
