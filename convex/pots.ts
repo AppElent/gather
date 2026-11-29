@@ -856,7 +856,9 @@ export async function postRecurringCost(
   month: PostMonth,
 ): Promise<boolean> {
   const link = cost.potLink
-  if (!link || !costFallsDueIn(cost.frequency, month)) return false
+  // Not in the month it was linked: the phone promised the next one.
+  if (!link || month <= link.since || !costFallsDueIn(cost.frequency, month))
+    return false
   const already = await ctx.db
     .query('potExpenses')
     .withIndex('by_recurring_month', (q) =>

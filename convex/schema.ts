@@ -1021,6 +1021,8 @@ export default defineSchema({
       v.object({
         potId: v.id('expensePots'),
         payerParticipantId: v.id('potParticipants'),
+        // The month it was linked in (`YYYY-MM`): it posts from the month after.
+        since: v.string(),
       }),
     ),
   }).index('by_group', ['groupId']),

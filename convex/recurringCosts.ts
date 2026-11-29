@@ -36,10 +36,10 @@ import { nextOrder } from './lib/order'
 import { postRecurringCost, requireLinkablePot } from './pots'
 
 /**
- * Costs per page of the monthly job. Each linked one reads its pot whole (up
- * to a thousand expenses), so a page stays well inside a mutation's reads.
+ * Costs per page of the monthly job. A page reads only the costs; each linked
+ * one posts in its own `postOne`.
  */
-const POST_PAGE = 10
+const POST_PAGE = 100
 
 export const list = query({
   args: { groupSlug: v.string() },
@@ -149,6 +149,7 @@ export const linkToPot = mutation({
     const potLink = {
       potId: args.potId,
       payerParticipantId: args.payerParticipantId,
+      since: postMonthOf(Date.now()),
     }
     await requireLinkablePot(ctx, group._id, doc.split, potLink, {
       mustBeOpen: true,
@@ -183,14 +184,33 @@ export const postDue = internalMutation({
     const page = await ctx.db
       .query('recurringCosts')
       .paginate(args.paginationOpts ?? { numItems: POST_PAGE, cursor: null })
-    let posted = 0
-    for (const cost of page.page)
-      if (await postRecurringCost(ctx, cost, month)) posted += 1
+    let scheduled = 0
+    for (const cost of page.page) {
+      if (!cost.potLink) continue
+      await ctx.scheduler.runAfter(0, internal.recurringCosts.postOne, {
+        costId: cost._id,
+        month,
+      })
+      scheduled += 1
+    }
     if (!page.isDone)
       await ctx.scheduler.runAfter(0, internal.recurringCosts.postDue, {
         month,
         paginationOpts: { numItems: POST_PAGE, cursor: page.continueCursor },
       })
-    return { posted, done: page.isDone }
+    return { scheduled, done: page.isDone }
+  },
+})
+
+/**
+ * Post one linked cost, in a transaction of its own: a large pot reads its
+ * expenses whole, so one cost's pot never stops another household's post.
+ */
+export const postOne = internalMutation({
+  args: { costId: v.id('recurringCosts'), month: v.string() },
+  handler: async (ctx, args) => {
+    const cost = await ctx.db.get(args.costId)
+    if (!cost || !isPostMonth(args.month)) return false
+    return await postRecurringCost(ctx, cost, args.month)
   },
 })

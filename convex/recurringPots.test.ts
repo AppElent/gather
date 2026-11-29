@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   alice,
@@ -16,6 +16,15 @@ import type { Id } from './_generated/dataModel'
  * and the monthly job that posts an automatic expense with the cost's split
  * ratio, at most once per cost per month.
  */
+
+// Mid-November 2026: links made now post from December.
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date(Date.UTC(2026, 10, 15)))
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 /** Alice and Carol share the Jansen household; Bob is in another Group. */
 async function seed() {
@@ -83,6 +92,20 @@ async function energy(
   })
 }
 
+/** Run the monthly job for `month` through; how many expenses it posted. */
+async function postDue(s: Seeded, args: { month?: string } = {}) {
+  const count = () =>
+    s.t.run(
+      async (ctx) =>
+        (await ctx.db.query('potExpenses').collect()).filter((e) => e.recurring)
+          .length,
+    )
+  const before = await count()
+  const first = await s.t.mutation(internal.recurringCosts.postDue, args)
+  await s.t.finishAllScheduledFunctions(vi.runAllTimers)
+  return { ...first, posted: (await count()) - before }
+}
+
 async function automatic(s: Seeded) {
   const pot = await s.as.query(api.pots.get, {
     groupSlug: 'jansen',
@@ -105,7 +128,11 @@ describe('linking a recurring cost to a pot', () => {
       id,
       groupSlug: 'jansen',
     })
-    expect(cost?.potLink).toEqual({ potId: s.potId, payerParticipantId: s.a })
+    expect(cost?.potLink).toEqual({
+      potId: s.potId,
+      payerParticipantId: s.a,
+      since: '2026-11',
+    })
   })
 
   test('refuses a cost without a split', async () => {
@@ -232,12 +259,12 @@ describe('the monthly job', () => {
       payerParticipantId: s.a,
     })
 
-    const first = await s.t.mutation(internal.recurringCosts.postDue, {
+    const first = await postDue(s, {
       month: '2026-12',
     })
-    expect(first).toEqual({ posted: 1, done: true })
+    expect(first).toMatchObject({ posted: 1, done: true })
     // Twice in the same month posts nothing new.
-    const again = await s.t.mutation(internal.recurringCosts.postDue, {
+    const again = await postDue(s, {
       month: '2026-12',
     })
     expect(again.posted).toBe(0)
@@ -277,7 +304,7 @@ describe('the monthly job', () => {
     })
 
     // The next month posts again.
-    await s.t.mutation(internal.recurringCosts.postDue, { month: '2027-01' })
+    await postDue(s, { month: '2027-01' })
     expect(await automatic(s)).toHaveLength(2)
   })
 
@@ -290,16 +317,16 @@ describe('the monthly job', () => {
       potId: s.potId,
       payerParticipantId: s.c,
     })
-    const may = await s.t.mutation(internal.recurringCosts.postDue, {
-      month: '2026-05',
+    const may = await postDue(s, {
+      month: '2027-05',
     })
     expect(may.posted).toBe(0)
-    const april = await s.t.mutation(internal.recurringCosts.postDue, {
-      month: '2026-04',
+    const april = await postDue(s, {
+      month: '2027-04',
     })
     expect(april.posted).toBe(1)
     expect((await automatic(s))[0]).toMatchObject({
-      date: '2026-04-01',
+      date: '2027-04-01',
       amountCents: 14_801,
     })
   })
@@ -313,7 +340,7 @@ describe('the monthly job', () => {
       potId: s.potId,
       payerParticipantId: s.a,
     })
-    await s.t.mutation(internal.recurringCosts.postDue, { month: '2026-02' })
+    await postDue(s, { month: '2027-02' })
     // €148.01 a week is €7,696.52 a year, €641.38 a month.
     expect((await automatic(s))[0].amountCents).toBe(64_138)
   })
@@ -327,7 +354,7 @@ describe('the monthly job', () => {
       potId: s.potId,
       payerParticipantId: s.a,
     })
-    await s.t.mutation(internal.recurringCosts.postDue, { month: '2026-12' })
+    await postDue(s, { month: '2026-12' })
     const [post] = await automatic(s)
 
     await s.t.withIdentity(carol).mutation(api.pots.updateExpense, {
@@ -369,12 +396,12 @@ describe('the monthly job', () => {
       potId: s.potId,
       payerParticipantId: s.a,
     })
-    await s.t.mutation(internal.recurringCosts.postDue, { month: '2026-12' })
+    await postDue(s, { month: '2026-12' })
     await s.as.mutation(api.recurringCosts.unlinkFromPot, {
       id,
       groupSlug: 'jansen',
     })
-    const later = await s.t.mutation(internal.recurringCosts.postDue, {
+    const later = await postDue(s, {
       month: '2027-01',
     })
     expect(later.posted).toBe(0)
@@ -392,7 +419,7 @@ describe('the monthly job', () => {
       payerParticipantId: s.a,
     })
     await s.as.mutation(api.pots.close, { groupSlug: 'jansen', potId: s.potId })
-    const closed = await s.t.mutation(internal.recurringCosts.postDue, {
+    const closed = await postDue(s, {
       month: '2026-12',
     })
     expect(closed.posted).toBe(0)
@@ -437,52 +464,54 @@ describe('the monthly job', () => {
     })
     expect(cost?.split).toBeUndefined()
     expect(cost?.potLink).toBeUndefined()
-    const result = await s.t.mutation(internal.recurringCosts.postDue, {
+    const result = await postDue(s, {
       month: '2026-12',
     })
     expect(result.posted).toBe(0)
   })
 
   test('walks every cost a page at a time', async () => {
-    vi.useFakeTimers()
-    try {
-      const s = await seed()
-      const ids: Id<'recurringCosts'>[] = []
-      for (let i = 0; i < 23; i++) ids.push(await energy(s))
-      for (const id of ids)
-        await s.as.mutation(api.recurringCosts.linkToPot, {
-          id,
-          groupSlug: 'jansen',
-          potId: s.potId,
-          payerParticipantId: s.a,
-        })
-      const first = await s.t.mutation(internal.recurringCosts.postDue, {
-        month: '2026-12',
-      })
-      expect(first.done).toBe(false)
-      await s.t.finishAllScheduledFunctions(vi.runAllTimers)
-      expect(await automatic(s)).toHaveLength(23)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  test('the default month is the current one', async () => {
-    vi.useFakeTimers()
-    try {
-      vi.setSystemTime(new Date(Date.UTC(2026, 11, 1, 4, 23)))
-      const s = await seed()
-      const id = await energy(s)
+    const s = await seed()
+    const ids: Id<'recurringCosts'>[] = []
+    for (let i = 0; i < 105; i++) ids.push(await energy(s))
+    // The first, and two past the first page.
+    for (const id of [ids[0], ids[103], ids[104]])
       await s.as.mutation(api.recurringCosts.linkToPot, {
         id,
         groupSlug: 'jansen',
         potId: s.potId,
         payerParticipantId: s.a,
       })
-      await s.t.mutation(internal.recurringCosts.postDue, {})
-      expect((await automatic(s))[0].date).toBe('2026-12-01')
-    } finally {
-      vi.useRealTimers()
-    }
+    const first = await postDue(s, { month: '2026-12' })
+    expect(first.done).toBe(false)
+    expect(first.posted).toBe(3)
+  })
+
+  test('the default month is the current one', async () => {
+    const s = await seed()
+    const id = await energy(s)
+    await s.as.mutation(api.recurringCosts.linkToPot, {
+      id,
+      groupSlug: 'jansen',
+      potId: s.potId,
+      payerParticipantId: s.a,
+    })
+    vi.setSystemTime(new Date(Date.UTC(2026, 11, 1, 4, 23)))
+    await postDue(s)
+    expect((await automatic(s))[0].date).toBe('2026-12-01')
+  })
+
+  test('a cost linked on the 1st before the job waits for the next month', async () => {
+    vi.setSystemTime(new Date(Date.UTC(2026, 11, 1, 2, 0)))
+    const s = await seed()
+    const id = await energy(s)
+    await s.as.mutation(api.recurringCosts.linkToPot, {
+      id,
+      groupSlug: 'jansen',
+      potId: s.potId,
+      payerParticipantId: s.a,
+    })
+    expect((await postDue(s, { month: '2026-12' })).posted).toBe(0)
+    expect((await postDue(s, { month: '2027-01' })).posted).toBe(1)
   })
 })
