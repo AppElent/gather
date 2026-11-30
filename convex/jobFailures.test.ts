@@ -179,7 +179,7 @@ describe('report', () => {
 })
 
 describe('the Sentry event', () => {
-  test('has a stable event ID per job, the error class and its frames', async () => {
+  test('has a stable event ID per job and only the error class', async () => {
     const failure = {
       id: 'job1',
       name: 'energySources:syncSource',
@@ -194,7 +194,7 @@ describe('the Sentry event', () => {
     expect(a.event_id).toMatch(/^[0-9a-f]{32}$/)
     expect(a.event_id).toBe(b.event_id)
     expect(a.exception.values[0].value).toBe(
-      'energySources:syncSource: Error (message withheld)\nat handler (../convex/energySources.ts:12:5)',
+      'energySources:syncSource: Error (message withheld)',
     )
     expect(a.timestamp).toBe(NOW / 1000)
   })
@@ -203,6 +203,7 @@ describe('the Sentry event', () => {
     "ArgumentValidationError: Object contains extra field `note` that is not in the validator.\n\nObject: {note: 'Bel de tandarts'}\nValidator: v.object({})",
     'ArgumentValidationError: Value does not match validator.\nPath: .note\nValue: "Bel de tandarts"\nValidator: v.literal("x")',
     'ArgumentValidationError: Found ID "tandarts123" from table `notes`, which does not match the table name in validator `v.id("tasks")`.',
+    'Uncaught Error: sync failed\n    at https://x.test/?token=tandarts:1:2',
     "Uncaught ConvexError: {\"note\":\"Bel de tandarts\"}",
   ])('withholds the message of %s', async (error) => {
     const event = await jobFailureEvent(

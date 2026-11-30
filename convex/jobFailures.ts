@@ -20,8 +20,8 @@ import { internalAction, internalMutation, internalQuery } from './_generated/se
  * failure to the deployment's `SENTRY_DSN`; a job stays watched until it
  * succeeds or its failure is delivered, so a job scheduled weeks ahead or a
  * failed delivery is still reported. Without `SENTRY_DSN` it does nothing.
- * Only the function name, the error class and its stack frames leave the
- * deployment: never the message, arguments, return values, or who scheduled
+ * Only the function name and the error class leave the deployment: never
+ * the message, the stack, arguments, return values, or who scheduled
  * the job. A failure of
  * `runCron` or `report` itself shows only in the Convex dashboard's logs.
  *
@@ -209,17 +209,13 @@ export function sentryTarget(dsn: string) {
 }
 
 /**
- * The error class and stack frames of a failure's text, never its message:
- * Convex puts argument keys, IDs and rejected values in validation messages,
- * and a thrown message can hold user content.
+ * The error class of a failure's text, never its message or stack: Convex puts
+ * argument keys, IDs and rejected values in validation messages, and a thrown
+ * message can hold user content on any line.
  */
 export function withholdMessage(error: string) {
-  const lines = error.split('\n')
-  const errorClass = /^(?:Uncaught )?([A-Za-z]*Error)\b/.exec(lines[0])?.[1] ?? 'Error'
-  const frames = lines
-    .filter((line) => /^\s+at [^\s'"]+ \([^\s'"()]+:\d+:\d+\)$|^\s+at [^\s'"()]+:\d+:\d+$/.test(line))
-    .map((line) => line.trim())
-  return [`${errorClass} (message withheld)`, ...frames].join('\n')
+  const errorClass = /^(?:Uncaught )?([A-Za-z]*Error)\b/.exec(error)?.[1] ?? 'Error'
+  return `${errorClass} (message withheld)`
 }
 
 /**
