@@ -34,7 +34,6 @@ const photo = fileInput(PHOTO_RULES)
     'A photo of the dish, sent as a file. On update it replaces the current photo; left out, the photo stays.',
   )
 
-/** Put a checked photo on a recipe; Convex prepares and stores it. */
 /**
  * Attach a checked photo. `saved` names what was already written, if
  * anything: a refusal then says so, so the agent retries the photo alone
