@@ -250,7 +250,8 @@ describe('recipe photos through the MCP files extension', () => {
     expect(chunks.length).toBe(3)
     for (const chunk of chunks)
       expect(chunk.byteLength).toBeLessThanOrEqual(RECIPE_PHOTO_CHUNK_BYTES)
-    expect(joined).toEqual(Buffer.from(bytes))
+    // Buffer.equals: a deep toEqual walks 2 MiB byte by byte.
+    expect(joined.equals(Buffer.from(bytes))).toBe(true)
   })
 
   it.each([

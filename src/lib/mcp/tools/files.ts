@@ -85,9 +85,14 @@ export function fileBytes(file: FileInput, rules: FileRules): Uint8Array {
 function decodeBase64(data: string): Uint8Array | null {
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data) || data.length % 4 !== 0)
     return null
+  let text: string
   try {
-    return Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+    text = atob(data)
   } catch {
     return null
   }
+  // A plain loop: a mapping callback per byte is seconds for a 4 MiB photo.
+  const bytes = new Uint8Array(text.length)
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i)
+  return bytes
 }
