@@ -16,8 +16,12 @@
  * checkout, and failing at import is louder — and far easier to act on — than a
  * websocket that quietly never connects.
  */
+import { reportConvexCallFailures } from '@gather/core/convex-failures'
 import { ConvexReactClient } from 'convex/react'
+import { getFunctionName } from 'convex/server'
 import type { ReactNode } from 'react'
+
+import { reportConvexCallFailure } from '../observability/report'
 
 import { ClerkConvexAuth } from './ClerkConvexAuth'
 import { debugWebSocketConstructor } from './debugQueries'
@@ -40,6 +44,11 @@ const convex = new ConvexReactClient(CONVEX_URL, {
   webSocketConstructor: debugWebSocketConstructor(
     __DEV__ && process.env.EXPO_PUBLIC_DEBUG_QUERIES === '1',
   ),
+})
+// A failed call the UI catches and only shows still reaches Sentry (APP-1044).
+reportConvexCallFailures(convex, {
+  functionName: getFunctionName,
+  report: reportConvexCallFailure,
 })
 
 export function AppConvexProvider({ children }: { children: ReactNode }) {

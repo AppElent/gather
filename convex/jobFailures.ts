@@ -1,3 +1,4 @@
+import { withholdMessage } from '@gather/core/convex-failures'
 import {
   type FunctionArgs,
   type FunctionReference,
@@ -211,19 +212,6 @@ export function sentryTarget(dsn: string) {
       'X-Sentry-Auth': `Sentry sentry_version=7, sentry_key=${url.username}, sentry_client=convex-job-failures/1.0`,
     },
   }
-}
-
-/** Error classes named in a report; any other name could be app text. */
-const KNOWN_ERRORS = new Set(['ArgumentValidationError', 'ReturnsValidationError', 'ConvexError', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError'])
-
-/**
- * The error class of a failure's text when it is a known one, never its
- * message or stack: Convex puts argument keys, IDs and rejected values in
- * validation messages, and a thrown message can hold user content anywhere.
- */
-export function withholdMessage(error: string) {
-  const name = /^(?:Uncaught )?([A-Za-z]+)\b/.exec(error)?.[1] ?? ''
-  return `${KNOWN_ERRORS.has(name) ? name : 'Error'} (message withheld)`
 }
 
 /**

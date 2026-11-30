@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { reportError, setErrorSink } from './report'
+import { reportConvexCallFailure, reportError, setErrorSink } from './report'
 
 afterEach(() => setErrorSink(undefined))
 
@@ -26,4 +26,15 @@ it('wraps non-Error values and survives a throwing sink', () => {
   expect(sink).toHaveBeenCalledWith(
     expect.objectContaining({ message: 'Non-Error value thrown' }),
   )
+})
+
+it('passes a Convex call failure to the sink once, with its shape', () => {
+  const sink = vi.fn()
+  setErrorSink(sink)
+  const error = new Error('boom')
+  const failure = { func: 'notes:update', kind: 'mutation', errorClass: 'Error' } as const
+  reportConvexCallFailure(error, failure)
+  reportError(error)
+  expect(sink).toHaveBeenCalledTimes(1)
+  expect(sink).toHaveBeenCalledWith(error, failure)
 })
