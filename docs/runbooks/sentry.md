@@ -132,7 +132,9 @@ Maintainer's hourly incident check files new Sentry issues in Linear.
   `npx convex env set --prod SENTRY_DSN '<dsn>'`; `env.manifest.ts` routes
   Infisical `sentry-dsn` there for `pnpm env:apply production --only convex`.
 - Failures of queries, mutations and actions a client calls reach Sentry
-  through the client's own reporting (the browser, Worker and phone rows above).
+  only when the client lets the error through to its own reporting (the browser, Worker and phone rows above).
+  A failure the UI catches and shows (a form's error state) is not reported
+  (APP-1044).
 
 Do not run `pnpm sentry:convex` against production: Sentry would get each
 scheduled failure twice.
