@@ -18,6 +18,10 @@ import {
 
 const state = vi.hoisted(() => ({
   alerts: [] as [string, string][],
+  // The buttons of the last alert, to answer it as the person would.
+  buttons: [] as { text?: string; onPress?: () => void }[],
+  recentSignIn: true,
+  purges: 0,
   clerk: null as null | { reject: (cause: unknown) => void },
   purged: null as null | (() => void),
   emptyGroups: null as null | (() => void),
@@ -41,7 +45,12 @@ const clerk = vi.hoisted(() => ({
         state.clerk = { reject }
       }),
   },
-  session: { id: 'sess_1' },
+  session: {
+    id: 'sess_1',
+    reload: () => Promise.resolve(),
+    // Signed in within the last five minutes, unless a test says not (APP-1034).
+    checkAuthorization: () => state.recentSignIn,
+  },
 }))
 
 vi.mock('@clerk/expo', () => ({
@@ -62,6 +71,7 @@ vi.mock('@clerk/expo', () => ({
 vi.mock('convex/react', () => ({
   useMutation: () => () =>
     new Promise<void>((resolve) => {
+      state.purges += 1
       state.purged = resolve
     }),
   useAction: () => () => Promise.resolve(null),
@@ -131,7 +141,14 @@ vi.mock('../../notifications/push/push-permission-provider', () => ({
   PushPermissionProvider: ({ children }: { children: ReactNode }) => children,
 }))
 vi.mock('../../../observability/native-presentation', () => ({
-  showAlert: (title: string, body: string) => state.alerts.push([title, body]),
+  showAlert: (
+    title: string,
+    body: string,
+    buttons: { text?: string; onPress?: () => void }[] = [],
+  ) => {
+    state.alerts.push([title, body])
+    state.buttons = buttons
+  },
 }))
 vi.mock('../../../observability/shake-to-report', () => ({
   isPresentedRoute: () => false,
@@ -162,6 +179,9 @@ let view: ReturnType<typeof mount> | undefined
 afterEach(() => {
   view?.unmount()
   state.alerts = []
+  state.buttons = []
+  state.recentSignIn = true
+  state.purges = 0
   state.signedIn = true
   state.authListeners.clear()
 })
@@ -207,6 +227,32 @@ test('Gather data only: the confirmation survives the sign-out that unmounts the
   ])
   await settle()
   expect(state.alerts).toHaveLength(1)
+})
+
+test.each([
+  ['Cancel', 'delete screen'],
+  ['Sign in again', 'redirect'],
+])('a sign-in too old to delete with asks to sign in again; %s deletes nothing (APP-1034)', async (answer, after) => {
+  state.recentSignIn = false
+  view = render()
+
+  act(() => deletion.start('wholeAccount'))
+  await settle()
+  expect(state.alerts).toEqual([
+    [
+      'Sign in again to delete',
+      'For your safety, deleting needs a recent sign-in. Sign in again, then delete within five minutes. Nothing has been deleted.',
+    ],
+  ])
+  expect(state.buttons.map((button) => button.text)).toEqual([
+    'Cancel',
+    'Sign in again',
+  ])
+
+  act(() => state.buttons.find((button) => button.text === answer)?.onPress?.())
+  await settle()
+  expect(state.purges).toBe(0)
+  expect(view.container.textContent).toBe(after)
 })
 
 function render() {

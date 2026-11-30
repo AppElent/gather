@@ -18,7 +18,19 @@
  * then on the only ways out are Clerk agreeing, which signs out, or the
  * person signing out themselves.
  *
- * Before any of it, an account linked to Sign in with Apple has its Apple
+ * **A recent sign-in comes first (APP-1034).** Clerk deletes a login only
+ * within ten minutes of the strongest sign-in factor, and a phone stays signed
+ * in for weeks. Finding that out after the purge would strand the login, so
+ * before anything is deleted, for either choice, the session is reloaded and
+ * asked for a sign-in within five minutes, as on the web and in Arcade Club
+ * (`@gather/core/account-deletion`). Clerk's own verify dialog is web-only, so
+ * an older sign-in asks instead (`askToSignInAgain`): signing in again ends
+ * this session for a fresh sign-in, Cancel stops. Both delete nothing. A check
+ * that cannot be made, or finds another account, is refused with nothing
+ * deleted. The check runs once more after the Apple sheet, which can outlast
+ * the window.
+ *
+ * Before the purge, an account linked to Sign in with Apple has its Apple
  * grant revoked (`apple-revocation.ts`, APP-213): Clerk does not do it, and
  * the purge would leave nobody authenticated to ask. Backing out of the Apple
  * sheet cancels the deletion with nothing deleted.
@@ -50,7 +62,10 @@
  * `wholeAccount` is the run above.
  */
 import { useClerk, useUser } from '@clerk/expo'
-import { accountDeletion } from '@gather/core/account-deletion'
+import {
+  accountDeletion,
+  RECENT_SIGN_IN,
+} from '@gather/core/account-deletion'
 import { useAction, useMutation } from 'convex/react'
 import {
   createContext,
@@ -73,11 +88,14 @@ export type DeleteChoice = 'gatherData' | 'wholeAccount'
 /**
  * Where a deletion is.
  *
- * - **idle** — nothing has been asked for, or the Apple sheet was dismissed.
+ * - **idle** — nothing has been asked for, the Apple sheet was dismissed, or
+ *   the person was asked to sign in again.
+ * - **confirmingSignIn** — checking for a recent sign-in, or asking for one;
+ *   nothing is deleted yet.
  * - **revokingApple** — revoking the Sign in with Apple grant; nothing is
  *   deleted yet.
  * - **purging** — waiting for `accounts.deleteAccount`.
- * - **refused** — the purge refused. Nothing has been deleted, and the delete
+ * - **refused** — the sign-in check or the purge refused. Nothing has been deleted, and the delete
  *   screen is still there to say so.
  * - **deletingLogin** — the purge is scheduled; waiting for Clerk.
  * - **stranded** — Clerk refused after the purge, or the session changed: the
@@ -87,6 +105,7 @@ export type DeleteChoice = 'gatherData' | 'wholeAccount'
  */
 export type AccountDeleteState =
   | { step: 'idle' }
+  | { step: 'confirmingSignIn'; choice: DeleteChoice }
   | { step: 'revokingApple' }
   | { step: 'purging'; choice: DeleteChoice }
   | { step: 'refused'; choice: DeleteChoice; cause: unknown }
@@ -113,6 +132,11 @@ export interface AccountDeleteValue {
    * already running, and its `users` row may already be gone. */
   retryLogin: () => void
 }
+
+/** The sign-in check could not be made; nothing was deleted. */
+export class SignInNotConfirmed extends Error {}
+/** Another account or session is signed in than the one that confirmed. */
+export class AccountChanged extends Error {}
 
 /** The Clerk account and session the person confirmed the deletion in. */
 type Confirmed = { userId: string; sessionId: string }
@@ -149,12 +173,16 @@ export interface AccountDeleteProviderProps {
    * Clerk has not activated (APP-955). Something that outlives this provider (an
    * alert), since signing out unmounts it. */
   onGatherDataDeleted: () => void
+  /** The sign-in is too old to delete with: says so, and resolves `true` when
+   * the person chose to sign in again, `false` for Cancel. */
+  askToSignInAgain: () => Promise<boolean>
 }
 
 export function AccountDeleteProvider({
   children,
   underway,
   onGatherDataDeleted,
+  askToSignInAgain,
 }: AccountDeleteProviderProps) {
   const { user } = useUser()
   const clerk = useClerk()
@@ -206,6 +234,28 @@ export function AccountDeleteProvider({
         (session) => session.id === account.sessionId,
       ),
     [clerk, nobodyActive],
+  )
+
+  // Whether the confirmed session signed in recently enough for Clerk to
+  // delete its login. The sign-in age is only as fresh as the last reload, and
+  // the account is checked around it: the session can change meanwhile.
+  const hasRecentSignIn = useCallback(
+    async (account: Confirmed) => {
+      if (!sameAccount(account)) throw new AccountChanged()
+      try {
+        await clerk.session?.reload()
+      } catch (cause) {
+        throw new SignInNotConfirmed('The session could not be reloaded', {
+          cause,
+        })
+      }
+      if (!sameAccount(account)) throw new AccountChanged()
+      return (
+        clerk.session?.checkAuthorization({ reverification: RECENT_SIGN_IN }) ??
+        false
+      )
+    },
+    [clerk, sameAccount],
   )
 
   // Ends the run with no refusal to read: the person backed out, or someone
@@ -262,7 +312,30 @@ export function AccountDeleteProvider({
       running.current = true
       const account = { userId: user.id, sessionId: clerk.session.id }
       confirmed.current = account
+      // Before anything is deleted: `true` to go on. Otherwise the run has
+      // already stopped, with nothing deleted.
+      const signInConfirmed = async () => {
+        setState({ step: 'confirmingSignIn', choice })
+        let recent: boolean
+        try {
+          recent = await hasRecentSignIn(account)
+        } catch (cause) {
+          if (!mounted.current) return false
+          running.current = false
+          setState({ step: 'refused', choice, cause })
+          return false
+        }
+        if (!mounted.current) return false
+        if (recent) return true
+        const again = await askToSignInAgain()
+        // A fresh sign-in ends the confirmed session, and no other.
+        if (again && mounted.current && sameAccount(account))
+          endSession(account.sessionId)
+        else standDown()
+        return false
+      }
       void (async () => {
+        if (!(await signInConfirmed())) return
         if (choice === 'wholeAccount') {
           setState({ step: 'revokingApple' })
           const apple = await revokeAppleSignIn(user, revokeApple, {
@@ -272,6 +345,7 @@ export function AccountDeleteProvider({
           if (!mounted.current) return
           if (apple === 'cancelled') return standDown()
           // 'changed' is refused by the check before the purge, below.
+          if (apple === 'continue' && !(await signInConfirmed())) return
         }
         setState({ step: 'purging', choice })
         try {
@@ -315,6 +389,8 @@ export function AccountDeleteProvider({
       user,
       clerk,
       sameAccount,
+      hasRecentSignIn,
+      askToSignInAgain,
       nobodyActive,
       nobodySignedIn,
       deleteAccount,

@@ -48,7 +48,10 @@
  */
 import { useClerk, useReverification, useUser } from '@clerk/react'
 import { isReverificationCancelledError } from '@clerk/react/errors'
-import { accountDeletion } from '@gather/core/account-deletion'
+import {
+  accountDeletion,
+  RECENT_SIGN_IN,
+} from '@gather/core/account-deletion'
 import { useAction, useMutation } from 'convex/react'
 import {
   createContext,
@@ -157,11 +160,6 @@ const NEEDS_RECENT_SIGN_IN = {
   },
 } as const
 
-/** Half of Clerk's ten-minute window, so it cannot lapse during the purge. */
-const RECENT_SIGN_IN = {
-  reverification: { level: 'second_factor', afterMinutes: 5 },
-} as const
-
 /** The Clerk account and session the person confirmed the deletion in. */
 type Confirmed = { userId: string; sessionId: string }
 
@@ -228,7 +226,7 @@ export function AccountDeleteProvider({
     // The sign-in age is only as fresh as the last session reload.
     await clerk.session?.reload()
     if (!sameAccount(account)) throw new AccountChanged()
-    return clerk.session?.checkAuthorization(RECENT_SIGN_IN)
+    return clerk.session?.checkAuthorization({ reverification: RECENT_SIGN_IN })
       ? true
       : NEEDS_RECENT_SIGN_IN
   })

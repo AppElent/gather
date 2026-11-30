@@ -22,3 +22,14 @@ export function accountDeletion(
   if (!user) return 'unknown'
   return user.deleteSelfEnabled === true ? 'allowed' : 'withheld'
 }
+
+/**
+ * How recent the sign-in must be before anything is deleted, on the phone and
+ * the web (APP-1034): half Clerk's ten-minute window for deleting a login, so
+ * it cannot lapse during the purge. Clerk reads `second_factor` as the first
+ * factor for an account without two-step verification.
+ */
+export const RECENT_SIGN_IN = {
+  level: 'second_factor',
+  afterMinutes: 5,
+} as const

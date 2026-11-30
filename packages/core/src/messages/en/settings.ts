@@ -171,6 +171,15 @@ export const settings = {
      */
     signInCheckFailed:
       'Your sign-in could not be confirmed, so nothing was deleted. Try again.',
+    /**
+     * The phone's recent sign-in check (APP-1034): Clerk's verify dialog is
+     * web-only, so a sign-in too old to delete with asks for a fresh one.
+     */
+    signInAgain: {
+      title: 'Sign in again to delete',
+      body: 'For your safety, deleting needs a recent sign-in. Sign in again, then delete within five minutes. Nothing has been deleted.',
+      confirm: 'Sign in again',
+    },
     accountChanged:
       'You are signed in to a different account now. Nothing was deleted.',
     /** A refusal before anything was deleted, with no reason of its own. */

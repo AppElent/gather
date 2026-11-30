@@ -50,7 +50,12 @@ import { fmt, useI18n } from '../../../i18n'
 import { RADIUS, TYPE, useTokens } from '../../../theme/tokens'
 import { Button } from '../../../ui/button'
 import { Card } from '../../../ui/card'
-import { type DeleteChoice, useAccountDelete } from './account-delete-provider'
+import {
+  AccountChanged,
+  type DeleteChoice,
+  SignInNotConfirmed,
+  useAccountDelete,
+} from './account-delete-provider'
 
 export function AccountDeleteScreen() {
   const tokens = useTokens()
@@ -63,7 +68,7 @@ export function AccountDeleteScreen() {
   const preview = useQuery(api.accounts.deletionPreview, {})
   const words = t.account.deleteAccount
   const busyWith =
-    state.step === 'purging'
+    state.step === 'purging' || state.step === 'confirmingSignIn'
       ? state.choice
       : state.step === 'revokingApple'
         ? 'wholeAccount'
@@ -74,6 +79,14 @@ export function AccountDeleteScreen() {
   // that purges the household and then fails is the worst outcome available.
   // Only the whole account asks Clerk to delete anything.
   const deletion = accountDeletion(user)
+
+  // The sign-in check's refusals say what happened; the purge's are Clerk's
+  // or Convex's own.
+  function refusal(cause: unknown) {
+    if (cause instanceof AccountChanged) return words.accountChanged
+    if (cause instanceof SignInNotConfirmed) return words.signInCheckFailed
+    return readThrown(cause, t)
+  }
 
   function confirm(choice: DeleteChoice) {
     const text = choice === 'gatherData' ? words.dataOnly : words.wholeAccount
@@ -94,7 +107,7 @@ export function AccountDeleteScreen() {
     const text = choice === 'gatherData' ? words.dataOnly : words.wholeAccount
     const error =
       refused?.choice === choice
-        ? readThrown(refused.cause, t)
+        ? refusal(refused.cause)
         : choice === 'wholeAccount' && deletion === 'withheld'
           ? words.unavailable
           : null

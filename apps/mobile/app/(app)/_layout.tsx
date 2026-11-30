@@ -71,11 +71,35 @@ export default function AppLayout() {
     showAlert(words.doneTitle, words.doneBody)
   }, [t])
 
+  // The sign-in is too old to delete with (APP-1034). Android can dismiss an
+  // alert without a button; that is Cancel too.
+  const askToSignInAgain = useCallback(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const words = t.account.deleteAccount.signInAgain
+        showAlert(
+          words.title,
+          words.body,
+          [
+            {
+              text: t.common.actions.cancel,
+              style: 'cancel',
+              onPress: () => resolve(false),
+            },
+            { text: words.confirm, onPress: () => resolve(true) },
+          ],
+          { onDismiss: () => resolve(false) },
+        )
+      }),
+    [t],
+  )
+
   if (!isSignedIn) return <Redirect href="/" />
 
   return (
     <AccountDeleteProvider
       onGatherDataDeleted={sayGatherDataDeleted}
+      askToSignInAgain={askToSignInAgain}
       underway={({ state, retryLogin }) => (
         <AccountDeleteUnderwayScreen
           state={state}
