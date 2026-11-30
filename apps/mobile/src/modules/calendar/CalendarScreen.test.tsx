@@ -6,7 +6,13 @@
  * gear, and the view switch follows the presentation (APP-627).
  */
 import type { ReactNode } from 'react'
-import { act, createElement, useSyncExternalStore } from 'react'
+import {
+  act,
+  createElement,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { en } from '../../i18n/messages/en'
 import { mount } from '../../testing/dom'
@@ -308,7 +314,9 @@ function convexPreferences(initial: View) {
   return {
     subscribe: (listener: () => void) => {
       listeners.add(listener)
-      return () => listeners.delete(listener)
+      return () => {
+        listeners.delete(listener)
+      }
     },
     get: () => shown,
     /** A tap's save: its optimistic update shows at once, as in Convex. */
@@ -344,12 +352,31 @@ function convexPreferences(initial: View) {
   }
 }
 
+/**
+ * The root as `useQuery` feeds it: each result through `setState`, so React
+ * schedules its passive effects in a later task. `afterCommit` runs in the
+ * commit itself, before those effects.
+ */
 function ConnectedRoot({
   store,
+  afterCommit,
 }: {
   store: ReturnType<typeof convexPreferences>
+  afterCommit?: { current: (() => void) | null }
 }) {
-  const { view } = useSyncExternalStore(store.subscribe, store.get)
+  const [preferences, setPreferences] = useState(store.get)
+  useEffect(
+    () => store.subscribe(() => setPreferences(store.get())),
+    [store],
+  )
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per delivered result
+  useLayoutEffect(() => {
+    const run = afterCommit?.current
+    if (!afterCommit || !run) return
+    afterCommit.current = null
+    run()
+  }, [preferences])
+  const { view } = preferences
   return createElement(CalendarScreen, {
     ...baseProps,
     today: '2026-11-24',
@@ -360,18 +387,25 @@ function ConnectedRoot({
 
 test('quick taps never show an earlier view, even when its effect runs late', async () => {
   const store = convexPreferences('week')
-  const view = mount(createElement(ConnectedRoot, { store }))
+  const afterCommit: { current: (() => void) | null } = { current: null }
+  const view = mount(createElement(ConnectedRoot, { store, afterCommit }))
   act(() => captured.onView?.('month'))
   act(() => captured.onView?.('agenda'))
   expect(captured.presentation).toBe('agenda')
+  // Month's save lands; its result is on its way to the root.
+  await act(async () => store.land())
   captured.presentations = []
-  // Month's result is committed, but before its effect runs Agenda's save
-  // has resolved too: no save is in flight any more.
-  await act(async () => {
-    store.land()
-    store.land()
-  })
-  act(() => store.deliver())
+  // Month's result commits while Agenda's save is still pending. Agenda's
+  // save then resolves before React runs that commit's passive effect.
+  afterCommit.current = () => store.land()
+  globalThis.IS_REACT_ACT_ENVIRONMENT = false
+  try {
+    store.deliver()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  } finally {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  }
+  expect(afterCommit.current).toBeNull()
   act(() => store.deliver())
   expect(captured.presentations).not.toContain('month')
   expect(captured.presentation).toBe('agenda')
