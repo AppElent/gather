@@ -1,6 +1,9 @@
 import { useAuth } from '@clerk/react'
+import { reportConvexCallFailures } from '@gather/core/convex-failures'
 import { ConvexReactClient } from 'convex/react'
 import { ConvexProviderWithClerk } from 'convex/react-clerk'
+import { getFunctionName } from 'convex/server'
+import { reportConvexCallFailure } from '../../lib/observability/report'
 
 const CONVEX_URL = import.meta.env.VITE_CONVEX_URL
 if (!CONVEX_URL) {
@@ -8,6 +11,11 @@ if (!CONVEX_URL) {
 }
 
 const convex = new ConvexReactClient(CONVEX_URL)
+// A failed call the UI catches and only shows still reaches Sentry (APP-1044).
+reportConvexCallFailures(convex, {
+  functionName: getFunctionName,
+  report: reportConvexCallFailure,
+})
 
 export default function AppConvexProvider({
   children,

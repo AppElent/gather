@@ -131,10 +131,20 @@ Maintainer's hourly incident check files new Sentry issues in Linear.
   sends nothing. Set it alone with
   `npx convex env set --prod SENTRY_DSN '<dsn>'`; `env.manifest.ts` routes
   Infisical `sentry-dsn` there for `pnpm env:apply production --only convex`.
-- Failures of queries, mutations and actions a client calls reach Sentry
-  only when the client lets the error through to its own reporting (the browser, Worker and phone rows above).
-  A failure the UI catches and shows (a form's error state) is not reported
-  (APP-1044).
+- Failures of queries, mutations and actions a client calls are reported by
+  the client (APP-1044), also when the UI catches and only shows them (a
+  form's error state): both apps' `ConvexReactClient` runs through
+  `reportConvexCallFailures` (`@gather/core/convex-failures`), which
+  `useMutation` and `useAction` call through. The event carries the same
+  shape as a scheduled job: type `ConvexCallFailed`, value
+  `<function>: <error class> (message withheld)`, tags `func` and `func_type`
+  (`query`, `mutation`, `action`), one Sentry issue per function, plus the
+  client-side stack. It is sent under the client's own tag (`gather-web`,
+  `gather-mobile`), never `gather-convex`. An expected `ConvexError` (a refusal)
+  is left out. The SDK marks the error as captured, so an error boundary or
+  the unhandled-rejection handler does not send it again with its message.
+  A `useQuery` failure throws into render and is reported as any render
+  error is, with its message scrubbed but not withheld.
 
 Do not run `pnpm sentry:convex` against production: Sentry would get each
 scheduled failure twice.
