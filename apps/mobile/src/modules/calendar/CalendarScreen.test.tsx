@@ -6,7 +6,7 @@
  * gear, and the view switch follows the presentation (APP-627).
  */
 import type { ReactNode } from 'react'
-import { act, createElement } from 'react'
+import { act, createElement, useSyncExternalStore } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { en } from '../../i18n/messages/en'
 import { mount } from '../../testing/dom'
@@ -17,6 +17,9 @@ const captured = vi.hoisted(() => ({
   agendaSelectedDate: '' as string,
   onSelectDate: undefined as ((date: string) => void) | undefined,
   presentation: '' as string,
+  /** Every presentation the header was drawn with, in order. */
+  presentations: [] as string[],
+  actionFailed: vi.fn(),
   onView: undefined as ((view: 'month' | 'week' | 'agenda') => void) | undefined,
   onSettle: undefined as
     | ((progress: number, velocity: number) => void)
@@ -62,7 +65,10 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }))
 vi.mock('../../feedback/haptics', () => ({
-  haptics: { actionFailed: () => {}, selectionChanged: () => {} },
+  haptics: {
+    actionFailed: () => captured.actionFailed(),
+    selectionChanged: () => {},
+  },
 }))
 vi.mock('../../i18n', () => ({
   useI18n: () => ({ t: en, locale: 'en' }),
@@ -90,6 +96,7 @@ vi.mock('./CalendarHeader', () => ({
     captured.headerToday = props.today
     captured.onSelectDate = props.onSelectDate
     captured.presentation = props.presentation
+    captured.presentations.push(props.presentation)
     captured.onView = props.onView
     captured.onSettle = props.onSettle
     return null
@@ -104,6 +111,7 @@ vi.mock('./CalendarAgenda', () => ({
 }))
 
 const { CalendarScreen } = await import('./CalendarScreen')
+const { showChosenView } = await import('./calendarPreferences')
 
 const baseProps = {
   data: { calendars: [], events: [], people: [], hiddenCalendarIds: [] },
@@ -122,6 +130,8 @@ beforeEach(() => {
   captured.headerToday = ''
   captured.agendaSelectedDate = ''
   captured.onSelectDate = undefined
+  captured.presentations = []
+  captured.actionFailed.mockClear()
   baseProps.onActiveDate.mockClear()
   baseProps.onViewChange.mockClear()
   captured.screenOptions = undefined
@@ -251,41 +261,156 @@ test('a view picked in Calendar settings shows when you come back', () => {
   view.unmount()
 })
 
-test('quick taps are not undone by their own saves landing', async () => {
-  const saves: { resolve: () => void; reject: () => void }[] = []
-  baseProps.onViewChange.mockImplementation(
-    () =>
-      new Promise((resolve, reject) => {
-        saves.push({ resolve: () => resolve(null), reject })
+type View = 'month' | 'week' | 'agenda'
+type Preferences = { view: View }
+
+/**
+ * `calendar.preferences` as the Convex client keeps it: the server's answer
+ * with every pending save's optimistic update replayed on top, in order. A
+ * save resolves once its own result is in. Each server result reaches the
+ * root through `setState`, so it is queued here and delivered when the test
+ * says: on the phone, Fabric can commit a result and run its effect only after
+ * a later save has resolved (APP-1033).
+ */
+function convexPreferences(initial: View) {
+  let server: Preferences = { view: initial }
+  let shown = server
+  const queued: Preferences[] = []
+  const pending: {
+    args: { groupSlug: string; view: View }
+    resolve: () => void
+    reject: (error: Error) => void
+  }[] = []
+  const listeners = new Set<() => void>()
+  const local = () => {
+    let working = server
+    for (const save of pending)
+      showChosenView(
+        {
+          getQuery: () => working,
+          setQuery: (_query: unknown, _args: unknown, next: Preferences) => {
+            working = next
+          },
+        } as never,
+        save.args,
+      )
+    return working
+  }
+  const show = (next: Preferences) => {
+    shown = next
+    for (const listener of listeners) listener()
+  }
+  const settle = (index: number) => {
+    const [save] = pending.splice(index, 1)
+    if (!save) throw new Error(`no save ${index}`)
+    return save
+  }
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    get: () => shown,
+    /** A tap's save: its optimistic update shows at once, as in Convex. */
+    save: (args: { groupSlug: string; view: View }) =>
+      new Promise<null>((resolve, reject) => {
+        pending.push({ args, resolve: () => resolve(null), reject })
+        show(local())
       }),
-  )
-  const props = { ...baseProps, today: '2026-11-24' }
-  const view = mount(createElement(CalendarScreen, props))
+    /** The oldest pending save's result comes in and the save resolves. */
+    land: () => {
+      const save = settle(0)
+      server = { view: save.args.view }
+      queued.push(local())
+      save.resolve()
+    },
+    /** The oldest pending save is refused; its optimistic update is dropped. */
+    refuse: () => {
+      const save = settle(0)
+      queued.push(local())
+      save.reject(new Error('refused'))
+    },
+    /** Another writer, such as Calendar settings, changed the view. */
+    changeOnServer: (view: View) => {
+      server = { view }
+      queued.push(local())
+    },
+    /** The next queued result reaches the root. */
+    deliver: () => {
+      const next = queued.shift()
+      if (!next) throw new Error('nothing queued')
+      show(next)
+    },
+  }
+}
+
+function ConnectedRoot({
+  store,
+}: {
+  store: ReturnType<typeof convexPreferences>
+}) {
+  const { view } = useSyncExternalStore(store.subscribe, store.get)
+  return createElement(CalendarScreen, {
+    ...baseProps,
+    today: '2026-11-24',
+    preferredView: view,
+    onViewChange: (next: View) => store.save({ groupSlug: 'home', view: next }),
+  })
+}
+
+test('quick taps never show an earlier view, even when its effect runs late', async () => {
+  const store = convexPreferences('week')
+  const view = mount(createElement(ConnectedRoot, { store }))
   act(() => captured.onView?.('month'))
   act(() => captured.onView?.('agenda'))
   expect(captured.presentation).toBe('agenda')
-  // Month's save echoes back first: the switch stays on Agenda.
-  view.rerender(createElement(CalendarScreen, { ...props, preferredView: 'month' }))
+  captured.presentations = []
+  // Month's result is committed, but before its effect runs Agenda's save
+  // has resolved too: no save is in flight any more.
+  await act(async () => {
+    store.land()
+    store.land()
+  })
+  act(() => store.deliver())
+  act(() => store.deliver())
+  expect(captured.presentations).not.toContain('month')
   expect(captured.presentation).toBe('agenda')
-  await act(async () => saves[0]?.resolve())
-  view.rerender(createElement(CalendarScreen, { ...props, preferredView: 'agenda' }))
-  // The second save fails; nothing stays stuck after it.
-  await act(async () => saves[1]?.reject())
+  view.unmount()
+})
+
+test('a refused save goes back to the saved view and says so', async () => {
+  const store = convexPreferences('week')
+  const view = mount(createElement(ConnectedRoot, { store }))
+  act(() => captured.onView?.('agenda'))
+  expect(captured.presentation).toBe('agenda')
+  await act(async () => store.refuse())
+  act(() => store.deliver())
+  expect(captured.presentation).toBe('week')
+  expect(captured.actionFailed).toHaveBeenCalledOnce()
   // A change from Calendar settings after that still shows.
-  view.rerender(createElement(CalendarScreen, { ...props, preferredView: 'month' }))
+  act(() => store.changeOnServer('month'))
+  act(() => store.deliver())
   expect(captured.presentation).toBe('month')
-  baseProps.onViewChange.mockImplementation(async () => null)
   view.unmount()
 })
 
 test('a there-and-back tap leaves later Settings changes visible', async () => {
-  const props = { ...baseProps, today: '2026-11-24' }
-  const view = mount(createElement(CalendarScreen, props))
-  // Week to Month and back; only the final Week ever reaches the root.
-  await act(async () => captured.onView?.('month'))
-  await act(async () => captured.onView?.('week'))
-  view.rerender(createElement(CalendarScreen, props))
-  view.rerender(createElement(CalendarScreen, { ...props, preferredView: 'month' }))
+  const store = convexPreferences('week')
+  const view = mount(createElement(ConnectedRoot, { store }))
+  // Week to Month and back; the root ends on Week without a detour.
+  act(() => captured.onView?.('month'))
+  act(() => captured.onView?.('week'))
+  captured.presentations = []
+  await act(async () => {
+    store.land()
+    store.land()
+  })
+  act(() => store.deliver())
+  act(() => store.deliver())
+  expect(captured.presentations).not.toContain('month')
+  expect(captured.presentation).toBe('week')
+  act(() => store.changeOnServer('month'))
+  act(() => store.deliver())
   expect(captured.presentation).toBe('month')
   view.unmount()
 })

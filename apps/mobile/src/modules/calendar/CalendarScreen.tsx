@@ -76,9 +76,10 @@ export interface CalendarScreenProps {
   preferredView: CalendarView
   sourceNodes: ReactNode
   /**
-   * Saves the view. The promise settles once the saved view is back in
-   * `preferredView` (Convex resolves a mutation only after its queries show
-   * it), so the root can tell its own saves from a change made in Settings.
+   * Saves the view. `preferredView` must show the choice at once and keep it
+   * until the save's own result is in, so an earlier save landing late never
+   * brings back its view: `calendar.setPreferences` carries that optimistic
+   * update (`showChosenView`). The promise rejects when the save is refused.
    */
   onViewChange: (view: CalendarView) => Promise<unknown>
   hasDraft: boolean
@@ -112,24 +113,16 @@ export function CalendarScreen({
   const [navigation, setNavigation] = useState(() =>
     initialCalendarNavigation(today, preferredView),
   )
-  /**
-   * This root's saves still in flight. While any is, `preferredView` may be
-   * an earlier one's echo, not a new choice: Month then Agenda tapped quickly
-   * must not bounce back to Month when Month's save lands first.
-   */
-  const ownSaves = useRef(0)
+  // A refused save shows the saved view again: Convex rolls its optimistic
+  // update back into `preferredView`.
   const saveView = (view: CalendarView) => {
-    ownSaves.current += 1
-    onViewChange(view)
-      .catch(() => haptics.actionFailed())
-      .finally(() => {
-        ownSaves.current -= 1
-      })
+    onViewChange(view).catch(() => haptics.actionFailed())
   }
-  // "Opens in" changed in Calendar settings while this root stayed mounted
-  // under it: show that view on the way back, keeping the date and scroll.
+  // `preferredView` already shows this root's pending choice (APP-1033), so
+  // following it is safe however late this effect runs. It also brings back
+  // a view picked in Calendar settings while this root stayed mounted under
+  // it, keeping the date and scroll.
   useEffect(() => {
-    if (ownSaves.current > 0) return
     setNavigation((current) =>
       current.preferredView === preferredView
         ? current

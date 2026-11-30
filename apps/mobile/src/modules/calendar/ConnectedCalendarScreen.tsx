@@ -23,6 +23,7 @@ import { CalendarEventSource } from './CalendarEventSource'
 import { CalendarManagementSheet } from './CalendarManagementSheet'
 import { CalendarScreen } from './CalendarScreen'
 import { isDraftDirty } from './calendarDraft'
+import { showChosenView } from './calendarPreferences'
 import { type EventDraft, toCalendarDraft } from './eventComposerDraft'
 import { askEventScope } from './eventScope'
 import { useCalendarData } from './useCalendarData'
@@ -40,7 +41,9 @@ export function ConnectedCalendarScreen() {
   }
   const [management, setManagement] = useState(false)
   const data = useCalendarData(group.slug, activeDate)
-  const setPreferences = useMutation(api.calendar.setPreferences)
+  const setPreferences = useMutation(
+    api.calendar.setPreferences,
+  ).withOptimisticUpdate(showChosenView)
   const visibility = useMutation(api.calendar.setCalendarVisibility)
   const toggleTask = useMutation(api.tasks.toggleDone)
   const pendingTasks = useRef(new Set<string>())

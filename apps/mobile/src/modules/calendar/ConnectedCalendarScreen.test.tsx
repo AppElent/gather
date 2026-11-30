@@ -14,6 +14,7 @@ import { mount } from '../../testing/dom'
 const state = vi.hoisted(() => ({
   draft: null as null | { status: string },
   mutate: vi.fn(),
+  optimistic: [] as unknown[],
   showUndo: vi.fn(),
 }))
 
@@ -32,7 +33,13 @@ vi.mock('../tasks/taskDates', () => ({ dueLabel: (date: string) => date }))
 vi.mock('../tasks/completeTask', () => ({ askCompleteSubtasks: vi.fn() }))
 vi.mock('@clerk/expo', () => ({ useAuth: () => ({ userId: 'user_1' }) }))
 vi.mock('convex/react', () => ({
-  useMutation: () => state.mutate,
+  useMutation: () =>
+    Object.assign(state.mutate, {
+      withOptimisticUpdate: (update: unknown) => {
+        state.optimistic.push(update)
+        return state.mutate
+      },
+    }),
   useAction: () => vi.fn(),
 }))
 const push = vi.fn()
@@ -221,4 +228,12 @@ test('a read-only event opens its own screen, not the editor', () => {
     params: { eventId: 'event_2', occurrenceDate: '2026-12-09' },
   })
   unmount()
+})
+
+test('a view save shows at once, so an earlier save cannot bring its view back (APP-1033)', async () => {
+  const { showChosenView } = await import('./calendarPreferences')
+  state.optimistic = []
+  const view = mount(createElement(ConnectedCalendarScreen))
+  expect(state.optimistic).toContain(showChosenView)
+  view.unmount()
 })
