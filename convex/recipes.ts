@@ -15,6 +15,7 @@ import {
   nutritionSourceValidator,
   nutritionValidator,
 } from './lib/nutrition'
+import { type RecipePhotoSigner, recipePhotoSigner } from './lib/photoAddresses'
 import { recipeFields } from './lib/recipeFields'
 import {
   dropRecipeShares,
@@ -28,15 +29,15 @@ import {
   signedInUploadUrl,
 } from './lib/storedFiles'
 
-/** A recipe as every list and detail page wants it: with its picture resolved. */
+/**
+ * A recipe as every list and detail page wants it: with its picture's
+ * short-lived address (APP-1039), signed for a caller already checked.
+ */
 async function withImageUrl<T extends { imageId?: Id<'_storage'> }>(
-  ctx: QueryCtx,
+  sign: RecipePhotoSigner,
   recipe: T,
 ) {
-  return {
-    ...recipe,
-    imageUrl: recipe.imageId ? await ctx.storage.getUrl(recipe.imageId) : null,
-  }
+  return { ...recipe, imageUrl: await sign(recipe.imageId) }
 }
 
 /**
@@ -90,16 +91,17 @@ export const list = query({
       })
     }
 
+    const sign = await recipePhotoSigner(ctx)
     return await Promise.all([
       // A recipe living in the Group that was asked for belongs to whoever
       // could ask: `requireGroupBySlug` has already refused a non-Member.
       ...own.map(async (r) => ({
-        ...(await withImageUrl(ctx, r)),
+        ...(await withImageUrl(sign, r)),
         homeGroupName: null as string | null,
         canEdit: true,
       })),
       ...sharedIn.map(async (r) => ({
-        ...(await withImageUrl(ctx, r)),
+        ...(await withImageUrl(sign, r)),
         homeGroupName: homeGroups.get(r.groupId)?.name ?? null,
         canEdit: homeGroups.get(r.groupId)?.member ?? false,
       })),
@@ -148,7 +150,7 @@ export const get = query({
       : []
 
     return {
-      ...(await withImageUrl(ctx, recipe)),
+      ...(await withImageUrl(await recipePhotoSigner(ctx), recipe)),
       addedByName: addedBy?.name ?? null,
       canEdit,
       homeGroupName: homeGroup?.name ?? null,

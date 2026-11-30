@@ -1,6 +1,7 @@
 import { cronJobs } from 'convex/server'
 import { internal } from './_generated/api'
 import { viaScheduler } from './jobFailures'
+import { PHOTO_ADDRESS_KEY_HOURS } from './lib/photoAddresses'
 
 const crons = cronJobs()
 
@@ -11,6 +12,16 @@ crons.interval(
   { minutes: 60 },
   internal.jobFailures.report,
   {},
+)
+
+// A new key for recipe photo addresses (APP-1039, `lib/photoAddresses.ts`).
+// An interval cron first runs at deploy, so a fresh deployment has a key at
+// once; an address lives one to two intervals.
+crons.interval(
+  'rotate photo address keys',
+  { hours: PHOTO_ADDRESS_KEY_HOURS },
+  internal.jobFailures.runCron,
+  viaScheduler(internal.photoAddressKeys.rotate, {}),
 )
 
 // Shared grocery aisle answers nothing backs any more (ADR-0049).

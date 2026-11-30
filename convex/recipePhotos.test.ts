@@ -4,7 +4,7 @@
 import sharp from 'sharp'
 import { describe, expect, test } from 'vitest'
 import { alice, bob, seedGroup, seedMember, testConvex } from '../test/convexHarness'
-import { api } from './_generated/api'
+import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { photoChunks, RECIPE_PHOTO_MAX_BYTES } from './lib/recipePhotoLimits'
 
@@ -208,6 +208,7 @@ describe('recipePhotos.attach', () => {
 
   test('a write connected app may, and the photo goes with the recipe', async () => {
     const { t, recipeId } = await seed()
+    await t.action(internal.photoAddressKeys.rotate, {})
     await t
       .withIdentity({ ...alice, client_id: 'claude', scope: 'gather:read gather:write' })
       .action(api.recipePhotos.attach, {
@@ -217,7 +218,8 @@ describe('recipePhotos.attach', () => {
     const recipe = await t
       .withIdentity(alice)
       .query(api.recipes.get, { groupSlug: 'jansen', id: recipeId })
-    expect(recipe?.imageUrl).toMatch(/^https?:/)
+    // A short-lived address, not a `getUrl` one (APP-1039).
+    expect(recipe?.imageUrl).toMatch(/\/recipes\/photo\?id=/)
     await t.withIdentity(alice).mutation(api.recipes.remove, { id: recipeId })
     expect(await storedCount(t)).toBe(0)
   })

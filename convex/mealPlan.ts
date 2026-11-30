@@ -29,6 +29,7 @@ import {
   mealPreferencesOf,
   membersOf,
 } from './lib/mealPlan'
+import { recipePhotoSigner } from './lib/photoAddresses'
 import { recipesVisibleIn } from './lib/recipeShares'
 
 /** The longest range one week read covers, so one answer stays one screen. */
@@ -105,7 +106,7 @@ export async function withLiveRecipe(
     servings: meal.servings,
     note: meal.note,
     eaterIds: meal.eaterIds,
-    imageUrl: live?.imageId ? await ctx.storage.getUrl(live.imageId) : null,
+    imageUrl: await (await recipePhotoSigner(ctx))(live?.imageId),
   }
 }
 
@@ -199,6 +200,7 @@ export async function candidatesOf(ctx: QueryCtx, groupId: Id<'groups'>) {
       .withIndex('by_group', (q) => q.eq('groupId', groupId))
       .collect(),
   ])
+  const sign = await recipePhotoSigner(ctx)
   return {
     recipes: await Promise.all(
       recipes
@@ -210,9 +212,7 @@ export async function candidatesOf(ctx: QueryCtx, groupId: Id<'groups'>) {
           rating: recipe.rating,
           tags: recipe.tags,
           ingredients: recipe.ingredients,
-          imageUrl: recipe.imageId
-            ? await ctx.storage.getUrl(recipe.imageId)
-            : null,
+          imageUrl: await sign(recipe.imageId),
         })),
     ),
     mealEntries: mealEntries

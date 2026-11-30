@@ -19,6 +19,9 @@
  * delete the push registration of the phone signed in with that session
  * (APP-845) and the watches paired under it (APP-653).
  *
+ * `GET /recipes/photo` (APP-1039) serves a recipe's photo to whoever holds an
+ * address a query signed (`lib/recipePhotosHttp.ts`).
+ *
  * `/watch/v1/*` (APP-653) is what a paired Apple Watch calls with its key
  * (`lib/watchHttp.ts`, `docs/contracts/watch-api.md`).
  *
@@ -31,6 +34,7 @@ import { httpAction } from './_generated/server'
 import { verifiedAppleUserIds } from './lib/clerkUsers'
 import { notePhoto } from './lib/noteImagesHttp'
 import { potReceipt } from './lib/potReceiptsHttp'
+import { recipePhoto } from './lib/recipePhotosHttp'
 import { svixHeaders, verifySvix } from './lib/svix'
 import { tvToken } from './lib/tvHttp'
 import { changes, read } from './lib/watchHttp'
@@ -128,6 +132,11 @@ http.route({
   path: '/notes/photo',
   method: 'GET',
   handler: notePhoto,
+})
+http.route({
+  path: '/recipes/photo',
+  method: 'GET',
+  handler: recipePhoto,
 })
 http.route({
   path: '/pots/receipt',
