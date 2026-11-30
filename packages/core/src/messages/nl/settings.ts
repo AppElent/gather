@@ -127,6 +127,11 @@ export const settings = {
       'Dit account kan hier niet worden verwijderd. Neem contact op met support.',
     signInCheckFailed:
       'Je aanmelding kon niet worden bevestigd, dus er is niets verwijderd. Probeer het opnieuw.',
+    signInAgain: {
+      title: 'Log opnieuw in om te verwijderen',
+      body: 'Voor je veiligheid moet je recent zijn ingelogd om te verwijderen. Log opnieuw in en verwijder daarna binnen vijf minuten. Er is niets verwijderd.',
+      confirm: 'Opnieuw inloggen',
+    },
     accountChanged:
       'Je bent nu bij een ander account ingelogd. Er is niets verwijderd.',
     failed: 'Je account kon niet worden verwijderd. Er is niets verwijderd.',

@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { mount, settle } from '../../../testing/dom'
 import {
+  AccountChanged,
   AccountDeleteProvider,
   type AccountDeleteValue,
+  SignInNotConfirmed,
   useAccountDelete,
 } from './account-delete-provider'
 
@@ -33,6 +35,13 @@ const state = vi.hoisted(() => ({
   signedOut: 0,
   endedSessions: [] as string[],
   told: 0,
+  // The recent sign-in check (APP-1034): what `session.reload` does, whether
+  // the sign-in is recent once reloaded, and the answer to "sign in again?".
+  reload: (): Promise<void> => Promise.resolve(),
+  recentSignIn: true,
+  signInAgain: (): Promise<boolean> => Promise.resolve(false),
+  authorizationAsked: [] as unknown[],
+  askedToSignInAgain: 0,
 }))
 
 // One object, read live, as Clerk's is: a test changes the session without a
@@ -42,7 +51,16 @@ const clerk = vi.hoisted(() => ({
     return state.user
   },
   get session() {
-    return state.sessionId ? { id: state.sessionId } : state.sessionId
+    return state.sessionId
+      ? {
+          id: state.sessionId,
+          reload: () => state.reload(),
+          checkAuthorization: (params: unknown) => {
+            state.authorizationAsked.push(params)
+            return state.recentSignIn
+          },
+        }
+      : state.sessionId
   },
   get client() {
     return { signedInSessions: state.signedInSessions.map((id) => ({ id })) }
@@ -130,6 +148,11 @@ function render() {
         state.told += 1
         state.order.push('told')
       }}
+      askToSignInAgain={() => {
+        state.askedToSignInAgain += 1
+        state.order.push('askedToSignInAgain')
+        return state.signInAgain()
+      }}
       underway={(value) => {
         deletion = value
         return <p>underway: {value.state.step}</p>
@@ -153,6 +176,11 @@ beforeEach(() => {
   state.appleOptions = null
   state.order = []
   state.purgeArgs = []
+  state.reload = () => Promise.resolve()
+  state.recentSignIn = true
+  state.signInAgain = () => Promise.resolve(false)
+  state.authorizationAsked = []
+  state.askedToSignInAgain = 0
   state.user = { deleteSelfEnabled: true, delete: () => Promise.resolve() }
 })
 
@@ -456,6 +484,195 @@ describe('deleting Gather data only (APP-397)', () => {
   })
 })
 
+describe('a recent sign-in before anything is deleted (APP-1034)', () => {
+  const both = ['gatherData', 'wholeAccount'] as const
+
+  /** Records the check in the run's order, as the steps record themselves. */
+  function recordChecks() {
+    state.reload = () => {
+      state.order.push('signInChecked')
+      return Promise.resolve()
+    }
+  }
+
+  test.each(both)(
+    'a recent sign-in is checked, reloaded first, before anything is deleted: %s',
+    async (choice) => {
+      recordChecks()
+      view = render()
+      act(() => deletion.start(choice))
+      await settle()
+      expect(state.order).toEqual(
+        choice === 'gatherData'
+          ? ['signInChecked', 'purge', 'signOut', 'told']
+          : // Once more after the Apple sheet, which can outlast the window.
+            ['signInChecked', 'apple', 'signInChecked', 'purge', 'signOut'],
+      )
+      expect(state.authorizationAsked[0]).toEqual({
+        reverification: { level: 'second_factor', afterMinutes: 5 },
+      })
+      expect(state.askedToSignInAgain).toBe(0)
+    },
+  )
+
+  test.each(both)(
+    'nothing is deleted while the check is under way: %s',
+    async (choice) => {
+      const reload = deferred()
+      state.reload = () => reload.promise
+      view = render()
+      act(() => deletion.start(choice))
+      await settle()
+      expect(deletion.state).toEqual({ step: 'confirmingSignIn', choice })
+      expect(state.order).toEqual([])
+
+      // A second tap starts no second run.
+      act(() => deletion.start(choice))
+      reload.resolve()
+      await settle()
+      expect(state.purgeArgs).toHaveLength(1)
+    },
+  )
+
+  test.each(both)(
+    'an old sign-in, cancelled: nothing is deleted, nobody is signed out, and it can be tried again: %s',
+    async (choice) => {
+      state.recentSignIn = false
+      view = render()
+      act(() => deletion.start(choice))
+      await settle()
+      expect(state.askedToSignInAgain).toBe(1)
+      expect(view.container.textContent).toBe('delete screen: idle')
+      expect(state.order).toEqual(['askedToSignInAgain'])
+      expect(state.purgeArgs).toEqual([])
+      expect(state.signedOut).toBe(0)
+
+      state.recentSignIn = true
+      act(() => deletion.start(choice))
+      await settle()
+      expect(state.purgeArgs).toHaveLength(1)
+    },
+  )
+
+  test.each(both)(
+    'an old sign-in, signing in again: only the confirmed session ends, and nothing is deleted: %s',
+    async (choice) => {
+      state.recentSignIn = false
+      state.signInAgain = () => Promise.resolve(true)
+      state.signedInSessions = ['sess_1', 'sess_other']
+      view = render()
+      act(() => deletion.start(choice))
+      await settle()
+      expect(state.order).toEqual(['askedToSignInAgain', 'signOut'])
+      expect(state.endedSessions).toEqual(['sess_1'])
+      expect(state.purgeArgs).toEqual([])
+      expect(state.told).toBe(0)
+    },
+  )
+
+  test('an alert that never answers leaves nothing busy, and one that fails to show deletes nothing', async () => {
+    state.recentSignIn = false
+    state.signInAgain = () => new Promise<boolean>(() => {})
+    view = render()
+    act(() => deletion.start('wholeAccount'))
+    await settle()
+    expect(view.container.textContent).toBe('delete screen: idle')
+
+    state.signInAgain = () => Promise.reject(new Error('no activity'))
+    act(() => deletion.start('gatherData'))
+    await settle()
+    expect(view.container.textContent).toBe('delete screen: idle')
+    expect(state.purgeArgs).toEqual([])
+    expect(state.signedOut).toBe(0)
+  })
+
+  test('an old sign-in, and another account by the time Sign in again is tapped: nobody is signed out', async () => {
+    const answer = deferred()
+    state.recentSignIn = false
+    state.signInAgain = () => answer.promise.then(() => true)
+    view = render()
+    act(() => deletion.start('wholeAccount'))
+    await settle()
+
+    state.sessionId = 'sess_2'
+    answer.resolve()
+    await settle()
+    expect(state.signedOut).toBe(0)
+    expect(state.purgeArgs).toEqual([])
+  })
+
+  test.each(both)(
+    'a check that fails is refused on the delete screen with nothing deleted: %s',
+    async (choice) => {
+      state.reload = () => Promise.reject(new Error('offline'))
+      view = render()
+      act(() => deletion.start(choice))
+      await settle()
+      expect(deletion.state).toMatchObject({ step: 'refused', choice })
+      const { cause } = deletion.state as { cause: unknown }
+      expect(cause).toBeInstanceOf(SignInNotConfirmed)
+      expect(state.order).toEqual([])
+      expect(state.askedToSignInAgain).toBe(0)
+    },
+  )
+
+  test('another account signed in while the session reloads is refused as a changed account', async () => {
+    const reload = deferred()
+    state.reload = () => reload.promise
+    view = render()
+    act(() => deletion.start('wholeAccount'))
+    await settle()
+
+    state.sessionId = 'sess_2'
+    reload.resolve()
+    await settle()
+    const { cause } = deletion.state as { cause: unknown }
+    expect(cause).toBeInstanceOf(AccountChanged)
+    expect(state.order).toEqual([])
+  })
+
+  test('a sign-in that ages past the window under the Apple sheet deletes nothing', async () => {
+    state.apple = () => {
+      state.recentSignIn = false
+      return Promise.resolve('continue')
+    }
+    view = render()
+    act(() => deletion.start('wholeAccount'))
+    await settle()
+    expect(state.order).toEqual(['apple', 'askedToSignInAgain'])
+    expect(state.purgeArgs).toEqual([])
+    expect(view.container.textContent).toBe('delete screen: idle')
+  })
+
+  test('a second check that fails after the Apple sheet is refused with nothing purged', async () => {
+    state.apple = () => {
+      state.reload = () => Promise.reject(new Error('offline'))
+      return Promise.resolve('continue')
+    }
+    view = render()
+    act(() => deletion.start('wholeAccount'))
+    await settle()
+    expect(state.order).toEqual(['apple'])
+    expect(deletion.state).toMatchObject({ step: 'refused' })
+    const { cause } = deletion.state as { cause: unknown }
+    expect(cause).toBeInstanceOf(SignInNotConfirmed)
+  })
+
+  test('leaving while the check is under way deletes nothing', async () => {
+    const reload = deferred()
+    state.reload = () => reload.promise
+    view = render()
+    act(() => deletion.start('wholeAccount'))
+    await settle()
+
+    view.unmount()
+    view = undefined
+    reload.resolve()
+    await settle()
+    expect(state.order).toEqual([])
+  })
+})
+
 describe('a session that changes after the confirmation (APP-396)', () => {
   let deleted: string[]
   const person = (id: string) => ({
@@ -616,21 +833,18 @@ describe('a session that changes after the confirmation (APP-396)', () => {
     },
   )
 
-  test('a confirmation alert that outlives its session: the Apple step is told at once, and nothing is deleted (APP-745)', async () => {
+  // The sign-in check comes first (APP-1034), so the Apple sheet never opens
+  // for a session that changed under the confirmation.
+  test('a confirmation alert that outlives its session: the Apple step is never reached, and nothing is deleted (APP-745)', async () => {
     view = render()
     const { start } = deletion
     state.user = person('user_sam')
     state.sessionId = 'sess_2'
-    let confirmedAtTheStart: boolean | undefined
-    state.apple = () => {
-      confirmedAtTheStart = state.appleOptions?.stillConfirmed()
-      return Promise.resolve('changed')
-    }
 
     act(() => start('wholeAccount'))
     await settle()
-    expect(confirmedAtTheStart).toBe(false)
     expect(view.container.textContent).toBe('delete screen: refused')
+    expect(state.order).toEqual([])
     expect(state.purgeArgs).toEqual([])
   })
 
