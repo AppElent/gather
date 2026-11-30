@@ -90,7 +90,7 @@ export type DeleteChoice = 'gatherData' | 'wholeAccount'
  *
  * - **idle** — nothing has been asked for, the Apple sheet was dismissed, or
  *   the person was asked to sign in again.
- * - **confirmingSignIn** — checking for a recent sign-in, or asking for one;
+ * - **confirmingSignIn** — checking for a recent sign-in;
  *   nothing is deleted yet.
  * - **revokingApple** — revoking the Sign in with Apple grant; nothing is
  *   deleted yet.
@@ -327,11 +327,13 @@ export function AccountDeleteProvider({
         }
         if (!mounted.current) return false
         if (recent) return true
-        const again = await askToSignInAgain()
+        // The run ends here, before the question: an alert that never shows
+        // or never answers must not leave the delete buttons busy for good.
+        standDown()
+        const again = await askToSignInAgain().catch(() => false)
         // A fresh sign-in ends the confirmed session, and no other.
         if (again && mounted.current && sameAccount(account))
           endSession(account.sessionId)
-        else standDown()
         return false
       }
       void (async () => {
@@ -345,6 +347,9 @@ export function AccountDeleteProvider({
           if (!mounted.current) return
           if (apple === 'cancelled') return standDown()
           // 'changed' is refused by the check before the purge, below.
+          // As on the web: a grant already revoked is not restored when this
+          // check then asks for a fresh sign-in, but purging with a sign-in
+          // Clerk would refuse strands the login, which is worse.
           if (apple === 'continue' && !(await signInConfirmed())) return
         }
         setState({ step: 'purging', choice })

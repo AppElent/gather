@@ -570,6 +570,22 @@ describe('a recent sign-in before anything is deleted (APP-1034)', () => {
     },
   )
 
+  test('an alert that never answers leaves nothing busy, and one that fails to show deletes nothing', async () => {
+    state.recentSignIn = false
+    state.signInAgain = () => new Promise<boolean>(() => {})
+    view = render()
+    act(() => deletion.start('wholeAccount'))
+    await settle()
+    expect(view.container.textContent).toBe('delete screen: idle')
+
+    state.signInAgain = () => Promise.reject(new Error('no activity'))
+    act(() => deletion.start('gatherData'))
+    await settle()
+    expect(view.container.textContent).toBe('delete screen: idle')
+    expect(state.purgeArgs).toEqual([])
+    expect(state.signedOut).toBe(0)
+  })
+
   test('an old sign-in, and another account by the time Sign in again is tapped: nobody is signed out', async () => {
     const answer = deferred()
     state.recentSignIn = false
