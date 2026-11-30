@@ -365,7 +365,6 @@ export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
           ...(servings !== undefined ? { servings } : {}),
           ...(note !== undefined ? { note } : {}),
           ...(eaterIds !== undefined ? { eaterIds } : {}),
-          quickLimit: undefined,
         })
         return existing._id
       }

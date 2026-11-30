@@ -49,7 +49,7 @@ import {
   requireGroupBySlug,
   requireInGroup,
 } from './lib/groupAccess'
-import { mealSlotValidator, quickLimitValidator } from './lib/kitchen'
+import { mealSlotValidator } from './lib/kitchen'
 import { askIdea, askSwaps, type MealIdeaPromptInput } from './lib/mealIdeasAi'
 import { mealAt, mealPreferencesOf, membersOf } from './lib/mealPlan'
 import { recipesVisibleIn } from './lib/recipeShares'
@@ -384,13 +384,13 @@ export const idea = action({
   },
 })
 
-const snapshotValidator = v.object({
+const snapshotFields = {
   title: v.string(),
   prepMinutes: v.optional(v.number()),
   recipeId: v.optional(v.id('recipes')),
   mealEntryId: v.optional(v.id('mealEntries')),
-  quickLimit: v.optional(quickLimitValidator),
-})
+}
+const snapshotValidator = v.object(snapshotFields)
 
 /**
  * Kies: an alternative into the slot. With `replaceId` it replaces that
@@ -433,7 +433,6 @@ export const choose = mutation({
             prepMinutes: replaced.prepMinutes,
             recipeId: replaced.recipeId,
             mealEntryId: replaced.mealEntryId,
-            quickLimit: replaced.quickLimit,
           }
         : null,
     }
@@ -454,7 +453,17 @@ export const unchoose = mutation({
       recipeId: v.optional(v.id('recipes')),
       mealEntryId: v.optional(v.id('mealEntries')),
     }),
-    previous: v.union(snapshotValidator, v.null()),
+    previous: v.union(
+      v.object({
+        ...snapshotFields,
+        // Retired time limit (APP-974), ignored: a phone may still hold a
+        // snapshot `choose` handed out before the field was dropped. Goes once
+        // the next production OTA reached every installed build
+        // (docs/migrations/README.md).
+        quickLimit: v.optional(v.number()),
+      }),
+      v.null(),
+    ),
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
@@ -480,7 +489,6 @@ export const unchoose = mutation({
       prepMinutes: args.previous.prepMinutes,
       recipeId: recipe && isVisibleToGroups(recipe, [group._id]) ? recipe._id : undefined,
       mealEntryId: entry && entry.groupId === group._id ? entry._id : undefined,
-      quickLimit: args.previous.quickLimit,
     })
     return true
   },

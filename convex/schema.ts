@@ -47,7 +47,7 @@ import {
   groceryUnitValidator,
 } from './lib/groceryFields'
 import { groupRoleValidator } from './lib/groupAccess'
-import { mealSlotValidator, quickLimitValidator, weekPlanWishValidator } from './lib/kitchen'
+import { mealSlotValidator, weekPlanWishValidator } from './lib/kitchen'
 import {
   barcodeFormatValidator,
   formatConfidenceValidator,
@@ -556,9 +556,6 @@ export default defineSchema({
     note: v.optional(v.string()),
     // Absent: the Group's default eaters for that evening.
     eaterIds: v.optional(v.array(v.id('users'))),
-    // Legacy: written by phones from before slots. Only `mealIdeas` Undo puts
-    // a stored value back.
-    quickLimit: v.optional(quickLimitValidator),
   })
     .index('by_group', ['groupId'])
     .index('by_group_date', ['groupId', 'date']),
