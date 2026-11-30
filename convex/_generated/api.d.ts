@@ -41,6 +41,7 @@ import type * as holdings from "../holdings.js";
 import type * as houses from "../houses.js";
 import type * as http from "../http.js";
 import type * as integrations from "../integrations.js";
+import type * as jobFailures from "../jobFailures.js";
 import type * as kitchen from "../kitchen.js";
 import type * as lib_aiUsage from "../lib/aiUsage.js";
 import type * as lib_anthropic from "../lib/anthropic.js";
@@ -206,6 +207,7 @@ declare const fullApi: ApiFromModules<{
   houses: typeof houses;
   http: typeof http;
   integrations: typeof integrations;
+  jobFailures: typeof jobFailures;
   kitchen: typeof kitchen;
   "lib/aiUsage": typeof lib_aiUsage;
   "lib/anthropic": typeof lib_anthropic;
