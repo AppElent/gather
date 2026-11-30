@@ -33,6 +33,7 @@ export const recipePhoto = httpAction(async (ctx, request) => {
   return new Response(file, {
     headers: {
       'Content-Type': file.type || 'image/jpeg',
+      'X-Content-Type-Options': 'nosniff',
       // The viewer's own cache may keep it as long as the address can live;
       // no shared cache may.
       'Cache-Control': `private, max-age=${PHOTO_ADDRESS_KEY_HOURS * 3600}`,
