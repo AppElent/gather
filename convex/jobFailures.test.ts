@@ -204,13 +204,14 @@ describe('the Sentry event', () => {
     'ArgumentValidationError: Value does not match validator.\nPath: .note\nValue: "Bel de tandarts"\nValidator: v.literal("x")',
     'ArgumentValidationError: Found ID "tandarts123" from table `notes`, which does not match the table name in validator `v.id("tasks")`.',
     'Uncaught Error: sync failed\n    at https://x.test/?token=tandarts:1:2',
+    'Uncaught TandartsAfspraakError: details',
     "Uncaught ConvexError: {\"note\":\"Bel de tandarts\"}",
   ])('withholds the message of %s', async (error) => {
     const event = await jobFailureEvent(
       { id: 'job2', name: 'mealPlanDrafts:sweep', error, completedTime: NOW },
       'production',
     )
-    expect(event.exception.values[0].value).not.toMatch(/tandarts|note/)
+    expect(event.exception.values[0].value).not.toMatch(/tandarts|note/i)
     expect(event.exception.values[0].value).toMatch(/Error \(message withheld\)$/)
   })
 

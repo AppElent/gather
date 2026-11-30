@@ -117,7 +117,8 @@ failures is off. `convex/jobFailures.ts` runs every cron's target through
 failure reaches this app's Sentry project, so a job scheduled weeks ahead or a
 delivery Sentry refused is still reported. Tag `app=gather-convex`, `func` = the
 function, `environment=production`, one Sentry issue per failing function. It
-sends the function name and the error class: never the message or stack
+sends the function name and a built-in error class (else `Error`): never the
+message or stack
 (Convex puts argument keys, IDs and values in it) or arguments; the full error
 stays in the Convex dashboard. The
 first run reads every retained job, so jobs queued before the change are
