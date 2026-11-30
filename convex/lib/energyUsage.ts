@@ -440,29 +440,98 @@ function shareWithin(spans: readonly Span[], day: Span) {
  * Whether an hour of `channel` is counted by another hourly one as well: a
  * total's by its two tariffs together, one tariff's by a total without both,
  * and a subsumed channel's by the one that took over its sensor (APP-722).
+ *
+ * Two sources that measure the same kind in the same hour (Home Assistant
+ * beside Enelogic or HomeWizard) count it once, from one source (APP-727):
+ * - The first source that has the whole hour counts it: a total, or both
+ *   tariffs. Sources rank by when their first channel of that kind was
+ *   added, retired ones included so every range ranks alike, so the one
+ *   that measured it first stays in charge; a source
+ *   added later fills only the hours that one does not have, such as
+ *   Enelogic's history from before Home Assistant was connected.
+ * - Without a whole hour anywhere, each tariff counts from the first source
+ *   that has it.
+ * Within the source that counts, the rules above still apply.
+ *
+ * Known limit, as for APP-725: a source that missed hours adds them to the
+ * next hour it has, so the hours another source filled in meanwhile count
+ * again in that catch-up row. It is at most one outage's use, only where two
+ * sources measure the same thing, and the rows give no way to split it.
  */
 function countedTwice(
   hourly: readonly {
     channel: Doc<'energyChannels'>
     intervals: readonly Doc<'energyIntervals'>[]
   }[],
+  /** Every hourly channel of the site, retired ones too: they set the rank. */
+  connected: readonly Doc<'energyChannels'>[],
 ) {
+  type Kind = Doc<'energyChannels'>['kind']
+  type Part = 't1' | 't2' | 'total'
   const key = (
-    { kind, tariff }: Pick<Doc<'energyChannels'>, 'kind' | 'tariff'>,
+    {
+      sourceId,
+      kind,
+      tariff,
+    }: Pick<Doc<'energyChannels'>, 'sourceId' | 'kind' | 'tariff'>,
     hourStart: number,
-  ) => `${kind}:${tariff ?? 'total'}:${hourStart}`
+  ) => `${sourceId}:${kind}:${tariff ?? 'total'}:${hourStart}`
   const stored = new Set<string>()
   const ownHours = new Set<string>()
+  // Per kind and hour, what each source has; per kind, when each source's
+  // first channel of it was added.
+  const parts = new Map<string, Map<Id<'energySources'>, Set<Part>>>()
+  const added = new Map<Kind, Map<Id<'energySources'>, number>>()
+  for (const channel of connected) {
+    const since = added.get(channel.kind) ?? new Map()
+    added.set(channel.kind, since)
+    since.set(
+      channel.sourceId,
+      Math.min(
+        since.get(channel.sourceId) ?? Number.POSITIVE_INFINITY,
+        channel._creationTime,
+      ),
+    )
+  }
   for (const { channel, intervals } of hourly) {
     for (const each of intervals) {
       stored.add(key(channel, each.hourStart))
       ownHours.add(`${channel._id}:${each.hourStart}`)
+      const at = `${channel.kind}:${each.hourStart}`
+      const bySource = parts.get(at) ?? new Map<Id<'energySources'>, Set<Part>>()
+      parts.set(at, bySource)
+      const has = bySource.get(channel.sourceId) ?? new Set<Part>()
+      bySource.set(channel.sourceId, has)
+      has.add(channel.tariff ?? 'total')
     }
   }
-  return (
-    { kind, tariff, subsumedBy }: Doc<'energyChannels'>,
-    hourStart: number,
-  ) => {
+  const ranked = new Map(
+    [...added].map(([kind, since]) => [
+      kind,
+      [...since]
+        .sort(([a, at], [b, bt]) => at - bt || a.localeCompare(b))
+        .map(([sourceId]) => sourceId),
+    ]),
+  )
+  /** The source that counts `channel`'s kind and tariff in this hour. */
+  const counting = (channel: Doc<'energyChannels'>, hourStart: number) => {
+    const bySource = parts.get(`${channel.kind}:${hourStart}`)
+    if (!bySource || bySource.size < 2) return channel.sourceId
+    const order = ranked.get(channel.kind) ?? []
+    const whole = order.find((sourceId) => {
+      const has = bySource.get(sourceId)
+      return has?.has('total') || (has?.has('t1') && has.has('t2'))
+    })
+    return (
+      whole ??
+      order.find((sourceId) =>
+        bySource.get(sourceId)?.has(channel.tariff ?? 'total'),
+      )
+    )
+  }
+  return (channel: Doc<'energyChannels'>, hourStart: number) => {
+    const { tariff, subsumedBy } = channel
+    if (counting(channel, hourStart) !== channel.sourceId) return true
     if (
       subsumedBy &&
       hourStart >= subsumedBy.from &&
@@ -471,7 +540,7 @@ function countedTwice(
       return true
     }
     const has = (of: 't1' | 't2' | undefined) =>
-      stored.has(key({ kind, tariff: of }, hourStart))
+      stored.has(key({ ...channel, tariff: of }, hourStart))
     const pair = has('t1') && has('t2')
     return tariff ? has(undefined) && !pair : pair
   }
@@ -672,7 +741,10 @@ export async function computeEnergyRange(
     }
   }
 
-  const twice = countedTwice(hourly)
+  const twice = countedTwice(
+    hourly,
+    channels.filter((each) => !each.manual).map((each) => each.channel),
+  )
   // What each solar and battery channel adds to a day, for payback (APP-1011).
   const channelDays = new Map(
     days.map((day) => [day, new Map<Id<'energyChannels'>, number>()]),

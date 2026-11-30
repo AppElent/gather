@@ -817,6 +817,228 @@ describe('a day', () => {
   })
 })
 
+type HourlyChannel = {
+  kind: Doc<'energyChannels'>['kind']
+  tariff?: 't1' | 't2'
+  /** Hours of the day, by index, each with this amount. */
+  hours: number[]
+  amount: number
+}
+
+/**
+ * Two hourly sources on one address, each with its channels, added in the
+ * order given (APP-727). The first is Home Assistant.
+ */
+async function seedTwoSources(
+  day: string,
+  first: HourlyChannel[],
+  second: { kind: 'enelogic' | 'homeWizard'; channels: HourlyChannel[] },
+) {
+  const seeded = await seedEnergyGroups()
+  const { t, homeId, aliceId } = seeded
+  await t.run(async (ctx) => {
+    const siteId = await insertSite(ctx, homeId, aliceId)
+    const hours = amsterdamDayHours(day)
+    const add = async (
+      kind: Doc<'energySources'>['kind'],
+      channels: HourlyChannel[],
+    ) => {
+      const sourceId = await ctx.db.insert('energySources', {
+        groupId: homeId,
+        siteId,
+        kind,
+        label: kind,
+        status: 'ok',
+        connectedByUserId: aliceId,
+      })
+      for (const each of channels) {
+        const channelId = await ctx.db.insert('energyChannels', {
+          groupId: homeId,
+          siteId,
+          sourceId,
+          kind: each.kind,
+          ...(each.tariff ? { tariff: each.tariff } : {}),
+          unit: 'kWh',
+        })
+        for (const index of each.hours) {
+          await ctx.db.insert('energyIntervals', {
+            groupId: homeId,
+            channelId,
+            hourStart: hours[index] as number,
+            amount: each.amount,
+            estimated: false,
+          })
+        }
+      }
+    }
+    await add('homeAssistant', first)
+    await add(second.kind, second.channels)
+    await insertContract(ctx, homeId, siteId, FIXED_TERMS)
+  })
+  const read = await t
+    .withIdentity(bob)
+    .query(api.energyUsage.day, { ...HOME, day, today: '2026-11-20' })
+  return read
+}
+
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from }, (_, index) => from + index)
+const ALL_DAY = range(0, 24)
+
+describe('two hourly sources of the same thing (APP-727)', () => {
+  test('count each hour once, from the source added first', async () => {
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [{ kind: 'gridImport', hours: ALL_DAY, amount: 0.5 }],
+      {
+        kind: 'enelogic',
+        channels: [{ kind: 'gridImport', hours: ALL_DAY, amount: 0.4 }],
+      },
+    )
+    expect(day?.days[0]?.importKwh).toBeCloseTo(12)
+    expect(day?.hours.every((hour) => hour.importKwh === 0.5)).toBe(true)
+  })
+
+  test('the later source fills the hours the first has not, such as its history', async () => {
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [{ kind: 'gridImport', hours: range(12, 24), amount: 0.5 }],
+      {
+        kind: 'enelogic',
+        channels: [
+          { kind: 'gridImport', tariff: 't1', hours: ALL_DAY, amount: 0.3 },
+          { kind: 'gridImport', tariff: 't2', hours: ALL_DAY, amount: 0.1 },
+        ],
+      },
+    )
+    // Twelve hours of 0.4 from Enelogic, then twelve of 0.5 from Home Assistant.
+    expect(day?.days[0]?.importKwh).toBeCloseTo(10.8)
+    expect(day?.hours[0]?.importKwh).toBeCloseTo(0.4)
+    expect(day?.hours[12]?.importKwh).toBeCloseTo(0.5)
+  })
+
+  test('a source with the whole hour wins over one with a single tariff', async () => {
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [{ kind: 'gridImport', tariff: 't1', hours: ALL_DAY, amount: 0.3 }],
+      {
+        kind: 'homeWizard',
+        channels: [{ kind: 'gridImport', hours: ALL_DAY, amount: 0.5 }],
+      },
+    )
+    expect(day?.days[0]?.importKwh).toBeCloseTo(12)
+  })
+
+  test('both tariffs of the first beat the second’s total', async () => {
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [
+        { kind: 'gridImport', tariff: 't1', hours: ALL_DAY, amount: 0.3 },
+        { kind: 'gridImport', tariff: 't2', hours: ALL_DAY, amount: 0.1 },
+      ],
+      {
+        kind: 'enelogic',
+        channels: [{ kind: 'gridImport', hours: ALL_DAY, amount: 0.5 }],
+      },
+    )
+    expect(day?.days[0]?.importKwh).toBeCloseTo(9.6)
+  })
+
+  test('a tariff each from two sources counts both; the same tariff once', async () => {
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [
+        { kind: 'gridImport', tariff: 't1', hours: ALL_DAY, amount: 0.3 },
+        { kind: 'gridExport', tariff: 't1', hours: ALL_DAY, amount: 0.2 },
+      ],
+      {
+        kind: 'enelogic',
+        channels: [
+          { kind: 'gridImport', tariff: 't2', hours: ALL_DAY, amount: 0.1 },
+          { kind: 'gridExport', tariff: 't1', hours: ALL_DAY, amount: 0.25 },
+        ],
+      },
+    )
+    expect(day?.days[0]?.importKwh).toBeCloseTo(9.6)
+    expect(day?.days[0]?.exportKwh).toBeCloseTo(4.8)
+  })
+
+  test('a source keeps its rank after the channel that gave it retired', async () => {
+    const { t, homeId, aliceId } = await seedEnergyGroups()
+    const day = '2026-11-10'
+    await t.run(async (ctx) => {
+      const siteId = await insertSite(ctx, homeId, aliceId)
+      const source = (kind: Doc<'energySources'>['kind']) =>
+        ctx.db.insert('energySources', {
+          groupId: homeId,
+          siteId,
+          kind,
+          label: kind,
+          status: 'ok',
+          connectedByUserId: aliceId,
+        })
+      const homeAssistant = await source('homeAssistant')
+      const enelogic = await source('enelogic')
+      const channel = (
+        sourceId: Id<'energySources'>,
+        retiredAt?: number,
+      ) =>
+        ctx.db.insert('energyChannels', {
+          groupId: homeId,
+          siteId,
+          sourceId,
+          kind: 'gridImport',
+          unit: 'kWh',
+          ...(retiredAt ? { retiredAt } : {}),
+        })
+      // Home Assistant's first meter, retired before the month; then
+      // Enelogic; then Home Assistant's new meter.
+      await channel(homeAssistant, amsterdamDayStart('2026-10-15'))
+      const enelogicId = await channel(enelogic)
+      const replacementId = await channel(homeAssistant)
+      for (const hourStart of amsterdamDayHours(day)) {
+        for (const [channelId, amount] of [
+          [enelogicId, 0.4],
+          [replacementId, 0.5],
+        ] as const) {
+          await ctx.db.insert('energyIntervals', {
+            groupId: homeId,
+            channelId,
+            hourStart,
+            amount,
+            estimated: false,
+          })
+        }
+      }
+      await insertContract(ctx, homeId, siteId, FIXED_TERMS)
+    })
+    const read = await t
+      .withIdentity(bob)
+      .query(api.energyUsage.day, { ...HOME, day, today: '2026-11-20' })
+    expect(read?.days[0]?.importKwh).toBeCloseTo(12)
+  })
+
+  test('solar counts once, and a kind only one source has is untouched', async () => {
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [
+        { kind: 'solar', hours: [12], amount: 2 },
+        { kind: 'gridImport', hours: ALL_DAY, amount: 0.5 },
+      ],
+      {
+        kind: 'homeWizard',
+        channels: [
+          { kind: 'solar', hours: [11, 12], amount: 1.5 },
+          { kind: 'gridExport', hours: [12], amount: 1 },
+        ],
+      },
+    )
+    expect(day?.days[0]).toMatchObject({ solarKwh: 3.5, exportKwh: 1 })
+    expect(day?.days[0]?.importKwh).toBeCloseTo(12)
+    expect(day?.hours[12]).toMatchObject({ solarKwh: 2, exportKwh: 1 })
+  })
+})
+
 describe('who may read usage', () => {
   test('nothing while the Group has no address', async () => {
     const { t } = await seedEnergyGroups()
