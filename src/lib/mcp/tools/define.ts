@@ -17,6 +17,7 @@ import { z } from 'zod'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { GROUP_REFUSAL_MESSAGES } from '../../../../convex/lib/groupAccess'
+import { RECIPE_PHOTO_MAX_BYTES } from '../../../../convex/lib/recipePhotoLimits'
 import { reportError } from '../../observability/report'
 import { MCP_SCOPES, type McpAccess } from '../auth'
 import { type ViewName, viewUri } from '../views/types'
@@ -32,6 +33,10 @@ export type GatherBackend = {
     mutation: Mutation,
     args: FunctionArgs<Mutation>,
   ): Promise<FunctionReturnType<Mutation>>
+  action<Action extends FunctionReference<'action'>>(
+    action: Action,
+    args: FunctionArgs<Action>,
+  ): Promise<FunctionReturnType<Action>>
 }
 
 export type ToolContext = {
@@ -47,6 +52,12 @@ export type ToolContext = {
    * 2026-07-28), so a tool may ask the user instead of the agent guessing.
    */
   canElicit?: boolean
+  /**
+   * Tools list their file arguments (`x-mcp-file`, APP-1031): the client
+   * declared the files extension, or this is a `tools/call`, which may carry
+   * a file inline whatever it declared.
+   */
+  fileArguments?: boolean
 }
 
 type Shape = Record<string, z.ZodType>
@@ -61,6 +72,11 @@ type ToolDefinition<Input extends Shape> = {
   annotations?: Omit<ToolAnnotations, 'title' | 'readOnlyHint'>
   /** Hosts with MCP Apps render this view with the result. */
   view?: ViewName
+  /**
+   * Arguments marked `x-mcp-file`. Left out of the schema for a client
+   * without the files extension, which could not fill them in (APP-1031).
+   */
+  fileInputs?: readonly (keyof Input & string)[]
   /** A write the user confirms first, where the client can ask them. */
   confirm?: Confirmation<z.infer<z.ZodObject<Input>>>
   run: (
@@ -94,10 +110,10 @@ export function registerTools(
   const canRead = canWrite || context.access.scopes.has(MCP_SCOPES.read)
   for (const tool of tools) {
     if (!(tool.access === 'read' ? canRead : canWrite)) continue
-    const input =
-      context.canElicit && 'groupId' in tool.input
-        ? { ...tool.input, groupId: optionalGroupId }
-        : tool.input
+    const input: Shape = { ...tool.input }
+    if (context.canElicit && 'groupId' in input) input.groupId = optionalGroupId
+    if (!context.fileArguments)
+      for (const name of tool.fileInputs ?? []) delete input[name]
     const config = {
       title: tool.title,
       description: tool.description,
@@ -203,6 +219,10 @@ const REFUSAL_KINDS: Record<string, string> = {
     ]),
   ),
   'notes:too-long': coreEn.notes.refusals['notes:too-long'],
+  'recipes:photo-unreadable':
+    'The photo could not be read as a JPEG, PNG or WebP image.',
+  'recipes:photo-too-large': `The photo is larger than ${RECIPE_PHOTO_MAX_BYTES} bytes.`,
+  'recipes:photo-empty': 'The photo is empty.',
 }
 
 /** What the agent reads about a refusal Gather made on purpose. */

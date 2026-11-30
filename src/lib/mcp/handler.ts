@@ -6,6 +6,7 @@ import {
 	WebStandardStreamableHTTPServerTransport,
 } from "@modelcontextprotocol/server";
 import { ConvexHttpClient } from "convex/browser";
+import { RECIPE_PHOTO_MAX_BYTES } from "../../../convex/lib/recipePhotoLimits";
 import {
 	authChallenge,
 	clerkIssuer,
@@ -18,6 +19,14 @@ import {
 } from "./auth";
 import { createGatherMcpServer } from "./server";
 import type { GatherBackend } from "./tools/define";
+import { FILES_EXTENSION } from "./tools/files";
+
+/**
+ * The largest request body read: a recipe photo sent inline (APP-1031) is
+ * base64, four bytes for every three, plus the rest of the call.
+ */
+export const MAX_REQUEST_BODY_BYTES =
+	Math.ceil((RECIPE_PHOTO_MAX_BYTES * 4) / 3) + 1024 * 1024;
 
 export type GatherMcpOptions = {
 	issuer?: string;
@@ -180,6 +189,9 @@ export async function handleGatherMcpRequest(
 	const { parsedBody } = body;
 	const legacy = await isLegacyRequest(request, parsedBody);
 	const canElicit = !legacy && declaresFormElicitation(parsedBody);
+	const fileArguments =
+		(!legacy && declaresFilesExtension(parsedBody)) ||
+		(parsedBody as { method?: unknown } | undefined)?.method === "tools/call";
 	const factory = () =>
 		createGatherMcpServer(
 			{
@@ -190,6 +202,7 @@ export async function handleGatherMcpRequest(
 				userInfo: () =>
 					(options.fetchUserInfo ?? ((a) => fetchUserInfo(issuer, a)))(access),
 				canElicit,
+				fileArguments,
 			},
 			imageOrigin,
 		);
@@ -199,12 +212,16 @@ export async function handleGatherMcpRequest(
 		const transport = new WebStandardStreamableHTTPServerTransport({
 			sessionIdGenerator: undefined,
 			enableJsonResponse: true,
+			maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
 		});
 		await server.connect(transport);
 		response = await transport.handleRequest(request, { parsedBody });
 	} else {
 		// No tool sends mid-call notifications, so every answer is one JSON body.
-		response = await createMcpHandler(factory, { legacy: "reject" }).fetch(
+		response = await createMcpHandler(factory, {
+			legacy: "reject",
+			maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
+		}).fetch(
 			request,
 			{ parsedBody },
 		);
@@ -229,15 +246,31 @@ function declaresFormElicitation(body: unknown): boolean {
 }
 
 /**
- * A POST body, read at most once and at most `DEFAULT_MAX_REQUEST_BODY_SIZE`
- * (the bound the SDK applies itself). Not JSON, or not a POST: no parsed body,
+ * Whether the request's client capabilities name the files extension
+ * (APP-1031), so its tools may list file arguments.
+ */
+function declaresFilesExtension(body: unknown): boolean {
+	const capabilities = (
+		body as {
+			params?: {
+				_meta?: Record<string, { extensions?: Record<string, unknown> }>;
+			};
+		}
+	)?.params?._meta?.[CLIENT_CAPABILITIES_META_KEY];
+	const settings = capabilities?.extensions?.[FILES_EXTENSION];
+	return typeof settings === "object" && settings !== null;
+}
+
+/**
+ * A POST body, read at most once and at most `MAX_REQUEST_BODY_BYTES`, the
+ * same bound the SDK is given. Not JSON, or not a POST: no parsed body,
  * and the SDK reads the request and answers the error itself.
  */
 async function readBody(
 	request: Request,
 ): Promise<{ tooLarge: true } | { tooLarge: false; parsedBody?: unknown }> {
 	if (request.method !== "POST" || !request.body) return { tooLarge: false };
-	const read = await readRequestBody(request.clone());
+	const read = await readRequestBody(request.clone(), MAX_REQUEST_BODY_BYTES);
 	if (read.tooLarge) return { tooLarge: true };
 	try {
 		return { tooLarge: false, parsedBody: JSON.parse(read.text) };

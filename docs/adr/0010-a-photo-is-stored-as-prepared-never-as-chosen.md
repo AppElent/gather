@@ -1,7 +1,7 @@
 ---
 type: decision
 description: Read before changing photo preparation, sizes, or stored-file lifetime.
-version: 1.0.0
+version: 1.1.0
 status: accepted
 date: 2026-08-03
 ---
@@ -69,3 +69,15 @@ of everything prepared, not of everything stored.
 action and stores it as fetched. Convex's runtime has no canvas, so preparing
 there would be a second image pipeline rather than a reuse of this one. Imported
 images are accepted as they come until that is shown to matter.
+
+## Amended 30 November 2026: a second pipeline for bytes sent to the server (APP-1031)
+
+A recipe photo sent through the Gather MCP server reaches Convex as bytes,
+with no person and no canvas between choosing and storing it. Eric chose to
+prepare it there rather than store it as sent: the Node action
+`recipePhotos.attach` runs `sharp` (`convex/lib/preparePhotoBytes.ts`) with the
+same `recipePhoto` preset, upright from EXIF, never upscaled, re-encoded as
+JPEG with no metadata. This is the second image pipeline the last consequence
+above anticipated. It reads its sizes from the same table, so the guarantee
+holds for this door too; there is no crop, so it behaves as a free frame
+confirmed unchanged. `recipeImport` still stores what it fetches.

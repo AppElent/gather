@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/server'
+import { RECIPE_PHOTO_MAX_BYTES } from '../../../convex/lib/recipePhotoLimits'
 import { skillCatalogFor } from './skills'
 import { accountTools } from './tools/account'
 import { calendarTools } from './tools/calendar'
@@ -7,6 +8,7 @@ import {
   registerTools,
   type ToolContext,
 } from './tools/define'
+import { FILES_EXTENSION } from './tools/files'
 import { mealPlanTools } from './tools/mealPlan'
 import { noteTools } from './tools/notes'
 import { recipeTools } from './tools/recipes'
@@ -56,6 +58,11 @@ export async function createGatherMcpServer(
     },
     { instructions: INSTRUCTIONS },
   )
+  // Files go inline only, as base64 in the call (APP-1031): no `upload`, so
+  // no client is handed an upload target.
+  server.server.registerCapabilities({
+    extensions: { [FILES_EXTENSION]: { maxInlineBytes: RECIPE_PHOTO_MAX_BYTES } },
+  })
   registerTools(server, GATHER_MCP_TOOLS, context)
   registerViewResources(server, context, imageOrigin)
   ;(await skillCatalogFor(context.access)).attach(server)

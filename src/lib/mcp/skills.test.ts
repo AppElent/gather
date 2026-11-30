@@ -17,7 +17,11 @@ const GROUPS = [
   { _id: 'group_club', name: 'Club', slug: 'club', role: 'member' },
 ]
 
-type Call = { kind: 'query' | 'mutation'; name: string; args: unknown }
+type Call = {
+  kind: 'query' | 'mutation' | 'action'
+  name: string
+  args: unknown
+}
 
 function fakeBackend(
   responses: Record<string, (args: never) => unknown> = {},
@@ -38,6 +42,7 @@ function fakeBackend(
     calls,
     query: run('query') as GatherBackend['query'],
     mutation: run('mutation') as GatherBackend['mutation'],
+    action: run('action') as GatherBackend['action'],
   }
 }
 

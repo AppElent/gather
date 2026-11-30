@@ -1,15 +1,71 @@
 import { z } from 'zod'
 import { api } from '../../../../convex/_generated/api'
+import type { Id } from '../../../../convex/_generated/dataModel'
+import {
+  photoChunks,
+  RECIPE_PHOTO_MAX_BYTES,
+  RECIPE_PHOTO_TYPES,
+} from '../../../../convex/lib/recipePhotoLimits'
 import {
   asId,
   defineTool,
   groupSlug,
   publicDoc,
+  type ToolContext,
   ToolInputError,
+  toolError,
 } from './define'
+import { type FileInput, fileBytes, fileInput } from './files'
 import { groupId, idempotencyKey, matches } from './shared'
 
 const NOT_FOUND = 'Recipe not found.'
+
+const PHOTO_RULES = {
+  accept: RECIPE_PHOTO_TYPES,
+  maxSize: RECIPE_PHOTO_MAX_BYTES,
+}
+/**
+ * The recipe's photo, as a file the client sends (APP-1031). Stored as the
+ * app stores one: prepared in Convex and kept on the recipe.
+ */
+const photo = fileInput(PHOTO_RULES)
+  .optional()
+  .describe(
+    'A photo of the dish, sent as a file. On update it replaces the current photo; left out, the photo stays.',
+  )
+
+/**
+ * Attach a checked photo. `saved` names what was already written, if
+ * anything: a refusal then says so, so the agent retries the photo alone
+ * instead of writing the rest twice.
+ */
+async function attachPhoto(
+  context: ToolContext,
+  id: Id<'recipes'>,
+  bytes: Uint8Array,
+  saved?: string,
+) {
+  try {
+    await context.backend.action(api.recipePhotos.attach, {
+      id,
+      chunks: photoChunks(bytes),
+    })
+  } catch (error) {
+    if (!saved) throw error
+    throw new ToolInputError(`${saved} without its photo: ${refusalText(error)}`)
+  }
+}
+
+/** The text a refusal would show the agent, to quote inside another. */
+function refusalText(error: unknown) {
+  const [first] = toolError(error).content
+  return first && 'text' in first ? first.text : ''
+}
+
+/** The checked bytes of a photo argument, before anything is written. */
+function photoBytes(file: FileInput | undefined) {
+  return file ? fileBytes(file, PHOTO_RULES) : undefined
+}
 const lines = z.array(z.string().min(1).max(500)).max(200)
 const fields = {
   description: z.string().max(2000).optional(),
@@ -92,20 +148,33 @@ export const recipeTools = [
       idempotencyKey,
       title: z.string().min(1).max(200),
       ...fields,
+      photo,
     },
-    async run({ groupId, ...input }, context) {
+    fileInputs: ['photo'],
+    async run({ groupId, photo, ...input }, context) {
+      const bytes = photoBytes(photo)
       const id = await context.backend.mutation(api.recipes.create, {
         groupSlug: await groupSlug(context, groupId),
         ...input,
       })
-      return { recipeId: id }
+      if (bytes) {
+        // The recipe stands; a retry with the same idempotencyKey finds it
+        // and tries the photo again.
+        await attachPhoto(
+          context,
+          id,
+          bytes,
+          `The recipe was saved (recipeId ${id})`,
+        )
+      }
+      return { recipeId: id, ...(bytes ? { photo: true } : {}) }
     },
   }),
   defineTool({
     name: 'update_recipe',
     title: 'Update recipe',
     description:
-      'Change a recipe that lives in the given Group. Only the fields you pass change; lists you pass replace the whole list. description, rating or servings set to null are cleared. A recipe shared in from another Group is changed from its home Group, not here.',
+      'Change a recipe that lives in the given Group. Only the fields you pass change; lists you pass replace the whole list. description, rating or servings set to null are cleared. A photo replaces the current one. A recipe shared in from another Group is changed from its home Group, not here.',
     access: 'write',
     annotations: { idempotentHint: true },
     input: {
@@ -120,8 +189,11 @@ export const recipeTools = [
       sourceUrl: fields.sourceUrl,
       servings: fields.servings.unwrap().nullable().optional(),
       rating: fields.rating.unwrap().nullable().optional(),
+      photo,
     },
-    async run({ groupId, recipeId, ...changes }, context) {
+    fileInputs: ['photo'],
+    async run({ groupId, recipeId, photo, ...changes }, context) {
+      const bytes = photoBytes(photo)
       const slug = await groupSlug(context, groupId)
       const id = asId<'recipes'>(recipeId)
       const current = await context.backend.query(api.recipes.get, {
@@ -132,24 +204,36 @@ export const recipeTools = [
       // shared-in one reads as missing, even to a Member of its home Group.
       if (!current?.canEdit || current.homeGroupSlug !== slug)
         throw new ToolInputError(NOT_FOUND)
+      // The photo first: if it is refused, nothing has changed.
+      if (bytes) await attachPhoto(context, id, bytes)
+      if (Object.values(changes).every((value) => value === undefined))
+        return { recipeId: id, updated: true }
       // `recipes.update` takes the whole document, so unchanged fields are
       // sent back as they are.
-      await context.backend.mutation(api.recipes.update, {
-        id,
-        title: changes.title ?? current.title,
-        description:
-          changes.description === null
-            ? ''
-            : (changes.description ?? current.description),
-        ingredients: changes.ingredients ?? current.ingredients,
-        steps: changes.steps ?? current.steps,
-        tags: changes.tags ?? current.tags,
-        prepMinutes: changes.prepMinutes ?? current.prepMinutes,
-        sourceUrl: changes.sourceUrl ?? current.sourceUrl,
-        servings:
-          changes.servings === undefined ? current.servings : changes.servings,
-        rating: changes.rating === undefined ? current.rating : changes.rating,
-      })
+      try {
+        await context.backend.mutation(api.recipes.update, {
+          id,
+          title: changes.title ?? current.title,
+          description:
+            changes.description === null
+              ? ''
+              : (changes.description ?? current.description),
+          ingredients: changes.ingredients ?? current.ingredients,
+          steps: changes.steps ?? current.steps,
+          tags: changes.tags ?? current.tags,
+          prepMinutes: changes.prepMinutes ?? current.prepMinutes,
+          sourceUrl: changes.sourceUrl ?? current.sourceUrl,
+          servings:
+            changes.servings === undefined ? current.servings : changes.servings,
+          rating: changes.rating === undefined ? current.rating : changes.rating,
+        })
+      } catch (error) {
+        if (!bytes) throw error
+        // The photo is already in; say so, so the agent sends only the rest.
+        throw new ToolInputError(
+          `The photo was saved, the other changes were not: ${refusalText(error)}`,
+        )
+      }
       return { recipeId: id, updated: true }
     },
   }),
