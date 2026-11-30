@@ -596,6 +596,41 @@ describe('a name open on another store’s list (APP-568)', () => {
     expect(here.elsewhere).toEqual([])
   })
 
+  test('the phone’s day for the Group decides when a repeat is back on the other list', async () => {
+    const s = await seed()
+    await bought(s, s.groceries, 'melk', [12, 8, 4])
+    const utc = new Date().toISOString().slice(0, 10)
+    const tomorrow = new Date(Date.parse(utc) + 86_400_000)
+      .toISOString()
+      .slice(0, 10)
+    await s.t.run(async (ctx) => {
+      const taskId = await ctx.db.insert('tasks', {
+        listId: s.market,
+        title: 'melk',
+        done: false,
+        dueDate: tomorrow,
+        repeat: { mode: 'afterDone', every: 1, unit: 'week' },
+        createdBy: s.userId,
+        order: 0,
+      })
+      await ctx.db.insert('taskCompletions', {
+        groupId: s.groupId,
+        taskId,
+        completedBy: s.userId,
+        completedAt: s.now,
+        completedOn: utc,
+        nextDueDate: tomorrow,
+      })
+    })
+    const there = await s.as.query(api.tasks.groceryHabits, {
+      groupSlug: SLUG,
+      listId: s.groceries,
+      today: tomorrow,
+    })
+    expect(titles(there.suggestions)).toEqual([])
+    expect(titles(there.elsewhere)).toEqual(['melk'])
+  })
+
   test('a list that is not a grocery list does not count', async () => {
     const s = await seed()
     await bought(s, s.groceries, 'melk', [12, 8, 4])
@@ -660,8 +695,27 @@ describe('the hidden names of a list (APP-568)', () => {
       groupSlug: SLUG,
       listId: s.groceries,
       title: stored.key,
+      key: stored.key,
     })
     expect((await read(s)).hidden).toEqual([])
+  })
+
+  test('Undo by title still keys the title, next to a stored key like it', async () => {
+    const s = await seed()
+    // "pindakaas" is kept as "pindakas", "pindakas" as "pindaka".
+    for (const title of ['pindakaas', 'pindakas'])
+      await s.as.mutation(api.taskLists.hideSuggestion, {
+        groupSlug: SLUG,
+        listId: s.groceries,
+        title,
+      })
+    await s.as.mutation(api.taskLists.unhideSuggestion, {
+      groupSlug: SLUG,
+      listId: s.groceries,
+      title: 'pindakas',
+    })
+    // The title's key goes; the stored "pindakas" of "pindakaas" stays.
+    expect((await read(s)).hidden.map((name) => name.key)).toEqual(['pindakas'])
   })
 
   test('Show all again empties them on this list only', async () => {

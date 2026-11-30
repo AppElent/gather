@@ -7,7 +7,7 @@
  * Only the name is stored, so a row shows only the name.
  */
 import { capitalise } from '@gather/core/groceries'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import { NativeSheet } from '../../components/NativeSheet'
@@ -36,7 +36,19 @@ export function HiddenSuggestionsSheet({
   // Names shown again leave the sheet at once; the server's answer then
   // leaves them out for good.
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
-  const hidden = (habits?.hidden ?? []).filter((name) => !gone.has(name.key))
+  const stored = habits?.hidden
+  const hidden = (stored ?? []).filter((name) => !gone.has(name.key))
+  // Once the server no longer has a name, it leaves the gone set, so a name
+  // another member hides again shows here at once.
+  useEffect(() => {
+    if (!stored) return
+    setGone((keys) => {
+      const still = [...keys].filter((key) =>
+        stored.some((name) => name.key === key),
+      )
+      return still.length === keys.size ? keys : new Set(still)
+    })
+  }, [stored])
 
   const leave = (key: string, leaving: boolean) =>
     setGone((keys) => {
@@ -49,7 +61,7 @@ export function HiddenSuggestionsSheet({
   const showAgain = (name: { key: string; title: string }) => {
     leave(name.key, true)
     // By its stored key: a key is not always its own key again (APP-568).
-    actions.unhideSuggestion(list.id, name.key).then(
+    actions.unhideSuggestionKey(list.id, name.key).then(
       () => {
         haptics.selectionChanged()
         if (hidden.length === 1) onClose()

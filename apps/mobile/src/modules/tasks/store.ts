@@ -1076,6 +1076,14 @@ export function useTaskActions() {
       hideSuggestion({ listId: listId as Id<'taskLists'>, groupSlug, title }),
     unhideSuggestion: (listId: string, title: string) =>
       unhideSuggestion({ listId: listId as Id<'taskLists'>, groupSlug, title }),
+    /** By the stored key, from the Hidden suggestions sheet (APP-568). */
+    unhideSuggestionKey: (listId: string, key: string) =>
+      unhideSuggestion({
+        listId: listId as Id<'taskLists'>,
+        groupSlug,
+        title: key,
+        key,
+      }),
     /** Every hidden name back on the list's suggestions (APP-568). */
     unhideAllSuggestions: (listId: string) =>
       unhideAllSuggestions({ listId: listId as Id<'taskLists'>, groupSlug }),
@@ -1158,10 +1166,12 @@ type GroceryHabits = FunctionReturnType<typeof api.tasks.groceryHabits>
 export function useGroceryHabits(listId: string): GroceryHabits | undefined {
   const { group } = useGroup()
   const now = useHourClock()
+  const today = useGroupToday()
   const live = useQuery(api.tasks.groceryHabits, {
     groupSlug: group.slug,
     listId: listId as Id<'taskLists'>,
     now,
+    today,
   })
   const last = useRef<{ key: string; value: GroceryHabits } | null>(null)
   const key = `${group.slug}:${listId}`

@@ -88,7 +88,7 @@ vi.mock('./GroceryFields', () => ({ useGroceryAmountText: () => () => null }))
 vi.mock('./store', () => ({
   useGroceryHabits: () => state.habits,
   useTaskActions: () => ({
-    unhideSuggestion: state.unhideSuggestion,
+    unhideSuggestionKey: state.unhideSuggestion,
     unhideAllSuggestions: state.unhideAllSuggestions,
   }),
 }))
@@ -174,6 +174,31 @@ test('a refused Show again brings the row back', async () => {
   )
   await settle()
   await act(async () => button(view.container, 'Show Bier again').click())
+  await settle()
+  expect(view.container.textContent).toContain('Bier')
+})
+
+test('a name another member hides again shows once the server has it', async () => {
+  // A new element each time, as a live query re-renders the sheet.
+  const sheet = () => (
+    <HiddenSuggestionsSheet list={list} onClose={vi.fn()} onAllShown={vi.fn()} />
+  )
+  const view = mount(sheet())
+  await settle()
+  await act(async () => button(view.container, 'Show Bier again').click())
+  // The server confirms: Bier is no longer hidden.
+  state.habits = { ...state.habits, hidden: [{ key: 'chips', title: 'Chips' }] }
+  view.rerender(sheet())
+  await settle()
+  // Someone hides Bier again while the sheet is open.
+  state.habits = {
+    ...state.habits,
+    hidden: [
+      { key: 'bier', title: 'bier' },
+      { key: 'chips', title: 'Chips' },
+    ],
+  }
+  view.rerender(sheet())
   await settle()
   expect(view.container.textContent).toContain('Bier')
 })

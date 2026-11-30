@@ -1540,6 +1540,9 @@ export const groceryHabits = query({
     groupSlug: v.string(),
     listId: v.id('taskLists'),
     now: v.optional(v.number()),
+    // The phone's day for the Group, so a repeating item back on another
+    // store's list at the Group's midnight counts at once (APP-568).
+    today: v.optional(v.string()),
   },
   returns: v.object({
     habits: v.array(groceryHabitValidator),
@@ -1639,7 +1642,7 @@ export const groceryHabits = query({
     // here (APP-568): the first list in the Group's order names it.
     const otherStore = new Map<string, string>()
     // A repeating item waiting off its list for its next date is not on it.
-    const today = groupToday(group)
+    const today = completionDay(args.today, group.timeZone)
     for (const list of [...grocery].sort((a, b) => a.order - b.order)) {
       if (list._id === target._id) continue
       const onList = (await withEverChecked(ctx, await openOn(list))).filter(
