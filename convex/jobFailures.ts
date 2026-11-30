@@ -14,13 +14,15 @@ import { internalAction, internalMutation, internalQuery } from './_generated/se
  * Reports failed crons and scheduled jobs to Sentry from the deployment itself
  * (APP-1032), so no always-on forwarder is needed. Crons run their target
  * through `runCron`, which makes every run a scheduled job. The hourly `report`
- * cron reads the jobs created since its last run from `_scheduled_functions`,
+ * cron reads the jobs created since its last run from `_scheduled_functions`
+ * (the first run reads all retained jobs),
  * keeps the unfinished and failed ones in `jobFailureWatch`, and posts each
  * failure to the deployment's `SENTRY_DSN`; a job stays watched until it
  * succeeds or its failure is delivered, so a job scheduled weeks ahead or a
  * failed delivery is still reported. Without `SENTRY_DSN` it does nothing.
- * Only the function name and the redacted error text leave the deployment:
- * never arguments, return values, or who scheduled the job. A failure of
+ * Only the function name, the error class and its stack frames leave the
+ * deployment: never the message, arguments, return values, or who scheduled
+ * the job. A failure of
  * `runCron` or `report` itself shows only in the Convex dashboard's logs.
  *
  * Toolkit source: developer-home `standards/sentry-monitoring/examples/convex-job-failures.ts`.
@@ -28,13 +30,10 @@ import { internalAction, internalMutation, internalQuery } from './_generated/se
 
 /** Sentry surface tag of this backend. */
 export const SENTRY_APP = 'gather-convex'
-/** The first run reads jobs created this long before it. */
-const FIRST_RUN_LOOKBACK_MS = 60 * 60 * 1000
 /** Jobs younger than this wait for the next run, so no commit lands behind the cursor. */
 const SETTLE_MS = 60 * 1000
 const SCAN_BATCH = 1000
 const WATCH_PAGE = 200
-const MAX_VALUE_LENGTH = 4000
 
 /** A cron target's arguments for `runCron`, which schedules it at once. */
 export function viaScheduler<
@@ -53,30 +52,42 @@ export const runCron = internalMutation({
 })
 
 /**
- * Moves the cursor over one batch of new jobs and watches each that has not
- * succeeded or been canceled. Returns whether more new jobs wait.
+ * Moves the cursor over one batch of new jobs and watches each that is
+ * unfinished, or failed since the first run. The first run reads every retained
+ * job, so a job queued long before it is still watched. Returns whether more
+ * new jobs wait.
  */
 export const track = internalMutation({
   args: {},
   handler: async (ctx): Promise<boolean> => {
     const now = Date.now()
     const cursor = await ctx.db.query('jobFailureCursor').first()
-    const from = cursor?.scannedThrough ?? now - FIRST_RUN_LOOKBACK_MS
+    const from = cursor?.scannedThrough ?? 0
+    const reportFailedAfter = cursor?.reportFailedAfter ?? now
     const upTo = now - SETTLE_MS
-    const jobs = await ctx.db.system
+    const batch = await ctx.db.system
       .query('_scheduled_functions')
       .withIndex('by_creation_time', (q) =>
         q.gt('_creationTime', from).lte('_creationTime', upTo),
       )
       .take(SCAN_BATCH)
+    const more = batch.length === SCAN_BATCH
+    // A full batch stops before its last creation time, which another job
+    // may share; the next batch reads those jobs again.
+    const edge = batch[batch.length - 1]?._creationTime
+    const kept = more ? batch.filter((job) => job._creationTime < edge) : batch
+    const jobs = kept.length ? kept : batch
     for (const job of jobs) {
-      if (job.state.kind === 'success' || job.state.kind === 'canceled') continue
-      await ctx.db.insert('jobFailureWatch', { jobId: job._id })
+      const state = job.state.kind
+      const watch =
+        state === 'pending' ||
+        state === 'inProgress' ||
+        (state === 'failed' && (job.completedTime ?? now) > reportFailedAfter)
+      if (watch) await ctx.db.insert('jobFailureWatch', { jobId: job._id })
     }
-    const more = jobs.length === SCAN_BATCH
     const scannedThrough = more ? jobs[jobs.length - 1]._creationTime : upTo
     if (cursor) await ctx.db.patch(cursor._id, { scannedThrough })
-    else await ctx.db.insert('jobFailureCursor', { scannedThrough })
+    else await ctx.db.insert('jobFailureCursor', { scannedThrough, reportFailedAfter })
     return more
   },
 })
@@ -197,17 +208,18 @@ export function sentryTarget(dsn: string) {
   }
 }
 
-/** Strips credentials, email addresses, and logged values from error text. */
-export function sanitizeText(value: string) {
-  return value
-    .replace(/Bearer\s+[^\s"']+/gi, 'Bearer [Filtered]')
-    .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+\b/g, '[Filtered]')
-    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[Filtered]')
-    .replace(
-      /([?&](?:token|key|password|secret|email|code|authorization)=)[^&#\s]*/gi,
-      '$1[Filtered]',
-    )
-    .replace(/^(\s*(?:Object|Value):).*$/gm, '$1 [Filtered]')
+/**
+ * The error class and stack frames of a failure's text, never its message:
+ * Convex puts argument keys, IDs and rejected values in validation messages,
+ * and a thrown message can hold user content.
+ */
+export function withholdMessage(error: string) {
+  const lines = error.split('\n')
+  const errorClass = /^(?:Uncaught )?([A-Za-z]*Error)\b/.exec(lines[0])?.[1] ?? 'Error'
+  const frames = lines
+    .filter((line) => /^\s+at [^\s'"]+ \([^\s'"()]+:\d+:\d+\)$|^\s+at [^\s'"()]+:\d+:\d+$/.test(line))
+    .map((line) => line.trim())
+  return [`${errorClass} (message withheld)`, ...frames].join('\n')
 }
 
 /**
@@ -216,7 +228,7 @@ export function sanitizeText(value: string) {
  * into one issue.
  */
 export async function jobFailureEvent(failure: JobFailure, environment: string) {
-  const text = sanitizeText(failure.error)
+  const text = withholdMessage(failure.error)
   const digest = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(`${SENTRY_APP}:${failure.id}`),
@@ -238,7 +250,7 @@ export async function jobFailureEvent(failure: JobFailure, environment: string) 
       values: [
         {
           type: 'ScheduledJobFailed',
-          value: `${failure.name}: ${text}`.slice(0, MAX_VALUE_LENGTH),
+          value: `${failure.name}: ${text}`,
           mechanism: { type: 'convex.scheduler', handled: false },
         },
       ],

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { testConvex } from '../test/convexHarness'
 import { internal } from './_generated/api'
 import crons from './crons'
-import { jobFailureEvent, sanitizeText, sentryTarget } from './jobFailures'
+import { jobFailureEvent, sentryTarget } from './jobFailures'
 
 /**
  * Failed crons and scheduled jobs reach Sentry from the deployment itself
@@ -49,6 +49,14 @@ async function failJob(t: ReturnType<typeof testConvex>) {
   await t.finishAllScheduledFunctions(vi.runAllTimers)
 }
 
+/** A deployment whose reporter has already run once. */
+async function started() {
+  const t = testConvex()
+  await t.action(internal.jobFailures.report, {})
+  later()
+  return t
+}
+
 /** Lets the newest jobs settle before `report` reads them. */
 function later(ms = 2 * MINUTE) {
   vi.setSystemTime(Date.now() + ms)
@@ -74,7 +82,7 @@ describe('every cron', () => {
 
 describe('report', () => {
   test('sends a failed job to Sentry once, without its arguments', async () => {
-    const t = testConvex()
+    const t = await started()
     const sent = stubSentry()
     await failJob(t)
     later()
@@ -107,7 +115,7 @@ describe('report', () => {
   })
 
   test('reports a job scheduled days before it fails', async () => {
-    const t = testConvex()
+    const t = await started()
     const sent = stubSentry()
     await t.run((ctx) =>
       ctx.scheduler.runAfter(3 * DAY, internal.jobFailures.report, { unexpected: true } as never),
@@ -121,8 +129,24 @@ describe('report', () => {
     expect(sent).toHaveLength(1)
   })
 
-  test('retries a failure Sentry refused on the next run', async () => {
+  test('the first run watches jobs queued long before it, not old failures', async () => {
     const t = testConvex()
+    const sent = stubSentry()
+    await failJob(t)
+    await t.run((ctx) =>
+      ctx.scheduler.runAfter(3 * DAY, internal.jobFailures.report, { unexpected: true } as never),
+    )
+    later(2 * DAY)
+    expect(await t.action(internal.jobFailures.report, {})).toBe(0)
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    later()
+    expect(await t.action(internal.jobFailures.report, {})).toBe(1)
+    expect(sent).toHaveLength(1)
+  })
+
+  test('retries a failure Sentry refused on the next run', async () => {
+    const t = await started()
     stubSentry(429)
     await failJob(t)
     later()
@@ -155,11 +179,14 @@ describe('report', () => {
 })
 
 describe('the Sentry event', () => {
-  test('has a stable event ID per job and redacted text', async () => {
+  test('has a stable event ID per job, the error class and its frames', async () => {
     const failure = {
       id: 'job1',
       name: 'energySources:syncSource',
-      error: 'Uncaught Error: fetch https://x.test/?token=abc for a@b.nl failed',
+      error: [
+        'Uncaught Error: fetch https://x.test/?token=abc for a@b.nl failed',
+        '    at handler (../convex/energySources.ts:12:5)',
+      ].join('\n'),
       completedTime: NOW,
     }
     const a = await jobFailureEvent(failure, 'production')
@@ -167,27 +194,23 @@ describe('the Sentry event', () => {
     expect(a.event_id).toMatch(/^[0-9a-f]{32}$/)
     expect(a.event_id).toBe(b.event_id)
     expect(a.exception.values[0].value).toBe(
-      'energySources:syncSource: Uncaught Error: fetch https://x.test/?token=[Filtered] for [Filtered] failed',
+      'energySources:syncSource: Error (message withheld)\nat handler (../convex/energySources.ts:12:5)',
     )
     expect(a.timestamp).toBe(NOW / 1000)
   })
 
-  test('withholds the values in a validation error', async () => {
+  test.each([
+    "ArgumentValidationError: Object contains extra field `note` that is not in the validator.\n\nObject: {note: 'Bel de tandarts'}\nValidator: v.object({})",
+    'ArgumentValidationError: Value does not match validator.\nPath: .note\nValue: "Bel de tandarts"\nValidator: v.literal("x")',
+    'ArgumentValidationError: Found ID "tandarts123" from table `notes`, which does not match the table name in validator `v.id("tasks")`.',
+    "Uncaught ConvexError: {\"note\":\"Bel de tandarts\"}",
+  ])('withholds the message of %s', async (error) => {
     const event = await jobFailureEvent(
-      {
-        id: 'job2',
-        name: 'notes:purgeExpired',
-        error: [
-          'ArgumentValidationError: Object contains extra field `note` that is not in the validator.',
-          '',
-          "Object: {note: 'Bel de tandarts'}",
-          'Validator: v.object({})',
-        ].join('\n'),
-        completedTime: NOW,
-      },
+      { id: 'job2', name: 'mealPlanDrafts:sweep', error, completedTime: NOW },
       'production',
     )
-    expect(event.exception.values[0].value).not.toContain('tandarts')
+    expect(event.exception.values[0].value).not.toMatch(/tandarts|note/)
+    expect(event.exception.values[0].value).toMatch(/Error \(message withheld\)$/)
   })
 
   test('the DSN gives the envelope endpoint and key', () => {
@@ -198,7 +221,4 @@ describe('the Sentry event', () => {
     expect(() => sentryTarget('https://sentry.example.com/7')).toThrow()
   })
 
-  test('sanitizes logged values', () => {
-    expect(sanitizeText('Value: {"secret":1}')).toBe('Value: [Filtered]')
-  })
 })
