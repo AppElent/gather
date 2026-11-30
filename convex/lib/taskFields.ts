@@ -18,6 +18,12 @@ export const taskPriorityValidator = v.union(
   v.literal(4),
 )
 
+/**
+ * Where a grocery item came from (APP-569): `suggestion` is a tap on Maybe
+ * needed. The one value for now; the union can grow later.
+ */
+export const taskAddedViaValidator = v.literal('suggestion')
+
 export const providerConfigValidator = v.object({
   connectionId: v.id('integrationConnections'),
   sourceId: v.string(), // Notion database id / Todoist project id

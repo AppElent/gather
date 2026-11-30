@@ -41,6 +41,7 @@ import {
   listView,
   type SmartLists,
   smartModel,
+  type TaskAddedVia,
   taskFromRow,
   toggled,
   toggledRows,
@@ -1023,11 +1024,16 @@ export function useTaskActions() {
     /**
      * A grocery item with a known amount onto a grocery list: a suggestion or
      * an autocomplete row (APP-311). The server picks its aisle as for any
-     * typed line.
+     * typed line. One from Maybe needed says so (APP-569).
      */
     addGrocery: (
       listId: string,
-      item: { title: string; quantity?: number; unit?: GroceryUnit },
+      item: {
+        title: string
+        quantity?: number
+        unit?: GroceryUnit
+        addedVia?: TaskAddedVia
+      },
     ) =>
       add({
         listId: listId as Id<'taskLists'>,
@@ -1035,6 +1041,7 @@ export function useTaskActions() {
         title: item.title,
         ...(item.quantity !== undefined ? { quantity: item.quantity } : {}),
         ...(item.unit !== undefined ? { unit: item.unit } : {}),
+        ...(item.addedVia ? { addedVia: item.addedVia } : {}),
       }),
     /**
      * An item from the grocery composer (APP-664). The draft's own key goes

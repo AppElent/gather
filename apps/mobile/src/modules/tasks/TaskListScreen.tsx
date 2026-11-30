@@ -75,6 +75,7 @@ import { AppearanceSheet } from './listFace'
 import { PackingProgress, UncheckAll } from './packing'
 import { providerName } from './providerName'
 import { ReorderMode } from './ReorderMode'
+import { SuggestionOrigin } from './SuggestionOrigin'
 import { SectionHeading, SectionsSheet } from './sections'
 import { RenameSheet } from './sheets'
 import { taskSections, useTaskActions, useTaskList } from './store'
@@ -770,7 +771,10 @@ function syncNotice(
   return synced ? `${readOnly} ${t.tasks.list.refreshed}.` : readOnly
 }
 
-/** The due date, priority and labels a list's display settings ask for. */
+/**
+ * The due date, priority and labels a list's display settings ask for, and
+ * what a row always says: its repeat, subtasks, and a grocery item's origin.
+ */
 function TaskMeta({
   task,
   display,
@@ -784,8 +788,9 @@ function TaskMeta({
   /** A wishlist row leads with where to buy it and what it costs. */
   wishlist: boolean
   /**
-   * A grocery row shows the recipe it is for (APP-312). Its aisle is the
-   * heading it sits under (APP-310).
+   * A grocery row shows the recipe it is for (APP-312) and whether it came
+   * from Maybe needed (APP-569). Its aisle is the heading it sits under
+   * (APP-310).
    */
   grocery: boolean
 }) {
@@ -807,8 +812,11 @@ function TaskMeta({
   const repeat = task.repeat
     ? describeRepeat(task.repeat, t.tasks.repeat.summary, locale)
     : task.repeatText
+  // Added from Maybe needed (APP-569): a grocery row says so.
+  const origin = grocery && task.addedVia === 'suggestion'
   const shown =
     buy.length > 0 ||
+    origin ||
     (display.due && task.dueDate) ||
     (display.priority && task.priority) ||
     (display.labels && task.labels.length > 0) ||
@@ -826,6 +834,7 @@ function TaskMeta({
           {buy.join(' \u00b7 ')}
         </Text>
       ) : null}
+      {origin ? <SuggestionOrigin task={task} /> : null}
       {display.due && task.dueDate ? (
         <View style={styles.metaItem}>
           <TASK_ICONS.Calendar

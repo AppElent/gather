@@ -62,7 +62,11 @@ import {
   subtasksOfTask,
 } from './lib/subtasks'
 import { assigneeChange, notifyAssignee } from './lib/taskAssignee'
-import { taskPriorityValidator, taskRepeatValidator } from './lib/taskFields'
+import {
+  taskAddedViaValidator,
+  taskPriorityValidator,
+  taskRepeatValidator,
+} from './lib/taskFields'
 import {
   cancelSend,
   checkedClock,
@@ -436,6 +440,9 @@ const addArgs = {
   // subtask itself. A subtask does not repeat and sits in its parent's
   // section.
   parentTaskId: v.optional(v.id('tasks')),
+  // Added from Maybe needed (APP-569). Kept on a grocery list only, where
+  // the strip is; an app from before sends none.
+  addedVia: v.optional(taskAddedViaValidator),
   idempotencyKey: idempotencyKeyValidator,
 }
 
@@ -513,6 +520,7 @@ export async function prepareTask(
       ...(assignee ?? {}),
       ...(sectionId ? { sectionId } : {}),
       ...(parent ? { parentTaskId: parent._id } : {}),
+      ...(onGroceryList && args.addedVia ? { addedVia: args.addedVia } : {}),
     })
     if (grocery) await askAiOnce(ctx, group._id, grocery, taskId)
     await notifyAssignee(ctx, group._id, taskId, assignee)

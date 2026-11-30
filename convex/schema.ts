@@ -73,6 +73,7 @@ import { recipeFields } from './lib/recipeFields'
 import {
   externalProviderValidator,
   providerConfigValidator,
+  taskAddedViaValidator,
   taskListColorValidator,
   taskListDisplayValidator,
   taskListIconValidator,
@@ -367,6 +368,13 @@ export default defineSchema({
      * from before subtasks draws one as an ordinary row of the list.
      */
     parentTaskId: v.optional(v.id('tasks')),
+    /**
+     * Where a grocery item came from (APP-569): `suggestion` when it was
+     * added from Maybe needed. Set once by `tasks.add` and kept through
+     * edits and moves; a put-back copy is a new item and has none. Absent on
+     * every other item and on every item from before, which show no line.
+     */
+    addedVia: v.optional(taskAddedViaValidator),
   })
     .index('by_list', ['listId'])
     // The end of a list without reading all of it (APP-368).

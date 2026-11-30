@@ -166,7 +166,17 @@ export interface Task {
    * list's row names what it is a step of.
    */
   parentTitle?: string
+  /** The Member who added it; absent on a linked list's row. */
+  createdBy?: string
+  /**
+   * Where a grocery item came from (APP-569): `suggestion` is Maybe needed.
+   * Absent on every other item, and from a server before it.
+   */
+  addedVia?: TaskAddedVia
 }
+
+/** How a grocery item came onto its list (APP-569); one value for now. */
+export type TaskAddedVia = 'suggestion'
 
 export interface TaskReminder {
   date: string
@@ -222,6 +232,8 @@ export interface TaskRow {
   sectionId?: string
   order: number
   parentTaskId?: string
+  createdBy?: string
+  addedVia?: TaskAddedVia
 }
 
 /** A Convex task row as the screens draw it. */
@@ -249,6 +261,8 @@ export function taskFromRow(row: TaskRow): Task {
     sectionId: row.sectionId,
     order: row.order,
     parentTaskId: row.parentTaskId,
+    createdBy: row.createdBy,
+    addedVia: row.addedVia,
   }
 }
 

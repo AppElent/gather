@@ -90,6 +90,8 @@ export function SuggestionStrip({
       title: habit.title,
       ...(habit.quantity !== undefined ? { quantity: habit.quantity } : {}),
       ...(habit.unit !== undefined ? { unit: habit.unit } : {}),
+      // Its row says where it came from (APP-569).
+      addedVia: 'suggestion',
     }).catch(() => leave(habit.key, false))
   }
 
