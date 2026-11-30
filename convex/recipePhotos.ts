@@ -50,8 +50,9 @@ export const attach = action({
     try {
       await ctx.runMutation(api.recipes.setPhoto, { id: args.id, imageId })
     } catch (error) {
-      // No row holds the photo, so nothing else will ever delete it.
-      await ctx.storage.delete(imageId)
+      // No row holds the photo, so nothing else will ever delete it. A
+      // failed delete must not hide the refusal the caller needs.
+      await ctx.storage.delete(imageId).catch(() => {})
       throw error
     }
   },

@@ -21,6 +21,12 @@ import sharp from 'sharp'
 /** `sharp`'s names for the formats a caller may send. */
 const READABLE_FORMATS = new Set(['jpeg', 'png', 'webp'])
 
+/**
+ * The most pixels decoded: a 48 MP phone photo fits, while a small file
+ * that would decode to gigabytes (a huge flat PNG) is refused before it is.
+ */
+export const MAX_INPUT_PIXELS = 50_000_000
+
 /** A photo that is not one, or not one this can read. */
 export const PHOTO_UNREADABLE = 'recipes:photo-unreadable'
 
@@ -30,7 +36,8 @@ export async function preparePhotoBytes(
 ): Promise<Uint8Array<ArrayBuffer>> {
   let format: string | undefined
   try {
-    format = (await sharp(bytes).metadata()).format
+    format = (await sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS }).metadata())
+      .format
   } catch {
     throw new ConvexError({ kind: PHOTO_UNREADABLE })
   }
@@ -38,7 +45,11 @@ export async function preparePhotoBytes(
   if (!format || !READABLE_FORMATS.has(format))
     throw new ConvexError({ kind: PHOTO_UNREADABLE })
   try {
-    const output = await sharp(bytes, { failOn: 'error', animated: false })
+    const output = await sharp(bytes, {
+      failOn: 'error',
+      animated: false,
+      limitInputPixels: MAX_INPUT_PIXELS,
+    })
       .rotate()
       .resize({
         width: preset.maxEdge,

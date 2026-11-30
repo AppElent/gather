@@ -35,15 +35,32 @@ const photo = fileInput(PHOTO_RULES)
   )
 
 /** Put a checked photo on a recipe; Convex prepares and stores it. */
+/**
+ * Attach a checked photo. `saved` names what was already written, if
+ * anything: a refusal then says so, so the agent retries the photo alone
+ * instead of writing the rest twice.
+ */
 async function attachPhoto(
   context: ToolContext,
   id: Id<'recipes'>,
   bytes: Uint8Array,
+  saved?: string,
 ) {
-  await context.backend.action(api.recipePhotos.attach, {
-    id,
-    chunks: photoChunks(bytes),
-  })
+  try {
+    await context.backend.action(api.recipePhotos.attach, {
+      id,
+      chunks: photoChunks(bytes),
+    })
+  } catch (error) {
+    if (!saved) throw error
+    throw new ToolInputError(`${saved} without its photo: ${refusalText(error)}`)
+  }
+}
+
+/** The text a refusal would show the agent, to quote inside another. */
+function refusalText(error: unknown) {
+  const [first] = toolError(error).content
+  return first && 'text' in first ? first.text : ''
 }
 
 /** The checked bytes of a photo argument, before anything is written. */
@@ -142,17 +159,14 @@ export const recipeTools = [
         ...input,
       })
       if (bytes) {
-        try {
-          await attachPhoto(context, id, bytes)
-        } catch (error) {
-          // The recipe stands; a retry with the same idempotencyKey finds it
-          // and tries the photo again.
-          const [first] = toolError(error).content
-          const reason = first && 'text' in first ? first.text : ''
-          throw new ToolInputError(
-            `The recipe was saved (recipeId ${id}) without its photo: ${reason}`,
-          )
-        }
+        // The recipe stands; a retry with the same idempotencyKey finds it
+        // and tries the photo again.
+        await attachPhoto(
+          context,
+          id,
+          bytes,
+          `The recipe was saved (recipeId ${id})`,
+        )
       }
       return { recipeId: id, ...(bytes ? { photo: true } : {}) }
     },
@@ -191,28 +205,36 @@ export const recipeTools = [
       // shared-in one reads as missing, even to a Member of its home Group.
       if (!current?.canEdit || current.homeGroupSlug !== slug)
         throw new ToolInputError(NOT_FOUND)
-      // The photo first: if it cannot be read, nothing has changed.
+      // The photo first: if it is refused, nothing has changed.
       if (bytes) await attachPhoto(context, id, bytes)
       if (Object.values(changes).every((value) => value === undefined))
         return { recipeId: id, updated: true }
       // `recipes.update` takes the whole document, so unchanged fields are
       // sent back as they are.
-      await context.backend.mutation(api.recipes.update, {
-        id,
-        title: changes.title ?? current.title,
-        description:
-          changes.description === null
-            ? ''
-            : (changes.description ?? current.description),
-        ingredients: changes.ingredients ?? current.ingredients,
-        steps: changes.steps ?? current.steps,
-        tags: changes.tags ?? current.tags,
-        prepMinutes: changes.prepMinutes ?? current.prepMinutes,
-        sourceUrl: changes.sourceUrl ?? current.sourceUrl,
-        servings:
-          changes.servings === undefined ? current.servings : changes.servings,
-        rating: changes.rating === undefined ? current.rating : changes.rating,
-      })
+      try {
+        await context.backend.mutation(api.recipes.update, {
+          id,
+          title: changes.title ?? current.title,
+          description:
+            changes.description === null
+              ? ''
+              : (changes.description ?? current.description),
+          ingredients: changes.ingredients ?? current.ingredients,
+          steps: changes.steps ?? current.steps,
+          tags: changes.tags ?? current.tags,
+          prepMinutes: changes.prepMinutes ?? current.prepMinutes,
+          sourceUrl: changes.sourceUrl ?? current.sourceUrl,
+          servings:
+            changes.servings === undefined ? current.servings : changes.servings,
+          rating: changes.rating === undefined ? current.rating : changes.rating,
+        })
+      } catch (error) {
+        if (!bytes) throw error
+        // The photo is already in; say so, so the agent sends only the rest.
+        throw new ToolInputError(
+          `The photo was saved, the other changes were not: ${refusalText(error)}`,
+        )
+      }
       return { recipeId: id, updated: true }
     },
   }),

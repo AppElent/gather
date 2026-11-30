@@ -254,6 +254,21 @@ describe('recipe photos through the MCP files extension', () => {
   })
 
   it.each([
+    ['image/png', [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
+    ['image/webp', [0x52, 0x49, 0x46, 0x46, 1, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]],
+  ])('takes a %s by its signature', async (mimeType, signature) => {
+    const backend = fakeBackend()
+    const bytes = new Uint8Array(64).fill(7)
+    bytes.set(signature)
+    const result = await call(backend, 'create_recipe', {
+      ...CREATE,
+      photo: fileArg(bytes, { mimeType }),
+    })
+    expect(result.isError).toBeFalsy()
+    expect(attachedBytes(backend).bytes).toEqual(Buffer.from(bytes))
+  })
+
+  it.each([
     ['an empty file', fileArg(new Uint8Array(0), { data: undefined }), /is empty/],
     ['a type it does not take', fileArg(jpeg(), { mimeType: 'image/heic' }), /image\/heic/],
     [
@@ -331,6 +346,25 @@ describe('recipe photos through the MCP files extension', () => {
     })
     expect(result.isError).toBe(true)
     expect(backend.calls.map((c) => c.name)).not.toContain('recipes:update')
+  })
+
+  it('says the photo is in when the other changes are refused after it', async () => {
+    const backend = fakeBackend({
+      'recipes:get': () => CURRENT,
+      'recipes:update': () => {
+        throw new ConvexError({ kind: 'recipes:photo-empty' })
+      },
+    })
+    const result = await call(backend, 'update_recipe', {
+      groupId: 'group_home',
+      recipeId: 'recipe_1',
+      title: 'Erwtensoep',
+      photo: fileArg(jpeg()),
+    })
+    expect(result.isError).toBe(true)
+    expect(result.content[0]?.text).toBe(
+      'The photo was saved, the other changes were not: The photo is empty.',
+    )
   })
 
   it('will not put a photo on a recipe only shared into the Group', async () => {

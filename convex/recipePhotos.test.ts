@@ -150,6 +150,24 @@ describe('recipePhotos.attach', () => {
     expect(await storedCount(t)).toBe(0)
   })
 
+  test('refuses a small file that would decode to too many pixels', async () => {
+    const { t, recipeId } = await seed()
+    // 60 MP of one colour compresses to a few kilobytes.
+    const png = await sharp({
+      create: { width: 10_000, height: 6_000, channels: 3, background: '#fff' },
+    })
+      .png()
+      .toBuffer()
+    expect(png.length).toBeLessThan(RECIPE_PHOTO_MAX_BYTES)
+    await expect(
+      t.withIdentity(alice).action(api.recipePhotos.attach, {
+        id: recipeId,
+        chunks: photoChunks(new Uint8Array(png)),
+      }),
+    ).rejects.toThrow(/recipes:photo-unreadable/)
+    expect(await storedCount(t)).toBe(0)
+  })
+
   test('refuses an empty photo and one over the limit', async () => {
     const { t, recipeId } = await seed()
     await expect(

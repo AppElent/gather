@@ -204,7 +204,11 @@ its bytes never pass through the model.
 - `create_recipe` writes the recipe first. When the photo then fails, the
   answer says the recipe was saved without it and names its `recipeId`, so
   the agent retries with `update_recipe` instead of creating a second one.
-  `update_recipe` with only `photo` changes nothing else.
+  `update_recipe` puts the photo in first, so a refused photo changes
+  nothing; when the other changes are refused after it, the answer says the
+  photo was saved. With only `photo` it changes nothing else.
+- `sharp` decodes at most 50 million pixels (`MAX_INPUT_PIXELS`); a small
+  file that would decode to more is refused as unreadable.
 - The photo is a recipe photo like one added in the app: the same storage,
   `imageUrl`, export, and deletion with the recipe or its Group
   ([Stored files](../contracts/stored-files.md)).
