@@ -41,6 +41,15 @@ describe('convexCallFailure', () => {
     expect(convexCallFailure(refusal, 'groups:get', 'query')).toBeNull()
   })
 
+  it('leaves a dropped connection out', () => {
+    const lost = new Error(
+      '[CONVEX A(recipeNutrition:estimateNutrition)] Connection lost while action was in flight\n  Called by client',
+    )
+    expect(
+      convexCallFailure(lost, 'recipeNutrition:estimateNutrition', 'action'),
+    ).toBeNull()
+  })
+
   it('keeps only the function name, kind and error class', () => {
     const failure = convexCallFailure(
       new Error(`${SERVER}\nUncaught TypeError: jane@example.nl`),

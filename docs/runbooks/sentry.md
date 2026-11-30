@@ -141,10 +141,11 @@ Maintainer's hourly incident check files new Sentry issues in Linear.
   (`query`, `mutation`, `action`), one Sentry issue per function, plus the
   client-side stack. It is sent under the client's own tag (`gather-web`,
   `gather-mobile`), never `gather-convex`. An expected `ConvexError` (a refusal)
-  is left out. The SDK marks the error as captured, so an error boundary or
+  is left out, and so is an action the client rejects because its connection
+  dropped. The SDK marks the error as captured, so an error boundary or
   the unhandled-rejection handler does not send it again with its message.
   A `useQuery` failure throws into render and is reported as any render
-  error is, with its message scrubbed but not withheld.
+  error is; the scrubber withholds its `[CONVEX …]` message text.
 
 Do not run `pnpm sentry:convex` against production: Sentry would get each
 scheduled failure twice.

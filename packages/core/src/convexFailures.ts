@@ -52,7 +52,9 @@ export type ConvexCallFailure = {
 /**
  * The failure to report, or `null` for an expected one: a `ConvexError` is a
  * refusal the server meant to send (a keyed refusal, "List not found"), which
- * the UI shows and nobody needs to fix.
+ * the UI shows and nobody needs to fix, and a dropped connection fails an
+ * in-flight action on the device (a phone going to the background), not the
+ * function.
  */
 export function convexCallFailure(
   error: unknown,
@@ -62,8 +64,12 @@ export function convexCallFailure(
   if (isConvexError(error)) return null
   const text =
     error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  if (text.includes(CONNECTION_LOST)) return null
   return { func, kind, errorClass: errorClass(text) }
 }
+
+/** The client's own rejection of an action whose connection dropped. */
+const CONNECTION_LOST = 'Connection lost while action was in flight'
 
 function isConvexError(error: unknown): boolean {
   return (
