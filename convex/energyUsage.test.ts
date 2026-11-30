@@ -963,6 +963,61 @@ describe('two hourly sources of the same thing (APP-727)', () => {
     expect(day?.days[0]?.exportKwh).toBeCloseTo(4.8)
   })
 
+  test('a source keeps its rank after the channel that gave it retired', async () => {
+    const { t, homeId, aliceId } = await seedEnergyGroups()
+    const day = '2026-11-10'
+    await t.run(async (ctx) => {
+      const siteId = await insertSite(ctx, homeId, aliceId)
+      const source = (kind: Doc<'energySources'>['kind']) =>
+        ctx.db.insert('energySources', {
+          groupId: homeId,
+          siteId,
+          kind,
+          label: kind,
+          status: 'ok',
+          connectedByUserId: aliceId,
+        })
+      const homeAssistant = await source('homeAssistant')
+      const enelogic = await source('enelogic')
+      const channel = (
+        sourceId: Id<'energySources'>,
+        retiredAt?: number,
+      ) =>
+        ctx.db.insert('energyChannels', {
+          groupId: homeId,
+          siteId,
+          sourceId,
+          kind: 'gridImport',
+          unit: 'kWh',
+          ...(retiredAt ? { retiredAt } : {}),
+        })
+      // Home Assistant's first meter, retired before the month; then
+      // Enelogic; then Home Assistant's new meter.
+      await channel(homeAssistant, amsterdamDayStart('2026-10-15'))
+      const enelogicId = await channel(enelogic)
+      const replacementId = await channel(homeAssistant)
+      for (const hourStart of amsterdamDayHours(day)) {
+        for (const [channelId, amount] of [
+          [enelogicId, 0.4],
+          [replacementId, 0.5],
+        ] as const) {
+          await ctx.db.insert('energyIntervals', {
+            groupId: homeId,
+            channelId,
+            hourStart,
+            amount,
+            estimated: false,
+          })
+        }
+      }
+      await insertContract(ctx, homeId, siteId, FIXED_TERMS)
+    })
+    const read = await t
+      .withIdentity(bob)
+      .query(api.energyUsage.day, { ...HOME, day, today: '2026-11-20' })
+    expect(read?.days[0]?.importKwh).toBeCloseTo(12)
+  })
+
   test('solar counts once, and a kind only one source has is untouched', async () => {
     const day = await seedTwoSources(
       '2026-11-10',

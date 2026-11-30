@@ -445,7 +445,8 @@ function shareWithin(spans: readonly Span[], day: Span) {
  * beside Enelogic or HomeWizard) count it once, from one source (APP-727):
  * - The first source that has the whole hour counts it: a total, or both
  *   tariffs. Sources rank by when their first channel of that kind was
- *   added, so the one that measured it first stays in charge; a source
+ *   added, retired ones included so every range ranks alike, so the one
+ *   that measured it first stays in charge; a source
  *   added later fills only the hours that one does not have, such as
  *   Enelogic's history from before Home Assistant was connected.
  * - Without a whole hour anywhere, each tariff counts from the first source
@@ -462,6 +463,8 @@ function countedTwice(
     channel: Doc<'energyChannels'>
     intervals: readonly Doc<'energyIntervals'>[]
   }[],
+  /** Every hourly channel of the site, retired ones too: they set the rank. */
+  connected: readonly Doc<'energyChannels'>[],
 ) {
   type Kind = Doc<'energyChannels'>['kind']
   type Part = 't1' | 't2' | 'total'
@@ -479,7 +482,7 @@ function countedTwice(
   // first channel of it was added.
   const parts = new Map<string, Map<Id<'energySources'>, Set<Part>>>()
   const added = new Map<Kind, Map<Id<'energySources'>, number>>()
-  for (const { channel, intervals } of hourly) {
+  for (const channel of connected) {
     const since = added.get(channel.kind) ?? new Map()
     added.set(channel.kind, since)
     since.set(
@@ -489,6 +492,8 @@ function countedTwice(
         channel._creationTime,
       ),
     )
+  }
+  for (const { channel, intervals } of hourly) {
     for (const each of intervals) {
       stored.add(key(channel, each.hourStart))
       ownHours.add(`${channel._id}:${each.hourStart}`)
@@ -736,7 +741,10 @@ export async function computeEnergyRange(
     }
   }
 
-  const twice = countedTwice(hourly)
+  const twice = countedTwice(
+    hourly,
+    channels.filter((each) => !each.manual).map((each) => each.channel),
+  )
   // What each solar and battery channel adds to a day, for payback (APP-1011).
   const channelDays = new Map(
     days.map((day) => [day, new Map<Id<'energyChannels'>, number>()]),
