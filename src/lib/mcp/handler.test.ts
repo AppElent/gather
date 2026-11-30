@@ -6,7 +6,11 @@ import { ConvexError } from 'convex/values'
 import { describe, expect, it } from 'vitest'
 import { groupRefusalError } from '../../../convex/lib/groupAccess'
 import type { McpAccess } from './auth'
-import { type GatherMcpOptions, handleGatherMcpRequest } from './handler'
+import {
+  type GatherMcpOptions,
+  handleGatherMcpRequest,
+  MAX_REQUEST_BODY_BYTES,
+} from './handler'
 import { GATHER_MCP_TOOLS } from './server'
 import { type GatherBackend, GROUP_NOT_FOUND } from './tools/define'
 
@@ -14,7 +18,11 @@ const ORIGIN = 'https://gather.example'
 const READ_WRITE = ['gather:read', 'gather:write']
 const KEY = '7f9c2ba4-e88f-11ee-b9d1-0242ac120002'
 
-type Call = { kind: 'query' | 'mutation'; name: string; args: unknown }
+type Call = {
+  kind: 'query' | 'mutation' | 'action'
+  name: string
+  args: unknown
+}
 
 const GROUPS = [
   {
@@ -47,6 +55,7 @@ function fakeBackend(
     calls,
     query: run('query') as GatherBackend['query'],
     mutation: run('mutation') as GatherBackend['mutation'],
+    action: run('action') as GatherBackend['action'],
   }
 }
 
@@ -186,9 +195,10 @@ describe('Gather MCP endpoint', () => {
     expect(response.status).toBe(405)
   })
 
-  it('refuses a body over 4 MiB with 413 before it reaches a tool', async () => {
+  it('refuses a body over the bound with 413 before it reaches a tool', async () => {
     const backend = fakeBackend()
-    const huge = 'x'.repeat(4 * 1024 * 1024 + 1)
+    // The bound leaves room for a recipe photo sent inline (APP-1031).
+    const huge = 'x'.repeat(MAX_REQUEST_BODY_BYTES + 1)
     for (const body of [
       JSON.stringify({
         jsonrpc: '2.0',

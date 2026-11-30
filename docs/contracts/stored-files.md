@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when uploading, preparing, replacing, or deleting a photo or any Convex stored file.
-version: 2.5.0
+version: 2.6.0
 status: current
 ---
 
@@ -37,6 +37,13 @@ no blob outlives the last row that points at it.
   the id is passed into the mutation and never patched on afterwards. A save
   whose upload failed never became a row. The photo is always optional, so
   "save without it" is the fallback, not a retry queue.
+- **A photo sent as bytes is prepared in Convex** (APP-1031). A recipe photo
+  from the Gather MCP server arrives unprepared, so the Node action
+  `recipePhotos.attach` prepares it with `sharp` (`convex/lib/preparePhotoBytes.ts`)
+  to the same preset (no crop), stores it, and hands the id to
+  `recipes.setPhoto`; when that refuses, the action deletes the file it stored.
+  Bytes `sharp` cannot read as JPEG, PNG or WebP are refused and nothing is
+  stored.
 - **One prepared file is uploaded once** on the phone (`uploadPhotoOnce`): a form
   reopened on a kept draft takes up the upload its closed row started.
 - On the phone, local files are read with `expo-file-system`

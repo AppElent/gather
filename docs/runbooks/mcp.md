@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when connecting to, operating, or changing the Gather MCP server.
-version: 1.6.0
+version: 1.7.0
 ---
 
 # Gather MCP
@@ -63,7 +63,8 @@ Read (`gather:read`): `get_current_user`, `list_groups`, `list_recipes`,
 `list_calendars`, `list_events`, and the view tools `show_week_agenda`, `show_task_list`, and
 `show_recipe` (see [Views](#views)).
 
-Write (`gather:write`): `create_recipe`, `update_recipe`, `plan_meal`,
+Write (`gather:write`): `create_recipe`, `update_recipe` (both take a photo,
+see [Files](#files)), `plan_meal`,
 `create_task_list`,
 `create_task`, `update_task`, `create_note`, `update_note`, `create_event`,
 `update_event`.
@@ -162,14 +163,51 @@ Where the client declares form elicitation (2026-07-28 `clientCapabilities`,
   ("Nothing read: …" for a read), even if the slot has emptied since. The
   retry carries the same arguments and `idempotencyKey`; Gather keeps no
   state between the rounds.
-- The request body is read once, capped at the SDK's 4 MiB
-  (`DEFAULT_MAX_REQUEST_BODY_SIZE`), to see the client's capabilities; a
-  larger body gets `413`.
+- The request body is read once, capped at `MAX_REQUEST_BODY_BYTES` (a
+  recipe photo in base64 plus 1 MiB, see [Files](#files)), to see the
+  client's capabilities; a larger body gets `413`. The SDK is given the same
+  bound.
 
 A client without form elicitation, and every 2025-era client (the stateless
 fallback has no stream to ask on), sees `groupId` required and `plan_meal`
 writes on the first call: the agent asks in chat, as `instructions` and the
 skills tell it to.
+
+## Files
+
+`create_recipe` and `update_recipe` take a recipe photo as a `photo` argument
+through the files extension (`io.modelcontextprotocol/files`, draft spec in
+`modelcontextprotocol/experimental-ext-file-uploads`; APP-1031). The argument
+is a `FileInput` (`id`, `name`, `mimeType`, `size`, `data`) marked
+`x-mcp-file` with its `accept` and `maxSize`, so a host that implements the
+extension (Claude Code does) sends a file the person or the model names, and
+its bytes never pass through the model.
+
+- `server/discover` advertises the extension with `maxInlineBytes` only.
+  Gather takes files inline, as base64 in the `tools/call`; it has no
+  `upload`, so a `FileInput` without `data` is refused.
+- `tools/list` shows `photo` only to a 2026-07-28 client that declares the
+  extension in its `clientCapabilities`. Every other client sees the tools
+  without it. A `tools/call` that sends one anyway is still taken, as the
+  spec requires.
+- Accepted: JPEG, PNG and WebP up to `RECIPE_PHOTO_MAX_BYTES` (4 MiB,
+  `convex/lib/recipePhotoLimits.ts`). The Worker checks the declared type
+  and size, that the decoded bytes match the size, and the file's magic bytes,
+  before any write. HEIC is not accepted yet.
+- The Worker sends the bytes to the Convex Node action `recipePhotos.attach`
+  in 768 KiB chunks (a `v.bytes` value stays under 1 MB, an action's
+  arguments under 5 MiB). It gates the caller first (a read-only connected
+  app is refused), prepares the photo with `sharp` as the app does (upright,
+  at most 1600 px, JPEG, no EXIF; ADR-0010), stores it and calls
+  `recipes.setPhoto`, which checks the Member may edit the recipe and deletes
+  the photo it replaces. The stored file is deleted again when that refuses.
+- `create_recipe` writes the recipe first. When the photo then fails, the
+  answer says the recipe was saved without it and names its `recipeId`, so
+  the agent retries with `update_recipe` instead of creating a second one.
+  `update_recipe` with only `photo` changes nothing else.
+- The photo is a recipe photo like one added in the app: the same storage,
+  `imageUrl`, export, and deletion with the recipe or its Group
+  ([Stored files](../contracts/stored-files.md)).
 
 ## Views
 
