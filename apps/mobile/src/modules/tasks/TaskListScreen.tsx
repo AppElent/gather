@@ -75,7 +75,7 @@ import { AppearanceSheet } from './listFace'
 import { PackingProgress, UncheckAll } from './packing'
 import { providerName } from './providerName'
 import { ReorderMode } from './ReorderMode'
-import { SuggestionOrigin } from './SuggestionOrigin'
+import { SuggestionOrigin, useSuggestionOrigin } from './SuggestionOrigin'
 import { SectionHeading, SectionsSheet } from './sections'
 import { RenameSheet } from './sheets'
 import { taskSections, useTaskActions, useTaskList } from './store'
@@ -125,6 +125,8 @@ export function TaskList({
   const { list, tasks, today, refresh } = useTaskList(listId)
   const actions = useTaskActions()
   const amountText = useGroceryAmountText()
+  // Where an item came from (APP-569): drawn under it and said with it.
+  const originOf = useSuggestionOrigin()
   const undoToast = useUndoToast(
     list?.grocery && list.writable ? GROCERY_BAR_HEIGHT : 0,
   )
@@ -319,40 +321,44 @@ export function TaskList({
       ? { group: list.color, glyph: TASK_LIST_GLYPHS[list.icon] }
       : moduleTile(moduleId)
 
-  const row = (task: Task) => (
-    <TaskRow
-      key={task.id}
-      task={task}
-      writable={list.writable}
-      bar={
-        (list.display.priority && priorityColor(task.priority, tokens)) ||
-        'transparent'
-      }
-      meta={
-        <TaskMeta
-          task={task}
-          display={list.display}
-          today={today}
-          wishlist={wishlist}
-          grocery={grocery}
-        />
-      }
-      trailing={grocery ? <GroceryAmount task={task} /> : undefined}
-      label={
-        grocery
-          ? [task.title, amountText(task.quantity, task.unit)]
-              .filter(Boolean)
-              .join(', ')
-          : undefined
-      }
-      onOpen={() => openTask(task)}
-      menu={{
-        reorder: !linked,
-        sections: sectioned,
-        onAction: (action) => taskSheets.onAction(task, action),
-      }}
-    />
-  )
+  const row = (task: Task) => {
+    const origin = grocery ? originOf(task) : null
+    return (
+      <TaskRow
+        key={task.id}
+        task={task}
+        writable={list.writable}
+        bar={
+          (list.display.priority && priorityColor(task.priority, tokens)) ||
+          'transparent'
+        }
+        meta={
+          <TaskMeta
+            task={task}
+            display={list.display}
+            today={today}
+            wishlist={wishlist}
+            grocery={grocery}
+            origin={origin}
+          />
+        }
+        trailing={grocery ? <GroceryAmount task={task} /> : undefined}
+        label={
+          grocery
+            ? [task.title, amountText(task.quantity, task.unit), origin]
+                .filter(Boolean)
+                .join(', ')
+            : undefined
+        }
+        onOpen={() => openTask(task)}
+        menu={{
+          reorder: !linked,
+          sections: sectioned,
+          onAction: (action) => taskSheets.onAction(task, action),
+        }}
+      />
+    )
+  }
 
   return (
     <>
@@ -781,6 +787,7 @@ function TaskMeta({
   today,
   wishlist,
   grocery,
+  origin,
 }: {
   task: Task
   display: ListDisplay
@@ -793,6 +800,8 @@ function TaskMeta({
    * (APP-310).
    */
   grocery: boolean
+  /** Where a grocery item came from, from `useSuggestionOrigin` (APP-569). */
+  origin: string | null
 }) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
@@ -812,8 +821,6 @@ function TaskMeta({
   const repeat = task.repeat
     ? describeRepeat(task.repeat, t.tasks.repeat.summary, locale)
     : task.repeatText
-  // Added from Maybe needed (APP-569): a grocery row says so.
-  const origin = grocery && task.addedVia === 'suggestion'
   const shown =
     buy.length > 0 ||
     origin ||
@@ -834,7 +841,7 @@ function TaskMeta({
           {buy.join(' \u00b7 ')}
         </Text>
       ) : null}
-      {origin ? <SuggestionOrigin task={task} /> : null}
+      {origin ? <SuggestionOrigin taskId={task.id} text={origin} /> : null}
       {display.due && task.dueDate ? (
         <View style={styles.metaItem}>
           <TASK_ICONS.Calendar

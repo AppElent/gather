@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
 /**
- * A grocery item's "From Maybe needed" line (APP-569): the adder's name only
- * when another Member added it, and none for somebody the Group no longer
- * knows. React Native, Convex and the theme are replaced; the line is real.
+ * A grocery item's "From Maybe needed" words (APP-569): the adder's name only
+ * when another Member added it, none for somebody the Group no longer knows,
+ * and nothing for an item from anywhere else. React Native, Convex and the
+ * theme are replaced; the hook and the line are real.
  */
 import type { ReactNode } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 import { mount, settle } from '../../testing/dom'
-import { SuggestionOrigin } from './SuggestionOrigin'
+import { SuggestionOrigin, useSuggestionOrigin } from './SuggestionOrigin'
 import type { Task } from './types'
 
 const state = vi.hoisted(() => ({ me: 'u-me' as string | undefined }))
@@ -64,8 +65,14 @@ const item = (createdBy?: string): Task => ({
   ...(createdBy ? { createdBy } : {}),
 })
 
+/** The line as a list draws it: the hook's words in `SuggestionOrigin`. */
+function Line({ task }: { task: Task }) {
+  const text = useSuggestionOrigin()(task)
+  return text ? <SuggestionOrigin taskId={task.id} text={text} /> : null
+}
+
 async function line(task: Task) {
-  const view = mount(<SuggestionOrigin task={task} />)
+  const view = mount(<Line task={task} />)
   await settle()
   const text = view.container.querySelector('[data-testid="origin-melk"]')
     ?.textContent
@@ -92,4 +99,8 @@ test('somebody no longer in the Group goes unnamed', async () => {
 test('before the viewer is known, nobody is named', async () => {
   state.me = undefined
   expect(await line(item('u-sanne'))).toBe('From Maybe needed')
+})
+
+test('an item from anywhere else has no line', async () => {
+  expect(await line({ ...item('u-sanne'), addedVia: undefined })).toBeUndefined()
 })
