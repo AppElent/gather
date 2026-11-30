@@ -355,14 +355,17 @@ function convexPreferences(initial: View) {
 /**
  * The root as `useQuery` feeds it: each result through `setState`, so React
  * schedules its passive effects in a later task. `afterCommit` runs in the
- * commit itself, before those effects.
+ * commit itself, before those effects; `afterEffects` once they ran (the
+ * root's own run first, as a child's do).
  */
 function ConnectedRoot({
   store,
   afterCommit,
+  afterEffects,
 }: {
   store: ReturnType<typeof convexPreferences>
   afterCommit?: { current: (() => void) | null }
+  afterEffects?: { current: (() => void) | null }
 }) {
   const [preferences, setPreferences] = useState(store.get)
   useEffect(
@@ -374,6 +377,13 @@ function ConnectedRoot({
     const run = afterCommit?.current
     if (!afterCommit || !run) return
     afterCommit.current = null
+    run()
+  }, [preferences])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per delivered result
+  useEffect(() => {
+    const run = afterEffects?.current
+    if (!afterEffects || !run) return
+    afterEffects.current = null
     run()
   }, [preferences])
   const { view } = preferences
@@ -388,7 +398,10 @@ function ConnectedRoot({
 test('quick taps never show an earlier view, even when its effect runs late', async () => {
   const store = convexPreferences('week')
   const afterCommit: { current: (() => void) | null } = { current: null }
-  const view = mount(createElement(ConnectedRoot, { store, afterCommit }))
+  const afterEffects: { current: (() => void) | null } = { current: null }
+  const view = mount(
+    createElement(ConnectedRoot, { store, afterCommit, afterEffects }),
+  )
   act(() => captured.onView?.('month'))
   act(() => captured.onView?.('agenda'))
   expect(captured.presentation).toBe('agenda')
@@ -400,8 +413,13 @@ test('quick taps never show an earlier view, even when its effect runs late', as
   afterCommit.current = () => store.land()
   globalThis.IS_REACT_ACT_ENVIRONMENT = false
   try {
+    const effectsRan = new Promise<void>((resolve) => {
+      afterEffects.current = resolve
+    })
     store.deliver()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await effectsRan
+    // Let a render the effect asked for commit too.
+    await new Promise((resolve) => setTimeout(resolve, 0))
   } finally {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true
   }
