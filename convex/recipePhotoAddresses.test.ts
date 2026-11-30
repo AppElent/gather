@@ -129,6 +129,7 @@ describe('a recipe photo is private to its Groups', () => {
     const flipped = `${signature[0] === 'A' ? 'B' : 'A'}${signature.slice(1)}`
     expect((await t.fetch(withParam(address, 's', flipped))).status).toBe(404)
     expect((await t.fetch(withParam(address, 's', '!!'))).status).toBe(404)
+    expect((await t.fetch(withParam(address, 's', 'abcde'))).status).toBe(404)
     expect((await t.fetch(withParam(address, 'k', 'nope'))).status).toBe(404)
 
     // Another file under the same signature.

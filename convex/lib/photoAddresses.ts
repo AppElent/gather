@@ -36,7 +36,8 @@ function base64Url(bytes: ArrayBuffer | Uint8Array) {
 }
 
 function fromBase64Url(text: string): Uint8Array<ArrayBuffer> | null {
-  if (!/^[A-Za-z0-9_-]+$/.test(text)) return null
+  // A length of 4n+1 is no base64 at all, and `atob` would throw on it.
+  if (!/^[A-Za-z0-9_-]+$/.test(text) || text.length % 4 === 1) return null
   const padded = text.replace(/-/g, '+').replace(/_/g, '/')
   const binary = atob(padded + '='.repeat((4 - (padded.length % 4)) % 4))
   const bytes = new Uint8Array(binary.length)
