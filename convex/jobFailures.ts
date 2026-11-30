@@ -42,7 +42,12 @@ export function viaScheduler<
   return { fn: getFunctionName(ref), args }
 }
 
-/** Runs a cron's target as a scheduled job, so its failure is recorded. */
+/**
+ * Runs a cron's target as a scheduled job, so its failure is recorded. The
+ * target runs apart from the cron, so Convex's skip-while-running guard no
+ * longer covers it: wrap only targets that finish within the cron's interval
+ * or are safe to run twice at once.
+ */
 export const runCron = internalMutation({
   args: { fn: v.string(), args: v.any() },
   handler: async (ctx, { fn, args }) => {
