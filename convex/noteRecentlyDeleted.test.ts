@@ -367,10 +367,11 @@ describe('the daily purge', () => {
 
   test('is in the cron list', async () => {
     const crons = (await import('./crons')).default as unknown as {
-      crons: Record<string, { name: string }>
+      crons: Record<string, { name: string; args: unknown[] }>
     }
     expect(crons.crons['purge deleted notes']).toMatchObject({
-      name: 'notes:purgeExpired',
+      name: 'jobFailures:runCron',
+      args: [{ fn: 'notes:purgeExpired', args: {} }],
     })
   })
 })

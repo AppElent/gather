@@ -7,7 +7,9 @@ version: 1.2.0
 # Sentry (web and phone)
 
 Implements [Sentry monitoring](../standards/sentry-monitoring.md) for the web app,
-the Expo phone app, and Convex through a log forwarder (see [Convex forwarder](#convex-forwarder)).
+the Expo phone app, and Convex: production reports its own failed crons and
+scheduled jobs ([Production](#production)); a log forwarder serves local runs
+([Convex forwarder](#convex-forwarder)).
 
 ## Project facts
 
@@ -23,7 +25,7 @@ the Expo phone app, and Convex through a log forwarder (see [Convex forwarder](#
 | Phone | `apps/mobile/src/observability/` (`init.ts` imported first by `app/_layout.tsx`; `options.ts` is the policy as plain data). Initialises only with `EXPO_PUBLIC_SENTRY_DSN` in a release bundle (`__DEV__` is off unless `EXPO_PUBLIC_SENTRY_DEBUG=1`). Tag `app=gather-mobile`; environment is the update channel (`preview` / `production`), `development` otherwise. Release is the SDK default (`com.appelent.gather@<version>+<build>`) plus the OTA runtime version and update id; maps match by Metro debug ID (`apps/mobile/metro.config.js`), not by release |
 | Phone errors | The root `ErrorBoundary` in `app/_layout.tsx` renders Expo Router's own error screen and reports once (`report.ts`, once per error object); the Search tab's boundary reports the same way. Anything no boundary catches reaches the SDK's global handler. `Sentry.wrap` wraps the root layout only in a bundle that reports (`sentryEnabled`), because it mounts the report form's provider; its touch breadcrumbs never leave the phone, since `beforeBreadcrumb` drops every category but navigation and network |
 | Phone problem reports | Sentry's own feedback form (APP-439), opened by shaking the phone or by Settings > About > Report a problem (a localized "not available" alert in a bundle that does not report). `init.ts` configures it: no name or email fields, an optional screenshot the member takes (never one from the photo library), Gather's neutrals in light and dark, labels in the app's language. Shake is started by `shake-to-report.ts`, not the SDK, and pauses while a `NativeSheet`, a presented route, a React Native `Modal`, an alert, a prompt, an action sheet, an image picker (or its permission prompt) or the in-app browser is up, then for 600 ms after; the wrappers are `src/observability/native-presentation.ts` and `src/ui/modal.tsx`, and `biome.json` bans the raw imports elsewhere. A config plugin (`plugins/disable-shake-to-edit.js`) turns off iOS shake-to-undo, which would otherwise put its Undo Typing alert over the form |
-| Convex | `scripts/convex-sentry.mjs` (`pnpm sentry:convex`) forwards failed executions from `convex logs --jsonl`. Tag `app=gather-convex` (from the package name). Test: `scripts/convex-sentry.test.mjs` |
+| Convex | Production: `convex/jobFailures.ts` reports failed crons and scheduled jobs (test `convex/jobFailures.test.ts`). Locally: `scripts/convex-sentry.mjs` (`pnpm sentry:convex`) forwards failed executions from `convex logs --jsonl` (test `scripts/convex-sentry.test.mjs`). Tag `app=gather-convex` |
 | Variables | `VITE_SENTRY_DSN`, `VITE_SENTRY_ORG`, `VITE_SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN`, and for the phone `EXPO_PUBLIC_SENTRY_DSN` (EAS `preview`/`production`) plus `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` on EAS for native builds ([environment](environment.md), `env.manifest.ts`). The phone shares the web's Sentry project, told apart by the `app` tag |
 
 ## What is sent, and what never is
@@ -105,28 +107,37 @@ value as `VITE_SENTRY_DSN`) and `CONVEX_DEPLOYMENT`, which the script uses when 
 
 ### Production
 
-Production failures are forwarded by the shared
-[incident inbox](https://github.com/AppElent/developer-home/blob/main/services/incident-inbox/README.md) in `AppElent/developer-home`, not by this repo's
-script (since 17 Nov 2026). One launchd agent on Eric's always-on Mac,
-`com.appelent.incident-inbox` (run from `~/Developer/.services/developer-home`),
-reads `eric-jansen:gather:prod` with the logged-in Convex CLI and sends failed executions to this
-app's Sentry project with the same `app=gather-convex` tag and
-`environment=production`. Its incident poll then files each new Sentry issue in
-Linear (team `APP`, labels `app:gather` and Source `convex`). Events are grouped
-by throwing function and message, so one helper failing under several queries
-is one Sentry issue; the `func` tag still names the query.
+Since 30 Nov 2026 the deployment reports its own failed crons and scheduled
+jobs (APP-1032); the incident inbox on Eric's Mac that forwarded production
+failures is off. `convex/jobFailures.ts` runs every cron's target through
+`jobFailures.runCron`, which makes each run a scheduled job. Its hourly
+`report` cron reads the jobs created since its last run from
+`_scheduled_functions` and watches each one that has not succeeded
+(`jobFailureWatch`, cursor in `jobFailureCursor`) until it succeeds or its
+failure reaches this app's Sentry project, so a job scheduled weeks ahead or a
+delivery Sentry refused is still reported. Tag `app=gather-convex`, `func` = the
+function, `environment=production`, one Sentry issue per failing function. It
+sends the function name and a built-in error class (else `Error`): never the
+message or stack
+(Convex puts argument keys, IDs and values in it) or arguments; the full error
+stays in the Convex dashboard. The
+first run reads every retained job, so jobs queued before the change are
+watched too, but sends no failure older than itself. A failure
+of `runCron` or `report` itself shows only in the Convex dashboard's logs. The
+Maintainer's hourly incident check files new Sentry issues in Linear.
 
-- Log: `~/Library/Logs/incident-inbox.log`. A healthy start logs
-  `convex gather: reading eric-jansen:gather:prod`.
-- Restart: `launchctl kickstart -k "gui/$(id -u)/com.appelent.incident-inbox"`.
-- Deployment, tag and DSN (`SENTRY_DSN_GATHER`) are set in the inbox's `config.mjs` and
-  its env file; change them there, not here.
+- Variable: `SENTRY_DSN` on `limitless-bulldog-972` (production; staging runs
+  on it too), the same public value as `VITE_SENTRY_DSN`. Without it `report`
+  sends nothing. Set it alone with
+  `npx convex env set --prod SENTRY_DSN '<dsn>'`; `env.manifest.ts` routes
+  Infisical `sentry-dsn` there for `pnpm env:apply production --only convex`.
+- Failures of queries, mutations and actions a client calls reach Sentry
+  only when the client lets the error through to its own reporting (the browser, Worker and phone rows above).
+  A failure the UI catches and shows (a form's error state) is not reported
+  (APP-1044).
 
-Do not run `pnpm sentry:convex` against production while the inbox runs:
-Sentry would get each failure twice. The old per-app agent
-`com.appelent.convex-sentry.gather`, its clone `~/Developer/.services/gather`
-and the `convex-sentry-run` wrapper are retired
-([APP-98](https://linear.app/appelent/issue/APP-98), [APP-222](https://linear.app/appelent/issue/APP-222)).
+Do not run `pnpm sentry:convex` against production: Sentry would get each
+scheduled failure twice.
 
 ## Local reporting is off
 

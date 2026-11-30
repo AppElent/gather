@@ -266,6 +266,8 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   // carries no Group id to scope it by (APP-491).
   energyPrices: { exclude: 'reference-data' },
   seedRuns: { exclude: 'bookkeeping' },
+  jobFailureCursor: { exclude: 'bookkeeping' },
+  jobFailureWatch: { exclude: 'bookkeeping' },
 }
 
 type Included = Exclude<ExportTreatment<TableNames>, Excluded>

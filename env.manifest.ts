@@ -250,6 +250,9 @@ export const ENTRIES = [
       },
       // scripts/convex-sentry.mjs, run through `pnpm env:exec local`.
       'local-tooling': { name: 'SENTRY_CONVEX_DSN', environments: ['local'] },
+      // convex/jobFailures.ts reports failed crons and scheduled jobs
+      // (APP-1032). Production only: staging runs on the production backend.
+      'convex-functions': { name: 'SENTRY_DSN', environments: ['production'] },
     },
   },
   {
