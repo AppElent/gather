@@ -539,6 +539,23 @@ export const tasks = {
       onListAmount: 'already on the list ({amount})',
       /** Read out for an autocomplete row. */
       pick: 'Add {name}',
+      /**
+       * The strip's aside when a due name is open on another grocery list,
+       * and so not suggested here (APP-568).
+       */
+      elsewhere: '{name} is already on {list}',
+      /** The list's ⋯ menu row and its sheet (APP-568). */
+      hiddenList: {
+        menu: 'Hidden suggestions',
+        count: { one: '{count} name', other: '{count} names' },
+        title: 'Hidden suggestions',
+        intro: 'Gather no longer suggests these names on the {list} list.',
+        showAgain: 'Show again',
+        showAgainName: 'Show {name} again',
+        showAll: 'Show all again',
+        footer: 'For this list only. To hide one, press and hold a suggestion.',
+        allShown: 'Every name can be suggested again.',
+      },
     },
     /** The undo of Clear checked, refused: the list was cleared since (APP-403). */
     undoSuperseded: 'The list was cleared again since. Nothing was undone.',

@@ -97,6 +97,9 @@ export const list = query({
         aisleOrder: l.aisleOrder ?? null,
         // APP-311: whether the list's "Maybe needed" strip is switched off.
         suggestionsOff: l.suggestionsOff ?? false,
+        // APP-568: how many names a Member hid from its suggestions, for the
+        // list's ⋯ menu row.
+        hiddenSuggestionCount: l.hiddenSuggestions?.length ?? 0,
         // Whether this list's tasks are Gather's own rows, which the `tasks`
         // mutations write. Installed phones write to every `writable` list
         // through those, so a linked list stays false here whatever its
@@ -514,19 +517,44 @@ export const hideSuggestion = mutation({
   },
 })
 
-/** The undo of `hideSuggestion`: the name can be suggested again. */
+/**
+ * The undo of `hideSuggestion`: the name can be suggested again. Takes the
+ * title, as Undo has it, or `key`, the stored key exactly as the Hidden
+ * suggestions sheet has it (APP-568): a key is not always its own key again
+ * ("pindakaas" is kept as "pindakas", which keys to "pindaka").
+ */
 export const unhideSuggestion = mutation({
-  args: { listId: v.id('taskLists'), groupSlug: v.string(), title: v.string() },
+  args: {
+    listId: v.id('taskLists'),
+    groupSlug: v.string(),
+    title: v.string(),
+    key: v.optional(v.string()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const list = await requireSuggestionsList(ctx, args.groupSlug, args.listId)
-    const key = suggestionKey(args.title)
     const hidden = list.hiddenSuggestions ?? []
+    const key = args.key ?? suggestionKey(args.title)
     if (!hidden.includes(key)) return null
     const rest = hidden.filter((name) => name !== key)
     await ctx.db.patch(args.listId, {
       hiddenSuggestions: rest.length ? rest : undefined,
     })
+    return null
+  },
+})
+
+/**
+ * Every hidden name back on a grocery list's suggestions (APP-568): "Show all
+ * again" in the Hidden suggestions sheet.
+ */
+export const unhideAllSuggestions = mutation({
+  args: { listId: v.id('taskLists'), groupSlug: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const list = await requireSuggestionsList(ctx, args.groupSlug, args.listId)
+    if (list.hiddenSuggestions === undefined) return null
+    await ctx.db.patch(args.listId, { hiddenSuggestions: undefined })
     return null
   },
 })

@@ -27,6 +27,7 @@ const state = vi.hoisted(() => ({
   reorders: [] as unknown[][],
   aisles: [] as unknown[][],
   refuse: false,
+  hiddenSuggestionCount: 0,
 }))
 
 vi.mock('react-native', async () => {
@@ -178,6 +179,13 @@ vi.mock('./GroceryFields', () => ({
   useGroceryAmountText: () => () => '',
 }))
 vi.mock('./GroceryListBody', () => ({ GroceryListBody: stub }))
+vi.mock('./HiddenSuggestionsSheet', async () => {
+  const React = await import('react')
+  return {
+    HiddenSuggestionsSheet: () =>
+      React.createElement('div', { 'data-testid': 'hidden-sheet' }),
+  }
+})
 vi.mock('./icons', () => ({
   TASK_ICONS: new Proxy({}, { get: () => stub }),
   TASK_LIST_GLYPHS: {},
@@ -216,6 +224,7 @@ vi.mock('./store', () => ({
       checkedClearedAt: null,
       aisleOrder: ['produce', 'bakery', 'drinks'],
       suggestionsOff: false,
+      hiddenSuggestionCount: state.hiddenSuggestionCount,
       sections: [],
     },
     tasks: state.tasks,
@@ -252,6 +261,7 @@ beforeEach(() => {
   state.reorders = []
   state.aisles = []
   state.refuse = false
+  state.hiddenSuggestionCount = 0
 })
 
 const openReorder = () => {
@@ -307,5 +317,27 @@ test('a refused drop puts back the list as saved, newer items included, and says
   expect(state.reorders.at(-1)?.[1]).toEqual(['a', 'b', 'c'])
   expect(view.container.querySelector('[data-testid="reorder-problem"]')).toBeNull()
 
+  view.unmount()
+})
+
+test('the ⋯ menu has Hidden suggestions only while names are hidden (APP-568)', async () => {
+  const none = mount(<TaskList listId="groceries" moduleId="groceries" />)
+  expect(
+    none.container.querySelector('[data-testid="menu-hidden-suggestions"]'),
+  ).toBeNull()
+  none.unmount()
+
+  state.hiddenSuggestionCount = 3
+  const view = mount(<TaskList listId="groceries" moduleId="groceries" />)
+  const row = view.container.querySelector(
+    '[data-testid="menu-hidden-suggestions"]',
+  ) as HTMLButtonElement
+  expect(row).not.toBeNull()
+  expect(view.container.querySelector('[data-testid="hidden-sheet"]')).toBeNull()
+  act(() => row.click())
+  await settle()
+  expect(
+    view.container.querySelector('[data-testid="hidden-sheet"]'),
+  ).not.toBeNull()
   view.unmount()
 })

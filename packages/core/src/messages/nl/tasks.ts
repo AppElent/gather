@@ -433,6 +433,19 @@ export const tasks = {
       onList: 'staat al op de lijst',
       onListAmount: 'staat al op de lijst ({amount})',
       pick: 'Zet {name} erbij',
+      elsewhere: '{name} staat al op {list}',
+      hiddenList: {
+        menu: 'Verborgen suggesties',
+        count: { one: '{count} naam', other: '{count} namen' },
+        title: 'Verborgen suggesties',
+        intro: 'Deze namen stelt Gather niet meer voor op de lijst {list}.',
+        showAgain: 'Weer tonen',
+        showAgainName: '{name} weer tonen',
+        showAll: 'Alles weer tonen',
+        footer:
+          'Alleen voor deze lijst. Verbergen doe je door een suggestie ingedrukt te houden.',
+        allShown: 'Alle namen kunnen weer worden voorgesteld.',
+      },
     },
     undoSuperseded:
       'De lijst is sindsdien opnieuw gewist. Er is niets ongedaan gemaakt.',
