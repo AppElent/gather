@@ -644,6 +644,20 @@ describe('a recent sign-in before anything is deleted (APP-1034)', () => {
     expect(view.container.textContent).toBe('delete screen: idle')
   })
 
+  test('a second check that fails after the Apple sheet is refused with nothing purged', async () => {
+    state.apple = () => {
+      state.reload = () => Promise.reject(new Error('offline'))
+      return Promise.resolve('continue')
+    }
+    view = render()
+    act(() => deletion.start('wholeAccount'))
+    await settle()
+    expect(state.order).toEqual(['apple'])
+    expect(deletion.state).toMatchObject({ step: 'refused' })
+    const { cause } = deletion.state as { cause: unknown }
+    expect(cause).toBeInstanceOf(SignInNotConfirmed)
+  })
+
   test('leaving while the check is under way deletes nothing', async () => {
     const reload = deferred()
     state.reload = () => reload.promise

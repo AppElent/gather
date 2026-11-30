@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing Group deletion, account deletion, or any table a Group owns.
-version: 3.7.0
+version: 3.8.0
 status: current
 ---
 
@@ -289,6 +289,15 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   browser tab is often older, and finding out after the purge would strand
   the account. The web asks with Clerk's verify dialog when the sign-in is
   older than five minutes, and closing it deletes nothing.
+- **The phone confirms a recent sign-in before anything is deleted too**
+  (APP-1034), for both choices, with the same five minutes
+  (`RECENT_SIGN_IN` in `@gather/core/account-deletion`). Clerk's verify dialog
+  is web-only, so an older sign-in gets an alert: Sign in again ends only the
+  session that confirmed, for a fresh sign-in, and Cancel stops. Neither
+  deletes anything. A check that cannot be made, or finds another account, is
+  refused on the delete screen. The whole account checks once more after the
+  Apple sheet; a grant revoked there stays revoked if that check then stops
+  the run.
 - **Another signed-in tab or device can bring the account back.** It still
   runs `ensureUser`; once the purge has deleted the `users` row, a reload
   there while the login is stranded provisions a new, empty account.
@@ -353,7 +362,8 @@ subscribes `user.created` and `user.updated` and delivers (Clerk → Webhooks
   rows the Group holds, and touches nobody else's.
 - On the phone and the web, a Clerk refusal after the purge has started stays
   on screen, with Try again and Sign out, until one of them succeeds.
-- On the web, nothing is deleted until Clerk has confirmed a recent sign-in.
+- On the phone and the web, nothing is deleted until a sign-in within the
+  last five minutes is confirmed.
 - On the production web, an Apple-linked whole-account deletion revokes the
   Apple grant first; backing out of Apple's popup, or a popup that fails,
   deletes nothing, and a code for another Apple account is never revoked.
