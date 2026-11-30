@@ -110,12 +110,15 @@ value as `VITE_SENTRY_DSN`) and `CONVEX_DEPLOYMENT`, which the script uses when 
 Since 30 Nov 2026 the deployment reports its own failed crons and scheduled
 jobs (APP-1032); the incident inbox on Eric's Mac that forwarded production
 failures is off. `convex/jobFailures.ts` runs every cron's target through
-`jobFailures.runCron`, which makes each run a scheduled job, and its hourly
-`report` cron reads the failed jobs from `_scheduled_functions` and posts each
-to this app's Sentry project: tag `app=gather-convex`, `func` = the function,
-`environment=production`, one Sentry issue per failing function. It sends the
-function name and the redacted error text, never arguments. A job scheduled
-more than 25 hours before it fails is not read (`LOOKBACK_MS`). The
+`jobFailures.runCron`, which makes each run a scheduled job. Its hourly
+`report` cron reads the jobs created since its last run from
+`_scheduled_functions` and watches each one that has not succeeded
+(`jobFailureWatch`, cursor in `jobFailureCursor`) until it succeeds or its
+failure reaches this app's Sentry project, so a job scheduled weeks ahead or a
+delivery Sentry refused is still reported. Tag `app=gather-convex`, `func` = the
+function, `environment=production`, one Sentry issue per failing function. It
+sends the function name and the redacted error text, never arguments. A failure
+of `runCron` or `report` itself shows only in the Convex dashboard's logs. The
 Maintainer's hourly incident check files new Sentry issues in Linear.
 
 - Variable: `SENTRY_DSN` on `limitless-bulldog-972` (production; staging runs

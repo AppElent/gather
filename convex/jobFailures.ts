@@ -7,32 +7,33 @@ import {
 } from 'convex/server'
 import { v } from 'convex/values'
 import { internal } from './_generated/api'
+import type { Id } from './_generated/dataModel'
 import { internalAction, internalMutation, internalQuery } from './_generated/server'
 
 /**
  * Reports failed crons and scheduled jobs to Sentry from the deployment itself
  * (APP-1032), so no always-on forwarder is needed. Crons run their target
- * through `runCron`, which makes every run a scheduled job; the hourly
- * `report` cron reads the failed ones from `_scheduled_functions` and posts
- * each to the deployment's `SENTRY_DSN`. Without that variable it reports
- * nothing. Only the function name and the error text leave the deployment:
- * never arguments, return values, or who scheduled the job.
+ * through `runCron`, which makes every run a scheduled job. The hourly `report`
+ * cron reads the jobs created since its last run from `_scheduled_functions`,
+ * keeps the unfinished and failed ones in `jobFailureWatch`, and posts each
+ * failure to the deployment's `SENTRY_DSN`; a job stays watched until it
+ * succeeds or its failure is delivered, so a job scheduled weeks ahead or a
+ * failed delivery is still reported. Without `SENTRY_DSN` it does nothing.
+ * Only the function name and the redacted error text leave the deployment:
+ * never arguments, return values, or who scheduled the job. A failure of
+ * `runCron` or `report` itself shows only in the Convex dashboard's logs.
  *
  * Toolkit source: developer-home `standards/sentry-monitoring/examples/convex-job-failures.ts`.
  */
 
 /** Sentry surface tag of this backend. */
 export const SENTRY_APP = 'gather-convex'
-/** How often `crons.ts` runs `report`. */
-export const REPORT_EVERY_MS = 60 * 60 * 1000
-/** Failures that completed this long ago are still read, so a late run misses none. */
-const OVERLAP_MS = 10 * 60 * 1000
-/**
- * Jobs created longer ago than this are not read, which bounds each run's
- * reads. A job scheduled further ahead than this is not reported when it fails.
- */
-export const LOOKBACK_MS = 25 * 60 * 60 * 1000
-const PAGE_SIZE = 500
+/** The first run reads jobs created this long before it. */
+const FIRST_RUN_LOOKBACK_MS = 60 * 60 * 1000
+/** Jobs younger than this wait for the next run, so no commit lands behind the cursor. */
+const SETTLE_MS = 60 * 1000
+const SCAN_BATCH = 1000
+const WATCH_PAGE = 200
 const MAX_VALUE_LENGTH = 4000
 
 /** A cron target's arguments for `runCron`, which schedules it at once. */
@@ -51,6 +52,41 @@ export const runCron = internalMutation({
   },
 })
 
+/**
+ * Moves the cursor over one batch of new jobs and watches each that has not
+ * succeeded or been canceled. Returns whether more new jobs wait.
+ */
+export const track = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<boolean> => {
+    const now = Date.now()
+    const cursor = await ctx.db.query('jobFailureCursor').first()
+    const from = cursor?.scannedThrough ?? now - FIRST_RUN_LOOKBACK_MS
+    const upTo = now - SETTLE_MS
+    const jobs = await ctx.db.system
+      .query('_scheduled_functions')
+      .withIndex('by_creation_time', (q) =>
+        q.gt('_creationTime', from).lte('_creationTime', upTo),
+      )
+      .take(SCAN_BATCH)
+    for (const job of jobs) {
+      if (job.state.kind === 'success' || job.state.kind === 'canceled') continue
+      await ctx.db.insert('jobFailureWatch', { jobId: job._id })
+    }
+    const more = jobs.length === SCAN_BATCH
+    const scannedThrough = more ? jobs[jobs.length - 1]._creationTime : upTo
+    if (cursor) await ctx.db.patch(cursor._id, { scannedThrough })
+    else await ctx.db.insert('jobFailureCursor', { scannedThrough })
+    return more
+  },
+})
+
+export type WatchedJob = {
+  watchId: Id<'jobFailureWatch'>
+  state: 'pending' | 'inProgress' | 'success' | 'failed' | 'canceled' | 'gone'
+  failure?: JobFailure
+}
+
 export type JobFailure = {
   id: string
   name: string
@@ -58,67 +94,91 @@ export type JobFailure = {
   completedTime: number
 }
 
-/** One page of the jobs created after `createdAfter` that failed after `failedAfter`. */
-export const failedJobs = internalQuery({
-  args: {
-    createdAfter: v.number(),
-    failedAfter: v.number(),
-    cursor: v.union(v.string(), v.null()),
-  },
-  handler: async (ctx, { createdAfter, failedAfter, cursor }) => {
-    const page = await ctx.db.system
-      .query('_scheduled_functions')
-      .withIndex('by_creation_time', (q) => q.gt('_creationTime', createdAfter))
-      .paginate({ cursor, numItems: PAGE_SIZE })
-    const failures: JobFailure[] = []
-    for (const job of page.page) {
-      if (job.state.kind !== 'failed') continue
-      const completedTime = job.completedTime ?? job.scheduledTime
-      if (completedTime <= failedAfter) continue
-      failures.push({
-        id: job._id,
-        name: job.name,
-        error: job.state.error ?? 'Unknown error',
-        completedTime,
-      })
+/** One page of watched jobs with their current state. */
+export const watched = internalQuery({
+  args: { cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db
+      .query('jobFailureWatch')
+      .paginate({ cursor, numItems: WATCH_PAGE })
+    const jobs: WatchedJob[] = []
+    for (const row of page.page) {
+      const job = await ctx.db.system.get(row.jobId)
+      if (!job) {
+        jobs.push({ watchId: row._id, state: 'gone' })
+      } else if (job.state.kind === 'failed') {
+        jobs.push({
+          watchId: row._id,
+          state: 'failed',
+          failure: {
+            id: job._id,
+            name: job.name,
+            error: job.state.error ?? 'Unknown error',
+            completedTime: job.completedTime ?? job.scheduledTime,
+          },
+        })
+      } else {
+        jobs.push({ watchId: row._id, state: job.state.kind })
+      }
     }
-    return { failures, isDone: page.isDone, cursor: page.continueCursor }
+    return { jobs, isDone: page.isDone, cursor: page.continueCursor }
   },
 })
 
-/** Posts the jobs that failed since the previous run to Sentry. */
+/** Stops watching jobs that finished or whose failure was delivered. */
+export const forget = internalMutation({
+  args: { watchIds: v.array(v.id('jobFailureWatch')) },
+  handler: async (ctx, { watchIds }) => {
+    for (const id of watchIds) {
+      if (await ctx.db.get(id)) await ctx.db.delete(id)
+    }
+  },
+})
+
+/** Posts every watched failure to Sentry; a refused one is retried next run. */
 export const report = internalAction({
   args: {},
   handler: async (ctx): Promise<number> => {
     const dsn = process.env.SENTRY_DSN
     if (!dsn) return 0
     const target = sentryTarget(dsn)
-    const now = Date.now()
     const environment = process.env.SENTRY_ENVIRONMENT || 'production'
+    while (await ctx.runMutation(internal.jobFailures.track, {})) {}
     let cursor: string | null = null
     let sent = 0
+    const refused: string[] = []
     for (;;) {
-      const page: { failures: JobFailure[]; isDone: boolean; cursor: string } =
-        await ctx.runQuery(internal.jobFailures.failedJobs, {
-          createdAfter: now - LOOKBACK_MS,
-          failedAfter: now - REPORT_EVERY_MS - OVERLAP_MS,
-          cursor,
-        })
-      for (const failure of page.failures) {
-        const event = await jobFailureEvent(failure, environment)
-        const response = await fetch(target.url, {
-          method: 'POST',
-          headers: target.headers,
-          body: envelope(event),
-        })
-        if (!response.ok) {
-          throw new Error(`Sentry refused ${failure.name}: HTTP ${response.status}`)
+      const page: { jobs: WatchedJob[]; isDone: boolean; cursor: string } =
+        await ctx.runQuery(internal.jobFailures.watched, { cursor })
+      const done: Id<'jobFailureWatch'>[] = []
+      for (const job of page.jobs) {
+        if (job.state === 'pending' || job.state === 'inProgress') continue
+        if (job.failure) {
+          const event = await jobFailureEvent(job.failure, environment)
+          const status = await fetch(target.url, {
+            method: 'POST',
+            headers: target.headers,
+            body: envelope(event),
+          }).then(
+            (response) => (response.ok ? 0 : response.status),
+            () => -1,
+          )
+          if (status !== 0) {
+            refused.push(`${job.failure.name} (${status < 0 ? 'network' : `HTTP ${status}`})`)
+            continue
+          }
+          sent++
         }
-        sent++
+        done.push(job.watchId)
       }
-      if (page.isDone) return sent
+      if (done.length) await ctx.runMutation(internal.jobFailures.forget, { watchIds: done })
+      if (page.isDone) break
       cursor = page.cursor
     }
+    if (refused.length) {
+      throw new Error(`Sentry refused ${refused.length} failure(s), retried next run: ${refused.join(', ')}`)
+    }
+    return sent
   },
 })
 

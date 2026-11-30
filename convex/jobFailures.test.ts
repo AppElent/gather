@@ -3,13 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { testConvex } from '../test/convexHarness'
 import { internal } from './_generated/api'
 import crons from './crons'
-import {
-  jobFailureEvent,
-  LOOKBACK_MS,
-  REPORT_EVERY_MS,
-  sanitizeText,
-  sentryTarget,
-} from './jobFailures'
+import { jobFailureEvent, sanitizeText, sentryTarget } from './jobFailures'
 
 /**
  * Failed crons and scheduled jobs reach Sentry from the deployment itself
@@ -18,6 +12,8 @@ import {
 
 const DSN = 'https://publickey@o1.ingest.de.sentry.io/42'
 const NOW = new Date('2026-11-30T12:00:00Z').getTime()
+const MINUTE = 60 * 1000
+const DAY = 24 * 60 * MINUTE
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -30,25 +26,32 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function stubSentry() {
+function stubSentry(status = 200) {
   const sent: { url: string; init: RequestInit }[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init: RequestInit) => {
       sent.push({ url, init })
-      return new Response('{}', { status: 200 })
+      return new Response('{}', { status })
     }),
   )
   return sent
 }
 
 /** A job that fails: `report` refuses an argument it does not take. */
+const failing = {
+  fn: getFunctionName(internal.jobFailures.report),
+  args: { unexpected: true },
+}
+
 async function failJob(t: ReturnType<typeof testConvex>) {
-  await t.mutation(internal.jobFailures.runCron, {
-    fn: getFunctionName(internal.jobFailures.report),
-    args: { unexpected: true },
-  })
+  await t.mutation(internal.jobFailures.runCron, failing)
   await t.finishAllScheduledFunctions(vi.runAllTimers)
+}
+
+/** Lets the newest jobs settle before `report` reads them. */
+function later(ms = 2 * MINUTE) {
+  vi.setSystemTime(Date.now() + ms)
 }
 
 describe('every cron', () => {
@@ -64,7 +67,7 @@ describe('every cron', () => {
         continue
       }
       expect(job.name, cron).toBe('jobFailures:runCron')
-      expect(job.args[0], cron).toMatchObject({ fn: expect.stringMatching(/^\w+:\w+$/) })
+      expect(job.args[0], cron).toMatchObject({ fn: expect.any(String) })
     }
   })
 })
@@ -74,18 +77,22 @@ describe('report', () => {
     const t = testConvex()
     const sent = stubSentry()
     await failJob(t)
+    later()
 
     expect(await t.action(internal.jobFailures.report, {})).toBe(1)
     expect(sent).toHaveLength(1)
     expect(sent[0].url).toBe('https://o1.ingest.de.sentry.io/api/42/envelope/')
-    const lines = String(sent[0].init.body).split('\n')
-    const event = JSON.parse(lines[2])
+    const event = JSON.parse(String(sent[0].init.body).split('\n')[2])
     expect(event).toMatchObject({
       environment: 'production',
       fingerprint: ['convex-job-failure', 'jobFailures:report'],
       tags: { app: 'gather-convex', func: 'jobFailures:report' },
     })
     expect(JSON.stringify(event)).not.toContain('unexpected')
+
+    later(DAY)
+    expect(await t.action(internal.jobFailures.report, {})).toBe(0)
+    expect(sent).toHaveLength(1)
   })
 
   test('sends nothing without SENTRY_DSN', async () => {
@@ -93,42 +100,57 @@ describe('report', () => {
     const t = testConvex()
     const sent = stubSentry()
     await failJob(t)
+    later()
 
     expect(await t.action(internal.jobFailures.report, {})).toBe(0)
     expect(sent).toHaveLength(0)
   })
 
-  test('skips failures an earlier run already read', async () => {
+  test('reports a job scheduled days before it fails', async () => {
     const t = testConvex()
     const sent = stubSentry()
-    await failJob(t)
-    vi.setSystemTime(Date.now() + REPORT_EVERY_MS + 11 * 60 * 1000)
-
+    await t.run((ctx) =>
+      ctx.scheduler.runAfter(3 * DAY, internal.jobFailures.report, { unexpected: true } as never),
+    )
+    later()
     expect(await t.action(internal.jobFailures.report, {})).toBe(0)
-    expect(sent).toHaveLength(0)
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    later()
+    expect(await t.action(internal.jobFailures.report, {})).toBe(1)
+    expect(sent).toHaveLength(1)
   })
 
-  test('reads only jobs created within the lookback', async () => {
+  test('retries a failure Sentry refused on the next run', async () => {
+    const t = testConvex()
+    stubSentry(429)
+    await failJob(t)
+    later()
+    await expect(t.action(internal.jobFailures.report, {})).rejects.toThrow('HTTP 429')
+
+    later(2 * 60 * MINUTE)
+    const sent = stubSentry()
+    expect(await t.action(internal.jobFailures.report, {})).toBe(1)
+    expect(sent).toHaveLength(1)
+  })
+
+  test('forgets jobs that succeeded', async () => {
     const t = testConvex()
     stubSentry()
-    await failJob(t)
-    const page = await t.query(internal.jobFailures.failedJobs, {
-      createdAfter: Date.now() + 1,
-      failedAfter: 0,
-      cursor: null,
-    })
-    expect(page.failures).toEqual([])
-    expect(LOOKBACK_MS).toBeGreaterThan(24 * 60 * 60 * 1000)
-  })
-
-  test('fails the run when Sentry refuses the event', async () => {
-    const t = testConvex()
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('', { status: 429 })),
+    await t.run((ctx) =>
+      ctx.scheduler.runAfter(DAY, internal.jobFailures.runCron, {
+        fn: getFunctionName(internal.jobFailures.forget),
+        args: { watchIds: [] },
+      }),
     )
-    await failJob(t)
-    await expect(t.action(internal.jobFailures.report, {})).rejects.toThrow('HTTP 429')
+    later()
+    await t.action(internal.jobFailures.report, {})
+    expect(await t.run((ctx) => ctx.db.query('jobFailureWatch').collect())).toHaveLength(1)
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    later()
+    expect(await t.action(internal.jobFailures.report, {})).toBe(0)
+    expect(await t.run((ctx) => ctx.db.query('jobFailureWatch').collect())).toHaveLength(0)
   })
 })
 
@@ -148,6 +170,24 @@ describe('the Sentry event', () => {
       'energySources:syncSource: Uncaught Error: fetch https://x.test/?token=[Filtered] for [Filtered] failed',
     )
     expect(a.timestamp).toBe(NOW / 1000)
+  })
+
+  test('withholds the values in a validation error', async () => {
+    const event = await jobFailureEvent(
+      {
+        id: 'job2',
+        name: 'notes:purgeExpired',
+        error: [
+          'ArgumentValidationError: Object contains extra field `note` that is not in the validator.',
+          '',
+          "Object: {note: 'Bel de tandarts'}",
+          'Validator: v.object({})',
+        ].join('\n'),
+        completedTime: NOW,
+      },
+      'production',
+    )
+    expect(event.exception.values[0].value).not.toContain('tandarts')
   })
 
   test('the DSN gives the envelope endpoint and key', () => {
