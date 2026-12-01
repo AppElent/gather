@@ -2,12 +2,17 @@
 
 import { ConvexError, v } from 'convex/values'
 import { internal } from './_generated/api'
+import type { Id } from './_generated/dataModel'
 import { action } from './_generated/server'
 import { takeAiCall } from './lib/aiUsage'
 import { anthropicApiKey } from './lib/anthropic'
 import { groupRefusalError } from './lib/groupAccess'
 import { extractRecipeWithAi } from './lib/recipeAiExtract'
-import { extractJsonLdRecipe, htmlToText } from './lib/recipeParsing'
+import {
+  extractJsonLdRecipe,
+  htmlToText,
+  type ParsedRecipe,
+} from './lib/recipeParsing'
 import { isUrlSafeToFetch, safeFetch, storeRemoteImage } from './lib/safeFetch'
 import { requireIdentity } from './lib/sharing'
 
@@ -28,9 +33,17 @@ const NOT_FOUND_MESSAGE =
  * destination the moment it is started, and an import surface that shrugged at
  * which Group it was aimed at is what lets a page decide silently.
  */
+/** What the form is filled in with; typed, as the handler asks `internal`. */
+type ImportedRecipe = Omit<ParsedRecipe, 'imageUrl'> & {
+  imageId: Id<'_storage'> | undefined
+  imageUrl: string | null
+  sourceUrl: string
+  nutritionSource: 'imported' | 'ai' | undefined
+}
+
 export const importFromUrl = action({
   args: { url: v.string(), groupSlug: v.string() },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<ImportedRecipe> => {
     const identity = await requireIdentity(ctx)
 
     // An action has no `ctx.db` and so cannot call `requireGroupBySlug` itself.
@@ -74,7 +87,12 @@ export const importFromUrl = action({
     const imageId = parsed.imageUrl
       ? await storeRemoteImage(ctx, parsed.imageUrl)
       : undefined
-    const imageUrl = imageId ? await ctx.storage.getUrl(imageId) : null
+    // A short-lived address (APP-1039), as the recipe will have once saved.
+    const imageUrl = imageId
+      ? await ctx.runQuery(internal.photoAddressKeys.addressOf, {
+          storageId: imageId,
+        })
+      : null
 
     return {
       title: parsed.title,

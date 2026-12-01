@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when adding a Convex table, changing what "Export your data" contains, or changing who may see a row or column.
-version: 2.5.0
+version: 2.6.0
 status: current
 ---
 
@@ -72,6 +72,8 @@ everything user-owned belongs to a Group or to a person
   body names it by id. Its `storageId` is an omitted column: a note's photo is
   private to its Group ([stored files](stored-files.md)), and a file address in
   the export would work for whoever holds it.
+- **A recipe's photo is left out** (APP-1039): `recipes.imageId` is an
+  omitted column, for the same reason. The recipe itself goes out.
 - **An expense's receipt is left out** (APP-326): `potExpenses.receipt` is an
   omitted column, for the same reason. The expense itself goes out.
 - **Recently deleted notes go out** (APP-346): a note in Recently deleted is
@@ -95,7 +97,8 @@ everything user-owned belongs to a Group or to a person
   identifier like the Clerk id the file never writes), and `watchDevices`
   (`bookkeeping`: a paired watch's key hash and session, a way in rather than
   something the person wrote), and `tvGrants` (`bookkeeping`: a signed-in
-  TV's key hash and name, APP-1006). Tasks in a Notion- or
+  TV's key hash and name, APP-1006), and `photoAddressKeys` (`bookkeeping`:
+  the keys recipe photo addresses are signed with, APP-1039). Tasks in a Notion- or
   Todoist-backed list live in that service and are not in the file.
 - **Bounded reads, assembled on the client.** `dataExport.manifest` names the
   tables and Groups; `dataExport.page` returns at most `PAGE_SIZE` rows of one

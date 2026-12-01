@@ -254,7 +254,8 @@ export const today = internalQuery({
             q.eq('groupId', group._id).eq('date', date),
           )
           .collect()
-      ).map((meal) => withLiveRecipe(ctx, group._id, meal)),
+      // The watch draws no photo, so none is signed.
+      ).map((meal) => withLiveRecipe(ctx, group._id, meal, async () => null)),
     )
     return {
       ok: true as const,

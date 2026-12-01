@@ -660,6 +660,7 @@ describe('what the file contains', () => {
       { table: 'seedRuns', reason: 'bookkeeping' },
       { table: 'jobFailureCursor', reason: 'bookkeeping' },
       { table: 'jobFailureWatch', reason: 'bookkeeping' },
+      { table: 'photoAddressKeys', reason: 'bookkeeping' },
     ])
     expect(data.omittedFields.integrationConnections).toEqual(['accessToken'])
     expect(data.omittedFields.groups).toContain('inviteCode')
@@ -742,8 +743,10 @@ describe('what the file contains', () => {
     const household = groupOf(data, 'household')
     const [recipe] = household.recipes
     expect(recipe.createdByUserId).toBe('Bob')
+    // A recipe's photo is private to its Groups (APP-1039): no address.
     expect(recipe).not.toHaveProperty('imageId')
-    expect(recipe.imageUrl).toEqual(expect.stringContaining('http'))
+    expect(recipe).not.toHaveProperty('imageUrl')
+    expect(data.omittedFields.recipes).toEqual(['imageId'])
     // A Group Alice is not in is dropped from the list, not named.
     expect(recipe.sharedGroupIds).toEqual([])
     expect(household.babyEvents[0].photoUrl).toEqual(

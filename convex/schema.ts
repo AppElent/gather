@@ -1658,4 +1658,7 @@ export default defineSchema({
   // Scheduled jobs that had not succeeded when `report` read them; each stays
   // until it succeeds or its failure reaches Sentry.
   jobFailureWatch: defineTable({ jobId: v.id('_scheduled_functions') }),
+  // convex/photoAddressKeys.ts (APP-1039): the keys recipe photo addresses
+  // are signed with, newest two kept. Nobody's; never exported.
+  photoAddressKeys: defineTable({ secret: v.string() }),
 })

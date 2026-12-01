@@ -109,6 +109,19 @@ function convexUrl(): string {
 	return url;
 }
 
+/**
+ * Where a recipe photo is served from: the deployment's HTTP routes
+ * (`/recipes/photo`, APP-1039), on `.convex.site` beside a cloud deployment's
+ * `.convex.cloud`, and one port up from a local one's.
+ */
+export function convexSiteOrigin(cloudUrl: string): string {
+	const url = new URL(cloudUrl);
+	if (url.hostname.endsWith(".convex.cloud"))
+		url.hostname = url.hostname.replace(/\.convex\.cloud$/, ".convex.site");
+	else if (url.port) url.port = String(Number(url.port) + 1);
+	return url.origin;
+}
+
 export async function handleGatherMcpRequest(
 	request: Request,
 	options: GatherMcpOptions = {},
@@ -167,7 +180,7 @@ export async function handleGatherMcpRequest(
 		options.createBackend?.(access.token) ?? convexBackend(access.token);
 	const imageOrigin = options.createBackend
 		? undefined
-		: new URL(convexUrl()).origin;
+		: convexSiteOrigin(convexUrl());
 	// 2025-era clients get the stateless JSON transport Gather always served;
 	// 2026-07-28 clients (per-request envelope) get the SDK's handler, which
 	// is where skills listing and elicitation round trips live.

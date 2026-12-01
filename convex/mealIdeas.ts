@@ -52,6 +52,7 @@ import {
 import { mealSlotValidator } from './lib/kitchen'
 import { askIdea, askSwaps, type MealIdeaPromptInput } from './lib/mealIdeasAi'
 import { mealAt, mealPreferencesOf, membersOf } from './lib/mealPlan'
+import { recipePhotoSigner } from './lib/photoAddresses'
 import { recipesVisibleIn } from './lib/recipeShares'
 import { requireIdentity } from './lib/sharing'
 import { planMeal } from './mealPlan'
@@ -175,6 +176,7 @@ export const view = internalQuery({
   },
   handler: async (ctx, args) => {
     const { group } = await requireGroupBySlug(ctx, args.groupSlug)
+    const sign = await recipePhotoSigner(ctx)
     const rows = await Promise.all(
       args.picks.map(async (pick) => {
         if (pick.recipeId) {
@@ -187,7 +189,7 @@ export const view = internalQuery({
             title: recipe.title,
             prepMinutes: recipe.prepMinutes,
             rating: recipe.rating,
-            imageUrl: recipe.imageId ? await ctx.storage.getUrl(recipe.imageId) : null,
+            imageUrl: await sign(recipe.imageId),
             reason: pick.reason,
             rulesReason: pick.rulesReason,
             source: pick.source,

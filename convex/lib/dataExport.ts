@@ -152,7 +152,9 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
     index: 'by_group',
     ownedBy: { field: 'userId', othersSee: ['userId', 'role'] },
   },
-  recipes: { scope: 'group', index: 'by_group' },
+  // A recipe's photo is private to its Groups (APP-1039), so no file address
+  // leaves: a `getUrl` address works for whoever holds the file.
+  recipes: { scope: 'group', index: 'by_group', omit: ['imageId'] },
   // An index of `recipes.sharedGroupIds`, which goes out with each recipe.
   recipeShares: { exclude: 'bookkeeping' },
   mealEntries: { scope: 'group', index: 'by_group' },
@@ -268,6 +270,8 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   seedRuns: { exclude: 'bookkeeping' },
   jobFailureCursor: { exclude: 'bookkeeping' },
   jobFailureWatch: { exclude: 'bookkeeping' },
+  // The keys recipe photo addresses are signed with (APP-1039): credentials.
+  photoAddressKeys: { exclude: 'bookkeeping' },
 }
 
 type Included = Exclude<ExportTreatment<TableNames>, Excluded>

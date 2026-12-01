@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when uploading, preparing, replacing, or deleting a photo or any Convex stored file.
-version: 2.6.0
+version: 2.7.0
 status: current
 ---
 
@@ -67,6 +67,20 @@ no blob outlives the last row that points at it.
   receipt by its expense, and a save refuses a file some row already holds,
   so a receipt cannot be borrowed onto another row or kept past its expense.
   The data export leaves the receipt out.
+- **A recipe's photo is private to its Groups** (APP-1039). It never gets a
+  `getUrl` address. Every read that draws one (`recipes.list` and `get`, the
+  meal planner's queries, a URL import) signs a short-lived address on the
+  deployment's `.convex.site`, `/recipes/photo?id=<storageId>&k=<keyId>&s=<signature>`
+  (`convex/lib/photoAddresses.ts`), after its own access check, so a signed-out
+  caller or a non-Member gets none. The address is the credential rather than
+  a token because every place that draws a recipe photo is a plain image
+  element: the web, installed phone builds and the MCP recipe card. The
+  signature is an HMAC of the file id under the newest `photoAddressKeys` row;
+  a cron adds a key every 12 hours and keeps the newest two, so an address
+  works for 12 to 24 hours, and a read that signed re-runs when a key is added.
+  A changed, expired or unsigned address is 404, and so is one for a photo that
+  was replaced or deleted, since its file is gone. The data export leaves the
+  file out.
 - **Group deletion carries storage ids through its steps** rather than deleting
   inline; `cascade.releaseFiles` lets them go after the last page
   ([account deletion](account-deletion.md)). Deleting one child does the same
@@ -80,10 +94,13 @@ no blob outlives the last row that points at it.
 
 - A file uploaded before any row references it. It is the exception to the
   lifetime rule and is not yet handled.
-- Private files other than a note's photos and a receipt. `ctx.storage.getUrl` returns an unguessable but
+- Private files other than a note's photos, a receipt and a recipe's photo. `ctx.storage.getUrl` returns an unguessable but
   unauthenticated URL that never expires: accepted for avatars, headers and
   keepsakes, not for anything a household would mind being readable by whoever
   holds a link.
+
+- A `getUrl` address handed out for a recipe photo before APP-1039. It keeps
+  working until that photo is replaced or deleted.
 
 ## Acceptance
 

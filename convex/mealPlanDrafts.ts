@@ -69,6 +69,7 @@ import {
 } from './lib/groupAccess'
 import { mealSlotValidator, weekPlanWishValidator } from './lib/kitchen'
 import { mealAt, mealPreferencesOf } from './lib/mealPlan'
+import { recipePhotoSigner } from './lib/photoAddresses'
 import { recipesVisibleIn } from './lib/recipeShares'
 import { requireIdentity } from './lib/sharing'
 import { askWeekPlan, type WeekPlanPromptInput } from './lib/weekPlanAi'
@@ -191,6 +192,7 @@ export const list = query({
       shownDrafts(ctx, group._id, args.weekStart),
       mealPreferencesOf(ctx, group._id, []),
     ])
+    const sign = await recipePhotoSigner(ctx)
     const shown = await Promise.all(
       entries.map(async ({ draft, recipe }) => {
           const check = recipe
@@ -208,7 +210,7 @@ export const list = query({
             title: recipe ? recipe.title : (draft.quickMeal ?? ''),
             recipeId: recipe ? recipe._id : undefined,
             prepMinutes: recipe ? recipe.prepMinutes : draft.prepMinutes,
-            imageUrl: recipe?.imageId ? await ctx.storage.getUrl(recipe.imageId) : null,
+            imageUrl: await sign(recipe?.imageId),
             reason: draft.reason,
             source: draft.source,
             // What the start sheet asked for (APP-679); it opens on them again (APP-778).

@@ -46,7 +46,7 @@ export async function claudeViewDomain(endpointUrl: string) {
 /**
  * Views exist for any token that may read; they render read tools and call
  * write tools only when the grant has them. A recipe photo is the one thing
- * a view loads from elsewhere: Convex file storage.
+ * a view loads from elsewhere: the deployment's `/recipes/photo` route.
  */
 export function registerViewResources(
   server: McpServer,

@@ -233,8 +233,10 @@ JSON and text. The pattern is Foundry's (`AppElent/workouts`
 - Copy is in `packages/core/src/messages/*/mcpViews.ts` and follows the host's
   locale (English or Dutch). Colours use the host's style variables first and
   fall back to Gather's sea and lagoon palette, light and dark.
-- The recipe view loads its photo from Convex file storage, so that resource
-  declares the Convex origin in `_meta.ui.csp.resourceDomains`; the others load
+- The recipe view loads its photo from the deployment's short-lived
+  `/recipes/photo` address (APP-1039, [stored files](../contracts/stored-files.md)),
+  so that resource declares the deployment's `.convex.site` origin
+  (`convexSiteOrigin`) in `_meta.ui.csp.resourceDomains`; the others load
   nothing.
 - `_meta.ui.domain` is Claude's sandbox origin for this endpoint, computed per
   request, so each environment gets its own.

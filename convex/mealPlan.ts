@@ -29,6 +29,7 @@ import {
   mealPreferencesOf,
   membersOf,
 } from './lib/mealPlan'
+import { type RecipePhotoSigner, recipePhotoSigner } from './lib/photoAddresses'
 import { recipesVisibleIn } from './lib/recipeShares'
 
 /** The longest range one week read covers, so one answer stays one screen. */
@@ -85,12 +86,14 @@ async function checkedEaters(
 
 /**
  * A stored meal with a live Recipe's title and time over its snapshot, while
- * the Recipe is still visible in the Group (ADR-0027).
+ * the Recipe is still visible in the Group (ADR-0027). `sign` gives its photo
+ * a short-lived address (APP-1039), one signer for the whole read.
  */
 export async function withLiveRecipe(
   ctx: QueryCtx,
   groupId: Id<'groups'>,
   meal: PlannedMeal,
+  sign: RecipePhotoSigner,
 ) {
   const recipe = meal.recipeId ? await ctx.db.get(meal.recipeId) : null
   const live = recipe && isVisibleToGroups(recipe, [groupId]) ? recipe : null
@@ -105,7 +108,7 @@ export async function withLiveRecipe(
     servings: meal.servings,
     note: meal.note,
     eaterIds: meal.eaterIds,
-    imageUrl: live?.imageId ? await ctx.storage.getUrl(live.imageId) : null,
+    imageUrl: await sign(live?.imageId),
   }
 }
 
@@ -163,8 +166,9 @@ export async function weekOf(
     eveningEventsIn(ctx, groupId, from, to),
     ctx.db.get(groupId),
   ])
+  const sign = await recipePhotoSigner(ctx)
   const meals = await Promise.all(
-    rows.map((row) => withLiveRecipe(ctx, groupId, row)),
+    rows.map((row) => withLiveRecipe(ctx, groupId, row, sign)),
   )
   meals.sort(
     (a, b) =>
@@ -199,6 +203,7 @@ export async function candidatesOf(ctx: QueryCtx, groupId: Id<'groups'>) {
       .withIndex('by_group', (q) => q.eq('groupId', groupId))
       .collect(),
   ])
+  const sign = await recipePhotoSigner(ctx)
   return {
     recipes: await Promise.all(
       recipes
@@ -210,9 +215,7 @@ export async function candidatesOf(ctx: QueryCtx, groupId: Id<'groups'>) {
           rating: recipe.rating,
           tags: recipe.tags,
           ingredients: recipe.ingredients,
-          imageUrl: recipe.imageId
-            ? await ctx.storage.getUrl(recipe.imageId)
-            : null,
+          imageUrl: await sign(recipe.imageId),
         })),
     ),
     mealEntries: mealEntries
