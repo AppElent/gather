@@ -14,13 +14,20 @@
  *
  * No `entitlements`: the watch keeps its device key in its own Keychain
  * (default access group, its own App ID) and joins no App Group.
+ *
+ * Its icon is the variant's phone icon (`app.config.ts`, APP-1100), from which
+ * the plugin writes `Assets.xcassets/AppIcon.appiconset` here at prebuild
+ * (generated, git-ignored). The plugin resolves `icon` against this folder, not
+ * the project root, so the app's `./assets/…` path is rebased two levels up.
  */
+const path = require('node:path')
 
 /** @type {import('@bacons/apple-targets/app.plugin').ConfigFunction} */
 module.exports = (config) => ({
   type: 'watch',
   name: 'watch',
   displayName: config.name,
+  icon: path.posix.join('../..', config.icon),
   bundleIdentifier: '.watchkitapp',
   deploymentTarget: '11.0',
   frameworks: ['SwiftUI', 'WatchConnectivity', 'Security', 'Network'],

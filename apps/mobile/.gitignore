@@ -63,3 +63,6 @@ prototypes/**/*-phone.html
 # The watch core's Swift package (targets/Package.swift), if run without --scratch-path
 /targets/.build/
 /targets/.swiftpm/
+
+# Generated at prebuild by @bacons/apple-targets from the target's `icon` (APP-1100)
+/targets/*/Assets.xcassets/AppIcon.appiconset/

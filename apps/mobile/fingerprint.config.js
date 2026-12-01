@@ -28,5 +28,12 @@ module.exports = {
     SourceSkips.AutolinkingConfigPaths |
     SourceSkips.PackageJsonScriptsAll,
   extraSources: [{ type: 'dir', filePath: 'targets', reasons: ['apple-targets'] }],
-  ignorePaths: ['targets/Package.swift', 'targets/watch-core-tests/**', 'targets/.build/**', 'targets/.swiftpm/**'],
+  ignorePaths: [
+    'targets/Package.swift',
+    'targets/watch-core-tests/**',
+    'targets/.build/**',
+    'targets/.swiftpm/**',
+    // Generated at prebuild from the target's `icon` (APP-1100); the source icon is fingerprinted already.
+    'targets/*/Assets.xcassets/AppIcon.appiconset/**',
+  ],
 }
