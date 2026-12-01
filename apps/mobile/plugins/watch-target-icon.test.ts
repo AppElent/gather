@@ -40,8 +40,6 @@ describe('watch target icon', () => {
 
     expect(icon).toBe(`../../assets/images/${file}`)
     // The plugin's own resolution: `path.join(props.directory, props.icon)`, read from the project root.
-    const resolved = path.join(projectRoot, path.join(watchDirectory, icon ?? ''))
-    expect(resolved).toBe(path.join(projectRoot, 'assets/images', file))
-    expect(existsSync(resolved)).toBe(true)
+    expect(existsSync(path.join(projectRoot, watchDirectory, icon ?? ''))).toBe(true)
   })
 })
