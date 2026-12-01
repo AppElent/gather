@@ -150,6 +150,7 @@ export function SuggestionStrip({
         title: habit.title,
         quantity: habit.quantity,
         unit: habit.unit,
+        addedVia: 'suggestion',
       })
       .then(
         () => haptics.itemSaved(),

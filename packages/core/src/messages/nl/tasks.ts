@@ -434,6 +434,8 @@ export const tasks = {
       onListAmount: 'staat al op de lijst ({amount})',
       pick: 'Zet {name} erbij',
       elsewhere: '{name} staat al op {list}',
+      origin: 'Uit Misschien nodig',
+      originBy: 'Uit Misschien nodig · {name}',
       hiddenList: {
         menu: 'Verborgen suggesties',
         count: { one: '{count} naam', other: '{count} namen' },

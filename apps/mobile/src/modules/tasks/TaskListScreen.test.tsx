@@ -28,6 +28,7 @@ const state = vi.hoisted(() => ({
   aisles: [] as unknown[][],
   refuse: false,
   hiddenSuggestionCount: 0,
+  row: null as ((task: Record<string, unknown>) => ReactNode) | null,
 }))
 
 vi.mock('react-native', async () => {
@@ -178,7 +179,13 @@ vi.mock('./GroceryFields', () => ({
   GroceryAmount: stub,
   useGroceryAmountText: () => () => '',
 }))
-vi.mock('./GroceryListBody', () => ({ GroceryListBody: stub }))
+vi.mock('./GroceryListBody', () => ({
+  // Keeps the row the screen hands it, so a test can read a row's props.
+  GroceryListBody: ({ row }: { row: (task: Record<string, unknown>) => ReactNode }) => {
+    state.row = row
+    return null
+  },
+}))
 vi.mock('./HiddenSuggestionsSheet', async () => {
   const React = await import('react')
   return {
@@ -194,6 +201,11 @@ vi.mock('./listFace', () => ({ AppearanceSheet: stub }))
 vi.mock('./packing', () => ({ PackingProgress: stub, UncheckAll: stub }))
 vi.mock('./sections', () => ({ SectionHeading: stub, SectionsSheet: stub }))
 vi.mock('./sheets', () => ({ RenameSheet: stub }))
+vi.mock('./SuggestionOrigin', () => ({
+  SuggestionOrigin: stub,
+  useSuggestionOrigin: () => (task: { addedVia?: string }) =>
+    task.addedVia === 'suggestion' ? 'From Maybe needed · Sanne' : null,
+}))
 vi.mock('./TaskRow', () => ({ TaskRow: stub }))
 vi.mock('./GroceryComposer', () => ({
   AddGrocery: stub,
@@ -339,5 +351,19 @@ test('the ⋯ menu has Hidden suggestions only while names are hidden (APP-568)'
   expect(
     view.container.querySelector('[data-testid="hidden-sheet"]'),
   ).not.toBeNull()
+  view.unmount()
+})
+
+test('VoiceOver hears where a grocery item came from (APP-569)', async () => {
+  const view = mount(<TaskList listId="groceries" moduleId="groceries" />)
+  await settle()
+  const row = state.row
+  if (!row) throw new Error('the grocery body was not drawn')
+  const label = (task: Record<string, unknown>) =>
+    (row(task) as { props: { label?: string } }).props.label
+  expect(
+    label({ ...item('m', 'Melk', 'dairy', 2), addedVia: 'suggestion' }),
+  ).toBe('Melk, From Maybe needed · Sanne')
+  expect(label(item('b', 'Brood', 'bakery', 3))).toBe('Brood')
   view.unmount()
 })

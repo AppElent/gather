@@ -544,6 +544,12 @@ export const tasks = {
        * and so not suggested here (APP-568).
        */
       elsewhere: '{name} is already on {list}',
+      /**
+       * An item's meta line when it was added from the strip (APP-569), with
+       * the adder's name when another Member added it.
+       */
+      origin: 'From Maybe needed',
+      originBy: 'From Maybe needed · {name}',
       /** The list's ⋯ menu row and its sheet (APP-568). */
       hiddenList: {
         menu: 'Hidden suggestions',

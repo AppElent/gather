@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
   },
   unhideSuggestion: vi.fn(),
   unhideAllSuggestions: vi.fn(),
+  addGrocery: vi.fn(),
 }))
 
 vi.mock('react-native', async () => {
@@ -90,6 +91,7 @@ vi.mock('./store', () => ({
   useTaskActions: () => ({
     unhideSuggestionKey: state.unhideSuggestion,
     unhideAllSuggestions: state.unhideAllSuggestions,
+    addGrocery: state.addGrocery,
   }),
 }))
 
@@ -121,6 +123,7 @@ beforeEach(() => {
   }
   state.unhideSuggestion = vi.fn(() => Promise.resolve(null))
   state.unhideAllSuggestions = vi.fn(() => Promise.resolve(null))
+  state.addGrocery = vi.fn(() => Promise.resolve('task'))
 })
 
 const button = (root: HTMLElement, label: string) =>
@@ -236,4 +239,24 @@ test('without one, the aside keeps the press-and-hold hint', async () => {
   const view = mount(<SuggestionStrip list={list} onUndoable={vi.fn()} />)
   await settle()
   expect(view.container.textContent).toContain('Press and hold to hide')
+})
+
+test('a tap adds the name as coming from Maybe needed (APP-569)', async () => {
+  state.habits.suggestions = [{ ...eieren, quantity: 6 }]
+  const view = mount(<SuggestionStrip list={list} onUndoable={vi.fn()} />)
+  await settle()
+  act(() => {
+    ;(
+      view.container.querySelector(
+        '[data-testid="suggestion-eieren"]',
+      ) as HTMLElement
+    ).click()
+  })
+  await settle()
+  expect(state.addGrocery).toHaveBeenCalledWith('ah', {
+    title: 'eieren',
+    quantity: 6,
+    unit: undefined,
+    addedVia: 'suggestion',
+  })
 })

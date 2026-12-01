@@ -761,3 +761,87 @@ describe('the hidden names of a list (APP-568)', () => {
     ).rejects.toThrow()
   })
 })
+
+describe('an item added from Maybe needed (APP-569)', () => {
+  const addFromStrip = (s: Seeded, listId: Id<'taskLists'>, title: string) =>
+    s.as.mutation(api.tasks.add, {
+      groupSlug: SLUG,
+      listId,
+      title,
+      quantity: 2,
+      unit: 'pak',
+      addedVia: 'suggestion',
+    })
+  const addedVia = async (s: Seeded, id: Id<'tasks'>) =>
+    (await s.t.run((ctx) => ctx.db.get(id)))?.addedVia
+
+  test('says where it came from, and the list reads it with who added it', async () => {
+    const s = await seed()
+    const id = await addFromStrip(s, s.groceries, 'melk')
+    const typed = await s.as.mutation(api.tasks.add, {
+      groupSlug: SLUG,
+      listId: s.groceries,
+      title: 'brood',
+    })
+    const rows = await s.as.query(api.tasks.listByList, {
+      groupSlug: SLUG,
+      listId: s.groceries,
+    })
+    expect(rows.find((row) => row._id === id)).toMatchObject({
+      addedVia: 'suggestion',
+      createdBy: s.userId,
+    })
+    expect(rows.find((row) => row._id === typed)?.addedVia).toBeUndefined()
+  })
+
+  test('keeps it through an edit and a move to another store’s list', async () => {
+    const s = await seed()
+    const id = await addFromStrip(s, s.groceries, 'melk')
+    await s.as.mutation(api.tasks.update, {
+      groupSlug: SLUG,
+      taskId: id,
+      title: 'halfvolle melk',
+      quantity: 3,
+    })
+    expect(await addedVia(s, id)).toBe('suggestion')
+    await s.as.mutation(api.tasks.moveToList, {
+      groupSlug: SLUG,
+      taskId: id,
+      listId: s.market,
+    })
+    expect(await addedVia(s, id)).toBe('suggestion')
+  })
+
+  test('is not kept on a list that is not a grocery list', async () => {
+    const s = await seed()
+    const id = await addFromStrip(s, s.chores, 'stofzuigen')
+    expect(await addedVia(s, id)).toBeUndefined()
+  })
+
+  test('a put-back copy is a new item and has none', async () => {
+    const s = await seed()
+    const id = await addFromStrip(s, s.groceries, 'melk')
+    await s.t.run((ctx) => ctx.db.patch(id, { done: true, doneAt: Date.now() }))
+    const copy = await s.as.mutation(api.tasks.putBack, {
+      groupSlug: SLUG,
+      taskId: id,
+      listId: s.groceries,
+    })
+    expect(copy).not.toBe(id)
+    expect(await addedVia(s, copy)).toBeUndefined()
+    expect(await addedVia(s, id)).toBe('suggestion')
+  })
+
+  test('refuses a source it does not know', async () => {
+    const s = await seed()
+    await expect(
+      s.as.mutation(api.tasks.add, {
+        groupSlug: SLUG,
+        listId: s.groceries,
+        title: 'melk',
+        // @ts-expect-error: only `suggestion` exists
+        addedVia: 'typed',
+      }),
+    ).rejects.toThrow()
+  })
+})

@@ -75,6 +75,7 @@ import { AppearanceSheet } from './listFace'
 import { PackingProgress, UncheckAll } from './packing'
 import { providerName } from './providerName'
 import { ReorderMode } from './ReorderMode'
+import { SuggestionOrigin, useSuggestionOrigin } from './SuggestionOrigin'
 import { SectionHeading, SectionsSheet } from './sections'
 import { RenameSheet } from './sheets'
 import { taskSections, useTaskActions, useTaskList } from './store'
@@ -124,6 +125,8 @@ export function TaskList({
   const { list, tasks, today, refresh } = useTaskList(listId)
   const actions = useTaskActions()
   const amountText = useGroceryAmountText()
+  // Where an item came from (APP-569): drawn under it and said with it.
+  const originOf = useSuggestionOrigin()
   const undoToast = useUndoToast(
     list?.grocery && list.writable ? GROCERY_BAR_HEIGHT : 0,
   )
@@ -318,40 +321,44 @@ export function TaskList({
       ? { group: list.color, glyph: TASK_LIST_GLYPHS[list.icon] }
       : moduleTile(moduleId)
 
-  const row = (task: Task) => (
-    <TaskRow
-      key={task.id}
-      task={task}
-      writable={list.writable}
-      bar={
-        (list.display.priority && priorityColor(task.priority, tokens)) ||
-        'transparent'
-      }
-      meta={
-        <TaskMeta
-          task={task}
-          display={list.display}
-          today={today}
-          wishlist={wishlist}
-          grocery={grocery}
-        />
-      }
-      trailing={grocery ? <GroceryAmount task={task} /> : undefined}
-      label={
-        grocery
-          ? [task.title, amountText(task.quantity, task.unit)]
-              .filter(Boolean)
-              .join(', ')
-          : undefined
-      }
-      onOpen={() => openTask(task)}
-      menu={{
-        reorder: !linked,
-        sections: sectioned,
-        onAction: (action) => taskSheets.onAction(task, action),
-      }}
-    />
-  )
+  const row = (task: Task) => {
+    const origin = grocery ? originOf(task) : null
+    return (
+      <TaskRow
+        key={task.id}
+        task={task}
+        writable={list.writable}
+        bar={
+          (list.display.priority && priorityColor(task.priority, tokens)) ||
+          'transparent'
+        }
+        meta={
+          <TaskMeta
+            task={task}
+            display={list.display}
+            today={today}
+            wishlist={wishlist}
+            grocery={grocery}
+            origin={origin}
+          />
+        }
+        trailing={grocery ? <GroceryAmount task={task} /> : undefined}
+        label={
+          grocery
+            ? [task.title, amountText(task.quantity, task.unit), origin]
+                .filter(Boolean)
+                .join(', ')
+            : undefined
+        }
+        onOpen={() => openTask(task)}
+        menu={{
+          reorder: !linked,
+          sections: sectioned,
+          onAction: (action) => taskSheets.onAction(task, action),
+        }}
+      />
+    )
+  }
 
   return (
     <>
@@ -770,13 +777,17 @@ function syncNotice(
   return synced ? `${readOnly} ${t.tasks.list.refreshed}.` : readOnly
 }
 
-/** The due date, priority and labels a list's display settings ask for. */
+/**
+ * The due date, priority and labels a list's display settings ask for, and
+ * what a row always says: its repeat, subtasks, and a grocery item's origin.
+ */
 function TaskMeta({
   task,
   display,
   today,
   wishlist,
   grocery,
+  origin,
 }: {
   task: Task
   display: ListDisplay
@@ -784,10 +795,13 @@ function TaskMeta({
   /** A wishlist row leads with where to buy it and what it costs. */
   wishlist: boolean
   /**
-   * A grocery row shows the recipe it is for (APP-312). Its aisle is the
-   * heading it sits under (APP-310).
+   * A grocery row shows the recipe it is for (APP-312) and whether it came
+   * from Maybe needed (APP-569). Its aisle is the heading it sits under
+   * (APP-310).
    */
   grocery: boolean
+  /** Where a grocery item came from, from `useSuggestionOrigin` (APP-569). */
+  origin: string | null
 }) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
@@ -809,6 +823,7 @@ function TaskMeta({
     : task.repeatText
   const shown =
     buy.length > 0 ||
+    origin ||
     (display.due && task.dueDate) ||
     (display.priority && task.priority) ||
     (display.labels && task.labels.length > 0) ||
@@ -826,6 +841,7 @@ function TaskMeta({
           {buy.join(' \u00b7 ')}
         </Text>
       ) : null}
+      {origin ? <SuggestionOrigin taskId={task.id} text={origin} /> : null}
       {display.due && task.dueDate ? (
         <View style={styles.metaItem}>
           <TASK_ICONS.Calendar
