@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ENTRIES, ENVIRONMENTS } from '../../../env.manifest.ts'
+import { ENTRIES, ENV_CONFIG, ENVIRONMENTS } from '../../../env.manifest.ts'
 import { RESOLVED_MANIFEST } from '../../../scripts/env-source.mjs'
 import type { EnvironmentEntry } from '../../../scripts/lib/env/types.ts'
 
@@ -14,7 +14,13 @@ const namesIn = (environment: string) =>
 
 describe('the manifest', () => {
   it('uses only standard environment names', () => {
-    expect(ENVIRONMENTS).toEqual(['local', 'preview', 'staging', 'production'])
+    expect(ENVIRONMENTS).toEqual([
+      'local',
+      'dev',
+      'preview',
+      'staging',
+      'production',
+    ])
   })
 
   it('is data only: the shared routing supplies consumers and placements', async () => {
@@ -83,7 +89,7 @@ describe('GitHub scoping', () => {
         .filter((p) => p.destination.kind === 'github')
         .map((p) => p.name),
     )
-    for (const environment of ['staging', 'production']) {
+    for (const environment of ['dev', 'staging', 'production']) {
       for (const placement of placementsFor(environment)) {
         if (placement.destination.kind !== 'github') continue
         expect(placement.destination).toEqual({
@@ -154,6 +160,33 @@ describe('what staging may not have', () => {
   })
 })
 
+describe('what dev may have', () => {
+  // `dev` exists only so convex-dev.yml can push main to the shared dev
+  // deployment (APP-1126, deployments standard 1.5.0).
+  const dev = placementsFor('dev')
+
+  it('names the shared dev deployment', () => {
+    expect(ENV_CONFIG.convex.deployments.dev).toBe('basic-ibex-235')
+  })
+
+  it('holds only the dev deploy key, on the dev GitHub Environment', () => {
+    expect(
+      dev.map((p) => ({ name: p.name, destination: p.destination })),
+    ).toEqual([
+      {
+        name: 'CONVEX_DEPLOY_KEY',
+        destination: { kind: 'github', scope: 'dev' },
+      },
+    ])
+  })
+
+  it('never puts a deploy key in a local file', () => {
+    // A deploy key in .env.local makes the local Convex guard deny every
+    // command (deployments.md).
+    expect(namesIn('local')).not.toContain('CONVEX_DEPLOY_KEY')
+  })
+})
+
 describe('auth follows lifetime', () => {
   const clerk = (environment: string) =>
     placementsFor(environment)
@@ -212,10 +245,12 @@ describe('the issue reporter', () => {
       workers[environment] =
         destination?.kind === 'worker'
           ? destination.worker
-          : String(destination?.kind)
+          : (destination?.kind ?? 'none')
     }
     expect(workers).toEqual({
       local: 'file',
+      // `dev` deploys no Worker, only the Convex dev push.
+      dev: 'none',
       preview: 'gather-pr-7',
       staging: 'gather-staging',
       production: 'gather',

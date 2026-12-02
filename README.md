@@ -66,13 +66,13 @@ This project uses the Cloudflare Vite plugin (configured in `vite.config.ts`) an
 
 Both run `check` / `typecheck` / `test` first. Production then runs `convex deploy`, `convex run seed:seedTastingCatalog` and `wrangler deploy`; staging builds and runs `wrangler deploy` only, so for the few minutes until production deploys, a staging feature that needs new Convex functions fails. Both build with `pnpm build`: staging runs the same production bundle prod does, and sample data and the test-login button are absent from both. Credentials live in the `staging` and `production` GitHub Environments (see [deploy](docs/runbooks/deploy.md)).
 
-**Dev is local.** There is no deployed dev environment — dev is `pnpm dev` against your own `convex dev` deployment. The `gather-dev` Worker and `deploy:dev` script below still work, but nothing automated touches them.
+**Dev is local, on a backend CI keeps on `main`.** There is no deployed dev frontend: dev is `pnpm dev` against the shared dev Convex deployment `basic-ibex-235`. After every merge that changes the backend, `.github/workflows/convex-dev.yml` pushes `main`'s functions there, so dev clients, simulators and local web never run older functions than `main` ([shared dev deployment](docs/runbooks/deploy.md#shared-dev-deployment)). The `gather-dev` Worker and `deploy:dev` script below still work, but nothing automated touches the Worker.
 
 Deploying by hand is still possible and is what the npm scripts are for. `deploy:staging` and `deploy:production` run the same steps as `deploy.yml` through `node scripts/env.mjs exec <environment> --only github`, which adds that GitHub Environment's values from Infisical to the one command and writes no file:
 
 1. Deploy to staging: `pnpm run deploy:staging` (`CLOUDFLARE_ENV=staging pnpm build && wrangler deploy`)
 2. Deploy to prod: `pnpm run deploy:production` (`convex deploy` building with the deployed URL, then `convex run seed:seedTastingCatalog` and `wrangler deploy`)
-3. Deploy to dev: `pnpm run deploy:dev` (runs `convex dev --once && convex run seed:seedTastingCatalog && CLOUDFLARE_ENV=dev pnpm run build:development && wrangler deploy`). There is no `dev` environment, so it reads `VITE_*` from your `.env.local` and needs `wrangler login` and an interactive Convex login.
+3. Deploy to dev: `pnpm run deploy:dev` (runs `convex dev --once && convex run seed:seedTastingCatalog && CLOUDFLARE_ENV=dev pnpm run build:development && wrangler deploy`). It does not run through `env.mjs exec` (the manifest's `dev` environment holds only CI's dev deploy key), so it reads `VITE_*` from your `.env.local` and needs `wrangler login` and an interactive Convex login.
 
 `exec` sets every `.env.local` name it does not supply to `""`, so the sample-data flag and the test-user values can't reach a deployed bundle.
 
@@ -100,7 +100,7 @@ shows a "Dev: log in as test user" button on the sign-in screen.
 
 ## Setting up Convex
 
-- Every developer has their own Convex dev deployment. Store its identifiers as `convex-deployment` and `convex-url` under Infisical `/gather`, then run `pnpm run env:apply local`.
+- Worktrees share one Convex dev deployment, `basic-ibex-235`, whose identifiers are `convex-deployment` and `convex-url` under Infisical `/gather`; `pnpm run env:apply local` writes them. CI keeps its functions on `main`; push by hand only when that run failed ([shared dev deployment](docs/runbooks/deploy.md#shared-dev-deployment)).
 - Run `pnpm exec convex dev` to start the Convex server (or `pnpm dev:watch` to run Convex and Vite together).
 - Backend functions live in `convex/` (`recipes.ts`, `groups.ts`, `users.ts`, `lib/sharing.ts`); schema is in `convex/schema.ts`.
 

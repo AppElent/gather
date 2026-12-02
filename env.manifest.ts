@@ -14,6 +14,10 @@
  *   key reach it.
  * - The staging Worker takes the standard name `gather-staging` and serves the
  *   `gather-stg.appelent.nl` custom domain (wrangler.jsonc).
+ * - `dev` is the shared dev Convex deployment every worktree's `.env.local`
+ *   names. Only CI writes to it as an environment: convex-dev.yml pushes main's
+ *   functions there with a dev deploy key (APP-1126). `local` still writes the
+ *   files and the dev deployment's own variables.
  */
 import type { EnvironmentEntry } from './scripts/lib/env/types.ts'
 
@@ -23,7 +27,7 @@ export const ENV_CONFIG = {
   source: { paths: ['/', '/gather'] },
   convex: {
     project: 'eric-jansen:gather',
-    deployments: { production: 'limitless-bulldog-972' },
+    deployments: { dev: 'basic-ibex-235', production: 'limitless-bulldog-972' },
   },
   worker: { name: 'gather' },
   mobile: { path: 'apps/mobile' },
@@ -32,6 +36,7 @@ export const ENV_CONFIG = {
 
 export const ENVIRONMENTS = [
   'local',
+  'dev',
   'preview',
   'staging',
   'production',
@@ -169,12 +174,12 @@ export const ENTRIES = [
     key: 'convexDeployKey',
     infisicalKey: 'convex-deploy-key',
     description:
-      'Deploy key scoping every `convex` command in CI: preview kind in Infisical staging, prod: in prod. Absent from staging by design: a merge must not change the production backend (ADR-0039).',
+      'Deploy key scoping every `convex` command in CI: dev: kind in Infisical dev (convex-dev.yml pushes main to the shared dev deployment), preview kind in staging, prod: in prod. Absent from staging by design: a merge must not change the production backend (ADR-0039). Never in `local`: a deploy key in .env.local makes the Convex guard deny every command.',
     secret: true,
     lands: {
       workflow: {
         name: 'CONVEX_DEPLOY_KEY',
-        environments: ['preview', 'production'],
+        environments: ['dev', 'preview', 'production'],
       },
     },
   },

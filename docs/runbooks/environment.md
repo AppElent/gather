@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when adding or changing an environment variable, an Infisical value, a Convex deployment variable, or a generated env file.
-version: 2.1.1
+version: 2.2.0
 ---
 
 # Environment
@@ -22,13 +22,14 @@ the manifest and `.env.example`, not here.
 
 | Fact | Value |
 | --- | --- |
-| Environments → Infisical environment | `local` → `dev`, `preview` → `staging`, `staging` and `production` → `prod` (the standard map) |
+| Environments → Infisical environment | `local` and `dev` → `dev`, `preview` → `staging`, `staging` and `production` → `prod` (the standard map) |
+| `dev` holds only the dev deploy key | `convex-deploy-key` (a `dev:` key) lands on the `dev` GitHub Environment for `convex-dev.yml`, which pushes `main` to the shared dev deployment ([deploy](deploy.md#shared-dev-deployment)); it never lands in `local` |
 | `staging` holds no Convex deploy key or Convex variables | It runs on the production deployment, which `production` configures ([ADR-0039](../adr/0039-staging-is-a-frontend-on-the-production-backend.md)); the manifest names no `convex.deployments.staging` |
-| Convex | Project `eric-jansen:gather`; production deployment `limitless-bulldog-972`; `local` writes to the deployment the Convex CLI selects |
+| Convex | Project `eric-jansen:gather`; shared dev deployment `basic-ibex-235`, production deployment `limitless-bulldog-972`; `local` writes Convex variables to the dev deployment |
 | Workers | `gather` (production), `gather-staging` (staging), `gather-pr-<N>` (preview, needs `--pr <N>`) |
 | Infisical folders | `/` then `/gather`; `/gather` overrides a same-named root value. `.infisical.json` holds the project reference only |
 | Local apply writes | `.env.local`, `.dev.vars`, `apps/mobile/.env.local` |
-| Remote apply routes to | GitHub (repository scope holds only `PREVIEW_<name>`; `staging`/`production` Environments), Convex, Workers, EAS (`development` from `local`, `preview` from `staging`, `production`) |
+| Remote apply routes to | GitHub (repository scope holds only `PREVIEW_<name>`; `dev`/`staging`/`production` Environments), Convex, Workers, EAS (`development` from `local`, `preview` from `staging`, `production`) |
 | Worktrees | The `t3.json` hook runs `node scripts/workspace.mjs prepare --editor t3`, which writes the three local files from Infisical ([workspaces](../standards/workspaces.md)) |
 | Commands needing deployed values | `pnpm deploy:staging`, `pnpm deploy:production`, `pnpm mobile:update:<channel>`: each runs through `env.mjs exec`, which adds the values to that one command and writes no file. The `preview` channel reads `staging` |
 

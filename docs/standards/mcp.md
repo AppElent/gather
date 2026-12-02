@@ -1,8 +1,8 @@
 ---
 type: standard
 kind: capability
-description: Read when adding or changing an MCP server, its tools, transport, or client authentication.
-version: 4.1.0
+description: Read when adding or changing an MCP server, its tools, skills, elicitation, tasks, transport, or client authentication.
+version: 4.2.0
 applies_to: [web, backend]
 ---
 
@@ -22,9 +22,12 @@ MCP tools are thin, authenticated adapters over the app's own domain services.
 - stdio servers write protocol data only to stdout and diagnostics to stderr.
 - **Required:** a tool that creates data takes a client-supplied idempotency key that the backend enforces: a retry with the same key and input returns the first result, and the same key with other input fails.
 - **Default:** remote endpoints run the MCP SDK's stateless Streamable HTTP transport (no session ID, JSON responses, POST only; GET and DELETE answer `405`) in the app's own route. Use the Cloudflare Agents SDK only when the server needs durable sessions. Local servers use the MCP SDK over stdio.
+- **Default:** a server that serves skills, elicitation, or tasks runs MCP TypeScript SDK 2.x (`@modelcontextprotocol/server`), which speaks protocol revision `2026-07-28`. Serve it through `createMcpHandler` with one server factory, so 2026 clients and the stateless 2025 fallback get the same tools.
+- **Default:** keep the server's `instructions` short: what the app is, the account or shared-data rules, and "IDs come from list tools". Multi-step workflows and domain rules go in [skills](#skills).
 - **Default:** remote user access uses the app's Clerk instance as the OAuth authorization server. See [OAuth with Clerk](#oauth-with-clerk).
 - **Default:** two custom scopes, `<app>:read` and `<app>:write`. Register only the tools the token's scopes allow, so `tools/list` matches what the user granted.
 - **Default:** annotate every tool. Reads set `readOnlyHint`; writes set `destructiveHint: false` and `idempotentHint` truthfully. Offer no delete tools; users delete in the app.
+- **Default:** before a write whose values the agent inferred rather than the user spelled out, ask through [elicitation](#elicitation) when the client supports it; otherwise the instructions tell the agent to confirm in chat first.
 - **Default:** include `get_current_user` (user ID, name, email, granted scopes, server time) so agents can confirm the account and resolve "today".
 - **Default:** return results as `structuredContent` plus the same JSON as text. Errors show validation messages and the backend's user-facing messages only.
 - **Required (shared data):** when data belongs to a group, household, or workspace, every tool takes that scope's ID explicitly, from a `list_<scope>s` tool. Check membership in the tool layer and again in the backend. Answer "not found" alike for a missing record, one in another scope, and a scope the caller is not in.
@@ -104,6 +107,75 @@ app's own operation IDs.
 5. Document the endpoint, how each client connects, the Clerk and backend setup per
    environment, the tool list with required scopes, and limitations.
 
+## Skills
+
+**Default:** a server ships [Agent Skills](https://agentskills.io/specification)
+through the Skills extension (`io.modelcontextprotocol/skills`, beta) for its
+multi-step workflows and domain rules. Clients list them with `skills/list`, read
+the files with `resources/read` under `skill://<name>/…`, and load one only when a
+request matches, so they cost no context until then.
+
+- Keep each skill in `src/lib/mcp/skills/<name>/SKILL.md` (plus any reference
+  files) beside the server. `name` is kebab-case and equals the folder name;
+  `description` says when to use it. Name tools by their exact names.
+- Skills ship and version with the server: change one in the same PR as the tools
+  it describes, and bump its `metadata.version`. Changed files change the
+  published digests, so clients ask the user to approve the new version.
+- Bundle the files at build time (for example Vite `import.meta.glob` with
+  `?raw`) into `memorySkillFiles`, then `SkillsExtension.load` from
+  `@modelcontextprotocol/server/ext/skills`. Workers have no file system.
+- A skill never grants access: tools, scopes, and the backend still decide.
+  Build one catalog per scope set at startup and attach the one the token's
+  scopes match, so a skill about writes is listed, gettable, and readable only
+  with the write scope, as `tools/list` is.
+- Skills hold no user data, secrets, or per-user content. Stay within Claude
+  Code's limits: 100 skills per server, 100 KB per text file, 400 KB per skill.
+
+## Elicitation
+
+On revision `2026-07-28`, a stateless server elicits through multi-round-trip
+requests: the tool returns `inputRequired({ inputRequests: { confirm:
+inputRequired.elicit({ message, requestedSchema }) } })`, and the client retries
+the same call with `inputResponses`. The 2025 stateless fallback has no stream for
+server-to-client requests, so it cannot elicit.
+
+- Elicit only when the request's client capabilities declare `elicitation.form`.
+  Otherwise run the tool as before; the instructions' confirm-in-chat rule covers
+  that client.
+- Read answers with `acceptedContent(ctx.mcpReq.inputResponses, key)` and validate
+  them like any input. Decline or cancel writes nothing and returns a plain
+  "not saved" result.
+- Keep the elicitation to a confirmation or a choice the agent cannot make (for
+  example which group). Never ask for credentials; use OAuth.
+- The retry carries the same idempotency key. Prefer state in the arguments; when
+  a handler needs `requestState`, mint it with `createRequestStateCodec` and
+  `bind` it to the user.
+
+## Tasks
+
+**Optional:** answer a `tools/call` with a task (extension
+`io.modelcontextprotocol/tasks`) only for work that outlasts one request, such as
+a long import or an AI step. Fast tools stay synchronous.
+
+- Answer with `resultType: "task"` only when the request declares the extension,
+  and set `execution.taskSupport` on the tool.
+- Task state lives in the backend (a Convex table keyed by task ID and owner),
+  never in Worker memory: each request builds a new server, and a client may poll
+  `tasks/get` on a new connection. Keep finished results at least an hour and set
+  `ttlMs` to the longest run plus that retention.
+- `tasks/get`, `tasks/update`, and `tasks/cancel` resolve identity and answer
+  "not found" for another user's task. A cancelled task stops its backend work.
+- A task table is a Convex schema change: tier it as such.
+
+## File uploads
+
+**Optional, experimental:** a tool that needs a file (a photo, a PDF) takes it
+through the [file-uploads extension](https://github.com/modelcontextprotocol/experimental-ext-file-uploads),
+never as a base64 string in an ordinary argument. Pin the extension revision you
+implement, check type and size on the server, and store the bytes through the
+app's file-storage rules. The extension is not part of the MCP specification and
+may break between revisions.
+
 ## Views (MCP Apps)
 
 **Default:** offer interactive views (`@modelcontextprotocol/ext-apps`) for what
@@ -137,6 +209,9 @@ domain, as the `services/apex-favicon` Worker does for `appelent.nl`. Still send
 - Idempotency: the same key twice returns one record; the same key with other input fails.
 - Shared data: a scope the caller is not in reads as "not found" for every tool.
 - Views: a component test for each view that writes, covering success, retry with the same key, and the read-only state.
+- Skills: `skills/list` per scope (a read-only token lists no write skill; `skills/get` and `resources/read` of one answer `-32602`), each entry's digests match the served bytes, and `instructions` name no workflow a skill owns.
+- Elicitation: a client declaring `elicitation.form` gets `input_required` and writes once after accept, nothing after decline; a client without it writes on the first call with no `input_required`.
+- Tasks: a task survives a new connection, and another user's task ID reads as "not found".
 - End to end: complete a CIMD sign-in with PKCE and consent against the deployed endpoint, then connect a real client (Claude Code: `claude mcp add --transport http <name> <url>`, then `/mcp`) and call a read and a write tool. Connect Claude.ai separately: it uses its own client, callback, and Anthropic's servers, so a working Claude Code connection does not prove it.
 
 ## Troubleshooting
@@ -156,6 +231,11 @@ where the flow stops:
    page that fails before the callback, such as a Cloudflare error.
 
 ## Migration
+
+From 4.1: move workflow guidance from `instructions` into skills listed per scope,
+and add elicitation for inferred writes. Both need SDK 2.x; servers that stay on
+1.x keep confirm-in-chat. Tasks and file uploads are optional. Servers without
+MCP need no change.
 
 From 4.0: add the action gate and guard test, explicit scope IDs for shared data,
 and the Gather scopes, or the scopes of any other new app, to existing CIMD

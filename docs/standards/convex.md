@@ -2,7 +2,7 @@
 type: standard
 kind: capability
 description: Read when writing or reviewing Convex functions, schema changes, migrations, seeds, tests, or account deletion and export.
-version: 2.3.1
+version: 2.5.0
 applies_to: [backend]
 ---
 
@@ -38,7 +38,8 @@ Every public function authenticates and validates its caller, fails with a keyed
 
 ### Account deletion and export
 
-- Account deletion is a public mutation that deletes the caller's personal data, stored files included, in resumable bounded batches; the client repeats it until it returns `done`. It takes the caller's `expectedSubject` and refuses when the signed-in subject differs, so an account switch mid-run cannot delete the wrong data. It reports blockers (active sessions, data others depend on) instead of half-deleting. Shared catalogs are untouched. The identity-provider account is deleted after the data.
+- Account deletion is a public mutation that deletes the caller's personal data, stored files included, in resumable bounded batches; the client repeats it until it returns `done`. It takes the caller's `expectedSubject` and refuses when the signed-in subject differs, so an account switch mid-run cannot delete the wrong data. It reports blockers (active sessions, data others depend on) instead of half-deleting. Shared catalogs are untouched. When the whole account is deleted, the identity-provider (Clerk) user goes last, after the data.
+- Right before the first deletion batch, after any prompt in between (such as the Apple sheet below), the client reloads the Clerk session (its factor ages are only as fresh as the last reload), checks for a recent sign-in with `session.checkAuthorization({ reverification: { level: "second_factor", afterMinutes: 5 } })` (a session that verified no second factor is judged by its first factor), and deletes nothing until it passes. This check in the app is what enforces the order: dev Clerk accepted `user.delete()` 11 minutes after sign-in (APP-528). Reference: Arcade Club, `AppElent/games` `packages/core/src/account-deletion.ts`.
 - An iOS app offering Sign in with Apple revokes the Apple grant before deletion. A public action takes a fresh authorization code from the native Apple sheet, plus the bundle ID of the build that showed it, and calls Apple's revoke endpoint with credentials routed through [environments](environments.md). A failed revocation returns a stable code and does not block the deletion.
 - Export and deletion are each driven by a registry keyed by every table, `{ [T in TableNames]: Treatment<T> }`: read by owner or scope, read under a parent, or excluded with a reason. A new table then fails typecheck until it states its treatment. Export reads in bounded pages, omits secrets and internal identifiers (auth subjects, invite codes, tokens), and shows other people only by display name.
 
@@ -51,6 +52,7 @@ Every public function authenticates and validates its caller, fails with a keyed
 ### Development deployments
 
 - Worktrees share the dev deployment unless prepared with their own backend ([workspaces](workspaces.md)). A schema push to the shared deployment changes every worktree's backend, so push there only schema every open branch can run against; a schema change that breaks other branches gets its own backend.
+- CI keeps the shared dev deployment on `main`: every merge that changes the backend pushes it there ([deployments](deployments.md)). A manual push of `main` to shared dev is only the fallback for a failed or missing run. A failed run can mean a branch left data on shared dev that `main`'s schema rejects; fix that data or that branch, not `main`.
 
 ### Local agent deployments
 
@@ -102,5 +104,7 @@ An existing app adopts these rules per function as it touches it, but first fixe
 - A preview deploy seeds with no outbound network access.
 
 ## Migration
+
+From 2.3: a client that deletes data without the recent sign-in check, or without the session reload before it, adds it ([Account deletion and export](#account-deletion-and-export)).
 
 From 1.x: worktrees share the dev deployment by default; follow the [workspaces](workspaces.md) migration.

@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when deploying gather, changing deploy.yml or the deploy scripts, or adding reference data a deploy must seed.
-version: 4.0.0
+version: 4.1.0
 ---
 
 # Deploy
@@ -26,7 +26,27 @@ hand are in the [README](../../README.md#deploy-to-cloudflare-workers).
 | Build | Both targets run `pnpm build`; they differ only in environment values and `CLOUDFLARE_ENV` (`staging`, or empty for production), which the Cloudflare Vite plugin reads at build time to pick the Worker. `wrangler deploy --env` is ignored after such a build, so the `Guard Worker name` step compares `dist/server/wrangler.json` with `EXPECTED_WORKER` before deploying |
 | By hand | `pnpm deploy:staging` / `pnpm deploy:production` run the same steps through `env.mjs exec <environment> --only github`, with the GitHub Environment's values read from Infisical, so neither needs `wrangler login`. `exec` sets every `.env.local` name it does not supply to `""`, which the app reads as off, so Vite cannot fill a missing `VITE_*` from `.env.local` |
 | Checks | The `checks` job calls `ci.yml` (`workflow_call`), the same suite as pull requests; it gets no secrets, so its build uploads no source maps |
-| Dev | Local: `pnpm dev:watch` against your own `convex dev` deployment |
+| Dev | Local: `pnpm dev:watch` against the shared dev deployment `basic-ibex-235`, which CI keeps on `main` ([Shared dev deployment](#shared-dev-deployment)) |
+
+## Shared dev deployment
+
+Every worktree's `.env.local` names one dev Convex deployment,
+`basic-ibex-235` (`ENV_CONFIG.convex.deployments.dev`). CI keeps it on `main`
+([deployments](../standards/deployments.md), APP-1126):
+`.github/workflows/convex-dev.yml` runs `convex deploy` with a **dev** deploy
+key after every merge to `main` that changes `convex/`, `convex.json`,
+`packages/core/` or the lockfile. It is its own workflow with its own
+`deploy-dev` queue, so it never blocks, delays or cancels `deploy.yml`, and a
+failed dev push leaves staging and production untouched. The run summary lists
+the functions now on dev. It pushes functions only, no Catalog seeds
+(`pnpm seed` runs them by hand).
+
+| Fact | Value |
+| --- | --- |
+| Key | Convex dashboard → dev deployment `basic-ibex-235` → Settings → Generate Development Deploy Key, stored in Infisical `dev` as `convex-deploy-key`. It lands only on the `dev` GitHub Environment, never in `.env.local`, where it would make the local Convex guard deny every command |
+| Environment | GitHub Environment `dev`, with `main` as its only deployment branch: `gh api -X PUT repos/AppElent/gather/environments/dev -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'`, then `gh api -X POST repos/AppElent/gather/environments/dev/deployment-branch-policies -f name=main`. `pnpm env:plan dev`, then `pnpm env:apply dev --only github` writes the key |
+| Rerun | **Actions → Convex dev → Run workflow** on `main`. From another branch it fails at `Guard ref`; without a `dev:` key in the Environment it fails at `Check dev key` |
+| Fallback | Only when a run failed or never ran: from a checkout at `origin/main` with the dev env files, `CONVEX_AGENT_MODE=anonymous npx convex dev --once` pushes `main` to dev by hand. A failed run can mean a branch left data on dev that `main`'s schema rejects; fix that data or that branch, not `main` |
 
 ## Seeding is a deploy step
 
@@ -40,6 +60,8 @@ in the scripts ([seed data](../contracts/seed-data.md)).
 ## Verify
 
 - The workflow run is green: staging, production and their smoke checks.
+- After a backend merge, the `Convex dev` run is green and its summary lists
+  the newest function on `main`.
 - `curl https://gather.appelent.nl/version` reports the commit at `main`.
 - `pnpm exec convex run seed:seedTastingCatalog --prod` and
   `seed:seedRetailerCatalog --prod` are idempotent: rerunning either reports
