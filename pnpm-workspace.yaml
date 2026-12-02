@@ -36,13 +36,8 @@ allowBuilds:
   protobufjs: false # postinstall only warns about version schemes, no native binary (pulled in by eas-cli via centrifuge); drop when eas-cli no longer depends on it
 
 minimumReleaseAge: 4320 # 3 days — blocks the worm/account-takeover window
-# Exempt a package only with a dated reason; remove it once the version ages out.
-minimumReleaseAgeExclude:
-  # 2026-12-01 (APP-1078): cross-spawn 7.1.2 carries critical alert 203's fix plus
-  # 7.1.1's follow-up fix (GHSA-w3gc-668g-rf8f) and 7.1.2's regression fix; it was
-  # published 2026-11-29 03:57 UTC. Only this version is exempt; remove the entry
-  # after 2026-12-02 03:57 UTC.
-  - cross-spawn@7.1.2
+# Exempt a package (minimumReleaseAgeExclude) only with a dated reason; remove
+# the entry once the version ages out.
 
 overrides:
   # convex lists the deprecated @clerk/clerk-react as an optional peer next to
@@ -80,6 +75,11 @@ overrides:
   # introduced, so the floor is 7.1.2. All Windows-only, build/dev tooling.
   # Remove once no parent resolves below 7.1.2.
   "cross-spawn@>=7 <7.1.2": "^7.1.2"
+  # No tar override (APP-1110, 2026-12-02). eas-cli 27.11.0 pins tar 7.5.22
+  # (Dependabot alert 204, high, sync unpack; fixed only in tar 8). tar 8 is a
+  # rewrite on web streams: `eas upload` (iterates a list() entry) and `eas new`
+  # (pipes into extract()) throw with it. eas-cli never calls the sync API, so
+  # alert 204 is dismissed as tolerable risk. Revisit when eas-cli moves to tar 8.
 
 # @clerk/expo's config plugin imports @expo/config-plugins at runtime but only
 # declares it as a devDependency. EAS loads the plugin without pnpm's NODE_PATH
