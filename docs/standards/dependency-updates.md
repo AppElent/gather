@@ -2,7 +2,7 @@
 type: standard
 kind: capability
 description: Read when enabling or changing Dependabot, or reviewing automated dependency PRs.
-version: 2.2.1
+version: 4.0.0
 applies_to: [web, mobile, backend]
 ---
 
@@ -33,7 +33,7 @@ Dependabot delivers security fixes and routine bumps as small, reviewable PRs; a
   - The workflow creates no labels and fails when one is missing; create them with Implementation step 3.
   - The job runs only for `dependabot[bot]` PRs (by author, so a person's push still relabels), on a plain `pull_request` trigger, with `contents: read` and `pull-requests: write`.
 - **Default:** weekly npm updates grouped by dependency type and minor/patch, at most 5 open PRs; monthly grouped GitHub Actions updates.
-- **Default:** merge by hand after CI passes and the changelog is reviewed. Auto-merge, if adopted, covers only dev-dependency minor/patch groups behind required checks.
+- **Default:** merge a patch-only PR (`blast-radius:low`: every update a patch, nothing under `.github/`) on green CI, without a changelog review. Merge every other Dependabot PR by hand after CI passes and the changelog is reviewed. Auto-merge, if adopted, covers only `blast-radius:low` PRs, behind required checks; a minor update, a dev dependency's included, is `blast-radius:med` and never auto-merges.
 
 ## Implementation
 
@@ -61,11 +61,3 @@ Dependabot delivers security fixes and routine bumps as small, reviewable PRs; a
 - The first Dependabot PR's CI passes, and secret-dependent jobs are skipped, not failed.
 - If the labeler is adopted, `gh label list --search blast-radius:` lists `blast-radius:low`, `blast-radius:med` and `blast-radius:high`, `.github/workflows/dependabot-blast-radius.yml` matches the template byte for byte, and the first Dependabot PR gets the expected `blast-radius:*` label.
 - `grep -rnE 'uses: *[^." ][^@]*@' .github | grep -vE '@[0-9a-f]{40} # v[0-9]'` prints nothing: every external action is pinned with its version comment.
-
-## Migration
-
-From 2.1: replace the hand-built labeler (`dependabot-labels.yml`, `dependabot-labeler.yml` or an older `dependabot-blast-radius.yml`) with the [labeler template](dependency-updates/templates/dependabot-blast-radius.yml) at `.github/workflows/dependabot-blast-radius.yml`, and run the label step in Implementation step 3. Open Dependabot PRs relabel on their next push; a grouped patch PR with an unknown update type moves from `low` to `med`.
-
-From 2.0: pin every external `uses:` in `.github/` to a commit SHA with a `# vX.Y.Z` comment (resolve the tag you use now, so behavior does not change), and add composite action directories to the `github-actions` entry.
-
-From 1.1: in `.github/dependabot.yml`, set the npm entry to `directory: "/"` and remove the member-directory entries (`directories: ["/", "/apps/mobile", ...]`). The root job still updates every workspace package.
