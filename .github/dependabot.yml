@@ -4,7 +4,9 @@
 version: 2
 updates:
   - package-ecosystem: npm # pnpm workspace
-    directories: ["/", "/apps/mobile", "/apps/tv", "/packages/core"]
+    # The root job reads pnpm-workspace.yaml and updates every member package;
+    # member-directory entries fail with `misconfigured_tooling`.
+    directory: "/"
     schedule: { interval: weekly, day: monday }
     # Must stay >= minimumReleaseAge in pnpm-workspace.yaml (4320 minutes, 3
     # days), or the proposed lockfile fails `pnpm install --frozen-lockfile`.

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "repository": "AppElent/developer-home",
   "scope": "project",
-  "ref": "docs/app-1123-dev-convex-push-standard",
-  "commit": "17e2bc21aaafadb3f41a7177aefeefc4b6460e5f",
+  "ref": "main",
+  "commit": "2196b705d6c143fcecbdc4035e8416f1a509ff15",
   "manifestHash": "17d4fc73ddc3d45758daf084fa0144d7a8c10b74ca7bf6c325f73491acbae1c7",
   "files": {
     "docs/adr/.template.md": {
