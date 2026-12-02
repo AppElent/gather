@@ -77,8 +77,9 @@ overrides:
   "cross-spawn@>=7 <7.1.2": "^7.1.2"
   # No tar override (APP-1110, 2026-12-02). eas-cli 27.11.0 pins tar 7.5.22
   # (Dependabot alert 204, high, sync unpack; fixed only in tar 8). tar 8 is a
-  # rewrite on web streams: `eas upload` (iterates a list() entry) and `eas new`
-  # (pipes into extract()) throw with it. eas-cli never calls the sync API, so
+  # rewrite on web streams: `eas upload` of a .tar.gz build silently drops its
+  # fingerprint (a list() entry is no longer async-iterable) and `eas new` throws
+  # (extract() is no longer a stream). eas-cli never calls the sync API, so
   # alert 204 is dismissed as tolerable risk. Revisit when eas-cli moves to tar 8.
 
 # @clerk/expo's config plugin imports @expo/config-plugins at runtime but only
