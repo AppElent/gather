@@ -75,12 +75,21 @@ overrides:
   # introduced, so the floor is 7.1.2. All Windows-only, build/dev tooling.
   # Remove once no parent resolves below 7.1.2.
   "cross-spawn@>=7 <7.1.2": "^7.1.2"
-  # No tar override (APP-1110, 2026-12-02). eas-cli 27.11.0 pins tar 7.5.22
-  # (Dependabot alert 204, high, sync unpack; fixed only in tar 8). tar 8 is a
-  # rewrite on web streams: `eas upload` of a .tar.gz build silently drops its
-  # fingerprint (a list() entry is no longer async-iterable) and `eas new` throws
-  # (extract() is no longer a stream). eas-cli never calls the sync API, so
-  # alert 204 is dismissed as tolerable risk. Revisit when eas-cli moves to tar 8.
+  # APP-1147: security floor for Dependabot alert 206 (high, GHSA-37g9-w4hg-h9qr).
+  # convex, miniflare (wrangler, @cloudflare/vite-plugin), isows and eas-cli
+  # resolve ws 8.21–8.22; 8.23.0 fixes it within the same major. Remove once no
+  # parent resolves ws 8 below 8.23.0. ws 7 is outside the alert and stays.
+  "ws@>=8 <8.23.0": "^8.23.1"
+  # APP-1147: patch floor for Dependabot alert 217 (high, GHSA-ph3c-p786-j4rp).
+  # eas-cli 27.11.0 pins tar 7.5.22 exactly; 7.5.24 fixes alert 217 inside
+  # major 7. Remove once eas-cli depends on tar >=7.5.24.
+  # Never raise this to tar 8 (APP-1110, 2026-12-02): tar 8 is a rewrite on web
+  # streams, so `eas upload` of a .tar.gz build silently drops its fingerprint
+  # (a list() entry is no longer async-iterable) and `eas new` throws (extract()
+  # is no longer a stream). The alerts fixed only in tar 8 (204, 209–227 except
+  # 217; sync unpack) stay dismissed as tolerable risk because eas-cli never
+  # calls the sync API. Revisit when eas-cli moves to tar 8 (APP-1116).
+  "tar@>=7 <7.5.24": "^7.5.24"
 
 # @clerk/expo's config plugin imports @expo/config-plugins at runtime but only
 # declares it as a devDependency. EAS loads the plugin without pnpm's NODE_PATH
