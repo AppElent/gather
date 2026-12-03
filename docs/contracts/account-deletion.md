@@ -222,12 +222,19 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   (`@gather/core/refusals`) while the caller's row has `deletedAt`; a shared
   Group is left, never a blocker. Only the whole-account purge keeps the
   subject long enough to show it; "Gather data only" releases the subject, so
-  the portal sees a never-used caller at once. Its `deleteAppData` follows
-  APP-392.
+  the portal sees a never-used caller at once.
+- **The account portal's `deleteAppData` is "Gather data only".** It runs
+  `purgeSubject` with `releaseLogin`, refused for a connected app, another
+  subject (`accountChanged`) and while `deletionBlocker` is set. The purge is
+  not batch-shaped: the first call releases the subject and schedules the
+  cascade and answers `done: false`; the next finds nothing under the login and
+  answers `done: true`. So `done` means nothing is left under the login; the
+  background purge finishes the Groups shortly after.
 - **One purge behind every way in.** `purgeSubject` (`convex/accounts.ts`)
   starts the purge for every `users` row of a Clerk subject, duplicates
   included, and never twice for a row already being purged. `deleteAccount`
-  (either choice) and Clerk's `user.deleted` webhook both call it.
+  (either choice), the account portal's `deleteAppData` and Clerk's
+  `user.deleted` webhook all call it.
 - **`users.deletedAt` stops `ensureUser` re-provisioning the account mid-purge**
   on the whole-account choice; the `users` row is deleted last for that reason.
   Gather's data only, and the webhook, release the subject instead: the row's

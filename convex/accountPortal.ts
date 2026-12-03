@@ -30,12 +30,13 @@ import {
 import {
   DELETION_IN_PROGRESS,
   INVALID_EXPORT_CURSOR,
+  PORTAL_ACCOUNT_CHANGED,
 } from '@gather/core/refusals'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, TableNames } from './_generated/dataModel'
 import type { QueryCtx } from './_generated/server'
 import { mutation, query } from './_generated/server'
-import { ACCOUNT_CHANGED, purgeSubject } from './accounts'
+import { purgeSubject } from './accounts'
 import { getGatedIdentity, rejectConnectedApps } from './lib/connectedApps'
 import {
   countGroupRows,
@@ -478,9 +479,11 @@ export const exportPage = query({
  * Groups they share; it answers `done: false`. From then on nothing is left
  * under the subject: `summary` is null, signing in to Gather again starts a
  * fresh, empty account, and the next call answers `done: true`, as it does at
- * once for somebody who never used Gather. Nothing here creates a row.
+ * once for somebody who never used Gather. So `done` means nothing is left
+ * under the login; the background purge finishes the Groups shortly after.
+ * Nothing here creates a row.
  *
- * Refused for another subject (`ACCOUNT_CHANGED`), and while
+ * Refused for another subject (`accountChanged`), and while
  * `deletionBlocker` is set: a whole-account deletion already running keeps
  * its tombstone until the login is gone.
  */
@@ -490,7 +493,7 @@ export const deleteAppData = mutation({
   handler: async (ctx, { expectedSubject }) => {
     const identity = await portalIdentity(ctx)
     if (identity.subject !== expectedSubject) {
-      throw new ConvexError(ACCOUNT_CHANGED)
+      throw new ConvexError(PORTAL_ACCOUNT_CHANGED)
     }
     const user = await getUserByClerkId(ctx, identity.subject)
     if (!user) return { done: true }

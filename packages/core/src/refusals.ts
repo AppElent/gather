@@ -60,6 +60,14 @@ export const ACCOUNT_DELETED = 'Account deleted'
 export const DELETION_IN_PROGRESS = 'deletionInProgress'
 
 /**
+ * Why the account portal's `accountPortal.deleteAppData` deleted nothing: the
+ * session is signed in to another account than the one the portal means to
+ * delete. A stable code, as in the other apps, because the portal owns the
+ * words.
+ */
+export const PORTAL_ACCOUNT_CHANGED = 'accountChanged'
+
+/**
  * The refusal for an export cursor this server did not hand out — not JSON,
  * the wrong shape, or a step the export does not have — from
  * `accountPortal.exportPage` and `dataExport.page` alike.

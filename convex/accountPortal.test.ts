@@ -1,6 +1,7 @@
 import {
   DELETION_IN_PROGRESS,
   INVALID_EXPORT_CURSOR,
+  PORTAL_ACCOUNT_CHANGED,
 } from '@gather/core/refusals'
 import { ConvexError } from 'convex/values'
 import { convexTest } from 'convex-test'
@@ -15,7 +16,6 @@ import {
   type PortalExportPage,
   ROW_BYTES,
 } from './accountPortal'
-import { ACCOUNT_CHANGED } from './accounts'
 import { CONNECTED_APP_REFUSED } from './lib/connectedApps'
 import { PAGE_SIZE } from './lib/dataExport'
 import { notSignedInError } from './lib/sharing'
@@ -1077,13 +1077,13 @@ describe('deleteAppData', () => {
       notes: await ctx.db.query('notes').collect(),
     }))
 
-    await expect(
-      t
-        .withIdentity(asAlice)
-        .mutation(api.accountPortal.deleteAppData, {
+    expect(
+      await refusalOf(
+        t.withIdentity(asAlice).mutation(api.accountPortal.deleteAppData, {
           expectedSubject: asBob.subject,
         }),
-    ).rejects.toThrow(ACCOUNT_CHANGED)
+      ),
+    ).toBe(PORTAL_ACCOUNT_CHANGED)
     await expect(
       t.mutation(api.accountPortal.deleteAppData, {
         expectedSubject: asAlice.subject,
@@ -1124,11 +1124,13 @@ describe('deleteAppData', () => {
     })
     const user = await t.run((ctx) => ctx.db.get(alice.userId))
 
-    await expect(
-      as.mutation(api.accountPortal.deleteAppData, {
-        expectedSubject: asAlice.subject,
-      }),
-    ).rejects.toThrow(DELETION_IN_PROGRESS)
+    expect(
+      await refusalOf(
+        as.mutation(api.accountPortal.deleteAppData, {
+          expectedSubject: asAlice.subject,
+        }),
+      ),
+    ).toBe(DELETION_IN_PROGRESS)
     // The tombstone keeps its subject.
     expect(await t.run((ctx) => ctx.db.get(alice.userId))).toEqual(user)
   })
