@@ -1,4 +1,7 @@
-import { INVALID_EXPORT_CURSOR } from '@gather/core/refusals'
+import {
+  DELETION_IN_PROGRESS,
+  INVALID_EXPORT_CURSOR,
+} from '@gather/core/refusals'
 import { ConvexError } from 'convex/values'
 import { convexTest } from 'convex-test'
 import { describe, expect, test } from 'vitest'
@@ -12,6 +15,7 @@ import {
   type PortalExportPage,
   ROW_BYTES,
 } from './accountPortal'
+import { ACCOUNT_CHANGED } from './accounts'
 import { CONNECTED_APP_REFUSED } from './lib/connectedApps'
 import { PAGE_SIZE } from './lib/dataExport'
 import { notSignedInError } from './lib/sharing'
@@ -963,5 +967,169 @@ describe('a second account', () => {
     expect(text).not.toContain('Alice')
     expect(text).not.toContain(alice.slug)
     expect(text).not.toContain(alice.groupId)
+  })
+})
+
+describe('deleteAppData', () => {
+  async function settle(t: Harness) {
+    for (let i = 0; i < 30; i++) {
+      // Each `runAfter(0)` step needs a macrotask before the harness sees it.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      await t.finishInProgressScheduledFunctions()
+    }
+  }
+
+  async function drainDelete(t: Harness, identity: typeof asAlice) {
+    const as = t.withIdentity(identity)
+    const results: boolean[] = []
+    let done = false
+    while (!done) {
+      ;({ done } = await as.mutation(api.accountPortal.deleteAppData, {
+        expectedSubject: identity.subject,
+      }))
+      results.push(done)
+      if (results.length > 10) throw new Error('never done')
+    }
+    return results
+  }
+
+  test('drains a caller to done: their own Group goes, a shared one stays, the login can start over', async () => {
+    const t = testConvex()
+    const alice = await signUp(t, asAlice)
+    const bob = await signUp(t, asBob)
+    await fill(t, alice, { notes: 3, recipes: 2, tasks: 4 }, 'Alice')
+    await fill(t, bob, { notes: 1, recipes: 1, tasks: 1 }, 'Bob')
+    // Alice is in Bob's Group too, and wrote a note there.
+    await t.run(async (ctx) => {
+      await ctx.db.insert('memberships', {
+        groupId: bob.groupId,
+        userId: alice.userId,
+        role: 'member',
+      })
+      await ctx.db.insert('notes', {
+        groupId: bob.groupId,
+        title: 'Alice in Bob home',
+        body: '',
+        createdBy: alice.userId,
+        updatedAt: 0,
+      })
+    })
+    const bobBefore = await t
+      .withIdentity(asBob)
+      .query(api.accountPortal.summary, {})
+
+    expect(await drainDelete(t, asAlice)).toEqual([false, true])
+    const as = t.withIdentity(asAlice)
+    expect(await as.query(api.accountPortal.summary, {})).toBeNull()
+    expect(await as.query(api.accountPortal.deletionBlocker, {})).toBeNull()
+
+    await settle(t)
+    const left = await t.run(async (ctx) => ({
+      users: await ctx.db.query('users').collect(),
+      aliceGroup: await ctx.db.get(alice.groupId),
+      bobGroup: await ctx.db.get(bob.groupId),
+      notes: await ctx.db.query('notes').collect(),
+      recipes: await ctx.db.query('recipes').collect(),
+      tasks: await ctx.db.query('tasks').collect(),
+      memberships: await ctx.db.query('memberships').collect(),
+    }))
+    expect(left.users.map((u) => u.clerkId)).toEqual([asBob.subject])
+    expect(left.aliceGroup).toBeNull()
+    expect(left.bobGroup).not.toBeNull()
+    expect(left.memberships.map((m) => m.userId)).toEqual([bob.userId])
+    const rest = JSON.stringify([left.notes, left.recipes, left.tasks])
+    for (const kind of ['note', 'recipe', 'list', 'task']) {
+      expect(rest).not.toContain(`Alice ${kind}`)
+    }
+    // What Alice added to the shared Group stays with it.
+    expect(left.notes.map((n) => n.title)).toContain('Alice in Bob home')
+    expect(
+      await t.withIdentity(asBob).query(api.accountPortal.summary, {}),
+    ).toEqual(bobBefore)
+
+    // Signing in again starts a fresh, empty account.
+    await t.withIdentity(asAlice).mutation(api.users.ensureUser, {})
+    const fresh = await as.query(api.users.me, {})
+    expect(fresh).not.toBeNull()
+    expect(fresh?._id).not.toBe(alice.userId)
+    expect(await as.query(api.groups.myGroups, {})).toEqual([])
+    expect(await as.query(api.accountPortal.summary, {})).toMatchObject({
+      counts: expect.arrayContaining([{ key: 'groups', count: 0, more: false }]),
+    })
+  })
+
+  test('is done at once for a caller who never used Gather, and makes no row', async () => {
+    const t = testConvex()
+    await signUp(t, asAlice)
+    const before = await t.run((ctx) => ctx.db.query('users').collect())
+    expect(await drainDelete(t, asDora)).toEqual([true])
+    expect(await t.run((ctx) => ctx.db.query('users').collect())).toEqual(
+      before,
+    )
+  })
+
+  test('refuses another subject, no token and a connected app, deleting nothing', async () => {
+    const t = testConvex()
+    const alice = await signUp(t, asAlice)
+    await fill(t, alice, { notes: 2, recipes: 0, tasks: 0 }, 'A')
+    const before = await t.run(async (ctx) => ({
+      users: await ctx.db.query('users').collect(),
+      notes: await ctx.db.query('notes').collect(),
+    }))
+
+    await expect(
+      t
+        .withIdentity(asAlice)
+        .mutation(api.accountPortal.deleteAppData, {
+          expectedSubject: asBob.subject,
+        }),
+    ).rejects.toThrow(ACCOUNT_CHANGED)
+    await expect(
+      t.mutation(api.accountPortal.deleteAppData, {
+        expectedSubject: asAlice.subject,
+      }),
+    ).rejects.toMatchObject({ data: notSignedInError().data })
+    const agent = t.withIdentity({
+      ...asAlice,
+      client_id: 'agent',
+      scope: 'gather:read gather:write',
+    })
+    expect(
+      await refusalOf(
+        agent.mutation(api.accountPortal.deleteAppData, {
+          expectedSubject: asAlice.subject,
+        }),
+      ),
+    ).toBe(CONNECTED_APP_REFUSED)
+
+    expect(
+      await t.run(async (ctx) => ({
+        users: await ctx.db.query('users').collect(),
+        notes: await ctx.db.query('notes').collect(),
+      })),
+    ).toEqual(before)
+  })
+
+  test('is refused while a whole-account deletion runs (the blocker)', async () => {
+    const t = testConvex()
+    const alice = await signUp(t, asAlice)
+    await fill(t, alice, { notes: 2, recipes: 0, tasks: 0 }, 'A')
+    const as = t.withIdentity(asAlice)
+    await as.mutation(api.accounts.deleteAccount, {
+      expectedSubject: asAlice.subject,
+    })
+    expect(await as.query(api.accountPortal.deletionBlocker, {})).toEqual({
+      code: DELETION_IN_PROGRESS,
+      params: {},
+    })
+    const user = await t.run((ctx) => ctx.db.get(alice.userId))
+
+    await expect(
+      as.mutation(api.accountPortal.deleteAppData, {
+        expectedSubject: asAlice.subject,
+      }),
+    ).rejects.toThrow(DELETION_IN_PROGRESS)
+    // The tombstone keeps its subject.
+    expect(await t.run((ctx) => ctx.db.get(alice.userId))).toEqual(user)
   })
 })

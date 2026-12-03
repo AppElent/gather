@@ -6,14 +6,16 @@
  * The portal opens a Convex client with the shared Clerk session's `convex`
  * token, which `auth.config.ts` already accepts; nothing here trusts the
  * portal beyond that token. Every function resolves the caller from it and
- * takes no user id, and none of them writes: a person who never used Gather
- * gets `null` and an empty export, and no `users` row appears.
+ * takes no user id. Only `deleteAppData` writes, and it never creates: a
+ * person who never used Gather gets `null`, an empty export and `done`, and
+ * no `users` row appears.
  *
  * Each is a thin wrapper over code the app already has. `summary` counts on
  * the indexes the export registry names (`countGroupRows`), `exportPage`
  * walks the same steps as "Export your data" (`exportManifest`,
  * `readExportPage`), so the content rules are those of the in-app file
- * (docs/contracts/data-export.md). `deleteAppData` follows APP-392.
+ * (docs/contracts/data-export.md). `deleteAppData` is "Gather's data only"
+ * (`accounts.purgeSubject`, APP-397).
  *
  * Connected apps are refused: the portal is the person's own account, and
  * account management stays in the app (ADR-0046).
@@ -32,7 +34,8 @@ import {
 import { ConvexError, v } from 'convex/values'
 import type { Doc, TableNames } from './_generated/dataModel'
 import type { QueryCtx } from './_generated/server'
-import { query } from './_generated/server'
+import { mutation, query } from './_generated/server'
+import { ACCOUNT_CHANGED, purgeSubject } from './accounts'
 import { getGatedIdentity, rejectConnectedApps } from './lib/connectedApps'
 import {
   countGroupRows,
@@ -214,12 +217,18 @@ const exportPageValidator = v.object({
  * must see an error, not "no data here".
  */
 async function portalCaller(ctx: QueryCtx): Promise<Doc<'users'> | null> {
+  const identity = await portalIdentity(ctx)
+  return await getUserByClerkId(ctx, identity.subject)
+}
+
+/** The caller's token, refused for a connected app or none at all. */
+async function portalIdentity(ctx: QueryCtx) {
   await rejectConnectedApps(ctx)
   const identity = await getGatedIdentity(ctx)
   // Keyed refusal matched by the account portal's `isUnauthenticated`
   // (AppElent/appelent-site, convex-client.ts) to retry with a fresh token.
   if (!identity) throw notSignedInError()
-  return await getUserByClerkId(ctx, identity.subject)
+  return identity
 }
 
 /**
@@ -453,5 +462,40 @@ export const exportPage = query({
       tables,
       next: next && JSON.stringify(next),
     }
+  },
+})
+
+// -- Delete ------------------------------------------------------------------
+
+/**
+ * Deletes the caller's Gather data and keeps the AppElent login: the in-app
+ * "Gather's data only" (`accounts.deleteAccount` with `keepLogin`), through
+ * the same `purgeSubject`, so there is no second copy of the purge.
+ *
+ * Gather's purge is not batch-shaped. The first call marks the account, lets
+ * go of the Clerk subject and schedules `cascade.purgeAccount`, which deletes
+ * the Groups only the caller is in, one per step, and takes them out of the
+ * Groups they share; it answers `done: false`. From then on nothing is left
+ * under the subject: `summary` is null, signing in to Gather again starts a
+ * fresh, empty account, and the next call answers `done: true`, as it does at
+ * once for somebody who never used Gather. Nothing here creates a row.
+ *
+ * Refused for another subject (`ACCOUNT_CHANGED`), and while
+ * `deletionBlocker` is set: a whole-account deletion already running keeps
+ * its tombstone until the login is gone.
+ */
+export const deleteAppData = mutation({
+  args: { expectedSubject: v.string() },
+  returns: v.object({ done: v.boolean() }),
+  handler: async (ctx, { expectedSubject }) => {
+    const identity = await portalIdentity(ctx)
+    if (identity.subject !== expectedSubject) {
+      throw new ConvexError(ACCOUNT_CHANGED)
+    }
+    const user = await getUserByClerkId(ctx, identity.subject)
+    if (!user) return { done: true }
+    if (user.deletedAt) throw new ConvexError(DELETION_IN_PROGRESS)
+    await purgeSubject(ctx, identity.subject, { releaseLogin: true })
+    return { done: false }
   },
 })
