@@ -43,7 +43,7 @@ approved as recommended.
 | Electricity price (required) | gauge + cents | price, judgement, next 8 hours | price + cheapest hour | gauge + price | none |
 | Loyalty card (required) | logo | logo, shop, card name | — | logo + curved name | card (AppIntent) |
 | Groceries | open count | count, first items, list name | count | count | none (the watch's list) |
-| Today | tasks done of today | next appointment, tasks, dinner | summary | — | none |
+| Today | items left today | next appointment, tasks, dinner | summary | — | none |
 | Next appointment | time + short title | title, time, calendar | time + title | — | none |
 | Dinner tonight | — | tonight's meal | meal | — | none |
 | Tasks today | open count | open, overdue, first task | count | count | none |
@@ -94,8 +94,9 @@ approved as recommended.
   iPhone); rectangular shows the count, the first three items, the list name.
   Empty: "Alles in je mandje"; circular a check.
 - **Today:** same order as the Today screen: next appointment, tasks ("te laat"
-  as a word), tonight's dinner. Circular: a ring of tasks done of today's
-  total. Empty: "Niets meer vandaag" and tomorrow's first appointment.
+  as a word), tonight's dinner. Circular: what is left today (appointments still to come plus open
+  tasks), no progress ring: the Today payload holds open tasks only, so a
+  done-of-total ring would be wrong after tasks were completed elsewhere. Empty: "Niets meer vandaag" and tomorrow's first appointment.
 - **Next appointment:** from today's and tomorrow's appointments in the Today
   snapshot; all-day: "Vandaag · Koningsdag". Empty: "Geen afspraken meer".
 - **Dinner tonight:** rectangular and inline only. Empty: "Nog niets gepland".
