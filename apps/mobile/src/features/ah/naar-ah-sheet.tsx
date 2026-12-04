@@ -12,6 +12,7 @@
  */
 import { useAuth } from '@clerk/expo'
 import {
+  AH_BATCH_SIZE,
   AH_REDIRECT_URI,
   type AhListItem,
   type AhPushResult,
@@ -68,6 +69,10 @@ export function NaarAhSheet({
   const [session, setSession] = useState<StoredAhSession | null>(null)
   const [logging, setLogging] = useState(false)
   const busy = useRef(false)
+  // What a failed push left unsent: Retry and a new login send only these,
+  // so the batches AH already took are not sent twice.
+  const [rest, setRest] = useState<readonly AhListItem[] | null>(null)
+  const toSend = rest ?? items
 
   useEffect(() => {
     if (!userId) return
@@ -126,31 +131,42 @@ export function NaarAhSheet({
   }
 
   const push = async () => {
-    if (!session || busy.current || items.length === 0) return
+    if (!session || busy.current || toSend.length === 0) return
     busy.current = true
     setPage({ kind: 'pushing', sent: 0 })
-    const installationId = await ahInstallationId()
-    const result = await pushToAh({
-      items,
-      session,
-      installationId,
-      transport: fetchAh,
-      now: Date.now,
-      hosts: ahHosts(),
-      onSession: async (next) => {
-        const stored = { ...session, ...next }
-        setSession(stored)
-        await saveAhSession(stored)
-      },
-      onProgress: (sent) => setPage({ kind: 'pushing', sent }),
-    })
-    busy.current = false
-    if (result.kind === 'done') {
-      haptics.itemSaved()
-      setPage({ kind: 'done', sent: result.sent })
-    } else {
+    try {
+      const installationId = await ahInstallationId()
+      const result = await pushToAh({
+        items: toSend,
+        session,
+        installationId,
+        transport: fetchAh,
+        now: Date.now,
+        hosts: ahHosts(),
+        onSession: async (next) => {
+          const stored = { ...session, ...next }
+          setSession(stored)
+          await saveAhSession(stored)
+        },
+        onProgress: (sent) => setPage({ kind: 'pushing', sent }),
+      })
+      if (result.kind === 'done') {
+        setRest(null)
+        haptics.itemSaved()
+        setPage({ kind: 'done', sent: result.sent })
+      } else {
+        setRest(result.rest)
+        haptics.actionFailed()
+        setPage({ kind: 'failed', result })
+      }
+    } catch {
       haptics.actionFailed()
-      setPage({ kind: 'failed', result })
+      setPage({
+        kind: 'failed',
+        result: { kind: 'failed', sent: 0, rest: [...toSend] },
+      })
+    } finally {
+      busy.current = false
     }
   }
 
@@ -269,7 +285,10 @@ export function NaarAhSheet({
           <Text style={[TYPE.subhead, muted]}>{words.failBody}</Text>
           {result.sent > 0 ? (
             <Text testID="ah-partial" style={[TYPE.subhead, ink]}>
-              {fmt(words.partial, { done: result.sent, count: items.length })}
+              {fmt(words.partial, {
+                done: result.sent,
+                count: result.sent + result.rest.length,
+              })}
             </Text>
           ) : null}
           <Text style={[TYPE.footnoteStrong, muted]}>{words.fallbackTitle}</Text>
@@ -307,7 +326,7 @@ export function NaarAhSheet({
 
   // Confirm, and pending.
   const pushing = page.kind === 'pushing'
-  const empty = items.length === 0
+  const empty = toSend.length === 0
   const since = session
     ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(
         session.linkedAt,
@@ -325,7 +344,7 @@ export function NaarAhSheet({
           </View>
         ) : (
           <Text testID="ah-summary" style={[TYPE.subhead, ink]}>
-            {plural(locale, items.length, words.pushSummary)}
+            {plural(locale, toSend.length, words.pushSummary)}
           </Text>
         )}
         <InsetList>
@@ -349,13 +368,13 @@ export function NaarAhSheet({
           testID="ah-push"
           label={
             pushing
-              ? items.length > 25
+              ? toSend.length > AH_BATCH_SIZE
                 ? fmt(words.pushingPart, {
                     done: page.sent,
-                    count: items.length,
+                    count: toSend.length,
                   })
                 : words.pushing
-              : plural(locale, items.length, words.pushSubmit)
+              : plural(locale, toSend.length, words.pushSubmit)
           }
           group="kitchen"
           busy={pushing}

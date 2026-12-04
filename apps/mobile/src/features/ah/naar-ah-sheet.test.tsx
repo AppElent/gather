@@ -318,6 +318,30 @@ describe('NaarAhSheet', () => {
     view.unmount()
   })
 
+  test('Retry after a partial failure sends only what AH did not take', async () => {
+    state.stored = LINKED
+    let calls = 0
+    state.answer = () => {
+      calls += 1
+      return calls === 2 ? { status: 503, body: null } : { status: 200, body: {} }
+    }
+    const view = mount(<NaarAhSheet items={items(27)} onClose={() => {}} />)
+    await until(() => find(view, 'ah-push') !== null)
+    press(view, 'ah-push')
+    await until(() => find(view, 'ah-retry') !== null)
+    press(view, 'ah-retry')
+    await until(() => find(view, 'ah-push') !== null)
+    expect(find(view, 'ah-push')?.textContent).toBe('Put 2 on My list')
+    press(view, 'ah-push')
+    await until(() => find(view, 'ah-done') !== null)
+    const sent = patches().map((r) =>
+      JSON.parse(r.body ?? '').items.map((i: { description: string }) => i.description),
+    )
+    expect(sent.at(-1)).toEqual(['item 25', 'item 26'])
+    expect(sent.flat().filter((d: string) => d === 'item 0')).toHaveLength(1)
+    view.unmount()
+  })
+
   test('nothing unchecked: nothing to send', async () => {
     state.stored = LINKED
     const view = mount(<NaarAhSheet items={[]} onClose={() => {}} />)
