@@ -9,10 +9,11 @@ struct RootView: View {
     content
       // Launch: the next key check, also after an update (APP-1193).
       .task { BackgroundCheck.schedule(holdsKey: store.holdsKey) }
-      .onChange(of: scenePhase) { _, phase in
-        guard phase == .active else { return }
-        BackgroundCheck.schedule(holdsKey: store.holdsKey)
-        Task { await store.refresh() }
+      // `initial`: a launch straight to the front refreshes too. A
+      // background wake stays off screen, so only its own check runs.
+      .onChange(of: scenePhase, initial: true) { _, phase in
+        store.sceneChanged(to: phase)
+        if phase == .active { BackgroundCheck.schedule(holdsKey: store.holdsKey) }
       }
       // A tapped widget (APP-1102): the start list opens what it names.
       // Only while paired: a link kept until a later pairing would open a

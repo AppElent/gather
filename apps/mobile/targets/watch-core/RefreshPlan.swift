@@ -26,26 +26,25 @@ public enum RefreshPlan {
   public static let widgetAnswers = ["groceries", "today", "cards", SharedSnapshot.energy]
 
   /// The answers to fetch after `modules` answered `list`.
-  /// - `previous`: the `modules` copy from before this answer, nil when none.
-  /// - `copies`: when each answer's copy was fetched; a missing one has none.
-  /// - `force`: "Try again" and a new pairing fetch every listed answer.
+  /// - `copies`: each answer's copy; a missing one has none. A copy keeps
+  ///   the row `modules` had when it was fetched (`Snapshot.listedAs`), so a
+  ///   change a background run or a failed fetch skipped is still seen on
+  ///   the next foreground run.
+  /// - `force`: "Try again" fetches every listed answer.
   public static func fetches(
-    _ run: RefreshRun, list: ModuleList, previous: ModuleList?, copies: [String: Date], now: Date,
-    force: Bool = false
+    _ run: RefreshRun, list: ModuleList, copies: [String: Snapshot], now: Date, force: Bool = false
   ) -> [String] {
     let listed = Dictionary(list.modules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    let before = Dictionary(
-      (previous?.modules ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let stale = run == .background ? backgroundStale : foregroundStale
     return widgetAnswers.filter { id in
       guard let entry = listed[id] else { return false }
       if force { return true }
-      guard let fetchedAt = copies[id] else { return true }
-      let age = now.timeIntervalSince(fetchedAt)
+      guard let copy = copies[id] else { return true }
+      let age = now.timeIntervalSince(copy.fetchedAt)
       // A copy from the future: the clock moved back, so its age says nothing.
       if age < 0 || age > stale { return true }
       // A background run is for the key and the widgets' freshness only.
-      return run == .foreground && before[id] != entry
+      return run == .foreground && copy.listedAs != entry
     }
   }
 

@@ -56,6 +56,19 @@ final class WatchStore: ObservableObject {
   private var pausedUntil: Date?
   /// The last pairing change, so a background wake can wait for it.
   private var pairingWork: Task<Void, Never>?
+  /// Reading the copies on launch. Launch only reads: the network waits for
+  /// the scene to become active, or a background check (APP-1193).
+  private var hydration: Task<Void, Never>?
+  /// The scene is on screen. Only then may a refresh flush the outbox or
+  /// fetch under the foreground rule; a background wake never does.
+  private var isActive = false
+  /// A pairing the phone handed over while the Keychain was locked (a wake
+  /// before the first unlock): handled once the stored key can be read, so
+  /// the same key is never taken for a new one and wipes nothing.
+  private var deferredPairing: Pairing?
+  /// Every row of the last `modules` answer, kept with each answer fetched
+  /// under it (`Snapshot.listedAs`).
+  private var listing: [String: ModuleEntry] = [:]
 
   /// A hash of the key the server refused. The phone's last context still
   /// holds that key and WatchConnectivity hands it over on every launch, so
@@ -102,7 +115,7 @@ final class WatchStore: ObservableObject {
         reloadWidgets()
       }
     }
-    Task { await loadCopies() }
+    hydration = Task { await loadCopies() }
     watchNetwork()
   }
 
@@ -147,9 +160,19 @@ final class WatchStore: ObservableObject {
     case .ignored:
       return
     case .unpaired:
+      deferredPairing = nil
       let asked = epoch
       after { await self.wipe(phase: .notPaired, asked: asked) }
     case .paired(let next):
+      readLockedKey()
+      // WatchConnectivity replays the phone's last context on every launch,
+      // also before the first unlock: with the key unreadable, even the same
+      // key would look new and wipe. It waits until the key can be read.
+      if pairing == nil, KeyStore.isLocked() {
+        deferredPairing = next
+        return
+      }
+      deferredPairing = nil
       if next == pairing { return }
       if Self.hash(next.key) == UserDefaults.standard.string(forKey: Self.revokedKey) { return }
       let sameKey = next.key == pairing?.key
@@ -181,7 +204,8 @@ final class WatchStore: ObservableObject {
         BackgroundCheck.schedule(holdsKey: true)
         // Outside the chain: a background wake waits for the key, not the network.
         // A new key starts without copies; the same key again keeps fresh ones.
-        Task { await refresh() }
+        // Off screen it runs as a background check: no outbox, stale answers only.
+        Task { await refresh(isActive ? .foreground : .background, force: false) }
       }
     }
   }
@@ -189,11 +213,19 @@ final class WatchStore: ObservableObject {
   // MARK: - Refresh
 
   /// Sends the outbox, reads the start list, then the widgets' answers that
-  /// are stale or changed (`RefreshPlan`, APP-1193). Called on launch, when
-  /// the app comes to the front, on reconnect, and by "Try again" (`force`:
+  /// are stale or changed (`RefreshPlan`, APP-1193). Called when the scene
+  /// becomes active, on reconnect while it is, and by "Try again" (`force`:
   /// every answer again).
   func refresh(force: Bool = false) async {
     await refresh(.foreground, force: force)
+  }
+
+  /// The scene's phase, from `RootView`. Becoming active refreshes; a
+  /// background wake never comes here, so it never flushes the outbox.
+  func sceneChanged(to phase: ScenePhase) {
+    isActive = phase == .active
+    guard isActive else { return }
+    Task { await refresh() }
   }
 
   /// A background app refresh (APP-1193): reads the start list, which also
@@ -214,6 +246,8 @@ final class WatchStore: ObservableObject {
   }
 
   private func refresh(_ run: RefreshRun, force: Bool) async {
+    // The copies on screen first, so an older copy never replaces this answer.
+    await hydration?.value
     if let running {
       if run == .foreground {
         refreshAgain = true
@@ -222,6 +256,10 @@ final class WatchStore: ObservableObject {
       return await running.value
     }
     readLockedKey()
+    if let deferred = deferredPairing, !KeyStore.isLocked() {
+      deferredPairing = nil
+      receive(.paired(deferred))
+    }
     guard let pairing else { return }
     if let pausedUntil, pausedUntil > Date() { return }
     let task = Task { await self.refresh(pairing, run: run, force: force) }
@@ -257,7 +295,6 @@ final class WatchStore: ObservableObject {
     // The background reads `modules` first and nothing else it need not.
     if run == .foreground, await flush(client) == .keyRevoked { return await wipe(phase: .revoked) }
     guard epoch == started else { return }
-    let previous = await cachedModules()
     do {
       let data = try await client.get("modules")
       guard epoch == started else { return }
@@ -269,7 +306,7 @@ final class WatchStore: ObservableObject {
       isOffline = false
       failedWithoutCopy = false
       phase = .ready
-      await refreshWidgets(list, previous: previous, run: run, force: force, started: started)
+      await refreshWidgets(list, run: run, force: force, started: started)
     } catch let error as WatchAPIError {
       if epoch == started {
         handle(error)
@@ -279,11 +316,6 @@ final class WatchStore: ObservableObject {
     } catch {
       if epoch == started { handle(.failed(status: 0)) }
     }
-  }
-
-  private func cachedModules() async -> ModuleList? {
-    guard let snapshot = await cache.load(Self.modulesSnapshot, version: Self.modulesVersion) else { return nil }
-    return try? JSONDecoder().decode(ModuleList.self, from: snapshot.data)
   }
 
   /// A Module's answer: from the server, cached for next time.
@@ -301,9 +333,12 @@ final class WatchStore: ObservableObject {
       guard epoch == started else { throw CancellationError() }
       let version = Self.answerVersion(data) ?? versions.lowerBound
       guard versions.contains(version) else { throw WatchAPIError.failed(status: 200) }
-      try? await cache.save(id, version: version, data: data)
+      // The row it was fetched under: a change seen while this answer was
+      // skipped or failed still differs from it next time (APP-1193).
+      let listedAs = listing[id]
+      try? await cache.save(id, version: version, data: data, listedAs: listedAs)
       isOffline = false
-      return Snapshot(data: data, version: version, fetchedAt: Date())
+      return Snapshot(data: data, version: version, fetchedAt: Date(), listedAs: listedAs)
     } catch let error as WatchAPIError {
       if epoch == started { handle(error) }
       throw error
@@ -316,14 +351,12 @@ final class WatchStore: ObservableObject {
   /// listed Module's and the electricity prices, those `RefreshPlan` finds
   /// stale or changed (APP-1193). The widgets never call the server; they
   /// draw these copies. A failed answer keeps its copy; a refused key wipes.
-  private func refreshWidgets(
-    _ list: ModuleList, previous: ModuleList?, run: RefreshRun, force: Bool, started: Int
-  ) async {
-    var copies: [String: Date] = [:]
+  private func refreshWidgets(_ list: ModuleList, run: RefreshRun, force: Bool, started: Int) async {
+    var copies: [String: Snapshot] = [:]
     for id in RefreshPlan.widgetAnswers {
-      if let copy = await cachedAnswer(id) { copies[id] = copy.fetchedAt }
+      if let copy = await cachedAnswer(id) { copies[id] = copy }
     }
-    let wanted = RefreshPlan.fetches(run, list: list, previous: previous, copies: copies, now: Date(), force: force)
+    let wanted = RefreshPlan.fetches(run, list: list, copies: copies, now: Date(), force: force)
     for id in wanted {
       guard epoch == started, let answer = Self.answer(id) else { return }
       do {
@@ -506,6 +539,7 @@ final class WatchStore: ObservableObject {
     await outbox.wipe()
     refusals = [:]
     applied = [:]
+    listing = [:]
     modules = []
     updatedAt = nil
     pendingChanges = 0
@@ -522,11 +556,11 @@ final class WatchStore: ObservableObject {
     {
       show(list, at: snapshot.fetchedAt)
     }
-    await refresh()
   }
 
   private func show(_ list: ModuleList, at date: Date) {
     groupName = list.group.name
+    listing = Dictionary(list.modules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     modules = visible(list.modules)
     updatedAt = date
     // A refresh on launch can fail before the copy is read; with a copy the
@@ -542,7 +576,9 @@ final class WatchStore: ObservableObject {
     monitor.pathUpdateHandler = { [weak self] path in
       guard path.status == .satisfied else { return }
       Task { @MainActor in
-        guard let self, self.isOffline || self.pendingChanges > 0 else { return }
+        // Only on screen: a reconnect during a background wake must not
+        // flush the outbox or fetch under the foreground rule.
+        guard let self, self.isActive, self.isOffline || self.pendingChanges > 0 else { return }
         await self.refresh()
       }
     }

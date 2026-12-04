@@ -52,6 +52,15 @@ enum KeyStore {
     return SecItemCopyMatching(read as CFDictionary, nil) == errSecItemNotFound
   }
 
+  /// True while the Keychain cannot be read (before the first unlock), so
+  /// nothing can say whether the stored key matches one the phone sent.
+  static func isLocked() -> Bool {
+    var read = query
+    read[kSecReturnData as String] = true
+    read[kSecMatchLimit as String] = kSecMatchLimitOne
+    return SecItemCopyMatching(read as CFDictionary, nil) == errSecInteractionNotAllowed
+  }
+
   static func delete() {
     SecItemDelete(query as CFDictionary)
   }

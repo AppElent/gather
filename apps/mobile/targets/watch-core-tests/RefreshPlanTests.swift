@@ -19,89 +19,111 @@ final class RefreshPlanTests: XCTestCase {
     ModuleEntry(id: "energy", version: 1, fields: ["address": .bool(true)]),
   ]
 
-  private func copies(age: TimeInterval) -> [String: Date] {
-    Dictionary(uniqueKeysWithValues: RefreshPlan.widgetAnswers.map { ($0, now.addingTimeInterval(-age)) })
+  /// Every widget answer's copy, fetched `age` ago while `modules` listed
+  /// `listedAs` (nil: a copy from before APP-1193).
+  private func copies(age: TimeInterval, listedAs: [ModuleEntry]? = nil) -> [String: Snapshot] {
+    let rows = Dictionary(uniqueKeysWithValues: (listedAs ?? all).map { ($0.id, $0) })
+    return Dictionary(
+      uniqueKeysWithValues: RefreshPlan.widgetAnswers.map {
+        ($0, copy(fetchedAt: now.addingTimeInterval(-age), listedAs: rows[$0]))
+      })
+  }
+
+  private func copy(fetchedAt: Date, listedAs: ModuleEntry?) -> Snapshot {
+    Snapshot(data: Data("{}".utf8), version: 1, fetchedAt: fetchedAt, listedAs: listedAs)
   }
 
   private func fetches(
-    _ run: RefreshRun, _ current: [ModuleEntry], previous: [ModuleEntry]?, copies: [String: Date],
-    force: Bool = false
+    _ run: RefreshRun, _ current: [ModuleEntry], copies: [String: Snapshot], force: Bool = false
   ) -> [String] {
-    RefreshPlan.fetches(
-      run, list: list(current), previous: previous.map(list), copies: copies, now: now, force: force)
+    RefreshPlan.fetches(run, list: list(current), copies: copies, now: now, force: force)
   }
 
   // MARK: - Foreground
 
   func testForegroundWithFreshUnchangedCopiesFetchesNothing() {
-    XCTAssertEqual(fetches(.foreground, all, previous: all, copies: copies(age: 4 * 60)), [])
+    XCTAssertEqual(fetches(.foreground, all, copies: copies(age: 4 * 60)), [])
   }
 
   func testForegroundFetchesCopiesOlderThanFiveMinutes() {
     XCTAssertEqual(
-      fetches(.foreground, all, previous: all, copies: copies(age: 5 * 60 + 1)),
-      ["groceries", "today", "cards", "energy"])
+      fetches(.foreground, all, copies: copies(age: 5 * 60 + 1)), ["groceries", "today", "cards", "energy"])
   }
 
   func testForegroundFetchesAModuleWhoseCountsChanged() {
     var changed = all
     changed[0] = ModuleEntry(id: "groceries", version: 1, fields: ["open": .number(4)])
-    XCTAssertEqual(fetches(.foreground, changed, previous: all, copies: copies(age: 60)), ["groceries"])
+    XCTAssertEqual(fetches(.foreground, changed, copies: copies(age: 60)), ["groceries"])
   }
 
   func testForegroundFetchesAModuleWhoseVersionChanged() {
     var changed = all
     changed[2] = ModuleEntry(id: "cards", version: 2, fields: ["cards": .number(4)])
-    XCTAssertEqual(fetches(.foreground, changed, previous: all, copies: copies(age: 60)), ["cards"])
+    XCTAssertEqual(fetches(.foreground, changed, copies: copies(age: 60)), ["cards"])
   }
 
-  func testForegroundFetchesAModuleNewlyListed() {
-    XCTAssertEqual(
-      fetches(.foreground, all, previous: Array(all.dropLast()), copies: copies(age: 60)), ["energy"])
+  func testForegroundFetchesACopyFetchedUnderNoListing() {
+    var some = copies(age: 60)
+    some["energy"] = copy(fetchedAt: now.addingTimeInterval(-60), listedAs: nil)
+    XCTAssertEqual(fetches(.foreground, all, copies: some), ["energy"])
   }
 
-  func testForegroundWithoutAnEarlierListFetchesEverything() {
+  func testACopyFromAnEarlierBuildIsFetchedOnceInTheForeground() {
     XCTAssertEqual(
-      fetches(.foreground, all, previous: nil, copies: copies(age: 60)), ["groceries", "today", "cards", "energy"])
+      fetches(.foreground, all, copies: copies(age: 60, listedAs: [])), ["groceries", "today", "cards", "energy"])
+    XCTAssertEqual(fetches(.background, all, copies: copies(age: 60, listedAs: [])), [])
+  }
+
+  /// A background run saw new counts but skipped the fresh copy: the next
+  /// foreground run, though `modules` no longer changed, still fetches it.
+  /// The same holds after a fetch that failed: the copy keeps its old row.
+  func testAChangeSkippedEarlierIsFetchedInTheForeground() {
+    var changed = all
+    changed[0] = ModuleEntry(id: "groceries", version: 1, fields: ["open": .number(9)])
+    let before = copies(age: 2 * 60)
+    XCTAssertEqual(fetches(.background, changed, copies: before), [])
+    XCTAssertEqual(fetches(.foreground, changed, copies: before), ["groceries"])
+    var after = before
+    after["groceries"] = copy(fetchedAt: now, listedAs: changed[0])
+    XCTAssertEqual(fetches(.foreground, changed, copies: after), [])
   }
 
   func testAMissingCopyIsFetched() {
     var some = copies(age: 60)
     some["today"] = nil
-    XCTAssertEqual(fetches(.foreground, all, previous: all, copies: some), ["today"])
-    XCTAssertEqual(fetches(.background, all, previous: all, copies: some), ["today"])
+    XCTAssertEqual(fetches(.foreground, all, copies: some), ["today"])
+    XCTAssertEqual(fetches(.background, all, copies: some), ["today"])
   }
 
   func testACopyFromTheFutureIsFetched() {
     var some = copies(age: 60)
-    some["cards"] = now.addingTimeInterval(3600)
-    XCTAssertEqual(fetches(.foreground, all, previous: all, copies: some), ["cards"])
+    some["cards"] = copy(fetchedAt: now.addingTimeInterval(3600), listedAs: all[2])
+    XCTAssertEqual(fetches(.foreground, all, copies: some), ["cards"])
   }
 
   func testForceFetchesEveryListedAnswer() {
     XCTAssertEqual(
-      fetches(.foreground, all, previous: all, copies: copies(age: 0), force: true),
-      ["groceries", "today", "cards", "energy"])
+      fetches(.foreground, all, copies: copies(age: 0), force: true), ["groceries", "today", "cards", "energy"])
   }
 
   // MARK: - Background
 
   func testBackgroundFetchesOnlyCopiesOlderThanFifteenMinutes() {
     var mixed = copies(age: 14 * 60)
-    mixed["cards"] = now.addingTimeInterval(-(15 * 60 + 1))
-    XCTAssertEqual(fetches(.background, all, previous: all, copies: mixed), ["cards"])
+    mixed["cards"] = copy(fetchedAt: now.addingTimeInterval(-(15 * 60 + 1)), listedAs: all[2])
+    XCTAssertEqual(fetches(.background, all, copies: mixed), ["cards"])
   }
 
   func testBackgroundIgnoresChangedCountsOnAFreshCopy() {
     var changed = all
     changed[0] = ModuleEntry(id: "groceries", version: 1, fields: ["open": .number(9)])
-    XCTAssertEqual(fetches(.background, changed, previous: all, copies: copies(age: 10 * 60)), [])
+    XCTAssertEqual(fetches(.background, changed, copies: copies(age: 10 * 60)), [])
   }
 
   func testOnlyListedWidgetAnswersAreFetched() {
     let some = [all[1], ModuleEntry(id: "notes", version: 1)]
-    XCTAssertEqual(fetches(.background, some, previous: nil, copies: [:]), ["today"])
-    XCTAssertEqual(fetches(.foreground, some, previous: nil, copies: [:]), ["today"])
+    XCTAssertEqual(fetches(.background, some, copies: [:]), ["today"])
+    XCTAssertEqual(fetches(.foreground, some, copies: [:]), ["today"])
   }
 
   // MARK: - Refusals

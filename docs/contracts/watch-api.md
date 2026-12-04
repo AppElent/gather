@@ -57,7 +57,11 @@ for one Member in one Group (APP-653).
   run it less often, and runs it only while a Gather complication is on the
   active face) and reads `modules`, so a 401 or 403 wipes without
   anyone opening the app. A 429, an error or no network keeps the copies, and
-  a locked Keychain (before the first unlock) skips the run. The key lives in
+  a locked Keychain (before the first unlock) skips the run; a pairing the
+  phone hands over then waits until the stored key can be read, so the same
+  key is never taken for a new one. A background run never sends the
+  outbox. Whether a run reaches a closed app's widgets on a real watch is
+  not verified yet (`docs/runbooks/mobile-verification.md`, APP-1272). The key lives in
   the watch app's own Keychain access group, its application identifier, so
   the widget extension cannot read it.
 - **Widgets read copies only** (APP-1102, `targets/watch-widgets/`). The watch
@@ -67,9 +71,11 @@ for one Member in one Group (APP-653).
   the answers the widgets draw (each listed Module among `groceries`,
   `today`, `cards`, and `energy`), then reloads every widget, but only those
   whose copy is stale (`targets/watch-core/RefreshPlan.swift`): coming to the
-  front flushes the outbox and reads `modules`, then fetches an answer older
-  than 5 minutes or whose version or counts in `modules` changed, so a fresh
-  copy costs no call; the background check fetches only answers older than
+  front (and a reconnect while on screen) flushes the outbox and reads
+  `modules`, then fetches an answer older than 5 minutes or whose row in
+  `modules` (version or counts) differs from the row it was fetched under,
+  which each copy keeps, so a fresh copy costs no call and a change a
+  background run skipped is still fetched; the background check fetches only answers older than
   15 minutes. "Try again", a new key and an open Module's screen fetch as
   before.
   Widgets make no call and never see the key. A wipe empties the App Group,

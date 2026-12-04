@@ -179,8 +179,17 @@ xcrun simctl io <watch udid> screenshot watch.png
   watchOS runs it only for an app with a complication on the active face
   (Carousel logs `BAR is no longer supported for apps in the dock`
   otherwise), and the simulator cannot put one there, so on the simulator
-  only the scheduling shows (`bg_app_refresh … schedule background task`);
-  the run itself is checked on a watch with a Gather complication.
+  only the scheduling shows (`bg_app_refresh … schedule background task`).
+- **Unverified: the revoke reaching a closed app's widgets.** What APP-1193
+  promises has not been seen on any device: a key revoked only on the
+  server, then a background run that wipes, then a widget that shows "not
+  paired" while the app stayed closed. The simulator cannot run the check
+  (above), and no watch has run it yet. To check it on a watch with a
+  Gather complication on the active face: pair, close the app, end the key
+  on the web, wait for the next run (`[watch] key check ran: no key` in
+  Console), and see the complication show "not paired" without opening
+  Gather. A watch that has Gather only in the Smart Stack, with no
+  complication on the face, may never get a run; that gap is APP-1272.
 - `simctl pair_activate` between two watches leaves the phone's session
   inactive until the phone app relaunched (APP-652).
 - To see a Module offline without a server, pair with a well-formed key and
