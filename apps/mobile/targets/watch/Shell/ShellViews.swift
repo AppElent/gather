@@ -103,6 +103,8 @@ struct StartList: View {
   @AppStorage("watch.lastModule") private var lastModule = ""
   @State private var path: [String] = []
   @State private var restored = false
+  /// A widget's Module, tapped before the list of Modules loaded.
+  @State private var pendingModule: String?
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -127,7 +129,12 @@ struct StartList: View {
     .onChange(of: path) { _, next in lastModule = next.first ?? "" }
     .onChange(of: store.modules.map(\.id), initial: true) { _, ids in
       // Once, as soon as the Module used last is on the list again.
-      guard !restored, !ids.isEmpty else { return }
+      guard !ids.isEmpty else { return }
+      if let pending = pendingModule {
+        pendingModule = nil
+        if ids.contains(pending) { path = [pending] }
+      }
+      guard !restored else { return }
       restored = true
       if store.link == nil, ids.contains(lastModule) { path = [lastModule] }
     }
@@ -137,7 +144,14 @@ struct StartList: View {
       restored = true
       switch link {
       case .card(let id): path = ["cards", Self.cardPrefix + id]
-      case .module(let id): path = store.modules.contains { $0.id == id } ? [id] : []
+      case .module(let id):
+        if store.modules.isEmpty {
+          // A cold launch: the list is still loading from the copy.
+          pendingModule = id
+          path = []
+        } else {
+          path = store.modules.contains { $0.id == id } ? [id] : []
+        }
       }
     }
   }

@@ -174,7 +174,45 @@ final class WidgetTimelineTests: XCTestCase {
 
   func testTheTodayTimelineChangesAtEachStartEndAndMidnight() throws {
     let dates = TodayGlance.timeline(from: at(14.75), day: try day())
-    XCTAssertEqual(dates, [at(14.75), at(15), at(19.5), at(21), at(24)])
+    // Then 09:00 tomorrow: tomorrow's first appointment has no end.
+    XCTAssertEqual(dates, [at(14.75), at(15), at(19.5), at(21), at(24), at(33)])
+  }
+
+  func testTheNextWidgetKeepsTomorrowsFirstAfterMidnight() throws {
+    let copy = try day()
+    // Before midnight it is "tomorrow", after it today's own, until it starts.
+    XCTAssertNil(TodayGlance.nextAfterMidnight(copy, at: at(23)))
+    XCTAssertEqual(
+      TodayGlance.nextAfterMidnight(copy, at: at(24)),
+      .timed(title: "Zwemles Mila", startMinutes: 540, endMinutes: nil, calendar: nil))
+    XCTAssertNil(TodayGlance.nextAfterMidnight(copy, at: at(33)))
+    XCTAssertNil(TodayGlance(copy, at: at(24)))
+    // From after midnight, the timeline still moves at 09:00.
+    XCTAssertEqual(TodayGlance.timeline(from: at(25), day: copy), [at(25), at(33)])
+
+    let allDay = TodayDay(
+      date: "2026-11-23", timeZone: "Europe/Amsterdam",
+      tomorrow: TodayDay.Event(id: "e5", title: "Sinterklaas", allDay: true))
+    XCTAssertEqual(TodayGlance.nextAfterMidnight(allDay, at: at(30)), .allDay(title: "Sinterklaas", calendar: nil))
+    XCTAssertNil(TodayGlance.nextAfterMidnight(allDay, at: at(48)))
+  }
+
+  func testTimesAreWallClockOnDaylightSavingDays() throws {
+    var amsterdam = Calendar(identifier: .gregorian)
+    amsterdam.timeZone = TimeZone(identifier: "Europe/Amsterdam")!
+    func clock(_ date: Date) -> [Int] {
+      let parts = amsterdam.dateComponents([.day, .hour, .minute], from: date)
+      return [parts.day!, parts.hour!, parts.minute!]
+    }
+    for date in ["2026-03-29", "2026-10-25"] {
+      let copy = TodayDay(
+        date: date, timeZone: "Europe/Amsterdam",
+        events: [TodayDay.Event(id: "e", title: "Afspraak", allDay: false, startMinutes: 540, endMinutes: 600)])
+      let start = try XCTUnwrap(TodayGlance.moment(date, minutes: 0, timeZone: "Europe/Amsterdam"))
+      let dates = TodayGlance.timeline(from: start, day: copy)
+      let day = Int(date.suffix(2))!
+      XCTAssertEqual(dates.dropFirst().map(clock), [[day, 9, 0], [day, 10, 0], [day + 1, 0, 0]], date)
+    }
   }
 
   // MARK: Groceries and cards

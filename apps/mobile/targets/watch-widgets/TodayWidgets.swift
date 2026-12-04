@@ -95,6 +95,9 @@ struct GroceriesView: View {
 struct TodayEntry: TimelineEntry {
   let date: Date
   let glance: Glance<TodayGlance>
+  /// After midnight, before the watch app synced: today's first appointment
+  /// from yesterday's copy, for the Next widget only.
+  var carried: TodayGlance.Next? = nil
 }
 
 struct TodayProvider: TimelineProvider {
@@ -114,7 +117,9 @@ struct TodayProvider: TimelineProvider {
     let paired = await SharedCopies.isPaired()
     let day = await SharedCopies.answer("today", versions: 1...1, as: TodayDay.self)?.value
     return TodayGlance.timeline(from: now, day: day).map { date in
-      TodayEntry(date: date, glance: .of(paired: paired, day.flatMap { TodayGlance($0, at: date) }))
+      TodayEntry(
+        date: date, glance: .of(paired: paired, day.flatMap { TodayGlance($0, at: date) }),
+        carried: paired ? day.flatMap { TodayGlance.nextAfterMidnight($0, at: date) } : nil)
     }
   }
 }
@@ -155,7 +160,7 @@ struct TasksWidget: Widget {
 enum TodayConfiguration {
   static func make(_ kind: TodayKind, name: Text, description: Text) -> some WidgetConfiguration {
     StaticConfiguration(kind: kind.rawValue, provider: TodayProvider()) { entry in
-      TodayKindView(kind: kind, glance: entry.glance)
+      TodayKindView(kind: kind, glance: entry.glance, carried: entry.carried)
         .widgetURL(WidgetLink.module("today").url)
         .widgetBackground()
     }
@@ -167,11 +172,17 @@ enum TodayConfiguration {
 struct TodayKindView: View {
   let kind: TodayKind
   let glance: Glance<TodayGlance>
+  var carried: TodayGlance.Next? = nil
 
   var body: some View {
     switch glance {
     case .notPaired: NotPairedView()
-    case .waiting: WaitingView(title: title)
+    case .waiting:
+      if kind == .next, let carried {
+        NextEventView(next: carried)
+      } else {
+        WaitingView(title: title)
+      }
     case .ready(let today):
       switch kind {
       case .today: TodayView(today: today)
@@ -388,7 +399,8 @@ enum TodaySample {
       sections: [
         .init(
           aisle: "produce",
-          items: ["Bananas", "Milk", "Bread", "Eggs"].map { GroceryItem(id: $0, title: $0) })
+          items: [String(localized: "Bananas"), String(localized: "Milk"), String(localized: "Bread"),
+            String(localized: "Eggs")].map { GroceryItem(id: $0, title: $0) })
       ], checked: []))
 
   static var today: TodayGlance {
@@ -396,8 +408,8 @@ enum TodaySample {
     let minute = Calendar.current.component(.hour, from: now) * 60 + 60
     let day = TodayDay(
       date: TodayDay.isoDate(now, timeZone: nil), timeZone: TimeZone.current.identifier,
-      events: [.init(id: "e", title: "Dentist", allDay: false, startMinutes: minute, endMinutes: minute + 30)],
-      tasks: [.init(id: "t", title: "Take out the bins", listName: "Chores", dueDate: nil, overdue: false, repeats: false)],
+      events: [.init(id: "e", title: String(localized: "Dentist"), allDay: false, startMinutes: minute, endMinutes: minute + 30)],
+      tasks: [.init(id: "t", title: String(localized: "Take out the bins"), listName: String(localized: "Chores"), dueDate: nil, overdue: false, repeats: false)],
       meals: [.init(id: "m", slot: "dinner", title: "Pasta pesto")])
     return TodayGlance(day, at: now)
       ?? TodayGlance(TodayDay(date: TodayDay.isoDate(now, timeZone: nil), timeZone: nil), at: now)!

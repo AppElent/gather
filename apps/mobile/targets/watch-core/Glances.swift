@@ -81,13 +81,37 @@ public struct TodayGlance: Equatable, Sendable {
   }
 
   /// The moments the Today widgets change: now, each start and end still
-  /// ahead today, and midnight, when the copy goes stale.
+  /// ahead today, midnight, when the copy goes stale, and the end of
+  /// tomorrow's first appointment, which the Next widget keeps after midnight.
   public static func timeline(from now: Date, day: TodayDay?) -> [Date] {
-    guard let day, day.isCurrent(now: now), let midnight = moment(day.date, minutes: 24 * 60, timeZone: day.timeZone)
-    else { return [now] }
+    guard let day, let midnight = moment(day.date, minutes: 24 * 60, timeZone: day.timeZone) else { return [now] }
+    let carried = carriedUntil(day).flatMap { $0 > now ? [$0] : nil } ?? []
+    guard day.isCurrent(now: now) else { return [now] + carried }
     let edges = day.events.filter { !$0.allDay }.flatMap { [$0.startMinutes, $0.endMinutes].compactMap { $0 } }
-    let ahead = Set(edges.compactMap { moment(day.date, minutes: $0, timeZone: day.timeZone) }).filter { $0 > now }
-    return [now] + ahead.sorted() + [midnight]
+    let ahead = Set(edges.compactMap { moment(day.date, minutes: $0, timeZone: day.timeZone) }).filter {
+      $0 > now && $0 < midnight
+    }
+    return [now] + ahead.sorted() + [midnight] + carried
+  }
+
+  /// After midnight the copy is of yesterday, but it still knows today's first
+  /// appointment: the Next widget keeps showing it until it ends.
+  public static func nextAfterMidnight(_ day: TodayDay, at now: Date) -> Next? {
+    guard let event = day.tomorrow, let until = carriedUntil(day), now < until,
+      let midnight = moment(day.date, minutes: 24 * 60, timeZone: day.timeZone), now >= midnight
+    else { return nil }
+    if event.allDay { return .allDay(title: event.title, calendar: event.calendarName) }
+    guard let start = event.startMinutes else { return nil }
+    return .timed(title: event.title, startMinutes: start, endMinutes: event.endMinutes, calendar: event.calendarName)
+  }
+
+  /// When tomorrow's first appointment stops being news: its end, its start
+  /// without one, or the end of tomorrow when it lasts all day.
+  static func carriedUntil(_ day: TodayDay) -> Date? {
+    guard let event = day.tomorrow else { return nil }
+    let minutes = event.allDay ? 24 * 60 : (event.endMinutes ?? event.startMinutes)
+    guard let minutes else { return nil }
+    return moment(day.date, minutes: 24 * 60 + minutes, timeZone: day.timeZone)
   }
 
   static func calendar(_ timeZone: String?) -> Calendar {
@@ -101,15 +125,20 @@ public struct TodayGlance: Equatable, Sendable {
     return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
   }
 
-  /// `minutes` after midnight of `date` (`YYYY-MM-DD`) in the Group's zone.
+  /// The wall-clock time `minutes` after the start of `date` (`YYYY-MM-DD`)
+  /// in the Group's zone: 540 is 09:00 also on a daylight-saving day, and
+  /// 1440 is the next midnight. Minutes past 1440 fall on the next day.
   static func moment(_ date: String, minutes: Int, timeZone: String?) -> Date? {
     let parts = date.split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return nil }
     let calendar = calendar(timeZone)
-    guard let midnight = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else {
-      return nil
-    }
-    return calendar.date(byAdding: .minute, value: minutes, to: midnight)
+    guard let start = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
+      let day = calendar.date(byAdding: .day, value: minutes / (24 * 60), to: start)
+    else { return nil }
+    let rest = minutes % (24 * 60)
+    let ymd = calendar.dateComponents([.year, .month, .day], from: day)
+    return calendar.date(
+      from: DateComponents(year: ymd.year, month: ymd.month, day: ymd.day, hour: rest / 60, minute: rest % 60))
   }
 }
 

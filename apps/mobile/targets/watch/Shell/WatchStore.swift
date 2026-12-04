@@ -62,22 +62,44 @@ final class WatchStore: ObservableObject {
     // The copies live in the App Group, where the widgets read them (APP-1102).
     // A build without the group keeps them in its own folder; widgets then
     // show "not paired".
+    let paired = KeyStore.load()
     if let shared = AppGroup.snapshotsDirectory(bundle: Bundle.main.bundleIdentifier) {
       cache = SnapshotCache(directory: shared)
       // One-shot (docs/migrations/README.md, `watch legacy snapshots`): copies
-      // from before APP-1102 would otherwise outlive a wipe.
+      // from before APP-1102 move to the group, so a card still opens offline
+      // after the update, and the old folder goes so nothing outlives a wipe.
+      if paired != nil { Self.move(legacy, into: shared) }
       try? FileManager.default.removeItem(at: legacy)
     } else {
       cache = SnapshotCache(directory: legacy)
     }
     outbox = Outbox(file: support.appendingPathComponent("outbox.json"))
     self.transport = transport
-    pairing = KeyStore.load()
+    pairing = paired
+    if paired == nil {
+      // A wipe cut short after the key went (the app was stopped) leaves
+      // copies the widgets would still draw: finish it.
+      let cache = cache
+      Task {
+        await cache.wipe()
+        WidgetCenter.shared.reloadAllTimelines()
+      }
+    }
     phase =
       pairing != nil ? .ready : UserDefaults.standard.string(forKey: Self.revokedKey) != nil ? .revoked : .notPaired
     groupName = pairing?.groupName
     Task { await loadCopies() }
     watchNetwork()
+  }
+
+  /// The legacy copies into the shared folder, keeping any already there.
+  private static func move(_ legacy: URL, into shared: URL) {
+    let files = FileManager.default
+    guard let names = try? files.contentsOfDirectory(atPath: legacy.path), !names.isEmpty else { return }
+    try? files.createDirectory(at: shared, withIntermediateDirectories: true)
+    for name in names where !files.fileExists(atPath: shared.appendingPathComponent(name).path) {
+      try? files.moveItem(at: legacy.appendingPathComponent(name), to: shared.appendingPathComponent(name))
+    }
   }
 
   // MARK: - Pairing

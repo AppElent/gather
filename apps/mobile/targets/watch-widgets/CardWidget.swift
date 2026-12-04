@@ -91,15 +91,20 @@ struct CardProvider: AppIntentTimelineProvider {
     let semaphore = DispatchSemaphore(value: 0)
     let box = Box()
     Task.detached {
-      box.cards = await CardQuery.cards().map(CardEntity.init)
+      box.set(await CardQuery.cards().map(CardEntity.init))
       semaphore.signal()
     }
     _ = semaphore.wait(timeout: .now() + 2)
-    return box.cards
+    // On a timeout the task may still write: the lock keeps the read whole.
+    return box.get()
   }
 
   private final class Box: @unchecked Sendable {
-    var cards: [CardEntity] = []
+    private let lock = NSLock()
+    private var cards: [CardEntity] = []
+
+    func set(_ next: [CardEntity]) { lock.withLock { cards = next } }
+    func get() -> [CardEntity] { lock.withLock { cards } }
   }
 }
 

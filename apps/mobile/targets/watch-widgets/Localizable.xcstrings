@@ -322,6 +322,28 @@
         }
       }
     },
+    "Bananas": {
+      "comment": "Sample grocery in the widget gallery.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bananen"
+          }
+        }
+      }
+    },
+    "Bread": {
+      "comment": "Sample grocery in the widget gallery.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brood"
+          }
+        }
+      }
+    },
     "Card": {
       "comment": "The card parameter.",
       "localizations": {
@@ -388,6 +410,17 @@
         }
       }
     },
+    "Chores": {
+      "comment": "Sample task list in the widget gallery.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klusjes"
+          }
+        }
+      }
+    },
     "ct": {
       "comment": "Euro cents, under the price.",
       "localizations": {
@@ -399,6 +432,17 @@
         }
       }
     },
+    "Dentist": {
+      "comment": "Sample appointment in the widget gallery.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tandarts"
+          }
+        }
+      }
+    },
     "Dinner tonight": {
       "comment": "Dinner widget name.",
       "localizations": {
@@ -406,6 +450,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eten vanavond"
+          }
+        }
+      }
+    },
+    "Eggs": {
+      "comment": "Sample grocery in the widget gallery.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eieren"
           }
         }
       }
@@ -461,6 +516,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klantenkaart"
+          }
+        }
+      }
+    },
+    "Milk": {
+      "comment": "Sample grocery in the widget gallery.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melk"
           }
         }
       }
@@ -582,6 +648,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prijzen verouderd"
+          }
+        }
+      }
+    },
+    "Take out the bins": {
+      "comment": "Sample task in the widget gallery.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuilnis buiten zetten"
           }
         }
       }
