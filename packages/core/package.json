@@ -31,6 +31,7 @@
     "./finance": "./src/finance/index.ts",
     "./groceries": "./src/groceries/index.ts",
     "./grocery-ai-batches": "./src/groceries/readBatches.ts",
+    "./grocery-ah": "./src/groceries/ah.ts",
     "./grocery-list": "./src/groceries/list.ts",
     "./grocery-pick": "./src/groceries/pick.ts",
     "./groups": "./src/groups.ts",

@@ -45,6 +45,7 @@ import { LegacyScrollView as ScrollView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useEdgeScroll } from '../../arrange/edgeScroll'
+import { NaarAhSheet } from '../../features/ah/naar-ah-sheet'
 import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
@@ -65,6 +66,7 @@ import { GroceryAmount, useGroceryAmountText } from './GroceryFields'
 import { GroceryListBody } from './GroceryListBody'
 import {
   aisleArrangement,
+  aisleSections,
   checkedOncePerName,
   inCheckedSection,
   onShoppingList,
@@ -135,6 +137,7 @@ export function TaskList({
   const [restyling, setRestyling] = useState(false)
   const [editingSections, setEditingSections] = useState(false)
   const [showingHidden, setShowingHidden] = useState(false)
+  const [naarAh, setNaarAh] = useState(false)
   const [reordering, setReordering] = useState(false)
   // A drop the server refused puts Reorder mode back to the list's saved
   // order, which a remount reads, and says so (APP-534). Without it the mode
@@ -245,6 +248,7 @@ export function TaskList({
     if (action === 'clear-checked') clearChecked()
     if (action === 'suggestions') toggleSuggestions()
     if (action === 'hidden-suggestions') setShowingHidden(true)
+    if (action === 'naar-ah') setNaarAh(true)
     menuExtras.find((extra) => extra.id === action)?.onPress()
   }
 
@@ -383,6 +387,18 @@ export function TaskList({
               <MenuView
                 testID="list-menu"
                 actions={[
+                  // Naar AH (APP-1092): every grocery list, first. iOS only:
+                  // Android hands appie:// to the AH app, so the login never
+                  // comes back to Gather there.
+                  ...(grocery && Platform.OS === 'ios'
+                    ? [
+                        {
+                          id: 'naar-ah',
+                          title: t.tasks.grocery.ah.push,
+                          image: 'arrow.up.right' as const,
+                        },
+                      ]
+                    : []),
                   {
                     id: 'display',
                     title: t.tasks.list.display,
@@ -742,6 +758,22 @@ export function TaskList({
       ) : null}
       {editingSections ? (
         <SectionsSheet list={list} onClose={() => setEditingSections(false)} />
+      ) : null}
+      {naarAh && grocery ? (
+        <NaarAhSheet
+          // What is on the shopping list now, in the list's aisle order.
+          items={aisleSections(
+            rows.filter((task) => onShoppingList(task, today)),
+            list.aisleOrder,
+          ).flatMap((section) =>
+            section.tasks.map((task) => ({
+              title: task.title,
+              quantity: task.quantity,
+              unit: task.unit,
+            })),
+          )}
+          onClose={() => setNaarAh(false)}
+        />
       ) : null}
       {showingHidden ? (
         <HiddenSuggestionsSheet

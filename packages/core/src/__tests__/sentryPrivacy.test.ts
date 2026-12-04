@@ -285,3 +285,44 @@ describe('sanitizeFeedbackEvent', () => {
     expect(sanitizeFeedbackEvent(event).message).toBe('jane@example.nl')
   })
 })
+
+describe('Albert Heijn (Naar AH, APP-1092)', () => {
+  it('drops every breadcrumb to an AH host or the AH redirect', () => {
+    for (const url of [
+      'https://api.ah.nl/mobile-services/shoppinglist/v2/items',
+      'https://login.ah.nl/secure/oauth/authorize?client_id=appie',
+      'api.ah.nl/mobile-auth/v1/auth/token',
+      'appie://login-exit?code=secret',
+    ])
+      expect(
+        sanitizeBreadcrumb({ category: 'fetch', data: { url, method: 'PATCH' } }),
+      ).toBeNull()
+    expect(
+      sanitizeBreadcrumb({ category: 'navigation', data: { to: 'appie://login-exit?code=x' } }),
+    ).toBeNull()
+  })
+
+  it('keeps breadcrumbs to hosts that only look like AH', () => {
+    expect(
+      sanitizeBreadcrumb({ category: 'fetch', data: { url: 'https://brah.nl/x' } }),
+    ).not.toBeNull()
+  })
+
+  it('redacts tokens in text and quoted bodies', () => {
+    expect(sanitizeText('refresh_token=abc&x=1')).toBe('refresh_token=[Filtered]&x=1')
+    expect(sanitizeText('refreshToken=abc')).toBe('refreshToken=[Filtered]')
+    expect(
+      sanitizeText('{"access_token":"aaa","refreshToken":"bbb","expires_in":1}'),
+    ).toBe('{"access_token":"[Filtered]","refreshToken":"[Filtered]","expires_in":1}')
+    expect(sanitizeText('{"clientId":"appie","code":"login-code"}')).toBe(
+      '{"clientId":"appie","code":"[Filtered]"}',
+    )
+  })
+
+  it('removes an AH request address from an event', () => {
+    const event = sanitizeEvent({
+      request: { method: 'PATCH', url: 'https://api.ah.nl/mobile-services/x' },
+    } as ScrubbableEvent)
+    expect(event.request).toEqual({ method: 'PATCH', url: undefined })
+  })
+})

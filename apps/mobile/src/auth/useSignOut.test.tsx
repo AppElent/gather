@@ -90,6 +90,12 @@ vi.mock('../convex/api', () => ({
     watch: { forgetSession: 'watch:forgetSession' },
   },
 }))
+const ah = vi.hoisted(() => ({ forgotten: 0 }))
+vi.mock('../features/ah/ah-session-store', () => ({
+  clearAhSession: async () => {
+    ah.forgotten += 1
+  },
+}))
 vi.mock('../features/watch/pairing/watch-pairing-provider', () => ({
   forgetWatchOnThisPhone: () => {
     state.watchForgotten += 1
@@ -207,6 +213,12 @@ test('useForgetAccount asks the server nothing for the watch: the session is alr
   leave('useForgetAccount')
   expect(state.released.map(([name]) => name)).toEqual(['notifications:releaseDevice'])
   expect(state.watchForgotten).toBe(1)
+})
+
+test('leaving forgets the AH login Naar AH kept on this phone (APP-1092)', () => {
+  const before = ah.forgotten
+  leave('useForgetAccount')
+  expect(ah.forgotten).toBe(before + 1)
 })
 
 test('useSignOut ends the Clerk session once, after the clears', () => {
