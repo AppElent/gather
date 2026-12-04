@@ -14,6 +14,7 @@ overrides:
   cross-spawn@>=7 <7.1.2: ^7.1.2
   ws@>=8 <8.23.0: ^8.23.1
   tar@>=7 <7.5.24: ^7.5.24
+  dompurify@>=3 <3.5.0: ^3.5.0
 
 packageExtensionsChecksum: sha256-MzyqX9B802QQkT0WRyeNG4QcGg/KPHeQiBFaGcGSDY0=
 
@@ -5658,8 +5659,8 @@ packages:
   domino@2.1.7:
     resolution: {integrity: sha512-3rcXhx0ixJV2nj8J0tljzejTF73A35LVVdnTQu79UAqTBFEgYPMgGtykMuu/BDqaOZphATku1ddRUn/RtqUHYQ==}
 
-  dompurify@3.4.17:
-    resolution: {integrity: sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==}
+  dompurify@3.5.0:
+    resolution: {integrity: sha512-LYC0ZkE8P1V42JsRYTwMdme/2ET8SpOc5AA2eOFjP/IadvRd2fwiT4TVz5vkfy0XUx12aS2UaRkTnfVPNOv9vw==}
 
   domutils@3.2.2:
     resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
@@ -15397,7 +15398,7 @@ snapshots:
 
   domino@2.1.7: {}
 
-  dompurify@3.4.17:
+  dompurify@3.5.0:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
     optional: true
@@ -17193,7 +17194,7 @@ snapshots:
     optionalDependencies:
       canvg: 3.0.11
       core-js: 3.49.0
-      dompurify: 3.4.17
+      dompurify: 3.5.0
       html2canvas: 1.4.1
 
   keychain@1.5.0: {}
