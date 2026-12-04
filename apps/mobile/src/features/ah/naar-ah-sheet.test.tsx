@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   shared: [] as string[],
   opened: [] as string[],
   confirm: null as null | (() => void),
+  authPending: null as null | Promise<{ type: string; url?: string }>,
 }))
 
 vi.mock('@clerk/expo', () => ({ useAuth: () => ({ userId: 'user_1' }) }))
@@ -135,7 +136,7 @@ vi.mock('../../feedback/confirmDestructive', () => ({
 vi.mock('../../observability/native-presentation', () => ({
   openAuthSessionAsync: async (url: string, redirect: string) => {
     state.opened.push(`${url} → ${redirect}`)
-    return state.auth
+    return state.authPending ?? state.auth
   },
 }))
 vi.mock('../../i18n', async () => {
@@ -205,6 +206,7 @@ beforeEach(() => {
   state.shared = []
   state.opened = []
   state.confirm = null
+  state.authPending = null
 })
 
 describe('NaarAhSheet', () => {
@@ -387,6 +389,23 @@ describe('NaarAhSheet', () => {
     await until(() => find(view, 'ah-done') !== null)
     expect(JSON.parse(patches().at(-1)?.body ?? '').items).toHaveLength(2)
     view.unmount()
+  })
+
+  test('a browser login that ends after the sheet closed links nothing', async () => {
+    let finish: (result: { type: string; url?: string }) => void = () => {}
+    state.authPending = new Promise((resolve) => {
+      finish = resolve
+    })
+    const view = mount(<NaarAhSheet items={items(1)} onClose={() => {}} />)
+    await until(() => find(view, 'ah-login') !== null)
+    press(view, 'ah-login')
+    view.unmount()
+    await act(async () =>
+      finish({ type: 'success', url: 'appie://login-exit?code=late' }),
+    )
+    await settle()
+    expect(state.requests).toEqual([])
+    expect(state.stored).toBeNull()
   })
 
   test('nothing unchecked: nothing to send', async () => {

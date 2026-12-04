@@ -101,10 +101,12 @@ export function NaarAhSheet({
   }, [userId])
 
   /** A login code becomes this account's session, then the confirm. */
-  const link = async (code: string): Promise<boolean> => {
-    if (!userId || linking.current) return false
+  const link = async (
+    code: string,
+    at: number = epoch.current,
+  ): Promise<boolean> => {
+    if (!userId || linking.current || at !== epoch.current) return false
     linking.current = true
-    const at = epoch.current
     try {
       const installationId = await ahInstallationId()
       const next = await exchangeAhCode(
@@ -131,6 +133,9 @@ export function NaarAhSheet({
   const login = async () => {
     if (logging || linking.current) return
     setLogging(true)
+    // Taken before the browser opens: a sign-out or close while it is open
+    // makes its answer stale.
+    const at = epoch.current
     try {
       const result = await openAuthSessionAsync(
         ahAuthorizeUrl(ahHosts()),
@@ -139,7 +144,8 @@ export function NaarAhSheet({
       // Cancel: back to the explainer, nothing stored.
       if (result.type !== 'success') return
       const code = parseAhCallback(result.url)
-      if (!code || !(await link(code))) {
+      if (at !== epoch.current) return
+      if (!code || !(await link(code, at))) {
         haptics.actionFailed()
         setPage({ kind: 'explain', failed: true })
       }
@@ -327,7 +333,14 @@ export function NaarAhSheet({
             <InsetRow
               testID="ah-copy"
               title={plural(locale, result.rest.length, words.copyText)}
-              subtitle={result.rest.map((item) => item.title).join(', ')}
+              // A few names, so a long list cannot push the actions off the
+              // sheet; the share holds every one.
+              subtitle={
+                result.rest
+                  .slice(0, 6)
+                  .map((item) => item.title)
+                  .join(', ') + (result.rest.length > 6 ? ', …' : '')
+              }
               chevron
               onPress={() => share(result.rest)}
             />
