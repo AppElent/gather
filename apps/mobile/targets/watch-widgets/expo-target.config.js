@@ -15,7 +15,11 @@
  */
 module.exports = (config) => ({
   type: 'watch-widget',
-  name: 'watch-widgets',
+  // The Xcode target's name. EAS finds a target's credentials by its
+  // sanitized product name, so this keeps to letters and digits: a
+  // hyphen here made EAS look for a `watchwidgets` target that the
+  // project did not have, and every build failed.
+  name: 'watchwidgets',
   displayName: config.name,
   bundleIdentifier: '.watchkitapp.widgets',
   deploymentTarget: '11.0',

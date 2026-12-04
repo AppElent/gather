@@ -19,7 +19,7 @@ const fs = require('node:fs')
 const { IOSConfig, withFinalizedMod } = require('expo/config-plugins')
 
 const CORE_FOLDER = 'watch-core'
-const TARGETS = ['watch', 'watch-widgets']
+const TARGETS = ['watch', 'watchwidgets']
 const GROUP_ISA = 'PBXFileSystemSynchronizedRootGroup'
 
 const unquote = (value) =>

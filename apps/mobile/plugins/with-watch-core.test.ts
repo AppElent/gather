@@ -45,6 +45,17 @@ describe('watch App Group', () => {
   })
 })
 
+describe('target names', () => {
+  // EAS looks up a target's credentials by the sanitized product name that
+  // @bacons/apple-targets hands it, while the Xcode target keeps `name` as
+  // written. A hyphen made the two differ and failed every build (APP-1102).
+  test.each(['watch', 'watch-widgets', 'widgets'])('targets/%s is named in letters and digits only', (folder) => {
+    const target = require(`../targets/${folder}/expo-target.config.js`)
+    const { name } = target(configFor('preview'))
+    expect(name).toMatch(/^[A-Za-z0-9]+$/)
+  })
+})
+
 function project() {
   return {
     hash: {
@@ -57,7 +68,7 @@ function project() {
           PBXNativeTarget: {
             APP: { isa: 'PBXNativeTarget', name: 'Gather' },
             W: { isa: 'PBXNativeTarget', name: 'watch', fileSystemSynchronizedGroups: [{ value: 'WATCH' }] },
-            WW: { isa: 'PBXNativeTarget', name: '"watch-widgets"' },
+            WW: { isa: 'PBXNativeTarget', name: 'watchwidgets' },
           },
         } as Record<string, Record<string, any>>,
       },
@@ -69,7 +80,7 @@ function project() {
 describe('addWatchCore', () => {
   test('adds the core folder once and makes both watch targets compile it', () => {
     const pbx = project()
-    expect(addWatchCore(pbx)).toEqual(['watch', 'watch-widgets'])
+    expect(addWatchCore(pbx)).toEqual(['watch', 'watchwidgets'])
     const { objects } = pbx.hash.project
     expect(objects.PBXFileSystemSynchronizedRootGroup.CORE).toMatchObject({ path: 'watch-core' })
     expect(objects.PBXGroup.TARGETS.children).toContainEqual({ value: 'CORE', comment: 'watch-core' })
@@ -86,6 +97,6 @@ describe('addWatchCore', () => {
   test('fails the prebuild when a watch target is missing', () => {
     const pbx = project()
     delete pbx.hash.project.objects.PBXNativeTarget.WW
-    expect(() => addWatchCore(pbx)).toThrow(/watch-widgets/)
+    expect(() => addWatchCore(pbx)).toThrow(/watchwidgets/)
   })
 })
