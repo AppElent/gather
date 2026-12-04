@@ -170,7 +170,8 @@ final class WatchStore: ObservableObject {
           Haptics.paired()
         }
         modules = visible(modules)
-        await refresh()
+        // Outside the chain: a background wake waits for the key, not the network.
+        Task { await refresh() }
       }
     }
   }
@@ -381,12 +382,14 @@ final class WatchStore: ObservableObject {
     let key = pairing?.key
     epoch += 1
     let mine = epoch
-    // The widgets' copies go before the key: a wipe cut short then leaves a
-    // key without copies, never copies without a key.
+    // Before any await: no refresh may start with this key under the new
+    // epoch, or its answer would bring the copies back.
+    pairing = nil
+    // The widgets' copies go before the stored key: a wipe cut short then
+    // leaves a key without copies, never copies without a key.
     await cache.wipe()
     reloadWidgets()
     KeyStore.delete()
-    pairing = nil
     if next == .revoked, let key {
       UserDefaults.standard.set(Self.hash(key), forKey: Self.revokedKey)
     } else if next != .revoked {
