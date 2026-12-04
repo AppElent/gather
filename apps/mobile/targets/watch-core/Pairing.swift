@@ -77,3 +77,19 @@ public enum PhoneContext {
     #endif
   }
 }
+
+/// The Keychain access group the watch app keeps its key in (APP-1193): its
+/// own application identifier, `$(AppIdentifierPrefix)<watch bundle ID>`. The
+/// default group is the same today (the watch has no `keychain-access-groups`),
+/// so a key saved by an earlier build is found; naming it means a later
+/// entitlement cannot move the key into a group the widget extension shares.
+public enum KeyAccessGroup {
+  /// Nil when the prefix is missing or unexpanded (an unsigned build): the
+  /// Keychain then uses its default group, as before.
+  public static func identifier(prefix: String?, bundle: String?) -> String? {
+    guard let prefix, let bundle, !bundle.isEmpty,
+      !prefix.isEmpty, !prefix.contains("$"), !prefix.contains(" ")
+    else { return nil }
+    return prefix.hasSuffix(".") ? prefix + bundle : "\(prefix).\(bundle)"
+  }
+}

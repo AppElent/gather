@@ -4,6 +4,15 @@
   <dict>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
+    <!-- The team's App ID prefix, so KeyStore names the watch app's own
+         Keychain access group (APP-1193). Empty in an unsigned build. -->
+    <key>AppIdentifierPrefix</key>
+    <string>$(AppIdentifierPrefix)</string>
+    <!-- The background key check (APP-1193): `BackgroundCheck.identifier`. -->
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+      <string>watch.keyCheck</string>
+    </array>
     <key>CFBundleLocalizations</key>
     <array>
       <string>en</string>
