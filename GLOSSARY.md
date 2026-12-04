@@ -648,6 +648,15 @@ keeps only its key as Provenance (ADR-0043). A format no public source confirms
 is marked a guess.
 _Avoid_: Store list, Brands, Merchants
 
+**Card name**:
+What a retailer's programme calls its card — Bonuskaart, IKEA Family — as the
+programme prints it, never translated. Kept per Retailer catalog `seedKey` in
+`@gather/core/retailer-card-names`, beside the logos, not on the Catalog row
+or the card; a card finds it through its key, as it finds its logo. A custom
+store and a retailer whose programme has no name of its own have none. Shown
+on the Apple Watch's loyalty-card widget (APP-1194). Not the holder's name.
+_Avoid_: Programme name (in copy), Card title
+
 **Sample household**:
 A complete, fake Group — members, recipes, tasks, a baby's log —
 that exists so a test or preview environment can be looked at. Never present in

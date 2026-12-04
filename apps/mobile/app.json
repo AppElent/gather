@@ -108,6 +108,7 @@
       "@bacons/apple-targets",
       "./plugins/with-extension-versions",
       "./plugins/with-watch-core",
+      "./plugins/with-watch-logos",
       "./plugins/disable-shake-to-edit"
     ],
     "locales": {

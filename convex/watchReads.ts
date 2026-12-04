@@ -29,6 +29,7 @@ import {
 } from '@gather/core/grocery-list'
 import { compareLoyaltyCards } from '@gather/core/loyalty-cards'
 import { MEAL_SLOTS } from '@gather/core/meal-planner'
+import { retailerCardName } from '@gather/core/retailer-card-names'
 import { bySmartOrder, inSmartList } from '@gather/core/smart-lists'
 import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
@@ -325,6 +326,8 @@ export const cards = internalQuery({
           id: card._id,
           storeName: card.storeName,
           catalogKey: card.catalogKey ?? null,
+          /** The programme's card name for the widget (APP-1194), from core, not the Catalog. */
+          cardName: retailerCardName(card.catalogKey),
           brandColor: card.brandColor ?? null,
           holder: card.holder ?? null,
           number: card.cardNumber,
