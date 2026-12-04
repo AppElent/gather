@@ -103,8 +103,6 @@ struct StartList: View {
   @AppStorage("watch.lastModule") private var lastModule = ""
   @State private var path: [String] = []
   @State private var restored = false
-  /// A widget's Module, tapped before the list of Modules loaded.
-  @State private var pendingModule: String?
 
   var body: some View {
     NavigationStack(path: $path) {
@@ -130,30 +128,31 @@ struct StartList: View {
     .onChange(of: store.modules.map(\.id), initial: true) { _, ids in
       // Once, as soon as the Module used last is on the list again.
       guard !ids.isEmpty else { return }
-      if let pending = pendingModule {
-        pendingModule = nil
-        if ids.contains(pending) { path = [pending] }
-      }
+      // A widget tapped on a cold launch waited for the list.
+      if let link = store.link { return follow(link) }
       guard !restored else { return }
       restored = true
-      if store.link == nil, ids.contains(lastModule) { path = [lastModule] }
+      if ids.contains(lastModule) { path = [lastModule] }
     }
     .onChange(of: store.link, initial: true) { _, link in
-      guard let link else { return }
-      store.link = nil
-      restored = true
-      switch link {
-      case .card(let id): path = ["cards", Self.cardPrefix + id]
-      case .module(let id):
-        if store.modules.isEmpty {
-          // A cold launch: the list is still loading from the copy.
-          pendingModule = id
-          path = []
-        } else {
-          path = store.modules.contains { $0.id == id } ? [id] : []
-        }
-      }
+      if let link { follow(link) }
     }
+  }
+
+  /// Opens what a tapped widget names. A Module link stays in the store until
+  /// the list of Modules is known, also across an error screen.
+  private func follow(_ link: WidgetLink) {
+    switch link {
+    case .card(let id):
+      path = ["cards", Self.cardPrefix + id]
+    case .module(let id):
+      guard !store.modules.isEmpty else { return }
+      // A Module without a watch screen (Energy) opens the list itself.
+      let opens = WatchModules.module(id) != nil && store.modules.contains { $0.id == id }
+      path = opens ? [id] : []
+    }
+    store.link = nil
+    restored = true
   }
 
   /// A card opened from its widget: `card:<id>` on the path, after the list.

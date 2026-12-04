@@ -70,26 +70,26 @@ final class WatchStore: ObservableObject {
       // One-shot (docs/migrations/README.md, `watch legacy snapshots`): copies
       // from before APP-1102 move to the group, so a card still opens offline
       // after the update, and the old folder goes so nothing outlives a wipe.
-      if paired != nil { Self.move(legacy, into: shared) }
-      try? FileManager.default.removeItem(at: legacy)
+      // A move that fails keeps the old folder, and the next launch tries again.
+      if paired == nil || Self.move(legacy, into: shared) { try? FileManager.default.removeItem(at: legacy) }
     } else {
       cache = SnapshotCache(directory: legacy)
     }
     outbox = Outbox(file: support.appendingPathComponent("outbox.json"))
     self.transport = transport
     pairing = paired
-    if paired == nil {
-      // A wipe cut short after the key went (the app was stopped) leaves
-      // copies the widgets would still draw: finish it.
-      let cache = cache
-      Task {
-        await cache.wipe()
-        WidgetCenter.shared.reloadAllTimelines()
-      }
-    }
     phase =
       pairing != nil ? .ready : UserDefaults.standard.string(forKey: Self.revokedKey) != nil ? .revoked : .notPaired
     groupName = pairing?.groupName
+    if paired == nil {
+      // No key, yet copies may remain (an older build stopped mid-wipe):
+      // nothing of a Group outlives its key.
+      Task {
+        await cache.wipe()
+        await outbox.wipe()
+        reloadWidgets()
+      }
+    }
     Task { await loadCopies() }
     watchNetwork()
   }
@@ -101,12 +101,20 @@ final class WatchStore: ObservableObject {
   }
 
   /// The legacy copies into the shared folder, keeping any already there.
-  private static func move(_ legacy: URL, into shared: URL) {
+  /// False when one could not move: the old folder must then stay.
+  private static func move(_ legacy: URL, into shared: URL) -> Bool {
     let files = FileManager.default
-    guard let names = try? files.contentsOfDirectory(atPath: legacy.path), !names.isEmpty else { return }
-    try? files.createDirectory(at: shared, withIntermediateDirectories: true)
-    for name in names where !files.fileExists(atPath: shared.appendingPathComponent(name).path) {
-      try? files.moveItem(at: legacy.appendingPathComponent(name), to: shared.appendingPathComponent(name))
+    guard files.fileExists(atPath: legacy.path) else { return true }
+    guard let names = try? files.contentsOfDirectory(atPath: legacy.path) else { return false }
+    do {
+      try files.createDirectory(at: shared, withIntermediateDirectories: true)
+      for name in names where !files.fileExists(atPath: shared.appendingPathComponent(name).path) {
+        try files.moveItem(at: legacy.appendingPathComponent(name), to: shared.appendingPathComponent(name))
+      }
+      return true
+    } catch {
+      NSLog("[watch] could not move the old copies: \(error)")
+      return false
     }
   }
 
@@ -123,7 +131,12 @@ final class WatchStore: ObservableObject {
       if next == pairing { return }
       if Self.hash(next.key) == UserDefaults.standard.string(forKey: Self.revokedKey) { return }
       let sameKey = next.key == pairing?.key
-      if !sameKey { epoch += 1 }
+      if !sameKey {
+        epoch += 1
+        // No refresh may start with the old key from here: its 401 would
+        // land under the new epoch and wipe the new pairing.
+        pairing = nil
+      }
       let mine = epoch
       pairingWork = Task {
         // A new key may stand for another Group: nothing of the old one stays.
@@ -354,6 +367,10 @@ final class WatchStore: ObservableObject {
     let key = pairing?.key
     epoch += 1
     let mine = epoch
+    // The widgets' copies go before the key: a wipe cut short then leaves a
+    // key without copies, never copies without a key.
+    await cache.wipe()
+    reloadWidgets()
     KeyStore.delete()
     pairing = nil
     if next == .revoked, let key {

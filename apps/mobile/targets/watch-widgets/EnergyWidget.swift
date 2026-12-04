@@ -44,7 +44,11 @@ struct EnergyProvider: TimelineProvider {
 struct EnergyWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "energy", provider: EnergyProvider()) { entry in
-      EnergyView(glance: entry.glance).widgetBackground()
+      // No Energy screen on the watch yet: the link opens the list, never
+      // the Module used last.
+      EnergyView(glance: entry.glance)
+        .widgetURL(WidgetLink.module(SharedSnapshot.energy).url)
+        .widgetBackground()
     }
     .configurationDisplayName(Text("Electricity price"))
     .description(Text("The price now and the cheapest hours."))

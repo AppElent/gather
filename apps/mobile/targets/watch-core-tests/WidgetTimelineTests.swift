@@ -197,6 +197,38 @@ final class WidgetTimelineTests: XCTestCase {
     XCTAssertNil(TodayGlance.nextAfterMidnight(allDay, at: at(48)))
   }
 
+  func testTodayEntriesCarryTheFirstAppointmentForTheNextWidget() throws {
+    let entries = TodayGlance.entries(from: at(23), day: try day(), paired: true)
+    XCTAssertEqual(entries.map(\.date), [at(23), at(24), at(33)])
+    XCTAssertEqual(entries[0].carried, nil)
+    XCTAssertNotNil(TodayGlance(try day(), at: at(23)))
+    // Midnight: the copy is stale, the Next widget keeps 09:00's swim lesson.
+    XCTAssertEqual(entries[1].glance, .waiting)
+    XCTAssertEqual(entries[1].carried, .timed(title: "Zwemles Mila", startMinutes: 540, endMinutes: nil, calendar: nil))
+    XCTAssertEqual(entries[2].carried, nil)
+    // Not paired: nothing of the Group, carried or not.
+    let unpaired = TodayGlance.entries(from: at(23), day: try day(), paired: false)
+    XCTAssertEqual(unpaired.map(\.glance), [.notPaired, .notPaired, .notPaired])
+    XCTAssertEqual(unpaired.compactMap(\.carried), [])
+  }
+
+  func testAMidnightAppointmentAddsNoSecondMidnight() throws {
+    let copy = TodayDay(
+      date: "2026-11-23", timeZone: "Europe/Amsterdam",
+      tomorrow: TodayDay.Event(id: "e", title: "Nachtdienst", allDay: false, startMinutes: 0))
+    XCTAssertEqual(TodayGlance.timeline(from: at(23), day: copy), [at(23), at(24)])
+  }
+
+  func testAnAppointmentInTheRepeatedHourStaysEnded() throws {
+    // 25 October 2026: 02:00–03:00 happens twice in Amsterdam.
+    let copy = TodayDay(
+      date: "2026-10-25", timeZone: "Europe/Amsterdam",
+      events: [TodayDay.Event(id: "e", title: "Afspraak", allDay: false, startMinutes: 130, endMinutes: 150)])
+    let firstHalfPast = try XCTUnwrap(TodayGlance.moment("2026-10-25", minutes: 150, timeZone: "Europe/Amsterdam"))
+    let secondQuarterPast = firstHalfPast.addingTimeInterval(45 * 60)
+    XCTAssertEqual(TodayGlance(copy, at: secondQuarterPast)?.eventsLeft, 0)
+  }
+
   func testTimesAreWallClockOnDaylightSavingDays() throws {
     var amsterdam = Calendar(identifier: .gregorian)
     amsterdam.timeZone = TimeZone(identifier: "Europe/Amsterdam")!

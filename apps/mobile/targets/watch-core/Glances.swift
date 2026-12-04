@@ -62,8 +62,14 @@ public struct TodayGlance: Equatable, Sendable {
   /// not opened since midnight.
   public init?(_ day: TodayDay, at now: Date) {
     guard day.isCurrent(now: now) else { return nil }
-    let minute = Self.minuteOfDay(now, timeZone: day.timeZone)
-    let timed = day.events.filter { !$0.allDay && ($0.endMinutes ?? $0.startMinutes ?? 0) > minute }
+    // Compared as moments, not minutes of the day: in the hour that repeats
+    // when the clocks go back, an appointment that ended stays ended.
+    let timed = day.events.filter { event in
+      guard !event.allDay,
+        let end = Self.moment(day.date, minutes: event.endMinutes ?? event.startMinutes ?? 0, timeZone: day.timeZone)
+      else { return false }
+      return end > now
+    }
     eventsLeft = timed.count
     tasks = day.tasks.count
     overdue = day.tasks.filter(\.overdue).count
@@ -85,13 +91,23 @@ public struct TodayGlance: Equatable, Sendable {
   /// tomorrow's first appointment, which the Next widget keeps after midnight.
   public static func timeline(from now: Date, day: TodayDay?) -> [Date] {
     guard let day, let midnight = moment(day.date, minutes: 24 * 60, timeZone: day.timeZone) else { return [now] }
-    let carried = carriedUntil(day).flatMap { $0 > now ? [$0] : nil } ?? []
+    let carried = carriedUntil(day).flatMap { $0 > now && $0 > midnight ? [$0] : nil } ?? []
     guard day.isCurrent(now: now) else { return [now] + carried }
     let edges = day.events.filter { !$0.allDay }.flatMap { [$0.startMinutes, $0.endMinutes].compactMap { $0 } }
     let ahead = Set(edges.compactMap { moment(day.date, minutes: $0, timeZone: day.timeZone) }).filter {
       $0 > now && $0 < midnight
     }
     return [now] + ahead.sorted() + [midnight] + carried
+  }
+
+  /// What the Today widgets show at each moment of `timeline`: the glance,
+  /// and for the Next widget, today's first appointment carried past midnight.
+  public static func entries(from now: Date, day: TodayDay?, paired: Bool) -> [TodayEntryValue] {
+    timeline(from: now, day: day).map { date in
+      TodayEntryValue(
+        date: date, glance: .of(paired: paired, day.flatMap { TodayGlance($0, at: date) }),
+        carried: paired ? day.flatMap { nextAfterMidnight($0, at: date) } : nil)
+    }
   }
 
   /// After midnight the copy is of yesterday, but it still knows today's first
@@ -120,11 +136,6 @@ public struct TodayGlance: Equatable, Sendable {
     return calendar
   }
 
-  static func minuteOfDay(_ moment: Date, timeZone: String?) -> Int {
-    let parts = calendar(timeZone).dateComponents([.hour, .minute], from: moment)
-    return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-  }
-
   /// The wall-clock time `minutes` after the start of `date` (`YYYY-MM-DD`)
   /// in the Group's zone: 540 is 09:00 also on a daylight-saving day, and
   /// 1440 is the next midnight. Minutes past 1440 fall on the next day.
@@ -140,6 +151,15 @@ public struct TodayGlance: Equatable, Sendable {
     return calendar.date(
       from: DateComponents(year: ymd.year, month: ymd.month, day: ymd.day, hour: rest / 60, minute: rest % 60))
   }
+}
+
+/// One Today timeline entry, without WidgetKit.
+public struct TodayEntryValue: Equatable, Sendable {
+  public let date: Date
+  public let glance: Glance<TodayGlance>
+  /// After midnight, before the watch app synced: today's first appointment
+  /// from yesterday's copy, for the Next widget only.
+  public let carried: TodayGlance.Next?
 }
 
 // MARK: - Loyalty card

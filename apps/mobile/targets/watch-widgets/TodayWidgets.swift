@@ -116,10 +116,8 @@ struct TodayProvider: TimelineProvider {
   private func entries(from now: Date) async -> [TodayEntry] {
     let paired = await SharedCopies.isPaired()
     let day = await SharedCopies.answer("today", versions: 1...1, as: TodayDay.self)?.value
-    return TodayGlance.timeline(from: now, day: day).map { date in
-      TodayEntry(
-        date: date, glance: .of(paired: paired, day.flatMap { TodayGlance($0, at: date) }),
-        carried: paired ? day.flatMap { TodayGlance.nextAfterMidnight($0, at: date) } : nil)
+    return TodayGlance.entries(from: now, day: day, paired: paired).map {
+      TodayEntry(date: $0.date, glance: $0.glance, carried: $0.carried)
     }
   }
 }
