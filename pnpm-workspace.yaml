@@ -90,6 +90,11 @@ overrides:
   # 209–216, 218–227; sync unpack), stay dismissed as tolerable risk because eas-cli never
   # calls the sync API. Revisit when eas-cli moves to tar 8 (APP-1116).
   "tar@>=7 <7.5.24": "^7.5.24"
+  # APP-1174: security floor for Dependabot alert 229 (high, GHSA-hrxw-jjj6-2g2j).
+  # jspdf 4.2.1 pulls dompurify 3.4.17 as an optional dependency; 3.5.0 fixes it
+  # inside major 3. The app never calls jspdf's .html(), the only path that loads
+  # dompurify. Remove once jspdf depends on dompurify >=3.5.0.
+  "dompurify@>=3 <3.5.0": "^3.5.0"
 
 # @clerk/expo's config plugin imports @expo/config-plugins at runtime but only
 # declares it as a devDependency. EAS loads the plugin without pnpm's NODE_PATH
