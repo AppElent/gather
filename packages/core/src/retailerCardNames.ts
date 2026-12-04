@@ -52,6 +52,7 @@ export const RETAILER_CARD_NAMES: Readonly<Record<string, string>> = {
   mediamarkt: 'myMediaMarkt',
   primera: 'PrimeraPas',
   paagman: 'Paagman Privilege',
+  intersport: 'Intersport CLUB',
   bever: 'Bever Card',
   adidas: 'adiClub',
   lego: 'LEGO Insiders',

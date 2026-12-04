@@ -6,6 +6,7 @@ describe('retailerCardName', () => {
   test("answers a Catalog retailer's programme name", () => {
     expect(retailerCardName('albert-heijn')).toBe('Bonuskaart')
     expect(retailerCardName('ikea')).toBe('IKEA Family')
+    expect(retailerCardName('intersport')).toBe('Intersport CLUB')
   })
 
   test('answers null for a retailer without one, a custom store or a dangling key', () => {
