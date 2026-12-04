@@ -170,6 +170,17 @@ xcrun simctl io <watch udid> screenshot watch.png
   A real dev key comes from `watch:pair` (`pnpm exec convex run --identity …`);
   keep it out of logs and the PR. A well-formed key the server does not know
   (`gw_` and 64 zeros) shows the revoked screen.
+- The background key check (APP-1193) asks watchOS for a run every 30
+  minutes. A Debug build launched with `-GatherKeyCheckSeconds 60` asks for
+  the first one a minute later; send the app to the background (launch
+  another app, such as `com.apple.NanoSettings`) and `simctl spawn <watch
+  udid> log stream --predicate 'eventMessage CONTAINS "[watch]"'` prints
+  `[watch] key check ran` when it ran. Release compiles the argument out.
+  watchOS runs it only for an app with a complication on the active face
+  (Carousel logs `BAR is no longer supported for apps in the dock`
+  otherwise), and the simulator cannot put one there, so on the simulator
+  only the scheduling shows (`bg_app_refresh … schedule background task`);
+  the run itself is checked on a watch with a Gather complication.
 - `simctl pair_activate` between two watches leaves the phone's session
   inactive until the phone app relaunched (APP-652).
 - To see a Module offline without a server, pair with a well-formed key and

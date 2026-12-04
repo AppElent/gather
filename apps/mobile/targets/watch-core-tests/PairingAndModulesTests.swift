@@ -183,3 +183,21 @@ private actor FakeTransport: HTTPTransport {
     return (Data(body.utf8), response)
   }
 }
+
+final class KeyAccessGroupTests: XCTestCase {
+  func testTheWatchAppsOwnApplicationIdentifier() {
+    XCTAssertEqual(
+      KeyAccessGroup.identifier(prefix: "ABCDE12345.", bundle: "com.appelent.gather.watchkitapp"),
+      "ABCDE12345.com.appelent.gather.watchkitapp")
+    XCTAssertEqual(
+      KeyAccessGroup.identifier(prefix: "ABCDE12345", bundle: "com.appelent.gather.dev.watchkitapp"),
+      "ABCDE12345.com.appelent.gather.dev.watchkitapp")
+  }
+
+  func testAnUnsignedBuildKeepsTheDefaultGroup() {
+    XCTAssertNil(KeyAccessGroup.identifier(prefix: nil, bundle: "com.appelent.gather.watchkitapp"))
+    XCTAssertNil(KeyAccessGroup.identifier(prefix: "", bundle: "com.appelent.gather.watchkitapp"))
+    XCTAssertNil(KeyAccessGroup.identifier(prefix: "$(AppIdentifierPrefix)", bundle: "com.appelent.gather.watchkitapp"))
+    XCTAssertNil(KeyAccessGroup.identifier(prefix: "ABCDE12345.", bundle: nil))
+  }
+}

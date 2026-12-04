@@ -3,17 +3,24 @@ import Security
 
 /// The pairing in the watch's own Keychain: the device key never sits in a
 /// file or in user defaults. Readable after the first unlock, so a refresh
-/// works with the screen off, and never copied to another device.
+/// works with the screen off, and never copied to another device. Every
+/// call names the watch app's own access group (APP-1193), never one the
+/// widget extension could share.
 enum KeyStore {
   private static let service = (Bundle.main.bundleIdentifier ?? "com.appelent.gather.watchkitapp") + ".pairing"
   private static let account = "pairing"
+  static let accessGroup = KeyAccessGroup.identifier(
+    prefix: Bundle.main.object(forInfoDictionaryKey: "AppIdentifierPrefix") as? String,
+    bundle: Bundle.main.bundleIdentifier)
 
   private static var query: [String: Any] {
-    [
+    var query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: service,
       kSecAttrAccount as String: account,
     ]
+    if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
+    return query
   }
 
   static func save(_ pairing: Pairing) throws {

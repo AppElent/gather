@@ -38,5 +38,10 @@ struct GatherWatchApp: App {
       await link.drain()
       await store.settle()
     }
+    // A revoke on the server reaches no one in the background: the watch
+    // checks its key itself every half hour or so (APP-1193).
+    .backgroundTask(.appRefresh(BackgroundCheck.identifier)) {
+      await store.checkInBackground()
+    }
   }
 }
