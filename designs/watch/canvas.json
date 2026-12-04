@@ -35,6 +35,10 @@
       "name": "APP-658 Instellingen op de iPhone"
     },
     {
+      "id": "app-1102",
+      "name": "APP-1102 Widgets en complicaties"
+    },
+    {
       "id": "history",
       "name": "History"
     }
@@ -88,6 +92,38 @@
       "h": 980,
       "title": "APP-658 Instellingen > Apple Watch",
       "page": "app-658"
+    },
+    "W1102-Energie.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1480,
+      "h": 600,
+      "title": "APP-1102 Stroomprijs (verplicht)",
+      "page": "app-1102"
+    },
+    "W1102-Kaarten.dc.html": {
+      "x": 0,
+      "y": 720,
+      "w": 1480,
+      "h": 440,
+      "title": "APP-1102 Klantenkaart (verplicht)",
+      "page": "app-1102"
+    },
+    "W1102-Meer.dc.html": {
+      "x": 0,
+      "y": 1280,
+      "w": 1480,
+      "h": 600,
+      "title": "APP-1102 Boodschappen, Vandaag, Afspraak, Avondeten, Taken",
+      "page": "app-1102"
+    },
+    "W1102-Wijzerplaat.dc.html": {
+      "x": 0,
+      "y": 2000,
+      "w": 1480,
+      "h": 560,
+      "title": "APP-1102 Op de wijzerplaat, Smart Stack, niet gekoppeld",
+      "page": "app-1102"
     }
   },
   "order": [
@@ -96,7 +132,11 @@
     "Groceries.dc.html",
     "Today.dc.html",
     "Cards.dc.html",
-    "Phone.dc.html"
+    "Phone.dc.html",
+    "W1102-Energie.dc.html",
+    "W1102-Kaarten.dc.html",
+    "W1102-Meer.dc.html",
+    "W1102-Wijzerplaat.dc.html"
   ],
   "notes": {
     "brief": {
@@ -125,6 +165,24 @@
       "fill": "green",
       "size": "m",
       "text": "Eric koos A (modulelijst) op 24 nov. Alle modulescherm-titels hebben nu een terugknop naar de lijst; de lijst staat op de pagina APP-654."
+    },
+    "w1102brief": {
+      "x": 0,
+      "y": -420,
+      "w": 760,
+      "page": "app-1102",
+      "fill": "teal",
+      "size": "m",
+      "text": "Ronde 1 (APP-1102). Gather op de wijzerplaat en in de Smart Stack, zonder de app te openen. Verplicht: stroomprijs per uur en klantenkaarten. Elke widget leest de kopie die de watch-app al bewaart (gedeeld via een App Group) en ververst als de app synct: geen netwerk per widget. Families: rond, rechthoekig (ook Smart Stack), inline, hoek. Geen instellingen op de server: alleen de klantenkaart is per widget te kiezen."
+    },
+    "w1102keuzes": {
+      "x": 820,
+      "y": -420,
+      "w": 660,
+      "page": "app-1102",
+      "fill": "green",
+      "size": "m",
+      "text": "Goedgekeurd door Eric op 4 dec 2026 (\"Goedkeuren\", met de aanbevolen keuzes): de set van 7 widgets. 1) Prijs in ink met meter, zoals Energie, geen stoplicht (A). 2) Vastgezette notitie, taken per lijst, avondeten morgen en verbruik: vervolg-issues. 3) Smart Stack bij de winkel op locatie: vervolg-issue."
     }
   },
   "designSystems": [
