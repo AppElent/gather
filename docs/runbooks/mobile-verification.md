@@ -178,8 +178,17 @@ xcrun simctl io <watch udid> screenshot watch.png
   `[watch] key check ran` when it ran. Release compiles the argument out.
   watchOS runs it only for an app with a complication on the active face
   (Carousel logs `BAR is no longer supported for apps in the dock`
-  otherwise), and the simulator cannot put one there, so on the simulator
-  only the scheduling shows (`bg_app_refresh … schedule background task`).
+  otherwise, then `NOT starting background activity (null), complication NO
+  privileged NO`), and the simulator cannot put one there, so on the
+  simulator only the scheduling shows (`bg_app_refresh … schedule background
+  task`).
+- To count the calls a foreground makes, pair a Debug build with `siteUrl`
+  `http://127.0.0.1:<port>` and serve `/watch/v1/modules` and the Modules'
+  answers from a small server on this Mac that logs each request; a 401 from
+  it stands for a revoked key. Send the app to the background and launch it
+  again (`simctl launch` brings it to the front): within 5 minutes of the
+  last answer, with no change waiting, the second foreground makes one call,
+  `GET modules`, also with the Groceries screen open.
 - **Unverified: the revoke reaching a closed app's widgets.** What APP-1193
   promises has not been seen on any device: a key revoked only on the
   server, then a background run that wipes, then a widget that shows "not

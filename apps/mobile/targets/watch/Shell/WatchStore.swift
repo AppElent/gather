@@ -34,6 +34,15 @@ final class WatchStore: ObservableObject {
   @Published private(set) var pending: [Change] = []
   /// A tapped widget's link, until the start list opened it.
   @Published var link: WidgetLink?
+  /// Each Module's last answer from the server and when it was asked for,
+  /// so an open Module screen draws one the store's own refresh fetched
+  /// instead of fetching it again on coming back to the front (APP-1193).
+  @Published private(set) var fetched: [String: FetchedAnswer] = [:]
+
+  struct FetchedAnswer: Equatable {
+    let snapshot: Snapshot
+    let askedAt: Date
+  }
 
   private var pairing: Pairing?
   private let cache: SnapshotCache
@@ -328,17 +337,22 @@ final class WatchStore: ObservableObject {
   private func fetch(_ id: String, path: String, versions: ClosedRange<Int>) async throws -> Snapshot {
     guard let pairing else { throw WatchAPIError.keyRevoked }
     let started = epoch
+    // The row this answer is asked under, taken before the call: a `modules`
+    // answer that lands meanwhile may list newer counts than this answer
+    // holds, and a later refresh must still see that change (APP-1193).
+    let listedAs = listing[id]
+    let asked = Date()
     do {
       let data = try await WatchClient(pairing: pairing, transport: transport).get(path)
       guard epoch == started else { throw CancellationError() }
       let version = Self.answerVersion(data) ?? versions.lowerBound
       guard versions.contains(version) else { throw WatchAPIError.failed(status: 200) }
-      // The row it was fetched under: a change seen while this answer was
-      // skipped or failed still differs from it next time (APP-1193).
-      let listedAs = listing[id]
       try? await cache.save(id, version: version, data: data, listedAs: listedAs)
+      guard epoch == started else { throw CancellationError() }
       isOffline = false
-      return Snapshot(data: data, version: version, fetchedAt: Date(), listedAs: listedAs)
+      let snapshot = Snapshot(data: data, version: version, fetchedAt: Date(), listedAs: listedAs)
+      fetched[id] = FetchedAnswer(snapshot: snapshot, askedAt: asked)
+      return snapshot
     } catch let error as WatchAPIError {
       if epoch == started { handle(error) }
       throw error
@@ -540,6 +554,7 @@ final class WatchStore: ObservableObject {
     refusals = [:]
     applied = [:]
     listing = [:]
+    fetched = [:]
     modules = []
     updatedAt = nil
     pendingChanges = 0

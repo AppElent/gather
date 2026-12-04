@@ -76,8 +76,9 @@ for one Member in one Group (APP-653).
   `modules` (version or counts) differs from the row it was fetched under,
   which each copy keeps, so a fresh copy costs no call and a change a
   background run skipped is still fetched; the background check fetches only answers older than
-  15 minutes. "Try again", a new key and an open Module's screen fetch as
-  before.
+  15 minutes. "Try again", a new key and opening a Module's screen fetch as
+  before; coming back to a screen that stayed open fetches nothing at once,
+  and draws what the foreground rule fetched.
   Widgets make no call and never see the key. A wipe empties the App Group,
   so every widget shows "not paired"; it reads `modules`' copy as the sign of
   a pairing.
