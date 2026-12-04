@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Widgets: overige modules</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.stage{width:1480px;height:600px;box-sizing:border-box;padding:40px;display:flex;gap:24px;align-items:flex-start;background:#F2F3F1;font-family:-apple-system,system-ui,sans-serif}
+.pad{width:256px;background:#000;border-radius:28px;padding:16px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;color:#F1F3F1;font-family:-apple-system,'SF Pro Text',system-ui,sans-serif;box-shadow:0 0 0 6px #2A2D2C}
+.cap{font-size:13px;color:#5E6764;width:256px;line-height:18px}
+.cap b{display:block;color:#1A1F1D;font-weight:600}
+.num{font-family:'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+.mut{color:#A0A8A4}
+.k{color:#6FD6CD}
+.h{color:#F2C060}
+.rect{height:66px;display:flex;flex-direction:column;justify-content:space-between;font-size:13px;line-height:16px}
+.rect .t{font-weight:600;display:flex;gap:5px;align-items:center}
+.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.line{display:flex;gap:16px;align-items:center}
+.circ{width:50px;height:50px;position:relative;display:flex;align-items:center;justify-content:center;flex:none}
+.circ svg{position:absolute;inset:0}
+.inl{font-size:14px;font-weight:600;white-space:nowrap}
+.empty{border-top:1px solid #2A2D2C;padding-top:12px;font-size:13px;line-height:16px}
+</style>
+</helmet>
+<div class="stage">
+  <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+    <div class="pad">
+      <div class="rect">
+        <span class="t k"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2l2.4 10.2a1 1 0 0 0 1 .8h8.8a1 1 0 0 0 1-.8L20 8H6.2" fill="none" stroke="#6FD6CD" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Boodschappen · 7</span>
+        <span class="one">Melk, eieren, brood</span>
+        <span class="one mut">Albert Heijn</span>
+      </div>
+      <div class="line">
+        <div class="circ"><svg width="50" height="50" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="22" fill="#1B1E1D"/></svg><span class="num" style="position:relative;font-size:19px">7</span></div>
+        <span class="inl">7 boodschappen</span>
+      </div>
+      <div class="empty"><b>Leeg:</b> <span class="mut">"Alles in je mandje" · rond: vinkje</span></div>
+    </div>
+    <figcaption class="cap"><b>Boodschappen</b>Open items van de lijst die de watch al volgt (gekozen op de iPhone). Tik opent die lijst. Hoek: "7" met het mandje.</figcaption>
+  </figure>
+
+  <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+    <div class="pad">
+      <div class="rect">
+        <span class="t"><span class="num">14:30</span> Tandarts Mila</span>
+        <span class="one">3 taken · 1 te laat</span>
+        <span class="one mut">Vanavond: pasta pesto</span>
+      </div>
+      <div class="line">
+        <div class="circ"><svg width="50" height="50" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="21" fill="none" stroke="#4A514E" stroke-width="4"/><circle cx="25" cy="25" r="21" fill="none" stroke="#F2C060" stroke-width="4" stroke-linecap="round" stroke-dasharray="44 132" transform="rotate(-90 25 25)"/></svg><span style="position:relative;text-align:center;line-height:12px"><span class="num" style="font-size:17px;display:block;line-height:18px">2</span><span class="mut" style="font-size:9px">van 3</span></span></div>
+        <span class="inl" style="font-size:13px">Vandaag: 1 afspraak, 3 taken</span>
+      </div>
+      <div class="empty"><b>Leeg:</b> <span class="mut">"Niets meer vandaag" · "Morgen 09:00 Zwemles Mila"</span></div>
+    </div>
+    <figcaption class="cap"><b>Vandaag</b>Dezelfde volgorde als het Vandaag-scherm: eerstvolgende afspraak, taken (te laat als woord), het avondeten. Rond: taken klaar van vandaag.</figcaption>
+  </figure>
+
+  <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+    <div class="pad">
+      <div class="rect">
+        <span class="t h">Volgende afspraak</span>
+        <span class="one" style="font-weight:600">Tandarts Mila</span>
+        <span class="one mut"><span class="num">14:30</span>–15:00 · Gezin</span>
+      </div>
+      <div class="line">
+        <div class="circ"><svg width="50" height="50" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="22" fill="#1B1E1D"/></svg><span style="position:relative;text-align:center;line-height:12px"><span class="num" style="font-size:14px;display:block;line-height:16px">14:30</span><span class="mut" style="font-size:9px">Tandarts</span></span></div>
+        <span class="inl"><span class="num">14:30</span> Tandarts Mila</span>
+      </div>
+      <div class="empty"><b>Leeg:</b> <span class="mut">"Geen afspraken meer" · rond: "–"</span></div>
+    </div>
+    <figcaption class="cap"><b>Volgende afspraak</b>Uit de afspraken van vandaag en morgen die Vandaag al ophaalt. Hele dag: "Vandaag · Koningsdag". Inline past ook bovenaan elke wijzerplaat.</figcaption>
+  </figure>
+
+  <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+    <div class="pad">
+      <div class="rect">
+        <span class="t k">Vanavond</span>
+        <span class="one" style="font-weight:600">Pasta pesto</span>
+        <span class="one mut">Uit het weekmenu</span>
+      </div>
+      <div class="line">
+        <span class="inl"><span class="k">Vanavond:</span> pasta pesto</span>
+      </div>
+      <div class="empty"><b>Leeg:</b> <span class="mut">"Nog niets gepland"</span></div>
+    </div>
+    <figcaption class="cap"><b>Avondeten</b>Rechthoekig en inline, geen rond (een gerecht past niet in een cirkel). Morgen erbij vraagt een uitbreiding van de watch-data: vervolg-issue.</figcaption>
+  </figure>
+
+  <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+    <div class="pad">
+      <div class="rect">
+        <span class="t h">Taken vandaag</span>
+        <span class="one"><span class="num">3</span> open · <span class="num">1</span> te laat</span>
+        <span class="one mut">Vuilnis buiten zetten</span>
+      </div>
+      <div class="line">
+        <div class="circ"><svg width="50" height="50" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="22" fill="#1B1E1D"/></svg><span class="num" style="position:relative;font-size:19px">3</span></div>
+        <span class="inl"><span class="num">3</span> taken · 1 te laat</span>
+      </div>
+      <div class="empty"><b>Leeg:</b> <span class="mut">"Alles gedaan" · rond: vinkje</span></div>
+    </div>
+    <figcaption class="cap"><b>Taken</b>Alle lijsten samen, zoals Vandaag ze nu krijgt. Per lijst kiezen kan pas met een nieuwe watch-route: vervolg-issue.</figcaption>
+  </figure>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1480,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Widgets: stroomprijs</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.stage{width:1480px;height:600px;box-sizing:border-box;padding:40px;display:flex;flex-wrap:wrap;gap:28px 28px;align-content:flex-start;background:#F2F3F1;font-family:-apple-system,system-ui,sans-serif}
+fig{display:flex;flex-direction:column;gap:12px}
+.pad{background:#000;border-radius:28px;padding:18px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:18px;color:#F1F3F1;font-family:-apple-system,'SF Pro Text',system-ui,sans-serif;box-shadow:0 0 0 6px #2A2D2C}
+.cap{font-size:13px;color:#5E6764;width:230px;line-height:18px}
+.cap b{display:block;color:#1A1F1D;font-weight:600}
+.num{font-family:'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+.rect{width:172px;height:66px;display:flex;flex-direction:column;justify-content:space-between;font-size:13px;line-height:16px}
+.rect .h{display:flex;gap:4px;align-items:center;font-weight:600}
+.mut{color:#A0A8A4}
+.amb{color:#F2C060}
+.bars{display:flex;align-items:flex-end;gap:3px;height:30px}
+.bars i{display:block;width:7px;border-radius:2px;background:#4A514E}
+.bars i.c{background:#F1F3F1}
+.bars i.n{background:transparent;box-shadow:inset 0 0 0 1.5px #F1F3F1}
+.circ{width:50px;height:50px;position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column}
+.circ svg{position:absolute;inset:0}
+.inl{font-size:14px;font-weight:600;white-space:nowrap}
+.t .amb,.t .mut{color:inherit}
+.t{color:#6FD6CD}
+.t .bars i{background:rgba(111,214,205,.35)}
+.t .bars i.c{background:#6FD6CD}
+.t .bars i.n{background:transparent;box-shadow:inset 0 0 0 1.5px #6FD6CD}
+.opt{font-size:11px;font-weight:700;letter-spacing:.04em;color:#8A5C08;text-transform:uppercase}
+</style>
+</helmet>
+<div class="stage">
+  <figure class="fig" style="margin:0;display:flex;flex-direction:column;gap:12px">
+    <div class="pad" style="width:220px;height:120px">
+      <div class="rect">
+        <div class="h"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg><span class="amb">Stroom</span><span class="mut" style="font-weight:400">· Gemiddeld</span></div>
+        <div style="display:flex;align-items:flex-end;justify-content:space-between">
+          <span class="num" style="font-size:24px;line-height:26px">29<span style="font-size:13px"> ct</span></span>
+          <span class="bars" role="img" aria-label="Prijs per uur van 11 tot 18 uur, goedkoopst van 14 tot 17 uur"><i class="n" style="height:22px"></i><i style="height:20px"></i><i style="height:17px"></i><i class="c" style="height:14px"></i><i class="c" style="height:12px"></i><i class="c" style="height:13px"></i><i style="height:20px"></i><i style="height:28px"></i></span>
+        </div>
+        <div class="mut">Goedkoopst 14:00–17:00</div>
+      </div>
+    </div>
+    <figcaption class="cap"><b>Rechthoekig · ook Smart Stack</b>Prijs nu, het oordeel van de Energie-module en de komende 8 uur. Goedkoopste 3 uur vol, het huidige uur omlijnd, net als op de telefoon.</figcaption>
+  </figure>
+
+  <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+    <div class="pad" style="width:220px;height:120px">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+        <div class="circ">
+          <svg width="50" height="50" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="21" fill="none" stroke="#4A514E" stroke-width="4" stroke-linecap="round" stroke-dasharray="99 33" transform="rotate(135 25 25)"/><circle cx="31.5" cy="5.2" r="4" fill="#F1F3F1" stroke="#000" stroke-width="1.5"/></svg>
+          <span class="num" style="font-size:17px;line-height:18px">29</span><span style="font-size:10px;line-height:10px" class="mut">ct</span>
+        </div>
+        <span class="opt" style="color:#5E6764">A · niet gekozen</span>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:6px">
+        <div class="circ">
+          <svg width="50" height="50" viewBox="0 0 50 50" aria-hidden="true"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#30D158"/><stop offset=".5" stop-color="#FFD60A"/><stop offset="1" stop-color="#FF453A"/></linearGradient></defs><circle cx="25" cy="25" r="21" fill="none" stroke="url(#g)" stroke-width="4" stroke-linecap="round" stroke-dasharray="99 33" transform="rotate(135 25 25)"/><circle cx="31.5" cy="5.2" r="4" fill="#F1F3F1" stroke="#000" stroke-width="1.5"/></svg>
+          <span class="num" style="font-size:17px;line-height:18px">29</span><span style="font-size:10px;line-height:10px" class="mut">ct</span>
+        </div>
+        <span class="opt">B · gekozen</span>
+      </div>
+    </div>
+    <figcaption class="cap"><b>Rond · B gekozen</b>Meter van goedkoopst (groen) tot duurst (rood) van vandaag; de stip is nu. Gekozen op 4 dec: de prijs krijgt zijn kleur, zoals Eric in de issue vroeg. A (ink) blijft hier als verslag.</figcaption>
+  </figure>
+
+  <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+    <div class="pad" style="width:220px;height:120px;justify-content:flex-start;align-items:flex-start;padding:14px">
+      <svg width="120" height="80" viewBox="0 0 120 80" role="img" aria-label="Stroom nu 29 cent"><defs><linearGradient id="gc" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#30D158"/><stop offset=".5" stop-color="#FFD60A"/><stop offset="1" stop-color="#FF453A"/></linearGradient></defs><path id="arc" d="M10 78 A 90 90 0 0 1 100 6" fill="none"/><path d="M14 70 A 82 82 0 0 1 92 10" fill="none" stroke="url(#gc)" stroke-width="4" stroke-linecap="round"/><circle cx="40" cy="31" r="3.5" fill="#F1F3F1" stroke="#000" stroke-width="1.5"/><text font-family="ui-rounded,system-ui" font-weight="700" font-size="15" fill="#F1F3F1"><textPath href="#arc" startOffset="14%">29 ct</textPath></text></svg>
+    </div>
+    <figcaption class="cap"><b>Hoek</b>Prijs nu als gebogen tekst, de meter langs de rand. Zelfde kleurverloop als rond (B).</figcaption>
+  </figure>
+
+  <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+    <div class="pad" style="width:260px;height:120px;flex-direction:column;gap:14px">
+      <span class="inl"><svg width="9" height="11" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg> 29 ct · goedkoopst 14:00</span>
+      <span class="inl"><svg width="9" height="11" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg> 19 ct · goedkoop tot 17:00</span>
+    </div>
+    <figcaption class="cap"><b>Inline</b>Boven: voor het goedkoopste blok. Onder: tijdens het blok. Na het blok: het goedkoopste uur van morgen, als dat er is.</figcaption>
+  </figure>
+
+  <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+    <div class="pad t" style="width:220px;height:120px">
+      <div class="rect">
+        <div class="h"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#6FD6CD"/></svg><span>Stroom</span><span style="font-weight:400;opacity:.7">· Gemiddeld</span></div>
+        <div style="display:flex;align-items:flex-end;justify-content:space-between">
+          <span class="num" style="font-size:24px;line-height:26px">29<span style="font-size:13px"> ct</span></span>
+          <span class="bars" aria-hidden="true"><i class="n" style="height:22px"></i><i style="height:20px"></i><i style="height:17px"></i><i class="c" style="height:14px"></i><i class="c" style="height:12px"></i><i class="c" style="height:13px"></i><i style="height:20px"></i><i style="height:28px"></i></span>
+        </div>
+        <div style="opacity:.7">Goedkoopst 14:00–17:00</div>
+      </div>
+    </div>
+    <figcaption class="cap"><b>Getinte wijzerplaat</b>watchOS kleurt alles in de tint van de wijzerplaat. Ook het kleurverloop van rond en hoek wordt de tint; de stip op de meter en vol tegen omlijnd blijven het verschil dragen.</figcaption>
+  </figure>
+
+  <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+    <div class="pad" style="width:300px;height:120px;gap:16px">
+      <div class="rect" style="width:150px">
+        <div class="h"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg><span class="amb">Stroom</span></div>
+        <div style="font-weight:600">Nog geen prijzen</div>
+        <div class="mut">Kies een prijsbron in Energie.</div>
+      </div>
+      <div class="circ"><svg width="50" height="50" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="21" fill="none" stroke="#4A514E" stroke-width="4" stroke-linecap="round" stroke-dasharray="99 33" transform="rotate(135 25 25)"/></svg><span class="num" style="font-size:17px">–</span></div>
+    </div>
+    <figcaption class="cap"><b>Leeg</b>Geen adres of prijsbron in Energie, of de prijzen van vandaag ontbreken (ophalen mislukt). Inline: "Stroom: geen prijzen".</figcaption>
+  </figure>
+
+  <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+    <div class="pad" style="width:300px;height:120px;gap:16px">
+      <div class="rect" style="width:150px">
+        <div class="h"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg><span class="amb">Stroom</span><span class="mut" style="font-weight:400">· 08:00</span></div>
+        <div style="font-weight:600">Prijzen verouderd</div>
+        <div class="mut">Open Gather op je watch.</div>
+      </div>
+      <div class="circ"><svg width="50" height="50" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="21" fill="none" stroke="#4A514E" stroke-width="4" stroke-linecap="round" stroke-dasharray="99 33" transform="rotate(135 25 25)"/></svg><span class="num" style="font-size:17px">–</span></div>
+    </div>
+    <figcaption class="cap"><b>Verouderd</b>De kopie loopt uur voor uur mee zonder netwerk (vandaag en morgen staan erin). Pas als het huidige uur er niet meer in zit, toont de widget dit.</figcaption>
+  </figure>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1480,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
