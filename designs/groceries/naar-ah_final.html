@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naar AH, final</title>
+<style>
+:root {
+  --ground:#F2F3F1; --surface:#FFFFFF; --surface2:#E9EBE8; --ink:#1A1F1D; --muted:#5E6764;
+  --hair:#DFE2DE; --hairStrong:#9AA19D; --danger:#A4372C; --onInk:#FFFFFF;
+  --kFill:#0B7C75; --kOn:#FFFFFF; --kText:#0B7C75; --kWash:#DDEFEC;
+  --glass:rgba(255,255,255,.72); --scrim:rgba(0,0,0,.28); --page:#E4E6E2;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+    --hair:#2E3331; --hairStrong:#5A615E; --danger:#F0917F; --onInk:#0F1110;
+    --kFill:#0B7C75; --kOn:#FFFFFF; --kText:#6FD6CD; --kWash:#133230;
+    --glass:rgba(40,44,42,.72); --scrim:rgba(0,0,0,.5); --page:#070808;
+  }
+}
+:root[data-theme="dark"] {
+  --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+  --hair:#2E3331; --hairStrong:#5A615E; --danger:#F0917F; --onInk:#0F1110;
+  --kFill:#0B7C75; --kOn:#FFFFFF; --kText:#6FD6CD; --kWash:#133230;
+  --glass:rgba(40,44,42,.72); --scrim:rgba(0,0,0,.5); --page:#070808;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--page); color:var(--ink); font:15px/20px -apple-system,'SF Pro Text',system-ui,'Helvetica Neue',Arial,sans-serif }
+.rounded { font-family:'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.page { padding:32px; max-width:1560px }
+.intro h1 { margin:0 0 6px; font:700 30px/36px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.intro p { margin:4px 0; max-width:900px; color:var(--muted) }
+.intro b { color:var(--ink) }
+h2.sec { margin:36px 0 12px; font:700 22px/28px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.grid { display:flex; flex-wrap:wrap; gap:28px 24px; align-items:flex-start }
+.board { width:390px }
+.board > .cap { margin:0 0 8px; font-weight:600 }
+.board > .cap span { display:block; font-weight:400; color:var(--muted); font-size:13px; line-height:18px }
+.phone { width:390px; height:844px; position:relative; overflow:hidden; background:var(--ground); border-radius:44px; outline:1px solid var(--hair) }
+.status { height:54px; display:flex; justify-content:space-between; align-items:center; padding:0 32px 0 40px; font-weight:600; font-size:16px }
+.wash { background:var(--kWash); padding:0 16px 20px }
+.navrow { display:flex; justify-content:space-between; align-items:center; padding:0 16px }
+.glassbtn { height:44px; min-width:44px; padding:0 14px; border-radius:999px; background:var(--glass); box-shadow:0 1px 6px rgba(0,0,0,.08); display:inline-flex; align-items:center; justify-content:center; gap:4px; font-size:17px }
+.wash .navrow { padding:0 }
+.title { margin:6px 4px 0; font:700 34px/41px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.hdr { display:flex; gap:14px; align-items:center; margin:12px 4px 0 }
+.tile { width:56px; height:56px; border-radius:17px; background:var(--kFill); color:var(--kOn); display:flex; align-items:center; justify-content:center; flex:0 0 56px }
+.tile.s { width:36px; height:36px; border-radius:11px; flex-basis:36px }
+.tile.n { background:var(--surface2); color:var(--ink) }
+.pill { min-height:32px; padding:0 12px; border-radius:999px; background:var(--surface); display:inline-flex; align-items:center; gap:6px; font-weight:600; white-space:nowrap }
+.pill.big { min-height:44px; padding:0 16px; font-size:15px }
+.pill.primary { background:var(--kFill); color:var(--kOn) }
+.pill.ink { background:var(--ink); color:var(--onInk) }
+.actions { display:flex; gap:8px; padding:16px 16px 0; overflow:hidden }
+.actions .grow { flex:1; justify-content:center }
+.label { padding:20px 32px 6px; display:flex; justify-content:space-between; font-size:13px; line-height:18px; color:var(--muted) }
+.label b { color:var(--ink); font-weight:600; font-size:15px }
+.inset { margin:0 16px; background:var(--surface); border-radius:22px; overflow:hidden }
+.row { min-height:52px; padding:10px 16px; display:flex; align-items:center; gap:12px; position:relative }
+.row + .row::before { content:''; position:absolute; top:0; left:52px; right:0; border-top:.5px solid var(--hair) }
+.inset.plain .row + .row::before { left:16px }
+.disc { width:24px; height:24px; border-radius:999px; border:2px solid var(--kText); flex:0 0 24px }
+.grow { flex:1; min-width:0 }
+.name { font-size:17px; line-height:22px }
+.meta { font-size:13px; line-height:18px; color:var(--muted) }
+.amt { font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap }
+.chev { color:var(--muted) }
+.link { color:var(--kText); font-weight:600 }
+.foot { padding:8px 32px 0; font-size:13px; line-height:18px; color:var(--muted) }
+.sheetwrap { position:absolute; inset:0; background:var(--scrim) }
+.sheet { position:absolute; left:0; right:0; bottom:0; top:var(--top,64px); background:var(--ground); border-radius:34px 34px 0 0; overflow:hidden }
+.grab { width:36px; height:5px; border-radius:3px; background:var(--hairStrong); margin:6px auto 0; opacity:.6 }
+.sheetbar { display:flex; justify-content:space-between; align-items:center; padding:10px 16px 4px }
+.sheetbar .t { font-weight:600; font-size:17px }
+.behind { padding:54px 24px 0; opacity:.45; font:700 30px/34px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.btn { height:50px; border-radius:999px; display:flex; align-items:center; justify-content:center; gap:8px; font-weight:600; font-size:17px; margin:0 16px }
+.btn.primary { background:var(--kFill); color:var(--kOn) }
+.btn.quiet { background:var(--surface); color:var(--ink) }
+.btn.disabled { opacity:.45 }
+.bottom { position:absolute; left:0; right:0; bottom:0; padding:12px 0 34px; background:var(--ground); border-top:.5px solid var(--hair) }
+.note { margin:12px 16px 0; padding:12px 14px; border-radius:16px; background:var(--surface); display:flex; gap:10px; font-size:13px; line-height:18px; color:var(--muted) }
+.note.wash { background:var(--kWash); color:var(--ink) }
+.note svg { flex:0 0 18px; margin-top:1px }
+.thumb { width:44px; height:44px; border-radius:10px; background:var(--surface2); display:flex; align-items:center; justify-content:center; color:var(--muted); flex:0 0 44px }
+.tag { display:inline-flex; align-items:center; height:20px; padding:0 7px; border-radius:6px; background:var(--surface2); font-size:12px; font-weight:600; color:var(--ink) }
+.radio { width:22px; height:22px; border-radius:999px; border:2px solid var(--hairStrong); flex:0 0 22px }
+.radio.on { border:7px solid var(--kText) }
+.check { color:var(--kText) }
+.search { margin:8px 16px 0; height:40px; border-radius:12px; background:var(--surface2); display:flex; align-items:center; gap:8px; padding:0 12px; color:var(--ink) }
+.switch { width:51px; height:31px; border-radius:999px; background:var(--kFill); position:relative; flex:0 0 51px }
+.switch::after { content:''; position:absolute; right:2px; top:2px; width:27px; height:27px; border-radius:999px; background:#fff }
+.switch.off { background:var(--surface2) }
+.switch.off::after { right:auto; left:2px }
+.menu { position:absolute; right:16px; top:104px; width:270px; border-radius:16px; background:var(--glass); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); box-shadow:0 10px 40px rgba(0,0,0,.18); overflow:hidden }
+.menu .mi { padding:12px 16px; display:flex; justify-content:space-between; align-items:center; font-size:17px; border-top:.5px solid var(--hair) }
+.menu .mi:first-child { border-top:0 }
+.menu .mi.sep { border-top:6px solid var(--hair) }
+.alert { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:270px; border-radius:16px; background:var(--surface); text-align:center; overflow:hidden; box-shadow:0 10px 40px rgba(0,0,0,.2) }
+.alert .a-t { padding:18px 16px 2px; font-weight:600; font-size:17px }
+.alert .a-m { padding:2px 16px 16px; font-size:13px; line-height:18px }
+.alert .a-b { display:flex; border-top:.5px solid var(--hair) }
+.alert .a-b div { flex:1; padding:12px; font-size:17px; color:var(--kText) }
+.alert .a-b div + div { border-left:.5px solid var(--hair) }
+.skel { height:12px; border-radius:6px; background:var(--surface2) }
+.toast { position:absolute; left:16px; right:16px; bottom:110px; padding:12px 16px; border-radius:18px; background:var(--ink); color:var(--onInk); display:flex; justify-content:space-between; gap:8px; font-size:15px }
+.web { position:absolute; inset:0; background:#fff; color:#1A1F1D }
+.web .wbar { padding:54px 16px 10px; display:flex; justify-content:space-between; align-items:center; background:#F6F6F6; border-bottom:.5px solid #ddd; font-size:15px }
+.diagram { background:var(--surface); border-radius:22px; padding:20px; overflow-x:auto }
+.diagram svg text { fill:var(--ink); font:13px -apple-system,system-ui,sans-serif }
+.diagram svg .m { fill:var(--muted) }
+.diagram svg rect.n { fill:var(--ground); stroke:var(--hairStrong) }
+.diagram svg rect.k { fill:var(--kWash); stroke:var(--kText) }
+.diagram svg rect.w { fill:var(--surface); stroke:var(--danger); stroke-dasharray:4 3 }
+.diagram svg path, .diagram svg line { stroke:var(--hairStrong); fill:none }
+.choices { display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:16px }
+.choice { background:var(--surface); border-radius:22px; padding:18px 20px }
+.choice h3 { margin:0 0 8px; font-size:17px }
+.choice ol { margin:0; padding-left:20px }
+.choice li { margin:6px 0 }
+.choice .rec { color:var(--kText); font-weight:600 }
+table.dm { border-collapse:collapse; background:var(--surface); border-radius:16px; overflow:hidden; font-size:13px; line-height:18px; margin-bottom:16px; width:100% }
+table.dm th, table.dm td { text-align:left; padding:8px 12px; border-top:.5px solid var(--hair); vertical-align:top }
+table.dm th { background:var(--surface2); font-weight:600 }
+code { font:12px/16px ui-monospace,SFMono-Regular,Menlo,monospace }
+.dmwrap { display:grid; grid-template-columns:repeat(auto-fill,minmax(480px,1fr)); gap:20px }
+.dmwrap h3 { margin:0 0 8px; font-size:17px }
+.dmwrap p { margin:0 0 10px; color:var(--muted); font-size:13px; line-height:18px }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="g-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></symbol>
+    <symbol id="g-cart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></g></symbol>
+    <symbol id="g-store" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></g></symbol>
+    <symbol id="g-send" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></g></symbol>
+    <symbol id="g-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="g-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-info" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></g></symbol>
+    <symbol id="g-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></g></symbol>
+    <symbol id="g-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></g></symbol>
+    <symbol id="g-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></g></symbol>
+    <symbol id="g-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></g></symbol>
+    <symbol id="g-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g></symbol>
+    <symbol id="g-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></g></symbol>
+    <symbol id="g-pkg" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8l1 4v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V6z"/><path d="M7 10h10"/></g></symbol>
+    <symbol id="g-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></g></symbol>
+    <symbol id="g-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.18 14H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 3.18V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.82 9H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></g></symbol>
+    <symbol id="g-wifi" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h.01M8.5 16.43a5 5 0 0 1 7 0M5 12.86a10 10 0 0 1 5.17-2.69M19 12.86a10 10 0 0 0-2-1.54M2 8.82a15 15 0 0 1 4.18-2.65M22 8.82a15 15 0 0 0-11.29-3.76M2 2l20 20"/></g></symbol>
+  </defs>
+</svg>
+
+<div class="page">
+  <div class="intro">
+    <h1>Naar AH · goedgekeurd</h1><p><b>Goedgekeurd 4 december 2026</b> (door Head of Engineering namens Eric) met de vier aanbevolen keuzes. Ronde 1: <code>naar-ah_round1.html</code>. Bouwen vanuit <code>naar-ah_final.md</code>.</p>
+    <p><b>APP-1091.</b> Een boodschappenlijst van Gather in één tik op "Mijn lijst" in de Albert Heijn-app zetten, zodat de handscanner hem na het scannen van de Bonuskaart laadt. Alleen op de telefoon (ADR-0042). Route B (AH-login, vrije tekst plus product) eerst, route A (<code>add-multiple</code>-link) als terugval, kopiëren als tekst als laatste.</p>
+    <p>Bouwt op de goedgekeurde Groceries-studie (README §1, §3, §6) en de Module-instellingen (APP-611). Kitchen-tint, Tiles &amp; Today. Geen AH-logo of AH-kleuren: AH is tekst. Voorbeelddata: lijst <b>Albert Heijn</b> van het huishouden Jansen, 10 items, 6 met een gekozen product.</p>
+    <p>Referenties: AH-app "Mijn lijst" en zoeken (productregel: foto, titel, inhoud, prijs), Bring! en Todoist-koppelingen (koppel-scherm met wat de koppeling wel en niet doet), iOS "Inloggen met …" (ASWebAuthenticationSession-melding). Alleen hiërarchie en patronen overgenomen, geen pixels.</p>
+  </div>
+
+  <h2 class="sec">Besluiten</h2>
+  <div class="choices">
+    <div class="choice">
+      <h3>1. Hoe weet Gather dat een lijst een AH-lijst is?</h3>
+      <ol>
+        <li><span class="rec">Gekozen:</span> een <b>Winkel</b>-keuze in de instellingen van de lijst (Albert Heijn of Geen), opgeslagen als <code>taskLists.retailer</code>. Een nieuwe lijst die "AH" of "Albert Heijn" heet krijgt hem vooraf ingevuld. "Naar AH" staat alleen op een AH-lijst.</li>
+      </ol>
+    </div>
+    <div class="choice">
+      <h3>2. Waar staat "Naar AH"?</h3>
+      <ol>
+        <li><span class="rec">Gekozen:</span> als vierde knop in de actierij van een AH-lijst (<b>Naar AH</b>, naast Winkelen) én in het ⋯-menu. Het is de laatste stap voor je naar de winkel gaat.</li>
+      </ol>
+    </div>
+    <div class="choice">
+      <h3>3. Wat gebeurt er in Gather na het sturen?</h3>
+      <ol>
+        <li><span class="rec">Gekozen:</span> niets aan de items. De lijst blijft de lijst van het huishouden. Onder de actierij staat "Op Mijn lijst gezet · vandaag 17:42 · 10 items". Afvinken gebeurt in de winkel met de handscanner, of in Gather zoals altijd.</li>
+      </ol>
+    </div>
+    <div class="choice">
+      <h3>4. Waar staat de AH-login?</h3>
+      <ol>
+        <li><span class="rec">Gekozen:</span> alleen op deze telefoon, in <code>expo-secure-store</code>. AH-verzoeken gaan vanaf de telefoon. Niets in Convex, dus niets in export of accountverwijdering. Per telefoon één keer inloggen; uitloggen uit Gather vergeet de AH-login.</li>
+      </ol>
+    </div>
+  </div>
+
+  <h2 class="sec">Stroom</h2>
+  <div class="diagram">
+    <svg style="width:100%;height:auto;max-width:1440px" viewBox="0 0 1340 300" role="img" aria-label="Stroom van Naar AH">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#9AA19D"/></marker></defs>
+      <g>
+        <rect class="n" x="10" y="120" width="150" height="56" rx="12"/><text x="24" y="143">AH-lijst</text><text class="m" x="24" y="161">knop Naar AH (1)</text>
+        <rect class="n" x="210" y="30" width="170" height="56" rx="12"/><text x="224" y="53">Niet gekoppeld (9)</text><text class="m" x="224" y="71">koppelen of zonder</text>
+        <rect class="n" x="210" y="200" width="170" height="56" rx="12"/><text x="224" y="223">Controleren (5)</text><text class="m" x="224" y="241">items, product of tekst</text>
+        <rect class="n" x="430" y="30" width="170" height="56" rx="12"/><text x="444" y="53">Koppelen (3, 4)</text><text class="m" x="444" y="71">inloggen bij AH</text>
+        <rect class="n" x="430" y="120" width="170" height="56" rx="12"/><text x="444" y="143">Plak-de-link (4b)</text><text class="m" x="444" y="161">als inloggen niet lukt</text>
+        <rect class="n" x="430" y="220" width="170" height="56" rx="12"/><text x="444" y="243">Kies product (6)</text><text class="m" x="444" y="261">±5 keuzes, onthouden</text>
+        <rect class="n" x="660" y="200" width="160" height="56" rx="12"/><text x="674" y="223">Bezig (7a)</text><text class="m" x="674" y="241">per 25 items</text>
+        <rect class="k" x="880" y="140" width="190" height="56" rx="12"/><text x="894" y="163">Op Mijn lijst (7b)</text><text class="m" x="894" y="181">Open AH-app · Klaar</text>
+        <rect class="w" x="880" y="230" width="190" height="56" rx="12"/><text x="894" y="253">B lukt niet (8)</text><text class="m" x="894" y="271">link + kopiëren</text>
+        <rect class="n" x="1130" y="230" width="150" height="56" rx="12"/><text x="1144" y="253">Opnieuw inloggen</text><text class="m" x="1144" y="271">bij 401/403</text>
+        <rect class="n" x="1130" y="30" width="200" height="56" rx="12"/><text x="1144" y="53">Instellingen (2, 11)</text><text class="m" x="1144" y="71">Winkel · Ontkoppelen</text>
+        <path d="M160 140 C185 140 185 58 210 58" marker-end="url(#ar)"/>
+        <path d="M160 158 C185 158 185 228 210 228" marker-end="url(#ar)"/>
+        <line x1="380" y1="58" x2="430" y2="58" marker-end="url(#ar)"/>
+        <path d="M515 86 L515 120" marker-end="url(#ar)"/>
+        <path d="M600 58 C630 58 630 210 380 215" marker-end="url(#ar)"/>
+        <path d="M380 245 L430 248" marker-end="url(#ar)"/>
+        <path d="M430 236 L380 236"/>
+        <line x1="380" y1="228" x2="660" y2="228" marker-end="url(#ar)"/>
+        <path d="M820 220 C850 220 850 168 880 168" marker-end="url(#ar)"/>
+        <path d="M820 236 C850 236 850 258 880 258" marker-end="url(#ar)"/>
+        <line x1="1070" y1="258" x2="1130" y2="258" marker-end="url(#ar)"/>
+        <path d="M295 86 C295 110 880 100 880 168" stroke-dasharray="4 4"/>
+        <text class="m" x="560" y="112">zonder koppelen → route A + kopiëren (8)</text>
+      </g>
+    </svg>
+  </div>
+
+  <h2 class="sec">Schermen</h2>
+  <div class="grid">
+
+    <!-- 1 List -->
+    <div class="board"><p class="cap">1 · AH-lijst met Naar AH<span>Keuze 2 aanbevolen: knop in de actierij. Statusregel na een eerdere keer sturen (keuze 3).</span></p>
+      <div class="phone">
+        <div class="wash">
+          <div class="status" style="padding:0 16px 0 24px"><span>17:44</span><span>●●● 5G</span></div>
+          <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Alles</span><span class="glassbtn"><svg width="22" height="22"><use href="#g-more"/></svg></span></div>
+          <div class="title">Boodschappen</div>
+          <div class="hdr"><span class="tile"><svg width="30" height="30"><use href="#g-cart"/></svg></span>
+            <div style="display:flex;flex-direction:column;gap:4px"><span class="name"><b>10</b> items · hele huishouden</span>
+              <span class="pill"><svg width="16" height="16"><use href="#g-store"/></svg>Albert Heijn<svg width="14" height="14" class="chev"><use href="#g-down"/></svg></span></div></div>
+        </div>
+        <div class="actions">
+          <span class="pill big primary grow"><svg width="16" height="16"><use href="#g-cart"/></svg>Winkelen</span>
+          <span class="pill big"><svg width="16" height="16"><use href="#g-send"/></svg>Naar AH</span>
+          <span class="pill big">In huis</span>
+        </div>
+        <div class="foot" style="padding-top:10px"><svg width="13" height="13" style="vertical-align:-2px" class="check"><use href="#g-check"/></svg> Op Mijn lijst gezet · vandaag 17:42 · 10 items</div>
+        <div class="label"><b>Groente en fruit</b><span>3</span></div>
+        <div class="inset">
+          <div class="row"><span class="disc"></span><div class="grow"><div class="name">Bananen</div><div class="meta">Toegevoegd door Sanne</div></div><span class="amt">1 tros</span></div>
+          <div class="row"><span class="disc"></span><div class="grow"><div class="name">Komkommer</div></div><span class="amt">1</span></div>
+          <div class="row"><span class="disc"></span><div class="grow"><div class="name">Cherrytomaten</div><div class="meta">Pasta pesto · di</div></div><span class="amt">250 g</span></div>
+        </div>
+        <div class="label"><b>Zuivel en eieren</b><span>3</span></div>
+        <div class="inset">
+          <div class="row"><span class="disc"></span><div class="grow"><div class="name">Halfvolle melk</div><div class="meta">Bijna op · vaste voorraad</div></div><span class="amt">2 pak</span></div>
+          <div class="row"><span class="disc"></span><div class="grow"><div class="name">Griekse yoghurt</div></div><span class="amt">1</span></div>
+          <div class="row"><span class="disc"></span><div class="grow"><div class="name">Eieren</div></div><span class="amt">10</span></div>
+        </div>
+        <div class="bottom" style="padding:10px 16px 30px;display:flex;gap:10px;align-items:center"><div style="flex:1;height:48px;border-radius:999px;background:var(--surface);display:flex;align-items:center;padding:0 18px;color:var(--muted)">Item toevoegen, bijv. 2 pak melk</div><span style="width:36px;height:36px;border-radius:99px;background:var(--kFill);color:var(--kOn);display:flex;align-items:center;justify-content:center"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div>
+      </div>
+    </div>
+
+    <!-- 1b menu -->
+    <div class="board"><p class="cap">1b · ⋯-menu van een AH-lijst<span>Naar AH staat ook hier, zodat hij ook zonder de knop te vinden is.</span></p>
+      <div class="phone">
+        <div class="wash" style="opacity:.55">
+          <div class="status" style="padding:0 16px 0 24px"><span>17:44</span><span>●●● 5G</span></div>
+          <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Alles</span><span class="glassbtn"><svg width="22" height="22"><use href="#g-more"/></svg></span></div>
+          <div class="title">Boodschappen</div>
+          <div class="hdr"><span class="tile"><svg width="30" height="30"><use href="#g-cart"/></svg></span><span class="name"><b>10</b> items · hele huishouden</span></div>
+        </div>
+        <div class="menu">
+          <div class="mi">Naar AH <svg width="20" height="20"><use href="#g-send"/></svg></div>
+          <div class="mi sep">Uit recept of weekmenu</div>
+          <div class="mi">Schapvolgorde</div>
+          <div class="mi">Verborgen suggesties</div>
+          <div class="mi">Afgevinkte wissen</div>
+          <div class="mi sep">Instellingen <svg width="20" height="20"><use href="#g-gear"/></svg></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2 Settings -->
+    <div class="board"><p class="cap">2 · Instellingen van de lijst<span>Keuze 1 aanbevolen: Winkel per lijst. AH-account per persoon, op deze telefoon.</span></p>
+      <div class="phone">
+        <div class="status"><span>17:45</span><span>●●● 5G</span></div>
+        <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Boodschappen</span><span></span></div>
+        <div class="title" style="margin:6px 20px 0">Boodschappen</div>
+        <div class="label"><b>Albert Heijn</b></div>
+        <div class="inset plain">
+          <div class="row"><div class="grow name">Winkel</div><span class="meta" style="font-size:17px">Albert Heijn</span><svg width="16" height="16" class="chev"><use href="#g-down"/></svg></div>
+          <div class="row"><div class="grow name">Schapvolgorde</div><svg width="16" height="16" class="chev"><use href="#g-chev"/></svg></div>
+          <div class="row"><div class="grow name">Misschien nodig</div><span class="switch"></span></div>
+        </div>
+        <div class="foot">Albert Heijn wordt gedeeld met iedereen in Jansen. Met Winkel Albert Heijn krijgt de lijst de knop Naar AH.</div>
+        <div class="label"><b>Jouw AH-account</b></div>
+        <div class="inset plain">
+          <div class="row"><span class="tile s n"><svg width="20" height="20"><use href="#g-link"/></svg></span><div class="grow"><div class="name">Koppel je AH-account</div><div class="meta">Zet lijsten op Mijn lijst in de AH-app</div></div><svg width="16" height="16" class="chev"><use href="#g-chev"/></svg></div>
+        </div>
+        <div class="foot">Alleen voor jou en alleen op deze telefoon. Niemand anders in Jansen ziet je AH-account.</div>
+      </div>
+    </div>
+
+    <!-- 3 Link explainer -->
+    <div class="board"><p class="cap">3 · Koppelen: uitleg<span>NativeSheet, groot. Zegt eerlijk dat dit geen AH-functie is.</span></p>
+      <div class="phone">
+        <div class="behind">Instellingen</div>
+        <div class="sheetwrap"><div class="sheet" style="--top:60px">
+          <div class="grab"></div>
+          <div class="sheetbar"><span class="glassbtn">Annuleren</span><span class="t">AH-account</span><span style="width:96px"></span></div>
+          <div style="padding:20px 24px 0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px">
+            <span class="tile"><svg width="30" height="30"><use href="#g-send"/></svg></span>
+            <div class="rounded" style="font-size:24px;line-height:30px;font-weight:700">Boodschappen naar Mijn lijst</div>
+            <div class="meta" style="font-size:15px;line-height:20px">Log in bij Albert Heijn. Daarna zet één tik je lijst op Mijn lijst in de AH-app, en laadt de handscanner hem na je Bonuskaart.</div>
+          </div>
+          <div class="inset plain" style="margin-top:20px">
+            <div class="row"><svg width="20" height="20" class="check"><use href="#g-lock"/></svg><div class="grow meta" style="color:var(--ink);font-size:15px;line-height:20px">Je logt in op de site van AH. Gather ziet je wachtwoord niet.</div></div>
+            <div class="row"><svg width="20" height="20" class="check"><use href="#g-phone"/></svg><div class="grow meta" style="color:var(--ink);font-size:15px;line-height:20px">De koppeling blijft op deze telefoon. Niets ervan gaat naar Gather of naar je huishouden.</div></div>
+            <div class="row"><svg width="20" height="20" style="color:var(--danger)"><use href="#g-warn"/></svg><div class="grow meta" style="color:var(--ink);font-size:15px;line-height:20px">Dit is geen functie van Albert Heijn. Het kan zonder waarschuwing ophouden te werken.</div></div>
+          </div>
+          <div class="bottom" style="border-top:0">
+            <div class="btn primary">Inloggen bij AH</div>
+            <div style="text-align:center;margin-top:14px" class="link">Lukt inloggen niet?</div>
+          </div>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- 4 Auth session -->
+    <div class="board"><p class="cap">4 · Inloggen bij AH<span>openAuthSessionAsync (ASWebAuthenticationSession), callback-schema <code>appie</code>. hCaptcha en MFA horen bij AH.</span></p>
+      <div class="phone">
+        <div class="web">
+          <div class="wbar"><span style="color:#0A7AFF">Annuleer</span><span style="text-align:center;line-height:16px"><b>login.ah.nl</b><br><span style="font-size:11px;color:#777">🔒 Beveiligd</span></span><span style="width:60px"></span></div>
+          <div style="padding:40px 24px;display:flex;flex-direction:column;gap:14px">
+            <div style="font-size:22px;font-weight:700">Inloggen</div>
+            <div style="height:48px;border:1px solid #ccc;border-radius:8px;padding:12px;color:#777">E-mailadres</div>
+            <div style="height:48px;border:1px solid #ccc;border-radius:8px;padding:12px;color:#777">Wachtwoord</div>
+            <div style="height:48px;border-radius:8px;background:#444;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600">Inloggen</div>
+            <div style="font-size:13px;color:#777;text-align:center">Pagina van Albert Heijn, getoond door iOS. Gather tekent hier niets.</div>
+          </div>
+        </div>
+        <div class="sheetwrap" style="background:rgba(0,0,0,.35)">
+          <div class="alert"><div class="a-t">"Gather" wil "ah.nl" gebruiken om in te loggen</div><div class="a-m">Hierdoor kunnen de app en website informatie over je delen.</div><div class="a-b"><div>Annuleer</div><div style="font-weight:600">Ga door</div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4b paste -->
+    <div class="board"><p class="cap">4b · Plak de link (terugval)<span>Als de inlogsessie niet terugkomt: in Safari inloggen, de laatste link kopiëren en hier plakken.</span></p>
+      <div class="phone">
+        <div class="behind">Instellingen</div>
+        <div class="sheetwrap"><div class="sheet" style="--top:60px">
+          <div class="grab"></div>
+          <div class="sheetbar"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg></span><span class="t">Inloggen met een link</span><span class="glassbtn" style="background:var(--kFill);color:var(--kOn);font-weight:600;opacity:1">Koppel</span></div>
+          <div class="label" style="padding-top:16px"><b>Zo werkt het</b></div>
+          <div class="inset plain">
+            <div class="row"><span class="amt" style="width:20px">1</span><div class="grow" style="font-size:15px;line-height:20px">Open de inlogpagina in Safari en log in.</div><span class="link">Open</span></div>
+            <div class="row"><span class="amt" style="width:20px">2</span><div class="grow" style="font-size:15px;line-height:20px">Safari meldt dat de pagina niet geopend kan worden. Kopieer het adres uit de adresbalk; het begint met <code>appie://</code>.</div></div>
+            <div class="row"><span class="amt" style="width:20px">3</span><div class="grow" style="font-size:15px;line-height:20px">Plak het hieronder.</div></div>
+          </div>
+          <div class="label"><b>Link</b></div>
+          <div class="inset plain"><div class="row"><div class="grow" style="font-size:15px;word-break:break-all">appie://login-exit?code=8f2c…a91e</div><svg width="20" height="20" class="check"><use href="#g-check"/></svg></div></div>
+          <div class="foot">De link werkt een paar minuten. Ongeldig: "Deze link is niet van AH of is verlopen. Log opnieuw in."</div>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- 5 Review sheet -->
+    <div class="board"><p class="cap">5 · Naar AH: controleren<span>Alle open items. Met product of als tekst. Tik een regel om het product te kiezen of te wijzigen.</span></p>
+      <div class="phone">
+        <div class="behind">Boodschappen</div>
+        <div class="sheetwrap"><div class="sheet" style="--top:60px">
+          <div class="grab"></div>
+          <div class="sheetbar"><span class="glassbtn">Annuleren</span><span class="t">Naar AH</span><span style="width:96px"></span></div>
+          <div style="padding:8px 20px 0" class="meta"><span style="color:var(--ink);font-size:15px"><b>10 items</b> naar Mijn lijst · 6 met product · 4 als tekst</span><br>Gekoppeld als Eric · deze telefoon</div>
+          <div class="label"><b>Groente en fruit</b></div>
+          <div class="inset">
+            <div class="row"><span class="thumb"><svg width="22" height="22"><use href="#g-pkg"/></svg></span><div class="grow"><div class="name">Bananen</div><div class="meta">AH Bananen · 5 stuks</div></div><span class="amt">1×</span><svg width="14" height="14" class="chev"><use href="#g-chev"/></svg></div>
+            <div class="row"><span class="thumb"><svg width="22" height="22"><use href="#g-pkg"/></svg></span><div class="grow"><div class="name">Komkommer</div><div class="meta">AH Komkommer · 1 stuk</div></div><span class="amt">1×</span><svg width="14" height="14" class="chev"><use href="#g-chev"/></svg></div>
+            <div class="row"><span class="thumb"><svg width="22" height="22"><use href="#g-pkg"/></svg></span><div class="grow"><div class="name">Cherrytomaten</div><div class="meta">AH Cherrytomaten · 250 g</div></div><span class="amt">1×</span><svg width="14" height="14" class="chev"><use href="#g-chev"/></svg></div>
+          </div>
+          <div class="label"><b>Zuivel en eieren</b></div>
+          <div class="inset">
+            <div class="row"><span class="thumb"><svg width="22" height="22"><use href="#g-pkg"/></svg></span><div class="grow"><div class="name">Halfvolle melk</div><div class="meta">AH Halfvolle melk · 1 l</div></div><span class="amt">2×</span><svg width="14" height="14" class="chev"><use href="#g-chev"/></svg></div>
+            <div class="row"><span class="thumb"><svg width="22" height="22"><use href="#g-text"/></svg></span><div class="grow"><div class="name">Griekse yoghurt</div><div class="meta">Als tekst · <span class="link">Kies product</span></div></div><span class="amt">1×</span><svg width="14" height="14" class="chev"><use href="#g-chev"/></svg></div>
+            <div class="row"><span class="thumb"><svg width="22" height="22"><use href="#g-pkg"/></svg></span><div class="grow"><div class="name">Eieren</div><div class="meta">AH Scharreleieren · 10 stuks</div></div><span class="amt">1×</span><svg width="14" height="14" class="chev"><use href="#g-chev"/></svg></div>
+          </div>
+          <div class="label"><b>Pasta, rijst en wereldkeuken</b></div>
+          <div class="inset">
+            <div class="row"><span class="thumb"><svg width="22" height="22"><use href="#g-text"/></svg></span><div class="grow"><div class="name">Kokosmelk</div><div class="meta">Als tekst · <span class="link">Kies product</span></div></div><span class="amt">1×</span></div>
+          </div>
+          <div class="bottom">
+            <div class="btn primary">Zet 10 op Mijn lijst</div>
+            <div class="foot" style="padding:8px 24px 0;text-align:center">Geen functie van Albert Heijn; kan ophouden te werken. Afgevinkte items gaan niet mee.</div>
+          </div>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- 6 Product picker -->
+    <div class="board"><p class="cap">6 · Kies een AH-product<span>Pushed in de sheet. Zoekt op de naam (anoniem AH-token, ook zonder koppeling). Top 5, gerangschikt op naam en inhoud tegen de eenheid. Onthouden voor het huishouden.</span></p>
+      <div class="phone">
+        <div class="behind">Boodschappen</div>
+        <div class="sheetwrap"><div class="sheet" style="--top:60px">
+          <div class="grab"></div>
+          <div class="sheetbar"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg></span><span class="t">Griekse yoghurt</span><span style="width:44px"></span></div>
+          <div class="search"><svg width="16" height="16" class="chev"><use href="#g-search"/></svg>griekse yoghurt</div>
+          <div class="label" style="padding-top:14px"><b>AH-producten</b><span>5 van 30</span></div>
+          <div class="inset">
+            <div class="row"><span class="thumb"><svg width="22" height="22"><use href="#g-pkg"/></svg></span><div class="grow"><div class="name">AH Griekse yoghurt 10%</div><div class="meta">1 kg · € 3,79</div></div><span class="radio on"></span></div>
+            <div class="row"><span class="thumb"><svg width="22" height="22"><use href="#g-pkg"/></svg></span><div class="grow"><div class="name">AH Griekse yoghurt 0%</div><div class="meta">500 g · € 2,19 · <span class="tag">Bonus</span></div></div><span class="radio"></span></div>
+            <div class="row"><span class="thumb"><svg width="22" height="22"><use href="#g-pkg"/></svg></span><div class="grow"><div class="name">Fage Total Griekse yoghurt</div><div class="meta">500 g · € 3,49</div></div><span class="radio"></span></div>
+            <div class="row"><span class="thumb"><svg width="22" height="22"><use href="#g-pkg"/></svg></span><div class="grow"><div class="name">AH Biologisch Griekse yoghurt</div><div class="meta">450 g · € 2,69</div></div><span class="radio"></span></div>
+            <div class="row"><span class="thumb"><svg width="22" height="22"><use href="#g-pkg"/></svg></span><div class="grow"><div class="name">Olympus Griekse yoghurt 2%</div><div class="meta">1 kg · € 4,29</div></div><span class="radio"></span></div>
+          </div>
+          <div class="inset plain" style="margin-top:12px"><div class="row"><span class="radio"></span><div class="grow"><div class="name">Als tekst sturen</div><div class="meta">"Griekse yoghurt" komt als tekst op Mijn lijst</div></div></div></div>
+          <div class="foot">Prijzen en Bonus zijn van nu en kunnen in je winkel anders zijn. Je keuze geldt voor Griekse yoghurt in heel Jansen.</div>
+          <div class="bottom"><div class="btn primary">Kies dit product</div></div>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- 6b picker loading / none / offline -->
+    <div class="board"><p class="cap">6b · Kiezen: laden, niets gevonden, offline<span>Skelet tijdens zoeken. Niets gevonden: zoekterm wissen, geen toevoegen. Offline: alleen Als tekst.</span></p>
+      <div class="phone">
+        <div class="behind">Boodschappen</div>
+        <div class="sheetwrap"><div class="sheet" style="--top:60px">
+          <div class="grab"></div>
+          <div class="sheetbar"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg></span><span class="t">Kokosmelk</span><span style="width:44px"></span></div>
+          <div class="search"><svg width="16" height="16" class="chev"><use href="#g-search"/></svg>kokosmelk</div>
+          <div class="label" style="padding-top:14px"><b>AH-producten</b></div>
+          <div class="inset" aria-busy="true">
+            <div class="row"><span class="thumb"></span><div class="grow" style="display:flex;flex-direction:column;gap:8px"><div class="skel" style="width:70%"></div><div class="skel" style="width:40%;height:10px"></div></div></div>
+            <div class="row"><span class="thumb"></span><div class="grow" style="display:flex;flex-direction:column;gap:8px"><div class="skel" style="width:60%"></div><div class="skel" style="width:35%;height:10px"></div></div></div>
+          </div>
+          <div class="label"><b>Niets gevonden</b></div>
+          <div class="inset plain"><div class="row"><div class="grow"><div class="name">Geen AH-product voor "kokosmilk"</div><div class="meta">Controleer de spelling of zoek op een kortere naam.</div></div><span class="link">Wissen</span></div></div>
+          <div class="label"><b>Offline</b></div>
+          <div class="inset plain"><div class="row"><svg width="20" height="20" class="chev"><use href="#g-wifi"/></svg><div class="grow"><div class="name">Geen verbinding</div><div class="meta">Zoeken kan weer als je online bent. Tot dan gaat Kokosmelk als tekst mee.</div></div></div></div>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- 7a pending -->
+    <div class="board"><p class="cap">7a · Bezig met sturen<span>Spinner alleen in de knop. Annuleren is uit. 26+ items: per 25, "25 van 31".</span></p>
+      <div class="phone">
+        <div class="behind">Boodschappen</div>
+        <div class="sheetwrap"><div class="sheet" style="--top:60px">
+          <div class="grab"></div>
+          <div class="sheetbar"><span class="glassbtn" style="opacity:.4">Annuleren</span><span class="t">Naar AH</span><span style="width:96px"></span></div>
+          <div style="padding:8px 20px 0" class="meta"><span style="color:var(--ink);font-size:15px"><b>10 items</b> naar Mijn lijst · 6 met product · 4 als tekst</span></div>
+          <div class="label"><b>Groente en fruit</b></div>
+          <div class="inset" style="opacity:.6">
+            <div class="row"><span class="thumb"></span><div class="grow"><div class="name">Bananen</div><div class="meta">AH Bananen · 5 stuks</div></div><span class="amt">1×</span></div>
+            <div class="row"><span class="thumb"></span><div class="grow"><div class="name">Komkommer</div><div class="meta">AH Komkommer · 1 stuk</div></div><span class="amt">1×</span></div>
+          </div>
+          <div class="bottom"><div class="btn primary"><svg width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="40 20"/></svg>Bezig met sturen…</div><div class="foot" style="padding:8px 24px 0;text-align:center">Geen functie van Albert Heijn; kan ophouden te werken. Afgevinkte items gaan niet mee.</div></div>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- 7b success -->
+    <div class="board"><p class="cap">7b · Op Mijn lijst<span>Het resultaat is niet elders zichtbaar, dus de sheet zegt het. Klaar sluit; de lijst toont de statusregel (scherm 1).</span></p>
+      <div class="phone">
+        <div class="behind">Boodschappen</div>
+        <div class="sheetwrap"><div class="sheet" style="--top:300px">
+          <div class="grab"></div>
+          <div style="padding:28px 24px 0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px">
+            <span class="tile"><svg width="30" height="30"><use href="#g-check"/></svg></span>
+            <div class="rounded" style="font-size:24px;line-height:30px;font-weight:700">10 items staan op Mijn lijst</div>
+            <div class="meta" style="font-size:15px;line-height:20px">Scan in de winkel je Bonuskaart; de handscanner laadt Mijn lijst. Wat er al op Mijn lijst stond, is gebleven.</div>
+          </div>
+          <div class="bottom" style="border-top:0">
+            <div class="btn quiet">Open de AH-app</div>
+            <div class="btn primary" style="margin-top:10px">Klaar</div>
+          </div>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- 8 B fails -->
+    <div class="board"><p class="cap">8 · B lukt niet: terugval<span>Route A voor items met product (per 25), kopiëren voor de rest. Opnieuw inloggen alleen bij 401/403; de koppeling wordt nooit stil gewist.</span></p>
+      <div class="phone">
+        <div class="behind">Boodschappen</div>
+        <div class="sheetwrap"><div class="sheet" style="--top:60px">
+          <div class="grab"></div>
+          <div class="sheetbar"><span class="glassbtn">Sluiten</span><span class="t">Naar AH</span><span style="width:80px"></span></div>
+          <div class="note"><svg width="18" height="18" style="color:var(--danger)"><use href="#g-warn"/></svg><div><b style="color:var(--ink)">AH nam de lijst niet aan.</b> Dit is geen functie van Albert Heijn, en AH heeft iets veranderd of is even niet bereikbaar. Je lijst in Gather is niet veranderd.</div></div>
+          <div class="label"><b>Zo krijg je hem toch op Mijn lijst</b></div>
+          <div class="inset plain">
+            <div class="row"><span class="tile s"><svg width="20" height="20"><use href="#g-send"/></svg></span><div class="grow"><div class="name">Open 6 producten in de AH-app</div><div class="meta">Via een AH-link, zonder inloggen in Gather</div></div><svg width="16" height="16" class="chev"><use href="#g-chev"/></svg></div>
+            <div class="row"><span class="tile s n"><svg width="20" height="20"><use href="#g-copy"/></svg></span><div class="grow"><div class="name">Kopieer 4 items als tekst</div><div class="meta">Griekse yoghurt, Kokosmelk, Vaatwastabletten, Luiers maat 4</div></div></div>
+          </div>
+          <div class="foot">Lijsten van meer dan 25 producten gaan in delen: "Open deel 1 van 2".</div>
+          <div class="label"><b>Of probeer het nog eens</b></div>
+          <div class="inset plain">
+            <div class="row"><div class="grow name">Opnieuw proberen</div><svg width="16" height="16" class="chev"><use href="#g-chev"/></svg></div>
+            <div class="row"><div class="grow"><div class="name">Opnieuw inloggen bij AH</div><div class="meta">AH vroeg om opnieuw in te loggen</div></div><svg width="16" height="16" class="chev"><use href="#g-chev"/></svg></div>
+          </div>
+        </div></div>
+        <div class="toast" style="bottom:40px"><span>4 items gekopieerd</span></div>
+      </div>
+    </div>
+
+    <!-- 9 not linked -->
+    <div class="board"><p class="cap">9 · Naar AH zonder koppeling<span>Iemand anders in het huishouden heeft wel een AH-lijst maar geen koppeling op deze telefoon.</span></p>
+      <div class="phone">
+        <div class="behind">Boodschappen</div>
+        <div class="sheetwrap"><div class="sheet" style="--top:200px">
+          <div class="grab"></div>
+          <div class="sheetbar"><span class="glassbtn">Annuleren</span><span class="t">Naar AH</span><span style="width:96px"></span></div>
+          <div style="padding:12px 24px 0;display:flex;flex-direction:column;gap:8px">
+            <div class="rounded" style="font-size:22px;line-height:28px;font-weight:700">Koppel eerst je AH-account</div>
+            <div class="meta" style="font-size:15px;line-height:20px">Dan gaan alle 10 items in één keer naar Mijn lijst, ook die zonder product.</div>
+          </div>
+          <div class="btn primary" style="margin-top:20px">Koppel je AH-account</div>
+          <div class="label" style="padding-top:24px"><b>Of zonder koppeling</b></div>
+          <div class="inset plain">
+            <div class="row"><span class="tile s n"><svg width="20" height="20"><use href="#g-send"/></svg></span><div class="grow"><div class="name">Open 6 producten in de AH-app</div><div class="meta">Alleen items met een gekozen product</div></div><svg width="16" height="16" class="chev"><use href="#g-chev"/></svg></div>
+            <div class="row"><span class="tile s n"><svg width="20" height="20"><use href="#g-copy"/></svg></span><div class="grow"><div class="name">Kopieer 4 items als tekst</div></div></div>
+          </div>
+          <div class="foot">Geen functie van Albert Heijn; kan ophouden te werken.</div>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- 10 item sheet -->
+    <div class="board"><p class="cap">10 · Item: AH-product wijzigen<span>Item-sheet (README §3) krijgt op een AH-lijst de rij AH-product. Tik: scherm 6, met "Niet meer koppelen".</span></p>
+      <div class="phone">
+        <div class="behind">Boodschappen</div>
+        <div class="sheetwrap"><div class="sheet" style="--top:60px">
+          <div class="grab"></div>
+          <div class="sheetbar"><span class="glassbtn">Annuleren</span><span class="t">Item</span><span class="glassbtn" style="background:var(--kFill);color:var(--kOn);font-weight:600">Bewaar</span></div>
+          <div class="inset plain" style="margin-top:12px"><div class="row" style="flex-direction:column;align-items:flex-start;gap:2px"><div class="rounded" style="font-size:22px;line-height:28px;font-weight:700">Halfvolle melk</div><div class="meta" style="font-size:15px">Notitie</div></div></div>
+          <div class="label"><b>Hoeveelheid</b></div>
+          <div class="inset plain"><div class="row"><span class="pill" style="background:var(--surface2)">−</span><span class="rounded amt" style="font-size:22px;width:30px;text-align:center">2</span><span class="pill" style="background:var(--surface2)">+</span><span class="grow"></span><span class="pill ink">pak</span><span class="pill" style="background:var(--surface2)">stuks</span></div></div>
+          <div class="inset plain" style="margin-top:12px">
+            <div class="row"><div class="grow name">Afdeling</div><span class="meta" style="font-size:17px">Zuivel en eieren</span></div>
+            <div class="row"><div class="grow name">Lijst</div><span class="meta" style="font-size:17px">Albert Heijn</span></div>
+            <div class="row"><span class="thumb" style="width:36px;height:36px;flex-basis:36px"><svg width="18" height="18"><use href="#g-pkg"/></svg></span><div class="grow"><div class="name">AH-product</div><div class="meta">AH Halfvolle melk · 1 l · gekozen door Sanne</div></div><svg width="16" height="16" class="chev"><use href="#g-chev"/></svg></div>
+            <div class="row"><div class="grow"><div class="name">Vaste voorraad</div><div class="meta">Bijhouden bij In huis</div></div><span class="switch"></span></div>
+          </div>
+          <div class="foot">Naar AH stuurt 2 × AH Halfvolle melk 1 l. Gewicht of volume (500 g) wordt 1 × het product.</div>
+          <div class="note wash"><div><b>Wat jullie meestal doen</b><br>9 keer gekocht, meestal 2 pak, elke 4 dagen</div></div>
+        </div></div>
+      </div>
+    </div>
+
+    <!-- 11 linked settings + unlink -->
+    <div class="board"><p class="cap">11 · Gekoppeld, en ontkoppelen<span>Bevestigen, want opnieuw koppelen kost een AH-login met captcha. Mijn lijst in de AH-app blijft staan.</span></p>
+      <div class="phone">
+        <div class="status"><span>17:50</span><span>●●● 5G</span></div>
+        <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Boodschappen</span><span></span></div>
+        <div class="title" style="margin:6px 20px 0">Boodschappen</div>
+        <div class="label"><b>Jouw AH-account</b></div>
+        <div class="inset plain">
+          <div class="row"><span class="tile s"><svg width="20" height="20"><use href="#g-check"/></svg></span><div class="grow"><div class="name">Gekoppeld als Eric</div><div class="meta">Op deze telefoon sinds 3 december</div></div></div>
+          <div class="row"><div class="grow name" style="color:var(--danger)">Ontkoppelen</div></div>
+        </div>
+        <div class="foot">Alleen voor jou en alleen op deze telefoon. Uitloggen uit Gather ontkoppelt ook.</div>
+        <div class="sheetwrap" style="background:rgba(0,0,0,.3)">
+          <div class="alert"><div class="a-t">AH-account ontkoppelen?</div><div class="a-m">Gather vergeet je AH-login op deze telefoon. Mijn lijst in de AH-app en je gekozen producten blijven.</div><div class="a-b"><div>Annuleer</div><div style="color:var(--danger);font-weight:600">Ontkoppelen</div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 12 large text + empty -->
+    <div class="board"><p class="cap">12 · Grootste tekst, en lege lijst<span>Naam en product lopen door; het aantal schuift onder de naam. Lege lijst of alles afgevinkt: Naar AH uit met reden.</span></p>
+      <div class="phone">
+        <div class="behind">Boodschappen</div>
+        <div class="sheetwrap"><div class="sheet" style="--top:60px">
+          <div class="grab"></div>
+          <div class="sheetbar"><span class="glassbtn" style="font-size:22px">Annuleren</span><span class="t" style="font-size:22px">Naar AH</span><span style="width:40px"></span></div>
+          <div class="label" style="font-size:18px;line-height:24px"><b style="font-size:20px">Zuivel en eieren</b></div>
+          <div class="inset">
+            <div class="row" style="align-items:flex-start"><span class="thumb"><svg width="22" height="22"><use href="#g-pkg"/></svg></span><div class="grow"><div class="name" style="font-size:24px;line-height:30px">Halfvolle melk</div><div class="meta" style="font-size:19px;line-height:25px">AH Halfvolle melk · 1 l</div><div class="amt" style="font-size:22px;line-height:30px">2×</div></div></div>
+            <div class="row" style="align-items:flex-start"><span class="thumb"><svg width="22" height="22"><use href="#g-text"/></svg></span><div class="grow"><div class="name" style="font-size:24px;line-height:30px">Luiers maat 4, de grote doos</div><div class="meta" style="font-size:19px;line-height:25px">Als tekst · <span class="link">Kies product</span></div><div class="amt" style="font-size:22px;line-height:30px">1×</div></div></div>
+          </div>
+          <div class="label" style="padding-top:40px"><b>Lege lijst</b></div>
+          <div class="inset plain"><div class="row"><div class="grow"><div class="name">Niets om te sturen</div><div class="meta">Alle items zijn afgevinkt. Voeg iets toe of zet een item terug.</div></div></div></div>
+          <div class="btn primary disabled" style="margin-top:12px">Zet 0 op Mijn lijst</div>
+        </div></div>
+      </div>
+    </div>
+
+  </div>
+
+  <h2 class="sec">Datamodel (goedgekeurd)</h2>
+  <div class="dmwrap">
+    <div>
+      <h3><code>taskLists.retailer</code> (nieuw, keuze 1)</h3>
+      <table class="dm"><tr><th>Veld</th><th>Type</th><th>Betekenis</th></tr>
+        <tr><td><code>retailer</code></td><td><code>v.optional(v.literal('albert-heijn'))</code></td><td>De winkel van een boodschappenlijst. Afwezig = geen. Alleen op <code>kind: 'groceries'</code>. Union kan later groeien (Jumbo), nu niet.</td></tr></table>
+      <p>Bestaande lijsten: geen backfill; Eric zet Winkel één keer. Export: gaat mee met de lijst. Verwijderen: met de lijst. OTA-veilig.</p>
+    </div>
+    <div>
+      <h3><code>groceryRetailerProducts</code> (nieuwe tabel)</h3>
+      <table class="dm"><tr><th>Veld</th><th>Type</th><th>Betekenis</th></tr>
+        <tr><td><code>groupId</code></td><td><code>v.id('groups')</code></td><td>Groepsinhoud</td></tr>
+        <tr><td><code>name</code></td><td><code>v.string()</code></td><td><code>groceryKey</code> van de itemnaam</td></tr>
+        <tr><td><code>retailer</code></td><td><code>v.literal('albert-heijn')</code></td><td></td></tr>
+        <tr><td><code>productId</code></td><td><code>v.number()</code></td><td>AH <code>webshopId</code></td></tr>
+        <tr><td><code>title</code>, <code>unitSize</code></td><td><code>v.string()</code></td><td>Voor de regel, zonder AH-aanroep</td></tr>
+        <tr><td><code>updatedBy</code>, <code>updatedAt</code></td><td><code>v.id('users')</code>, <code>v.number()</code></td><td>"gekozen door Sanne"</td></tr></table>
+      <p>Index <code>by_group_retailer_name</code>. Geen prijs of foto opgeslagen (verouderen). "Als tekst" = geen rij. Export: Groepsinhoud, <code>updatedBy</code> als naam. Group-verwijdering: in de cascade. Account: <code>updatedBy</code> wordt <code>repoint</code>, zoals <code>groceryCategoryOverrides</code>.</p>
+    </div>
+    <div>
+      <h3>Alleen op de telefoon (keuze 4)</h3>
+      <table class="dm"><tr><th>Sleutel</th><th>Waar</th><th>Inhoud</th></tr>
+        <tr><td><code>ah.session.v1.&lt;userId&gt;</code></td><td><code>expo-secure-store</code></td><td><code>{ accessToken, refreshToken, expiresAt, linkedAt, memberName }</code></td></tr>
+        <tr><td><code>ah.lastPush.&lt;listId&gt;</code></td><td>voorkeuren (geen geheim)</td><td><code>{ at, count }</code> voor de statusregel</td></tr>
+        <tr><td><code>ah.installationId</code></td><td><code>expo-secure-store</code></td><td>Voor <code>x-fraud-detection-installation-id</code></td></tr></table>
+      <p>Niets in Convex: geen export, geen accountverwijdering. Uitloggen uit Gather en accountverwijdering wissen de sleutels op deze telefoon. Nooit loggen; Sentry schrapt <code>Authorization</code> en <code>refresh_token</code>. 401/403 wist niets.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>
