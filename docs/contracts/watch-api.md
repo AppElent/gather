@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing what a paired Apple Watch may call, its key, or the /watch/v1 routes.
-version: 1.3.0
+version: 1.4.0
 status: current
 ---
 
@@ -50,6 +50,14 @@ for one Member in one Group (APP-653).
   dropped.
 - **The watch forgets.** A 401 or 403 on any route, or `unpaired`, deletes the
   key, every Module's copy and the outbox on the watch.
+- **Widgets read copies only** (APP-1102, `targets/watch-widgets/`). The watch
+  app keeps every Module's copy in an App Group per variant,
+  `group.<phone app>.watch` (`targets/watch-core/AppGroup.swift`), shared with
+  its widget extension and nothing else. After reading `modules` it fetches
+  the answer of each listed Module and of `energy`, then reloads every widget.
+  Widgets make no call and never see the key. A wipe empties the App Group,
+  so every widget shows "not paired"; it reads `modules`' copy as the sign of
+  a pairing.
 - **Connected apps cannot pair**, list or revoke watches.
 - **Nothing else is reachable.** Reads and writes name no Group and no person;
   a task of another Group and one that does not exist are one answer
@@ -62,10 +70,11 @@ and carry `version`.
 
 | Route | Answers |
 | --- | --- |
-| `GET /watch/v1/modules` | The Group's name and, for `groceries`, `today` and `cards`, the version and counts. The Member's own Module order is kept on the phone, so this order is Gather's |
+| `GET /watch/v1/modules` | The Group's name and, for `groceries`, `today`, `cards` and `energy`, the version and counts (`energy`: `address`, whether the Group has one). The Member's own Module order is kept on the phone, so this order is Gather's. `energy` has no screen on the watch; its widget reads it |
 | `GET /watch/v1/groceries` | The watch's grocery list by aisle, and what is in the basket. The watch's own list when it has one, else the Group's; `list: null` when Gather keeps none itself. Every item carries its `aisle`, and `aisleOrder` lists every aisle in the list's order, so an item put back from the basket offline returns to its place (APP-655) |
 | `GET /watch/v1/today` | The Group's day: events (the Member's calendar filters apply) with their calendar's name, due and overdue tasks, meals, tomorrow's first event |
 | `GET /watch/v1/cards` | The Group's own loyalty cards, each with `barcode` |
+| `GET /watch/v1/energy` | The electricity prices of the Group's address (APP-1102): `address` (false, with everything else null, when the Group has none), `basis` (`allIn` with a dynamic contract, `market` without one: excl. VAT and taxes), and `today` and `tomorrow` as Amsterdam days. Each day is `{ day, average, cheapest: { start, end } \| null, hours: [{ start, price, judgement }] }`, times in milliseconds, prices in euro per kWh, `judgement` one of `cheap`, `average`, `expensive` (`judgeEnergyPrice`), `cheapest` the cheapest three hours in a row. A day without every hour is `null`, so `tomorrow` is `null` until its prices are published |
 | `POST /watch/v1/changes` | `{ changes: [...] }`, 1 to 50, at most 64 KB. `{ results: [...] }` in the same order |
 
 `barcode` is linear `{ sbs, bhs, bbs, quietLeft, quietRight }`, a matrix
@@ -77,7 +86,7 @@ UPC guard bars are flat. PDF417 rows are repeated so every module is square. Cod
 93 carries its two check characters, which scanners require.
 
 The watch draws the code in whole device pixels with its quiet zone
-(`targets/watch/Core/LoyaltyCards.swift`), and shows the number alone when
+(`targets/watch-core/LoyaltyCards.swift`), and shows the number alone when
 it has no code or the code does not fit at one pixel a module. It keeps the
 last `cards` answer as its offline copy: no photos, nothing to edit.
 
@@ -98,7 +107,7 @@ A change is one of these, with the watch's own `key` (8 to 64 characters):
   row has been changed or deleted since, so the watch makes a fresh UUID for
   every change: a `grocery.add` with a used key and other text adds nothing.
   A refused change leaves no receipt.
-- **The watch's outbox** (`targets/watch/Core/Outbox.swift`) keeps changes
+- **The watch's outbox** (`targets/watch-core/Outbox.swift`) keeps changes
   in the order made, sends up to 50 at once when it is back online, resends
   `watch:failed` with the same key (at most five times), and drops any other
   refusal so the Module undoes it.
@@ -122,6 +131,9 @@ A caller without a valid key is not counted: it costs one indexed read.
 - A revoked key and an ended Membership refuse the very next call, reads and
   writes alike.
 - The same change sent twice leaves one row.
+- `energy` answers only the key's own Group's address: another Group's
+  prices, a revoked key and no key are refused or answer nothing
+  (`convex/watch.test.ts`).
 - Every `BARCODE_FORMATS` entry encodes; `convex/watch.test.ts` covers all of
   this.
 - Every format, drawn at a 40 mm watch's pixels, decodes with Vision

@@ -9,11 +9,15 @@
  * to the variant's app, so each variant's watch app pairs only with its own
  * phone app. Its build number comes from the app (`plugins/with-extension-versions.js`).
  *
- * `Core/` is Foundation only, so its unit tests run on the Mac as a Swift
- * package (`targets/Package.swift`, `pnpm --filter @gather/mobile watch:test`).
+ * Its Foundation-only core is `targets/watch-core/`, shared with the widget
+ * extension (`plugins/with-watch-core.js`); its unit tests run on the Mac as a
+ * Swift package (`targets/Package.swift`, `pnpm --filter @gather/mobile watch:test`).
  *
- * No `entitlements`: the watch keeps its device key in its own Keychain
- * (default access group, its own App ID) and joins no App Group.
+ * The watch keeps its device key in its own Keychain (default access group,
+ * its own App ID). It joins one App Group per variant,
+ * `group.<phone app>.watch`, with its widgets (`targets/watch-widgets/`,
+ * APP-1102): it writes each Module's last answer there, the widgets read it.
+ * The key never goes there.
  *
  * Its icon is the variant's phone icon (`app.config.ts`, APP-1100), from which
  * the plugin writes `Assets.xcassets/AppIcon.appiconset` here at prebuild
@@ -30,5 +34,8 @@ module.exports = (config) => ({
   icon: path.posix.join('../..', config.icon),
   bundleIdentifier: '.watchkitapp',
   deploymentTarget: '11.0',
-  frameworks: ['SwiftUI', 'WatchConnectivity', 'Security', 'Network'],
+  frameworks: ['SwiftUI', 'WatchConnectivity', 'Security', 'Network', 'WidgetKit'],
+  entitlements: {
+    'com.apple.security.application-groups': [`group.${config.ios.bundleIdentifier}.watch`],
+  },
 })

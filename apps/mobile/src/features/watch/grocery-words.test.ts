@@ -4,12 +4,12 @@ import { en, nl } from '@gather/core/messages'
 import { describe, expect, test } from 'vitest'
 
 /**
- * The watch names aisles and units in Swift (`targets/watch/Core/GroceryWords.swift`,
+ * The watch names aisles and units in Swift (`targets/watch-core/GroceryWords.swift`,
  * APP-655), because the grocery answer sends them as ids. Its copy must say
  * what the phone and the web say.
  */
 const swift = readFileSync(
-  new URL('../../../targets/watch/Core/GroceryWords.swift', import.meta.url),
+  new URL('../../../targets/watch-core/GroceryWords.swift', import.meta.url),
   'utf8',
 )
 

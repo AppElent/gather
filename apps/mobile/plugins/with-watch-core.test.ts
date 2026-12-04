@@ -1,0 +1,91 @@
+/**
+ * The watch targets (APP-1102): the watch app and its widgets compile one
+ * core (`targets/watch-core/`) and share one App Group per variant. A wrong
+ * group name builds fine and leaves every widget saying "not paired", so
+ * these tests pin it against `AppGroup.identifier` in Swift.
+ */
+import { createRequire } from 'node:module'
+import type { ExpoConfig } from 'expo/config'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+
+import appJson from '../app.json'
+import appConfig from '../app.config'
+
+const require = createRequire(import.meta.url)
+const { addWatchCore } = require('./with-watch-core.js') as {
+  addWatchCore: (project: unknown) => string[]
+}
+type Target = (config: ExpoConfig) => {
+  bundleIdentifier: string
+  entitlements?: Record<string, string[]>
+}
+const watchTarget: Target = require('../targets/watch/expo-target.config.js')
+const widgetTarget: Target = require('../targets/watch-widgets/expo-target.config.js')
+
+function configFor(variant: string): ExpoConfig {
+  vi.stubEnv('APP_VARIANT', variant)
+  return appConfig({ config: appJson.expo as ExpoConfig } as Parameters<typeof appConfig>[0])
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+describe('watch App Group', () => {
+  test.each([
+    ['production', 'group.com.appelent.gather.watch'],
+    ['preview', 'group.com.appelent.gather.preview.watch'],
+    ['development', 'group.com.appelent.gather.dev.watch'],
+  ])('%s: the watch app and its widgets share %s', (variant, group) => {
+    const config = configFor(variant)
+    for (const target of [watchTarget, widgetTarget]) {
+      expect(target(config).entitlements?.['com.apple.security.application-groups']).toEqual([group])
+    }
+    expect(widgetTarget(config).bundleIdentifier).toBe('.watchkitapp.widgets')
+  })
+})
+
+function project() {
+  return {
+    hash: {
+      project: {
+        objects: {
+          PBXGroup: {
+            TARGETS: { isa: 'PBXGroup', path: '"../targets"', children: [{ value: 'WATCH', comment: 'watch' }] },
+            TARGETS_comment: 'expo:targets',
+          },
+          PBXNativeTarget: {
+            APP: { isa: 'PBXNativeTarget', name: 'Gather' },
+            W: { isa: 'PBXNativeTarget', name: 'watch', fileSystemSynchronizedGroups: [{ value: 'WATCH' }] },
+            WW: { isa: 'PBXNativeTarget', name: '"watch-widgets"' },
+          },
+        } as Record<string, Record<string, any>>,
+      },
+    },
+    generateUuid: () => 'CORE',
+  }
+}
+
+describe('addWatchCore', () => {
+  test('adds the core folder once and makes both watch targets compile it', () => {
+    const pbx = project()
+    expect(addWatchCore(pbx)).toEqual(['watch', 'watch-widgets'])
+    const { objects } = pbx.hash.project
+    expect(objects.PBXFileSystemSynchronizedRootGroup.CORE).toMatchObject({ path: 'watch-core' })
+    expect(objects.PBXGroup.TARGETS.children).toContainEqual({ value: 'CORE', comment: 'watch-core' })
+    expect(objects.PBXNativeTarget.W.fileSystemSynchronizedGroups).toContainEqual({ value: 'CORE', comment: 'watch-core' })
+    expect(objects.PBXNativeTarget.WW.fileSystemSynchronizedGroups).toEqual([{ value: 'CORE', comment: 'watch-core' }])
+    expect(objects.PBXNativeTarget.APP.fileSystemSynchronizedGroups).toBeUndefined()
+
+    // A second run (prebuild without --clean) changes nothing.
+    pbx.generateUuid = () => 'OTHER'
+    expect(addWatchCore(pbx)).toEqual([])
+    expect(objects.PBXGroup.TARGETS.children.filter((child: { value: string }) => child.value !== 'WATCH')).toHaveLength(1)
+  })
+
+  test('fails the prebuild when a watch target is missing', () => {
+    const pbx = project()
+    delete pbx.hash.project.objects.PBXNativeTarget.WW
+    expect(() => addWatchCore(pbx)).toThrow(/watch-widgets/)
+  })
+})

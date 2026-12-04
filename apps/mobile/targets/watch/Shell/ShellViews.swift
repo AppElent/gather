@@ -6,9 +6,12 @@ struct RootView: View {
   @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
-    content.onChange(of: scenePhase) { _, phase in
-      if phase == .active { Task { await store.refresh() } }
-    }
+    content
+      .onChange(of: scenePhase) { _, phase in
+        if phase == .active { Task { await store.refresh() } }
+      }
+      // A tapped widget (APP-1102): the start list opens what it names.
+      .onOpenURL { url in store.link = WidgetLink(url) }
   }
 
   @ViewBuilder private var content: some View {
@@ -116,15 +119,60 @@ struct StartList: View {
       .navigationDestination(for: String.self) { id in
         if let module = WatchModules.module(id) {
           module.root(store).navigationTitle(module.name)
+        } else if id.hasPrefix(Self.cardPrefix) {
+          LinkedCardScreen(id: String(id.dropFirst(Self.cardPrefix.count)))
         }
       }
     }
-    .onChange(of: path) { _, next in lastModule = next.last ?? "" }
+    .onChange(of: path) { _, next in lastModule = next.first ?? "" }
     .onChange(of: store.modules.map(\.id), initial: true) { _, ids in
       // Once, as soon as the Module used last is on the list again.
       guard !restored, !ids.isEmpty else { return }
       restored = true
-      if ids.contains(lastModule) { path = [lastModule] }
+      if store.link == nil, ids.contains(lastModule) { path = [lastModule] }
+    }
+    .onChange(of: store.link, initial: true) { _, link in
+      guard let link else { return }
+      store.link = nil
+      restored = true
+      switch link {
+      case .card(let id): path = ["cards", Self.cardPrefix + id]
+      case .module(let id): path = store.modules.contains { $0.id == id } ? [id] : []
+      }
+    }
+  }
+
+  /// A card opened from its widget: `card:<id>` on the path, after the list.
+  private static let cardPrefix = "card:"
+}
+
+/// The card a widget named, from the last copy: the code shows at the till
+/// without waiting for the network.
+struct LinkedCardScreen: View {
+  let id: String
+  @EnvironmentObject private var store: WatchStore
+  @State private var card: LoyaltyCard?
+  @State private var looked = false
+
+  var body: some View {
+    Group {
+      if let card {
+        CardScreen(card: card)
+      } else if looked {
+        MessageScreen(
+          icon: "barcode", title: String(localized: "Card not found"),
+          detail: String(localized: "Pick another card for this widget."))
+      } else {
+        ProgressView().tint(Theme.accent)
+      }
+    }
+    .task {
+      if let module = WatchModules.module("cards"), let copy = await store.cached(module),
+        let answer = try? JSONDecoder().decode(CardsAnswer.self, from: copy.data)
+      {
+        card = answer.cards.first { $0.id == id }
+      }
+      looked = true
     }
   }
 }

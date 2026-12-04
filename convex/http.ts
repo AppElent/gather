@@ -155,6 +155,7 @@ http.route({
 })
 http.route({ path: '/watch/v1/today', method: 'GET', handler: read('today') })
 http.route({ path: '/watch/v1/cards', method: 'GET', handler: read('cards') })
+http.route({ path: '/watch/v1/energy', method: 'GET', handler: read('energy') })
 http.route({ path: '/watch/v1/changes', method: 'POST', handler: changes })
 // Gather TV swaps its Clerk device-grant token here (APP-644, `lib/tvHttp.ts`).
 http.route({ path: '/tv/v1/token', method: 'POST', handler: tvToken })

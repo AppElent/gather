@@ -115,14 +115,17 @@ SENTRY_DISABLE_AUTO_UPLOAD=true xcodebuild -workspace GatherDev.xcworkspace \
 
 The watch app is `apps/mobile/targets/watch/` (APP-654): SwiftUI,
 watchOS 11, linked into the Xcode project by `@bacons/apple-targets` at
-prebuild. `Core/` is Foundation only (pairing, HTTP client, snapshot cache,
-outbox); `Shell/` and `Modules/` are the watch's UI and system glue. The
+prebuild. Its widgets and complications are `targets/watch-widgets/`
+(APP-1102), a WidgetKit extension embedded in it. Both compile
+`targets/watch-core/`, Foundation only (pairing, HTTP client, snapshot cache,
+outbox, what each widget shows), through `plugins/with-watch-core.js`;
+`Shell/` and `Modules/` are the watch's UI and system glue. The
 phone half is the local Expo module `apps/mobile/modules/watch-connectivity/`.
 
 ### Unit tests, on the Mac
 
-`Core/` is also a Swift package (`targets/Package.swift`), so its tests run
-without a simulator:
+`targets/watch-core/` is also a Swift package (`targets/Package.swift`), so
+its tests run without a simulator:
 
 ```
 pnpm --filter @gather/mobile watch:test
@@ -131,7 +134,7 @@ pnpm --filter @gather/mobile watch:test
 It runs `swift test` with its build output in `node_modules/.cache/`, outside
 `targets/`: the folder is a fingerprint source,
 and build output there would change the local fingerprint. CI does not run
-these (it has no Xcode); run them for every change to `targets/watch/Core/`.
+these (it has no Xcode); run them for every change to `targets/watch-core/`.
 
 ### On a watch simulator
 
@@ -171,15 +174,19 @@ xcrun simctl io <watch udid> screenshot watch.png
   inactive until the phone app relaunched (APP-652).
 - To see a Module offline without a server, pair with a well-formed key and
   `siteUrl` `https://gather.invalid`, then write its last answer into the
-  app's data container (`xcrun simctl get_app_container <watch udid>
-  com.appelent.gather.dev.watchkitapp data`) as
-  `Library/Application Support/snapshots/<module>.json`:
+  App Group container (`xcrun simctl get_app_container <watch udid>
+  com.appelent.gather.dev.watchkitapp group.com.appelent.gather.dev.watch`) as
+  `snapshots/<module>.json`, where the widgets read it too:
   `{ "data": <base64 of the answer>, "version": 1, "fetchedAt": <seconds since 2001> }`.
   The start list's copy is `modules.json` (the cache drops the `_`). Build
   with `CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=`: an
   unsigned app cannot keep the key in the Keychain. `simctl spawn <watch udid>
   defaults write com.appelent.gather.dev.watchkitapp watch.lastModule today`
   reopens on that Module, since nothing can tap the watch simulator here.
+- The widgets cannot be put on a face from here.
+  `targets/watch-widgets/WidgetPreviews.swift` previews every family with data, empty
+  and not paired; Xcode renders them, also through its MCP `RenderPreview`
+  tool once Xcode › Settings › Intelligence allows external agents.
 - Delete the simulators you made when done (`xcrun simctl delete <udid>`).
 
 ### Build numbers

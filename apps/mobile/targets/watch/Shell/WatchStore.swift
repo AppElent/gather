@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Network
 import SwiftUI
+import WidgetKit
 
 /// The shell's state: the pairing, the start list, every Module's snapshot
 /// and the outbox. Modules read and write through it, so offline, revoked
@@ -31,6 +32,8 @@ final class WatchStore: ObservableObject {
   /// What waits in the outbox, oldest first, so a Module draws its changes
   /// made offline over its last copy, also after the app was closed.
   @Published private(set) var pending: [Change] = []
+  /// A tapped widget's link, until the start list opened it.
+  @Published var link: WidgetLink?
 
   private var pairing: Pairing?
   private let cache: SnapshotCache
@@ -49,13 +52,24 @@ final class WatchStore: ObservableObject {
   /// holds that key and WatchConnectivity hands it over on every launch, so
   /// the watch must not pair with it again.
   private static let revokedKey = "watch.revokedKey"
-  private static let modulesSnapshot = "_modules"
+  private static let modulesSnapshot = SharedSnapshot.modules
   /// The `/watch/v1/modules` answer version this build reads.
-  private static let modulesVersion = 1
+  private static let modulesVersion = SharedSnapshot.modulesVersion
 
   init(transport: HTTPTransport = URLSession(configuration: .ephemeral)) {
     let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-    cache = SnapshotCache(directory: support.appendingPathComponent("snapshots", isDirectory: true))
+    let legacy = support.appendingPathComponent("snapshots", isDirectory: true)
+    // The copies live in the App Group, where the widgets read them (APP-1102).
+    // A build without the group keeps them in its own folder; widgets then
+    // show "not paired".
+    if let shared = AppGroup.snapshotsDirectory(bundle: Bundle.main.bundleIdentifier) {
+      cache = SnapshotCache(directory: shared)
+      // One-shot (docs/migrations/README.md, `watch legacy snapshots`): copies
+      // from before APP-1102 would otherwise outlive a wipe.
+      try? FileManager.default.removeItem(at: legacy)
+    } else {
+      cache = SnapshotCache(directory: legacy)
+    }
     outbox = Outbox(file: support.appendingPathComponent("outbox.json"))
     self.transport = transport
     pairing = KeyStore.load()
@@ -140,6 +154,7 @@ final class WatchStore: ObservableObject {
       isOffline = false
       failedWithoutCopy = false
       phase = .ready
+      await refreshWidgets(list, started: started)
     } catch let error as WatchAPIError {
       if epoch == started { handle(error) }
     } catch {
@@ -149,20 +164,50 @@ final class WatchStore: ObservableObject {
 
   /// A Module's answer: from the server, cached for next time.
   func fetch(_ module: any WatchModule) async throws -> Snapshot {
+    let snapshot = try await fetch(module.id, path: module.snapshotPath, versions: module.versions)
+    reloadWidgets()
+    return snapshot
+  }
+
+  private func fetch(_ id: String, path: String, versions: ClosedRange<Int>) async throws -> Snapshot {
     guard let pairing else { throw WatchAPIError.keyRevoked }
     let started = epoch
     do {
-      let data = try await WatchClient(pairing: pairing, transport: transport).get(module.snapshotPath)
+      let data = try await WatchClient(pairing: pairing, transport: transport).get(path)
       guard epoch == started else { throw CancellationError() }
-      let version = Self.answerVersion(data) ?? module.versions.lowerBound
-      guard module.versions.contains(version) else { throw WatchAPIError.failed(status: 200) }
-      try? await cache.save(module.id, version: version, data: data)
+      let version = Self.answerVersion(data) ?? versions.lowerBound
+      guard versions.contains(version) else { throw WatchAPIError.failed(status: 200) }
+      try? await cache.save(id, version: version, data: data)
       isOffline = false
       return Snapshot(data: data, version: version, fetchedAt: Date())
     } catch let error as WatchAPIError {
       if epoch == started { handle(error) }
       throw error
     }
+  }
+
+  // MARK: - Widgets
+
+  /// After the start list, the answers the widgets read (APP-1102): each
+  /// listed Module's and the electricity prices. The widgets never call the
+  /// server; they draw these copies.
+  private func refreshWidgets(_ list: ModuleList, started: Int) async {
+    let listed = Set(list.modules.map(\.id))
+    for module in WatchModules.all where listed.contains(module.id) {
+      guard epoch == started else { return }
+      _ = try? await fetch(module.id, path: module.snapshotPath, versions: module.versions)
+    }
+    if listed.contains(SharedSnapshot.energy), epoch == started {
+      _ = try? await fetch(SharedSnapshot.energy, path: SharedSnapshot.energy, versions: SharedSnapshot.energyVersions)
+    }
+    reloadWidgets()
+  }
+
+  /// Redraws every widget from the shared copies, and the card picker's
+  /// suggestions, which list the Group's cards.
+  private func reloadWidgets() {
+    WidgetCenter.shared.reloadAllTimelines()
+    WidgetCenter.shared.invalidateConfigurationRecommendations()
   }
 
   /// A Module's last copy, for offline.
@@ -295,6 +340,8 @@ final class WatchStore: ObservableObject {
 
   private func wipeLocal() async {
     await cache.wipe()
+    // Every widget now shows "not paired": the shared copies are gone.
+    reloadWidgets()
     await outbox.wipe()
     refusals = [:]
     applied = [:]

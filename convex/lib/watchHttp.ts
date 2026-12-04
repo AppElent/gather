@@ -78,7 +78,9 @@ async function admitted(
 }
 
 /** One Module's answer. */
-export const read = (module: 'modules' | 'groceries' | 'today' | 'cards') =>
+export const read = (
+  module: 'modules' | 'groceries' | 'today' | 'cards' | 'energy',
+) =>
   httpAction(async (ctx, request) => {
     const entry = await admitted(ctx, request)
     if ('refusal' in entry) return entry.refusal

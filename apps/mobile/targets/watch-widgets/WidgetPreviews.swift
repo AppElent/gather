@@ -1,0 +1,304 @@
+#if DEBUG
+  import SwiftUI
+  import WidgetKit
+
+  // Every widget in every family it ships, with data, empty, out of date and
+  // not paired (APP-1102). Rendered for the PR's evidence with Xcode's
+  // RenderPreview; the order of the previews is the index it takes.
+
+  // 0
+  #Preview("Energy Circular", as: .accessoryCircular) {
+    EnergyWidget()
+  } timeline: {
+    EnergyEntry(date: PreviewData.now, glance: .price(PreviewData.energy))
+    EnergyEntry(date: PreviewData.now, glance: .noPrices)
+    EnergyEntry(date: PreviewData.now, glance: .stale(fetchedAt: PreviewData.fetched))
+    EnergyEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 1
+  #Preview("Energy Rectangular", as: .accessoryRectangular) {
+    EnergyWidget()
+  } timeline: {
+    EnergyEntry(date: PreviewData.now, glance: .price(PreviewData.energy))
+    EnergyEntry(date: PreviewData.now, glance: .noPrices)
+    EnergyEntry(date: PreviewData.now, glance: .stale(fetchedAt: PreviewData.fetched))
+    EnergyEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 2
+  #Preview("Energy Inline", as: .accessoryInline) {
+    EnergyWidget()
+  } timeline: {
+    EnergyEntry(date: PreviewData.now, glance: .price(PreviewData.energy))
+    EnergyEntry(date: PreviewData.now, glance: .noPrices)
+    EnergyEntry(date: PreviewData.now, glance: .stale(fetchedAt: PreviewData.fetched))
+    EnergyEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 3
+  #Preview("Energy Corner", as: .accessoryCorner) {
+    EnergyWidget()
+  } timeline: {
+    EnergyEntry(date: PreviewData.now, glance: .price(PreviewData.energy))
+    EnergyEntry(date: PreviewData.now, glance: .noPrices)
+    EnergyEntry(date: PreviewData.now, glance: .stale(fetchedAt: PreviewData.fetched))
+    EnergyEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 4
+  #Preview("Card Circular", as: .accessoryCircular, using: SelectCardIntent()) {
+    CardWidget()
+  } timelineProvider: {
+    PreviewCardProvider()
+  }
+
+  // 5
+  #Preview("Card Rectangular", as: .accessoryRectangular, using: SelectCardIntent()) {
+    CardWidget()
+  } timelineProvider: {
+    PreviewCardProvider()
+  }
+
+  // 6
+  #Preview("Card Corner", as: .accessoryCorner, using: SelectCardIntent()) {
+    CardWidget()
+  } timelineProvider: {
+    PreviewCardProvider()
+  }
+
+  // 7
+  #Preview("Groceries Circular", as: .accessoryCircular) {
+    GroceriesWidget()
+  } timeline: {
+    GroceriesEntry(date: PreviewData.now, glance: .ready(PreviewData.groceries))
+    GroceriesEntry(date: PreviewData.now, glance: .ready(PreviewData.noGroceries))
+    GroceriesEntry(date: PreviewData.now, glance: .waiting)
+    GroceriesEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 8
+  #Preview("Groceries Rectangular", as: .accessoryRectangular) {
+    GroceriesWidget()
+  } timeline: {
+    GroceriesEntry(date: PreviewData.now, glance: .ready(PreviewData.groceries))
+    GroceriesEntry(date: PreviewData.now, glance: .ready(PreviewData.noGroceries))
+    GroceriesEntry(date: PreviewData.now, glance: .waiting)
+    GroceriesEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 9
+  #Preview("Groceries Inline", as: .accessoryInline) {
+    GroceriesWidget()
+  } timeline: {
+    GroceriesEntry(date: PreviewData.now, glance: .ready(PreviewData.groceries))
+    GroceriesEntry(date: PreviewData.now, glance: .ready(PreviewData.noGroceries))
+    GroceriesEntry(date: PreviewData.now, glance: .waiting)
+    GroceriesEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 10
+  #Preview("Groceries Corner", as: .accessoryCorner) {
+    GroceriesWidget()
+  } timeline: {
+    GroceriesEntry(date: PreviewData.now, glance: .ready(PreviewData.groceries))
+    GroceriesEntry(date: PreviewData.now, glance: .ready(PreviewData.noGroceries))
+    GroceriesEntry(date: PreviewData.now, glance: .waiting)
+    GroceriesEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 11
+  #Preview("Today Circular", as: .accessoryCircular) {
+    TodayWidget()
+  } timeline: {
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
+    TodayEntry(date: PreviewData.now, glance: .waiting)
+    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 12
+  #Preview("Today Rectangular", as: .accessoryRectangular) {
+    TodayWidget()
+  } timeline: {
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
+    TodayEntry(date: PreviewData.now, glance: .waiting)
+    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 13
+  #Preview("Today Inline", as: .accessoryInline) {
+    TodayWidget()
+  } timeline: {
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
+    TodayEntry(date: PreviewData.now, glance: .waiting)
+    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 14
+  #Preview("Next event Circular", as: .accessoryCircular) {
+    NextEventWidget()
+  } timeline: {
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
+    TodayEntry(date: PreviewData.now, glance: .waiting)
+    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 15
+  #Preview("Next event Rectangular", as: .accessoryRectangular) {
+    NextEventWidget()
+  } timeline: {
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
+    TodayEntry(date: PreviewData.now, glance: .waiting)
+    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 16
+  #Preview("Next event Inline", as: .accessoryInline) {
+    NextEventWidget()
+  } timeline: {
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
+    TodayEntry(date: PreviewData.now, glance: .waiting)
+    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 17
+  #Preview("Dinner Rectangular", as: .accessoryRectangular) {
+    DinnerWidget()
+  } timeline: {
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
+    TodayEntry(date: PreviewData.now, glance: .waiting)
+    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 18
+  #Preview("Dinner Inline", as: .accessoryInline) {
+    DinnerWidget()
+  } timeline: {
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
+    TodayEntry(date: PreviewData.now, glance: .waiting)
+    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 19
+  #Preview("Tasks Circular", as: .accessoryCircular) {
+    TasksWidget()
+  } timeline: {
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
+    TodayEntry(date: PreviewData.now, glance: .waiting)
+    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 20
+  #Preview("Tasks Rectangular", as: .accessoryRectangular) {
+    TasksWidget()
+  } timeline: {
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
+    TodayEntry(date: PreviewData.now, glance: .waiting)
+    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 21
+  #Preview("Tasks Inline", as: .accessoryInline) {
+    TasksWidget()
+  } timeline: {
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
+    TodayEntry(date: PreviewData.now, glance: .waiting)
+    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  // 22
+  #Preview("Tasks Corner", as: .accessoryCorner) {
+    TasksWidget()
+  } timeline: {
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
+    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
+    TodayEntry(date: PreviewData.now, glance: .waiting)
+    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  /// The card widget's states in turn: watchOS previews an AppIntent widget
+  /// through a provider only.
+  struct PreviewCardProvider: AppIntentTimelineProvider {
+    private var entries: [CardEntry] {
+      [.ready(.card(PreviewData.card)), .ready(.notChosen), .ready(.noCards), .notPaired].map {
+        CardEntry(date: PreviewData.now, glance: $0)
+      }
+    }
+
+    func placeholder(in context: Context) -> CardEntry { entries[0] }
+    func snapshot(for configuration: SelectCardIntent, in context: Context) async -> CardEntry { entries[0] }
+    func timeline(for configuration: SelectCardIntent, in context: Context) async -> Timeline<CardEntry> {
+      Timeline(entries: entries, policy: .never)
+    }
+    func recommendations() -> [AppIntentRecommendation<SelectCardIntent>] { [] }
+  }
+
+  /// Now, with the cheapest block three hours ahead.
+  enum PreviewData {
+    static let now = Date()
+    static let fetched = now.addingTimeInterval(-5 * 3600)
+
+    static var energy: EnergyMoment {
+      let hour = Calendar.current.dateInterval(of: .hour, for: now)?.start ?? now
+      let prices = [0.29, 0.27, 0.24, 0.20, 0.17, 0.16, 0.18, 0.27]
+      let bars = prices.enumerated().map { index, price in
+        EnergyMoment.Bar(
+          start: hour.addingTimeInterval(Double(index) * 3600), price: price, cheapest: (3...5).contains(index),
+          current: index == 0)
+      }
+      let block = DateInterval(start: hour.addingTimeInterval(3 * 3600), duration: 3 * 3600)
+      return EnergyMoment(
+        hourStart: hour, price: 0.29, judgement: .expensive, bars: bars, low: 0.16, high: 0.38, block: block,
+        inline: .cheapestAt(block.start), relevance: 0.2)
+    }
+
+    static let card = LoyaltyCard(
+      id: "c1", storeName: "Albert Heijn", brandColor: "#00A0E2", holder: "Bonuskaart", number: "2620000000001",
+      format: "EAN_13", barcode: nil)
+
+    static let groceries = GroceriesGlance(
+      GroceryAnswer(
+        version: 1, list: .init(id: "l", name: "Albert Heijn"),
+        sections: [
+          .init(aisle: "produce", items: ["Bananen", "Spinazie", "Melk", "Yoghurt", "Kaas"].map { GroceryItem(id: $0, title: $0) })
+        ], checked: []))
+    static let noGroceries = GroceriesGlance(GroceryAnswer(version: 1, list: nil, sections: [], checked: []))
+
+    private static var date: String { TodayDay.isoDate(now, timeZone: nil) }
+    private static var minute: Int { Calendar.current.component(.hour, from: now) * 60 + 60 }
+
+    static var today: TodayGlance {
+      TodayGlance(
+        TodayDay(
+          date: date, timeZone: TimeZone.current.identifier,
+          events: [
+            .init(
+              id: "e1", title: "Tandarts Mila", allDay: false, startMinutes: minute, endMinutes: minute + 30,
+              calendarName: "Gezin")
+          ],
+          tasks: [
+            .init(id: "t1", title: "Vuilnis buiten zetten", listName: "Klusjes", dueDate: nil, overdue: true, repeats: true),
+            .init(id: "t2", title: "Paspoort ophalen", listName: "Klusjes", dueDate: nil, overdue: false, repeats: false),
+          ],
+          meals: [.init(id: "m1", slot: "dinner", title: "Pasta pesto")]), at: now)!
+    }
+
+    static var emptyToday: TodayGlance {
+      TodayGlance(
+        TodayDay(
+          date: date, timeZone: TimeZone.current.identifier,
+          tomorrow: .init(id: "e9", title: "Zwemles Mila", allDay: false, startMinutes: 540)), at: now)!
+    }
+  }
+#endif
