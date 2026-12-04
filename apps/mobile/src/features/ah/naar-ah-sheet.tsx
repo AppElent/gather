@@ -49,7 +49,7 @@ type Page =
   | { kind: 'explain'; failed?: boolean }
   | { kind: 'paste' }
   | { kind: 'confirm' }
-  | { kind: 'pushing'; sent: number }
+  | { kind: 'pushing'; sent: number; count: number }
   | { kind: 'done'; sent: number }
   | { kind: 'failed'; result: Exclude<AhPushResult, { kind: 'done' }> }
 
@@ -69,12 +69,25 @@ export function NaarAhSheet({
   const [session, setSession] = useState<StoredAhSession | null>(null)
   const [logging, setLogging] = useState(false)
   const busy = useRef(false)
+  const linking = useRef(false)
+  // Moves on when the sheet closes, the account changes or Unlink is
+  // confirmed: an answer that arrives after that writes nothing back and
+  // sends nothing more, so it cannot restore a forgotten login.
+  const epoch = useRef(0)
   // What a failed push left unsent: Retry and a new login send only these,
   // so the batches AH already took are not sent twice.
   const [rest, setRest] = useState<readonly AhListItem[] | null>(null)
   const toSend = rest ?? items
 
+  useEffect(
+    () => () => {
+      epoch.current += 1
+    },
+    [],
+  )
+
   useEffect(() => {
+    epoch.current += 1
     if (!userId) return
     let live = true
     void loadAhSession(userId).then((stored) => {
@@ -89,26 +102,34 @@ export function NaarAhSheet({
 
   /** A login code becomes this account's session, then the confirm. */
   const link = async (code: string): Promise<boolean> => {
-    if (!userId) return false
-    const installationId = await ahInstallationId()
-    const next = await exchangeAhCode(
-      code,
-      installationId,
-      fetchAh,
-      Date.now(),
-      ahHosts(),
-    )
-    if (!next) return false
-    const stored = { ...next, userId, linkedAt: Date.now() }
-    await saveAhSession(stored)
-    setSession(stored)
-    haptics.itemSaved()
-    setPage({ kind: 'confirm' })
-    return true
+    if (!userId || linking.current) return false
+    linking.current = true
+    const at = epoch.current
+    try {
+      const installationId = await ahInstallationId()
+      const next = await exchangeAhCode(
+        code,
+        installationId,
+        fetchAh,
+        Date.now(),
+        ahHosts(),
+      )
+      if (!next) return false
+      if (at !== epoch.current) return true
+      const stored = { ...next, userId, linkedAt: Date.now() }
+      await saveAhSession(stored)
+      setSession(stored)
+      setRest(null)
+      haptics.itemSaved()
+      setPage({ kind: 'confirm' })
+      return true
+    } finally {
+      linking.current = false
+    }
   }
 
   const login = async () => {
-    if (logging) return
+    if (logging || linking.current) return
     setLogging(true)
     try {
       const result = await openAuthSessionAsync(
@@ -133,23 +154,32 @@ export function NaarAhSheet({
   const push = async () => {
     if (!session || busy.current || toSend.length === 0) return
     busy.current = true
-    setPage({ kind: 'pushing', sent: 0 })
+    const at = epoch.current
+    const live = () => at === epoch.current
+    const count = toSend.length
+    setPage({ kind: 'pushing', sent: 0, count })
     try {
       const installationId = await ahInstallationId()
       const result = await pushToAh({
         items: toSend,
         session,
         installationId,
-        transport: fetchAh,
+        // Nothing more goes to AH once the sheet is gone or unlinked.
+        transport: (request) =>
+          live() ? fetchAh(request) : Promise.resolve({ status: 'offline' as const }),
         now: Date.now,
         hosts: ahHosts(),
         onSession: async (next) => {
+          if (!live()) return
           const stored = { ...session, ...next }
           setSession(stored)
           await saveAhSession(stored)
         },
-        onProgress: (sent) => setPage({ kind: 'pushing', sent }),
+        onProgress: (sent) => {
+          if (live()) setPage({ kind: 'pushing', sent, count })
+        },
       })
+      if (!live()) return
       if (result.kind === 'done') {
         setRest(null)
         haptics.itemSaved()
@@ -177,6 +207,7 @@ export function NaarAhSheet({
       confirm: words.unlink,
       cancel: t.common.actions.cancel,
       onConfirm: () => {
+        epoch.current += 1
         void clearAhSession().then(() => {
           setSession(null)
           setPage({ kind: 'explain' })
@@ -368,10 +399,10 @@ export function NaarAhSheet({
           testID="ah-push"
           label={
             pushing
-              ? toSend.length > AH_BATCH_SIZE
+              ? page.count > AH_BATCH_SIZE
                 ? fmt(words.pushingPart, {
                     done: page.sent,
-                    count: toSend.length,
+                    count: page.count,
                   })
                 : words.pushing
               : plural(locale, toSend.length, words.pushSubmit)

@@ -64,6 +64,7 @@ describe('buildSentryOptions', () => {
       enableAutoSessionTracking: false,
       attachScreenshot: false,
       attachViewHierarchy: false,
+      enableNetworkBreadcrumbs: false,
       initialScope: { tags: { app: 'gather-mobile' } },
     })
     for (const key of [

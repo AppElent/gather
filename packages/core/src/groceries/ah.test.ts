@@ -309,6 +309,16 @@ describe('pushToAh', () => {
     })
   })
 
+  test('an early refresh still leaves the retry a 401 gets', async () => {
+    const ah = mockAh([tokenAnswer, { status: 401, body: {} }, tokenAnswer, ok])
+    const soon = { ...SESSION, expiresAt: NOW + 60_000 }
+    await expect(run(1, ah, soon).result).resolves.toEqual({
+      kind: 'done',
+      sent: 1,
+    })
+    expect(ah.seen[2]?.url).toMatch(/\/auth\/token\/refresh$/)
+  })
+
   test('an early refresh that fails still pushes with a working token', async () => {
     const ah = mockAh([{ status: 'offline' }, ok])
     const soon = { ...SESSION, expiresAt: NOW + 60_000 }

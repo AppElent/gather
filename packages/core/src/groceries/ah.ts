@@ -284,18 +284,19 @@ const isOk = (response: AhResponse) =>
 /**
  * Every item onto Mijn lijst, `AH_BATCH_SIZE` at a time, stopping at the first
  * batch AH does not take. The token is refreshed before the push when it is
- * close to running out, and once more on a 401 or 403; a refusal after that
- * asks for a new login. The session is never deleted here.
+ * close to running out, and once on the first 401 or 403 of the push; a
+ * refusal after that asks for a new login. The session is never deleted here.
  */
 export async function pushToAh(options: AhPushOptions): Promise<AhPushResult> {
   const { items, installationId, transport, now, onSession, onProgress } =
     options
   const hosts = options.hosts ?? AH_HOSTS
   let session = options.session
-  let refreshed = false
+  // The early refresh and the one after a refused batch are separate: an
+  // early rotation does not use up the retry a 401 gets.
+  let retried = false
 
   const refresh = async (): Promise<'ok' | 'login' | 'failed'> => {
-    refreshed = true
     const response = await transport(
       ahRefreshRequest(session.refreshToken, installationId, hosts),
     )
@@ -324,7 +325,8 @@ export async function pushToAh(options: AhPushOptions): Promise<AhPushResult> {
     let response = await transport(
       ahListPatchRequest(body, session.accessToken, installationId, hosts),
     )
-    if (isAuthFailure(response) && !refreshed) {
+    if (isAuthFailure(response) && !retried) {
+      retried = true
       const answer = await refresh()
       if (answer !== 'ok')
         return { kind: answer, sent, rest: items.slice(sent) }

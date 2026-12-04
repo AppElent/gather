@@ -314,6 +314,9 @@ describe('Albert Heijn (Naar AH, APP-1092)', () => {
     expect(
       sanitizeText('{"access_token":"aaa","refreshToken":"bbb","expires_in":1}'),
     ).toBe('{"access_token":"[Filtered]","refreshToken":"[Filtered]","expires_in":1}')
+    expect(sanitizeText('{"clientId":"appie","code":"login-code"}')).toBe(
+      '{"clientId":"appie","code":"[Filtered]"}',
+    )
   })
 
   it('removes an AH request address from an event', () => {

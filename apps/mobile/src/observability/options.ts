@@ -62,6 +62,9 @@ export function buildSentryOptions(config: {
     // Keep native breadcrumbs from being copied across; the JS scrubber is the
     // only place the allowlist is enforced.
     enableNdkScopeSync: false,
+    // Nor may iOS add its own breadcrumb per request: a native crash would
+    // carry it past the JS scrubber, AH's addresses included (APP-1092).
+    enableNetworkBreadcrumbs: false,
     initialScope: { tags: { app: 'gather-mobile' } },
     beforeSend: (event: ErrorEvent) => sanitizeEvent(event),
     beforeBreadcrumb: (breadcrumb: Breadcrumb) =>

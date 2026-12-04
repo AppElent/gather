@@ -342,6 +342,30 @@ describe('NaarAhSheet', () => {
     view.unmount()
   })
 
+  test('an answer that lands after the sheet closed writes and sends nothing', async () => {
+    state.stored = LINKED
+    let release: (response: AhResponse) => void = () => {}
+    state.answer = (request) =>
+      request.method === 'PATCH'
+        ? (new Promise<AhResponse>((resolve) => {
+            release = resolve
+          }) as unknown as AhResponse)
+        : TOKEN
+    const view = mount(<NaarAhSheet items={items(30)} onClose={() => {}} />)
+    await until(() => find(view, 'ah-push') !== null)
+    press(view, 'ah-push')
+    await until(() => patches().length === 1)
+    // Closed mid-push, then Unlink or sign-out clears the Keychain.
+    view.unmount()
+    state.stored = null
+    await act(async () => release({ status: 401, body: {} }))
+    await settle()
+    // No refresh, no second batch, and no session written back.
+    expect(state.requests.filter((r) => r.url.endsWith('/refresh'))).toEqual([])
+    expect(patches()).toHaveLength(1)
+    expect(state.stored).toBeNull()
+  })
+
   test('nothing unchecked: nothing to send', async () => {
     state.stored = LINKED
     const view = mount(<NaarAhSheet items={[]} onClose={() => {}} />)

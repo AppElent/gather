@@ -61,7 +61,7 @@ export function sanitizeText(value: string): string {
       )
       // A token answer or request body quoted in a message (AH, APP-1092).
       .replace(
-        /("(?:access_?token|refresh_?token|authorization)"\s*:\s*")[^"]*"/gi,
+        /("(?:access_?token|refresh_?token|authorization|code)"\s*:\s*")[^"]*"/gi,
         `$1${FILTERED}"`,
       )
       // Convex echoes the rejected argument: "Path: .title\nValue: "<user text>"".

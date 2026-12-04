@@ -387,8 +387,10 @@ export function TaskList({
               <MenuView
                 testID="list-menu"
                 actions={[
-                  // Naar AH (APP-1092): every grocery list, first.
-                  ...(grocery
+                  // Naar AH (APP-1092): every grocery list, first. iOS only:
+                  // Android hands appie:// to the AH app, so the login never
+                  // comes back to Gather there.
+                  ...(grocery && Platform.OS === 'ios'
                     ? [
                         {
                           id: 'naar-ah',
