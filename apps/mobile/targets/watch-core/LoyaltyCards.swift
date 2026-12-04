@@ -18,6 +18,10 @@ public struct LoyaltyCard: Decodable, Equatable, Identifiable, Sendable {
   public let id: String
   public let storeName: String
   public let catalogKey: String?
+  /// The programme's name for a Catalog card ("Bonuskaart", APP-1194), for
+  /// the widget. Nil for a custom store, and in an answer or copy from a
+  /// server that did not send it yet.
+  public let cardName: String?
   /// `#rrggbb`, from the Catalog or the card.
   public let brandColor: String?
   public let holder: String?
@@ -27,12 +31,13 @@ public struct LoyaltyCard: Decodable, Equatable, Identifiable, Sendable {
   public let barcode: WatchBarcode?
 
   public init(
-    id: String, storeName: String, catalogKey: String? = nil, brandColor: String? = nil,
+    id: String, storeName: String, catalogKey: String? = nil, cardName: String? = nil, brandColor: String? = nil,
     holder: String? = nil, number: String, format: String, barcode: WatchBarcode?
   ) {
     self.id = id
     self.storeName = storeName
     self.catalogKey = catalogKey
+    self.cardName = cardName
     self.brandColor = brandColor
     self.holder = holder
     self.number = number
@@ -65,7 +70,7 @@ public struct LoyaltyCard: Decodable, Equatable, Identifiable, Sendable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case id, storeName, catalogKey, brandColor, holder, number, format, barcode
+    case id, storeName, catalogKey, cardName, brandColor, holder, number, format, barcode
   }
 
   public init(from decoder: Decoder) throws {
@@ -73,6 +78,7 @@ public struct LoyaltyCard: Decodable, Equatable, Identifiable, Sendable {
     id = try container.decode(String.self, forKey: .id)
     storeName = try container.decode(String.self, forKey: .storeName)
     catalogKey = try container.decodeIfPresent(String.self, forKey: .catalogKey)
+    cardName = try container.decodeIfPresent(String.self, forKey: .cardName)
     brandColor = try container.decodeIfPresent(String.self, forKey: .brandColor)
     holder = try container.decodeIfPresent(String.self, forKey: .holder)
     number = try container.decode(String.self, forKey: .number)

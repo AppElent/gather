@@ -66,3 +66,5 @@ prototypes/**/*-phone.html
 
 # Generated at prebuild by @bacons/apple-targets from the target's `icon` (APP-1100)
 /targets/*/Assets.xcassets/AppIcon.appiconset/
+# Copied at prebuild from packages/core/assets/retailer-logos by plugins/with-watch-logos.js (APP-1194)
+/targets/watch-widgets/RetailerLogos/

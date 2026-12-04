@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing what a paired Apple Watch may call, its key, or the /watch/v1 routes.
-version: 1.4.0
+version: 1.5.0
 status: current
 ---
 
@@ -55,7 +55,12 @@ for one Member in one Group (APP-653).
   `group.<phone app>.watch` (`targets/watch-core/AppGroup.swift`), shared with
   its widget extension and nothing else. After reading `modules` it fetches
   the answer of each listed Module and of `energy`, then reloads every widget.
-  Widgets make no call and never see the key. A wipe empties the App Group,
+  Widgets make no call and never see the key. The loyalty-card widget draws
+  a card's Catalog logo from its own bundle, found by `catalogKey`
+  (APP-1194): `plugins/with-watch-logos.js` converts the 96 px files of
+  `packages/core/assets/retailer-logos/` to PNG into it at prebuild, since
+  watchOS does not decode WebP. It shows the store, the `cardName` and what
+  a tap does, never the holder. A wipe empties the App Group,
   so every widget shows "not paired"; it reads `modules`' copy as the sign of
   a pairing.
 - **Connected apps cannot pair**, list or revoke watches.
@@ -73,7 +78,7 @@ and carry `version`.
 | `GET /watch/v1/modules` | The Group's name and, for `groceries`, `today`, `cards` and `energy`, the version and counts (`energy`: `address`, whether the Group has one). The Member's own Module order is kept on the phone, so this order is Gather's. `energy` has no screen on the watch; its widget reads it |
 | `GET /watch/v1/groceries` | The watch's grocery list by aisle, and what is in the basket. The watch's own list when it has one, else the Group's; `list: null` when Gather keeps none itself. Every item carries its `aisle`, and `aisleOrder` lists every aisle in the list's order, so an item put back from the basket offline returns to its place (APP-655) |
 | `GET /watch/v1/today` | The Group's day: events (the Member's calendar filters apply) with their calendar's name, due and overdue tasks, meals, tomorrow's first event |
-| `GET /watch/v1/cards` | The Group's own loyalty cards, each with `barcode` |
+| `GET /watch/v1/cards` | The Group's own loyalty cards, each with `barcode`, and `cardName`: the programme's name for a Catalog card ("Bonuskaart", APP-1194), from `@gather/core/retailer-card-names` by `catalogKey`, else `null` (a custom store, a gone Catalog entry, a retailer without one). It never names the card holder |
 | `GET /watch/v1/energy` | The electricity prices of the Group's address (APP-1102): `address` (false, with everything else null, when the Group has none), `basis` (`allIn` with a dynamic contract, `market` without one: excl. VAT and taxes), and `today` and `tomorrow` as Amsterdam days. Each day is `{ day, average, cheapest: { start, end } \| null, hours: [{ start, price, judgement }] }`, times in milliseconds, prices in euro per kWh, `judgement` one of `cheap`, `average`, `expensive` (`judgeEnergyPrice`), `cheapest` the cheapest three hours in a row. A day without every hour is `null`, so `tomorrow` is `null` until its prices are published |
 | `POST /watch/v1/changes` | `{ changes: [...] }`, 1 to 50, at most 64 KB. `{ results: [...] }` in the same order |
 
@@ -88,7 +93,10 @@ UPC guard bars are flat. PDF417 rows are repeated so every module is square. Cod
 The watch draws the code in whole device pixels with its quiet zone
 (`targets/watch-core/LoyaltyCards.swift`), and shows the number alone when
 it has no code or the code does not fit at one pixel a module. It keeps the
-last `cards` answer as its offline copy: no photos, nothing to edit.
+last `cards` answer as its offline copy: no photos, nothing to edit. A field
+added to an answer (such as `cardName`) keeps its Module's version: the watch
+decodes it as optional, so an older server's answer and an older copy still
+read. The version moves only when a shape breaks older watches.
 
 A change is one of these, with the watch's own `key` (8 to 64 characters):
 

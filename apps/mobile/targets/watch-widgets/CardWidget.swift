@@ -1,4 +1,5 @@
 import AppIntents
+import ImageIO
 import SwiftUI
 import WidgetKit
 
@@ -120,8 +121,9 @@ struct CardFace: View {
         CardLogo(card: card).frame(width: 36, height: 36)
         VStack(alignment: .leading, spacing: 0) {
           Text(card.storeName).font(.headline).lineLimit(1).widgetAccentable()
-          // No holder's name on the face: only what a tap does.
-          Text("Tap for the code").foregroundStyle(WidgetTheme.muted).lineLimit(2)
+          // No holder's name on the face: the card's name and what a tap does.
+          CardHint(cardName: card.cardName).foregroundStyle(WidgetTheme.muted).lineLimit(2)
+            .minimumScaleFactor(0.8)
         }
         Spacer(minLength: 0)
       }
@@ -135,26 +137,55 @@ struct CardFace: View {
   }
 }
 
-/// The card's brand colour with its initials: the watch keeps no logos. On a
-/// tinted face, an outline and the initials only.
+/// "Bonuskaart · tik voor de code", or what a tap does alone for a card
+/// without a programme name (APP-1194).
+struct CardHint: View {
+  let cardName: String?
+
+  var body: some View {
+    if let cardName {
+      Text("\(cardName) · tap for the code")
+    } else {
+      Text("Tap for the code")
+    }
+  }
+}
+
+/// The card's Catalog logo cropped to a circle (APP-1194), from the logos
+/// the extension ships. A card without one keeps its brand colour with its
+/// initials. On a tinted face, an outline and the initials only.
 struct CardLogo: View {
   let card: LoyaltyCard
   @Environment(\.widgetRenderingMode) private var mode
 
   var body: some View {
     ZStack {
-      if mode == .fullColor {
-        Circle().fill(card.brandRGB.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? WidgetTheme.kitchen)
+      if mode == .fullColor, let logo = CardLogo.image(card.catalogKey) {
+        Image(decorative: logo, scale: 1).resizable().scaledToFill().clipShape(Circle())
       } else {
-        Circle().strokeBorder(lineWidth: 2).widgetAccentable()
+        if mode == .fullColor {
+          Circle().fill(card.brandRGB.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? WidgetTheme.kitchen)
+        } else {
+          Circle().strokeBorder(lineWidth: 2).widgetAccentable()
+        }
+        Text(CardGlance.initials(card.storeName))
+          .font(WidgetTheme.number(15))
+          .minimumScaleFactor(0.5)
+          .foregroundStyle(mode == .fullColor ? Color.white : WidgetTheme.ink)
+          .padding(4)
       }
-      Text(CardGlance.initials(card.storeName))
-        .font(WidgetTheme.number(15))
-        .minimumScaleFactor(0.5)
-        .foregroundStyle(mode == .fullColor ? Color.white : WidgetTheme.ink)
-        .padding(4)
     }
+    .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(card.storeName))
+  }
+
+  /// The logo for a `catalogKey` from this extension's bundle; nil for the
+  /// monogram.
+  static func image(_ catalogKey: String?) -> CGImage? {
+    guard let url = RetailerLogo.url(for: catalogKey, in: .main),
+      let source = CGImageSourceCreateWithURL(url as CFURL, nil)
+    else { return nil }
+    return CGImageSourceCreateImageAtIndex(source, 0, nil)
   }
 }
 
@@ -185,6 +216,7 @@ struct CardMessage: View {
 
 enum CardSample {
   static let card = LoyaltyCard(
-    id: "sample", storeName: "Albert Heijn", catalogKey: nil, brandColor: "#00A0E2", holder: nil, number: "",
+    id: "sample", storeName: "Albert Heijn", catalogKey: "albert-heijn", cardName: "Bonuskaart",
+    brandColor: "#00A0E2", holder: nil, number: "",
     format: "EAN_13", barcode: nil)
 }

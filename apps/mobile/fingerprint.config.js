@@ -27,7 +27,11 @@ module.exports = {
     SourceSkips.Easignore |
     SourceSkips.AutolinkingConfigPaths |
     SourceSkips.PackageJsonScriptsAll,
-  extraSources: [{ type: 'dir', filePath: 'targets', reasons: ['apple-targets'] }],
+  extraSources: [
+    { type: 'dir', filePath: 'targets', reasons: ['apple-targets'] },
+    // The Catalog logos the watch widget bundles (APP-1194, `plugins/with-watch-logos.js`).
+    { type: 'dir', filePath: '../../packages/core/assets/retailer-logos', reasons: ['watch-logos'] },
+  ],
   ignorePaths: [
     'targets/Package.swift',
     'targets/watch-core-tests/**',
@@ -35,5 +39,7 @@ module.exports = {
     'targets/.swiftpm/**',
     // Generated at prebuild from the target's `icon` (APP-1100); the source icon is fingerprinted already.
     'targets/*/Assets.xcassets/AppIcon.appiconset/**',
+    // Copied at prebuild from the core logos above (APP-1194).
+    'targets/watch-widgets/RetailerLogos/**',
   ],
 }
