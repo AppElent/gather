@@ -56,8 +56,13 @@ export function sanitizeText(value: string): string {
       .replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, FILTERED)
       .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, FILTERED)
       .replace(
-        /((?:^|[?&\s,;])(?:token|key|password|secret|email|code|authorization|__clerk\w*)=)[^&#\s"']*/gi,
+        /((?:^|[?&\s,;])(?:token|key|password|secret|email|code|authorization|access_?token|refresh_?token|__clerk\w*)=)[^&#\s"']*/gi,
         `$1${FILTERED}`,
+      )
+      // A token answer or request body quoted in a message (AH, APP-1092).
+      .replace(
+        /("(?:access_?token|refresh_?token|authorization)"\s*:\s*")[^"]*"/gi,
+        `$1${FILTERED}"`,
       )
       // Convex echoes the rejected argument: "Path: .title\nValue: "<user text>"".
       .replace(/(\bValue:\s*)[\s\S]*?(?=\n\s*Validator:|$)/g, `$1${FILTERED}`)
@@ -80,12 +85,23 @@ const BREADCRUMB_CATEGORIES = new Set([
   'sentry.transaction',
 ])
 
+/**
+ * Albert Heijn's hosts (Naar AH, APP-1092): the phone talks to them with the
+ * Member's own AH login, so not even the shape of those calls is kept.
+ */
+export function isAhUrl(url: string): boolean {
+  return /^(?:https?:\/\/)?(?:[\w-]+\.)*ah\.(?:nl|be)(?:[:/?#]|$)/i.test(url.trim()) ||
+    /^appie:/i.test(url.trim())
+}
+
 export function sanitizeBreadcrumb<T extends ScrubbableBreadcrumb>(
   breadcrumb: T,
 ): T | null {
   if (!breadcrumb.category || !BREADCRUMB_CATEGORIES.has(breadcrumb.category)) {
     return null
   }
+  const target = breadcrumb.data?.url ?? breadcrumb.data?.to
+  if (typeof target === 'string' && isAhUrl(target)) return null
   const data = breadcrumb.data
     ? Object.fromEntries(
         Object.entries(breadcrumb.data)
@@ -136,6 +152,8 @@ function scrub(event: ScrubbableEvent): void {
   // The opaque id is allowed; email, name and IP are not.
   event.user = event.user?.id ? { id: event.user.id } : undefined
   if (event.request) {
+    // An AH request never names its address (APP-1092).
+    if (event.request.url && isAhUrl(event.request.url)) delete event.request.url
     event.request = {
       method: event.request.method,
       url: event.request.url

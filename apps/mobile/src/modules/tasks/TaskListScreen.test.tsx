@@ -207,6 +207,17 @@ vi.mock('./SuggestionOrigin', () => ({
     task.addedVia === 'suggestion' ? 'From Maybe needed · Sanne' : null,
 }))
 vi.mock('./TaskRow', () => ({ TaskRow: stub }))
+vi.mock('../../features/ah/naar-ah-sheet', async () => {
+  const React = await import('react')
+  return {
+    NaarAhSheet: (props: { items: Array<{ title: string }> }) =>
+      React.createElement(
+        'div',
+        { 'data-testid': 'naar-ah-sheet' },
+        props.items.map((i) => i.title).join(','),
+      ),
+  }
+})
 vi.mock('./GroceryComposer', () => ({
   AddGrocery: stub,
   GROCERY_BAR_HEIGHT: 68,
@@ -351,6 +362,21 @@ test('the ⋯ menu has Hidden suggestions only while names are hidden (APP-568)'
   expect(
     view.container.querySelector('[data-testid="hidden-sheet"]'),
   ).not.toBeNull()
+  view.unmount()
+})
+
+test('the ⋯ menu sends the open items to AH, in aisle order (APP-1092)', async () => {
+  state.tasks = [item('c', 'Cola', 'drinks', 0), item('a', 'Appels', 'produce', 1)]
+  const view = mount(<TaskList listId="groceries" moduleId="groceries" />)
+  const row = view.container.querySelector(
+    '[data-testid="menu-naar-ah"]',
+  ) as HTMLButtonElement
+  expect(row).not.toBeNull()
+  act(() => row.click())
+  await settle()
+  expect(
+    view.container.querySelector('[data-testid="naar-ah-sheet"]')?.textContent,
+  ).toBe('Appels,Cola')
   view.unmount()
 })
 

@@ -764,6 +764,69 @@ export const tasks = {
       dl: { one: 'dl', other: 'dl' },
       l: { one: 'l', other: 'l' },
     } satisfies Record<GroceryUnit, { one: string; other: string }>,
+    /**
+     * Naar AH (APP-1092; `designs/groceries/naar-ah_final.md`, Copy): the
+     * list onto Mijn lijst in the AH app. AH is words only.
+     */
+    ah: {
+      push: 'To AH',
+      pushLabel: 'Put the list on My list in the AH app',
+      linked: 'AH account linked',
+      linkedSince: 'On this phone since {date}',
+      explainTitle: 'Groceries to My list',
+      explainBody:
+        'Log in to Albert Heijn. After that, one tap puts your list on My list in the AH app, and the hand scanner loads it after your Bonus card.',
+      factLogin: "You log in on AH's site. Gather does not see your password.",
+      factPhone:
+        'The link stays on this phone. None of it goes to Gather or your household.',
+      notAh:
+        'This is not an Albert Heijn feature. It can stop working without warning.',
+      login: 'Log in to AH',
+      loginTrouble: "Can't log in?",
+      loginFailed: 'AH did not accept the login. Try again.',
+      pasteTitle: 'Log in with a link',
+      pasteStep1: 'Open the login page in Safari and log in.',
+      pasteStep2:
+        'Safari says the page cannot be opened. Copy the address from the address bar; it starts with appie://.',
+      pasteStep3: 'Paste it below.',
+      pasteOpen: 'Open',
+      pasteField: 'Link',
+      pasteInvalid: 'This link is not from AH or has expired. Log in again.',
+      pasteSubmit: 'Link',
+      pushSubmit: { one: 'Put {count} on My list', other: 'Put {count} on My list' },
+      pushSummary: {
+        one: '{count} item to My list, as text',
+        other: '{count} items to My list, as text',
+      },
+      pushFoot:
+        'Not an Albert Heijn feature; it can stop working. Checked items are not sent.',
+      pushing: 'Sending…',
+      pushingPart: 'Sending… {done} of {count}',
+      doneTitle: {
+        one: '{count} item is on My list',
+        other: '{count} items are on My list',
+      },
+      doneBody:
+        'In the store, scan your Bonus card; the hand scanner loads My list. What was already on My list is still there.',
+      failTitle: 'AH did not accept the list.',
+      failBody:
+        'This is not an Albert Heijn feature, and AH changed something or cannot be reached right now. Your list in Gather has not changed.',
+      partial: '{done} of {count} are on My list.',
+      fallbackTitle: 'Get it on My list anyway',
+      copyText: {
+        one: 'Share {count} item as text',
+        other: 'Share {count} items as text',
+      },
+      retryTitle: 'Or try again',
+      relogin: 'Log in to AH again',
+      reloginSub: 'AH asked you to log in again',
+      unlink: 'Unlink',
+      unlinkTitle: 'Unlink AH account?',
+      unlinkBody:
+        'Gather forgets your AH login on this phone. My list in the AH app stays.',
+      nothing: 'Nothing to send',
+      nothingSub: 'Every item is checked. Add something or put an item back.',
+    },
   },
 
   /**

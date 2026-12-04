@@ -18,6 +18,8 @@
  * its key ends with the session (`watch.forgetSession`, APP-658). A sign-out
  * that never reaches the server is caught by Clerk's session webhook.
  *
+ * The AH login Naar AH keeps in the Keychain is forgotten (APP-1092).
+ *
  * Only one session ends (APP-824): Clerk's `signOut` without a `sessionId`
  * ends every session on the phone.
  */
@@ -27,6 +29,7 @@ import { useCallback } from 'react'
 
 import { api } from '../convex/api'
 import { clearLastKnown } from '../convex/lastKnown'
+import { clearAhSession } from '../features/ah/ah-session-store'
 import { forgetOpenCard } from '../features/loyalty-cards/card/open-card-store'
 import {
   confirmPushRelease,
@@ -49,6 +52,8 @@ export function useForgetAccount(): () => void {
     clearLastKnown()
     // A note's unsaved text kept on this phone (APP-829).
     forgetHeldNotes()
+    // The AH login for Naar AH (APP-1092): it is this account's alone.
+    void clearAhSession()
     // The watch wipes its key and copies; its key ends with the session.
     forgetWatchOnThisPhone()
     const registration = moveRegistrationToRelease()

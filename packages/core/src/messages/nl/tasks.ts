@@ -639,6 +639,65 @@ export const tasks = {
       dl: { one: 'dl', other: 'dl' },
       l: { one: 'l', other: 'l' },
     },
+    ah: {
+      push: 'Naar AH',
+      pushLabel: 'Zet de lijst op Mijn lijst in de AH-app',
+      linked: 'AH-account gekoppeld',
+      linkedSince: 'Op deze telefoon sinds {date}',
+      explainTitle: 'Boodschappen naar Mijn lijst',
+      explainBody:
+        'Log in bij Albert Heijn. Daarna zet één tik je lijst op Mijn lijst in de AH-app, en laadt de handscanner hem na je Bonuskaart.',
+      factLogin: 'Je logt in op de site van AH. Gather ziet je wachtwoord niet.',
+      factPhone:
+        'De koppeling blijft op deze telefoon. Niets ervan gaat naar Gather of naar je huishouden.',
+      notAh:
+        'Dit is geen functie van Albert Heijn. Het kan zonder waarschuwing ophouden te werken.',
+      login: 'Inloggen bij AH',
+      loginTrouble: 'Lukt inloggen niet?',
+      loginFailed: 'AH nam de login niet aan. Probeer het opnieuw.',
+      pasteTitle: 'Inloggen met een link',
+      pasteStep1: 'Open de inlogpagina in Safari en log in.',
+      pasteStep2:
+        'Safari meldt dat de pagina niet geopend kan worden. Kopieer het adres uit de adresbalk; het begint met appie://.',
+      pasteStep3: 'Plak het hieronder.',
+      pasteOpen: 'Open',
+      pasteField: 'Link',
+      pasteInvalid: 'Deze link is niet van AH of is verlopen. Log opnieuw in.',
+      pasteSubmit: 'Koppel',
+      pushSubmit: { one: 'Zet {count} op Mijn lijst', other: 'Zet {count} op Mijn lijst' },
+      pushSummary: {
+        one: '{count} item naar Mijn lijst, als tekst',
+        other: '{count} items naar Mijn lijst, als tekst',
+      },
+      pushFoot:
+        'Geen functie van Albert Heijn; kan ophouden te werken. Afgevinkte items gaan niet mee.',
+      pushing: 'Bezig met sturen…',
+      pushingPart: 'Bezig met sturen… {done} van {count}',
+      doneTitle: {
+        one: '{count} item staat op Mijn lijst',
+        other: '{count} items staan op Mijn lijst',
+      },
+      doneBody:
+        'Scan in de winkel je Bonuskaart; de handscanner laadt Mijn lijst. Wat er al op Mijn lijst stond, is gebleven.',
+      failTitle: 'AH nam de lijst niet aan.',
+      failBody:
+        'Dit is geen functie van Albert Heijn, en AH heeft iets veranderd of is even niet bereikbaar. Je lijst in Gather is niet veranderd.',
+      partial: '{done} van {count} staan op Mijn lijst.',
+      fallbackTitle: 'Zo krijg je hem toch op Mijn lijst',
+      copyText: {
+        one: 'Deel {count} item als tekst',
+        other: 'Deel {count} items als tekst',
+      },
+      retryTitle: 'Of probeer het nog eens',
+      relogin: 'Opnieuw inloggen bij AH',
+      reloginSub: 'AH vroeg om opnieuw in te loggen',
+      unlink: 'Ontkoppelen',
+      unlinkTitle: 'AH-account ontkoppelen?',
+      unlinkBody:
+        'Gather vergeet je AH-login op deze telefoon. Mijn lijst in de AH-app blijft.',
+      nothing: 'Niets om te sturen',
+      nothingSub: 'Alle items zijn afgevinkt. Voeg iets toe of zet een item terug.',
+    },
   },
 
   assignee: {

@@ -185,3 +185,14 @@ export function openBrowserAsync(
 ) {
   return whilePickerOpen(() => WebBrowser.openBrowserAsync(url, options))
 }
+
+/** A login in the system's own browser sheet that ends on `redirectUrl`. */
+export function openAuthSessionAsync(
+  url: string,
+  redirectUrl: string,
+  options?: WebBrowser.AuthSessionOpenOptions,
+) {
+  return whilePickerOpen(() =>
+    WebBrowser.openAuthSessionAsync(url, redirectUrl, options),
+  )
+}
