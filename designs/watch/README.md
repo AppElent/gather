@@ -22,7 +22,7 @@ the round's record.
 | `Today.dc.html` | Today list, task detail with Done, empty | APP-656 |
 | `Cards.dc.html` | Card list, linear barcode, matrix code (QR and others), number only, empty | APP-657 |
 | `Phone.dc.html` | iPhone Settings › Apple Watch: paired, not paired, dark | APP-658 |
-| `widgets_final/` (`W1102-Energie`, `-Kaarten`, `-Meer`, `-Wijzerplaat`), companion [`widgets_final.md`](widgets_final.md) | Widgets and complications: electricity price, loyalty card, groceries, today, next appointment, dinner, tasks; faces, Smart Stack, not paired (approved 4 Dec 2026, price gauge option B) | APP-1102 |
+| `widgets_final/` (`W1102-Energie`, `-Kaarten`, `-Meer`, `-Wijzerplaat`), companion [`widgets_final.md`](widgets_final.md) | Widgets and complications: electricity price, loyalty card, groceries, today, next appointment, dinner, tasks; faces, Smart Stack, not paired (approved 4 Dec 2026, price gauge option A, ink) | APP-1102 |
 | `canvas.json` | Canvas index (pages, boards, notes) | |
 
 ## The decision

@@ -1,10 +1,11 @@
 # Apple Watch widgets and complications: final (APP-1102)
 
-Approved on 4 December 2026 by the Head of Engineering, on Eric's behalf
-("Goedkeuren"), with one change to the recommendation: the price gauge uses
-**option B, a green-to-red gradient**, because Eric asked in the issue for "the
-current price with its colour". The follow-ups in [Leftover](#leftover) were
-approved as recommended.
+Approved by Eric on 4 December 2026 ("Goedkeuren", with the recommended
+choices): the price gauge is **option A, ink with a gauge, like the Energy
+module, no traffic-light colours**. Option B (a green-to-red gradient) stays on
+the energy board as the record; a relayed decision for B earlier that morning
+was superseded by Eric's own answer. The follow-ups in [Leftover](#leftover)
+were approved as recommended.
 
 - **Canvas:** https://claude.ai/artifact/MjFuidkhjo48VAZnMdWVfn, page
   `APP-1102 Widgets en complicaties` (round 1 is the final; option A stays on
@@ -24,11 +25,11 @@ approved as recommended.
   `accessoryInline`, `accessoryCorner`, where the table below says so.
 - Look: as the watch app (`README.md`): numerals in ink, rounded font for
   numbers, the module's group text colour only on the small title
-  (kitchen `#6FD6CD`, home `#F2C060`). The price gauge is the one exception
-  (option B).
+  (kitchen `#6FD6CD`, home `#F2C060`). No traffic-light colours anywhere,
+  the price gauge included (option A).
 - A tap opens that module in the watch app; the loyalty card opens its code.
 - **Tinted faces** (`widgetRenderingMode == .accented`/`.vibrant`): everything
-  takes the face's tint, the gradient too. Meaning stays in shape: filled
+  takes the face's tint. Meaning stays in shape: filled
   against outlined bars, the dot's place on the gauge, the words.
 - **Larger text** (accessibility sizes): the rectangular energy widget drops
   the bars and keeps price and judgement; lists drop to one line.
@@ -57,10 +58,10 @@ approved as recommended.
   the rest `#4A514E`, as on the phone's Prices chart
   (`energyPriceChart`). Third line: "Goedkoopst 14:00–17:00" (the cheapest
   block of today, or of tomorrow once today's has passed).
-- **Circular (B):** a 270° gauge from today's cheapest to most expensive hour,
-  stroked green `#30D158` → yellow `#FFD60A` → red `#FF453A` (SwiftUI `Gauge`
-  with `.accessoryCircular` and a `Gradient`); a white dot with a black edge
-  marks the price now; the cents in the middle, "ct" under it.
+- **Circular (A):** a 270° gauge from today's cheapest to most expensive hour,
+  track `#4A514E` (SwiftUI `Gauge` with `.accessoryCircular`, no gradient); a
+  white dot with a black edge marks the price now; the cents in the middle,
+  "ct" under it. The judgement word carries cheap or expensive, not colour.
 - **Corner:** the price as curved text, the same gauge along the edge.
 - **Inline:** before the cheapest block "29 ct · goedkoopst 14:00"; during it
   "19 ct · goedkoop tot 17:00"; after it tomorrow's cheapest hour if known,
@@ -144,8 +145,6 @@ Plurals go through the string catalogue's plural variants.
 
 - `@bacons/apple-targets` support for a watchOS widget extension and App Group
   entitlements per variant (see the issue's agent notes).
-- Whether `accessoryCorner` renders the gradient gauge on every face that
-  offers corners; fall back to the plain gauge where it does not.
 - Logo images in complications: size limits of the widget archive; fall back
   to initials on the brand colour.
 
