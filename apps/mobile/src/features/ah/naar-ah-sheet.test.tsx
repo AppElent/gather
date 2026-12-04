@@ -366,6 +366,29 @@ describe('NaarAhSheet', () => {
     expect(state.stored).toBeNull()
   })
 
+  test('after a new login, only what AH did not take is sent', async () => {
+    state.stored = LINKED
+    let patched = 0
+    state.answer = (request) => {
+      if (request.url.endsWith('/auth/token')) return TOKEN
+      if (request.url.endsWith('/refresh')) return { status: 401, body: {} }
+      patched += 1
+      return patched === 2 ? { status: 401, body: {} } : { status: 200, body: {} }
+    }
+    const view = mount(<NaarAhSheet items={items(27)} onClose={() => {}} />)
+    await until(() => find(view, 'ah-push') !== null)
+    press(view, 'ah-push')
+    await until(() => find(view, 'ah-relogin') !== null)
+    press(view, 'ah-relogin')
+    press(view, 'ah-login')
+    await until(() => find(view, 'ah-push') !== null)
+    expect(find(view, 'ah-push')?.textContent).toBe('Put 2 on My list')
+    press(view, 'ah-push')
+    await until(() => find(view, 'ah-done') !== null)
+    expect(JSON.parse(patches().at(-1)?.body ?? '').items).toHaveLength(2)
+    view.unmount()
+  })
+
   test('nothing unchecked: nothing to send', async () => {
     state.stored = LINKED
     const view = mount(<NaarAhSheet items={[]} onClose={() => {}} />)

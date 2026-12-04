@@ -119,7 +119,7 @@ export function NaarAhSheet({
       const stored = { ...next, userId, linkedAt: Date.now() }
       await saveAhSession(stored)
       setSession(stored)
-      setRest(null)
+      // A failed push's unsent rest stays: the new login sends only that.
       haptics.itemSaved()
       setPage({ kind: 'confirm' })
       return true
