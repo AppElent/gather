@@ -70,6 +70,7 @@ export function NaarAhSheet({
   const [logging, setLogging] = useState(false)
   const busy = useRef(false)
   const linking = useRef(false)
+  const opening = useRef(false)
   // Moves on when the sheet closes, the account changes or Unlink is
   // confirmed: an answer that arrives after that writes nothing back and
   // sends nothing more, so it cannot restore a forgotten login.
@@ -131,7 +132,9 @@ export function NaarAhSheet({
   }
 
   const login = async () => {
-    if (logging || linking.current) return
+    // A ref, not the state: two taps in one frame open one browser.
+    if (opening.current || linking.current) return
+    opening.current = true
     setLogging(true)
     // Taken before the browser opens: a sign-out or close while it is open
     // makes its answer stale.
@@ -153,6 +156,7 @@ export function NaarAhSheet({
       haptics.actionFailed()
       setPage({ kind: 'explain', failed: true })
     } finally {
+      opening.current = false
       setLogging(false)
     }
   }
