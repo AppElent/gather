@@ -13,6 +13,7 @@
     EnergyEntry(date: PreviewData.now, glance: .price(PreviewData.energy))
     EnergyEntry(date: PreviewData.now, glance: .noPrices)
     EnergyEntry(date: PreviewData.now, glance: .stale(fetchedAt: PreviewData.fetched))
+    EnergyEntry(date: PreviewData.now, glance: .waiting)
     EnergyEntry(date: PreviewData.now, glance: .notPaired)
   }
 
@@ -23,6 +24,7 @@
     EnergyEntry(date: PreviewData.now, glance: .price(PreviewData.energy))
     EnergyEntry(date: PreviewData.now, glance: .noPrices)
     EnergyEntry(date: PreviewData.now, glance: .stale(fetchedAt: PreviewData.fetched))
+    EnergyEntry(date: PreviewData.now, glance: .waiting)
     EnergyEntry(date: PreviewData.now, glance: .notPaired)
   }
 
@@ -33,6 +35,7 @@
     EnergyEntry(date: PreviewData.now, glance: .price(PreviewData.energy))
     EnergyEntry(date: PreviewData.now, glance: .noPrices)
     EnergyEntry(date: PreviewData.now, glance: .stale(fetchedAt: PreviewData.fetched))
+    EnergyEntry(date: PreviewData.now, glance: .waiting)
     EnergyEntry(date: PreviewData.now, glance: .notPaired)
   }
 
@@ -43,6 +46,7 @@
     EnergyEntry(date: PreviewData.now, glance: .price(PreviewData.energy))
     EnergyEntry(date: PreviewData.now, glance: .noPrices)
     EnergyEntry(date: PreviewData.now, glance: .stale(fetchedAt: PreviewData.fetched))
+    EnergyEntry(date: PreviewData.now, glance: .waiting)
     EnergyEntry(date: PreviewData.now, glance: .notPaired)
   }
 

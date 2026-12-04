@@ -15,17 +15,6 @@
     "%@": {
       "shouldTranslate": false
     },
-    "%@ · tap for the code": {
-      "comment": "The card's holder, then what a tap does.",
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · tik voor de code"
-          }
-        }
-      }
-    },
     "%lld": {
       "shouldTranslate": false
     },

@@ -51,7 +51,12 @@ public struct WidgetSnapshots: Sendable {
   }
 
   public func isPaired() async -> Bool {
-    await cache.load(SharedSnapshot.modules, version: SharedSnapshot.modulesVersion) != nil
+    isPairedNow()
+  }
+
+  /// `isPaired` and `answer` without awaiting: one file read each.
+  public func isPairedNow() -> Bool {
+    cache.read(SharedSnapshot.modules, version: SharedSnapshot.modulesVersion) != nil
   }
 
   /// A Module's last answer, decoded, and when it was fetched. Nil when the
@@ -59,8 +64,14 @@ public struct WidgetSnapshots: Sendable {
   public func answer<T: Decodable>(
     _ module: String, versions: ClosedRange<Int>, as type: T.Type
   ) async -> (value: T, fetchedAt: Date)? {
+    answerNow(module, versions: versions, as: type)
+  }
+
+  public func answerNow<T: Decodable>(
+    _ module: String, versions: ClosedRange<Int>, as type: T.Type
+  ) -> (value: T, fetchedAt: Date)? {
     for version in versions.reversed() {
-      guard let snapshot = await cache.load(module, version: version) else { continue }
+      guard let snapshot = cache.read(module, version: version) else { continue }
       guard let value = try? JSONDecoder().decode(type, from: snapshot.data) else { return nil }
       return (value, snapshot.fetchedAt)
     }

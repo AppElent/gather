@@ -32,5 +32,11 @@ struct GatherWatchApp: App {
         .environmentObject(store)
         .preferredColorScheme(.dark)
     }
+    // The phone's unpair arrives while the app is closed: take it in the
+    // background, so the widgets drop the Group's data without a launch.
+    .backgroundTask(.watchConnectivity) {
+      await link.drain()
+      await store.settle()
+    }
   }
 }

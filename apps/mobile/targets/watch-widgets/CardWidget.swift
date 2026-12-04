@@ -23,17 +23,12 @@ struct CardEntity: AppEntity {
 
 /// The Group's cards, in its order, from the watch's copy.
 struct CardQuery: EntityQuery {
-  static func cards() async -> [LoyaltyCard] {
-    guard await SharedCopies.isPaired() else { return [] }
-    return await SharedCopies.answer("cards", versions: 1...1, as: CardsAnswer.self)?.value.cards ?? []
-  }
-
   func entities(for identifiers: [CardEntity.ID]) async throws -> [CardEntity] {
-    await Self.cards().filter { identifiers.contains($0.id) }.map(CardEntity.init)
+    SharedCopies.cards().filter { identifiers.contains($0.id) }.map(CardEntity.init)
   }
 
   func suggestedEntities() async throws -> [CardEntity] {
-    await Self.cards().map(CardEntity.init)
+    SharedCopies.cards().map(CardEntity.init)
   }
 }
 
@@ -72,7 +67,7 @@ struct CardProvider: AppIntentTimelineProvider {
   /// The watch has no editor for a widget's options: each card is offered as
   /// its own widget when the face is edited.
   func recommendations() -> [AppIntentRecommendation<SelectCardIntent>] {
-    let cards = Self.recommendedCards()
+    let cards = SharedCopies.cards().map(CardEntity.init)
     if cards.isEmpty {
       return [AppIntentRecommendation(intent: SelectCardIntent(), description: Text("Loyalty card"))]
     }
@@ -84,27 +79,6 @@ struct CardProvider: AppIntentTimelineProvider {
     let copy = await SharedCopies.answer("cards", versions: 1...1, as: CardsAnswer.self)
     return CardEntry(
       date: Date(), glance: .of(paired: paired, copy.map { CardGlance($0.value, chosen: configuration.card?.id) }))
-  }
-
-  /// `recommendations()` is synchronous: read the copy on this thread.
-  private static func recommendedCards() -> [CardEntity] {
-    let semaphore = DispatchSemaphore(value: 0)
-    let box = Box()
-    Task.detached {
-      box.set(await CardQuery.cards().map(CardEntity.init))
-      semaphore.signal()
-    }
-    _ = semaphore.wait(timeout: .now() + 2)
-    // On a timeout the task may still write: the lock keeps the read whole.
-    return box.get()
-  }
-
-  private final class Box: @unchecked Sendable {
-    private let lock = NSLock()
-    private var cards: [CardEntity] = []
-
-    func set(_ next: [CardEntity]) { lock.withLock { cards = next } }
-    func get() -> [CardEntity] { lock.withLock { cards } }
   }
 }
 
@@ -130,7 +104,7 @@ struct CardView: View {
     case .ready(.card(let card)): CardFace(card: card).widgetURL(WidgetLink.card(card.id).url)
     case .ready(.noCards): CardMessage(title: "Add cards on your iPhone", hint: nil)
     case .ready(.notChosen): CardMessage(title: "Choose a card", hint: "Touch and hold the watch face.")
-    case .ready(.gone): CardMessage(title: "Card not found", hint: "Touch and hold the watch face.")
+    case .ready(.gone): CardMessage(title: "Card not found", hint: nil)
     }
   }
 }
@@ -146,15 +120,8 @@ struct CardFace: View {
         CardLogo(card: card).frame(width: 36, height: 36)
         VStack(alignment: .leading, spacing: 0) {
           Text(card.storeName).font(.headline).lineLimit(1).widgetAccentable()
-          Group {
-            if let holder = card.holder, !holder.isEmpty {
-              Text("\(holder) · tap for the code")
-            } else {
-              Text("Tap for the code")
-            }
-          }
-          .foregroundStyle(WidgetTheme.muted)
-            .lineLimit(2)
+          // No holder's name on the face: only what a tap does.
+          Text("Tap for the code").foregroundStyle(WidgetTheme.muted).lineLimit(2)
         }
         Spacer(minLength: 0)
       }

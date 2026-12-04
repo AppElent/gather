@@ -59,6 +59,7 @@ struct EnergyView: View {
   var body: some View {
     switch glance {
     case .notPaired: NotPairedView()
+    case .waiting: WaitingView(title: "Electricity price")
     case .noPrices: EnergyMessage(title: "No prices yet", hint: "Choose a price source in Energy.", time: nil)
     case .stale(let fetchedAt): EnergyMessage(title: "Prices out of date", hint: "Open Gather on your watch.", time: fetchedAt)
     case .price(let moment):

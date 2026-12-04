@@ -47,6 +47,13 @@ enum SharedCopies {
   )? {
     await snapshots?.answer(id, versions: versions, as: type)
   }
+
+  /// The Group's cards, in its order; none while not paired. Synchronous for
+  /// the card widget's `recommendations()`.
+  static func cards() -> [LoyaltyCard] {
+    guard let snapshots, snapshots.isPairedNow() else { return [] }
+    return snapshots.answerNow("cards", versions: 1...1, as: CardsAnswer.self)?.value.cards ?? []
+  }
 }
 
 /// `14:30` for minutes after midnight.

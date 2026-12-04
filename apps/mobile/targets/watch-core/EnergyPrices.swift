@@ -105,10 +105,12 @@ public struct EnergyMoment: Equatable, Sendable {
 
 public enum EnergyGlance: Equatable, Sendable {
   case notPaired
+  /// Paired, but the watch app has no price copy yet.
+  case waiting
   /// No address, no price source, or no prices for today.
   case noPrices
   /// The copy no longer holds the hour now: the watch app has not synced.
-  case stale(fetchedAt: Date?)
+  case stale(fetchedAt: Date)
   case price(EnergyMoment)
 
   static let hour: TimeInterval = 3600
@@ -117,14 +119,14 @@ public enum EnergyGlance: Equatable, Sendable {
 
   public static func at(_ now: Date, answer: EnergyAnswer?, fetchedAt: Date?, paired: Bool) -> EnergyGlance {
     guard paired else { return .notPaired }
-    guard let answer else { return .stale(fetchedAt: nil) }
+    guard let answer else { return .waiting }
     let days = [answer.today, answer.tomorrow].compactMap { $0 }
     if !answer.address || days.isEmpty { return .noPrices }
     let hours = days.flatMap(\.hours)
     let at = now.timeIntervalSince1970 * 1000
     guard let index = hours.firstIndex(where: { $0.start <= at && at < $0.start + hour * 1000 }),
       let day = days.first(where: { $0.hours.contains(hours[index]) })
-    else { return .stale(fetchedAt: fetchedAt) }
+    else { return fetchedAt.map(EnergyGlance.stale) ?? .waiting }
     let current = hours[index]
     let blocks = days.compactMap(\.cheapest)
     func inBlock(_ start: Double) -> Bool { blocks.contains { $0.start <= start && start < $0.end } }

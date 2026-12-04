@@ -47,6 +47,8 @@ final class WatchStore: ObservableObject {
   /// pairing drops its answer instead of caching, showing or wiping with it.
   private var epoch = 0
   private var pausedUntil: Date?
+  /// The last pairing change, so a background wake can wait for it.
+  private var pairingWork: Task<Void, Never>?
 
   /// A hash of the key the server refused. The phone's last context still
   /// holds that key and WatchConnectivity hands it over on every launch, so
@@ -92,6 +94,12 @@ final class WatchStore: ObservableObject {
     watchNetwork()
   }
 
+  /// Waits for the last pairing change, such as an unpair's wipe: a
+  /// background wake must not end before the widgets lost the Group's data.
+  func settle() async {
+    await pairingWork?.value
+  }
+
   /// The legacy copies into the shared folder, keeping any already there.
   private static func move(_ legacy: URL, into shared: URL) {
     let files = FileManager.default
@@ -110,14 +118,14 @@ final class WatchStore: ObservableObject {
       return
     case .unpaired:
       let asked = epoch
-      Task { await wipe(phase: .notPaired, asked: asked) }
+      pairingWork = Task { await wipe(phase: .notPaired, asked: asked) }
     case .paired(let next):
       if next == pairing { return }
       if Self.hash(next.key) == UserDefaults.standard.string(forKey: Self.revokedKey) { return }
       let sameKey = next.key == pairing?.key
       if !sameKey { epoch += 1 }
       let mine = epoch
-      Task {
+      pairingWork = Task {
         // A new key may stand for another Group: nothing of the old one stays.
         if !sameKey { await wipeLocal() }
         guard epoch == mine else { return }

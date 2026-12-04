@@ -85,7 +85,7 @@ final class WidgetTimelineTests: XCTestCase {
   func testEmptyStaleAndNotPaired() throws {
     let fetched = at(8)
     XCTAssertEqual(EnergyGlance.at(at(10), answer: try answer(), fetchedAt: fetched, paired: false), .notPaired)
-    XCTAssertEqual(EnergyGlance.at(at(10), answer: nil, fetchedAt: nil, paired: true), .stale(fetchedAt: nil))
+    XCTAssertEqual(EnergyGlance.at(at(10), answer: nil, fetchedAt: nil, paired: true), .waiting)
     XCTAssertEqual(
       EnergyGlance.at(at(10), answer: EnergyAnswer(address: false, today: nil, tomorrow: nil), fetchedAt: fetched, paired: true),
       .noPrices)
