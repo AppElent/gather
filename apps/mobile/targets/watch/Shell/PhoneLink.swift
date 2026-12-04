@@ -25,7 +25,8 @@ final class PhoneLink: NSObject, WCSessionDelegate {
   /// until the session is active and has handed over what it held, at most
   /// ten seconds.
   func drain() async {
-    activate()
+    // `GatherWatchApp.init` activated the session: activating again could
+    // hand the same context over twice.
     guard WCSession.isSupported() else { return }
     for _ in 0..<100 {
       let session = WCSession.default

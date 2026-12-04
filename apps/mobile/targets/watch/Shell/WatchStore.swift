@@ -65,13 +65,17 @@ final class WatchStore: ObservableObject {
     // A build without the group keeps them in its own folder; widgets then
     // show "not paired".
     let paired = KeyStore.load()
+    let unpaired = paired == nil && KeyStore.isAbsent()
     if let shared = AppGroup.snapshotsDirectory(bundle: Bundle.main.bundleIdentifier) {
       cache = SnapshotCache(directory: shared)
       // One-shot (docs/migrations/README.md, `watch legacy snapshots`): copies
       // from before APP-1102 move to the group, so a card still opens offline
       // after the update, and the old folder goes so nothing outlives a wipe.
       // A move that fails keeps the old folder, and the next launch tries again.
-      if paired == nil || Self.move(legacy, into: shared) { try? FileManager.default.removeItem(at: legacy) }
+      // A locked Keychain is neither: the folder waits for the next launch.
+      if unpaired || (paired != nil && Self.move(legacy, into: shared)) {
+        try? FileManager.default.removeItem(at: legacy)
+      }
     } else {
       cache = SnapshotCache(directory: legacy)
     }
@@ -81,10 +85,10 @@ final class WatchStore: ObservableObject {
     phase =
       pairing != nil ? .ready : UserDefaults.standard.string(forKey: Self.revokedKey) != nil ? .revoked : .notPaired
     groupName = pairing?.groupName
-    if paired == nil {
+    if unpaired {
       // No key, yet copies may remain (an older build stopped mid-wipe):
-      // nothing of a Group outlives its key.
-      Task {
+      // nothing of a Group outlives its key. A pairing waits for it.
+      pairingWork = Task {
         await cache.wipe()
         await outbox.wipe()
         reloadWidgets()
@@ -98,6 +102,16 @@ final class WatchStore: ObservableObject {
   /// background wake must not end before the widgets lost the Group's data.
   func settle() async {
     await pairingWork?.value
+  }
+
+  /// Runs `work` once every earlier pairing change finished, so `settle`
+  /// waits for all of them: a wipe never ends behind a later no-op.
+  private func after(_ work: @escaping @MainActor () async -> Void) {
+    let previous = pairingWork
+    pairingWork = Task {
+      await previous?.value
+      await work()
+    }
   }
 
   /// The legacy copies into the shared folder, keeping any already there.
@@ -126,7 +140,7 @@ final class WatchStore: ObservableObject {
       return
     case .unpaired:
       let asked = epoch
-      pairingWork = Task { await wipe(phase: .notPaired, asked: asked) }
+      after { await self.wipe(phase: .notPaired, asked: asked) }
     case .paired(let next):
       if next == pairing { return }
       if Self.hash(next.key) == UserDefaults.standard.string(forKey: Self.revokedKey) { return }
@@ -138,7 +152,7 @@ final class WatchStore: ObservableObject {
         pairing = nil
       }
       let mine = epoch
-      pairingWork = Task {
+      after { [self] in
         // A new key may stand for another Group: nothing of the old one stays.
         if !sameKey { await wipeLocal() }
         guard epoch == mine else { return }
@@ -381,6 +395,7 @@ final class WatchStore: ObservableObject {
     await wipeLocal()
     // A new key arrived while wiping: it owns the screen now.
     guard epoch == mine else { return }
+    link = nil
     groupName = nil
     phase = next
   }

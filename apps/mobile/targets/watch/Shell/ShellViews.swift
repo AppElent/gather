@@ -11,7 +11,9 @@ struct RootView: View {
         if phase == .active { Task { await store.refresh() } }
       }
       // A tapped widget (APP-1102): the start list opens what it names.
-      .onOpenURL { url in store.link = WidgetLink(url) }
+      // Only while paired: a link kept until a later pairing would open a
+      // Module nobody asked for.
+      .onOpenURL { url in store.link = store.phase == .ready ? WidgetLink(url) : nil }
   }
 
   @ViewBuilder private var content: some View {
