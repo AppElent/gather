@@ -264,6 +264,17 @@
         }
       }
     },
+    "Card not found": {
+      "comment": "A card widget's card is no longer in the group.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaart niet gevonden"
+          }
+        }
+      }
+    },
     "Cards": {
       "comment": "Start-list row: the Loyalty cards Module.",
       "localizations": {
@@ -591,6 +602,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Te laat"
+          }
+        }
+      }
+    },
+    "Pick another card for this widget.": {
+      "comment": "Under Card not found.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een andere kaart voor deze widget."
           }
         }
       }

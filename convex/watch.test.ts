@@ -1,6 +1,7 @@
 import rateLimiter from '@convex-dev/rate-limiter/test'
 import { BARCODE_FORMATS, type BarcodeFormat } from '@gather/core/barcodes'
-import { amsterdamIsoDate } from '@gather/core/civil-date'
+import { addDays, amsterdamIsoDate } from '@gather/core/civil-date'
+import { amsterdamDayStart, energyDayQuarters } from '@gather/core/energy'
 import { readGroupRefusal, readWatchRefusal } from '@gather/core/refusals'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
@@ -408,7 +409,7 @@ describe('what ends a key', () => {
       for (const row of await ctx.db.query('memberships').collect())
         if (row.userId === a) await ctx.db.delete(row._id)
     })
-    for (const module of ['modules', 'groceries', 'today', 'cards'])
+    for (const module of ['modules', 'groceries', 'today', 'cards', 'energy'])
       await expectRefused(await get(t, module, key), 403, 'groups:not-a-member')
     await expectRefused(
       await post(t, key, {
@@ -556,6 +557,7 @@ describe('reading', () => {
         { id: 'groceries', version: 1, open: 1 },
         { id: 'today', version: 1, events: 0, tasks: 1 },
         { id: 'cards', version: 1, cards: 0 },
+        { id: 'energy', version: 1, address: false },
       ],
     })
   })
@@ -620,7 +622,7 @@ describe('reading', () => {
       sections: [{ items: [{ title: 'melk' }, { title: 'brood' }] }],
     })
     expect(await (await get(t, 'modules', key)).json()).toMatchObject({
-      modules: [{ id: 'groceries', open: 2 }, {}, {}],
+      modules: [{ id: 'groceries', open: 2 }, {}, {}, {}],
     })
   })
 
@@ -784,6 +786,176 @@ describe('reading', () => {
       { storeName: 'B', barcode: { size: 21, quiet: 4 } },
       { storeName: 'C', number: 'broken', barcode: null },
     ])
+  })
+})
+
+/** 10:30 in Amsterdam on 23 November 2026. */
+const ENERGY_NOW = Date.parse('2026-11-23T09:30:00Z')
+const ENERGY_DAY = '2026-11-23'
+const QUARTER_MS = 900_000
+
+/**
+ * A whole Amsterdam day of quarter prices: `hourPrice(hour)` per hour. Market
+ * rows belong to no Group; an account feed's rows belong to its feed.
+ */
+async function seedPrices(
+  t: Harness,
+  day: string,
+  hourPrice: (hour: number) => number,
+  { provider = 'energyzero', feedId }: { provider?: string; feedId?: Id<'energyPriceFeeds'> } = {},
+) {
+  await t.run(async (ctx) => {
+    for (let index = 0; index < energyDayQuarters(day); index += 1)
+      await ctx.db.insert('energyPrices', {
+        provider,
+        feedId,
+        carrier: 'electricity',
+        start: amsterdamDayStart(day) + index * QUARTER_MS,
+        minutes: 15,
+        eurPerUnit: hourPrice(Math.floor(index / 4)),
+      })
+  })
+}
+
+const site = (t: Harness, groupId: Id<'groups'>, userId: Id<'users'>) =>
+  t.run((ctx) =>
+    ctx.db.insert('energySites', {
+      groupId,
+      name: 'Thuis',
+      createdByUserId: userId,
+      order: 0,
+    }),
+  )
+
+interface EnergyAnswer {
+  version: number
+  address: boolean
+  basis: string | null
+  today: {
+    day: string
+    average: number
+    cheapest: { start: number; end: number } | null
+    hours: { start: number; price: number; judgement: string }[]
+  } | null
+  tomorrow: EnergyAnswer['today']
+}
+
+const energyOf = async (t: Harness, key: string) => {
+  const response = await get(t, 'energy', key)
+  expect(response.status).toBe(200)
+  expect(response.headers.get('cache-control')).toBe('no-store')
+  return (await response.json()) as EnergyAnswer
+}
+
+describe('energy (APP-1102)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: ENERGY_NOW, toFake: ['Date'] })
+  })
+
+  test("answers today's hours with their judgement and the cheapest block", async () => {
+    const { t, a, home } = await setup()
+    await site(t, home, a)
+    // Cheap from 13:00 to 16:00, dear from 18:00 to 20:00.
+    const price = (hour: number) =>
+      hour >= 13 && hour < 16 ? 0.1 : hour >= 18 && hour < 20 ? 0.4 : 0.2
+    await seedPrices(t, ENERGY_DAY, price)
+    const { key } = await pair(t)
+
+    const answer = await energyOf(t, key)
+
+    expect(answer).toMatchObject({ version: 1, address: true, basis: 'market', tomorrow: null })
+    const today = answer.today!
+    expect(today.day).toBe(ENERGY_DAY)
+    expect(today.hours).toHaveLength(24)
+    expect(today.cheapest).toEqual({
+      start: amsterdamDayStart(ENERGY_DAY) + 13 * 3_600_000,
+      end: amsterdamDayStart(ENERGY_DAY) + 16 * 3_600_000,
+    })
+    expect(today.hours[10]).toMatchObject({ price: 0.2, judgement: 'average' })
+    expect(today.hours[13]).toMatchObject({ price: 0.1, judgement: 'cheap' })
+    expect(today.hours[18]).toMatchObject({ price: 0.4, judgement: 'expensive' })
+    expect(today.average).toBeCloseTo((0.1 * 3 + 0.4 * 2 + 0.2 * 19) / 24)
+  })
+
+  test('adds tomorrow once it is whole, and leaves out a day that is not', async () => {
+    const { t, a, home } = await setup()
+    await site(t, home, a)
+    await seedPrices(t, ENERGY_DAY, () => 0.2)
+    await seedPrices(t, addDays(ENERGY_DAY, 1), (hour) => (hour === 3 ? 0.05 : 0.25))
+    const { key } = await pair(t)
+    const { tomorrow } = await energyOf(t, key)
+    expect(tomorrow?.day).toBe(addDays(ENERGY_DAY, 1))
+    expect(tomorrow?.hours).toHaveLength(24)
+
+    // Half of the day after is no day at all.
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query('energyPrices').collect())
+        if (row.start >= amsterdamDayStart(addDays(ENERGY_DAY, 1)) + 12 * 3_600_000)
+          await ctx.db.delete(row._id)
+    })
+    expect((await energyOf(t, key)).tomorrow).toBeNull()
+  })
+
+  test('says so when the Group has no address, or no prices yet', async () => {
+    const { t, a, home } = await setup()
+    const { key } = await pair(t)
+    expect(await energyOf(t, key)).toEqual({
+      version: 1,
+      address: false,
+      basis: null,
+      today: null,
+      tomorrow: null,
+    })
+    await site(t, home, a)
+    expect(await energyOf(t, key)).toEqual({
+      version: 1,
+      address: true,
+      basis: null,
+      today: null,
+      tomorrow: null,
+    })
+    expect(await (await get(t, 'modules', key)).json()).toMatchObject({
+      modules: expect.arrayContaining([{ id: 'energy', version: 1, address: true }]),
+    })
+  })
+
+  test("never reaches another Group's own prices", async () => {
+    const { t, a, b, home, shed } = await setup()
+    await site(t, home, a)
+    const shedSite = await site(t, shed, b)
+    const feedId = await t.run((ctx) =>
+      ctx.db.insert('energyPriceFeeds', {
+        groupId: shed,
+        siteId: shedSite,
+        provider: 'tibber',
+        scope: 'account',
+        secret: 'tibber-key-of-bob-0123456789',
+        includesTaxes: true,
+        status: 'ok',
+      }),
+    )
+    await seedPrices(t, ENERGY_DAY, () => 0.2)
+    await seedPrices(t, ENERGY_DAY, () => 0.99, { provider: 'tibber', feedId })
+
+    const alices = await energyOf(t, (await pair(t)).key)
+    expect(alices.today?.hours.every((hour) => hour.price === 0.2)).toBe(true)
+
+    const bobs = await energyOf(
+      t,
+      (await pair(t, { as: bob, groupSlug: 'shed-653', installId: 'watch-install-2' })).key,
+    )
+    expect(bobs.today?.hours.every((hour) => hour.price === 0.99)).toBe(true)
+  })
+
+  test('refuses a revoked key, and no key at all', async () => {
+    const { t, a, home } = await setup()
+    await site(t, home, a)
+    await seedPrices(t, ENERGY_DAY, () => 0.2)
+    const { key, deviceId } = await pair(t)
+    expect((await get(t, 'energy', key)).status).toBe(200)
+    await t.withIdentity(alice).mutation(api.watch.revoke, { deviceId })
+    await expectRefused(await get(t, 'energy', key), 401, 'groups:not-signed-in')
+    await expectRefused(await get(t, 'energy'), 401, 'groups:not-signed-in')
   })
 })
 

@@ -6,6 +6,9 @@ import WatchConnectivity
 /// which the system delivers even when this app was not running.
 final class PhoneLink: NSObject, WCSessionDelegate {
   private let receive: @MainActor (PhoneMessage) -> Void
+  /// The last hand-over to the store; the delegate calls in on its own queue.
+  private let lock = NSLock()
+  private var delivered: Task<Void, Never>?
 
   init(receive: @escaping @MainActor (PhoneMessage) -> Void) {
     self.receive = receive
@@ -18,10 +21,26 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     WCSession.default.activate()
   }
 
+  /// For a background wake (`.backgroundTask(.watchConnectivity)`): waits
+  /// until the session is active and has handed over what it held, at most
+  /// ten seconds.
+  func drain() async {
+    // `GatherWatchApp.init` activated the session: activating again could
+    // hand the same context over twice.
+    guard WCSession.isSupported() else { return }
+    for _ in 0..<100 {
+      let session = WCSession.default
+      if session.activationState == .activated, !session.hasContentPending { break }
+      try? await Task.sleep(for: .milliseconds(100))
+    }
+    await lock.withLock { delivered }?.value
+  }
+
   private func deliver(_ context: [String: Any]) {
     guard !context.isEmpty else { return }
     let message = PhoneContext.read(context)
-    Task { @MainActor in self.receive(message) }
+    let task = Task { @MainActor in self.receive(message) }
+    lock.withLock { delivered = task }
   }
 
   func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

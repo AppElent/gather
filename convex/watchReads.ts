@@ -13,6 +13,12 @@ import {
   orderForDay,
 } from '@gather/core/calendar'
 import { addDays, compareIsoDates } from '@gather/core/civil-date'
+import {
+  amsterdamDayOf,
+  averageEnergyPrice,
+  cheapestEnergyBlock,
+  judgeEnergyPrice,
+} from '@gather/core/energy'
 import { aisleOrder } from '@gather/core/groceries'
 import {
   aisleOf,
@@ -28,6 +34,9 @@ import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { internalQuery, type QueryCtx } from './_generated/server'
 import { clockOnDate, occurrencesIn } from './lib/calendar'
+import { priceDay } from './lib/energyPriceDay'
+import { priceFeedOf } from './lib/energyPriceRows'
+import { primarySiteOf } from './lib/energyUsage'
 import { isGroceryList, OPEN_ITEMS_SCAN_LIMIT } from './lib/groceryCategories'
 import { completionDay, withEverChecked } from './lib/taskRepeat'
 import {
@@ -50,7 +59,12 @@ const args = { keyHash: v.string() }
 const dayArgs = { keyHash: v.string(), now: v.number() }
 
 /** The version of each Module's answer; it moves when a shape changes. */
-export const WATCH_MODULES = { groceries: 1, today: 1, cards: 1 } as const
+export const WATCH_MODULES = {
+  groceries: 1,
+  today: 1,
+  cards: 1,
+  energy: 1,
+} as const
 
 async function openGroceries(ctx: QueryCtx, list: Doc<'taskLists'>) {
   return await ctx.db
@@ -194,6 +208,12 @@ export const modules = internalQuery({
             version: WATCH_MODULES.cards,
             cards: cards.length,
           },
+          {
+            id: 'energy' as const,
+            version: WATCH_MODULES.energy,
+            /** Whether the Group has an address Energy can price. */
+            address: (await primarySiteOf(ctx, caller.group._id)) !== null,
+          },
         ],
       },
     }
@@ -310,6 +330,76 @@ export const cards = internalQuery({
           number: card.cardNumber,
           format: card.barcodeFormat,
         })),
+      },
+    }
+  },
+})
+
+/**
+ * One day of electricity prices as the watch's widgets draw it (APP-1102):
+ * each hour with its judgement against the day's average, and the day's
+ * cheapest block of hours. The watch makes one timeline entry per hour from
+ * it, so the widget moves on without the network.
+ */
+function watchPriceDay(day: NonNullable<Awaited<ReturnType<typeof priceDay>>>) {
+  const average = averageEnergyPrice(day.hours) ?? 0
+  const cheapest = cheapestEnergyBlock(day.hours)
+  return {
+    day: day.day,
+    average,
+    cheapest: cheapest ? { start: cheapest.start, end: cheapest.end } : null,
+    hours: day.hours.map((hour) => ({
+      start: hour.start,
+      price: hour.price,
+      judgement: judgeEnergyPrice(hour.price, average).judgement,
+    })),
+  }
+}
+
+/**
+ * The address's electricity prices per hour today and tomorrow, as Prices
+ * shows them (`lib/energyPriceDay.ts`): all-in with a dynamic contract, else
+ * the market price. A day that is not complete is null; `address` is false
+ * while the Group has none. Days are Amsterdam days, as every price is.
+ */
+export const energy = internalQuery({
+  args: dayArgs,
+  handler: async (ctx, { keyHash, now }) => {
+    const caller = await resolveWatch(ctx, keyHash)
+    if (!caller.ok) return caller
+    const site = await primarySiteOf(ctx, caller.group._id)
+    if (!site)
+      return {
+        ok: true as const,
+        data: {
+          version: WATCH_MODULES.energy,
+          address: false,
+          basis: null,
+          today: null,
+          tomorrow: null,
+        },
+      }
+    const [feed, contracts] = await Promise.all([
+      priceFeedOf(ctx, site._id),
+      ctx.db
+        .query('energyContracts')
+        .withIndex('by_site_validFrom', (q) => q.eq('siteId', site._id))
+        .collect(),
+    ])
+    const day = amsterdamDayOf(now)
+    const [today, tomorrow] = await Promise.all([
+      priceDay(ctx, feed, contracts, day),
+      priceDay(ctx, feed, contracts, addDays(day, 1)),
+    ])
+    return {
+      ok: true as const,
+      data: {
+        version: WATCH_MODULES.energy,
+        address: true,
+        /** `market`: no dynamic contract, so a price excl. VAT and taxes. */
+        basis: today?.basis ?? tomorrow?.basis ?? null,
+        today: today ? watchPriceDay(today) : null,
+        tomorrow: tomorrow ? watchPriceDay(tomorrow) : null,
       },
     }
   },

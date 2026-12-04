@@ -26,6 +26,12 @@ public actor SnapshotCache {
   }
 
   public func load(_ module: String, version: Int) -> Snapshot? {
+    read(module, version: version)
+  }
+
+  /// `load` without the actor hop, for a caller that must answer at once (a
+  /// widget's synchronous `recommendations()`). It only reads one file.
+  public nonisolated func read(_ module: String, version: Int) -> Snapshot? {
     guard let data = LocalFile.read(url(module)),
       let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data),
       snapshot.version == version
@@ -38,7 +44,7 @@ public actor SnapshotCache {
     LocalFile.remove(directory)
   }
 
-  private func url(_ module: String) -> URL {
+  private nonisolated func url(_ module: String) -> URL {
     let safe = String(module.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(32))
     return directory.appendingPathComponent("\(safe.isEmpty ? "_" : safe).json")
   }

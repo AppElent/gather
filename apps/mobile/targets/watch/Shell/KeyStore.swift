@@ -37,6 +37,14 @@ enum KeyStore {
     return try? JSONDecoder().decode(Pairing.self, from: data)
   }
 
+  /// True only when the Keychain says there is no key; a locked Keychain
+  /// (a background wake before the first unlock) is not "unpaired".
+  static func isAbsent() -> Bool {
+    var read = query
+    read[kSecMatchLimit as String] = kSecMatchLimitOne
+    return SecItemCopyMatching(read as CFDictionary, nil) == errSecItemNotFound
+  }
+
   static func delete() {
     SecItemDelete(query as CFDictionary)
   }

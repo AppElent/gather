@@ -1,6 +1,6 @@
 /**
  * The application context the phone hands the watch (APP-654). The watch
- * reads it in `targets/watch/Core/Pairing.swift` (`PhoneContext`); the keys
+ * reads it in `targets/watch-core/Pairing.swift` (`PhoneContext`); the keys
  * here and there must match. The pairing UI (APP-658) calls `watch.pair` and
  * sends `watchPairingContext(...)` through `modules/watch-connectivity`.
  */

@@ -6,9 +6,14 @@ struct RootView: View {
   @Environment(\.scenePhase) private var scenePhase
 
   var body: some View {
-    content.onChange(of: scenePhase) { _, phase in
-      if phase == .active { Task { await store.refresh() } }
-    }
+    content
+      .onChange(of: scenePhase) { _, phase in
+        if phase == .active { Task { await store.refresh() } }
+      }
+      // A tapped widget (APP-1102): the start list opens what it names.
+      // Only while paired: a link kept until a later pairing would open a
+      // Module nobody asked for.
+      .onOpenURL { url in store.link = store.phase == .ready ? WidgetLink(url) : nil }
   }
 
   @ViewBuilder private var content: some View {
@@ -116,15 +121,73 @@ struct StartList: View {
       .navigationDestination(for: String.self) { id in
         if let module = WatchModules.module(id) {
           module.root(store).navigationTitle(module.name)
+        } else if id.hasPrefix(Self.cardPrefix) {
+          LinkedCardScreen(id: String(id.dropFirst(Self.cardPrefix.count)))
         }
       }
     }
-    .onChange(of: path) { _, next in lastModule = next.last ?? "" }
+    .onChange(of: path) { _, next in lastModule = next.first ?? "" }
     .onChange(of: store.modules.map(\.id), initial: true) { _, ids in
       // Once, as soon as the Module used last is on the list again.
-      guard !restored, !ids.isEmpty else { return }
+      guard !ids.isEmpty else { return }
+      // A widget tapped on a cold launch waited for the list.
+      if let link = store.link { return follow(link) }
+      guard !restored else { return }
       restored = true
       if ids.contains(lastModule) { path = [lastModule] }
+    }
+    .onChange(of: store.link, initial: true) { _, link in
+      if let link { follow(link) }
+    }
+  }
+
+  /// Opens what a tapped widget names. A Module link stays in the store until
+  /// the list of Modules is known, also across an error screen.
+  private func follow(_ link: WidgetLink) {
+    switch link {
+    case .card(let id):
+      path = ["cards", Self.cardPrefix + id]
+    case .module(let id):
+      guard !store.modules.isEmpty else { return }
+      // A Module without a watch screen (Energy) opens the list itself.
+      let opens = WatchModules.module(id) != nil && store.modules.contains { $0.id == id }
+      path = opens ? [id] : []
+    }
+    store.link = nil
+    restored = true
+  }
+
+  /// A card opened from its widget: `card:<id>` on the path, after the list.
+  private static let cardPrefix = "card:"
+}
+
+/// The card a widget named, from the last copy: the code shows at the till
+/// without waiting for the network.
+struct LinkedCardScreen: View {
+  let id: String
+  @EnvironmentObject private var store: WatchStore
+  @State private var card: LoyaltyCard?
+  @State private var looked = false
+
+  var body: some View {
+    Group {
+      if let card {
+        CardScreen(card: card)
+      } else if looked {
+        MessageScreen(
+          icon: "barcode", title: String(localized: "Card not found"),
+          detail: String(localized: "Pick another card for this widget."))
+      } else {
+        ProgressView().tint(Theme.accent)
+      }
+    }
+    .task {
+      if let module = WatchModules.module("cards"), let copy = await store.cached(module),
+        let answer = try? JSONDecoder().decode(CardsAnswer.self, from: copy.data)
+      {
+        card = answer.cards.first { $0.id == id }
+      }
+      looked = true
     }
   }
 }

@@ -1,0 +1,163 @@
+import Foundation
+
+/// `GET /watch/v1/energy` (APP-1102): the address's electricity prices per
+/// hour, today and tomorrow, each hour judged against its day's average, and
+/// each day's cheapest block. Times are milliseconds since 1970.
+public struct EnergyAnswer: Codable, Equatable, Sendable {
+  public struct Hour: Codable, Equatable, Sendable {
+    public let start: Double
+    /// Euro per kWh, all-in with a dynamic contract, else the market price.
+    public let price: Double
+    /// `cheap`, `average` or `expensive`.
+    public let judgement: String
+
+    public init(start: Double, price: Double, judgement: String) {
+      self.start = start
+      self.price = price
+      self.judgement = judgement
+    }
+  }
+
+  public struct Block: Codable, Equatable, Sendable {
+    public let start: Double
+    public let end: Double
+
+    public init(start: Double, end: Double) {
+      self.start = start
+      self.end = end
+    }
+  }
+
+  public struct Day: Codable, Equatable, Sendable {
+    public let day: String
+    public let average: Double
+    public let cheapest: Block?
+    public let hours: [Hour]
+
+    public init(day: String, average: Double, cheapest: Block?, hours: [Hour]) {
+      self.day = day
+      self.average = average
+      self.cheapest = cheapest
+      self.hours = hours
+    }
+  }
+
+  public let version: Int
+  /// False while the Group has no address.
+  public let address: Bool
+  public let basis: String?
+  public let today: Day?
+  public let tomorrow: Day?
+
+  public init(version: Int = 1, address: Bool, basis: String? = nil, today: Day?, tomorrow: Day?) {
+    self.version = version
+    self.address = address
+    self.basis = basis
+    self.today = today
+    self.tomorrow = tomorrow
+  }
+}
+
+public enum EnergyJudgement: String, Equatable, Sendable {
+  case cheap, average, expensive
+}
+
+/// One hour of the electricity widget (`W1102-Energie`).
+public struct EnergyMoment: Equatable, Sendable {
+  public struct Bar: Equatable, Sendable {
+    public let start: Date
+    public let price: Double
+    /// Filled ink: in the cheapest block.
+    public let cheapest: Bool
+    /// An ink outline: the hour now.
+    public let current: Bool
+  }
+
+  /// What the inline line says after the price.
+  public enum Inline: Equatable, Sendable {
+    /// "goedkoopst 14:00": the next cheapest block starts then.
+    case cheapestAt(Date)
+    /// "goedkoop tot 17:00": inside the cheapest block.
+    case cheapUntil(Date)
+    /// The price alone: today's block is over and tomorrow is not known.
+    case none
+  }
+
+  public let hourStart: Date
+  /// Euro per kWh.
+  public let price: Double
+  public let judgement: EnergyJudgement
+  /// Up to eight hours from this one.
+  public let bars: [Bar]
+  /// Today's cheapest and dearest hour, for the gauge.
+  public let low: Double
+  public let high: Double
+  /// The block the rectangular widget names: today's until it is over, then
+  /// tomorrow's once known.
+  public let block: DateInterval?
+  public let inline: Inline
+  /// Smart Stack: high during the cheapest block and the hour before it.
+  public let relevance: Double
+
+  /// The price in whole cents, as the widgets write it.
+  public var cents: Int { Int((price * 100).rounded()) }
+}
+
+public enum EnergyGlance: Equatable, Sendable {
+  case notPaired
+  /// Paired, but the watch app has no price copy yet.
+  case waiting
+  /// No address, no price source, or no prices for today.
+  case noPrices
+  /// The copy no longer holds the hour now: the watch app has not synced.
+  case stale(fetchedAt: Date)
+  case price(EnergyMoment)
+
+  static let hour: TimeInterval = 3600
+  /// Bars on the rectangular widget.
+  static let barCount = 8
+
+  public static func at(_ now: Date, answer: EnergyAnswer?, fetchedAt: Date?, paired: Bool) -> EnergyGlance {
+    guard paired else { return .notPaired }
+    guard let answer else { return .waiting }
+    let days = [answer.today, answer.tomorrow].compactMap { $0 }
+    if !answer.address || days.isEmpty { return .noPrices }
+    let hours = days.flatMap(\.hours)
+    let at = now.timeIntervalSince1970 * 1000
+    guard let index = hours.firstIndex(where: { $0.start <= at && at < $0.start + hour * 1000 }),
+      let day = days.first(where: { $0.hours.contains(hours[index]) })
+    else { return fetchedAt.map(EnergyGlance.stale) ?? .waiting }
+    let current = hours[index]
+    let blocks = days.compactMap(\.cheapest)
+    func inBlock(_ start: Double) -> Bool { blocks.contains { $0.start <= start && start < $0.end } }
+    let bars = hours[index..<min(hours.count, index + barCount)].map { hour in
+      EnergyMoment.Bar(
+        start: date(hour.start), price: hour.price, cheapest: inBlock(hour.start), current: hour == current)
+    }
+    // Today's block while it lasts, then tomorrow's; tomorrow is the second day.
+    let upcoming = blocks.first { $0.end > at }
+    let inline: EnergyMoment.Inline =
+      upcoming.map { $0.start <= at ? .cheapUntil(date($0.end)) : .cheapestAt(date($0.start)) } ?? .none
+    let soon = upcoming.map { $0.start - hour * 1000 <= at } ?? false
+    let prices = day.hours.map(\.price)
+    return .price(
+      EnergyMoment(
+        hourStart: date(current.start), price: current.price,
+        judgement: EnergyJudgement(rawValue: current.judgement) ?? .average,
+        bars: Array(bars), low: prices.min() ?? current.price, high: prices.max() ?? current.price,
+        block: upcoming.map { DateInterval(start: date($0.start), end: date($0.end)) }, inline: inline,
+        relevance: soon ? 1 : 0.2))
+  }
+
+  /// The moments the widget changes: now, every hour the copy holds after
+  /// it, and the end of the last one, when the copy goes stale.
+  public static func timeline(from now: Date, answer: EnergyAnswer?) -> [Date] {
+    let starts = [answer?.today, answer?.tomorrow].compactMap { $0 }.flatMap(\.hours).map { date($0.start) }
+    var dates = [now]
+    dates += starts.filter { $0 > now }
+    if let last = starts.last, last.addingTimeInterval(hour) > now { dates.append(last.addingTimeInterval(hour)) }
+    return dates
+  }
+
+  static func date(_ milliseconds: Double) -> Date { Date(timeIntervalSince1970: milliseconds / 1000) }
+}
