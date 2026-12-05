@@ -45,6 +45,7 @@ Convex arguments are never captured.
 | Other errors | The thrown message, redacted and cut to 500 characters, plus the stack. **Never interpolate user content into an `Error` message** — a message authored in code is sent as written |
 | Request | Method and URL without query or fragment. URL paths can hold opaque ids (a recipe id), never names |
 | Phone problem reports | Sent only when the member taps Send report: the typed message (redacted like an error message), the screenshot they took if any, and the route. Feedback skips `beforeSend`, so `sanitizeFeedbackEvent` runs as a global event processor: no contact email or name, the URL without its query string, then the same scrub as an error |
+| Phone Naar AH login | One message per failed AH login (APP-1092): the fixed text `Naar AH login: <stage>` and tags `ah_stage` and, when AH answered, `ah_status`. Never the code, token, AH address or headers (`reportAhLogin` in `apps/mobile/src/observability/report.ts`) |
 | Tags / release | `app`, `environment`, release SHA, HTTP status on SSR 5xx | Adding a field to `BREADCRUMB_DATA_KEYS` or turning on replay is a
 privacy change: update this table and Gather's rows of the shared privacy policy
 in AppElent/appelent-site (`apps/www/src/i18n/en.ts` and `nl.ts`, APP-630).

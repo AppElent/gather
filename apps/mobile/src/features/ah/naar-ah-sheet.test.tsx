@@ -26,6 +26,7 @@ const state = vi.hoisted(() => ({
   opened: [] as string[],
   confirm: null as null | (() => void),
   authPending: null as null | Promise<{ type: string; url?: string }>,
+  reports: [] as unknown[][],
 }))
 
 vi.mock('@clerk/expo', () => ({ useAuth: () => ({ userId: 'user_1' }) }))
@@ -139,6 +140,9 @@ vi.mock('../../observability/native-presentation', () => ({
     return state.authPending ?? state.auth
   },
 }))
+vi.mock('../../observability/report', () => ({
+  reportAhLogin: (...args: unknown[]) => state.reports.push(args),
+}))
 vi.mock('../../i18n', async () => {
   const { fmt, plural } = await import('@gather/core/i18n')
   return {
@@ -207,6 +211,7 @@ beforeEach(() => {
   state.opened = []
   state.confirm = null
   state.authPending = null
+  state.reports = []
 })
 
 describe('NaarAhSheet', () => {
@@ -233,7 +238,7 @@ describe('NaarAhSheet', () => {
     view.unmount()
   })
 
-  test('a cancelled login stores nothing', async () => {
+  test('a cancelled login stores nothing, and points at the paste route', async () => {
     state.auth = { type: 'cancel' }
     const view = mount(<NaarAhSheet items={items(1)} onClose={() => {}} />)
     await until(() => find(view, 'ah-login') !== null)
@@ -241,6 +246,58 @@ describe('NaarAhSheet', () => {
     await settle()
     expect(state.stored).toBeNull()
     expect(find(view, 'ah-login')).not.toBeNull()
+    expect(view.container.textContent).toContain(words.loginDismissed)
+    expect(state.reports).toEqual([['dismissed']])
+    view.unmount()
+  })
+
+  test.each([
+    [
+      'no code in the answer',
+      { type: 'success', url: 'appie://login-exit?error=denied' },
+      () => ({ status: 200, body: {} }) as AhResponse,
+      [['no-code']],
+      words.loginNoCode,
+    ],
+    [
+      'AH refuses the code',
+      undefined,
+      () => ({ status: 400, body: { message: 'Incorrect request' } }) as AhResponse,
+      [['refused', 400]],
+      'AH refused the login code (error 400)',
+    ],
+    [
+      'AH answers without a token',
+      undefined,
+      () => ({ status: 200, body: null }) as AhResponse,
+      [['unreadable', 200]],
+      words.loginFailed,
+    ],
+    [
+      'no connection',
+      undefined,
+      () => ({ status: 'offline' }) as AhResponse,
+      [['offline', undefined]],
+      words.loginOffline,
+    ],
+  ])('a login that stops at %s says so, and reports only the stage', async (
+    _name,
+    auth,
+    answer,
+    reports,
+    message,
+  ) => {
+    if (auth) state.auth = auth
+    state.answer = answer
+    const view = mount(<NaarAhSheet items={items(1)} onClose={() => {}} />)
+    await until(() => find(view, 'ah-login') !== null)
+    press(view, 'ah-login')
+    await until(() => state.reports.length > 0)
+    await settle()
+    expect(state.reports).toEqual(reports)
+    expect(JSON.stringify(state.reports)).not.toContain('c-1')
+    expect(view.container.textContent).toContain(message)
+    expect(state.stored).toBeNull()
     view.unmount()
   })
 
@@ -262,6 +319,36 @@ describe('NaarAhSheet', () => {
     press(view, 'ah-paste-submit')
     await until(() => find(view, 'ah-push') !== null)
     expect(JSON.parse(state.requests[0]?.body ?? '').code).toBe('pasted')
+    view.unmount()
+  })
+
+  test('the paste route shares the login link for a computer', async () => {
+    const view = mount(<NaarAhSheet items={items(1)} onClose={() => {}} />)
+    await until(() => find(view, 'ah-login-trouble') !== null)
+    press(view, 'ah-login-trouble')
+    expect(view.container.textContent).toContain(words.pasteStep1)
+    press(view, 'ah-paste-share')
+    expect(state.shared).toEqual([
+      'https://mock.test/secure/oauth/authorize?client_id=appie&redirect_uri=appie%3A%2F%2Flogin-exit&response_type=code',
+    ])
+    view.unmount()
+  })
+
+  test('an expired pasted code says so', async () => {
+    state.answer = () => ({ status: 400, body: {} })
+    const view = mount(<NaarAhSheet items={items(1)} onClose={() => {}} />)
+    await until(() => find(view, 'ah-login-trouble') !== null)
+    press(view, 'ah-login-trouble')
+    const input = find(view, 'ah-paste-field') as HTMLInputElement
+    act(() => {
+      input.value = 'appie://login-exit?code=old'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    press(view, 'ah-paste-submit')
+    await until(() => state.reports.length > 0)
+    await settle()
+    expect(state.reports).toEqual([['refused', 400]])
+    expect(view.container.textContent).toContain(words.pasteInvalid)
     view.unmount()
   })
 

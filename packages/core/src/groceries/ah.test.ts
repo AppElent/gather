@@ -81,19 +81,25 @@ describe('login', () => {
       code: 'the-code',
     })
     expect(session).toEqual({
-      accessToken: 'a',
-      refreshToken: 'r',
-      expiresAt: NOW + 604798 * 1000,
+      kind: 'ok',
+      session: {
+        accessToken: 'a',
+        refreshToken: 'r',
+        expiresAt: NOW + 604798 * 1000,
+      },
     })
   })
 
-  test('a refused code is no session', async () => {
+  test('a code that is no session says how AH answered', async () => {
     await expect(
       exchangeAhCode('x', 'i', async () => ({ status: 400, body: {} }), NOW),
-    ).resolves.toBeNull()
+    ).resolves.toEqual({ kind: 'refused', status: 400 })
     await expect(
       exchangeAhCode('x', 'i', async () => ({ status: 'offline' }), NOW),
-    ).resolves.toBeNull()
+    ).resolves.toEqual({ kind: 'offline' })
+    await expect(
+      exchangeAhCode('x', 'i', async () => ({ status: 200, body: '<html>' }), NOW),
+    ).resolves.toEqual({ kind: 'unreadable', status: 200 })
   })
 })
 

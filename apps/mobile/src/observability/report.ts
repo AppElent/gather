@@ -2,6 +2,7 @@ import {
   type ConvexCallFailure,
   withholdConvexCallFailure,
 } from '@gather/core/convex-failures'
+import type { AhLoginStage } from '@gather/core/grocery-ah'
 import * as Sentry from '@sentry/react-native'
 
 const reported = new WeakSet<Error>()
@@ -46,5 +47,26 @@ function send(error: unknown, failure?: ConvexCallFailure) {
     })
   } catch {
     // Reporting must never break the UI path that called it.
+  }
+}
+
+/**
+ * Where a Naar AH login stopped (APP-1092): the stage and AH's HTTP status,
+ * nothing else. The code, the token, AH's addresses and headers stay on the
+ * phone; the message is a fixed string, so nothing typed or returned can be
+ * in it. A dismissed browser is a breadcrumb-weight `info`; the rest warn.
+ */
+export function reportAhLogin(stage: AhLoginStage, status?: number) {
+  try {
+    Sentry.captureMessage(`Naar AH login: ${stage}`, {
+      level: stage === 'dismissed' ? 'info' : 'warning',
+      tags: {
+        feature: 'naar-ah',
+        ah_stage: stage,
+        ...(typeof status === 'number' ? { ah_status: String(status) } : {}),
+      },
+    })
+  } catch {
+    // Reporting must never break the login it describes.
   }
 }

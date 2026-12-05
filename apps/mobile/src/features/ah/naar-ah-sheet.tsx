@@ -15,6 +15,7 @@ import {
   AH_BATCH_SIZE,
   AH_REDIRECT_URI,
   type AhListItem,
+  type AhLoginStage,
   type AhPushResult,
   ahAuthorizeUrl,
   ahCopyText,
@@ -23,13 +24,14 @@ import {
   pushToAh,
 } from '@gather/core/grocery-ah'
 import { useEffect, useRef, useState } from 'react'
-import { Linking, Share, StyleSheet, Text, View } from 'react-native'
+import { Share, StyleSheet, Text, View } from 'react-native'
 
 import { NativeSheet } from '../../components/NativeSheet'
 import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { haptics } from '../../feedback/haptics'
 import { fmt, plural, useI18n } from '../../i18n'
 import { openAuthSessionAsync } from '../../observability/native-presentation'
+import { reportAhLogin } from '../../observability/report'
 import { UI_ICONS } from '../../theme/icons'
 import { SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
@@ -44,9 +46,12 @@ import {
 } from './ah-session-store'
 import { ahHosts, fetchAh } from './ah-transport'
 
+/** Where a login stopped, and AH's HTTP status when it answered. */
+type LoginFailure = { stage: AhLoginStage; status?: number }
+
 type Page =
   | { kind: 'loading' }
-  | { kind: 'explain'; failed?: boolean }
+  | { kind: 'explain'; failed?: LoginFailure }
   | { kind: 'paste' }
   | { kind: 'confirm' }
   | { kind: 'pushing'; sent: number; count: number }
@@ -101,31 +106,45 @@ export function NaarAhSheet({
     }
   }, [userId])
 
-  /** A login code becomes this account's session, then the confirm. */
+  /**
+   * A login code becomes this account's session, then the confirm. Null when
+   * it did (or the answer came too late to matter); otherwise where it
+   * stopped, already reported.
+   */
   const link = async (
     code: string,
     at: number = epoch.current,
-  ): Promise<boolean> => {
-    if (!userId || linking.current || at !== epoch.current) return false
+  ): Promise<LoginFailure | null> => {
+    if (!userId || linking.current || at !== epoch.current) return null
     linking.current = true
     try {
       const installationId = await ahInstallationId()
-      const next = await exchangeAhCode(
+      const answer = await exchangeAhCode(
         code,
         installationId,
         fetchAh,
         Date.now(),
         ahHosts(),
       )
-      if (!next) return false
-      if (at !== epoch.current) return true
-      const stored = { ...next, userId, linkedAt: Date.now() }
+      if (answer.kind !== 'ok') {
+        const failure: LoginFailure =
+          answer.kind === 'offline'
+            ? { stage: 'offline' }
+            : { stage: answer.kind, status: answer.status }
+        reportAhLogin(failure.stage, failure.status)
+        return failure
+      }
+      if (at !== epoch.current) return null
+      const stored = { ...answer.session, userId, linkedAt: Date.now() }
       await saveAhSession(stored)
       setSession(stored)
       // A failed push's unsent rest stays: the new login sends only that.
       haptics.itemSaved()
       setPage({ kind: 'confirm' })
-      return true
+      return null
+    } catch {
+      reportAhLogin('threw')
+      return { stage: 'threw' }
     } finally {
       linking.current = false
     }
@@ -144,17 +163,25 @@ export function NaarAhSheet({
         ahAuthorizeUrl(ahHosts()),
         AH_REDIRECT_URI,
       )
-      // Cancel: back to the explainer, nothing stored.
-      if (result.type !== 'success') return
-      const code = parseAhCallback(result.url)
       if (at !== epoch.current) return
-      if (!code || !(await link(code, at))) {
+      // Closed without an answer: the Member cancelled, or the AH app on
+      // this phone took the appie:// redirect. Nothing is stored either way.
+      if (result.type !== 'success') {
+        reportAhLogin('dismissed')
+        setPage({ kind: 'explain', failed: { stage: 'dismissed' } })
+        return
+      }
+      const code = parseAhCallback(result.url)
+      if (!code) reportAhLogin('no-code')
+      const failure = code ? await link(code, at) : { stage: 'no-code' as const }
+      if (failure && at === epoch.current) {
         haptics.actionFailed()
-        setPage({ kind: 'explain', failed: true })
+        setPage({ kind: 'explain', failed: failure })
       }
     } catch {
+      reportAhLogin('threw')
       haptics.actionFailed()
-      setPage({ kind: 'explain', failed: true })
+      setPage({ kind: 'explain', failed: { stage: 'threw' } })
     } finally {
       opening.current = false
       setLogging(false)
@@ -259,7 +286,7 @@ export function NaarAhSheet({
               accessibilityRole="alert"
               style={[TYPE.footnote, { color: tokens.danger }]}
             >
-              {words.loginFailed}
+              {loginMessage(words, page.failed)}
             </Text>
           ) : null}
           <Button
@@ -283,7 +310,11 @@ export function NaarAhSheet({
     return (
       <NativeSheet title={words.pasteTitle} onClose={onClose}>
         <PastePage
-          onOpen={() => void Linking.openURL(ahAuthorizeUrl(ahHosts()))}
+          // The login runs on a computer, where no AH app takes the
+          // appie:// redirect; the link is how it gets there.
+          onShare={() =>
+            void Share.share({ message: ahAuthorizeUrl(ahHosts()) }).catch(() => {})
+          }
           onLink={link}
           onBack={() => setPage({ kind: 'explain' })}
         />
@@ -453,32 +484,54 @@ function Fact({
   )
 }
 
-/** 4b: log in in Safari, then paste where it ended. */
+type AhWords = ReturnType<typeof useI18n>['t']['tasks']['grocery']['ah']
+
+/** The short message for where a login stopped. */
+function loginMessage(words: AhWords, failure: LoginFailure): string {
+  switch (failure.stage) {
+    case 'dismissed':
+      return words.loginDismissed
+    case 'no-code':
+      return words.loginNoCode
+    case 'refused':
+      return fmt(words.loginRefused, { status: failure.status ?? '' })
+    case 'offline':
+      return words.loginOffline
+    default:
+      return words.loginFailed
+  }
+}
+
+/**
+ * 4b: log in on a computer, where the AH app cannot take the appie://
+ * redirect, and paste the address it ended on.
+ */
 function PastePage({
-  onOpen,
+  onShare,
   onLink,
   onBack,
 }: {
-  onOpen: () => void
-  onLink: (code: string) => Promise<boolean>
+  onShare: () => void
+  onLink: (code: string) => Promise<LoginFailure | null>
   onBack: () => void
 }) {
   const { t } = useI18n()
   const words = t.tasks.grocery.ah
   const tokens = useTokens('kitchen')
   const [value, setValue] = useState('')
-  const [invalid, setInvalid] = useState(false)
+  const [failure, setFailure] = useState<LoginFailure | null>(null)
   const [busy, setBusy] = useState(false)
   const code = parseAhCallback(value)
+  const unparsed = value.trim() !== '' && !code
 
   const submit = async () => {
     if (!code || busy) return
     setBusy(true)
-    const ok = await onLink(code)
+    const failed = await onLink(code)
     setBusy(false)
-    if (!ok) {
+    if (failed) {
       haptics.actionFailed()
-      setInvalid(true)
+      setFailure(failed)
     }
   }
 
@@ -496,10 +549,10 @@ function PastePage({
         </View>
       ))}
       <Button
-        testID="ah-paste-open"
-        label={words.pasteOpen}
+        testID="ah-paste-share"
+        label={words.pasteShare}
         variant="secondary"
-        onPress={onOpen}
+        onPress={onShare}
       />
       <Field
         testID="ah-paste-field"
@@ -507,21 +560,23 @@ function PastePage({
         value={value}
         onChangeText={(text) => {
           setValue(text)
-          setInvalid(false)
+          setFailure(null)
         }}
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="url"
-        invalid={invalid || (value.trim() !== '' && !code)}
+        invalid={failure !== null || unparsed}
         returnKeyType="done"
         onSubmitEditing={() => void submit()}
       />
-      {invalid || (value.trim() !== '' && !code) ? (
+      {failure || unparsed ? (
         <Text
           accessibilityRole="alert"
           style={[TYPE.footnote, { color: tokens.danger }]}
         >
-          {words.pasteInvalid}
+          {failure && failure.stage !== 'refused'
+            ? loginMessage(words, failure)
+            : words.pasteInvalid}
         </Text>
       ) : null}
       <Button

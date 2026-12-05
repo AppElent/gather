@@ -12,9 +12,16 @@ const withScope = vi.hoisted(() =>
     }),
   ),
 )
-vi.mock('@sentry/react-native', () => ({ captureException, withScope }))
+const captureMessage = vi.hoisted(() => vi.fn())
+vi.mock('@sentry/react-native', () => ({
+  captureException,
+  captureMessage,
+  withScope,
+}))
 
-import { reportConvexCallFailure, reportError } from './report'
+import { sanitizeEvent } from '@gather/core/sentry-privacy'
+import { buildSentryOptions } from './options'
+import { reportAhLogin, reportConvexCallFailure, reportError } from './report'
 
 describe('reportError', () => {
   beforeEach(() => captureException.mockReset())
@@ -76,5 +83,57 @@ describe('reportConvexCallFailure', () => {
         ],
       },
     })
+  })
+})
+
+describe('reportAhLogin', () => {
+  beforeEach(() => captureMessage.mockReset())
+
+  it('sends the stage and the HTTP status only', () => {
+    reportAhLogin('refused', 400)
+    expect(captureMessage).toHaveBeenCalledWith('Naar AH login: refused', {
+      level: 'warning',
+      tags: { feature: 'naar-ah', ah_stage: 'refused', ah_status: '400' },
+    })
+  })
+
+  it('a dismissed browser is info, without a status', () => {
+    reportAhLogin('dismissed')
+    expect(captureMessage).toHaveBeenCalledWith('Naar AH login: dismissed', {
+      level: 'info',
+      tags: { feature: 'naar-ah', ah_stage: 'dismissed' },
+    })
+  })
+
+  it('never throws into the login', () => {
+    captureMessage.mockImplementationOnce(() => {
+      throw new Error('sdk down')
+    })
+    expect(() => reportAhLogin('offline')).not.toThrow()
+  })
+
+  it('the scrubber withholds a code, token or AH address that reached an event', () => {
+    const event = sanitizeEvent({
+      message:
+        'Naar AH login: no-code appie://login-exit?code=SECRETCODE {"access_token":"SECRETTOKEN"} Bearer SECRETBEARER',
+      request: {
+        method: 'POST',
+        url: 'https://api.ah.nl/mobile-auth/v1/auth/token?code=SECRETCODE',
+      },
+      breadcrumbs: [
+        {
+          category: 'fetch',
+          data: { url: 'https://api.ah.nl/mobile-auth/v1/auth/token' },
+        },
+        { category: 'navigation', data: { to: 'appie://login-exit?code=SECRETCODE' } },
+      ],
+    })
+    const sent = JSON.stringify(event)
+    expect(sent).not.toMatch(/SECRET/)
+    expect(sent).not.toContain('api.ah.nl')
+    expect(event.breadcrumbs).toEqual([])
+    // The phone's options run that scrubber on every event.
+    const options = buildSentryOptions({ dsn: 'https://k@o.ingest.sentry.io/1', environment: 'preview' })
+    expect(JSON.stringify(options.beforeSend({ message: 'code=SECRETCODE' } as never))).not.toMatch(/SECRET/)
   })
 })
