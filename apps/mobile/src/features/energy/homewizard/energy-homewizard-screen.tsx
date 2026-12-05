@@ -179,8 +179,10 @@ function PairFlow({
     const done: (Meter & PairedMeter)[] = []
     let failed: string | null = null
     for (const meter of meters) {
-      setNow(Date.now())
-      setStep({ kind: 'pairing', meter, until: Date.now() + HOMEWIZARD_PAIR_MS })
+      // One clock read, so the countdown starts at exactly the window.
+      const started = Date.now()
+      setNow(started)
+      setStep({ kind: 'pairing', meter, until: started + HOMEWIZARD_PAIR_MS })
       const outcome = await pairHomeWizard(native, meter, {
         cancelled: () => stopped.current,
       })

@@ -81,6 +81,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 test('lists the meters it found, each with a switch, and pairs the ones switched on', async () => {
@@ -116,13 +117,22 @@ test('lists the meters it found, each with a switch, and pairs the ones switched
   view.unmount()
 })
 
-test('waits for the button with the time left', async () => {
+/** A meter that keeps asking for its button to be pressed. */
+function waitingForButton(): HomeWizardLocal {
   const native = network()
   native.request = async () => ({
     status: 403,
     body: '{"error":"user:press-button"}',
     certificate: CERT,
   })
+  return native
+}
+
+test('waits for the button with the time left', async () => {
+  // Only Date is faked: the pairing loop's own waits stay real.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-05T12:00:00Z'))
+  const native = waitingForButton()
   const view = mount(createElement(EnergyHomeWizardScreen, { native }))
   await settle()
   byTestId('energy-homewizard-pair')?.click()
@@ -135,6 +145,22 @@ test('waits for the button with the time left', async () => {
   await settle()
   expect(byTestId('energy-homewizard-press')).toBeNull()
   expect(callsTo('energyHomeWizard:pair')).toEqual([])
+  view.unmount()
+})
+
+test('the time left starts at the full window when the clock ticks between reads', async () => {
+  let clock = Date.parse('2026-12-05T12:00:00Z')
+  vi.spyOn(Date, 'now').mockImplementation(() => {
+    clock += 1
+    return clock
+  })
+  const view = mount(createElement(EnergyHomeWizardScreen, { native: waitingForButton() }))
+  await settle()
+  byTestId('energy-homewizard-pair')?.click()
+  await settle()
+  expect(byTestId('energy-homewizard-time')?.textContent).toContain('0:30 left')
+  byTestId('energy-homewizard-search-again')?.click()
+  await settle()
   view.unmount()
 })
 
