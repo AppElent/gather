@@ -655,12 +655,21 @@ export const tasks = {
       login: 'Inloggen bij AH',
       loginTrouble: 'Lukt inloggen niet?',
       loginFailed: 'AH nam de login niet aan. Probeer het opnieuw.',
-      pasteTitle: 'Inloggen met een link',
-      pasteStep1: 'Open de inlogpagina in Safari en log in.',
+      loginDismissed:
+        'De login kwam niet terug in Gather. Heb je de AH-app op deze telefoon? Kies dan "Lukt inloggen niet?".',
+      loginNoCode:
+        'AH stuurde geen inlogcode terug. Probeer het opnieuw, of kies "Lukt inloggen niet?".',
+      loginRefused:
+        'AH weigerde de inlogcode (fout {status}). Een code werkt maar kort: log opnieuw in.',
+      loginOffline: 'Geen verbinding met AH. Controleer je internet en probeer het opnieuw.',
+      pasteTitle: 'Inloggen via je computer',
+      pasteStep1:
+        'Stuur de inloglink naar je computer en open hem in Chrome. Open DevTools (⌥⌘I, of F12) en zet in Network "Preserve log" aan.',
       pasteStep2:
-        'Safari meldt dat de pagina niet geopend kan worden. Kopieer het adres uit de adresbalk; het begint met appie://.',
-      pasteStep3: 'Plak het hieronder.',
-      pasteOpen: 'Open',
+        'Log in. Kopieer het adres dat begint met appie://login-exit?code=: uit de Console ("Failed to launch …"), of uit de Location-header van de laatste redirect in Network.',
+      pasteStep3: 'Plak het hieronder en tik binnen een minuut op Koppel.',
+      pasteShare: 'Stuur de inloglink',
+      loginUnavailable: 'AH is even niet bereikbaar (fout {status}). Probeer het zo opnieuw.',
       pasteField: 'Link',
       pasteInvalid: 'Deze link is niet van AH of is verlopen. Log opnieuw in.',
       pasteSubmit: 'Koppel',
