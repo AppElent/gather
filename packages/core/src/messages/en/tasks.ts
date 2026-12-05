@@ -793,11 +793,12 @@ export const tasks = {
       loginOffline: 'No connection to AH. Check your internet and try again.',
       pasteTitle: 'Log in on your computer',
       pasteStep1:
-        'Share the login link to your computer. Open it in Chrome, with DevTools (⌥⌘I) → Network and "Preserve log" on.',
+        'Send the login link to your computer and open it in Chrome. Open DevTools (⌥⌘I, or F12) and turn on "Preserve log" in Network.',
       pasteStep2:
-        'Log in. Right-click the request that starts with appie://login-exit?code= → Copy → Copy URL.',
+        'Log in. Copy the address that starts with appie://login-exit?code=: from the Console ("Failed to launch …"), or from the Location header of the last redirect in Network.',
       pasteStep3: 'Paste it below and tap Link within a minute.',
-      pasteShare: 'Share the login link',
+      pasteShare: 'Send the login link',
+      loginUnavailable: 'AH cannot be reached right now (error {status}). Try again shortly.',
       pasteField: 'Link',
       pasteInvalid: 'This link is not from AH or has expired. Log in again.',
       pasteSubmit: 'Link',

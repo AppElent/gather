@@ -58,7 +58,11 @@ function send(error: unknown, failure?: ConvexCallFailure) {
  */
 export function reportAhLogin(stage: AhLoginStage, status?: number) {
   try {
-    Sentry.captureMessage(`Naar AH login: ${stage}`, {
+    // The status is in the text too: Sentry's Dedupe compares messages, not
+    // tags, so a 503 right after a 400 would otherwise be dropped.
+    const text =
+      typeof status === 'number' ? `${stage} ${status}` : stage
+    Sentry.captureMessage(`Naar AH login: ${text}`, {
       level: stage === 'dismissed' ? 'info' : 'warning',
       tags: {
         feature: 'naar-ah',

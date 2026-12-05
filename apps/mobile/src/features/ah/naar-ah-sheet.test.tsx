@@ -267,6 +267,13 @@ describe('NaarAhSheet', () => {
       'AH refused the login code (error 400)',
     ],
     [
+      'AH being down',
+      undefined,
+      () => ({ status: 503, body: null }) as AhResponse,
+      [['refused', 503]],
+      'AH cannot be reached right now (error 503)',
+    ],
+    [
       'AH answers without a token',
       undefined,
       () => ({ status: 200, body: null }) as AhResponse,

@@ -486,6 +486,11 @@ function Fact({
 
 type AhWords = ReturnType<typeof useI18n>['t']['tasks']['grocery']['ah']
 
+/** AH down or rate-limiting: the code may still be good. */
+const isUnavailable = (failure: LoginFailure) =>
+  failure.stage === 'refused' &&
+  (failure.status === 429 || (failure.status ?? 0) >= 500)
+
 /** The short message for where a login stopped. */
 function loginMessage(words: AhWords, failure: LoginFailure): string {
   switch (failure.stage) {
@@ -494,7 +499,9 @@ function loginMessage(words: AhWords, failure: LoginFailure): string {
     case 'no-code':
       return words.loginNoCode
     case 'refused':
-      return fmt(words.loginRefused, { status: failure.status ?? '' })
+      return isUnavailable(failure)
+        ? fmt(words.loginUnavailable, { status: failure.status ?? '' })
+        : fmt(words.loginRefused, { status: failure.status ?? '' })
     case 'offline':
       return words.loginOffline
     default:
@@ -574,7 +581,7 @@ function PastePage({
           accessibilityRole="alert"
           style={[TYPE.footnote, { color: tokens.danger }]}
         >
-          {failure && failure.stage !== 'refused'
+          {failure && (failure.stage !== 'refused' || isUnavailable(failure))
             ? loginMessage(words, failure)
             : words.pasteInvalid}
         </Text>

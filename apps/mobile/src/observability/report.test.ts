@@ -91,7 +91,7 @@ describe('reportAhLogin', () => {
 
   it('sends the stage and the HTTP status only', () => {
     reportAhLogin('refused', 400)
-    expect(captureMessage).toHaveBeenCalledWith('Naar AH login: refused', {
+    expect(captureMessage).toHaveBeenCalledWith('Naar AH login: refused 400', {
       level: 'warning',
       tags: { feature: 'naar-ah', ah_stage: 'refused', ah_status: '400' },
     })
