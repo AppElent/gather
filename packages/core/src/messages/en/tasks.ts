@@ -784,12 +784,21 @@ export const tasks = {
       login: 'Log in to AH',
       loginTrouble: "Can't log in?",
       loginFailed: 'AH did not accept the login. Try again.',
-      pasteTitle: 'Log in with a link',
-      pasteStep1: 'Open the login page in Safari and log in.',
+      loginDismissed:
+        'The login did not come back to Gather. Is the AH app on this phone? Then choose "Can\'t log in?".',
+      loginNoCode:
+        'AH sent no login code back. Try again, or choose "Can\'t log in?".',
+      loginRefused:
+        'AH refused the login code (error {status}). A code only works briefly: log in again.',
+      loginOffline: 'No connection to AH. Check your internet and try again.',
+      pasteTitle: 'Log in on your computer',
+      pasteStep1:
+        'Send the login link to your computer and open it in Chrome. Open DevTools (⌥⌘I, or F12) and turn on "Preserve log" in Network.',
       pasteStep2:
-        'Safari says the page cannot be opened. Copy the address from the address bar; it starts with appie://.',
-      pasteStep3: 'Paste it below.',
-      pasteOpen: 'Open',
+        'Log in. Copy the address that starts with appie://login-exit?code=: from the Console ("Failed to launch …"), or from the Location header of the last redirect in Network.',
+      pasteStep3: 'Paste it below and tap Link within a minute.',
+      pasteShare: 'Send the login link',
+      loginUnavailable: 'AH cannot be reached right now (error {status}). Try again shortly.',
       pasteField: 'Link',
       pasteInvalid: 'This link is not from AH or has expired. Log in again.',
       pasteSubmit: 'Link',

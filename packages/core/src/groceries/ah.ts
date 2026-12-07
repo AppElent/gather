@@ -344,15 +344,43 @@ export async function pushToAh(options: AhPushOptions): Promise<AhPushResult> {
   return { kind: 'done', sent }
 }
 
-/** Exchanges the login code for a session. Null when AH would not. */
+/**
+ * Where a login stopped, for the Member's message and for Sentry. Only this
+ * stage and an HTTP status ever leave the phone: never the code, the token,
+ * an address or a header.
+ */
+export type AhLoginStage =
+  /** The browser closed without an answer: cancelled, or the AH app took it. */
+  | 'dismissed'
+  /** The browser came back, without a code Gather accepts. */
+  | 'no-code'
+  /** AH answered the code with something other than 2xx. */
+  | 'refused'
+  /** AH answered 2xx, but not with a token. */
+  | 'unreadable'
+  /** No answer from AH at all. */
+  | 'offline'
+  /** Something on the phone threw. */
+  | 'threw'
+
+export type AhCodeResult =
+  | { kind: 'ok'; session: AhSession }
+  | { kind: 'refused' | 'unreadable'; status: number }
+  | { kind: 'offline' }
+
+/** Exchanges the login code for a session, or says how AH answered. */
 export async function exchangeAhCode(
   code: string,
   installationId: string,
   transport: AhTransport,
   now: number,
   hosts: AhHosts = AH_HOSTS,
-): Promise<AhSession | null> {
+): Promise<AhCodeResult> {
   const response = await transport(ahCodeRequest(code, installationId, hosts))
-  if (!isOk(response) || response.status === 'offline') return null
-  return readAhToken(response.body, now)
+  if (response.status === 'offline') return { kind: 'offline' }
+  if (!isOk(response)) return { kind: 'refused', status: response.status }
+  const session = readAhToken(response.body, now)
+  return session
+    ? { kind: 'ok', session }
+    : { kind: 'unreadable', status: response.status }
 }

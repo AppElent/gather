@@ -53,8 +53,9 @@ Numbers match the study's captions.
    iOS shows its own consent alert. Gather draws nothing here. Success →
    exchange the code, store the session, close 3, return to where it started
    (settings, or 5 when started from 9). Cancel → back to 3, nothing stored.
-4b. **Paste the link.** Pushed in the sheet. Three numbered steps, `Open` opens
-   the authorize URL in Safari (`Linking.openURL`), a field for the
+4b. **Paste the link.** Pushed in the sheet. Three numbered steps for a login
+   on a computer (on a phone with the AH app, Safari hands `appie://` to that
+   app), `Stuur de inloglink` shares the authorize URL, a field for the
    `appie://login-exit?code=…` URL, `Koppel` enabled when it parses. Invalid or
    expired: inline error under the field.
 5. **Review (Naar AH sheet).** `NativeSheet`, large. Summary line
@@ -155,10 +156,10 @@ ADR-0017.
 | notAh | Dit is geen functie van Albert Heijn. Het kan zonder waarschuwing ophouden te werken. | This is not an Albert Heijn feature. It can stop working without warning. |
 | login | Inloggen bij AH | Log in to AH |
 | loginTrouble | Lukt inloggen niet? | Can't log in? |
-| pasteTitle | Inloggen met een link | Log in with a link |
-| pasteStep1 | Open de inlogpagina in Safari en log in. | Open the login page in Safari and log in. |
-| pasteStep2 | Safari meldt dat de pagina niet geopend kan worden. Kopieer het adres uit de adresbalk; het begint met appie://. | Safari says the page cannot be opened. Copy the address from the address bar; it starts with appie://. |
-| pasteStep3 | Plak het hieronder. | Paste it below. |
+| pasteTitle | Inloggen via je computer | Log in on your computer |
+| pasteStep1 | Stuur de inloglink naar je computer en open hem in Chrome. Open DevTools (⌥⌘I, of F12) en zet in Network "Preserve log" aan. | Send the login link to your computer and open it in Chrome. Open DevTools (⌥⌘I, or F12) and turn on "Preserve log" in Network. |
+| pasteStep2 | Log in. Kopieer het adres dat begint met appie://login-exit?code=: uit de Console ("Failed to launch …"), of uit de Location-header van de laatste redirect in Network. | Log in. Copy the address that starts with appie://login-exit?code=: from the Console ("Failed to launch …"), or from the Location header of the last redirect in Network. |
+| pasteStep3 | Plak het hieronder en tik binnen een minuut op Koppel. | Paste it below and tap Link within a minute. |
 | pasteField | Link | Link |
 | pasteInvalid | Deze link is niet van AH of is verlopen. Log opnieuw in. | This link is not from AH or has expired. Log in again. |
 | pasteSubmit | Koppel | Link |
