@@ -22,7 +22,7 @@ struct EnergyModule: WatchModule {
     case .noPrices: String(localized: "No prices yet")
     case .stale: String(localized: "Prices out of date")
     case .price(let cents, let judgement):
-      "\(EnergyWords.cents(cents)) · \(EnergyWords.judgement(judgement).localizedLowercase)"
+      String(localized: "\(EnergyWords.signed(cents)) ct · \(EnergyWords.judgement(judgement).localizedLowercase)")
     }
   }
 
@@ -206,26 +206,24 @@ private struct EnergyChart: View {
           }
           ForEach(Array(chart.bars.enumerated()), id: \.offset) { index, bar in
             let (top, barHeight) = geometry(bar.price)
-            BarShape(kind: bar.kind)
+            BarShape(bar: bar)
               .frame(width: width, height: barHeight)
               .offset(x: CGFloat(index) * (width + gap), y: top)
           }
         }
       }
       .frame(height: height)
-      if chart.bars.contains(where: { $0.kind == .current }) {
+      if let index = chart.bars.firstIndex(where: \.current) {
         GeometryReader { space in
           let count = max(chart.bars.count, 1)
           let width = max(1, (space.size.width - gap * CGFloat(count - 1)) / CGFloat(count))
-          if let index = chart.bars.firstIndex(where: { $0.kind == .current }) {
-            Capsule().fill(Theme.ink).frame(width: width, height: 3)
-              .offset(x: CGFloat(index) * (width + gap))
-          }
+          Capsule().fill(Theme.ink).frame(width: width, height: 3)
+            .offset(x: CGFloat(index) * (width + gap))
         }
         .frame(height: 3)
         .padding(.top, 3)
       }
-      EnergyAxis(labels: chart.axis, count: chart.bars.count, gap: gap).padding(.top, 2)
+      EnergyAxis(labels: chart.axis(), count: chart.bars.count, gap: gap).padding(.top, 2)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(label))
@@ -252,16 +250,22 @@ private struct EnergyChart: View {
   }
 }
 
+/// A bar's fill by its kind; the hour now adds an ink outline over it, so
+/// inside the cheapest block it is filled and outlined both. Outside the block
+/// the hour now is the outline alone.
 private struct BarShape: View {
-  let kind: EnergyDayChart.Bar.Kind
+  let bar: EnergyDayChart.Bar
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: 1.5)
-    switch kind {
-    case .current: shape.strokeBorder(Theme.ink, lineWidth: 1.5)
-    case .cheapest: shape.fill(Theme.ink)
-    case .past: shape.fill(EnergyTheme.past)
-    case .other: shape.fill(EnergyTheme.bar)
+    ZStack {
+      switch (bar.kind, bar.current) {
+      case (.cheapest, _): shape.fill(Theme.ink)
+      case (_, true): Color.clear
+      case (.past, false): shape.fill(EnergyTheme.past)
+      case (.other, false): shape.fill(EnergyTheme.bar)
+      }
+      if bar.current { shape.strokeBorder(Theme.ink, lineWidth: 1.5) }
     }
   }
 }
@@ -365,6 +369,7 @@ enum EnergyWords {
     String(localized: "\(signed(cents)) ct")
   }
 
+  /// On the watch's clock, as the chart's axis (`EnergyDayChart.axis`).
   static func clock(_ date: Date) -> String {
     date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
   }

@@ -78,7 +78,8 @@ final class EnergyScreenTests: XCTestCase {
     XCTAssertEqual(today.bars.map(\.start), (0..<24).map { at(Double($0)) })
     let kinds = today.bars.map(\.kind)
     XCTAssertEqual(Array(kinds[0..<11]), Array(repeating: .past, count: 11))
-    XCTAssertEqual(kinds[11], .current)
+    XCTAssertEqual(today.bars.indices.filter { today.bars[$0].current }, [11])
+    XCTAssertEqual(kinds[11], .other)
     XCTAssertEqual(kinds[12], .other)
     XCTAssertEqual(Array(kinds[13..<16]), [.cheapest, .cheapest, .cheapest])
     XCTAssertEqual(Array(kinds[16...]), Array(repeating: .other, count: 8))
@@ -88,9 +89,11 @@ final class EnergyScreenTests: XCTestCase {
     XCTAssertEqual(today.dearest?.price, 0.4)
   }
 
-  func testTheHourNowKeepsItsOutlineInsideTheBlockAndPastBlockHoursDim() throws {
-    let kinds = try XCTUnwrap(prices(EnergyScreen.at(at(14.5), copy: try copy()))).today.bars.map(\.kind)
-    XCTAssertEqual(Array(kinds[13..<16]), [.past, .current, .cheapest])
+  func testTheHourNowKeepsItsOutlineInsideTheFilledBlockAndPastBlockHoursDim() throws {
+    let bars = try XCTUnwrap(prices(EnergyScreen.at(at(14.5), copy: try copy()))).today.bars
+    XCTAssertEqual(bars[13..<16].map(\.kind), [.past, .cheapest, .cheapest])
+    // The hour now is both in the block, so filled, and current, so outlined.
+    XCTAssertEqual(bars[13..<16].map(\.current), [false, true, false])
   }
 
   // MARK: Cheapest block
@@ -129,7 +132,7 @@ final class EnergyScreenTests: XCTestCase {
     XCTAssertEqual(tomorrow.bars.count, 24)
     XCTAssertEqual(tomorrow.bars.first?.start, at(24))
     let kinds = tomorrow.bars.map(\.kind)
-    XCTAssertFalse(kinds.contains(.current))
+    XCTAssertFalse(tomorrow.bars.contains(where: \.current))
     XCTAssertFalse(kinds.contains(.past))
     XCTAssertEqual(kinds.indices.filter { kinds[$0] == .cheapest }, [3, 4, 5])
     XCTAssertEqual(tomorrow.cheapest?.cents, 5)
@@ -140,7 +143,7 @@ final class EnergyScreenTests: XCTestCase {
     let now = try XCTUnwrap(prices(EnergyScreen.at(at(25.5), copy: try copy())))
     XCTAssertEqual(now.hour.start, at(25))
     XCTAssertEqual(now.today.bars.first?.start, at(24))
-    XCTAssertEqual(now.today.bars[1].kind, .current)
+    XCTAssertTrue(now.today.bars[1].current)
     XCTAssertNil(now.tomorrow)
     XCTAssertEqual(now.block?.title, .today)
     XCTAssertEqual(now.block?.block.interval.start, at(27))
@@ -168,10 +171,25 @@ final class EnergyScreenTests: XCTestCase {
 
   // MARK: Axis
 
+  private let amsterdam = TimeZone(identifier: "Europe/Amsterdam")!
+
   func testTheAxisNamesTheHoursUnderTheirBars() throws {
     let today = try XCTUnwrap(prices(EnergyScreen.at(at(11), copy: try copy()))).today
-    XCTAssertEqual(today.axis.map(\.hour), [0, 6, 12, 18])
-    XCTAssertEqual(today.axis.map(\.index), [0, 6, 12, 18])
+    XCTAssertEqual(today.axis(in: amsterdam).map(\.hour), [0, 6, 12, 18])
+    XCTAssertEqual(today.axis(in: amsterdam).map(\.index), [0, 6, 12, 18])
+  }
+
+  func testAwayFromAmsterdamTheAxisFollowsTheWatchsClock() throws {
+    // In London, an hour behind, Amsterdam's 01:00 bar starts at 00:00: the
+    // axis names the hours the screen writes, not the pricing clock's.
+    let today = try XCTUnwrap(prices(EnergyScreen.at(at(11), copy: try copy()))).today
+    let london = try XCTUnwrap(TimeZone(identifier: "Europe/London"))
+    XCTAssertEqual(today.axis(in: london).map(\.hour), [0, 6, 12, 18])
+    XCTAssertEqual(today.axis(in: london).map(\.index), [1, 7, 13, 19])
+    // In New York, six hours behind, the day's bars run from 18:00 to 18:00.
+    let newYork = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+    XCTAssertEqual(today.axis(in: newYork).map(\.hour), [0, 6, 12, 18])
+    XCTAssertEqual(today.axis(in: newYork).map(\.index), [6, 12, 18, 0])
   }
 
   /// A day of hourly bars from Amsterdam midnight on `date` to the next one.
@@ -192,16 +210,16 @@ final class EnergyScreenTests: XCTestCase {
     let day = try clockChangeDay("2026-03-29")
     XCTAssertEqual(day.bars.count, 23)
     // 02:00 does not exist: 06:00 is the sixth bar.
-    XCTAssertEqual(day.axis.map(\.hour), [0, 6, 12, 18])
-    XCTAssertEqual(day.axis.map(\.index), [0, 5, 11, 17])
+    XCTAssertEqual(day.axis(in: amsterdam).map(\.hour), [0, 6, 12, 18])
+    XCTAssertEqual(day.axis(in: amsterdam).map(\.index), [0, 5, 11, 17])
   }
 
   func testOnTheAutumnClockChangeTheAxisFollowsTheClockNotTheBarCount() throws {
     let day = try clockChangeDay("2026-10-25")
     XCTAssertEqual(day.bars.count, 25)
     // 02:00 comes twice: 06:00 is the eighth bar.
-    XCTAssertEqual(day.axis.map(\.hour), [0, 6, 12, 18])
-    XCTAssertEqual(day.axis.map(\.index), [0, 7, 13, 19])
+    XCTAssertEqual(day.axis(in: amsterdam).map(\.hour), [0, 6, 12, 18])
+    XCTAssertEqual(day.axis(in: amsterdam).map(\.index), [0, 7, 13, 19])
   }
 
   // MARK: Empty and stale

@@ -19,8 +19,6 @@ public struct EnergyDayChart: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
       /// Before the hour now: dimmed.
       case past
-      /// The hour now: an ink outline with a mark under it, also inside the block.
-      case current
       /// In the day's cheapest block: filled ink.
       case cheapest
       case other
@@ -29,7 +27,11 @@ public struct EnergyDayChart: Equatable, Sendable {
     public let start: Date
     /// Euro per kWh.
     public let price: Double
+    /// `.cheapest` or `.other` for the hour now, never `.past`.
     public let kind: Kind
+    /// The hour now: an ink outline with a mark under it, over its fill, so
+    /// inside the cheapest block it is both filled and outlined.
+    public let current: Bool
   }
 
   public let bars: [Bar]
@@ -46,17 +48,19 @@ public struct EnergyDayChart: Equatable, Sendable {
 
   /// An hour the axis names, under the bar that starts at it.
   public struct AxisLabel: Equatable, Sendable {
-    /// 0, 6, 12 or 18 on the pricing clock.
+    /// 0, 6, 12 or 18 on the watch's clock.
     public let hour: Int
     /// The bar it sits under.
     public let index: Int
   }
 
-  /// 00, 06, 12 and 18 under the bars that start then on the pricing clock:
-  /// a clock-change day has 23 or 25 bars, so an hour is not a bar's index.
-  public var axis: [AxisLabel] {
+  /// 00, 06, 12 and 18 under the bars that start then on the watch's clock,
+  /// the clock the screen writes every other time in, so away from Amsterdam
+  /// the axis and the written hours agree. A clock-change day has 23 or 25
+  /// bars, so an hour is not a bar's index.
+  public func axis(in timeZone: TimeZone = .current) -> [AxisLabel] {
     var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = EnergyScreen.pricingTimeZone
+    calendar.timeZone = timeZone
     return [0, 6, 12, 18].compactMap { hour in
       bars.firstIndex { calendar.component(.hour, from: $0.start) == hour }.map { AxisLabel(hour: hour, index: $0) }
     }
@@ -126,8 +130,6 @@ public enum EnergyScreen: Equatable, Sendable {
   case prices(EnergyPrices)
 
   static let hour: TimeInterval = 3600
-  /// The clock the server cuts the prices' days in (`convex/energyEnelogic.ts`).
-  static let pricingTimeZone = TimeZone(identifier: "Europe/Amsterdam")!
 
   public static func at(_ now: Date, copy: EnergyCopy) -> EnergyScreen {
     let answer = copy.answer
@@ -172,21 +174,22 @@ public enum EnergyScreen: Equatable, Sendable {
         fetchedAt: copy.fetchedAt))
   }
 
-  /// A day's bars: past hours dimmed, the hour now outlined, the cheapest
-  /// block filled. `now` is nil for tomorrow, which has neither.
+  /// A day's bars: past hours dimmed, the cheapest block filled, the hour
+  /// now outlined, inside the block too. `now` is nil for tomorrow, which has
+  /// no past and no hour now.
   static func chart(_ day: EnergyAnswer.Day, now: Double?) -> EnergyDayChart {
     let bars = day.hours.map { hour -> EnergyDayChart.Bar in
+      let end = hour.start + Self.hour * 1000
+      let current = now.map { hour.start <= $0 && $0 < end } ?? false
       let kind: EnergyDayChart.Bar.Kind
-      if let now, hour.start <= now, now < hour.start + Self.hour * 1000 {
-        kind = .current
-      } else if let now, hour.start + Self.hour * 1000 <= now {
+      if let now, end <= now {
         kind = .past
       } else if let cheapest = day.cheapest, cheapest.start <= hour.start, hour.start < cheapest.end {
         kind = .cheapest
       } else {
         kind = .other
       }
-      return EnergyDayChart.Bar(start: date(hour.start), price: hour.price, kind: kind)
+      return EnergyDayChart.Bar(start: date(hour.start), price: hour.price, kind: kind, current: current)
     }
     let dearest = bars.max { $0.price < $1.price }
     return EnergyDayChart(bars: bars, cheapest: block(of: day), dearest: dearest)

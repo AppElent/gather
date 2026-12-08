@@ -12,6 +12,17 @@
         }
       }
     },
+    "%@ ct · %@": {
+      "comment": "Energy's start-list summary: the price now in euro cents per kWh (with a minus sign when negative), then its judgement in lower case, such as \"29 ct · average\".",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ct · %2$@"
+          }
+        }
+      }
+    },
     "%@, check off": {
       "comment": "VoiceOver, an open grocery item; %@ is its name and amount.",
       "localizations": {
