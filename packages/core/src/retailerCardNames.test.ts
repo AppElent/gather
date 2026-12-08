@@ -13,6 +13,10 @@ describe('retailerCardName', () => {
     expect(retailerCardName('kiko-milano')).toBe('KIKO ME')
     expect(retailerCardName('scapino')).toBe("Scapino Extra's")
     expect(retailerCardName('praxis')).toBe('Praxis Plus')
+    expect(retailerCardName('intratuin')).toBe('Intratuin Extra')
+    expect(retailerCardName('vanharen')).toBe('PLUS-kaart')
+    expect(retailerCardName('kruidvat')).toBe('Jouw Extra Voordeelkaart')
+    expect(retailerCardName('life-and-garden')).toBe('Groeipas')
   })
 
   test('answers null for a retailer without one, a custom store or a dangling key', () => {
