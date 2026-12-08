@@ -8,6 +8,11 @@ describe('retailerCardName', () => {
     expect(retailerCardName('ikea')).toBe('IKEA Family')
     expect(retailerCardName('intersport')).toBe('Intersport CLUB')
     expect(retailerCardName('pets-place')).toBe('Pets Place Premium')
+    expect(retailerCardName('takko')).toBe('Takko Friends')
+    expect(retailerCardName('levis')).toBe('Red Tab')
+    expect(retailerCardName('kiko-milano')).toBe('KIKO ME')
+    expect(retailerCardName('scapino')).toBe("Scapino Extra's")
+    expect(retailerCardName('praxis')).toBe('Praxis Plus')
   })
 
   test('answers null for a retailer without one, a custom store or a dangling key', () => {
