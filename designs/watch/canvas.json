@@ -39,6 +39,10 @@
       "name": "APP-1102 Widgets en complicaties"
     },
     {
+      "id": "app-1315",
+      "name": "APP-1315 Energie-widget"
+    },
+    {
       "id": "history",
       "name": "History"
     }
@@ -124,6 +128,14 @@
       "h": 560,
       "title": "APP-1102 Op de wijzerplaat, Smart Stack, niet gekoppeld",
       "page": "app-1102"
+    },
+    "W1315-Energie.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1560,
+      "h": 700,
+      "title": "APP-1315 Stroomwidget rechthoekig: ronde 1",
+      "page": "app-1315"
     }
   },
   "order": [
@@ -136,7 +148,8 @@
     "W1102-Energie.dc.html",
     "W1102-Kaarten.dc.html",
     "W1102-Meer.dc.html",
-    "W1102-Wijzerplaat.dc.html"
+    "W1102-Wijzerplaat.dc.html",
+    "W1315-Energie.dc.html"
   ],
   "notes": {
     "brief": {
@@ -183,6 +196,24 @@
       "fill": "green",
       "size": "m",
       "text": "Goedgekeurd door Eric op 4 dec 2026 (\"Goedkeuren\", met de aanbevolen keuzes): de set van 7 widgets. 1) Prijs in ink met meter, zoals Energie, geen stoplicht (A). 2) Vastgezette notitie, taken per lijst, avondeten morgen en verbruik: vervolg-issues. 3) Smart Stack bij de winkel op locatie: vervolg-issue."
+    },
+    "w1315brief": {
+      "x": 0,
+      "y": -420,
+      "w": 760,
+      "page": "app-1315",
+      "fill": "teal",
+      "size": "m",
+      "text": "Ronde 1 (APP-1315). Eric, 8 dec: \"Price widget shows price left of bar chart so it looks like this is current price but isn't?\" Het getal klopt (het is het uur nu, gelijk aan het eerste staafje), maar de opmaak misleidt. Daarnaast: in het goedkoopste blok verliest 'nu' zijn markering, en na 16:00 schalen de staafjes van morgen verkeerd. En: \"maybe show cheapest price in this chart somewhere?\" Alleen de rechthoekige widget (ook Smart Stack); rond, hoek en inline blijven. Geen schema of API: de blokprijs is het gemiddelde van de 3 uur uit de bestaande kopie."
+    },
+    "w1315keuzes": {
+      "x": 820,
+      "y": -420,
+      "w": 740,
+      "page": "app-1315",
+      "fill": "green",
+      "size": "m",
+      "text": "Goedgekeurd door Eric op 8 dec 2026 (\"Goedkeuren\", met de aanbevolen keuzes). 1) Opmaak A: \"Nu\" voor het getal, een streepje onder het huidige staafje (in het goedkoopste blok vol én met streepje), de staafjes ernaast zoals goedgekeurd. B blijft als vastlegging. 2) Onderste regel \"Goedkoopst 14:00 · 19 ct\", tijdens het blok \"Goedkoop tot 17:00 · 19 ct\". Staafjes schalen over de 8 getoonde uren. Bron en tekst: designs/watch/widgets_final.md."
     }
   },
   "designSystems": [

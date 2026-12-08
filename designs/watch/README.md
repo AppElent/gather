@@ -23,6 +23,7 @@ the round's record.
 | `Cards.dc.html` | Card list, linear barcode, matrix code (QR and others), number only, empty | APP-657 |
 | `Phone.dc.html` | iPhone Settings › Apple Watch: paired, not paired, dark | APP-658 |
 | `widgets_final/` (`W1102-Energie`, `-Kaarten`, `-Meer`, `-Wijzerplaat`), companion [`widgets_final.md`](widgets_final.md) | Widgets and complications: electricity price, loyalty card, groceries, today, next appointment, dinner, tasks; faces, Smart Stack, not paired (approved 4 Dec 2026, price gauge option A, ink) | APP-1102 |
+| `widgets_final/W1315-Energie.dc.html`, companion [`widgets_final.md`](widgets_final.md) §Electricity price | Rectangular electricity widget, revised: "Nu" before the price, a tick under the current hour, bars scaled over the 8 shown hours, the cheapest block's price (approved 8 Dec 2026, option A; B kept as the record) | APP-1315 |
 | `canvas.json` | Canvas index (pages, boards, notes) | |
 
 ## The decision
