@@ -225,7 +225,7 @@ private struct EnergyChart: View {
         .frame(height: 3)
         .padding(.top, 3)
       }
-      EnergyAxis(count: chart.bars.count).padding(.top, 2)
+      EnergyAxis(labels: chart.axis, count: chart.bars.count, gap: gap).padding(.top, 2)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(label))
@@ -266,18 +266,21 @@ private struct BarShape: View {
   }
 }
 
-/// 00, 06, 12 and 18 under the hours they name.
+/// 00, 06, 12 and 18 under the bars that start then, also on a 23- or 25-hour day.
 private struct EnergyAxis: View {
+  let labels: [EnergyDayChart.AxisLabel]
   let count: Int
+  let gap: CGFloat
 
   var body: some View {
     GeometryReader { space in
-      let step = space.size.width / CGFloat(max(count, 1))
-      ForEach([0, 6, 12, 18], id: \.self) { hour in
-        Text(String(format: "%02d", hour))
+      // A bar and its gap, as `EnergyChart` places them.
+      let step = (space.size.width + gap) / CGFloat(max(count, 1))
+      ForEach(labels, id: \.hour) { label in
+        Text(String(format: "%02d", label.hour))
           .font(.system(size: 10).monospacedDigit())
           .foregroundStyle(Theme.muted)
-          .offset(x: CGFloat(hour) * step)
+          .offset(x: CGFloat(label.index) * step)
       }
     }
     .frame(height: 12)

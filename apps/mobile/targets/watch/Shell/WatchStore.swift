@@ -230,7 +230,21 @@ final class WatchStore: ObservableObject {
     return snapshot
   }
 
+  /// A Module's fetch while it runs, under the epoch it started in. A second
+  /// ask for the same Module joins it instead of racing it: two answers that
+  /// land out of order would let the older one overwrite the newer copy, such
+  /// as the Energy screen's fetch beside the sync's (APP-1192).
+  private var inFlight: [String: (epoch: Int, task: Task<Snapshot, Error>)] = [:]
+
   private func fetch(_ id: String, path: String, versions: ClosedRange<Int>) async throws -> Snapshot {
+    if let running = inFlight[id], running.epoch == epoch { return try await running.task.value }
+    let task = Task { try await self.load(id, path: path, versions: versions) }
+    inFlight[id] = (epoch, task)
+    defer { if inFlight[id]?.task == task { inFlight[id] = nil } }
+    return try await task.value
+  }
+
+  private func load(_ id: String, path: String, versions: ClosedRange<Int>) async throws -> Snapshot {
     guard let pairing else { throw WatchAPIError.keyRevoked }
     let started = epoch
     do {

@@ -38,10 +38,29 @@ public struct EnergyDayChart: Equatable, Sendable {
   /// The day's dearest hour, for VoiceOver.
   public let dearest: Bar?
 
-  /// Bars scale over the hours shown; a negative price hangs under zero.
+  /// Bars scale over the hours shown and zero; a negative price hangs under
+  /// zero, so on a day below zero throughout the scale still reaches it.
   public var low: Double { min(0, bars.map(\.price).min() ?? 0) }
-  public var high: Double { bars.map(\.price).max() ?? 0 }
+  public var high: Double { max(0, bars.map(\.price).max() ?? 0) }
   public var hasNegative: Bool { bars.contains { $0.price < 0 } }
+
+  /// An hour the axis names, under the bar that starts at it.
+  public struct AxisLabel: Equatable, Sendable {
+    /// 0, 6, 12 or 18 on the pricing clock.
+    public let hour: Int
+    /// The bar it sits under.
+    public let index: Int
+  }
+
+  /// 00, 06, 12 and 18 under the bars that start then on the pricing clock:
+  /// a clock-change day has 23 or 25 bars, so an hour is not a bar's index.
+  public var axis: [AxisLabel] {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = EnergyScreen.pricingTimeZone
+    return [0, 6, 12, 18].compactMap { hour in
+      bars.firstIndex { calendar.component(.hour, from: $0.start) == hour }.map { AxisLabel(hour: hour, index: $0) }
+    }
+  }
 }
 
 /// A run of cheapest hours and the average price over them.
@@ -107,6 +126,8 @@ public enum EnergyScreen: Equatable, Sendable {
   case prices(EnergyPrices)
 
   static let hour: TimeInterval = 3600
+  /// The clock the server cuts the prices' days in (`convex/energyEnelogic.ts`).
+  static let pricingTimeZone = TimeZone(identifier: "Europe/Amsterdam")!
 
   public static func at(_ now: Date, copy: EnergyCopy) -> EnergyScreen {
     let answer = copy.answer

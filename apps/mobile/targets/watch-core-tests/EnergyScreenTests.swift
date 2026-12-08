@@ -158,6 +158,52 @@ final class EnergyScreenTests: XCTestCase {
     XCTAssertEqual(now.today.low, -0.04)
   }
 
+  func testADayBelowZeroThroughoutScalesFromZero() throws {
+    let copy = try copy(basis: "market", today: { $0 < 12 ? -0.1 : -0.05 })
+    let today = try XCTUnwrap(prices(EnergyScreen.at(at(13.3), copy: copy))).today
+    // Bars hang from zero, so zero bounds the scale and no bar outgrows the chart.
+    XCTAssertEqual(today.high, 0)
+    XCTAssertEqual(today.low, -0.1)
+  }
+
+  // MARK: Axis
+
+  func testTheAxisNamesTheHoursUnderTheirBars() throws {
+    let today = try XCTUnwrap(prices(EnergyScreen.at(at(11), copy: try copy()))).today
+    XCTAssertEqual(today.axis.map(\.hour), [0, 6, 12, 18])
+    XCTAssertEqual(today.axis.map(\.index), [0, 6, 12, 18])
+  }
+
+  /// A day of hourly bars from Amsterdam midnight on `date` to the next one.
+  private func clockChangeDay(_ date: String) throws -> EnergyDayChart {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Amsterdam"))
+    let parts = date.split(separator: "-").compactMap { Int($0) }
+    let start = try XCTUnwrap(calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])))
+    let end = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: start))
+    let count = Int(end.timeIntervalSince(start) / 3600)
+    let hours = (0..<count).map {
+      EnergyAnswer.Hour(start: (start.timeIntervalSince1970 + Double($0) * 3600) * 1000, price: 0.2, judgement: "average")
+    }
+    return EnergyScreen.chart(EnergyAnswer.Day(day: date, average: 0.2, cheapest: nil, hours: hours), now: nil)
+  }
+
+  func testOnTheSpringClockChangeTheAxisFollowsTheClockNotTheBarCount() throws {
+    let day = try clockChangeDay("2026-03-29")
+    XCTAssertEqual(day.bars.count, 23)
+    // 02:00 does not exist: 06:00 is the sixth bar.
+    XCTAssertEqual(day.axis.map(\.hour), [0, 6, 12, 18])
+    XCTAssertEqual(day.axis.map(\.index), [0, 5, 11, 17])
+  }
+
+  func testOnTheAutumnClockChangeTheAxisFollowsTheClockNotTheBarCount() throws {
+    let day = try clockChangeDay("2026-10-25")
+    XCTAssertEqual(day.bars.count, 25)
+    // 02:00 comes twice: 06:00 is the eighth bar.
+    XCTAssertEqual(day.axis.map(\.hour), [0, 6, 12, 18])
+    XCTAssertEqual(day.axis.map(\.index), [0, 7, 13, 19])
+  }
+
   // MARK: Empty and stale
 
   func testNoAddress() throws {
