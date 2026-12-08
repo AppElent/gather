@@ -56,6 +56,7 @@ export const RETAILER_CARD_NAMES: Readonly<Record<string, string>> = {
   bever: 'Bever Card',
   adidas: 'adiClub',
   lego: 'LEGO Insiders',
+  'pets-place': 'Pets Place Premium',
   hema: 'meer HEMA',
   shell: 'Shell GO+',
   esso: 'Esso Extras',

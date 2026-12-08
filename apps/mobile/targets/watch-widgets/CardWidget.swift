@@ -118,7 +118,7 @@ struct CardFace: View {
     switch family {
     case .accessoryRectangular:
       HStack(spacing: 8) {
-        CardLogo(card: card).frame(width: 36, height: 36)
+        CardLogo(card: card, family: family).frame(width: 36, height: 36)
         VStack(alignment: .leading, spacing: 0) {
           Text(card.storeName).font(.headline).lineLimit(1).widgetAccentable()
           // No holder's name on the face: the card's name and what a tap does.
@@ -128,11 +128,11 @@ struct CardFace: View {
         Spacer(minLength: 0)
       }
     case .accessoryCorner:
-      CardLogo(card: card)
+      CardLogo(card: card, family: family)
         .frame(width: 28, height: 28)
         .widgetLabel { Text(card.storeName) }
     default:
-      CardLogo(card: card)
+      CardLogo(card: card, family: family)
     }
   }
 }
@@ -153,15 +153,23 @@ struct CardHint: View {
 
 /// The card's Catalog logo cropped to a circle (APP-1194), from the logos
 /// the extension ships. A card without one keeps its brand colour with its
-/// initials. On a tinted face, an outline and the initials only.
+/// initials. On a tinted face, Corner and Rectangular still draw the logo,
+/// desaturated and tinted by the face; Circular falls back to an outline and
+/// the initials, as the design asks.
 struct CardLogo: View {
   let card: LoyaltyCard
+  /// The family it is drawn in, passed down by `CardFace`.
+  let family: WidgetFamily
   @Environment(\.widgetRenderingMode) private var mode
 
   var body: some View {
     ZStack {
-      if mode == .fullColor, let logo = CardLogo.image(card.catalogKey) {
-        Image(decorative: logo, scale: 1).resizable().scaledToFill().clipShape(Circle())
+      if CardLogo.drawsLogo(mode: mode, family: family), let logo = CardLogo.image(card.catalogKey) {
+        Image(decorative: logo, scale: 1)
+          .resizable()
+          .widgetAccentedRenderingMode(.accentedDesaturated)
+          .scaledToFill()
+          .clipShape(Circle())
       } else {
         if mode == .fullColor {
           Circle().fill(card.brandRGB.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? WidgetTheme.kitchen)
@@ -177,6 +185,12 @@ struct CardLogo: View {
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(card.storeName))
+  }
+
+  /// Whether a card with a logo shows it: always in full colour, and on a
+  /// tinted face everywhere but Circular, which keeps the outline.
+  static func drawsLogo(mode: WidgetRenderingMode, family: WidgetFamily) -> Bool {
+    mode == .fullColor || family != .accessoryCircular
   }
 
   /// The logo for a `catalogKey` from this extension's bundle; nil for the
