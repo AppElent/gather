@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing what a paired Apple Watch may call, its key, or the /watch/v1 routes.
-version: 1.4.0
+version: 1.5.0
 status: current
 ---
 
@@ -49,12 +49,36 @@ for one Member in one Group (APP-653).
   calls `watch.forgetSession`. A kept key the server no longer lists is
   dropped.
 - **The watch forgets.** A 401 or 403 on any route, or `unpaired`, deletes the
-  key, every Module's copy and the outbox on the watch.
+  key, every Module's copy and the outbox on the watch, and reloads every
+  widget into "not paired". A revoke that happens only on the server (a
+  Member removed, a key ended on the web) reaches the watch through its own
+  background check (APP-1193): while it holds a key, the watch app asks
+  watchOS for a background app refresh about every 30 minutes (watchOS may
+  run it less often, and runs it only while a Gather complication is on the
+  active face) and reads `modules`, so a 401 or 403 wipes without
+  anyone opening the app. A 429, an error or no network keeps the copies, and
+  a locked Keychain (before the first unlock) skips the run; a pairing the
+  phone hands over then waits until the stored key can be read, so the same
+  key is never taken for a new one. A background run never sends the
+  outbox. Whether a run reaches a closed app's widgets on a real watch is
+  not verified yet (`docs/runbooks/mobile-verification.md`, APP-1272). The key lives in
+  the watch app's own Keychain access group, its application identifier, so
+  the widget extension cannot read it.
 - **Widgets read copies only** (APP-1102, `targets/watch-widgets/`). The watch
   app keeps every Module's copy in an App Group per variant,
   `group.<phone app>.watch` (`targets/watch-core/AppGroup.swift`), shared with
   its widget extension and nothing else. After reading `modules` it fetches
-  the answer of each listed Module and of `energy`, then reloads every widget.
+  the answers the widgets draw (each listed Module among `groceries`,
+  `today`, `cards`, and `energy`), then reloads every widget, but only those
+  whose copy is stale (`targets/watch-core/RefreshPlan.swift`): coming to the
+  front (and a reconnect while on screen) flushes the outbox and reads
+  `modules`, then fetches an answer older than 5 minutes or whose row in
+  `modules` (version or counts) differs from the row it was fetched under,
+  which each copy keeps, so a fresh copy costs no call and a change a
+  background run skipped is still fetched; the background check fetches only answers older than
+  15 minutes. "Try again", a new key and opening a Module's screen fetch as
+  before; coming back to a screen that stayed open fetches nothing at once,
+  and draws what the foreground rule fetched.
   Widgets make no call and never see the key. A wipe empties the App Group,
   so every widget shows "not paired"; it reads `modules`' copy as the sign of
   a pairing.
