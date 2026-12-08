@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avondoverzicht, final</title>
+<style>
+:root {
+  --ground:#F2F3F1; --surface:#FFFFFF; --surface2:#E9EBE8; --ink:#1A1F1D; --muted:#5E6764;
+  --hair:#DFE2DE; --hairStrong:#9AA19D; --danger:#A4372C; --onInk:#FFFFFF;
+  --kFill:#0B7C75; --kOn:#FFFFFF; --kText:#0B7C75; --kWash:#DDEFEC;
+  --hFill:#F2B233; --hOn:#2B1F06; --hText:#8A5C08; --hWash:#FBEBC6;
+  --sw:#34C759;
+  --glass:rgba(255,255,255,.72); --scrim:rgba(0,0,0,.28); --page:#E4E6E2;
+  --lock1:#5B6E8C; --lock2:#2F3B52; --notif:rgba(245,245,245,.78); --notifInk:#111;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+    --hair:#2E3331; --hairStrong:#5A615E; --danger:#F0917F; --onInk:#0F1110;
+    --kFill:#0B7C75; --kOn:#FFFFFF; --kText:#6FD6CD; --kWash:#133230;
+    --hFill:#D99B2B; --hOn:#2B1F06; --hText:#F2C060; --hWash:#2E2611;
+    --sw:#30D158;
+    --glass:rgba(40,44,42,.72); --scrim:rgba(0,0,0,.5); --page:#070808;
+    --lock1:#1E2738; --lock2:#0A0E16; --notif:rgba(40,40,40,.78); --notifInk:#F2F2F2;
+  }
+}
+:root[data-theme="dark"] {
+  --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+  --hair:#2E3331; --hairStrong:#5A615E; --danger:#F0917F; --onInk:#0F1110;
+  --kFill:#0B7C75; --kOn:#FFFFFF; --kText:#6FD6CD; --kWash:#133230;
+  --hFill:#D99B2B; --hOn:#2B1F06; --hText:#F2C060; --hWash:#2E2611;
+  --sw:#30D158;
+  --glass:rgba(40,44,42,.72); --scrim:rgba(0,0,0,.5); --page:#070808;
+  --lock1:#1E2738; --lock2:#0A0E16; --notif:rgba(40,40,40,.78); --notifInk:#F2F2F2;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--page); color:var(--ink); font:15px/20px -apple-system,'SF Pro Text',system-ui,'Helvetica Neue',Arial,sans-serif }
+.page { padding:32px; max-width:1560px }
+.intro h1 { margin:0 0 6px; font:700 30px/36px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.intro p { margin:4px 0; max-width:900px; color:var(--muted) }
+.intro b { color:var(--ink) }
+.themebar { margin:12px 0 0; display:flex; gap:8px }
+.themebar button { font:inherit; padding:6px 14px; border-radius:999px; border:1px solid var(--hair); background:var(--surface); color:var(--ink); cursor:pointer }
+h2.sec { margin:36px 0 12px; font:700 22px/28px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.grid { display:flex; flex-wrap:wrap; gap:28px 24px; align-items:flex-start }
+.board { width:390px }
+.board.se { width:375px }
+.board > .cap { margin:0 0 8px; font-weight:600 }
+.board > .cap span { display:block; font-weight:400; color:var(--muted); font-size:13px; line-height:18px }
+.phone { width:390px; height:844px; position:relative; overflow:hidden; background:var(--ground); border-radius:44px; outline:1px solid var(--hair) }
+.phone.se { width:375px; height:667px; border-radius:20px }
+.status { height:54px; display:flex; justify-content:space-between; align-items:center; padding:0 32px 0 40px; font-weight:600; font-size:16px }
+.se .status { height:24px; padding:0 12px; font-size:13px }
+.navrow { display:flex; justify-content:space-between; align-items:center; padding:0 16px; min-height:44px }
+.navrow .right { display:flex; gap:8px }
+.glassbtn { height:44px; min-width:44px; padding:0 14px; border-radius:999px; background:var(--glass); box-shadow:0 1px 6px rgba(0,0,0,.08); display:inline-flex; align-items:center; justify-content:center; gap:4px; font-size:17px }
+.navtitle { font-weight:600; font-size:17px }
+.title { margin:6px 20px 0; font:700 34px/41px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.subtitle { margin:0 20px; color:var(--muted); font-size:15px }
+.tile { width:56px; height:56px; border-radius:17px; display:flex; align-items:center; justify-content:center; flex:0 0 56px }
+.tile.s { width:28px; height:28px; border-radius:9px; flex-basis:28px }
+.tile.m { width:36px; height:36px; border-radius:11px; flex-basis:36px }
+.tile.k { background:var(--kFill); color:var(--kOn) }
+.tile.h { background:var(--hFill); color:var(--hOn) }
+.tile.n { background:var(--surface2); color:var(--ink) }
+.label { padding:20px 32px 6px; font-size:13px; line-height:18px; color:var(--muted) }
+.heading { padding:22px 20px 8px; font:700 20px/25px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.inset { margin:0 16px; background:var(--surface); border-radius:22px; overflow:hidden }
+.row { min-height:52px; padding:10px 16px; display:flex; align-items:center; gap:12px; position:relative }
+.row + .row::before { content:''; position:absolute; top:0; left:16px; right:0; border-top:.5px solid var(--hair) }
+.inset.ic .row + .row::before { left:56px }
+.row.dim .name, .row.dim .meta, .row.dim .val { opacity:.45 }
+.row.sub { padding-left:32px }
+.grow { flex:1; min-width:0 }
+.name { font-size:17px; line-height:22px }
+.meta { font-size:13px; line-height:18px; color:var(--muted) }
+.val { color:var(--muted); font-size:17px; font-variant-numeric:tabular-nums }
+.chip { padding:6px 11px; border-radius:12px; background:var(--surface2); font-size:17px; font-variant-numeric:tabular-nums; color:var(--ink) }
+.chip.open { color:var(--ink); font-weight:600; outline:2px solid var(--hairStrong) }
+.chev { color:var(--muted) }
+.foot { padding:8px 32px 0; font-size:13px; line-height:18px; color:var(--muted) }
+.desc { padding:4px 20px 0; color:var(--muted); font-size:15px; line-height:20px }
+.card { margin:12px 16px 0; background:var(--surface); border-radius:22px; padding:16px 16px 14px; position:relative }
+.card .ct { font:700 20px/25px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif; padding-right:28px }
+.card .cb { margin-top:4px; color:var(--muted); font-size:15px; line-height:20px }
+.card .x { position:absolute; right:12px; top:12px; width:30px; height:30px; border-radius:999px; background:var(--surface2); display:flex; align-items:center; justify-content:center; color:var(--muted) }
+.opt { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:.5px solid var(--hair) }
+.opt:first-of-type { margin-top:12px }
+.btns { display:flex; gap:8px; margin-top:12px }
+.btn { height:44px; border-radius:999px; display:flex; align-items:center; justify-content:center; gap:8px; font-weight:600; font-size:17px; padding:0 18px }
+.btn.ink { background:var(--ink); color:var(--onInk); flex:1 }
+.btn.quiet { background:var(--surface2); color:var(--ink) }
+.btn.wide { flex:1 }
+.btn.spin::before { content:''; width:16px; height:16px; border-radius:999px; border:2px solid var(--onInk); border-right-color:transparent }
+.cf { margin-top:10px; font-size:13px; line-height:18px; color:var(--muted) }
+.cbox { width:24px; height:24px; border-radius:999px; background:var(--ink); color:var(--onInk); display:flex; align-items:center; justify-content:center; flex:0 0 24px }
+.cbox.off { background:transparent; border:2px solid var(--hairStrong) }
+.switch { width:51px; height:31px; border-radius:999px; background:var(--sw); position:relative; flex:0 0 51px }
+.switch::after { content:''; position:absolute; right:2px; top:2px; width:27px; height:27px; border-radius:999px; background:#fff; box-shadow:0 2px 4px rgba(0,0,0,.15) }
+.switch.off { background:var(--surface2) }
+.switch.off::after { right:auto; left:2px }
+.switch.dis { opacity:.45 }
+.wheel { background:var(--surface); padding:8px 16px 14px; position:relative }
+.wheel::before { content:''; position:absolute; top:0; left:16px; right:0; border-top:.5px solid var(--hair) }
+.wheel .band { position:absolute; left:28px; right:28px; top:calc(50% - 17px); height:34px; border-radius:9px; background:var(--surface2) }
+.wheel .cols { position:relative; display:flex; justify-content:center; gap:48px; font-size:21px; line-height:34px; font-variant-numeric:tabular-nums; text-align:center }
+.wheel .cols div span { display:block; color:var(--muted); opacity:.55 }
+.wheel .cols div span.sel { color:var(--ink); opacity:1 }
+.rail { margin:0 16px; display:flex; gap:8px; overflow:hidden }
+.cap2 { padding:10px 14px; border-radius:18px; background:var(--surface); min-width:120px }
+.disc { width:24px; height:24px; border-radius:999px; border:2px solid var(--hText); flex:0 0 24px }
+.pins { margin:0 16px; display:flex; gap:10px }
+.pin { width:150px; height:96px; border-radius:22px; padding:12px; display:flex; flex-direction:column; justify-content:space-between; font-weight:600 }
+.pin.k { background:var(--kFill); color:var(--kOn) }
+.pin.h { background:var(--hFill); color:var(--hOn) }
+.alert { position:absolute; left:50%; top:46%; transform:translate(-50%,-50%); width:270px; border-radius:16px; background:var(--surface); text-align:center; overflow:hidden; box-shadow:0 10px 40px rgba(0,0,0,.2) }
+.alert .a-t { padding:18px 16px 2px; font-weight:600; font-size:17px }
+.alert .a-m { padding:2px 16px 16px; font-size:13px; line-height:18px }
+.alert .a-b { display:flex; border-top:.5px solid var(--hair) }
+.alert .a-b div { flex:1; padding:12px; font-size:17px; color:#0A84FF }
+.alert .a-b div + div { border-left:.5px solid var(--hair); font-weight:600 }
+.scrim { position:absolute; inset:0; background:var(--scrim) }
+.lock { position:absolute; inset:0; background:linear-gradient(170deg,var(--lock1),var(--lock2)); color:#fff }
+.lock .clock { text-align:center; margin-top:70px; font:600 86px/90px 'SF Pro Rounded',ui-rounded,system-ui,sans-serif; letter-spacing:-1px }
+.lock .date { text-align:center; font-size:20px; font-weight:600; margin-top:56px }
+.notif { margin:10px 12px 0; padding:12px 14px; border-radius:24px; background:var(--notif); color:var(--notifInk); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); display:flex; gap:10px }
+.notif .ic { width:38px; height:38px; border-radius:9px; background:#1A1F1D; color:#fff; display:flex; align-items:center; justify-content:center; flex:0 0 38px; font:700 18px 'SF Pro Rounded',ui-rounded,system-ui,sans-serif }
+.notif .nt { font-weight:600; font-size:15px; line-height:20px; display:flex; justify-content:space-between; gap:8px }
+.notif .nt small { font-weight:400; opacity:.6; font-size:13px; white-space:nowrap }
+.notif .nb { font-size:15px; line-height:20px }
+.notes { margin:0; padding:0 0 0 18px; color:var(--muted); font-size:13px; line-height:18px }
+.diagram { background:var(--surface); border-radius:22px; padding:20px; overflow-x:auto }
+.diagram svg text { fill:var(--ink); font:13px -apple-system,system-ui,sans-serif }
+.diagram svg .m { fill:var(--muted) }
+.diagram svg rect.n { fill:var(--ground); stroke:var(--hairStrong) }
+.diagram svg rect.k { fill:var(--kWash); stroke:var(--kText) }
+.diagram svg rect.w { fill:var(--surface); stroke:var(--danger); stroke-dasharray:4 3 }
+.diagram svg path, .diagram svg line { stroke:var(--hairStrong); fill:none }
+.choices { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr)); gap:16px }
+.choice { background:var(--surface); border-radius:22px; padding:18px 20px }
+.choice h3 { margin:0 0 8px; font-size:17px }
+.choice ol { margin:0; padding-left:20px }
+.choice li { margin:6px 0 }
+.choice .rec { color:var(--kText); font-weight:600 }
+table.dm { border-collapse:collapse; background:var(--surface); border-radius:16px; overflow:hidden; font-size:13px; line-height:18px; margin-bottom:16px; width:100% }
+table.dm th, table.dm td { text-align:left; padding:8px 12px; border-top:.5px solid var(--hair); vertical-align:top }
+table.dm th { background:var(--surface2); font-weight:600 }
+code { font:12px/16px ui-monospace,SFMono-Regular,Menlo,monospace }
+.dmwrap { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(480px,100%),1fr)); gap:20px }
+.dmwrap h3 { margin:0 0 8px; font-size:17px }
+.dmwrap p { margin:0 0 10px; color:var(--muted); font-size:13px; line-height:18px }
+.big .name { font-size:23px; line-height:29px }
+.big .meta { font-size:18px; line-height:24px }
+.big .ct { font-size:26px; line-height:32px }
+.big .cb { font-size:20px; line-height:26px }
+.big .btn { font-size:21px; height:auto; min-height:52px; padding:10px 16px; text-align:center }
+.big .btns { flex-direction:column }
+.skel { height:12px; border-radius:6px; background:var(--surface2) }
+.tw { overflow-x:auto }
+@media (max-width:460px) { .page { padding:16px } .board, .board.se { width:auto } .phone { zoom:.86 } .board > .cap { max-width:100% } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="g-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-users" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></g></symbol>
+    <symbol id="g-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.18 14H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 3.18V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.82 9H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></g></symbol>
+    <symbol id="g-cal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></g></symbol>
+    <symbol id="g-calheart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M16 2v4M8 2v4"/><path d="M21.3 15.3a2.4 2.4 0 0 0-3.4-3.4l-.4.4-.4-.4a2.4 2.4 0 0 0-3.4 3.4l3.8 3.7z"/></g></symbol>
+    <symbol id="g-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></g></symbol>
+    <symbol id="g-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="g-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-baby" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="5"/><path d="M9 8h.01M15 8h.01M6 21c0-3.3 2.7-6 6-6s6 2.7 6 6"/></g></symbol>
+    <symbol id="g-cart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></g></symbol>
+    <symbol id="g-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></g></symbol>
+  </defs>
+</svg>
+
+<div class="page">
+  <div class="intro">
+    <h1>Avondoverzicht en Eten vanavond · goedgekeurd</h1><p><b>Goedgekeurd 8 december 2026</b> door Eric, met de vier aanbevolen keuzes. Ronde 1: <code>daily-pushes_round1.html</code>, screenshots in <code>daily-pushes_round1/</code>. Bouwen vanuit <code>daily-pushes_final.md</code> en <code>APP-1261-data-model.md</code>.</p>
+    <p><b>APP-1261.</b> Twee meldingen die je zelf aanzet, per Groep: <b>Avondoverzicht</b> (standaard 20:00, wat morgen brengt) en <b>Eten vanavond</b> (standaard 16:00, wat er op het menu staat of dat er nog niets is). Alleen op de telefoon: het web stuurt geen push (<code>features.ts</code>). Beide staan uit tot je ze aanzet; Home biedt ze één keer aan.</p>
+    <p>Bouwt op Instellingen → Meldingen (APP-298), de Energie-melding die je per Groep aanzet (APP-499), Home "Vandaag" en de Agenda- en Weekmenu-studies. Tiles &amp; Today, neutraal (inkt), want Meldingen hoort bij geen Module; alleen de tegels dragen Agenda-geel (home) en Weekmenu-groen (kitchen). Voorbeelddata: huishouden <b>Thuis</b> (Eric, Sanne, Mila, Daan), tweede Groep <b>Wijnclub</b>, dinsdag 8 december.</p>
+    <p>Referenties: iOS Instellingen → Meldingen → Overzicht op schema (schakelaar plus tijdrijen), Cozi "Daily agenda" e-mail/push (wat erin staat), Apple Fitness "Activiteitsoverzicht" (één melding per dag met tellingen). Alleen hiërarchie en patronen overgenomen, geen pixels.</p>
+    <div class="themebar"><button onclick="document.documentElement.dataset.theme='light'">Licht</button><button onclick="document.documentElement.dataset.theme='dark'">Donker</button><button onclick="delete document.documentElement.dataset.theme">Systeem</button></div>
+  </div>
+
+  <h2 class="sec">Besluiten</h2>
+  <div class="choices">
+    <div class="choice"><h3>1. Schakelaars in Instellingen → Meldingen</h3><ol><li><span class="rec">Gekozen:</span> <b>een sectie per Groep</b>, met de naam van de Groep als kop, tussen Agenda en Groepen. Twee schakelaars; staat er één aan, dan verschijnt eronder een Tijd-rij. (1–4, 12)</li></ol></div>
+    <div class="choice"><h3>2. Eén keer aanbieden op Home</h3><ol><li><span class="rec">Gekozen:</span> <b>een kaart op Home</b>, onder de Nu-kaart en boven Vandaag. Beide aangevinkt; <b>Aanzetten</b> of <b>Nee, bedankt</b> / ✕ sluit hem voorgoed voor deze Groep. (5–7, 13, 14)</li></ol></div>
+    <div class="choice"><h3>3. Eten vanavond zonder gekozen eters</h3><ol><li><span class="rec">Gekozen:</span> naar <b>wie standaard meeëet</b> (Eetvoorkeuren) en de melding aan heeft, zoals het weekmenu <code>eaterIds</code> afwezig al leest. Wijkt af van het issue; de acceptatiecriteria zijn aangepast.</li></ol></div>
+    <div class="choice"><h3>4. Namen en tijdstappen</h3><ol><li><span class="rec">Gekozen:</span> <b>Avondoverzicht</b> en <b>Eten vanavond</b> (EN <i>Evening briefing</i>, <i>Dinner tonight</i>); tijd in stappen van <b>15 minuten</b>.</li></ol></div>
+  </div>
+
+  <h2 class="sec">Stroom</h2>
+  <div class="diagram">
+    <svg style="width:100%;min-width:900px;height:auto;max-width:1440px" viewBox="0 0 1340 330" role="img" aria-label="Stroom van aanbieden, instellen en tikken">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#9AA19D"/></marker></defs>
+      <rect class="n" x="10" y="40" width="160" height="56" rx="12"/><text x="24" y="63">Home (5)</text><text class="m" x="24" y="81">kaart, één keer per Groep</text>
+      <rect class="n" x="230" y="10" width="170" height="56" rx="12"/><text x="244" y="33">Aanzetten</text><text class="m" x="244" y="51">wat aangevinkt is</text>
+      <rect class="n" x="230" y="90" width="170" height="56" rx="12"/><text x="244" y="113">Nee, bedankt / ✕</text><text class="m" x="244" y="131">nooit meer in deze Groep</text>
+      <rect class="w" x="460" y="10" width="180" height="56" rx="12"/><text x="474" y="33">iOS vraagt (6)</text><text class="m" x="474" y="51">als nog niet gevraagd</text>
+      <rect class="w" x="460" y="90" width="180" height="56" rx="12"/><text x="474" y="113">iOS blokkeert (7)</text><text class="m" x="474" y="131">kaart: naar iOS-instellingen</text>
+      <rect class="k" x="700" y="40" width="190" height="56" rx="12"/><text x="714" y="63">Kaart weg</text><text class="m" x="714" y="81">Home zoals altijd</text>
+      <rect class="n" x="10" y="200" width="160" height="56" rx="12"/><text x="24" y="223">Instellingen →</text><text class="m" x="24" y="241">Meldingen (1–4)</text>
+      <rect class="n" x="230" y="200" width="170" height="56" rx="12"/><text x="244" y="223">Schakelaar + Tijd</text><text class="m" x="244" y="241">wiel in 15 min (3)</text>
+      <rect class="n" x="460" y="200" width="180" height="56" rx="12"/><text x="474" y="223">Melding (8)</text><text class="m" x="474" y="241">20:00 · 16:00, Groepstijd</text>
+      <rect class="k" x="700" y="170" width="190" height="56" rx="12"/><text x="714" y="193">Agenda op morgen (9)</text><text class="m" x="714" y="211">Avondoverzicht</text>
+      <rect class="k" x="700" y="240" width="190" height="56" rx="12"/><text x="714" y="263">Recept (10)</text><text class="m" x="714" y="281">Eten vanavond, gepland</text>
+      <rect class="k" x="950" y="240" width="200" height="56" rx="12"/><text x="964" y="263">Weekmenu op vandaag (11)</text><text class="m" x="964" y="281">Eten vanavond, niets gepland</text>
+      <rect class="n" x="950" y="140" width="200" height="56" rx="12"/><text x="964" y="163">Eerst Groep wisselen</text><text class="m" x="964" y="181">open-notification</text>
+      <path d="M170 60 C200 60 200 38 230 38" marker-end="url(#ar)"/>
+      <path d="M170 76 C200 76 200 118 230 118" marker-end="url(#ar)"/>
+      <line x1="400" y1="38" x2="460" y2="38" marker-end="url(#ar)"/>
+      <path d="M400 46 C430 46 430 112 460 112" marker-end="url(#ar)" stroke-dasharray="4 4"/>
+      <path d="M640 38 C670 38 670 62 700 62" marker-end="url(#ar)"/>
+      <path d="M400 124 C560 170 640 90 700 76" marker-end="url(#ar)"/>
+      <line x1="170" y1="228" x2="230" y2="228" marker-end="url(#ar)"/>
+      <line x1="400" y1="228" x2="460" y2="228" marker-end="url(#ar)"/>
+      <path d="M640 220 C670 220 670 198 700 198" marker-end="url(#ar)"/>
+      <path d="M640 236 C670 236 670 268 700 268" marker-end="url(#ar)"/>
+      <path d="M640 246 C680 310 900 310 950 274" marker-end="url(#ar)"/>
+      <text class="m" x="10" y="312">De tik zet eerst de Huidige Groep op de Groep van de melding (bestaande handoff), dan pas het scherm. Tijden in de tijdzone van de Groep; zonder tijdzone Europe/Amsterdam.</text>
+    </svg>
+  </div>
+
+  <h2 class="sec">Instellingen → Meldingen</h2>
+  <div class="grid">
+
+    <!-- 1 Settings, off -->
+    <div class="board"><p class="cap">1 · Nieuw: sectie Thuis, alles uit<span>Zo ziet iedereen het na de update: beide uit, geen Tijd-rij. Tot de instellingen geladen zijn staan de schakelaars uit en grijs (zoals nu).</span></p>
+      <div class="phone">
+        <div class="status"><span>16:41</span><span>●●● 100%</span></div>
+        <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg></span><span class="navtitle">Meldingen</span><span style="width:44px"></span></div>
+        <p class="desc">Deze gaan mee met je account naar elke telefoon waarop je inlogt, en gelden in elke Groep.</p>
+        <div class="label">Taken</div>
+        <div class="inset"><div class="row"><div class="grow name">Herinneringen</div><span class="switch"></span></div><div class="row"><div class="grow name">Aan mij toegewezen</div><span class="switch"></span></div></div>
+        <div class="label">Agenda</div>
+        <div class="inset"><div class="row"><div class="grow name">Standaardherinnering</div><span class="val">15 min vooraf</span><svg class="chev" width="16" height="16"><use href="#g-chev"/></svg></div><div class="row"><div class="grow name">Herinneringen</div><span class="switch"></span></div><div class="row"><div class="grow name">Als iemand je toevoegt</div><span class="switch"></span></div></div>
+        <div class="label">Thuis</div>
+        <div class="inset">
+          <div class="row"><div class="grow"><div class="name">Avondoverzicht</div><div class="meta">Wat morgen brengt</div></div><span class="switch off"></span></div>
+          <div class="row"><div class="grow"><div class="name">Eten vanavond</div><div class="meta">Wat er op het menu staat</div></div><span class="switch off"></span></div>
+        </div>
+        <div class="foot">Alleen voor jou en alleen voor Thuis.</div>
+        <div class="label">Groepen</div>
+        <div class="inset"><div class="row"><div class="grow name">Thuis</div><span class="switch"></span></div></div>
+      </div>
+    </div>
+
+    <!-- 2 Settings, on -->
+    <div class="board"><p class="cap">2 · Beide aan, met Tijd<span>Aan zetten toont de Tijd-rij eronder (20:00 en 16:00). Uit zetten verbergt hem en onthoudt de tijd. Optimistisch, zoals de andere schakelaars; mislukt: de bestaande melding "kon niet worden bewaard".</span></p>
+      <div class="phone">
+        <div class="status"><span>16:41</span><span>●●● 100%</span></div>
+        <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg></span><span class="navtitle">Meldingen</span><span style="width:44px"></span></div>
+        <div class="label" style="padding-top:12px">Agenda</div>
+        <div class="inset"><div class="row"><div class="grow name">Standaardherinnering</div><span class="val">15 min vooraf</span><svg class="chev" width="16" height="16"><use href="#g-chev"/></svg></div><div class="row"><div class="grow name">Herinneringen</div><span class="switch"></span></div><div class="row"><div class="grow name">Als iemand je toevoegt</div><span class="switch"></span></div></div>
+        <div class="label">Thuis</div>
+        <div class="inset">
+          <div class="row"><div class="grow"><div class="name">Avondoverzicht</div><div class="meta">Wat morgen brengt</div></div><span class="switch"></span></div>
+          <div class="row sub"><div class="grow name">Tijd</div><span class="chip">20:00</span></div>
+          <div class="row"><div class="grow"><div class="name">Eten vanavond</div><div class="meta">Wat er op het menu staat</div></div><span class="switch"></span></div>
+          <div class="row sub"><div class="grow name">Tijd</div><span class="chip">16:00</span></div>
+        </div>
+        <div class="foot">Alleen voor jou en alleen voor Thuis. Geen Avondoverzicht op een dag zonder afspraken, eten of taken. Eten vanavond gaat naar wie die avond meeëet.</div>
+        <div class="label">Groepen</div>
+        <div class="inset"><div class="row"><div class="grow name">Thuis</div><span class="switch"></span></div></div>
+        <div class="foot">Een gedempte Groep stuurt je niets, wat er hierboven ook aanstaat.</div>
+      </div>
+    </div>
+
+    <!-- 3 Time wheel -->
+    <div class="board"><p class="cap">3 · Tijd kiezen<span>Tik op de chip: het iOS-wiel klapt open onder de rij (<code>DateTimeChip</code> + picker, zoals in de afspraak-editor). Stappen van 15 min. Android: de systeemdialoog. Bewaart bij elke wielstap; een tweede tik klapt dicht.</span></p>
+      <div class="phone">
+        <div class="status"><span>16:42</span><span>●●● 100%</span></div>
+        <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg></span><span class="navtitle">Meldingen</span><span style="width:44px"></span></div>
+        <div class="label" style="padding-top:12px">Thuis</div>
+        <div class="inset">
+          <div class="row"><div class="grow"><div class="name">Avondoverzicht</div><div class="meta">Wat morgen brengt</div></div><span class="switch"></span></div>
+          <div class="row sub"><div class="grow name">Tijd</div><span class="chip open">20:30</span></div>
+          <div class="wheel"><div class="band"></div><div class="cols">
+            <div><span>18</span><span>19</span><span class="sel">20</span><span>21</span><span>22</span></div>
+            <div><span>00</span><span>15</span><span class="sel">30</span><span>45</span><span>00</span></div>
+          </div></div>
+          <div class="row"><div class="grow"><div class="name">Eten vanavond</div><div class="meta">Wat er op het menu staat</div></div><span class="switch"></span></div>
+          <div class="row sub"><div class="grow name">Tijd</div><span class="chip">16:00</span></div>
+        </div>
+        <div class="foot">Alleen voor jou en alleen voor Thuis. Geen Avondoverzicht op een dag zonder afspraken, eten of taken. Eten vanavond gaat naar wie die avond meeëet.</div>
+        <div class="label">Groepen</div>
+        <div class="inset"><div class="row"><div class="grow name">Thuis</div><span class="switch"></span></div></div>
+      </div>
+    </div>
+
+    <!-- 4 Two groups, one muted -->
+    <div class="board"><p class="cap">4 · Twee Groepen, Wijnclub gedempt<span>Elke Groep een eigen sectie, in de volgorde van de Groepswisselaar. Een gedempte Groep: rijen grijs en niet te bedienen, voetnoot zegt waarom. Een Groep in een andere tijdzone noemt die in de voetnoot.</span></p>
+      <div class="phone">
+        <div class="status"><span>16:43</span><span>●●● 100%</span></div>
+        <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg></span><span class="navtitle">Meldingen</span><span style="width:44px"></span></div>
+        <div class="label" style="padding-top:12px">Thuis</div>
+        <div class="inset">
+          <div class="row"><div class="grow"><div class="name">Avondoverzicht</div><div class="meta">Wat morgen brengt</div></div><span class="switch"></span></div>
+          <div class="row sub"><div class="grow name">Tijd</div><span class="chip">20:00</span></div>
+          <div class="row"><div class="grow"><div class="name">Eten vanavond</div><div class="meta">Wat er op het menu staat</div></div><span class="switch off"></span></div>
+        </div>
+        <div class="foot">Alleen voor jou en alleen voor Thuis. Geen Avondoverzicht op een dag zonder afspraken, eten of taken.</div>
+        <div class="label">Wijnclub</div>
+        <div class="inset">
+          <div class="row dim"><div class="grow"><div class="name">Avondoverzicht</div><div class="meta">Wat morgen brengt</div></div><span class="switch dis"></span></div>
+          <div class="row dim sub"><div class="grow name">Tijd</div><span class="chip" style="opacity:.45">19:00</span></div>
+          <div class="row dim"><div class="grow"><div class="name">Eten vanavond</div><div class="meta">Wat er op het menu staat</div></div><span class="switch off dis"></span></div>
+        </div>
+        <div class="foot">Wijnclub is gedempt. Zet hem hieronder aan om deze meldingen te krijgen. Tijden in Lissabon-tijd.</div>
+        <div class="label">Groepen</div>
+        <div class="inset"><div class="row"><div class="grow name">Thuis</div><span class="switch"></span></div><div class="row"><div class="grow name">Wijnclub</div><span class="switch off"></span></div></div>
+      </div>
+    </div>
+
+    <!-- 12 Largest text -->
+    <div class="board"><p class="cap">12 · Grootste tekst<span>Titel en uitleg lopen door; de schakelaar blijft rechts bovenaan de rij. De tijd-chip schuift niet onder de naam: "Tijd" is kort genoeg.</span></p>
+      <div class="phone big">
+        <div class="status"><span>16:44</span><span>●●● 100%</span></div>
+        <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg></span><span class="navtitle">Meldingen</span><span style="width:44px"></span></div>
+        <div class="label" style="padding-top:12px;font-size:18px;line-height:24px">Thuis</div>
+        <div class="inset">
+          <div class="row" style="align-items:flex-start"><div class="grow"><div class="name">Avondoverzicht</div><div class="meta">Wat morgen brengt</div></div><span class="switch"></span></div>
+          <div class="row sub"><div class="grow name">Tijd</div><span class="chip" style="font-size:23px">20:00</span></div>
+          <div class="row" style="align-items:flex-start"><div class="grow"><div class="name">Eten vanavond</div><div class="meta">Wat er op het menu staat</div></div><span class="switch"></span></div>
+          <div class="row sub"><div class="grow name">Tijd</div><span class="chip" style="font-size:23px">16:00</span></div>
+        </div>
+        <div class="foot" style="font-size:18px;line-height:24px">Alleen voor jou en alleen voor Thuis. Geen Avondoverzicht op een dag zonder afspraken, eten of taken. Eten vanavond gaat naar wie die avond meeëet.</div>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="sec">Home: één keer aanbieden</h2>
+  <div class="grid">
+
+    <!-- 5 Home card -->
+    <div class="board"><p class="cap">5 · Home met de kaart<span>Onder de Nu-kaart (als die er is), boven Vandaag. Beide aangevinkt; een rondje tikken vinkt uit. Aanzetten met niets aangevinkt = uit. Alleen als de Groep niet gedempt is en je geen van beide al aanzette.</span></p>
+      <div class="phone">
+        <div class="status"><span>9:12</span><span>●●● 100%</span></div>
+        <div class="navrow"><span></span><span class="right"><span class="glassbtn"><svg width="22" height="22"><use href="#g-users"/></svg></span><span class="glassbtn"><svg width="22" height="22"><use href="#g-gear"/></svg></span></span></div>
+        <div class="title">Thuis</div>
+        <div class="subtitle">dinsdag 8 december · 4 leden</div>
+        <div class="card">
+          <div class="ct">Elke dag weten wat er komt?</div>
+          <div class="cb">Twee korte meldingen uit Thuis. Alleen voor jou.</div>
+          <div class="opt"><span class="cbox"><svg width="14" height="14"><use href="#g-check"/></svg></span><span class="tile s h"><svg width="16" height="16"><use href="#g-cal"/></svg></span><div class="grow"><div class="name">Avondoverzicht</div><div class="meta">Om 20:00: wat morgen brengt</div></div></div>
+          <div class="opt"><span class="cbox"><svg width="14" height="14"><use href="#g-check"/></svg></span><span class="tile s k"><svg width="16" height="16"><use href="#g-calheart"/></svg></span><div class="grow"><div class="name">Eten vanavond</div><div class="meta">Om 16:00: wat er op het menu staat</div></div></div>
+          <div class="btns"><span class="btn ink">Aanzetten</span><span class="btn quiet">Nee, bedankt</span></div>
+          <div class="cf">Tijden wijzigen kan in Instellingen → Meldingen.</div>
+        </div>
+        <div class="heading">Vandaag</div>
+        <div class="rail"><div class="cap2"><div class="meta">08:40</div><div class="name" style="font-size:15px">Fles 180 ml · Mila</div></div><div class="cap2" style="background:var(--ink);color:var(--onInk)"><div style="font-size:13px;opacity:.7">Nu · 9:12</div><div style="font-weight:600">Dinsdag</div></div></div>
+        <div class="heading">Ergens vandaag</div>
+        <div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Vuilnis buiten zetten</div><div class="meta">Huis</div></div></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Tandarts bellen</div><div class="meta">Eric</div></div></div></div>
+      </div>
+    </div>
+
+    <!-- 6 Permission undetermined -->
+    <div class="board"><p class="cap">6 · Nog nooit om meldingen gevraagd<span>Aanzetten bewaart de keuze en vraagt dan iOS direct (geen extra uitlegscherm: de kaart is de uitleg, zoals de knop in Instellingen). Toestaan of weigeren: de kaart verdwijnt; bij weigeren volgt 7.</span></p>
+      <div class="phone">
+        <div class="status"><span>9:12</span><span>●●● 100%</span></div>
+        <div class="navrow"><span></span><span class="right"><span class="glassbtn"><svg width="22" height="22"><use href="#g-users"/></svg></span><span class="glassbtn"><svg width="22" height="22"><use href="#g-gear"/></svg></span></span></div>
+        <div class="title">Thuis</div>
+        <div class="subtitle">dinsdag 8 december · 4 leden</div>
+        <div class="card">
+          <div class="ct">Elke dag weten wat er komt?</div>
+          <div class="cb">Twee korte meldingen uit Thuis. Alleen voor jou.</div>
+          <div class="opt"><span class="cbox"><svg width="14" height="14"><use href="#g-check"/></svg></span><div class="grow"><div class="name">Avondoverzicht</div><div class="meta">Om 20:00: wat morgen brengt</div></div></div>
+          <div class="opt"><span class="cbox off"></span><div class="grow"><div class="name">Eten vanavond</div><div class="meta">Om 16:00: wat er op het menu staat</div></div></div>
+          <div class="btns"><span class="btn ink spin">Aanzetten</span><span class="btn quiet" style="opacity:.45">Nee, bedankt</span></div>
+        </div>
+        <div class="scrim"></div>
+        <div class="alert"><div class="a-t">"Gather" wil je meldingen sturen</div><div class="a-m">Meldingen kunnen tekst, geluiden en symbolen bevatten. Je kunt dit wijzigen in Instellingen.</div><div class="a-b"><div>Sta niet toe</div><div>Sta toe</div></div></div>
+      </div>
+    </div>
+
+    <!-- 7 Denied -->
+    <div class="board"><p class="cap">7 · iOS blokkeert meldingen<span>Na Aanzetten met geweigerde toestemming: de keuze is bewaard, de kaart zegt eerlijk dat er niets komt en biedt de enige uitweg. ✕ sluit hem; hij komt niet terug (de banner in Instellingen → Meldingen blijft).</span></p>
+      <div class="phone">
+        <div class="status"><span>9:13</span><span>●●● 100%</span></div>
+        <div class="navrow"><span></span><span class="right"><span class="glassbtn"><svg width="22" height="22"><use href="#g-users"/></svg></span><span class="glassbtn"><svg width="22" height="22"><use href="#g-gear"/></svg></span></span></div>
+        <div class="title">Thuis</div>
+        <div class="subtitle">dinsdag 8 december · 4 leden</div>
+        <div class="card">
+          <span class="x"><svg width="12" height="12"><use href="#g-x"/></svg></span>
+          <div class="ct">Aangezet, maar iOS houdt ze tegen</div>
+          <div class="cb">Meldingen staan uit voor Gather in de iOS-instellingen, dus het Avondoverzicht komt niet aan.</div>
+          <div class="btns"><span class="btn quiet wide">iOS-instellingen openen</span></div>
+        </div>
+        <div class="heading">Vandaag</div>
+        <div class="rail"><div class="cap2"><div class="meta">08:40</div><div class="name" style="font-size:15px">Fles 180 ml · Mila</div></div><div class="cap2" style="background:var(--ink);color:var(--onInk)"><div style="font-size:13px;opacity:.7">Nu · 9:13</div><div style="font-weight:600">Dinsdag</div></div></div>
+        <div class="heading">Ergens vandaag</div>
+        <div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Vuilnis buiten zetten</div><div class="meta">Huis</div></div></div></div>
+      </div>
+    </div>
+
+    <!-- 13 SE -->
+    <div class="board se"><p class="cap">13 · iPhone SE, met Nu-kaart<span>De kaart staat onder de Nu-kaart, want een te late taak is dringender. Knoppen blijven naast elkaar; Vandaag schuift onder de vouw.</span></p>
+      <div class="phone se">
+        <div class="status"><span>9:12</span><span>100%</span></div>
+        <div class="navrow"><span></span><span class="right"><span class="glassbtn"><svg width="20" height="20"><use href="#g-users"/></svg></span><span class="glassbtn"><svg width="20" height="20"><use href="#g-gear"/></svg></span></span></div>
+        <div class="title" style="font-size:30px;line-height:36px">Thuis</div>
+        <div class="subtitle">dinsdag 8 december · 4 leden</div>
+        <div class="card" style="background:var(--hWash);padding:12px 16px"><div class="meta" style="color:var(--ink)">Te late taken</div><div style="font-weight:600;font-size:17px">2 in Huis</div></div>
+        <div class="card">
+          <div class="ct">Elke dag weten wat er komt?</div>
+          <div class="cb">Twee korte meldingen uit Thuis. Alleen voor jou.</div>
+          <div class="opt"><span class="cbox"><svg width="14" height="14"><use href="#g-check"/></svg></span><span class="tile s h"><svg width="16" height="16"><use href="#g-cal"/></svg></span><div class="grow"><div class="name">Avondoverzicht</div><div class="meta">Om 20:00: wat morgen brengt</div></div></div>
+          <div class="opt"><span class="cbox"><svg width="14" height="14"><use href="#g-check"/></svg></span><span class="tile s k"><svg width="16" height="16"><use href="#g-calheart"/></svg></span><div class="grow"><div class="name">Eten vanavond</div><div class="meta">Om 16:00: wat er op het menu staat</div></div></div>
+          <div class="btns"><span class="btn ink">Aanzetten</span><span class="btn quiet">Nee, bedankt</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 14 Large text card -->
+    <div class="board"><p class="cap">14 · Grootste tekst, kaart<span>De knoppen gaan onder elkaar (Aanzetten boven). Tegels vallen weg bij de grootste maten zodat de naam ruimte houdt.</span></p>
+      <div class="phone big">
+        <div class="status"><span>9:12</span><span>●●● 100%</span></div>
+        <div class="title" style="margin-top:50px">Thuis</div>
+        <div class="card">
+          <div class="ct">Elke dag weten wat er komt?</div>
+          <div class="cb">Twee korte meldingen uit Thuis. Alleen voor jou.</div>
+          <div class="opt" style="align-items:flex-start"><span class="cbox" style="margin-top:3px"><svg width="14" height="14"><use href="#g-check"/></svg></span><div class="grow"><div class="name">Avondoverzicht</div><div class="meta">Om 20:00: wat morgen brengt</div></div></div>
+          <div class="opt" style="align-items:flex-start"><span class="cbox" style="margin-top:3px"><svg width="14" height="14"><use href="#g-check"/></svg></span><div class="grow"><div class="name">Eten vanavond</div><div class="meta">Om 16:00: wat er op het menu staat</div></div></div>
+          <div class="btns"><span class="btn ink">Aanzetten</span><span class="btn quiet">Nee, bedankt</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="sec">De meldingen en waar een tik heen gaat</h2>
+  <div class="grid">
+
+    <!-- 8 Lock screen -->
+    <div class="board"><p class="cap">8 · Op het vergrendelscherm<span>Titel met de Groep, zoals de bestaande meldingen ("Komt eraan · Thuis"). Onderdelen die nul zijn vallen weg. Inhoud bepaald op het moment van versturen, in de taal van de telefoon die de push krijgt.</span></p>
+      <div class="phone">
+        <div class="lock">
+          <div class="status" style="color:#fff"><span></span><span>●●● 100%</span></div>
+          <div class="date">dinsdag 8 december</div>
+          <div class="clock" style="margin-top:4px">20:01</div>
+          <div style="margin-top:60px">
+            <div class="notif"><span class="ic">G</span><div class="grow"><div class="nt">Morgen · Thuis<small>nu</small></div><div class="nb">2 afspraken · eten: Lasagne · 3 taken · 7 boodschappen</div></div></div>
+            <div class="notif"><span class="ic">G</span><div class="grow"><div class="nt">Vanavond · Thuis<small>16:00</small></div><div class="nb">Op het menu: Lasagne · 45 min</div></div></div>
+            <div class="notif"><span class="ic">G</span><div class="grow"><div class="nt">Morgen · Wijnclub<small>19:00</small></div><div class="nb">1 afspraak</div></div></div>
+            <div class="notif"><span class="ic">G</span><div class="grow"><div class="nt">Vanavond · Thuis<small>ma 16:00</small></div><div class="nb">Nog niets gepland voor vanavond. Tik om iets te kiezen.</div></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 9 Calendar agenda tomorrow -->
+    <div class="board"><p class="cap">9 · Tik op Avondoverzicht: Agenda op morgen<span>Eerst Groep Thuis (de bestaande handoff), dan Agenda in de weergave Agenda, gescrold naar woensdag 9 december. Verborgen agenda's blijven verborgen, net als in de telling.</span></p>
+      <div class="phone">
+        <div class="status"><span>20:01</span><span>●●● 100%</span></div>
+        <div style="background:var(--hWash);padding:0 16px 18px">
+          <div class="navrow" style="padding:0"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg></span><span class="glassbtn">Agenda</span></div>
+          <div style="display:flex;gap:14px;align-items:center;margin:12px 4px 0"><span class="tile h"><svg width="28" height="28"><use href="#g-cal"/></svg></span><div><div style="font:700 34px/41px 'SF Pro Rounded',ui-rounded,system-ui">Agenda</div></div></div>
+        </div>
+        <div class="label"><b style="color:var(--ink);font-size:15px">Woensdag 9 december · morgen</b></div>
+        <div class="inset">
+          <div class="row"><div style="width:4px;align-self:stretch;border-radius:2px;background:var(--hText)"></div><div class="grow"><div class="name">Zwemles Mila</div><div class="meta">15:30–16:15 · Sanne</div></div></div>
+          <div class="row"><div style="width:4px;align-self:stretch;border-radius:2px;background:var(--hText)"></div><div class="grow"><div class="name">Ouderavond groep 4</div><div class="meta">19:30–21:00 · Eric, Sanne</div></div></div>
+          <div class="row"><div style="width:4px;align-self:stretch;border-radius:2px;background:var(--kText)"></div><div class="grow"><div class="name">Lasagne</div><div class="meta">Avondeten · als Eten in je agenda aanstaat</div></div></div>
+        </div>
+        <div class="label"><b style="color:var(--ink);font-size:15px">Donderdag 10 december</b></div>
+        <div class="inset"><div class="row"><div style="width:4px;align-self:stretch;border-radius:2px;background:var(--hText)"></div><div class="grow"><div class="name">Kerstmarkt</div><div class="meta">Hele dag</div></div></div></div>
+      </div>
+    </div>
+
+    <!-- 10 Recipe -->
+    <div class="board"><p class="cap">10 · Tik op Eten vanavond: het recept<span>Vandaag staat een gerecht met recept gepland: het recept opent (Photo-kop, bestaande pagina). Terug gaat naar Recepten, de ouder.</span></p>
+      <div class="phone">
+        <div style="height:300px;background:linear-gradient(135deg,#B5532E,#E3A24C 60%,#7A8F3A);position:relative">
+          <div class="status" style="color:#fff"><span>16:00</span><span>●●● 100%</span></div>
+          <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg></span></div>
+        </div>
+        <div style="padding:14px 20px 0"><div class="meta">Vanavond · 4 personen</div><div style="font:700 30px/36px 'SF Pro Rounded',ui-rounded,system-ui">Lasagne</div></div>
+        <div style="display:flex;gap:8px;padding:12px 16px 0"><span class="chip" style="font-size:15px">45 min</span><span class="chip" style="font-size:15px">Oven</span><span class="chip" style="font-size:15px">Vegetarisch</span></div>
+        <div class="label">Ingrediënten</div>
+        <div class="inset"><div class="row"><div class="grow name">Lasagnebladen</div><span class="val">250 g</span></div><div class="row"><div class="grow name">Passata</div><span class="val">500 ml</span></div><div class="row"><div class="grow name">Ricotta</div><span class="val">250 g</span></div></div>
+      </div>
+    </div>
+
+    <!-- 11 Meal planner today -->
+    <div class="board"><p class="cap">11 · Tik op "Nog niets gepland": Weekmenu op vandaag<span>Weekmenu opent op de week van vandaag, vandaag in beeld. Het lege diner-vak is de plek om iets te kiezen (bestaande lege-vak-actie). Ook als het geplande gerecht geen recept heeft opent dit scherm.</span></p>
+      <div class="phone">
+        <div class="status"><span>16:00</span><span>●●● 100%</span></div>
+        <div style="background:var(--kWash);padding:0 16px 18px">
+          <div class="navrow" style="padding:0"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg></span><span class="glassbtn">Week 50</span></div>
+          <div style="display:flex;gap:14px;align-items:center;margin:12px 4px 0"><span class="tile k"><svg width="28" height="28"><use href="#g-calheart"/></svg></span><div style="font:700 34px/41px 'SF Pro Rounded',ui-rounded,system-ui">Weekmenu</div></div>
+        </div>
+        <div class="label"><b style="color:var(--ink);font-size:15px">Maandag 7 december</b></div>
+        <div class="inset"><div class="row"><span class="tile m n"><svg width="18" height="18"><use href="#g-calheart"/></svg></span><div class="grow"><div class="name">Pompoensoep</div><div class="meta">Avondeten · 4</div></div></div></div>
+        <div class="label"><b style="color:var(--ink);font-size:15px">Dinsdag 8 december · vandaag</b></div>
+        <div class="inset"><div class="row"><span class="tile m" style="border:1.5px dashed var(--hairStrong)"></span><div class="grow"><div class="name" style="color:var(--muted)">Avondeten</div><div class="meta" style="color:var(--kText);font-weight:600">Kies een gerecht</div></div></div></div>
+        <div class="label"><b style="color:var(--ink);font-size:15px">Woensdag 9 december</b></div>
+        <div class="inset"><div class="row"><span class="tile m n"><svg width="18" height="18"><use href="#g-calheart"/></svg></span><div class="grow"><div class="name">Lasagne</div><div class="meta">Avondeten · 4</div></div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="sec">Regels</h2>
+  <div class="choice" style="max-width:1100px">
+    <ul class="notes" style="font-size:15px;line-height:22px;color:var(--ink)">
+      <li><b>Uit tot jij het aanzet.</b> Bestaande en nieuwe Leden, in elke Groep. De bestaande meldingen en het dempen werken als nu.</li>
+      <li><b>Avondoverzicht</b> telt voor morgen: afspraken die jij ziet (zonder je verborgen agenda's), het geplande avondeten, taken die morgen af moeten, en open boodschappen. Nul valt weg. Geen afspraken, geen avondeten en geen taken = geen melding (boodschappen alleen zijn geen reden).</li>
+      <li><b>Eten vanavond</b> noemt het geplande avondeten van vandaag (met bereidingstijd als die er is), of zegt dat er nog niets is. Gaat naar de eters van dat diner die de melding aan hebben; zonder eters gekozen: wie standaard meeëet (Eetvoorkeuren) en de melding aan heeft.</li>
+      <li><b>Hoogstens één</b> Avondoverzicht en één Eten vanavond per Lid per Groep per dag. Uit zetten, dempen of de tijd wijzigen vóór het tijdstip geldt voor vandaag al.</li>
+      <li><b>Tijd</b> in de tijdzone van de Groep (<code>groups.timeZone</code>), anders Europe/Amsterdam. De voetnoot noemt de tijdzone alleen als die afwijkt van Amsterdam.</li>
+      <li><b>Taal:</b> die van de telefoon die de push krijgt (<code>pushLocale</code>, en/nl), zoals de andere meldingen.</li>
+      <li><b>Offline of mislukt:</b> schakelaars en tijd zijn optimistisch; een mislukte schrijfactie draait terug met de bestaande melding. De kaart op Home: Aanzetten toont de spinner in de knop; mislukt = kaart blijft staan met "Kon niet worden bewaard. Probeer het opnieuw."</li>
+      <li><b>VoiceOver:</b> schakelaar "Thuis: Avondoverzicht", tijdrij "Thuis: Avondoverzicht om 20:00, aanpassen", kaartrondjes "Avondoverzicht om 20:00, geselecteerd".</li>
+    </ul>
+  </div>
+
+  <h2 class="sec">Teksten</h2>
+  <div class="tw"><table class="dm" style="max-width:1100px">
+    <tr><th>Waar</th><th>NL</th><th>EN</th></tr>
+    <tr><td>Rij</td><td>Avondoverzicht · <i>Wat morgen brengt</i></td><td>Evening briefing · <i>What tomorrow holds</i></td></tr>
+    <tr><td>Rij</td><td>Eten vanavond · <i>Wat er op het menu staat</i></td><td>Dinner tonight · <i>What's on the menu</i></td></tr>
+    <tr><td>Rij</td><td>Tijd</td><td>Time</td></tr>
+    <tr><td>Voetnoot</td><td>Alleen voor jou en alleen voor {group}. Geen Avondoverzicht op een dag zonder afspraken, eten of taken. Eten vanavond gaat naar wie die avond meeëet.</td><td>Only for you, and only for {group}. No briefing on a day without events, dinner or tasks. Dinner tonight goes to whoever eats along that evening.</td></tr>
+    <tr><td>Voetnoot, gedempt</td><td>{group} is gedempt. Zet hem hieronder aan om deze meldingen te krijgen.</td><td>{group} is muted. Turn it on below to get these.</td></tr>
+    <tr><td>Voetnoot, tijdzone</td><td>Tijden in {zone}-tijd.</td><td>Times in {zone} time.</td></tr>
+    <tr><td>Kaart</td><td>Elke dag weten wat er komt? · Twee korte meldingen uit {group}. Alleen voor jou.</td><td>Know what's coming, every day? · Two short notifications from {group}. Only for you.</td></tr>
+    <tr><td>Kaart, rondjes</td><td>Om {time}: wat morgen brengt · Om {time}: wat er op het menu staat</td><td>At {time}: what tomorrow holds · At {time}: what's on the menu</td></tr>
+    <tr><td>Kaart, knoppen</td><td>Aanzetten · Nee, bedankt · Tijden wijzigen kan in Instellingen → Meldingen.</td><td>Turn on · No thanks · Change the times in Settings → Notifications.</td></tr>
+    <tr><td>Kaart, geblokkeerd</td><td>Aangezet, maar iOS houdt ze tegen · Meldingen staan uit voor Gather in de iOS-instellingen, dus {kinds} komt niet aan. · iOS-instellingen openen</td><td>On, but iOS blocks them · Notifications are off for Gather in iOS Settings, so {kinds} won't arrive. · Open iOS Settings</td></tr>
+    <tr><td>Push, titel</td><td>Morgen · {group} — Vanavond · {group}</td><td>Tomorrow · {group} — Tonight · {group}</td></tr>
+    <tr><td>Push, overzicht</td><td>{n} afspraak/afspraken · eten: {title} · {n} taak/taken · {n} boodschap/boodschappen</td><td>{n} event(s) · dinner: {title} · {n} task(s) due · {n} grocery item(s)</td></tr>
+    <tr><td>Push, eten</td><td>Op het menu: {title} (· {minutes} min) — Nog niets gepland voor vanavond. Tik om iets te kiezen.</td><td>On the menu: {title} (· {minutes} min) — Nothing planned tonight. Tap to pick something.</td></tr>
+  </table></div>
+
+  <h2 class="sec">Datamodel (goedgekeurd, zie <code>APP-1261-data-model.md</code>)</h2>
+  <div class="dmwrap">
+    <div>
+      <h3><code>memberships</code> (drie nieuwe velden)</h3>
+      <div class="tw"><table class="dm"><tr><th>Veld</th><th>Type</th><th>Betekenis</th></tr>
+        <tr><td><code>eveningBriefing</code></td><td><code>v.optional(dailyPushValidator)</code></td><td><code>{ enabled: boolean, minutes: number }</code>; minuten na middernacht in Groepstijd, 0–1425 in stappen van 15. Afwezig = uit, 20:00.</td></tr>
+        <tr><td><code>dinnerNudge</code></td><td><code>v.optional(dailyPushValidator)</code></td><td>Zelfde vorm. Afwezig = uit, 16:00.</td></tr>
+        <tr><td><code>dailyPushOfferedAt</code></td><td><code>v.optional(v.number())</code></td><td>Wanneer de Home-kaart werd beantwoord (Aanzetten, Nee of ✕). Afwezig = nog niet aangeboden. De kaart toont alleen als dit en beide velden hierboven afwezig zijn.</td></tr></table></div>
+      <p><code>enabled</code> naast <code>minutes</code> zodat uit- en weer aanzetten je tijd onthoudt. Bestaande rijen: niets aanraken (afwezig = uit). Export: onder je eigen lidmaatschap van die Groep ("Avondoverzicht: aan, 20:00"). Account- en Groepsverwijdering: gaan mee met de rij; wachtende sends via <code>scheduledNotifications.by_group</code> zoals nu.</p>
+    </div>
+    <div>
+      <h3><code>lib/notificationFields.ts</code></h3>
+      <div class="tw"><table class="dm"><tr><th>Wat</th><th>Nieuw</th></tr>
+        <tr><td><code>notificationKindValidator</code></td><td><code>'eveningBriefing'</code>, <code>'dinnerNudge'</code>; <code>SWITCH_OF_KIND</code> = <code>null</code> (de opt-in op de membership is de schakelaar, zoals Energie)</td></tr>
+        <tr><td><code>notificationTargetValidator</code></td><td><code>{ type: 'calendarDay', day }</code> → <code>/g/&lt;slug&gt;/calendar/day/&lt;day&gt;</code><br><code>{ type: 'dinner', day }</code> → bij versturen: <code>/g/&lt;slug&gt;/recipes/&lt;recipeId&gt;</code> als het diner een recept heeft, anders <code>/g/&lt;slug&gt;/meal-planner/&lt;day&gt;</code></td></tr>
+        <tr><td><code>recordOfSegments</code> (core)</td><td>Herkent de drie nieuwe paden, zodat een tik en een link hetzelfde openen.</td></tr></table></div>
+      <p>Opgeslagen in <code>scheduledNotifications.payload</code> zoals nu. Dedupe-sleutel <code>eveningBriefing:&lt;groupId&gt;:&lt;day&gt;</code> en <code>dinnerNudge:&lt;groupId&gt;:&lt;day&gt;</code> per gebruiker: één per dag.</p>
+    </div>
+    <div>
+      <h3>Plannen en versturen</h3>
+      <div class="tw"><table class="dm"><tr><th>Stap</th><th>Wat</th></tr>
+        <tr><td>Dagelijkse cron</td><td>Plant voor elk Lid met een van beide aan de send van morgen op <code>dag + minutes</code> in Groepstijd (DST-veilig), via <code>schedule</code> met de dedupe-sleutel. Door <code>jobFailures.runCron</code>, per stap 50 lidmaatschappen.</td></tr>
+        <tr><td>Setter</td><td>Aanzetten of tijd wijzigen plant vandaag opnieuw (als het tijdstip nog komt); uitzetten haalt de wachtende send weg.</td></tr>
+        <tr><td>Bij versturen</td><td>Leest opnieuw: lidmaatschap bestaat, <code>enabled</code>, tijd ongewijzigd, Groep niet gedempt; berekent de inhoud; leeg = niets sturen. Eten vanavond: ontvanger moet bij de eters horen (eters van het diner, anders de standaard-eters).</td></tr></table></div>
+      <p>Geen nieuwe tabel en geen nieuwe index. Patroon: <code>convex/energyCheapestPush.ts</code> (APP-499).</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>
