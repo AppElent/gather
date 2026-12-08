@@ -79,7 +79,65 @@ final class WidgetTimelineTests: XCTestCase {
       moment(EnergyGlance.at(at(18), answer: try answer(tomorrow: false), fetchedAt: nil, paired: true)))
     XCTAssertEqual(unknown.inline, .none)
     XCTAssertNil(unknown.block)
+    XCTAssertNil(unknown.blockCents)
     XCTAssertEqual(unknown.bars.count, 6)
+  }
+
+  /// APP-1315: the number "Nu" shows is the first bar's price, and that bar is
+  /// the hour now, on either side of each hour and of midnight.
+  func testThePriceNowIsTheFirstBar() throws {
+    let times = [0, 0.01, 0.99, 1, 10.5, 12.999, 13, 15.99, 16, 23, 23.999, 24, 24.001, 30.5, 47.99]
+    for time in times {
+      let now = try XCTUnwrap(moment(EnergyGlance.at(at(time), answer: try answer(), fetchedAt: nil, paired: true)))
+      let first = try XCTUnwrap(now.bars.first, "at \(time)")
+      XCTAssertEqual(first.price, now.price, "at \(time)")
+      XCTAssertEqual(first.start, now.hourStart, "at \(time)")
+      XCTAssertEqual(first.start, at(time.rounded(.down)), "at \(time)")
+      XCTAssertEqual(now.bars.map(\.current), [true] + Array(repeating: false, count: now.bars.count - 1), "at \(time)")
+    }
+    let late = try XCTUnwrap(moment(EnergyGlance.at(at(23.999), answer: try answer(), fetchedAt: nil, paired: true)))
+    let past = try XCTUnwrap(moment(EnergyGlance.at(at(24), answer: try answer(), fetchedAt: nil, paired: true)))
+    XCTAssertEqual(late.cents, 20)
+    XCTAssertEqual(past.cents, 25)
+  }
+
+  /// APP-1315: inside the cheapest block the hour now is filled and still the
+  /// current bar, so the widget keeps marking it.
+  func testTheHourNowStaysMarkedInsideTheBlock() throws {
+    let during = try XCTUnwrap(moment(EnergyGlance.at(at(14), answer: try answer(), fetchedAt: nil, paired: true)))
+    XCTAssertEqual(during.bars.map(\.cheapest), [true, true, false, false, false, false, false, false])
+    XCTAssertEqual(during.bars.map(\.current), [true] + Array(repeating: false, count: 7))
+  }
+
+  /// APP-1315: the bars scale over the eight shown, also when they run into
+  /// tomorrow, and the first of tomorrow's hours starts a new day.
+  func testBarsScaleOverTheHoursShownAcrossMidnight() throws {
+    let evening = try XCTUnwrap(moment(EnergyGlance.at(at(20), answer: try answer(), fetchedAt: nil, paired: true)))
+    XCTAssertEqual(evening.bars.map(\.price), [0.2, 0.2, 0.2, 0.2, 0.25, 0.25, 0.25, 0.05])
+    XCTAssertEqual(evening.barRange, 0.05...0.25)
+    // The gauge still spans today.
+    XCTAssertEqual(evening.low, 0.1)
+    XCTAssertEqual(evening.high, 0.4)
+    XCTAssertEqual(evening.bars.map(\.newDay), [false, false, false, false, true, false, false, false])
+
+    let morning = try XCTUnwrap(moment(EnergyGlance.at(at(10.5), answer: try answer(), fetchedAt: nil, paired: true)))
+    XCTAssertEqual(morning.barRange, 0.1...0.2)
+    XCTAssertEqual(morning.bars.map(\.newDay), Array(repeating: false, count: 8))
+    // Tomorrow's first hour as the hour now is no gap: nothing is before it.
+    let midnight = try XCTUnwrap(moment(EnergyGlance.at(at(24), answer: try answer(), fetchedAt: nil, paired: true)))
+    XCTAssertEqual(midnight.bars.map(\.newDay), Array(repeating: false, count: 8))
+  }
+
+  /// APP-1315: the block's price is the rounded mean of its hours: today's
+  /// block before and during it, tomorrow's once today's is over.
+  func testTheBlocksPrice() throws {
+    let before = try XCTUnwrap(moment(EnergyGlance.at(at(10.5), answer: try answer(), fetchedAt: nil, paired: true)))
+    let during = try XCTUnwrap(moment(EnergyGlance.at(at(15), answer: try answer(), fetchedAt: nil, paired: true)))
+    let evening = try XCTUnwrap(moment(EnergyGlance.at(at(18), answer: try answer(), fetchedAt: nil, paired: true)))
+    XCTAssertEqual(before.blockCents, 10)
+    XCTAssertEqual(during.blockCents, 10)
+    XCTAssertEqual(during.inline, .cheapUntil(at(16)))
+    XCTAssertEqual(evening.blockCents, 5)
   }
 
   func testEmptyStaleAndNotPaired() throws {

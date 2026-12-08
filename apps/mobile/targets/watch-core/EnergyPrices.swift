@@ -62,15 +62,27 @@ public enum EnergyJudgement: String, Equatable, Sendable {
   case cheap, average, expensive
 }
 
-/// One hour of the electricity widget (`W1102-Energie`).
+/// One hour of the electricity widget (`W1102-Energie`, rectangular
+/// `W1315-Energie`).
 public struct EnergyMoment: Equatable, Sendable {
   public struct Bar: Equatable, Sendable {
     public let start: Date
     public let price: Double
     /// Filled ink: in the cheapest block.
     public let cheapest: Bool
-    /// An ink outline: the hour now.
+    /// The hour now, whose price the widget shows: always the first bar. Drawn
+    /// with a tick under it, and an ink outline unless it is filled.
     public let current: Bool
+    /// The first hour of the next day: the bars leave a gap before it.
+    public let newDay: Bool
+
+    public init(start: Date, price: Double, cheapest: Bool, current: Bool, newDay: Bool = false) {
+      self.start = start
+      self.price = price
+      self.cheapest = cheapest
+      self.current = current
+      self.newDay = newDay
+    }
   }
 
   /// What the inline line says after the price.
@@ -95,12 +107,41 @@ public struct EnergyMoment: Equatable, Sendable {
   /// The block the rectangular widget names: today's until it is over, then
   /// tomorrow's once known.
   public let block: DateInterval?
+  /// The block's price: the mean of its hours, euro per kWh.
+  public let blockPrice: Double?
   public let inline: Inline
   /// Smart Stack: high during the cheapest block and the hour before it.
   public let relevance: Double
 
+  public init(
+    hourStart: Date, price: Double, judgement: EnergyJudgement, bars: [Bar], low: Double, high: Double,
+    block: DateInterval?, blockPrice: Double? = nil, inline: Inline, relevance: Double
+  ) {
+    self.hourStart = hourStart
+    self.price = price
+    self.judgement = judgement
+    self.bars = bars
+    self.low = low
+    self.high = high
+    self.block = block
+    self.blockPrice = blockPrice
+    self.inline = inline
+    self.relevance = relevance
+  }
+
   /// The price in whole cents, as the widgets write it.
-  public var cents: Int { Int((price * 100).rounded()) }
+  public var cents: Int { Self.cents(price) }
+  /// The block's price in whole cents.
+  public var blockCents: Int? { blockPrice.map(Self.cents) }
+  /// The lowest and highest of the bars shown: their heights compare across
+  /// all eight, also when they run into tomorrow.
+  public var barRange: ClosedRange<Double> {
+    let prices = bars.map(\.price)
+    let low = prices.min() ?? price
+    return low...max(prices.max() ?? price, low)
+  }
+
+  static func cents(_ euro: Double) -> Int { Int((euro * 100).rounded()) }
 }
 
 public enum EnergyGlance: Equatable, Sendable {
@@ -130,22 +171,29 @@ public enum EnergyGlance: Equatable, Sendable {
     let current = hours[index]
     let blocks = days.compactMap(\.cheapest)
     func inBlock(_ start: Double) -> Bool { blocks.contains { $0.start <= start && start < $0.end } }
+    let firstOfDays = Set(days.dropFirst().compactMap { $0.hours.first?.start })
     let bars = hours[index..<min(hours.count, index + barCount)].map { hour in
       EnergyMoment.Bar(
-        start: date(hour.start), price: hour.price, cheapest: inBlock(hour.start), current: hour == current)
+        start: date(hour.start), price: hour.price, cheapest: inBlock(hour.start), current: hour == current,
+        newDay: hour != current && firstOfDays.contains(hour.start))
     }
     // Today's block while it lasts, then tomorrow's; tomorrow is the second day.
     let upcoming = blocks.first { $0.end > at }
     let inline: EnergyMoment.Inline =
       upcoming.map { $0.start <= at ? .cheapUntil(date($0.end)) : .cheapestAt(date($0.start)) } ?? .none
     let soon = upcoming.map { $0.start - hour * 1000 <= at } ?? false
+    let blockPrice = upcoming.flatMap { block -> Double? in
+      let inside = hours.filter { block.start <= $0.start && $0.start < block.end }.map(\.price)
+      return inside.isEmpty ? nil : inside.reduce(0, +) / Double(inside.count)
+    }
     let prices = day.hours.map(\.price)
     return .price(
       EnergyMoment(
         hourStart: date(current.start), price: current.price,
         judgement: EnergyJudgement(rawValue: current.judgement) ?? .average,
         bars: Array(bars), low: prices.min() ?? current.price, high: prices.max() ?? current.price,
-        block: upcoming.map { DateInterval(start: date($0.start), end: date($0.end)) }, inline: inline,
+        block: upcoming.map { DateInterval(start: date($0.start), end: date($0.end)) }, blockPrice: blockPrice,
+        inline: inline,
         relevance: soon ? 1 : 0.2))
   }
 

@@ -136,6 +136,8 @@ struct EnergyGauge: View {
   }
 }
 
+// Rectangular (`W1315-Energie`, option A): "Nu" ties the big number to the
+// hour now, and that hour's bar is the first one, with a tick under it.
 struct EnergyRectangular: View {
   let moment: EnergyMoment
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -148,16 +150,21 @@ struct EnergyRectangular: View {
         Text(EnergyText.judgement(moment.judgement)).foregroundStyle(WidgetTheme.muted).lineLimit(1)
       }
       HStack(alignment: .bottom, spacing: 6) {
-        (Text("\(moment.cents)").font(WidgetTheme.number(26)) + Text(" ct").font(.system(size: 13)))
-          .lineLimit(1)
-          .fixedSize()
-        // Larger text keeps price and judgement and drops the bars.
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+          Text("Now").font(.system(size: 12, weight: .semibold)).foregroundStyle(WidgetTheme.muted)
+          (Text("\(moment.cents)").font(WidgetTheme.number(24)) + Text(" ct").font(.system(size: 13)))
+        }
+        .lineLimit(1)
+        .fixedSize()
+        // Larger text keeps "Now", the price and the judgement, and drops the bars.
         if !typeSize.isAccessibilitySize {
-          EnergyBars(bars: moment.bars, low: moment.low, high: moment.high).frame(height: 24)
+          Spacer(minLength: 0)
+          EnergyBars(bars: moment.bars, range: moment.barRange)
         }
       }
-      if let block = moment.block {
-        Text(EnergyText.cheapest(block)).font(.system(size: 13)).lineLimit(1).minimumScaleFactor(0.8)
+      if let line = EnergyText.cheapest(moment) {
+        Text(line).font(.system(size: 13)).foregroundStyle(WidgetTheme.muted).lineLimit(1)
+          .minimumScaleFactor(0.8)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -165,34 +172,52 @@ struct EnergyRectangular: View {
   }
 }
 
-/// Eight hours from now: the cheapest block filled ink, the hour now an ink
-/// outline, the rest dark grey. On a tinted face the shapes still tell them apart.
+/// Eight hours from now, scaled over those eight: the cheapest block filled
+/// ink, the rest dark grey, the hour now an ink outline (filled inside the
+/// block) with a tick under it, and a gap at midnight. On a tinted face the
+/// shapes still tell them apart.
 struct EnergyBars: View {
   let bars: [EnergyMoment.Bar]
-  let low: Double
-  let high: Double
+  let range: ClosedRange<Double>
+
+  static let height: CGFloat = 24
+  static let width: CGFloat = 7
 
   var body: some View {
-    GeometryReader { space in
-      HStack(alignment: .bottom, spacing: 2) {
-        ForEach(bars, id: \.start) { bar in
-          let span = max(high - low, 0.0001)
-          let height = max(4, space.size.height * (0.25 + 0.75 * (bar.price - low) / span))
-          Group {
-            if bar.cheapest {
-              RoundedRectangle(cornerRadius: 1.5).fill(WidgetTheme.ink).widgetAccentable()
-            } else if bar.current {
-              RoundedRectangle(cornerRadius: 1.5).strokeBorder(WidgetTheme.ink, lineWidth: 1.5)
-            } else {
-              RoundedRectangle(cornerRadius: 1.5).fill(WidgetTheme.track)
-            }
-          }
-          .frame(height: min(height, space.size.height))
+    HStack(alignment: .top, spacing: 3) {
+      ForEach(bars, id: \.start) { bar in
+        VStack(spacing: 2) {
+          shape(bar)
+            .frame(width: Self.width, height: height(bar))
+            .frame(height: Self.height, alignment: .bottom)
+          RoundedRectangle(cornerRadius: 1)
+            .fill(bar.current ? WidgetTheme.ink : .clear)
+            .frame(width: Self.width, height: 3)
+            .widgetAccentable()
         }
+        .padding(.leading, bar.newDay ? 4 : 0)
       }
-      .frame(maxHeight: .infinity, alignment: .bottom)
     }
     .accessibilityHidden(true)
+  }
+
+  @ViewBuilder private func shape(_ bar: EnergyMoment.Bar) -> some View {
+    let shape = RoundedRectangle(cornerRadius: 2)
+    if bar.cheapest {
+      shape.fill(WidgetTheme.ink).widgetAccentable()
+    } else if bar.current {
+      shape.strokeBorder(WidgetTheme.ink, lineWidth: 1.5).widgetAccentable()
+    } else {
+      shape.fill(WidgetTheme.track)
+    }
+  }
+
+  /// From 6 pt at the lowest of the eight to the full height at the highest.
+  private func height(_ bar: EnergyMoment.Bar) -> CGFloat {
+    let floor: CGFloat = 6
+    let span = range.upperBound - range.lowerBound
+    guard span > 0 else { return Self.height / 2 }
+    return floor + (Self.height - floor) * CGFloat((bar.price - range.lowerBound) / span)
   }
 }
 
@@ -205,8 +230,13 @@ enum EnergyText {
     }
   }
 
-  static func cheapest(_ block: DateInterval) -> String {
-    String(localized: "Cheapest \(clock(block.start))–\(clock(block.end))")
+  /// The rectangular's third line: when the cheapest block starts, or until
+  /// when it lasts, with its price; nil when no block is known.
+  static func cheapest(_ moment: EnergyMoment) -> String? {
+    guard let block = moment.block, let cents = moment.blockCents else { return nil }
+    return block.start <= moment.hourStart
+      ? String(localized: "Cheap until \(clock(block.end)) · \(cents) ct")
+      : String(localized: "Cheapest \(clock(block.start)) · \(cents) ct")
   }
 
   static func inline(_ moment: EnergyMoment) -> String {
@@ -222,7 +252,8 @@ enum EnergyText {
   }
 }
 
-/// The gallery's and the placeholder's hour: 29 cents, cheapest 14:00–17:00.
+/// The gallery's and the placeholder's hour: 29 cents, cheapest in three
+/// hours at 18 cents.
 enum EnergySample {
   static var moment: EnergyMoment {
     let hour = Calendar.current.dateInterval(of: .hour, for: Date())?.start ?? Date()
@@ -235,6 +266,6 @@ enum EnergySample {
     let block = DateInterval(start: hour.addingTimeInterval(3 * 3600), duration: 3 * 3600)
     return EnergyMoment(
       hourStart: hour, price: 0.29, judgement: .expensive, bars: bars, low: 0.17, high: 0.33, block: block,
-      inline: .cheapestAt(block.start), relevance: 0.2)
+      blockPrice: 0.18, inline: .cheapestAt(block.start), relevance: 0.2)
   }
 }

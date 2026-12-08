@@ -22,6 +22,7 @@
     EnergyWidget()
   } timeline: {
     EnergyEntry(date: PreviewData.now, glance: .price(PreviewData.energy))
+    EnergyEntry(date: PreviewData.now, glance: .price(PreviewData.energyDuringBlock))
     EnergyEntry(date: PreviewData.now, glance: .noPrices)
     EnergyEntry(date: PreviewData.now, glance: .stale(fetchedAt: PreviewData.fetched))
     EnergyEntry(date: PreviewData.now, glance: .waiting)
@@ -264,7 +265,23 @@
       let block = DateInterval(start: hour.addingTimeInterval(3 * 3600), duration: 3 * 3600)
       return EnergyMoment(
         hourStart: hour, price: 0.29, judgement: .expensive, bars: bars, low: 0.16, high: 0.38, block: block,
-        inline: .cheapestAt(block.start), relevance: 0.2)
+        blockPrice: 0.17, inline: .cheapestAt(block.start), relevance: 0.2)
+    }
+
+    /// Inside the cheapest block, running past midnight: the hour now is filled
+    /// and still ticked, and tomorrow's bars start after a gap.
+    static var energyDuringBlock: EnergyMoment {
+      let hour = Calendar.current.dateInterval(of: .hour, for: now)?.start ?? now
+      let prices = [0.18, 0.19, 0.24, 0.31, 0.29, 0.26, 0.24, 0.22]
+      let bars = prices.enumerated().map { index, price in
+        EnergyMoment.Bar(
+          start: hour.addingTimeInterval(Double(index) * 3600), price: price, cheapest: index < 2,
+          current: index == 0, newDay: index == 3)
+      }
+      let block = DateInterval(start: hour.addingTimeInterval(-3600), duration: 3 * 3600)
+      return EnergyMoment(
+        hourStart: hour, price: 0.18, judgement: .cheap, bars: bars, low: 0.16, high: 0.38, block: block,
+        blockPrice: 0.18, inline: .cheapUntil(block.end), relevance: 1)
     }
 
     static let card = LoyaltyCard(

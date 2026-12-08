@@ -377,13 +377,24 @@
         }
       }
     },
-    "Cheapest %@–%@": {
-      "comment": "The cheapest block: from and to.",
+    "Cheap until %@ · %lld ct": {
+      "comment": "Rectangular electricity widget, during the cheapest block: when it ends and its mean price in cents.",
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Goedkoopst %1$@–%2$@"
+            "value": "Goedkoop tot %1$@ · %2$lld ct"
+          }
+        }
+      }
+    },
+    "Cheapest %@ · %lld ct": {
+      "comment": "Rectangular electricity widget, before the cheapest block: when it starts and its mean price in cents.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goedkoopst %1$@ · %2$lld ct"
           }
         }
       }
@@ -582,6 +593,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nog niets gepland"
+          }
+        }
+      }
+    },
+    "Now": {
+      "comment": "Before the price now, on the rectangular electricity widget.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu"
           }
         }
       }
