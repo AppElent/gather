@@ -283,6 +283,8 @@ function WaitingRow({
         return (
           <View
             style={[styles.bringBackAction, { backgroundColor: tokens.accent }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
           >
             <UI_ICONS.Plus size={20} color={tokens.onAccent} strokeWidth={2.2} />
             <Text style={[styles.swipeText, { color: tokens.onAccent }]}>
