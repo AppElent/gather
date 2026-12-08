@@ -149,9 +149,8 @@ struct StartList: View {
       path = ["cards", Self.cardPrefix + id]
     case .module(let id):
       guard !store.modules.isEmpty else { return }
-      // A Module without a watch screen (Energy) opens the list itself.
-      let opens = WatchModules.module(id) != nil && store.modules.contains { $0.id == id }
-      path = opens ? [id] : []
+      // A Module the server no longer lists, or this build lacks, opens the list.
+      path = store.modules.contains { $0.id == id } ? [id] : []
     }
     store.link = nil
     restored = true
@@ -195,6 +194,7 @@ struct LinkedCardScreen: View {
 struct ModuleRow: View {
   let module: any WatchModule
   let entry: ModuleEntry
+  @EnvironmentObject private var store: WatchStore
 
   var body: some View {
     HStack(spacing: 8) {
@@ -206,7 +206,11 @@ struct ModuleRow: View {
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 0) {
         Text(module.name).lineLimit(1)
-        Text(module.summary(entry)).font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
+        // Each minute: Energy's summary is the price of the hour now.
+        TimelineView(.everyMinute) { context in
+          Text(module.summary(entry, store: store, now: context.date))
+            .font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
+        }
       }
     }
     .frame(minHeight: Theme.minTarget)

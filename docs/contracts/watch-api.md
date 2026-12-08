@@ -75,7 +75,7 @@ and carry `version`.
 
 | Route | Answers |
 | --- | --- |
-| `GET /watch/v1/modules` | The Group's name and, for `groceries`, `today`, `cards` and `energy`, the version and counts (`energy`: `address`, whether the Group has one). The Member's own Module order is kept on the phone, so this order is Gather's. `energy` has no screen on the watch; its widget reads it |
+| `GET /watch/v1/modules` | The Group's name and, for `groceries`, `today`, `cards` and `energy`, the version and counts (`energy`: `address`, whether the Group has one). The Member's own Module order is kept on the phone, so this order is Gather's. `energy` opens the watch's Energy screen (APP-1192), whose start-list summary comes from the local `energy` copy, not from this answer |
 | `GET /watch/v1/groceries` | The watch's grocery list by aisle, and what is in the basket. The watch's own list when it has one, else the Group's; `list: null` when Gather keeps none itself. Every item carries its `aisle`, and `aisleOrder` lists every aisle in the list's order, so an item put back from the basket offline returns to its place (APP-655) |
 | `GET /watch/v1/today` | The Group's day: events (the Member's calendar filters apply) with their calendar's name, due and overdue tasks, meals, tomorrow's first event |
 | `GET /watch/v1/cards` | The Group's own loyalty cards, each with `barcode`, and `cardName`: the programme's name for a Catalog card ("Bonuskaart", APP-1194), from `@gather/core/retailer-card-names` by `catalogKey`, else `null` (a custom store, a gone Catalog entry, a retailer without one). It never names the card holder |

@@ -1,0 +1,421 @@
+import SwiftUI
+
+// Power on the watch (APP-1192, `designs/watch/W1192_final.md`): the price
+// now, today's hours as bars, the cheapest block and tomorrow once known. It
+// reads the App Group copy the electricity widget reads, which the shell
+// refreshes from `GET /watch/v1/energy` on every sync. Ink only, no
+// traffic-light colours: meaning is carried by shape and words.
+
+struct EnergyModule: WatchModule {
+  let id = SharedSnapshot.energy
+  var name: String { String(localized: "Power") }
+  let tint = Theme.amber
+  let iconColor = Theme.onAmber
+  let icon = "bolt.fill"
+  let versions = SharedSnapshot.energyVersions
+  let snapshotPath = SharedSnapshot.energy
+  let changes: Set<String> = []
+
+  /// "29 ct · gemiddeld", from the local copy, not a wider `/modules`.
+  func summary(_ entry: ModuleEntry, store: WatchStore, now: Date) -> String {
+    switch EnergyRowSummary.at(now, copy: store.energy) {
+    case .noPrices: String(localized: "No prices yet")
+    case .stale: String(localized: "Prices out of date")
+    case .price(let cents, let judgement):
+      "\(EnergyWords.cents(cents)) · \(EnergyWords.judgement(judgement).localizedLowercase)"
+    }
+  }
+
+  func root(_ store: WatchStore) -> AnyView { AnyView(EnergyScreenView(module: self)) }
+}
+
+/// The colours only Energy uses, from its artboards.
+private enum EnergyTheme {
+  /// Hours before now.
+  static let past = Color(red: 0x2A / 255, green: 0x2E / 255, blue: 0x2C / 255)
+  /// Every other hour outside the cheapest block.
+  static let bar = Color(red: 0x4A / 255, green: 0x51 / 255, blue: 0x4E / 255)
+  /// The bolt on the empty and stale states.
+  static let bolt = Color(red: 0xF2 / 255, green: 0xC0 / 255, blue: 0x60 / 255)
+}
+
+struct EnergyScreenView: View {
+  let module: EnergyModule
+  @EnvironmentObject private var store: WatchStore
+  @State private var loading = false
+  @State private var tried = false
+
+  var body: some View {
+    // The hour moves on without the network: the copy holds today and tomorrow.
+    TimelineView(.everyMinute) { context in
+      content(at: context.date)
+    }
+    .task { await load() }
+  }
+
+  @ViewBuilder private func content(at now: Date) -> some View {
+    if let copy = store.energy {
+      switch EnergyScreen.at(now, copy: copy) {
+      case .noAddress:
+        EnergyMessage(title: String(localized: "No prices yet"), hint: String(localized: "Add an address in Energy on your iPhone."))
+      case .noPrices:
+        EnergyMessage(title: String(localized: "No prices yet"), hint: String(localized: "Choose a price source in Energy."))
+      case .stale(let fetchedAt):
+        EnergyMessage(
+          title: String(localized: "Prices out of date"),
+          hint: String(localized: "Last copy: \(EnergyWords.copyDate(fetchedAt)). Gather couldn't update them."),
+          retry: loading ? nil : { Task { await load() } })
+      case .prices(let prices):
+        EnergyPricesView(prices: prices)
+      }
+    } else if loading || !tried {
+      EnergySkeleton()
+    } else {
+      // No copy at all and no answer: as the shell's error screen.
+      ErrorScreen().navigationTitle(module.name)
+    }
+  }
+
+  /// Fetches the prices; the copy stays on screen meanwhile.
+  private func load() async {
+    loading = true
+    _ = try? await store.fetch(module)
+    loading = false
+    tried = true
+  }
+}
+
+// MARK: - Prices
+
+private struct EnergyPricesView: View {
+  let prices: EnergyPrices
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 8) {
+        PriceNow(prices: prices)
+        EnergyChart(chart: prices.today, label: EnergyWords.todayLabel(prices))
+        BlockLine(prices: prices)
+        VStack(alignment: .leading, spacing: 4) {
+          Text("Tomorrow").font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+          if let tomorrow = prices.tomorrow {
+            EnergyChart(chart: tomorrow, label: EnergyWords.tomorrowLabel(tomorrow))
+          } else {
+            Text("Tomorrow's prices arrive around 14:00.").font(.system(size: 13))
+              .fixedSize(horizontal: false, vertical: true)
+          }
+        }
+        .padding(.top, 4)
+        if let footer = EnergyWords.footer(prices) {
+          Text(footer).font(.system(size: 11)).foregroundStyle(Theme.muted)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        OfflineFooter()
+      }
+      .foregroundStyle(Theme.ink)
+      .padding(.horizontal, 4)
+    }
+  }
+}
+
+/// "Nu · 11:00–12:00" over the price, so it is visibly the hour now (APP-1315).
+private struct PriceNow: View {
+  let prices: EnergyPrices
+  @Environment(\.dynamicTypeSize) private var typeSize
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("Now · \(EnergyWords.clock(prices.hour.start))–\(EnergyWords.clock(prices.hour.end))")
+        .font(.system(size: typeSize.isAccessibilitySize ? 15 : 12)).foregroundStyle(Theme.muted)
+      if typeSize.isAccessibilitySize {
+        // Larger text: price and judgement stack.
+        price(52, unit: 22)
+        judgement.font(.system(size: 20, weight: .semibold))
+      } else {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          price(40, unit: 17)
+          Spacer(minLength: 0)
+          judgement.font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(
+      Text(
+        "Now \(EnergyWords.clock(prices.hour.start)) to \(EnergyWords.clock(prices.hour.end)): \(EnergyWords.signed(prices.cents)) cents, \(EnergyWords.judgement(prices.judgement))"
+      ))
+  }
+
+  private func price(_ size: CGFloat, unit: CGFloat) -> some View {
+    (Text(EnergyWords.signed(prices.cents)).font(.system(size: size, weight: .bold, design: .rounded).monospacedDigit())
+      + Text(" ct").font(.system(size: unit, weight: .bold, design: .rounded)))
+      .lineLimit(1)
+      .minimumScaleFactor(0.6)
+  }
+
+  private var judgement: Text { Text(EnergyWords.judgement(prices.judgement)) }
+}
+
+/// "Goedkoopst vandaag · 14:00–17:00 · 19 ct", or "Negatief tot 15:00".
+private struct BlockLine: View {
+  let prices: EnergyPrices
+
+  var body: some View {
+    if prices.negativeUntil != nil || prices.block != nil {
+      VStack(alignment: .leading, spacing: 1) {
+        if let until = prices.negativeUntil {
+          Text("Negative until \(EnergyWords.clock(until))").font(.system(size: 13))
+        } else if let line = prices.block {
+          Text(EnergyWords.title(line.title)).font(.system(size: 12)).foregroundStyle(Theme.muted)
+        }
+        if let block = prices.block?.block {
+          HStack(alignment: .firstTextBaseline) {
+            Text("\(EnergyWords.clock(block.interval.start))–\(EnergyWords.clock(block.interval.end))")
+              .font(.system(size: 15))
+            Spacer(minLength: 4)
+            Text(EnergyWords.cents(block.cents))
+              .font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit())
+          }
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+        }
+      }
+      .accessibilityElement(children: .combine)
+    }
+  }
+}
+
+/// A day's hours as bars, 00 to 24: past hours dimmed, the cheapest block
+/// filled ink, the hour now an ink outline with a mark under it. Prices below
+/// zero hang under a zero line.
+private struct EnergyChart: View {
+  let chart: EnergyDayChart
+  let label: String
+  private let height: CGFloat = 46
+  private let gap: CGFloat = 2
+
+  var body: some View {
+    VStack(spacing: 0) {
+      GeometryReader { space in
+        let count = max(chart.bars.count, 1)
+        let width = max(1, (space.size.width - gap * CGFloat(count - 1)) / CGFloat(count))
+        ZStack(alignment: .topLeading) {
+          if chart.hasNegative {
+            Rectangle().fill(Theme.muted.opacity(0.6)).frame(width: space.size.width, height: 1)
+              .offset(y: zero)
+          }
+          ForEach(Array(chart.bars.enumerated()), id: \.offset) { index, bar in
+            let (top, barHeight) = geometry(bar.price)
+            BarShape(kind: bar.kind)
+              .frame(width: width, height: barHeight)
+              .offset(x: CGFloat(index) * (width + gap), y: top)
+          }
+        }
+      }
+      .frame(height: height)
+      if chart.bars.contains(where: { $0.kind == .current }) {
+        GeometryReader { space in
+          let count = max(chart.bars.count, 1)
+          let width = max(1, (space.size.width - gap * CGFloat(count - 1)) / CGFloat(count))
+          if let index = chart.bars.firstIndex(where: { $0.kind == .current }) {
+            Capsule().fill(Theme.ink).frame(width: width, height: 3)
+              .offset(x: CGFloat(index) * (width + gap))
+          }
+        }
+        .frame(height: 3)
+        .padding(.top, 3)
+      }
+      EnergyAxis(count: chart.bars.count).padding(.top, 2)
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(label))
+  }
+
+  /// The zero line's distance from the top, with negative prices.
+  private var zero: CGFloat {
+    let span = max(chart.high - chart.low, 0.0001)
+    return height * max(chart.high, 0) / span
+  }
+
+  /// A bar's top and height. Without negative prices the bars scale from the
+  /// day's cheapest to its dearest hour, so the differences show.
+  private func geometry(_ price: Double) -> (CGFloat, CGFloat) {
+    if chart.hasNegative {
+      let span = max(chart.high - chart.low, 0.0001)
+      let size = max(2, height * abs(price) / span)
+      return price >= 0 ? (zero - size, size) : (zero, size)
+    }
+    let floor = chart.bars.map(\.price).min() ?? 0
+    let span = max(chart.high - floor, 0.0001)
+    let size = height * (0.15 + 0.85 * (price - floor) / span)
+    return (height - size, size)
+  }
+}
+
+private struct BarShape: View {
+  let kind: EnergyDayChart.Bar.Kind
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 1.5)
+    switch kind {
+    case .current: shape.strokeBorder(Theme.ink, lineWidth: 1.5)
+    case .cheapest: shape.fill(Theme.ink)
+    case .past: shape.fill(EnergyTheme.past)
+    case .other: shape.fill(EnergyTheme.bar)
+    }
+  }
+}
+
+/// 00, 06, 12 and 18 under the hours they name.
+private struct EnergyAxis: View {
+  let count: Int
+
+  var body: some View {
+    GeometryReader { space in
+      let step = space.size.width / CGFloat(max(count, 1))
+      ForEach([0, 6, 12, 18], id: \.self) { hour in
+        Text(String(format: "%02d", hour))
+          .font(.system(size: 10).monospacedDigit())
+          .foregroundStyle(Theme.muted)
+          .offset(x: CGFloat(hour) * step)
+      }
+    }
+    .frame(height: 12)
+    .accessibilityHidden(true)
+  }
+}
+
+// MARK: - States
+
+/// No prices, or out of date: the bolt, what is wrong, and what helps.
+private struct EnergyMessage: View {
+  let title: String
+  let hint: String
+  var retry: (() -> Void)?
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 8) {
+        Image(systemName: "bolt.fill").font(.system(size: 24)).foregroundStyle(EnergyTheme.bolt)
+          .accessibilityHidden(true)
+        Text(title).font(.system(size: 14, weight: .semibold)).multilineTextAlignment(.center)
+        Text(hint).font(.system(size: 12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+        if let retry {
+          Button(action: retry) {
+            Text("Try again").font(.system(size: 15, weight: .semibold))
+              .frame(maxWidth: .infinity, minHeight: Theme.minTarget)
+          }
+          .buttonStyle(.borderedProminent)
+          .tint(Theme.button)
+        }
+        OfflineFooter()
+      }
+      .foregroundStyle(Theme.ink)
+      .padding(.horizontal, 8)
+      .padding(.top, 16)
+    }
+  }
+}
+
+/// The first sync, with no copy yet: the screen's shape.
+private struct EnergySkeleton: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      RoundedRectangle(cornerRadius: 6).fill(Theme.row).frame(width: 96, height: 12)
+      HStack(alignment: .bottom) {
+        RoundedRectangle(cornerRadius: 10).fill(Theme.row).frame(width: 84, height: 36)
+        Spacer()
+        RoundedRectangle(cornerRadius: 6).fill(Theme.row).frame(width: 62, height: 14)
+      }
+      HStack(alignment: .bottom, spacing: 2) {
+        ForEach(0..<24, id: \.self) { _ in RoundedRectangle(cornerRadius: 1.5).fill(Theme.row).frame(height: 24) }
+      }
+      .frame(height: 46, alignment: .bottom)
+      RoundedRectangle(cornerRadius: 6).fill(Theme.row).frame(width: 110, height: 12)
+      RoundedRectangle(cornerRadius: 6).fill(Theme.row).frame(width: 150, height: 16)
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, 4)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text("Loading prices"))
+  }
+}
+
+// MARK: - Words
+
+enum EnergyWords {
+  static func judgement(_ judgement: EnergyJudgement) -> String {
+    switch judgement {
+    case .cheap: String(localized: "Cheap")
+    case .average: String(localized: "Average")
+    case .expensive: String(localized: "Expensive")
+    }
+  }
+
+  /// "−4": a real minus sign, as the artboards write it.
+  static func signed(_ cents: Int) -> String {
+    cents < 0 ? "\u{2212}\(-cents)" : "\(cents)"
+  }
+
+  static func cents(_ cents: Int) -> String {
+    String(localized: "\(signed(cents)) ct")
+  }
+
+  static func clock(_ date: Date) -> String {
+    date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+  }
+
+  /// "zo 6 dec, 22:10": when the stale copy was fetched.
+  static func copyDate(_ date: Date) -> String {
+    "\(date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))), \(clock(date))"
+  }
+
+  static func title(_ title: EnergyBlockLine.Title) -> String {
+    switch title {
+    case .today: String(localized: "Cheapest today")
+    case .now(let until): String(localized: "Cheapest now, until \(clock(until))")
+    case .tomorrow: String(localized: "Cheapest tomorrow")
+    }
+  }
+
+  static func footer(_ prices: EnergyPrices) -> String? {
+    switch prices.basis {
+    case .allIn: String(localized: "Including VAT and energy tax · updated \(clock(prices.fetchedAt))")
+    case .market: String(localized: "Market price, excluding VAT and tax")
+    case nil: nil
+    }
+  }
+
+  /// VoiceOver: "Prijs per uur vandaag. Nu 29 cent. Goedkoopst 14:00 tot
+  /// 17:00, gemiddeld 19 cent. Duurst om 08:00, 35 cent."
+  static func todayLabel(_ prices: EnergyPrices) -> String {
+    var parts = [
+      String(localized: "Price per hour today."),
+      String(localized: "Now \(signed(prices.cents)) cents."),
+    ]
+    parts += details(prices.today)
+    return parts.joined(separator: " ")
+  }
+
+  static func tomorrowLabel(_ chart: EnergyDayChart) -> String {
+    ([String(localized: "Price per hour tomorrow.")] + details(chart)).joined(separator: " ")
+  }
+
+  private static func details(_ chart: EnergyDayChart) -> [String] {
+    var parts: [String] = []
+    if let block = chart.cheapest {
+      parts.append(
+        String(
+          localized:
+            "Cheapest \(clock(block.interval.start)) to \(clock(block.interval.end)), average \(signed(block.cents)) cents."
+        ))
+    }
+    if let dearest = chart.dearest {
+      parts.append(
+        String(
+          localized: "Most expensive at \(clock(dearest.start)), \(signed(EnergyPrice.cents(dearest.price))) cents."))
+    }
+    return parts
+  }
+}

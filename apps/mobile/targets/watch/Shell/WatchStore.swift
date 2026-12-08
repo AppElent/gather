@@ -34,6 +34,9 @@ final class WatchStore: ObservableObject {
   @Published private(set) var pending: [Change] = []
   /// A tapped widget's link, until the start list opened it.
   @Published var link: WidgetLink?
+  /// The electricity prices' copy the widget reads too: the Energy screen and
+  /// its start-list summary draw it (APP-1192).
+  @Published private(set) var energy: EnergyCopy?
 
   private var pairing: Pairing?
   private let cache: SnapshotCache
@@ -237,7 +240,9 @@ final class WatchStore: ObservableObject {
       guard versions.contains(version) else { throw WatchAPIError.failed(status: 200) }
       try? await cache.save(id, version: version, data: data)
       isOffline = false
-      return Snapshot(data: data, version: version, fetchedAt: Date())
+      let snapshot = Snapshot(data: data, version: version, fetchedAt: Date())
+      if id == SharedSnapshot.energy { energy = Self.energyCopy(snapshot) ?? energy }
+      return snapshot
     } catch let error as WatchAPIError {
       if epoch == started { handle(error) }
       throw error
@@ -247,16 +252,13 @@ final class WatchStore: ObservableObject {
   // MARK: - Widgets
 
   /// After the start list, the answers the widgets read (APP-1102): each
-  /// listed Module's and the electricity prices. The widgets never call the
-  /// server; they draw these copies.
+  /// listed Module's, the electricity prices included (`EnergyModule`). The
+  /// widgets never call the server; they draw these copies.
   private func refreshWidgets(_ list: ModuleList, started: Int) async {
     let listed = Set(list.modules.map(\.id))
     for module in WatchModules.all where listed.contains(module.id) {
       guard epoch == started else { return }
       _ = try? await fetch(module.id, path: module.snapshotPath, versions: module.versions)
-    }
-    if listed.contains(SharedSnapshot.energy), epoch == started {
-      _ = try? await fetch(SharedSnapshot.energy, path: SharedSnapshot.energy, versions: SharedSnapshot.energyVersions)
     }
     reloadWidgets()
   }
@@ -411,6 +413,7 @@ final class WatchStore: ObservableObject {
     refusals = [:]
     applied = [:]
     modules = []
+    energy = nil
     updatedAt = nil
     pendingChanges = 0
     pending = []
@@ -425,6 +428,11 @@ final class WatchStore: ObservableObject {
       let list = try? JSONDecoder().decode(ModuleList.self, from: snapshot.data)
     {
       show(list, at: snapshot.fetchedAt)
+    }
+    for version in SharedSnapshot.energyVersions.reversed() {
+      guard let snapshot = await cache.load(SharedSnapshot.energy, version: version) else { continue }
+      energy = Self.energyCopy(snapshot)
+      break
     }
     await refresh()
   }
@@ -455,6 +463,11 @@ final class WatchStore: ObservableObject {
 
   private static func hash(_ key: String) -> String {
     SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+  }
+
+  private static func energyCopy(_ snapshot: Snapshot) -> EnergyCopy? {
+    guard let answer = try? JSONDecoder().decode(EnergyAnswer.self, from: snapshot.data) else { return nil }
+    return EnergyCopy(answer: answer, fetchedAt: snapshot.fetchedAt)
   }
 
   /// The `version` of an answer.
