@@ -15,6 +15,17 @@
     "%@": {
       "shouldTranslate": false
     },
+    "%@ · tap for the code": {
+      "comment": "What a tap on the card widget does, after the card's name, such as Bonuskaart.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · tik voor de code"
+          }
+        }
+      }
+    },
     "%lld": {
       "shouldTranslate": false
     },

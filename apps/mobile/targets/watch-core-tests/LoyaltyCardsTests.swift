@@ -40,6 +40,20 @@ final class LoyaltyCardsAnswerTests: XCTestCase {
   }
 
 
+  func testReadsTheCardNameAndAnAnswerWithoutIt() throws {
+    let json = #"""
+      {"version":1,"cards":[
+        {"id":"a","storeName":"Albert Heijn","catalogKey":"albert-heijn","cardName":"Bonuskaart","number":"1","format":"QR","barcode":null},
+        {"id":"b","storeName":"Bakker","catalogKey":null,"cardName":null,"number":"2","format":"QR","barcode":null},
+        {"id":"c","storeName":"Jumbo","catalogKey":"jumbo","number":"3","format":"QR","barcode":null}
+      ]}
+      """#
+    let cards = try JSONDecoder().decode(CardsAnswer.self, from: Data(json.utf8)).cards
+    XCTAssertEqual(cards.map(\.cardName), ["Bonuskaart", nil, nil])
+    // The server's own fixture carries the field, null for a custom card.
+    XCTAssertTrue(try fixture().cards.allSatisfy { $0.cardName == nil })
+  }
+
   func testGroupsADigitNumberInFours() {
     let card = { (number: String) in LoyaltyCard(id: "c", storeName: "S", number: number, format: "EAN_13", barcode: nil) }
     XCTAssertEqual(card("2620123456789").spokenNumber, "2620 1234 5678 9")
@@ -151,5 +165,42 @@ final class BarcodeDecodeTests: XCTestCase {
           width: rect.width * zoom, height: rect.height * zoom))
     }
     return context.makeImage()
+  }
+}
+
+/// Finding a card's logo among the ones the widget ships (APP-1194). The
+/// plugin writes them (`plugins/with-watch-logos.test.ts`); that they decode
+/// on watchOS is checked on a watch simulator (the PR's evidence).
+final class RetailerLogoTests: XCTestCase {
+  private var folder: URL!
+
+  override func setUpWithError() throws {
+    folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    for name in ["albert-heijn-96.png", "albert-heijn-192.png", "jumbo-96.webp"] {
+      FileManager.default.createFile(atPath: folder.appendingPathComponent(name).path, contents: Data())
+    }
+  }
+
+  override func tearDownWithError() throws {
+    try FileManager.default.removeItem(at: folder)
+  }
+
+  func testFindsACatalogCardsLogoByItsKey() throws {
+    let bundle = try XCTUnwrap(Bundle(url: folder))
+    let url = try XCTUnwrap(RetailerLogo.url(for: "albert-heijn", in: bundle))
+    XCTAssertEqual(url.lastPathComponent, "albert-heijn-96.png")
+  }
+
+  func testACardWithoutALogoFindsNone() throws {
+    let bundle = try XCTUnwrap(Bundle(url: folder))
+    // A custom store; a gone or logo-less Catalog entry; a WebP the watch cannot read.
+    XCTAssertNil(RetailerLogo.url(for: nil, in: bundle))
+    XCTAssertNil(RetailerLogo.url(for: "ziengs", in: bundle))
+    XCTAssertNil(RetailerLogo.url(for: "jumbo", in: bundle))
+    // Never a path out of the bundle.
+    XCTAssertNil(RetailerLogo.resourceName("../albert-heijn"))
+    XCTAssertNil(RetailerLogo.resourceName("Albert-Heijn"))
+    XCTAssertNil(RetailerLogo.resourceName(""))
   }
 }

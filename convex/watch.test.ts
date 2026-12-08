@@ -787,6 +787,44 @@ describe('reading', () => {
       { storeName: 'C', number: 'broken', barcode: null },
     ])
   })
+
+  test("names a Catalog card's programme, and no other card's", async () => {
+    const { t, a, home } = await setup()
+    await t.run(async (ctx) => {
+      const card = (storeName: string, catalogKey?: string) =>
+        ctx.db.insert('loyaltyCards', {
+          groupId: home,
+          storeName,
+          catalogKey,
+          barcodeFormat: 'EAN_13',
+          cardNumber: '8712345678906',
+          createdByUserId: a,
+        })
+      await card('Albert Heijn', 'albert-heijn')
+      await card('Bakker Jan')
+      // A Catalog entry that is gone, or never had a programme name.
+      await card('Oude winkel', 'gone-store')
+      await card('Ziengs', 'ziengs')
+    })
+    const { key } = await pair(t)
+    const answer = (await (await get(t, 'cards', key)).json()) as {
+      version: number
+      cards: { storeName: string; catalogKey: string | null; cardName: string | null }[]
+    }
+    // An added field: older watches still read this version.
+    expect(answer.version).toBe(1)
+    expect(
+      answer.cards.map(({ storeName, catalogKey, cardName }) => ({ storeName, catalogKey, cardName })),
+    ).toEqual(
+      expect.arrayContaining([
+        { storeName: 'Albert Heijn', catalogKey: 'albert-heijn', cardName: 'Bonuskaart' },
+        { storeName: 'Bakker Jan', catalogKey: null, cardName: null },
+        { storeName: 'Oude winkel', catalogKey: 'gone-store', cardName: null },
+        { storeName: 'Ziengs', catalogKey: 'ziengs', cardName: null },
+      ]),
+    )
+    expect(answer.cards).toHaveLength(4)
+  })
 })
 
 /** 10:30 in Amsterdam on 23 November 2026. */

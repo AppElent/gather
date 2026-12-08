@@ -235,7 +235,7 @@
   /// through a provider only.
   struct PreviewCardProvider: AppIntentTimelineProvider {
     private var entries: [CardEntry] {
-      [.ready(.card(PreviewData.card)), .ready(.notChosen), .ready(.noCards), .notPaired].map {
+      [.ready(.card(PreviewData.card)), .ready(.card(PreviewData.customCard)), .ready(.notChosen), .ready(.noCards), .notPaired].map {
         CardEntry(date: PreviewData.now, glance: $0)
       }
     }
@@ -268,8 +268,12 @@
     }
 
     static let card = LoyaltyCard(
-      id: "c1", storeName: "Albert Heijn", brandColor: "#00A0E2", holder: "Bonuskaart", number: "2620000000001",
-      format: "EAN_13", barcode: nil)
+      id: "c1", storeName: "Albert Heijn", catalogKey: "albert-heijn", cardName: "Bonuskaart",
+      brandColor: "#00A0E2", holder: "J. Jansen", number: "2620000000001", format: "EAN_13", barcode: nil)
+    /// A custom store: no logo, no card name.
+    static let customCard = LoyaltyCard(
+      id: "c2", storeName: "Bakker Jan", brandColor: "#8A5A2B", holder: "J. Jansen", number: "1234",
+      format: "CODE_128", barcode: nil)
 
     static let groceries = GroceriesGlance(
       GroceryAnswer(

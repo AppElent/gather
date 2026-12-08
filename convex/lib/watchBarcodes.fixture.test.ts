@@ -33,6 +33,7 @@ test('the watch fixture is what the server encodes', async () => {
       id: format.toLowerCase(),
       storeName: format,
       catalogKey: null,
+      cardName: null,
       brandColor: '#0b7c75',
       holder: null,
       number: NUMBERS[format],
