@@ -33,6 +33,7 @@ import { useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAvailability } from '../../../../src/availability/AvailabilityProvider'
+import { DailyPushOfferCard } from '../../../../src/features/notifications/daily-push-offer-card'
 import { useGroup } from '../../../../src/group/GroupProvider'
 import { useToday } from '../../../../src/home/use-today'
 import { fmt, plural, useI18n } from '../../../../src/i18n'
@@ -167,6 +168,10 @@ export default function Home() {
         </Text>
 
         {nowCard ? <View style={styles.gutter}>{nowCard}</View> : null}
+
+        {/* Avondoverzicht and Eten vanavond, offered once per Group
+            (APP-1261). It renders nothing once answered. */}
+        <DailyPushOfferCard key={group._id} style={styles.gutter} />
 
         {today.rail.length > 0 ? (
           <View style={[styles.section, styles.gutter]}>

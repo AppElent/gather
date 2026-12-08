@@ -55,6 +55,7 @@ import {
 } from './lib/loyaltyCards'
 import { mealPreferencesFields } from './lib/mealPreferences'
 import {
+  dailyPushValidator,
   energyCheapestPushValidator,
   eventReminderSettingValidator,
   notificationPayloadValidator,
@@ -209,6 +210,13 @@ export default defineSchema({
     // The cheapest hours tomorrow, pushed once a day after the prices arrive
     // (APP-499). One person's choice in this Group; absent means off.
     energyCheapestPush: v.optional(energyCheapestPushValidator),
+    // Avondoverzicht and Eten vanavond (APP-1261): one person's daily pushes
+    // in this Group, each on or off with its time. Absent means off.
+    eveningBriefing: v.optional(dailyPushValidator),
+    dinnerNudge: v.optional(dailyPushValidator),
+    // When this person answered Home's one-time offer of the two in this
+    // Group. Absent: not yet offered.
+    dailyPushOfferedAt: v.optional(v.number()),
   })
     .index('by_user', ['userId'])
     .index('by_group', ['groupId']),

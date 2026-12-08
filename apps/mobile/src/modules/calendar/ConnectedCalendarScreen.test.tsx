@@ -43,7 +43,10 @@ vi.mock('convex/react', () => ({
   useAction: () => vi.fn(),
 }))
 const push = vi.fn()
-vi.mock('expo-router', () => ({ useRouter: () => ({ push }) }))
+vi.mock('expo-router', () => ({
+  useRouter: () => ({ push }),
+  useLocalSearchParams: () => ({}),
+}))
 vi.mock('../../convex/api', () => ({
   api: new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) }),
 }))

@@ -51,6 +51,8 @@ import type * as lib_calendar from "../lib/calendar.js";
 import type * as lib_calendarFeeds from "../lib/calendarFeeds.js";
 import type * as lib_clerkUsers from "../lib/clerkUsers.js";
 import type * as lib_connectedApps from "../lib/connectedApps.js";
+import type * as lib_dailyPushContent from "../lib/dailyPushContent.js";
+import type * as lib_dailyPushes from "../lib/dailyPushes.js";
 import type * as lib_dataExport from "../lib/dataExport.js";
 import type * as lib_displayName from "../lib/displayName.js";
 import type * as lib_energy from "../lib/energy.js";
@@ -223,6 +225,8 @@ declare const fullApi: ApiFromModules<{
   "lib/calendarFeeds": typeof lib_calendarFeeds;
   "lib/clerkUsers": typeof lib_clerkUsers;
   "lib/connectedApps": typeof lib_connectedApps;
+  "lib/dailyPushContent": typeof lib_dailyPushContent;
+  "lib/dailyPushes": typeof lib_dailyPushes;
   "lib/dataExport": typeof lib_dataExport;
   "lib/displayName": typeof lib_displayName;
   "lib/energy": typeof lib_energy;

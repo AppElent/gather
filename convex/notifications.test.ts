@@ -570,7 +570,7 @@ describe('schedule and dedupe', () => {
 describe('switches and mutes', () => {
   test('default to on, and are the caller’s own', async () => {
     const t = testConvex()
-    await world(t)
+    const w = await world(t)
     expect(await t.query(api.notifications.settings, {})).toBeNull()
     await expect(
       t.mutation(api.notifications.setSwitch, {
@@ -594,6 +594,15 @@ describe('switches and mutes', () => {
       },
       mutedGroupIds: [],
       eventReminderDefault: 15,
+      // APP-1261: off and not yet offered in every Group.
+      dailyPushes: [
+        {
+          groupId: w.groupId,
+          offered: false,
+          eveningBriefing: null,
+          dinnerNudge: null,
+        },
+      ],
     })
     expect(
       (await t.withIdentity(asBob).query(api.notifications.settings, {}))

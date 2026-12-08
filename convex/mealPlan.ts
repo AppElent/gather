@@ -4,9 +4,8 @@
  *
  * Planned meals live in `plannedDinners` (ADR-0027).
  */
-import { eventDays } from '@gather/core/calendar'
-import { addDays, isIsoDate } from '@gather/core/civil-date'
-import { isEveningEvent, MEAL_SLOTS } from '@gather/core/meal-planner'
+import { isIsoDate } from '@gather/core/civil-date'
+import { MEAL_SLOTS } from '@gather/core/meal-planner'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import {
@@ -15,7 +14,6 @@ import {
   type QueryCtx,
   query,
 } from './_generated/server'
-import { clockOnDate, occurrencesIn } from './lib/calendar'
 import { rejectConnectedApps } from './lib/connectedApps'
 import {
   isVisibleToGroups,
@@ -25,6 +23,7 @@ import {
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import { mealSlotValidator } from './lib/kitchen'
 import {
+  eveningEventsIn,
   mealAt,
   mealPreferencesOf,
   membersOf,
@@ -110,42 +109,6 @@ export async function withLiveRecipe(
     eaterIds: meal.eaterIds,
     imageUrl: await sign(live?.imageId),
   }
-}
-
-/** The Group's calendar events in a range that take an evening. */
-async function eveningEventsIn(
-  ctx: QueryCtx,
-  groupId: Id<'groups'>,
-  from: string,
-  to: string,
-) {
-  const calendars = await ctx.db
-    .query('calendars')
-    .withIndex('by_group', (q) => q.eq('groupId', groupId))
-    .collect()
-  // Every occurrence of a repeating event and every day of a multi-day one
-  // (APP-330, 331), with its times on that day.
-  const occurrences = (
-    await Promise.all(
-      calendars.map((calendar) =>
-        occurrencesIn(ctx, calendar, from, addDays(to, 1)),
-      ),
-    )
-  ).flat()
-  return occurrences.flatMap((event) =>
-    eventDays(event, from, addDays(to, 1)).flatMap((date) => {
-      const times = clockOnDate(event, date)
-      const day = {
-        _id: event._id,
-        date,
-        title: event.title,
-        startMinutes: times?.startMinutes,
-        endMinutes: times?.endMinutes,
-        assigneeIds: event.assigneeIds,
-      }
-      return isEveningEvent(day) ? [day] : []
-    }),
-  )
 }
 
 /** Everything a week of the planner draws, read by index. */

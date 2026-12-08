@@ -10,12 +10,12 @@
  */
 
 import { MenuView } from '@expo/ui/community/menu'
-import { addDays } from '@gather/core/civil-date'
+import { addDays, mondayStart, parseIsoDate } from '@gather/core/civil-date'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { busyEvent, clock, daySlots, dinnersPlanned, eatersOf, eatingLabel, mealIn, mealMeta, shareText, shortDate, weekdayName, weekRange } from '@gather/core/week-menu'
 import { draftIn, storedWishes } from '@gather/core/week-menu-plan'
 import { useAction, useMutation } from 'convex/react'
-import { router, Stack } from 'expo-router'
+import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   Animated,
@@ -121,7 +121,21 @@ export function MealPlannerScreen() {
   const bare = isAccessibilityTextSize(useWindowDimensions().fontScale)
   const insets = useSafeAreaInsets()
   const tile = moduleTile('meal-planner')
-  const [weekStart, setWeekStart] = useGroupWeek()
+  // Eten vanavond opens the planner on tonight (APP-1261): that day's week,
+  // scrolled to the day once it is laid out.
+  const { day } = useLocalSearchParams<{ day?: string }>()
+  const openDay = typeof day === 'string' && parseIsoDate(day) ? day : undefined
+  const [weekStart, setWeekStart] = useGroupWeek(openDay)
+  const pendingDay = useRef(openDay)
+  const [seenDay, setSeenDay] = useState(openDay)
+  if (seenDay !== openDay) {
+    setSeenDay(openDay)
+    if (openDay) {
+      pendingDay.current = openDay
+      setWeekStart(mondayStart(openDay))
+    }
+  }
+  const contentTop = useRef(0)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const from = weekStart
   const to = addDays(weekStart, 6)
@@ -441,7 +455,12 @@ export function MealPlannerScreen() {
               }}
             />
           ) : null}
-          <View style={styles.content}>
+          <View
+            style={styles.content}
+            onLayout={(event) => {
+              contentTop.current = event.nativeEvent.layout.y
+            }}
+          >
             <View style={styles.weekRow}>
               <RoundButton
                 label={words.previousWeek}
@@ -539,6 +558,14 @@ export function MealPlannerScreen() {
                       dayRefs.current.set(date, view)
                     }}
                     collapsable={false}
+                    onLayout={(event) => {
+                      if (pendingDay.current !== date) return
+                      pendingDay.current = undefined
+                      scrollRef.current?.scrollTo({
+                        y: contentTop.current + event.nativeEvent.layout.y,
+                        animated: false,
+                      })
+                    }}
                   >
                     <Day
                       date={date}

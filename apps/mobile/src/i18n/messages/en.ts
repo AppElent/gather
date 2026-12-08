@@ -1324,6 +1324,8 @@ export const en = {
   notifications: {
     /** Event reminders and "you were added" (APP-333), shared with the push. */
     eventReminders: coreEn.notifications.eventReminders,
+    /** Avondoverzicht and Eten vanavond (APP-1261), shared with the push. */
+    dailyPush: coreEn.notifications.dailyPush,
     title: 'Notifications',
     description:
       'These follow your account to every phone you sign in on, and apply in every group.',

@@ -32,6 +32,7 @@ export function DateTimeChip({
   onPress,
   accessibilityLabel,
   testID,
+  disabled = false,
 }: {
   mode: Mode
   value: Date
@@ -39,6 +40,7 @@ export function DateTimeChip({
   onPress: () => void
   accessibilityLabel: string
   testID?: string
+  disabled?: boolean
 }) {
   const tokens = useTokens('home')
   const { locale } = useI18n()
@@ -57,7 +59,8 @@ export function DateTimeChip({
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={`${accessibilityLabel}, ${label}`}
-      accessibilityState={{ expanded: open }}
+      accessibilityState={{ expanded: open, disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.chip,

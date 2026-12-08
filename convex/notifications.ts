@@ -20,6 +20,12 @@
  */
 
 import {
+  DAILY_PUSH_DEFAULT_MINUTES,
+  DAILY_PUSH_KINDS,
+  type DailyPushKind,
+  isDailyPushMinutes,
+} from '@gather/core/daily-pushes'
+import {
   DEFAULT_EVENT_REMINDER,
   isEventReminderSetting,
 } from '@gather/core/event-reminders'
@@ -39,9 +45,11 @@ import {
   query,
 } from './_generated/server'
 import { rejectConnectedApps } from './lib/connectedApps'
+import { ensurePlanned, planNextDay, syncDailyPush } from './lib/dailyPushes'
 import { eventsOfPerson, syncEventReminder } from './lib/eventReminders'
 import { requireGroupBySlug } from './lib/groupAccess'
 import {
+  dailyPushValidator,
   eventReminderSettingValidator,
   notificationPayloadValidator,
   pushLocaleValidator,
@@ -49,7 +57,9 @@ import {
 } from './lib/notificationFields'
 import {
   cancelScheduled,
+  dailySendDayOf,
   fireScheduled as fire,
+  isDailyPushKind,
   notify as notifyNow,
   schedule as scheduleSend,
 } from './lib/notifications'
@@ -65,6 +75,9 @@ export const INVALID_PUSH_TOKEN = 'Not an Expo push token'
 
 /** The refusal for a reminder that is not minutes from 0 to a week, or off. */
 export const INVALID_EVENT_REMINDER = 'That is not a reminder'
+
+/** A daily push's time: a quarter of an hour within the day (APP-1261). */
+export const INVALID_DAILY_PUSH_TIME = 'That is not a time of day'
 
 /** A row this recent outlives a session list that may predate it. */
 export const SESSION_GRACE_MS = 10 * 60 * 1000
@@ -375,6 +388,17 @@ export const settings = query({
       mutedGroupIds: v.array(v.id('groups')),
       // APP-333: minutes before a timed event, or off.
       eventReminderDefault: eventReminderSettingValidator,
+      // APP-1261: Avondoverzicht and Eten vanavond, per Group; null is never
+      // set (off, at the default time). `offered` is whether Home's one-time
+      // card was answered or a kind was set.
+      dailyPushes: v.array(
+        v.object({
+          groupId: v.id('groups'),
+          offered: v.boolean(),
+          eveningBriefing: v.union(v.null(), dailyPushValidator),
+          dinnerNudge: v.union(v.null(), dailyPushValidator),
+        }),
+      ),
     }),
   ),
   handler: async (ctx) => {
@@ -391,6 +415,15 @@ export const settings = query({
         .map((m) => m.groupId),
       eventReminderDefault:
         user.eventReminderDefault ?? DEFAULT_EVENT_REMINDER,
+      dailyPushes: memberships.map((m) => ({
+        groupId: m.groupId,
+        offered:
+          m.dailyPushOfferedAt !== undefined ||
+          m.eveningBriefing !== undefined ||
+          m.dinnerNudge !== undefined,
+        eveningBriefing: m.eveningBriefing ?? null,
+        dinnerNudge: m.dinnerNudge ?? null,
+      })),
     }
   },
 })
@@ -457,6 +490,94 @@ export const setGroupMuted = mutation({
   },
 })
 
+const dailyPushKindValidator = v.union(
+  ...DAILY_PUSH_KINDS.map((kind) => v.literal(kind)),
+)
+
+/**
+ * Turn Avondoverzicht or Eten vanavond on or off in one Group, at a time of
+ * day, for the caller only (APP-1261). Today's send moves with it while it
+ * has not gone (`lib/dailyPushes.ts`).
+ */
+export const setDailyPush = mutation({
+  args: {
+    groupSlug: v.string(),
+    kind: dailyPushKindValidator,
+    enabled: v.boolean(),
+    minutes: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { groupSlug, kind, enabled, minutes }) => {
+    await rejectConnectedApps(ctx)
+    if (!isDailyPushMinutes(minutes))
+      throw new ConvexError(INVALID_DAILY_PUSH_TIME)
+    const { group, membership } = await requireGroupBySlug(ctx, groupSlug)
+    const setting = { enabled, minutes }
+    await ctx.db.patch(membership._id, { [kind]: setting })
+    await syncDailyPush(ctx, { ...membership, [kind]: setting }, group, kind)
+    return null
+  },
+})
+
+/**
+ * Home's one-time card, answered (APP-1261): the kinds ticked go on at their
+ * default times, the rest stay off, and the card does not come back for this
+ * Group. "Nee, bedankt" ticks neither.
+ */
+export const answerDailyPushOffer = mutation({
+  args: { groupSlug: v.string(), evening: v.boolean(), dinner: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, { groupSlug, evening, dinner }) => {
+    await rejectConnectedApps(ctx)
+    const { group, membership } = await requireGroupBySlug(ctx, groupSlug)
+    const ticked: Record<DailyPushKind, boolean> = {
+      eveningBriefing: evening,
+      dinnerNudge: dinner,
+    }
+    const patch: Partial<Record<DailyPushKind, { enabled: boolean; minutes: number }>> = {}
+    for (const kind of DAILY_PUSH_KINDS)
+      if (ticked[kind])
+        patch[kind] = { enabled: true, minutes: DAILY_PUSH_DEFAULT_MINUTES[kind] }
+    await ctx.db.patch(membership._id, {
+      ...patch,
+      dailyPushOfferedAt: Date.now(),
+    })
+    const updated = { ...membership, ...patch }
+    for (const kind of DAILY_PUSH_KINDS)
+      if (ticked[kind]) await syncDailyPush(ctx, updated, group, kind)
+    return null
+  },
+})
+
+/** Memberships the daily repair reads per step. */
+const PLAN_PAGE = 50
+
+/**
+ * The daily cron (APP-1261): plan tomorrow's send for every Member whose
+ * chain of daily pushes broke, a page of Memberships at a time.
+ */
+export const planDailyPushes = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.null(),
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db
+      .query('memberships')
+      .paginate({ cursor: cursor ?? null, numItems: PLAN_PAGE })
+    const now = Date.now()
+    for (const membership of page.page) {
+      if (!membership.eveningBriefing?.enabled && !membership.dinnerNudge?.enabled)
+        continue
+      const group = await ctx.db.get(membership.groupId)
+      if (group) await ensurePlanned(ctx, membership, group, now)
+    }
+    if (!page.isDone)
+      await ctx.scheduler.runAfter(0, internal.notifications.planDailyPushes, {
+        cursor: page.continueCursor,
+      })
+    return null
+  },
+})
+
 // -- The backend's entry points ----------------------------------------------
 
 export const notify = internalMutation({
@@ -512,6 +633,20 @@ export const fireScheduled = internalMutation({
       row.payload.target.type === 'event'
     )
       await syncEventReminder(ctx, row.payload.target.id, row.userId)
+    // A daily push plans the next day's as it goes (APP-1261).
+    const sendDay = row ? dailySendDayOf(row.payload) : null
+    if (
+      row?.generation === generation &&
+      sendDay !== null &&
+      isDailyPushKind(row.payload.kind)
+    )
+      await planNextDay(
+        ctx,
+        row.userId,
+        row.payload.groupId,
+        row.payload.kind,
+        sendDay,
+      )
     return null
   },
 })
