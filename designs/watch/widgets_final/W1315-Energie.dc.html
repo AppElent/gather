@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Stroomwidget: prijs nu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.stage{width:1560px;height:700px;box-sizing:border-box;padding:40px;display:flex;flex-direction:column;gap:28px;background:#F2F3F1;font-family:-apple-system,system-ui,sans-serif}
+.rowh{margin:0;font-size:15px;line-height:20px;font-weight:700;color:#1A1F1D}
+.rowh span{font-weight:400;color:#5E6764}
+.figs{display:flex;gap:28px;align-items:flex-start}
+.pad{background:#000;border-radius:28px;padding:18px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:#F1F3F1;font-family:-apple-system,'SF Pro Text',system-ui,sans-serif;box-shadow:0 0 0 6px #2A2D2C;width:214px;height:110px}
+.cap{font-size:13px;color:#5E6764;width:214px;line-height:18px}
+.cap b{display:block;color:#1A1F1D;font-weight:600}
+.opt{font-size:11px;font-weight:700;letter-spacing:.04em;color:#8A5C08;text-transform:uppercase;display:block;margin-bottom:2px}
+.opt.g{color:#5E6764}
+.num{font-family:'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+.rect{width:172px;height:66px;display:flex;flex-direction:column;justify-content:space-between;font-size:13px;line-height:16px}
+.h{display:flex;gap:4px;align-items:center;font-weight:600}
+.h .j{margin-left:auto;font-weight:400}
+.mut{color:#A0A8A4}
+.amb{color:#F2C060}
+.mid{display:flex;align-items:flex-end;justify-content:space-between}
+.nu{font-size:12px;line-height:14px;color:#A0A8A4;margin-right:3px;font-weight:600}
+.bars{display:flex;align-items:flex-end;gap:3px;height:24px}
+.bars i{display:block;width:7px;border-radius:2px;background:#4A514E}
+.bars i.c{background:#F1F3F1}
+.bars i.n{background:transparent;box-shadow:inset 0 0 0 1.5px #F1F3F1}
+.bars i.cn{background:#F1F3F1}
+.bars i.m,.ticks i.m{margin-left:4px}
+.ticks{display:flex;gap:3px;height:3px;margin-top:2px}
+.ticks i{display:block;width:7px}
+.ticks i.n{background:#F1F3F1;border-radius:1px}
+.old .bars{height:30px}
+.wide{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;align-items:end;height:12px}
+.wide i{display:block;border-radius:1.5px;background:#4A514E}
+.wide i.c{background:#F1F3F1}
+.wide i.n{background:transparent;box-shadow:inset 0 0 0 1.5px #F1F3F1}
+.wide i.cn{background:#F1F3F1}
+.axis{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;font-size:9px;line-height:10px;color:#A0A8A4;margin-top:1px}
+.axis span.n{color:#F1F3F1;font-weight:600}
+.t{color:#6FD6CD}
+.t .amb,.t .mut,.t .nu{color:inherit}
+.t .mut,.t .nu,.t .j{opacity:.7}
+.t .bars i{background:rgba(111,214,205,.35)}
+.t .bars i.c,.t .bars i.cn{background:#6FD6CD}
+.t .bars i.n{background:transparent;box-shadow:inset 0 0 0 1.5px #6FD6CD}
+.t .ticks i.n{background:#6FD6CD}
+.big{font-size:16px;line-height:19px}
+</style>
+</helmet>
+<div class="stage">
+  <h2 class="rowh">Optie A · aanbevolen <span>— "Nu" bij het getal, het huidige uur gemarkeerd, de staafjes ernaast zoals goedgekeurd</span></h2>
+  <div class="figs">
+    <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+      <div class="pad old">
+        <div class="rect">
+          <div class="h"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg><span class="amb">Stroom</span><span class="mut" style="font-weight:400">· Goedkoop</span></div>
+          <div class="mid">
+            <span class="num" style="font-size:24px;line-height:26px">18<span style="font-size:13px"> ct</span></span>
+            <span class="bars" style="height:30px" aria-hidden="true"><i class="c" style="height:8px"></i><i class="c" style="height:9px"></i><i style="height:18px"></i><i style="height:30px"></i><i style="height:27px"></i><i style="height:23px"></i><i style="height:20px"></i><i style="height:17px"></i></span>
+          </div>
+          <div class="mut">Goedkoopst 14:00–17:00</div>
+        </div>
+      </div>
+      <figcaption class="cap"><span class="opt g">Zoals nu · 15:10</span><b>Het probleem</b>Het getal staat links van de staafjes en leest als as of als ander uur. In het goedkoopste blok verliest het huidige uur zijn omlijning: geen staafje is "nu".</figcaption>
+    </figure>
+
+    <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+      <div class="pad">
+        <div class="rect">
+          <div class="h"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg><span class="amb">Stroom</span><span class="mut j">Gemiddeld</span></div>
+          <div class="mid">
+            <span style="display:flex;align-items:baseline"><span class="nu">Nu</span><span class="num" style="font-size:24px;line-height:26px">29<span style="font-size:13px"> ct</span></span></span>
+            <span style="display:flex;flex-direction:column" role="img" aria-label="Prijs per uur van 11 tot 19 uur. Nu 29 cent. Goedkoopst van 14 tot 17 uur, 19 cent.">
+              <span class="bars"><i class="n" style="height:19px"></i><i style="height:17px"></i><i style="height:13px"></i><i class="c" style="height:8px"></i><i class="c" style="height:6px"></i><i class="c" style="height:7px"></i><i style="height:14px"></i><i style="height:24px"></i></span>
+              <span class="ticks"><i class="n"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            </span>
+          </div>
+          <div class="mut">Goedkoopst 14:00 · <span class="num">19</span> ct</div>
+        </div>
+      </div>
+      <figcaption class="cap"><span class="opt">A · 11:20</span><b>Gewoon uur</b>"Nu" staat voor het getal; het eerste staafje is omlijnd én heeft een streepje eronder. Onderste regel: begin van het goedkoopste blok met de gemiddelde prijs.</figcaption>
+    </figure>
+
+    <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+      <div class="pad">
+        <div class="rect">
+          <div class="h"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg><span class="amb">Stroom</span><span class="mut j">Goedkoop</span></div>
+          <div class="mid">
+            <span style="display:flex;align-items:baseline"><span class="nu">Nu</span><span class="num" style="font-size:24px;line-height:26px">18<span style="font-size:13px"> ct</span></span></span>
+            <span style="display:flex;flex-direction:column" role="img" aria-label="Prijs per uur van 15 tot 23 uur. Nu 18 cent, in het goedkoopste blok tot 17 uur.">
+              <span class="bars"><i class="cn" style="height:6px"></i><i class="c" style="height:7px"></i><i style="height:14px"></i><i style="height:24px"></i><i style="height:22px"></i><i style="height:18px"></i><i style="height:16px"></i><i style="height:13px"></i></span>
+              <span class="ticks"><i class="n"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            </span>
+          </div>
+          <div class="mut">Goedkoop tot 17:00 · <span class="num">19</span> ct</div>
+        </div>
+      </div>
+      <figcaption class="cap"><span class="opt">A · 15:10</span><b>In het goedkoopste blok</b>Het huidige uur is vol (goedkoopst) en houdt het streepje eronder, dus "nu" blijft zichtbaar. Regel: "Goedkoop tot 17:00", zoals inline.</figcaption>
+    </figure>
+
+    <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+      <div class="pad">
+        <div class="rect">
+          <div class="h"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg><span class="amb">Stroom</span><span class="mut j">Gemiddeld</span></div>
+          <div class="mid">
+            <span style="display:flex;align-items:baseline"><span class="nu">Nu</span><span class="num" style="font-size:24px;line-height:26px">28<span style="font-size:13px"> ct</span></span></span>
+            <span style="display:flex;flex-direction:column" role="img" aria-label="Prijs per uur van 21 tot 5 uur. Nu 28 cent. Goedkoopst morgen vanaf 3 uur, 17 cent.">
+              <span class="bars"><i class="n" style="height:24px"></i><i style="height:21px"></i><i style="height:18px"></i><i class="m" style="height:15px"></i><i style="height:12px"></i><i style="height:11px"></i><i class="c" style="height:8px"></i><i class="c" style="height:6px"></i></span>
+              <span class="ticks"><i class="n"></i><i></i><i></i><i class="m"></i><i></i><i></i><i></i><i></i></span>
+            </span>
+          </div>
+          <div class="mut">Goedkoopst 03:00 · <span class="num">17</span> ct</div>
+        </div>
+      </div>
+      <figcaption class="cap"><span class="opt">A · 21:30</span><b>Over middernacht</b>De hoogtes schalen over de 8 getoonde uren, vandaag en morgen samen. Een iets grotere tussenruimte markeert middernacht. Regel: het blok van morgen.</figcaption>
+    </figure>
+
+    <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+      <div class="pad t">
+        <div class="rect">
+          <div class="h"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#6FD6CD"/></svg><span>Stroom</span><span class="j" style="font-weight:400">Goedkoop</span></div>
+          <div class="mid">
+            <span style="display:flex;align-items:baseline"><span class="nu">Nu</span><span class="num" style="font-size:24px;line-height:26px">18<span style="font-size:13px"> ct</span></span></span>
+            <span style="display:flex;flex-direction:column" aria-hidden="true">
+              <span class="bars"><i class="cn" style="height:6px"></i><i class="c" style="height:7px"></i><i style="height:14px"></i><i style="height:24px"></i><i style="height:22px"></i><i style="height:18px"></i><i style="height:16px"></i><i style="height:13px"></i></span>
+              <span class="ticks"><i class="n"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            </span>
+          </div>
+          <div style="opacity:.7">Goedkoop tot 17:00 · <span class="num">19</span> ct</div>
+        </div>
+      </div>
+      <figcaption class="cap"><span class="opt">A · getint · 15:10</span><b>Getinte wijzerplaat</b>Alles in de tint. Vol tegen gedimd, het streepje onder "nu" en de woorden dragen de betekenis, niet de kleur.</figcaption>
+    </figure>
+
+    <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+      <div class="pad">
+        <div class="rect" style="height:74px">
+          <div class="h big"><svg width="12" height="14" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg><span class="amb">Stroom</span><span class="mut j">Gemiddeld</span></div>
+          <div style="display:flex;align-items:baseline"><span class="nu" style="font-size:15px">Nu</span><span class="num" style="font-size:26px;line-height:28px">29<span style="font-size:16px"> ct</span></span></div>
+          <div class="mut big" style="white-space:nowrap;font-size:14px">Goedkoopst 14:00 · <span class="num">19</span> ct</div>
+        </div>
+      </div>
+      <figcaption class="cap"><span class="opt">A · grotere tekst</span><b>Toegankelijke tekstgrootte</b>Zonder staafjes, zoals goedgekeurd. Prijs met "Nu", oordeel en de goedkoopste-regel blijven; die regel krimpt tot 80% voor hij afbreekt.</figcaption>
+    </figure>
+  </div>
+
+  <h2 class="rowh">Optie B <span>— prijs bovenaan, staafjes over de volle breedte met tijden eronder</span></h2>
+  <div class="figs">
+    <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+      <div class="pad">
+        <div class="rect">
+          <div class="h" style="align-items:baseline"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg><span class="num" style="font-size:20px;line-height:22px">29<span style="font-size:12px"> ct</span></span><span class="mut j">nu · Gemiddeld</span></div>
+          <div role="img" aria-label="Prijs per uur van 11 tot 19 uur. Nu 29 cent. Goedkoopst van 14 tot 17 uur, 19 cent.">
+            <div class="wide"><i class="n" style="height:10px"></i><i style="height:8px"></i><i style="height:7px"></i><i class="c" style="height:4px"></i><i class="c" style="height:3px"></i><i class="c" style="height:4px"></i><i style="height:7px"></i><i style="height:12px"></i></div>
+            <div class="axis" aria-hidden="true"><span class="n">nu</span><span></span><span></span><span>14</span><span></span><span></span><span>17</span><span></span></div>
+          </div>
+          <div class="mut">Goedkoopst 14:00 · <span class="num">19</span> ct</div>
+        </div>
+      </div>
+      <figcaption class="cap"><span class="opt g">B · 11:20</span><b>Getal als kop</b>Het getal staat boven de grafiek, niet ernaast, en "nu" staat onder het eerste staafje. Kost: het woord "Stroom" valt weg en de staafjes worden 12 pt laag.</figcaption>
+    </figure>
+
+    <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+      <div class="pad">
+        <div class="rect">
+          <div class="h" style="align-items:baseline"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg><span class="num" style="font-size:20px;line-height:22px">18<span style="font-size:12px"> ct</span></span><span class="mut j">nu · Goedkoop</span></div>
+          <div role="img" aria-label="Prijs per uur van 15 tot 23 uur. Nu 18 cent, in het goedkoopste blok tot 17 uur.">
+            <div class="wide"><i class="cn" style="height:3px"></i><i class="c" style="height:4px"></i><i style="height:7px"></i><i style="height:12px"></i><i style="height:11px"></i><i style="height:9px"></i><i style="height:8px"></i><i style="height:7px"></i></div>
+            <div class="axis" aria-hidden="true"><span class="n">nu</span><span></span><span>17</span><span></span><span></span><span>20</span><span></span><span></span></div>
+          </div>
+          <div class="mut">Goedkoop tot 17:00 · <span class="num">19</span> ct</div>
+        </div>
+      </div>
+      <figcaption class="cap"><span class="opt g">B · 15:10</span><b>In het blok</b>"nu" onder het eerste staafje werkt ook als het vol is. Op 12 pt hoog zijn de verschillen tussen goedkope uren nauwelijks te zien.</figcaption>
+    </figure>
+
+    <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+      <div class="pad">
+        <div class="rect">
+          <div class="h"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg><span class="amb">Stroom</span></div>
+          <div style="font-weight:600">Nog geen prijzen</div>
+          <div class="mut">Kies een prijsbron in Energie.</div>
+        </div>
+      </div>
+      <figcaption class="cap"><span class="opt g">A en B · ongewijzigd</span><b>Leeg</b>Geen adres of prijsbron, of de prijzen van vandaag ontbreken. Zoals goedgekeurd in APP-1102.</figcaption>
+    </figure>
+
+    <figure style="margin:0;display:flex;flex-direction:column;gap:12px">
+      <div class="pad">
+        <div class="rect">
+          <div class="h"><svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M6 0 0 7h4l-1 5 7-8H6l1-4z" fill="#F2C060"/></svg><span class="amb">Stroom</span><span class="mut j">08:00</span></div>
+          <div style="font-weight:600">Prijzen verouderd</div>
+          <div class="mut">Open Gather op je watch.</div>
+        </div>
+      </div>
+      <figcaption class="cap"><span class="opt g">A en B · ongewijzigd</span><b>Verouderd</b>Het huidige uur staat niet meer in de kopie. Geen "Nu"-prijs, zodat oud nooit actueel lijkt.</figcaption>
+    </figure>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1560,"height":700}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

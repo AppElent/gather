@@ -7,11 +7,20 @@ the energy board as the record; a relayed decision for B earlier that morning
 was superseded by Eric's own answer. The follow-ups in [Leftover](#leftover)
 were approved as recommended.
 
+**Rectangular electricity widget, revised (APP-1315):** approved by Eric on
+8 December 2026 ("Goedkeuren", with the recommended choices): **option A**,
+"Nu" before the price and a tick under the current hour's bar, the bars beside
+it as before, and the third line "Goedkoopst 14:00 · 19 ct" (start time and
+the block's mean price, not the full range). Canvas page `APP-1315
+Energie-widget`; source `widgets_final/W1315-Energie.dc.html`. Option B stays
+on that artboard as the record.
+
 - **Canvas:** https://claude.ai/artifact/MjFuidkhjo48VAZnMdWVfn, page
   `APP-1102 Widgets en complicaties` (round 1 is the final; option A stays on
   the energy board as the record).
 - **Source:** [`widgets_final/`](widgets_final/): `W1102-Energie`,
-  `W1102-Kaarten`, `W1102-Meer`, `W1102-Wijzerplaat`. Copy on the artboards is
+  `W1102-Kaarten`, `W1102-Meer`, `W1102-Wijzerplaat`, and `W1315-Energie`
+  (the revised rectangular electricity widget, APP-1315). Copy on the artboards is
   Dutch; the English strings are below.
 - **Data model:** none. No settings are stored on the server; only the
   loyalty-card widget has a per-widget choice, held by WidgetKit.
@@ -32,7 +41,8 @@ were approved as recommended.
   takes the face's tint. Meaning stays in shape: filled
   against outlined bars, the dot's place on the gauge, the words.
 - **Larger text** (accessibility sizes): the rectangular energy widget drops
-  the bars and keeps price and judgement; lists drop to one line.
+  the bars and keeps "Nu" with the price, the judgement and the cheapest line;
+  lists drop to one line.
 - **Not paired**: unpairing, a 401/403 or `{ unpaired: true }` wipes the shared
   snapshots; every widget then shows "Open Gather op je iPhone" (rectangular,
   inline) or a link glyph (circular, corner). No Group data stays visible.
@@ -41,7 +51,7 @@ were approved as recommended.
 
 | Widget | Circular | Rectangular / Smart Stack | Inline | Corner | Config |
 | --- | --- | --- | --- | --- | --- |
-| Electricity price (required) | gauge + cents | price, judgement, next 8 hours | price + cheapest hour | gauge + price | none |
+| Electricity price (required) | gauge + cents | price now, judgement, next 8 hours, cheapest block and its price | price + cheapest hour | gauge + price | none |
 | Loyalty card (required) | logo | logo, shop, card name | — | logo + curved name | card (AppIntent) |
 | Groceries | open count | count, first items, list name | count | count | none (the watch's list) |
 | Today | items left today | next appointment, tasks, dinner | summary | — | none |
@@ -49,15 +59,26 @@ were approved as recommended.
 | Dinner tonight | — | tonight's meal | meal | — | none |
 | Tasks today | open count | open, overdue, first task | count | count | none |
 
-### Electricity price (`W1102-Energie`)
+### Electricity price (`W1102-Energie`, rectangular `W1315-Energie`)
 
-- **Rectangular:** bolt glyph and "Stroom" in home text, the judgement
-  (`energy.cheap`/`average`/`expensive`, from `judgeEnergyPrice`) in muted; the
-  price now in cents, large; eight bars from the current hour. The cheapest
-  three consecutive hours are filled ink, the current hour is an ink outline,
-  the rest `#4A514E`, as on the phone's Prices chart
-  (`energyPriceChart`). Third line: "Goedkoopst 14:00–17:00" (the cheapest
-  block of today, or of tomorrow once today's has passed).
+- **Rectangular (`W1315-Energie`, option A, replaces the `W1102-Energie`
+  layout):** bolt glyph and "Stroom" in home text, the judgement
+  (`energy.cheap`/`average`/`expensive`, from `judgeEnergyPrice`) in muted at
+  the right. Middle row: "Nu" in muted, then the price now in cents, large;
+  the eight bars from the current hour sit to its right. The cheapest three
+  consecutive hours are filled ink, the rest `#4A514E`, as on the phone's
+  Prices chart (`energyPriceChart`). The current hour has a 3 pt ink tick
+  under its bar, always: an ink outline outside the cheapest block, filled
+  (and still ticked) inside it, so one bar always reads as "now". Bar heights
+  scale to the lowest and highest of the eight bars shown, also when they run
+  into tomorrow; a 4 pt extra gap marks midnight. Third line: before the block
+  "Goedkoopst {start} · {price} ct", during it "Goedkoop tot {end} · {price}
+  ct" (the cheapest block of today, or of tomorrow once today's has passed);
+  {price} is the rounded mean of the block's three hours from the snapshot.
+  At accessibility text sizes the bars are dropped: "Nu" with the price, the
+  judgement and the third line stay, the line shrinking to 80% before it
+  wraps. Option B (price as heading, full-width bars with times under them)
+  stays on the canvas as the record (APP-1315, approved 8 Dec 2026).
 - **Circular (A):** a 270° gauge from today's cheapest to most expensive hour,
   track `#4A514E` (SwiftUI `Gauge` with `.accessoryCircular`, no gradient); a
   white dot with a black edge marks the price now; the cents in the middle,
@@ -114,7 +135,9 @@ show placement only; Gather does not ship faces.
 | --- | --- | --- |
 | Energy title | Stroom | Power |
 | Judgement | Goedkoop / Gemiddeld / Duur | Cheap / Average / Expensive |
-| Cheapest block | Goedkoopst {from}–{to} | Cheapest {from}–{to} |
+| Price now | Nu | Now |
+| Cheapest block, before | Goedkoopst {from} · {price} ct | Cheapest {from} · {price} ct |
+| Cheapest block, during | Goedkoop tot {to} · {price} ct | Cheap until {to} · {price} ct |
 | Inline before | {price} ct · goedkoopst {hour} | {price} ct · cheapest {hour} |
 | Inline during | {price} ct · goedkoop tot {to} | {price} ct · cheap until {to} |
 | No prices | Nog geen prijzen | No prices yet |
