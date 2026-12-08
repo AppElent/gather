@@ -39,6 +39,7 @@ behaviour work as in Tasks unless this study says otherwise. Group: **Kitchen**
 | `Who.dc.html` (shared part; props `theme`, `size`, `text`), `Who-Dark`, `Who-SE`, `Who-Large` | Shopping mode: who checked an item, approved 21 Nov 2026; data model in [`APP-543-data-model.md`](APP-543-data-model.md) | APP-543 |
 | `composer_final/` (shared part `GCompose.dc.html`; `G664-Closed`, `-Typing`, `-Menu`, `-Burst`, `-Dark`), companion [`composer_final.md`](composer_final.md) | Keyboard composer, approved 23 Nov 2026; replaces the composer part of `Composer.dc.html` | APP-664 |
 | `naar-ah_round1.html`, `naar-ah_final.html`, companion [`naar-ah_final.md`](naar-ah_final.md), data model [`APP-1091-data-model.md`](APP-1091-data-model.md) | Naar AH: push an AH grocery list to Mijn lijst, approved 4 Dec 2026 (local HTML study, not on the canvas) | APP-1091, 1092 |
+| `waiting-repeats_round1.html`, `waiting-repeats_final.html`, screenshots `waiting-repeats/`, companion [`waiting-repeats_final.md`](waiting-repeats_final.md) | Komt later terug: a checked repeating item waiting for its next date, phone and web, approved 8 Dec 2026 (local HTML study, not on the canvas) | APP-987 |
 | `canvas.json` | Positions, titles, sticky notes (the brief and rationale) | |
 | `Web*.dc.html`, [`web.md`](web.md) | The web version and its companion, approved 19 Nov 2026 (also the APP-300 Module layout) | APP-316, 300 |
 

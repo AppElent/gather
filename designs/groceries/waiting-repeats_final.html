@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wachtende herhalingen, final</title>
+<style>
+
+:root {
+  --ground:#F2F3F1; --surface:#FFFFFF; --surface2:#E9EBE8; --ink:#1A1F1D; --muted:#5E6764;
+  --hair:#DFE2DE; --hairStrong:#9AA19D; --danger:#A4372C; --onInk:#FFFFFF;
+  --kFill:#0B7C75; --kOn:#FFFFFF; --kText:#0B7C75; --kWash:#DDEFEC;
+  --glass:rgba(255,255,255,.72); --scrim:rgba(0,0,0,.28); --page:#E4E6E2;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+    --hair:#2E3331; --hairStrong:#5A615E; --danger:#F0917F; --onInk:#0F1110;
+    --kFill:#0B7C75; --kOn:#FFFFFF; --kText:#6FD6CD; --kWash:#133230;
+    --glass:rgba(40,44,42,.72); --scrim:rgba(0,0,0,.5); --page:#070808;
+  }
+}
+:root[data-theme="dark"] {
+  --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+  --hair:#2E3331; --hairStrong:#5A615E; --danger:#F0917F; --onInk:#0F1110;
+  --kFill:#0B7C75; --kOn:#FFFFFF; --kText:#6FD6CD; --kWash:#133230;
+  --glass:rgba(40,44,42,.72); --scrim:rgba(0,0,0,.5); --page:#070808;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--page); color:var(--ink); font:15px/20px -apple-system,'SF Pro Text',system-ui,'Helvetica Neue',Arial,sans-serif }
+.rounded { font-family:'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.page { padding:32px; max-width:1560px }
+.intro h1 { margin:0 0 6px; font:700 30px/36px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.intro p { margin:4px 0; max-width:900px; color:var(--muted) }
+.intro b { color:var(--ink) }
+h2.sec { margin:36px 0 12px; font:700 22px/28px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.grid { display:flex; flex-wrap:wrap; gap:28px 24px; align-items:flex-start }
+.board { width:390px }
+.board > .cap { margin:0 0 8px; font-weight:600 }
+.board > .cap span { display:block; font-weight:400; color:var(--muted); font-size:13px; line-height:18px }
+.phone { width:390px; height:844px; position:relative; overflow:hidden; background:var(--ground); border-radius:44px; outline:1px solid var(--hair) }
+.status { height:54px; display:flex; justify-content:space-between; align-items:center; padding:0 32px 0 40px; font-weight:600; font-size:16px }
+.wash { background:var(--kWash); padding:0 16px 20px }
+.navrow { display:flex; justify-content:space-between; align-items:center; padding:0 16px }
+.glassbtn { height:44px; min-width:44px; padding:0 14px; border-radius:999px; background:var(--glass); box-shadow:0 1px 6px rgba(0,0,0,.08); display:inline-flex; align-items:center; justify-content:center; gap:4px; font-size:17px }
+.wash .navrow { padding:0 }
+.title { margin:6px 4px 0; font:700 34px/41px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.hdr { display:flex; gap:14px; align-items:center; margin:12px 4px 0 }
+.tile { width:56px; height:56px; border-radius:17px; background:var(--kFill); color:var(--kOn); display:flex; align-items:center; justify-content:center; flex:0 0 56px }
+.tile.s { width:36px; height:36px; border-radius:11px; flex-basis:36px }
+.tile.n { background:var(--surface2); color:var(--ink) }
+.pill { min-height:32px; padding:0 12px; border-radius:999px; background:var(--surface); display:inline-flex; align-items:center; gap:6px; font-weight:600; white-space:nowrap }
+.pill.big { min-height:44px; padding:0 16px; font-size:15px }
+.pill.primary { background:var(--kFill); color:var(--kOn) }
+.pill.ink { background:var(--ink); color:var(--onInk) }
+.actions { display:flex; gap:8px; padding:16px 16px 0; overflow:hidden }
+.actions .grow { flex:1; justify-content:center }
+.label { padding:20px 32px 6px; display:flex; justify-content:space-between; font-size:13px; line-height:18px; color:var(--muted) }
+.label b { color:var(--ink); font-weight:600; font-size:15px }
+.inset { margin:0 16px; background:var(--surface); border-radius:22px; overflow:hidden }
+.row { min-height:52px; padding:10px 16px; display:flex; align-items:center; gap:12px; position:relative }
+.row + .row::before { content:''; position:absolute; top:0; left:52px; right:0; border-top:.5px solid var(--hair) }
+.inset.plain .row + .row::before { left:16px }
+.disc { width:24px; height:24px; border-radius:999px; border:2px solid var(--kText); flex:0 0 24px }
+.grow { flex:1; min-width:0 }
+.name { font-size:17px; line-height:22px }
+.meta { font-size:13px; line-height:18px; color:var(--muted) }
+.amt { font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap }
+.chev { color:var(--muted) }
+.link { color:var(--kText); font-weight:600 }
+.foot { padding:8px 32px 0; font-size:13px; line-height:18px; color:var(--muted) }
+.sheetwrap { position:absolute; inset:0; background:var(--scrim) }
+.sheet { position:absolute; left:0; right:0; bottom:0; top:var(--top,64px); background:var(--ground); border-radius:34px 34px 0 0; overflow:hidden }
+.grab { width:36px; height:5px; border-radius:3px; background:var(--hairStrong); margin:6px auto 0; opacity:.6 }
+.sheetbar { display:flex; justify-content:space-between; align-items:center; padding:10px 16px 4px }
+.sheetbar .t { font-weight:600; font-size:17px }
+.behind { padding:54px 24px 0; opacity:.45; font:700 30px/34px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.btn { height:50px; border-radius:999px; display:flex; align-items:center; justify-content:center; gap:8px; font-weight:600; font-size:17px; margin:0 16px }
+.btn.primary { background:var(--kFill); color:var(--kOn) }
+.btn.quiet { background:var(--surface); color:var(--ink) }
+.btn.disabled { opacity:.45 }
+.bottom { position:absolute; left:0; right:0; bottom:0; padding:12px 0 34px; background:var(--ground); border-top:.5px solid var(--hair) }
+.note { margin:12px 16px 0; padding:12px 14px; border-radius:16px; background:var(--surface); display:flex; gap:10px; font-size:13px; line-height:18px; color:var(--muted) }
+.note.wash { background:var(--kWash); color:var(--ink) }
+.note svg { flex:0 0 18px; margin-top:1px }
+.thumb { width:44px; height:44px; border-radius:10px; background:var(--surface2); display:flex; align-items:center; justify-content:center; color:var(--muted); flex:0 0 44px }
+.tag { display:inline-flex; align-items:center; height:20px; padding:0 7px; border-radius:6px; background:var(--surface2); font-size:12px; font-weight:600; color:var(--ink) }
+.radio { width:22px; height:22px; border-radius:999px; border:2px solid var(--hairStrong); flex:0 0 22px }
+.radio.on { border:7px solid var(--kText) }
+.check { color:var(--kText) }
+.search { margin:8px 16px 0; height:40px; border-radius:12px; background:var(--surface2); display:flex; align-items:center; gap:8px; padding:0 12px; color:var(--ink) }
+.switch { width:51px; height:31px; border-radius:999px; background:var(--kFill); position:relative; flex:0 0 51px }
+.switch::after { content:''; position:absolute; right:2px; top:2px; width:27px; height:27px; border-radius:999px; background:#fff }
+.switch.off { background:var(--surface2) }
+.switch.off::after { right:auto; left:2px }
+.menu { position:absolute; right:16px; top:104px; width:270px; border-radius:16px; background:var(--glass); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); box-shadow:0 10px 40px rgba(0,0,0,.18); overflow:hidden }
+.menu .mi { padding:12px 16px; display:flex; justify-content:space-between; align-items:center; font-size:17px; border-top:.5px solid var(--hair) }
+.menu .mi:first-child { border-top:0 }
+.menu .mi.sep { border-top:6px solid var(--hair) }
+.alert { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:270px; border-radius:16px; background:var(--surface); text-align:center; overflow:hidden; box-shadow:0 10px 40px rgba(0,0,0,.2) }
+.alert .a-t { padding:18px 16px 2px; font-weight:600; font-size:17px }
+.alert .a-m { padding:2px 16px 16px; font-size:13px; line-height:18px }
+.alert .a-b { display:flex; border-top:.5px solid var(--hair) }
+.alert .a-b div { flex:1; padding:12px; font-size:17px; color:var(--kText) }
+.alert .a-b div + div { border-left:.5px solid var(--hair) }
+.skel { height:12px; border-radius:6px; background:var(--surface2) }
+.toast { position:absolute; left:16px; right:16px; bottom:110px; padding:12px 16px; border-radius:18px; background:var(--ink); color:var(--onInk); display:flex; justify-content:space-between; gap:8px; font-size:15px }
+.web { position:absolute; inset:0; background:#fff; color:#1A1F1D }
+.web .wbar { padding:54px 16px 10px; display:flex; justify-content:space-between; align-items:center; background:#F6F6F6; border-bottom:.5px solid #ddd; font-size:15px }
+.diagram { background:var(--surface); border-radius:22px; padding:20px; overflow-x:auto }
+.diagram svg text { fill:var(--ink); font:13px -apple-system,system-ui,sans-serif }
+.diagram svg .m { fill:var(--muted) }
+.diagram svg rect.n { fill:var(--ground); stroke:var(--hairStrong) }
+.diagram svg rect.k { fill:var(--kWash); stroke:var(--kText) }
+.diagram svg rect.w { fill:var(--surface); stroke:var(--danger); stroke-dasharray:4 3 }
+.diagram svg path, .diagram svg line { stroke:var(--hairStrong); fill:none }
+.choices { display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:16px }
+.choice { background:var(--surface); border-radius:22px; padding:18px 20px }
+.choice h3 { margin:0 0 8px; font-size:17px }
+.choice ol { margin:0; padding-left:20px }
+.choice li { margin:6px 0 }
+.choice .rec { color:var(--kText); font-weight:600 }
+table.dm { border-collapse:collapse; background:var(--surface); border-radius:16px; overflow:hidden; font-size:13px; line-height:18px; margin-bottom:16px; width:100% }
+table.dm th, table.dm td { text-align:left; padding:8px 12px; border-top:.5px solid var(--hair); vertical-align:top }
+table.dm th { background:var(--surface2); font-weight:600 }
+code { font:12px/16px ui-monospace,SFMono-Regular,Menlo,monospace }
+.dmwrap { display:grid; grid-template-columns:repeat(auto-fill,minmax(480px,1fr)); gap:20px }
+.dmwrap h3 { margin:0 0 8px; font-size:17px }
+.dmwrap p { margin:0 0 10px; color:var(--muted); font-size:13px; line-height:18px }
+
+
+.th-light { --ground:#F2F3F1; --surface:#FFFFFF; --surface2:#E9EBE8; --ink:#1A1F1D; --muted:#5E6764;
+  --hair:#DFE2DE; --hairStrong:#9AA19D; --danger:#A4372C; --onInk:#FFFFFF;
+  --kFill:#0B7C75; --kOn:#FFFFFF; --kText:#0B7C75; --kWash:#DDEFEC;
+  --glass:rgba(255,255,255,.72); --scrim:rgba(0,0,0,.28); color:var(--ink) }
+.th-dark { --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+  --hair:#2E3331; --hairStrong:#5A615E; --danger:#F0917F; --onInk:#0F1110;
+  --kFill:#0B7C75; --kOn:#FFFFFF; --kText:#6FD6CD; --kWash:#133230;
+  --glass:rgba(40,44,42,.72); --scrim:rgba(0,0,0,.5); color:var(--ink) }
+.phone.tall { height:auto; min-height:844px; padding-bottom:110px }
+.phone.se { width:375px; height:667px; border-radius:0 }
+.board.se { width:375px }
+.phone .bottom.composer { padding:10px 16px 30px; display:flex; gap:10px; align-items:center }
+.composer .field { flex:1; height:48px; border-radius:999px; background:var(--surface); display:flex; align-items:center; padding:0 18px; color:var(--muted) }
+.composer .add { width:36px; height:36px; border-radius:99px; background:var(--kFill); color:var(--kOn); display:flex; align-items:center; justify-content:center }
+.section { margin:20px 16px 0 }
+.toggle { min-height:52px; padding:10px 16px; border-radius:22px; background:var(--surface); display:flex; align-items:center; gap:12px; font-size:17px }
+.toggle .count { color:var(--muted); font-variant-numeric:tabular-nums }
+.toggle .act { margin-left:auto; font-weight:600; font-size:15px }
+.toggle .chev2 { color:var(--muted); display:flex }
+.toggle.open .chev2 { transform:rotate(180deg) }
+.donedisc { width:24px; height:24px; border-radius:999px; background:var(--kFill); color:var(--kOn); display:flex; align-items:center; justify-content:center; flex:0 0 24px }
+.waitdisc { width:24px; height:24px; border-radius:999px; background:var(--surface2); color:var(--muted); display:flex; align-items:center; justify-content:center; flex:0 0 24px }
+.waitdisc.k { background:var(--kWash); color:var(--kText) }
+.plusbtn { width:36px; height:36px; border-radius:999px; background:var(--surface2); color:var(--ink); display:flex; align-items:center; justify-content:center; flex:0 0 36px; outline:4px solid transparent }
+.amt.m { color:var(--muted); font-weight:600 }
+.inset.after { margin:8px 0 0 }
+.strike .name { text-decoration:line-through; color:var(--muted) }
+.strip { display:flex; gap:8px; padding:0 16px; overflow:hidden }
+.scard { flex:0 0 148px; background:var(--surface); border-radius:18px; padding:10px 12px }
+.scard .p { color:var(--kText); font-weight:700 }
+.wnote { margin:16px 16px 0; padding:14px 16px; border-radius:22px; background:var(--kWash); color:var(--ink) }
+.wnote .h { display:flex; gap:10px; align-items:flex-start; font-weight:600; font-size:17px; line-height:22px }
+.wnote .s { margin:4px 0 0 30px; font-size:13px; line-height:18px; color:var(--muted) }
+.wnote .bs { display:flex; gap:8px; margin:12px 0 0 30px; flex-wrap:wrap }
+.wnote .pill { min-height:40px }
+.ctx { position:absolute; left:16px; right:16px; top:330px }
+.ctx .lift { background:var(--surface); border-radius:18px; box-shadow:0 10px 40px rgba(0,0,0,.22) }
+.ctx .cmenu { margin-top:10px; width:250px; border-radius:14px; background:var(--glass); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); box-shadow:0 10px 40px rgba(0,0,0,.2); overflow:hidden }
+.cmenu .mi { padding:11px 16px; display:flex; justify-content:space-between; align-items:center; font-size:17px; border-top:.5px solid var(--hair) }
+.cmenu .mi:first-child { border-top:0 }
+.cmenu .mi.sep { border-top:6px solid var(--hair) }
+.cmenu .mi.d { color:var(--danger) }
+.dim { position:absolute; inset:0; background:var(--scrim); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px) }
+.toast2 { position:absolute; left:16px; right:16px; bottom:104px; padding:12px 16px; border-radius:18px; background:var(--ink); color:var(--onInk); display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:15px }
+.toast2 b { font-weight:600; white-space:nowrap }
+.toast2 span { min-width:0 }
+.card2 { margin:12px 16px 0; background:var(--surface); border-radius:22px; overflow:hidden }
+.card2 .row + .row::before { left:16px }
+.stepper { display:flex; align-items:center; gap:14px }
+.stepper .b { width:36px; height:36px; border-radius:99px; background:var(--surface2); display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:600 }
+.stepper .v { font:700 22px/28px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif; font-variant-numeric:tabular-nums }
+.units { display:flex; gap:6px; flex-wrap:wrap; padding:0 16px 14px }
+.units span { padding:6px 12px; border-radius:999px; background:var(--surface2); font-size:15px }
+.units span.on { background:var(--ink); color:var(--onInk) }
+.big .name { font-size:28px; line-height:34px }
+.big .meta { font-size:22px; line-height:28px }
+.big .amt { font-size:28px; line-height:34px }
+.big .toggle { font-size:28px; line-height:34px }
+.big .label b { font-size:24px }
+.big .label { font-size:22px; line-height:28px }
+.big .plusbtn { width:52px; height:52px; flex-basis:52px }
+.big .waitdisc { width:32px; height:32px; flex-basis:32px }
+.empty2 { padding:22px 20px; text-align:center }
+.empty2 .t { font-weight:600; font-size:17px }
+.empty2 .s { margin-top:4px; font-size:15px; color:var(--muted) }
+/* web */
+.wscroll { overflow-x:auto; max-width:100%; border-radius:16px; outline:1px solid var(--hair) }
+.wboard { width:1280px; height:960px; display:flex; background:var(--ground); font-size:15px; position:relative; overflow:hidden }
+.wboard.n { width:375px; height:auto; min-height:780px; display:block; padding-bottom:90px }
+.side { width:264px; flex:0 0 264px; background:var(--surface); border-right:1px solid var(--hair); padding:20px 14px }
+.side .brand { font:700 22px/28px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif; padding:4px 10px 16px }
+.side .nav { padding:9px 10px; border-radius:12px; display:flex; gap:10px; align-items:center }
+.side .nav.on { background:var(--surface2); font-weight:600 }
+.side .sq { width:24px; height:24px; border-radius:7px; background:var(--surface2) }
+.side .sq.k { background:var(--kFill) }
+.wmain { flex:1; padding:22px 28px; min-width:0 }
+.wtop h1 { margin:0; font:700 28px/34px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.wtop p { margin:2px 0 0; color:var(--muted) }
+.wgrid { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:20px; margin-top:16px }
+.tb { display:flex; gap:8px; align-items:center }
+.wbtn { height:40px; padding:0 14px; border-radius:12px; background:var(--surface); border:1px solid var(--hair); display:inline-flex; align-items:center; gap:8px; font-weight:600; white-space:nowrap }
+.wbtn.icon { width:40px; padding:0; justify-content:center }
+.wbtn.pri { background:var(--kFill); color:var(--kOn); border-color:var(--kFill) }
+.wfield { flex:1; height:44px; border-radius:12px; background:var(--surface); border:1px solid var(--hairStrong); display:flex; align-items:center; padding:0 14px; color:var(--muted); font-size:16px }
+.wcard { background:var(--surface); border-radius:22px; margin-top:14px; overflow:hidden }
+.wcard .wh { display:flex; justify-content:space-between; padding:12px 16px 4px; font-weight:600 }
+.wcard .wh span { color:var(--muted); font-weight:400 }
+.wrow { min-height:52px; padding:8px 12px 8px 16px; display:flex; align-items:center; gap:12px; position:relative }
+.wrow + .wrow::before { content:''; position:absolute; top:0; left:52px; right:0; border-top:1px solid var(--hair) }
+.wrow.sel { background:var(--kWash) }
+.cbox { width:20px; height:20px; border-radius:6px; border:2px solid var(--kText); flex:0 0 20px }
+.wrow .nm { font-weight:600 }
+.wrow .mt { font-size:12px; line-height:16px; color:var(--muted) }
+.wrow .am { font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap }
+.wrow .am.m { color:var(--muted); font-weight:600 }
+.dots { width:32px; height:32px; border-radius:10px; display:flex; align-items:center; justify-content:center; color:var(--muted) }
+.dots.on { background:var(--surface2); color:var(--ink) }
+.wtoggle { display:flex; align-items:center; gap:12px; padding:14px 16px }
+.wtoggle .c { color:var(--muted); font-variant-numeric:tabular-nums }
+.wtoggle .r { margin-left:auto; display:flex; gap:12px; align-items:center }
+.panel { background:var(--surface); border:1px solid var(--hair); border-radius:10px; padding:16px; align-self:start }
+.panel .ph { display:flex; justify-content:space-between; align-items:flex-start }
+.panel h2 { margin:0; font:700 22px/28px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.panel .pm { font-size:13px; color:var(--muted); margin-top:2px }
+.fl { margin-top:12px }
+.fl label { display:block; font-size:13px; font-weight:600; margin-bottom:4px }
+.fl .in { height:40px; border-radius:12px; border:1px solid var(--hairStrong); display:flex; align-items:center; padding:0 12px; justify-content:space-between }
+.panel .wnote { margin:14px 0 0; border-radius:16px; padding:12px 14px }
+.panel .wnote .s, .panel .wnote .bs { margin-left:28px }
+.wmenu { position:absolute; width:240px; border-radius:12px; background:var(--surface); border:1px solid var(--hair); box-shadow:0 10px 30px rgba(0,0,0,.18); padding:6px; z-index:2 }
+.wmenu div { padding:9px 10px; border-radius:8px }
+.wmenu div.f { background:var(--surface2) }
+.wmenu div.d { color:var(--danger) }
+.wmenu hr { border:0; border-top:1px solid var(--hair); margin:4px 0 }
+.wtoast { position:absolute; left:50%; bottom:28px; transform:translateX(-50%); padding:12px 16px; border-radius:14px; background:var(--ink); color:var(--onInk); display:flex; gap:16px; white-space:nowrap }
+.crumbs { font-size:13px; color:var(--muted) }
+.crumbs b { color:var(--ink); font-weight:600 }
+.wsec { margin:28px 0 10px }
+.board.wide { width:100%; max-width:1300px }
+.refs { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px }
+.page { padding-block:32px; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)) }
+@media (min-width:700px) { .page { padding-left:32px; padding-right:32px } }
+@media (max-width:440px) { .grid > .board { zoom:.86 } .choices { grid-template-columns:1fr } .diagram { padding:12px } }
+.refs .choice p { margin:4px 0; color:var(--muted); font-size:13px; line-height:18px }
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <symbol id="g-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></symbol>
+    <symbol id="g-cart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></g></symbol>
+    <symbol id="g-store" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></g></symbol>
+    <symbol id="g-send" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></g></symbol>
+    <symbol id="g-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="g-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="g-info" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></g></symbol>
+    <symbol id="g-warn" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></g></symbol>
+    <symbol id="g-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></g></symbol>
+    <symbol id="g-phone" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></g></symbol>
+    <symbol id="g-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></g></symbol>
+    <symbol id="g-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g></symbol>
+    <symbol id="g-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></g></symbol>
+    <symbol id="g-pkg" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8l1 4v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V6z"/><path d="M7 10h10"/></g></symbol>
+    <symbol id="g-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></g></symbol>
+    <symbol id="g-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.18 14H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 3.18V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.82 9H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></g></symbol>
+    <symbol id="g-wifi" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h.01M8.5 16.43a5 5 0 0 1 7 0M5 12.86a10 10 0 0 1 5.17-2.69M19 12.86a10 10 0 0 0-2-1.54M2 8.82a15 15 0 0 1 4.18-2.65M22 8.82a15 15 0 0 0-11.29-3.76M2 2l20 20"/></g></symbol>
+  
+    <symbol id="g-repeat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></g></symbol>
+    <symbol id="g-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></g></symbol>
+    <symbol id="g-house" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></g></symbol>
+    <symbol id="g-book" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></g></symbol>
+    <symbol id="g-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="g-open" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></g></symbol>
+    <symbol id="g-stop" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v-1a4 4 0 0 1 4-4h14M21 13v1a4 4 0 0 1-4 4H3"/><path d="M2 2l20 20"/></g></symbol>
+    <symbol id="g-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></g></symbol>
+</defs></svg>
+<div class="page">
+  <div class="intro">
+    <h1>Komt later terug · goedgekeurd</h1><p><b>Goedgekeurd 8 december 2026</b> door Eric, met de vier aanbevolen keuzes. Ronde 1: <code>waiting-repeats_round1.html</code>. Bouwen vanuit <code>waiting-repeats_final.md</code>.</p>
+    <p><b>APP-987.</b> Een herhalend boodschappenitem dat je afvinkt, verdwijnt tot zijn volgende datum van de lijst (APP-520). Tot dan kun je hem nergens zien of aanpassen. Deze ronde geeft hem een rustige plek op de lijst, met openen, nu op de lijst zetten en niet meer herhalen. Telefoon en web.</p>
+    <p>Bouwt op de goedgekeurde Groceries-studie (README §1 Lijst, §3 Item, §4 Recent; web.md). Geen nieuwe data: <code>waitsToRepeat</code>, <code>tasks.bringForward</code> en <code>tasks.update</code> bestaan. Keuken-tint, Tiles &amp; Today. Voorbeelddata: vrijdag 4 december 2026, lijst <b>Albert Heijn</b> van het huishouden Jansen, 5 open items, 2 afgevinkt, 3 wachtend.</p>
+    <p>Elk bord heeft een vast thema (licht of donker), los van het thema van deze pagina.</p>
+  </div>
+
+  <h2 class="sec">Besluiten</h2>
+  
+  <div class="choices">
+    <div class="choice"><h3>1. Waar staan wachtende items?</h3><ol>
+      <li><span class="rec">Gekozen:</span> een inklapbare rij <b>Komt later terug (n)</b> onderaan de lijst, onder Afgevinkt, ingeklapt. Zelfde vorm als Afgevinkt, met een herhaal-rondje. Op het web dezelfde kaart. (1, 2, W1)</li></ol></div>
+    <div class="choice"><h3>2. Nu op de lijst zetten</h3><ol>
+      <li><span class="rec">Gekozen:</span> een zichtbare plusknop per rij, zoals in Recent, en ook in het menu (lang indrukken, vegen, op het web ⋯). (2, 3, 4)</li></ol></div>
+    <div class="choice"><h3>3. Niet meer herhalen</h3><ol>
+      <li><span class="rec">Gekozen:</span> meteen, met Ongedaan maken. Het item wordt een gewoon afgevinkt item (Afgevinkt en Recent). (5)</li></ol></div>
+    <div class="choice"><h3>4. Een wachtend item openen</h3><ol>
+      <li><span class="rec">Gekozen:</span> het gewone itemscherm met bovenaan een Keuken-kaart: "Komt morgen terug, zaterdag 5 december", met Nu op de lijst en Niet meer herhalen. Op het web staat Herhalen niet in de editor, dus daar is de kaart de enige plek om te stoppen. (6, W1, W4)</li></ol></div>
+  </div>
+
+  <h2 class="sec">Stroom</h2>
+  
+  <div class="diagram">
+    <svg style="width:100%;height:auto;max-width:1200px" viewBox="0 -40 1120 270" role="img" aria-label="Stroom van een wachtend item">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#9AA19D"/></marker></defs>
+      <rect class="n" x="10" y="80" width="170" height="56" rx="12"/><text x="24" y="103">Op de lijst</text><text class="m" x="24" y="121">Koffiebonen, elke week</text>
+      <rect class="k" x="250" y="80" width="190" height="56" rx="12"/><text x="264" y="103">Komt later terug</text><text class="m" x="264" y="121">tot za 5 dec (1, 2)</text>
+      <rect class="n" x="520" y="10" width="200" height="56" rx="12"/><text x="534" y="33">Nu op de lijst (4)</text><text class="m" x="534" y="51">plus, menu of item</text>
+      <rect class="n" x="520" y="90" width="200" height="56" rx="12"/><text x="534" y="113">Openen (6)</text><text class="m" x="534" y="131">bewerken, bewaart meteen</text>
+      <rect class="n" x="520" y="170" width="200" height="56" rx="12"/><text x="534" y="193">Niet meer herhalen (5)</text><text class="m" x="534" y="211">met Ongedaan maken</text>
+      <rect class="n" x="800" y="170" width="220" height="56" rx="12"/><text x="814" y="193">Afgevinkt en Recent</text><text class="m" x="814" y="211">gewoon afgevinkt item</text>
+      <line x1="180" y1="108" x2="250" y2="108" marker-end="url(#ar)"/><text class="m" x="186" y="98">afvinken</text>
+      <path d="M440 100 C480 100 480 38 520 38" marker-end="url(#ar)"/>
+      <line x1="440" y1="112" x2="520" y2="118" marker-end="url(#ar)"/>
+      <path d="M440 124 C480 124 480 198 520 198" marker-end="url(#ar)"/>
+      <line x1="720" y1="198" x2="800" y2="198" marker-end="url(#ar)"/>
+      <path d="M620 10 C620 -10 95 -10 95 80" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+      <path d="M345 136 C345 180 345 180 345 180" />
+      <text class="m" x="250" y="170">op de datum zelf: terug op de lijst</text>
+      <text class="m" x="250" y="188">(bestaande regel, APP-520/991)</text>
+    </svg>
+  </div>
+
+  <h2 class="sec">Telefoon</h2>
+  <div class="grid"><div class="board "><p class="cap">1 · Lijst, ingeklapt<span>Onder Afgevinkt één rustige rij: Komt later terug (3). Ingeklapt, zoals Afgevinkt. Telt niet mee in "5 items".</span></p><div class="phone tall th-light"><div class="wash">
+      <div class="status" style="padding:0 16px 0 24px"><span>10:42</span><span>●●● 5G</span></div>
+      <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Alles</span><span class="glassbtn"><svg width="22" height="22"><use href="#g-more"/></svg></span></div>
+      <div class="title">Boodschappen</div>
+      <div class="hdr"><span class="tile"><svg width="30" height="30"><use href="#g-cart"/></svg></span>
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="name"><b>5</b> items · hele huishouden</span>
+          <span class="pill"><svg width="16" height="16"><use href="#g-store"/></svg>Albert Heijn<svg width="14" height="14" class="chev"><use href="#g-down"/></svg></span></div></div>
+    </div>
+    <div class="actions">
+      <span class="pill big primary grow"><svg width="16" height="16"><use href="#g-cart"/></svg>Winkelen</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-house"/></svg>In huis</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-clock"/></svg>Recent</span>
+    </div><div class="label"><b>Misschien nodig</b><span>Houd ingedrukt om te verbergen</span></div>
+    <div class="strip">
+      <div class="scard"><div class="p">+</div><div class="name" style="font-weight:600">Kaas</div><div class="meta">Elke week · 8 dagen geleden</div></div>
+      <div class="scard"><div class="p">+</div><div class="name" style="font-weight:600">Wc-papier</div><div class="meta">Elke 3 weken · 24 dagen geleden</div></div>
+      <div class="scard"><div class="p">+</div><div class="name" style="font-weight:600">Rijst</div><div class="meta">Elke maand</div></div>
+    </div><div class="label"><b>Groente en fruit</b><span>2</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Bananen</div><div class="meta">Toegevoegd door Sanne</div></div><span class="amt">1 tros</span></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Cherrytomaten</div><div class="meta">Pasta pesto · di</div></div><span class="amt">250 g</span></div></div><div class="label"><b>Zuivel en eieren</b><span>2</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Halfvolle melk</div><div class="meta">Bijna op · vaste voorraad</div></div><span class="amt">2 pak</span></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Eieren</div></div><span class="amt">10</span></div></div><div class="label"><b>Ontbijt en beleg</b><span>1</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Pindakaas</div></div><span class="amt">1 pot</span></div></div><div class="section"><div class="toggle"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><span>Afgevinkt <span class="count">(2)</span></span><span class="chev2"><svg width="17" height="17"><use href="#g-down"/></svg></span><span class="act">Zet terug</span></div></div><div class="section"><div class="toggle"><span class="waitdisc k"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><span>Komt later terug <span class="count">(3)</span></span><span class="chev2" style="margin-left:auto"><svg width="17" height="17"><use href="#g-down"/></svg></span></div></div><div class="bottom composer"><div class="field">Item toevoegen, bijv. 2 pak melk</div><span class="add"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div></div><div class="board "><p class="cap">2 · Uitgeklapt<span>Op datum gesorteerd, eerstvolgende eerst. Rij: herhaal-rondje (geen afvinkrondje), naam, wanneer en hoe vaak, hoeveelheid in muted, plusknop. Tik op de rij opent het item.</span></p><div class="phone tall th-light"><div class="wash">
+      <div class="status" style="padding:0 16px 0 24px"><span>10:42</span><span>●●● 5G</span></div>
+      <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Alles</span><span class="glassbtn"><svg width="22" height="22"><use href="#g-more"/></svg></span></div>
+      <div class="title">Boodschappen</div>
+      <div class="hdr"><span class="tile"><svg width="30" height="30"><use href="#g-cart"/></svg></span>
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="name"><b>5</b> items · hele huishouden</span>
+          <span class="pill"><svg width="16" height="16"><use href="#g-store"/></svg>Albert Heijn<svg width="14" height="14" class="chev"><use href="#g-down"/></svg></span></div></div>
+    </div>
+    <div class="actions">
+      <span class="pill big primary grow"><svg width="16" height="16"><use href="#g-cart"/></svg>Winkelen</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-house"/></svg>In huis</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-clock"/></svg>Recent</span>
+    </div><div class="label"><b>Groente en fruit</b><span>2</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Bananen</div><div class="meta">Toegevoegd door Sanne</div></div><span class="amt">1 tros</span></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Cherrytomaten</div><div class="meta">Pasta pesto · di</div></div><span class="amt">250 g</span></div></div><div class="section"><div class="toggle"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><span>Afgevinkt <span class="count">(2)</span></span><span class="chev2"><svg width="17" height="17"><use href="#g-down"/></svg></span><span class="act">Zet terug</span></div></div><div class="section"><div class="toggle open"><span class="waitdisc k"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><span>Komt later terug <span class="count">(3)</span></span><span class="chev2" style="margin-left:auto"><svg width="17" height="17"><use href="#g-down"/></svg></span></div><div class="inset after"><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Koffiebonen</div><div class="meta">Komt morgen terug · elke week</div></div><span class="amt m">1 zak</span><span class="plusbtn" aria-label="Koffiebonen nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Havermelk</div><div class="meta">Komt terug op do 10 dec · 2 weken na afvinken</div></div><span class="amt m">2 pak</span><span class="plusbtn" aria-label="Havermelk nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Vaatwastabletten</div><div class="meta">Komt terug op ma 4 jan · elke maand</div></div><span class="amt m">1 pak</span><span class="plusbtn" aria-label="Vaatwastabletten nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div><div class="foot" style="padding:8px 16px 0">Herhalende items wachten hier tot hun volgende keer. Plus zet ze nu al op de lijst.</div></div><div class="bottom composer"><div class="field">Item toevoegen, bijv. 2 pak melk</div><span class="add"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div></div><div class="board "><p class="cap">3 · Lang indrukken (of naar links vegen)<span>Het menu van een wachtend item. Vegen: links "Nu op de lijst" (Keuken), rechts "Verwijderen", zoals in Taken. Geen afvinken: het is al afgevinkt.</span></p><div class="phone  th-light"><div class="wash">
+      <div class="status" style="padding:0 16px 0 24px"><span>10:42</span><span>●●● 5G</span></div>
+      <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Alles</span><span class="glassbtn"><svg width="22" height="22"><use href="#g-more"/></svg></span></div>
+      <div class="title">Boodschappen</div>
+      <div class="hdr"><span class="tile"><svg width="30" height="30"><use href="#g-cart"/></svg></span>
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="name"><b>5</b> items · hele huishouden</span>
+          <span class="pill"><svg width="16" height="16"><use href="#g-store"/></svg>Albert Heijn<svg width="14" height="14" class="chev"><use href="#g-down"/></svg></span></div></div>
+    </div>
+    <div class="actions">
+      <span class="pill big primary grow"><svg width="16" height="16"><use href="#g-cart"/></svg>Winkelen</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-house"/></svg>In huis</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-clock"/></svg>Recent</span>
+    </div><div class="label"><b>Groente en fruit</b><span>2</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Bananen</div><div class="meta">Toegevoegd door Sanne</div></div><span class="amt">1 tros</span></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Cherrytomaten</div><div class="meta">Pasta pesto · di</div></div><span class="amt">250 g</span></div></div><div class="label"><b>Zuivel en eieren</b><span>2</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Halfvolle melk</div><div class="meta">Bijna op · vaste voorraad</div></div><span class="amt">2 pak</span></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Eieren</div></div><span class="amt">10</span></div></div><div class="dim"></div>
+  <div class="ctx"><div class="lift"><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Koffiebonen</div><div class="meta">Komt morgen terug · elke week</div></div><span class="amt m">1 zak</span></div></div>
+  <div class="cmenu">
+    <div class="mi">Nu op de lijst <svg width="20" height="20"><use href="#g-plus"/></svg></div>
+    <div class="mi">Openen <svg width="20" height="20"><use href="#g-open"/></svg></div>
+    <div class="mi">Niet meer herhalen <svg width="20" height="20"><use href="#g-stop"/></svg></div>
+    <div class="mi">Verplaatsen naar lijst <svg width="20" height="20"><use href="#g-store"/></svg></div>
+    <div class="mi sep d">Verwijderen <svg width="20" height="20"><use href="#g-trash"/></svg></div>
+  </div></div></div></div><div class="board "><p class="cap">4 · Na de plus: Koffiebonen nu op de lijst<span>Het item staat meteen in zijn afdeling (tasks.bringForward), de teller gaat naar 6, de sectie naar (2). Ongedaan maken zet hem terug op za 5 dec.</span></p><div class="phone tall th-light"><div class="wash">
+      <div class="status" style="padding:0 16px 0 24px"><span>10:42</span><span>●●● 5G</span></div>
+      <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Alles</span><span class="glassbtn"><svg width="22" height="22"><use href="#g-more"/></svg></span></div>
+      <div class="title">Boodschappen</div>
+      <div class="hdr"><span class="tile"><svg width="30" height="30"><use href="#g-cart"/></svg></span>
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="name"><b>6</b> items · hele huishouden</span>
+          <span class="pill"><svg width="16" height="16"><use href="#g-store"/></svg>Albert Heijn<svg width="14" height="14" class="chev"><use href="#g-down"/></svg></span></div></div>
+    </div>
+    <div class="actions">
+      <span class="pill big primary grow"><svg width="16" height="16"><use href="#g-cart"/></svg>Winkelen</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-house"/></svg>In huis</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-clock"/></svg>Recent</span>
+    </div><div class="label"><b>Groente en fruit</b><span>2</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Bananen</div><div class="meta">Toegevoegd door Sanne</div></div><span class="amt">1 tros</span></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Cherrytomaten</div><div class="meta">Pasta pesto · di</div></div><span class="amt">250 g</span></div></div><div class="label"><b>Zuivel en eieren</b><span>2</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Halfvolle melk</div><div class="meta">Bijna op · vaste voorraad</div></div><span class="amt">2 pak</span></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Eieren</div></div><span class="amt">10</span></div></div><div class="label"><b>Ontbijt en beleg</b><span>1</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Pindakaas</div></div><span class="amt">1 pot</span></div></div><div class="label"><b>Dranken</b><span>1</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Koffiebonen</div><div class="meta">Elke week</div></div><span class="amt">1 zak</span></div></div><div class="section"><div class="toggle"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><span>Afgevinkt <span class="count">(2)</span></span><span class="chev2"><svg width="17" height="17"><use href="#g-down"/></svg></span><span class="act">Zet terug</span></div></div><div class="section"><div class="toggle open"><span class="waitdisc k"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><span>Komt later terug <span class="count">(2)</span></span><span class="chev2" style="margin-left:auto"><svg width="17" height="17"><use href="#g-down"/></svg></span></div><div class="inset after"><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Havermelk</div><div class="meta">Komt terug op do 10 dec · 2 weken na afvinken</div></div><span class="amt m">2 pak</span><span class="plusbtn" aria-label="Havermelk nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Vaatwastabletten</div><div class="meta">Komt terug op ma 4 jan · elke maand</div></div><span class="amt m">1 pak</span><span class="plusbtn" aria-label="Vaatwastabletten nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div></div><div class="bottom composer"><div class="field">Item toevoegen, bijv. 2 pak melk</div><span class="add"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div><div class="toast2"><span>Koffiebonen staat weer op de lijst</span><b>Ongedaan maken</b></div></div></div><div class="board "><p class="cap">5 · Na "Niet meer herhalen" op Havermelk<span>Geen bevestiging, wel Ongedaan maken. Het item is daarna een gewoon afgevinkt item: in Afgevinkt en in Recent, met "Zet terug" en de plus in Recent zoals altijd.</span></p><div class="phone tall th-light"><div class="wash">
+      <div class="status" style="padding:0 16px 0 24px"><span>10:42</span><span>●●● 5G</span></div>
+      <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Alles</span><span class="glassbtn"><svg width="22" height="22"><use href="#g-more"/></svg></span></div>
+      <div class="title">Boodschappen</div>
+      <div class="hdr"><span class="tile"><svg width="30" height="30"><use href="#g-cart"/></svg></span>
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="name"><b>5</b> items · hele huishouden</span>
+          <span class="pill"><svg width="16" height="16"><use href="#g-store"/></svg>Albert Heijn<svg width="14" height="14" class="chev"><use href="#g-down"/></svg></span></div></div>
+    </div>
+    <div class="actions">
+      <span class="pill big primary grow"><svg width="16" height="16"><use href="#g-cart"/></svg>Winkelen</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-house"/></svg>In huis</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-clock"/></svg>Recent</span>
+    </div><div class="label"><b>Groente en fruit</b><span>2</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Bananen</div><div class="meta">Toegevoegd door Sanne</div></div><span class="amt">1 tros</span></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Cherrytomaten</div><div class="meta">Pasta pesto · di</div></div><span class="amt">250 g</span></div></div><div class="section"><div class="toggle open"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><span>Afgevinkt <span class="count">(3)</span></span><span class="chev2"><svg width="17" height="17"><use href="#g-down"/></svg></span><span class="act">Zet terug</span></div><div class="inset after"><div class="row strike"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><div class="grow"><div class="name">Havermelk</div></div><span class="amt m">2 pak</span></div><div class="row strike"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><div class="grow"><div class="name">Volkorenbrood</div></div><span class="amt m">1</span></div><div class="row strike"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><div class="grow"><div class="name">Appels</div></div><span class="amt m">6</span></div></div></div><div class="section"><div class="toggle open"><span class="waitdisc k"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><span>Komt later terug <span class="count">(2)</span></span><span class="chev2" style="margin-left:auto"><svg width="17" height="17"><use href="#g-down"/></svg></span></div><div class="inset after"><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Koffiebonen</div><div class="meta">Komt morgen terug · elke week</div></div><span class="amt m">1 zak</span><span class="plusbtn" aria-label="Koffiebonen nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Vaatwastabletten</div><div class="meta">Komt terug op ma 4 jan · elke maand</div></div><span class="amt m">1 pak</span><span class="plusbtn" aria-label="Vaatwastabletten nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div></div><div class="bottom composer"><div class="field">Item toevoegen, bijv. 2 pak melk</div><span class="add"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div><div class="toast2"><span>Havermelk herhaalt niet meer</span><b>Ongedaan maken</b></div></div></div><div class="board "><p class="cap">6 · Een wachtend item openen<span>Het gewone itemscherm, met bovenaan een Keuken-kaart: wanneer hij terugkomt en de twee acties. Bewerken bewaart zoals altijd. Herhalen op "Niet" zetten doet hetzelfde als "Niet meer herhalen".</span></p><div class="phone  th-light"><div class="wash" style="padding-bottom:16px"><div class="status" style="padding:0 16px 0 24px"><span>10:42</span><span>●●● 5G</span></div>
+  <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Boodschappen</span><span class="glassbtn"><svg width="22" height="22"><use href="#g-more"/></svg></span></div>
+  <div class="title" style="font-size:30px">Koffiebonen</div>
+  <div class="meta" style="margin:2px 4px 0">Wijzigingen worden meteen bewaard. Terug is klaar.</div></div>
+  <div class="wnote"><div class="h"><span style="color:var(--kText)"><svg width="20" height="20"><use href="#g-repeat"/></svg></span>Komt morgen terug, zaterdag 5 december</div>
+    <div class="s">Herhaalt elke week. Afgevinkt door Sanne op za 28 november.</div>
+    <div class="bs"><span class="pill primary"><svg width="16" height="16"><use href="#g-plus"/></svg>Nu op de lijst</span><span class="pill">Niet meer herhalen</span></div></div>
+  <div class="card2"><div class="row" style="justify-content:space-between"><span class="name">Hoeveelheid</span><span class="stepper"><span class="b">−</span><span class="v">1</span><span class="b">+</span></span></div>
+    <div class="units"><span>stuks</span><span>pak</span><span>fles</span><span class="on">zak</span><span>g</span><span>kg</span></div></div>
+  <div class="card2">
+    <div class="row"><div class="grow name">Afdeling</div><span class="meta" style="font-size:17px">Dranken</span><span class="chev"><svg width="16" height="16"><use href="#g-chev"/></svg></span></div>
+    <div class="row"><div class="grow name">Lijst</div><span class="meta" style="font-size:17px">Albert Heijn</span><span class="chev"><svg width="16" height="16"><use href="#g-chev"/></svg></span></div>
+    <div class="row"><span style="color:var(--muted)"><svg width="18" height="18"><use href="#g-repeat"/></svg></span><div class="grow name">Herhalen</div><span class="meta" style="font-size:17px">Elke week</span><span class="chev"><svg width="16" height="16"><use href="#g-chev"/></svg></span></div>
+    <div class="row"><div class="grow"><div class="name">Vaste voorraad</div><div class="meta">Bijhouden bij In huis</div></div><span class="switch off"></span></div>
+  </div>
+  <div class="card2" style="background:var(--kWash)"><div class="row"><div class="grow"><div class="name" style="font-weight:600">Wat jullie meestal doen</div><div class="meta" style="color:var(--ink)">11 keer gekocht, meestal 1 zak, elke week</div></div></div></div></div></div><div class="board "><p class="cap">7 · Donker, uitgeklapt<span>kitchen-text op het herhaal-rondje van de sectiekop; rijen in muted, plusknop op surface2.</span></p><div class="phone tall th-dark"><div class="wash">
+      <div class="status" style="padding:0 16px 0 24px"><span>10:42</span><span>●●● 5G</span></div>
+      <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Alles</span><span class="glassbtn"><svg width="22" height="22"><use href="#g-more"/></svg></span></div>
+      <div class="title">Boodschappen</div>
+      <div class="hdr"><span class="tile"><svg width="30" height="30"><use href="#g-cart"/></svg></span>
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="name"><b>5</b> items · hele huishouden</span>
+          <span class="pill"><svg width="16" height="16"><use href="#g-store"/></svg>Albert Heijn<svg width="14" height="14" class="chev"><use href="#g-down"/></svg></span></div></div>
+    </div>
+    <div class="actions">
+      <span class="pill big primary grow"><svg width="16" height="16"><use href="#g-cart"/></svg>Winkelen</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-house"/></svg>In huis</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-clock"/></svg>Recent</span>
+    </div><div class="label"><b>Groente en fruit</b><span>2</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Bananen</div><div class="meta">Toegevoegd door Sanne</div></div><span class="amt">1 tros</span></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Cherrytomaten</div><div class="meta">Pasta pesto · di</div></div><span class="amt">250 g</span></div></div><div class="label"><b>Zuivel en eieren</b><span>2</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Halfvolle melk</div><div class="meta">Bijna op · vaste voorraad</div></div><span class="amt">2 pak</span></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Eieren</div></div><span class="amt">10</span></div></div><div class="section"><div class="toggle"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><span>Afgevinkt <span class="count">(2)</span></span><span class="chev2"><svg width="17" height="17"><use href="#g-down"/></svg></span><span class="act">Zet terug</span></div></div><div class="section"><div class="toggle open"><span class="waitdisc k"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><span>Komt later terug <span class="count">(3)</span></span><span class="chev2" style="margin-left:auto"><svg width="17" height="17"><use href="#g-down"/></svg></span></div><div class="inset after"><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Koffiebonen</div><div class="meta">Komt morgen terug · elke week</div></div><span class="amt m">1 zak</span><span class="plusbtn" aria-label="Koffiebonen nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Havermelk</div><div class="meta">Komt terug op do 10 dec · 2 weken na afvinken</div></div><span class="amt m">2 pak</span><span class="plusbtn" aria-label="Havermelk nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Vaatwastabletten</div><div class="meta">Komt terug op ma 4 jan · elke maand</div></div><span class="amt m">1 pak</span><span class="plusbtn" aria-label="Vaatwastabletten nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div><div class="foot" style="padding:8px 16px 0">Herhalende items wachten hier tot hun volgende keer. Plus zet ze nu al op de lijst.</div></div><div class="bottom composer"><div class="field">Item toevoegen, bijv. 2 pak melk</div><span class="add"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div></div><div class="board se"><p class="cap">8 · iPhone SE (375 × 667), naar beneden gescrold<span>De meta loopt door op twee regels als hij niet past; de plusknop en hoeveelheid blijven staan.</span></p><div class="phone se th-light"><div class="status" style="padding:0 16px 0 24px"><span>10:42</span><span>●●● 5G</span></div><div style="padding:0 0 0"><div class="label"><b>Ontbijt en beleg</b><span>1</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Pindakaas</div></div><span class="amt">1 pot</span></div></div></div><div class="section"><div class="toggle"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><span>Afgevinkt <span class="count">(2)</span></span><span class="chev2"><svg width="17" height="17"><use href="#g-down"/></svg></span><span class="act">Zet terug</span></div></div><div class="section"><div class="toggle open"><span class="waitdisc k"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><span>Komt later terug <span class="count">(3)</span></span><span class="chev2" style="margin-left:auto"><svg width="17" height="17"><use href="#g-down"/></svg></span></div><div class="inset after"><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Koffiebonen</div><div class="meta">Komt morgen terug · elke week</div></div><span class="amt m">1 zak</span><span class="plusbtn" aria-label="Koffiebonen nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Havermelk</div><div class="meta">Komt terug op do 10 dec · 2 weken na afvinken</div></div><span class="amt m">2 pak</span><span class="plusbtn" aria-label="Havermelk nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Vaatwastabletten</div><div class="meta">Komt terug op ma 4 jan · elke maand</div></div><span class="amt m">1 pak</span><span class="plusbtn" aria-label="Vaatwastabletten nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div><div class="foot" style="padding:8px 16px 0">Herhalende items wachten hier tot hun volgende keer. Plus zet ze nu al op de lijst.</div></div><div class="bottom composer"><div class="field">Item toevoegen, bijv. 2 pak melk</div><span class="add"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div></div><div class="board "><p class="cap">9 · Grootste tekst<span>De hoeveelheid gaat onder de meta; de plusknop wordt 52 pt en blijft rechts.</span></p><div class="phone tall th-light"><div class="status" style="padding:0 16px 0 24px"><span>10:42</span><span>●●● 5G</span></div><div class="big"><div class="section"><div class="toggle"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><span>Afgevinkt <span class="count">(2)</span></span><span class="chev2"><svg width="17" height="17"><use href="#g-down"/></svg></span><span class="act">Zet terug</span></div></div><div class="section"><div class="toggle open"><span class="waitdisc k"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><span>Komt later terug <span class="count">(2)</span></span><span class="chev2" style="margin-left:auto"><svg width="17" height="17"><use href="#g-down"/></svg></span></div><div class="inset after"><div class="row" style="align-items:flex-start"><span class="waitdisc" style="margin-top:4px"><svg width="16" height="16"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Koffiebonen</div><div class="meta">Komt morgen terug · elke week</div><div class="amt m">1 zak</div></div><span class="plusbtn" aria-label="Koffiebonen nu op de lijst zetten"><svg width="22" height="22"><use href="#g-plus"/></svg></span></div><div class="row" style="align-items:flex-start"><span class="waitdisc" style="margin-top:4px"><svg width="16" height="16"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Havermelk</div><div class="meta">Komt terug op do 10 dec · 2 weken na afvinken</div><div class="amt m">2 pak</div></div><span class="plusbtn" aria-label="Havermelk nu op de lijst zetten"><svg width="22" height="22"><use href="#g-plus"/></svg></span></div></div></div></div><div class="bottom composer"><div class="field">Item toevoegen, bijv. 2 pak melk</div><span class="add"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div></div><div class="board "><p class="cap">10 · Alles afgevinkt, drie wachten<span>De lege lijst blijft leeg (wachtende items tellen niet), met de sectie eronder.</span></p><div class="phone tall th-light"><div class="wash">
+      <div class="status" style="padding:0 16px 0 24px"><span>10:42</span><span>●●● 5G</span></div>
+      <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Alles</span><span class="glassbtn"><svg width="22" height="22"><use href="#g-more"/></svg></span></div>
+      <div class="title">Boodschappen</div>
+      <div class="hdr"><span class="tile"><svg width="30" height="30"><use href="#g-cart"/></svg></span>
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="name"><b>0</b> items · hele huishouden</span>
+          <span class="pill"><svg width="16" height="16"><use href="#g-store"/></svg>Albert Heijn<svg width="14" height="14" class="chev"><use href="#g-down"/></svg></span></div></div>
+    </div>
+    <div class="actions">
+      <span class="pill big primary grow"><svg width="16" height="16"><use href="#g-cart"/></svg>Winkelen</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-house"/></svg>In huis</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-clock"/></svg>Recent</span>
+    </div><div class="inset" style="margin-top:20px"><div class="empty2"><div class="t">Albert Heijn is leeg</div><div class="s">Typ hieronder wat je nodig hebt, of haal de ingrediënten uit een recept.</div></div></div><div class="section"><div class="toggle"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><span>Afgevinkt <span class="count">(2)</span></span><span class="chev2"><svg width="17" height="17"><use href="#g-down"/></svg></span><span class="act">Zet terug</span></div></div><div class="section"><div class="toggle open"><span class="waitdisc k"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><span>Komt later terug <span class="count">(3)</span></span><span class="chev2" style="margin-left:auto"><svg width="17" height="17"><use href="#g-down"/></svg></span></div><div class="inset after"><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Koffiebonen</div><div class="meta">Komt morgen terug · elke week</div></div><span class="amt m">1 zak</span><span class="plusbtn" aria-label="Koffiebonen nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Havermelk</div><div class="meta">Komt terug op do 10 dec · 2 weken na afvinken</div></div><span class="amt m">2 pak</span><span class="plusbtn" aria-label="Havermelk nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div><div class="row"><span class="waitdisc"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><div class="grow"><div class="name">Vaatwastabletten</div><div class="meta">Komt terug op ma 4 jan · elke maand</div></div><span class="amt m">1 pak</span><span class="plusbtn" aria-label="Vaatwastabletten nu op de lijst zetten"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div><div class="foot" style="padding:8px 16px 0">Herhalende items wachten hier tot hun volgende keer. Plus zet ze nu al op de lijst.</div></div><div class="bottom composer"><div class="field">Item toevoegen, bijv. 2 pak melk</div><span class="add"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div></div><div class="board "><p class="cap">11 · Niets wacht<span>Geen lege sectie: de rij Komt later terug is er gewoon niet (zoals Afgevinkt bij 0).</span></p><div class="phone tall th-light"><div class="wash">
+      <div class="status" style="padding:0 16px 0 24px"><span>10:42</span><span>●●● 5G</span></div>
+      <div class="navrow"><span class="glassbtn"><svg width="22" height="22"><use href="#g-back"/></svg>Alles</span><span class="glassbtn"><svg width="22" height="22"><use href="#g-more"/></svg></span></div>
+      <div class="title">Boodschappen</div>
+      <div class="hdr"><span class="tile"><svg width="30" height="30"><use href="#g-cart"/></svg></span>
+        <div style="display:flex;flex-direction:column;gap:4px"><span class="name"><b>5</b> items · hele huishouden</span>
+          <span class="pill"><svg width="16" height="16"><use href="#g-store"/></svg>Albert Heijn<svg width="14" height="14" class="chev"><use href="#g-down"/></svg></span></div></div>
+    </div>
+    <div class="actions">
+      <span class="pill big primary grow"><svg width="16" height="16"><use href="#g-cart"/></svg>Winkelen</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-house"/></svg>In huis</span>
+      <span class="pill big"><svg width="16" height="16"><use href="#g-clock"/></svg>Recent</span>
+    </div><div class="label"><b>Groente en fruit</b><span>2</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Bananen</div><div class="meta">Toegevoegd door Sanne</div></div><span class="amt">1 tros</span></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Cherrytomaten</div><div class="meta">Pasta pesto · di</div></div><span class="amt">250 g</span></div></div><div class="label"><b>Zuivel en eieren</b><span>2</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Halfvolle melk</div><div class="meta">Bijna op · vaste voorraad</div></div><span class="amt">2 pak</span></div><div class="row"><span class="disc"></span><div class="grow"><div class="name">Eieren</div></div><span class="amt">10</span></div></div><div class="label"><b>Ontbijt en beleg</b><span>1</span></div><div class="inset"><div class="row"><span class="disc"></span><div class="grow"><div class="name">Pindakaas</div></div><span class="amt">1 pot</span></div></div><div class="section"><div class="toggle"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><span>Afgevinkt <span class="count">(2)</span></span><span class="chev2"><svg width="17" height="17"><use href="#g-down"/></svg></span><span class="act">Zet terug</span></div></div><div class="bottom composer"><div class="field">Item toevoegen, bijv. 2 pak melk</div><span class="add"><svg width="18" height="18"><use href="#g-plus"/></svg></span></div></div></div></div>
+
+  <h2 class="sec">Web</h2>
+  <div class="board wide"><p class="cap">W1 · Desktop (1280 px), licht: wachtend item open in het paneel<span>De kaart Komt later terug onder Afgevinkt, uitgeklapt. Klik op de naam selecteert het item (paneel, ?item=…); plus zet het nu op de lijst; ⋯ voor de rest. In het paneel dezelfde Keuken-kaart als op de telefoon.</span></p><div class="wscroll"><div class="wboard th-light"><div class="side"><div class="brand">Gather</div><div class="nav"><span class="sq"></span>Vandaag</div><div class="nav"><span class="sq"></span>Taken</div><div class="nav"><span class="sq"></span>Agenda</div><div class="nav on"><span class="sq k"></span>Boodschappen</div><div class="nav"><span class="sq k"></span>Weekmenu</div><div class="nav"><span class="sq k"></span>Recepten</div><div class="nav"><span class="sq"></span>Notities</div><div class="nav"><span class="sq"></span>Kosten</div></div><div class="wmain">
+  <div class="wtop"><h1>Boodschappen</h1><p>5 items op Albert Heijn · hele huishouden</p></div>
+  <div class="wgrid"><div style="position:relative">
+    <div class="tb"><span class="wbtn"><span class="tile s" style="width:24px;height:24px;flex-basis:24px;border-radius:7px"><svg width="14" height="14"><use href="#g-store"/></svg></span>Albert Heijn <svg width="14" height="14"><use href="#g-down"/></svg></span><span class="wbtn"><svg width="16" height="16"><use href="#g-book"/></svg>Uit recept of weekmenu</span><span style="flex:1"></span><span class="wbtn icon"><svg width="18" height="18"><use href="#g-more"/></svg></span></div>
+    <div class="tb" style="margin-top:12px"><div class="wfield">Item toevoegen, bijv. 2 pak melk</div><span class="wbtn pri" style="height:44px"><svg width="16" height="16"><use href="#g-plus"/></svg>Toevoegen</span></div>
+    <div class="wcard"><div class="wh">Groente en fruit<span>2</span></div><div class="wrow"><span class="cbox"></span><div class="grow"><div class="nm">Bananen</div><div class="mt">Toegevoegd door Sanne</div></div><span class="am">1 tros</span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="wrow"><span class="cbox"></span><div class="grow"><div class="nm">Cherrytomaten</div><div class="mt">Pasta pesto · di</div></div><span class="am">250 g</span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div></div><div class="wcard"><div class="wh">Zuivel en eieren<span>2</span></div><div class="wrow"><span class="cbox"></span><div class="grow"><div class="nm">Halfvolle melk</div><div class="mt">Bijna op · vaste voorraad</div></div><span class="am">2 pak</span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="wrow"><span class="cbox"></span><div class="grow"><div class="nm">Eieren</div></div><span class="am">10</span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div></div>
+    <div class="wcard"><div class="wtoggle"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><b>Afgevinkt</b><span class="c">(2)</span><span class="r"><span class="link">Afgevinkte wissen</span><span style="color:var(--muted);display:flex"><svg width="17" height="17"><use href="#g-down"/></svg></span></span></div></div>
+    <div class="wcard"><div class="wtoggle"><span class="waitdisc k"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><b>Komt later terug</b><span class="c">(3)</span><span class="r"><span style="color:var(--muted);display:flex;transform:rotate(180deg)"><svg width="17" height="17"><use href="#g-down"/></svg></span></span></div><div class="wrow sel"><span class="waitdisc"><svg width="12" height="12"><use href="#g-repeat"/></svg></span><div class="grow"><div class="nm">Koffiebonen</div><div class="mt">Komt morgen terug · elke week</div></div><span class="am m">1 zak</span><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px" title="Koffiebonen nu op de lijst zetten"><svg width="16" height="16"><use href="#g-plus"/></svg></span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="wrow"><span class="waitdisc"><svg width="12" height="12"><use href="#g-repeat"/></svg></span><div class="grow"><div class="nm">Havermelk</div><div class="mt">Komt terug op do 10 dec · 2 weken na afvinken</div></div><span class="am m">2 pak</span><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px" title="Havermelk nu op de lijst zetten"><svg width="16" height="16"><use href="#g-plus"/></svg></span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="wrow"><span class="waitdisc"><svg width="12" height="12"><use href="#g-repeat"/></svg></span><div class="grow"><div class="nm">Vaatwastabletten</div><div class="mt">Komt terug op ma 4 jan · elke maand</div></div><span class="am m">1 pak</span><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px" title="Vaatwastabletten nu op de lijst zetten"><svg width="16" height="16"><use href="#g-plus"/></svg></span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="foot" style="padding:4px 16px 14px">Herhalende items wachten hier tot hun volgende keer. Plus zet ze nu al op de lijst.</div></div>
+    
+  </div><div class="panel"><div class="ph"><div><h2>Koffiebonen</h2><div class="pm">Toegevoegd door Eric · 3 oktober</div></div><span class="wbtn icon" title="Paneel sluiten"><svg width="16" height="16"><use href="#g-x"/></svg></span></div>
+  <div class="wnote"><div class="h"><span style="color:var(--kText)"><svg width="18" height="18"><use href="#g-repeat"/></svg></span>Komt morgen terug, zaterdag 5 december</div>
+    <div class="s">Herhaalt elke week. Afgevinkt door Sanne op za 28 november.</div>
+    <div class="bs"><span class="wbtn pri"><svg width="16" height="16"><use href="#g-plus"/></svg>Nu op de lijst</span><span class="wbtn">Niet meer herhalen</span></div></div>
+  <div class="fl"><label>Naam</label><div class="in">Koffiebonen</div></div>
+  <div class="fl"><label>Hoeveelheid</label><div class="in"><span>−</span><b class="rounded">1</b><span>+</span></div></div>
+  <div class="fl"><label>Eenheid</label><div class="in">zak <svg width="14" height="14"><use href="#g-down"/></svg></div></div>
+  <div class="fl"><label>Afdeling</label><div class="in">Dranken <svg width="14" height="14"><use href="#g-down"/></svg></div></div>
+  <div class="fl"><label>Lijst</label><div class="in">Albert Heijn <svg width="14" height="14"><use href="#g-down"/></svg></div></div>
+  <div style="display:flex;gap:8px;margin-top:16px;align-items:center"><span class="wbtn pri">Bewaar</span><span class="wbtn">Annuleren</span><span style="margin-left:auto;color:var(--danger);font-weight:600">Verwijderen</span></div></div></div></div></div></div></div>
+  <div class="board wide" style="margin-top:28px"><p class="cap">W2 · Desktop, donker: ⋯-menu op Havermelk, paneel op Recent<span>Menu: Openen, Nu op de lijst, Niet meer herhalen, Verplaatsen naar lijst, Verwijderen (met ConfirmAction). Recent blijft zoals het is: de plus bij een wachtend item zet het nu op de lijst (zelfde pad, APP-1000).</span></p><div class="wscroll"><div class="wboard th-dark"><div class="side"><div class="brand">Gather</div><div class="nav"><span class="sq"></span>Vandaag</div><div class="nav"><span class="sq"></span>Taken</div><div class="nav"><span class="sq"></span>Agenda</div><div class="nav on"><span class="sq k"></span>Boodschappen</div><div class="nav"><span class="sq k"></span>Weekmenu</div><div class="nav"><span class="sq k"></span>Recepten</div><div class="nav"><span class="sq"></span>Notities</div><div class="nav"><span class="sq"></span>Kosten</div></div><div class="wmain">
+  <div class="wtop"><h1>Boodschappen</h1><p>5 items op Albert Heijn · hele huishouden</p></div>
+  <div class="wgrid"><div style="position:relative">
+    <div class="tb"><span class="wbtn"><span class="tile s" style="width:24px;height:24px;flex-basis:24px;border-radius:7px"><svg width="14" height="14"><use href="#g-store"/></svg></span>Albert Heijn <svg width="14" height="14"><use href="#g-down"/></svg></span><span class="wbtn"><svg width="16" height="16"><use href="#g-book"/></svg>Uit recept of weekmenu</span><span style="flex:1"></span><span class="wbtn icon"><svg width="18" height="18"><use href="#g-more"/></svg></span></div>
+    <div class="tb" style="margin-top:12px"><div class="wfield">Item toevoegen, bijv. 2 pak melk</div><span class="wbtn pri" style="height:44px"><svg width="16" height="16"><use href="#g-plus"/></svg>Toevoegen</span></div>
+    <div class="wcard"><div class="wh">Groente en fruit<span>2</span></div><div class="wrow"><span class="cbox"></span><div class="grow"><div class="nm">Bananen</div><div class="mt">Toegevoegd door Sanne</div></div><span class="am">1 tros</span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="wrow"><span class="cbox"></span><div class="grow"><div class="nm">Cherrytomaten</div><div class="mt">Pasta pesto · di</div></div><span class="am">250 g</span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div></div><div class="wcard"><div class="wh">Zuivel en eieren<span>2</span></div><div class="wrow"><span class="cbox"></span><div class="grow"><div class="nm">Halfvolle melk</div><div class="mt">Bijna op · vaste voorraad</div></div><span class="am">2 pak</span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="wrow"><span class="cbox"></span><div class="grow"><div class="nm">Eieren</div></div><span class="am">10</span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div></div>
+    <div class="wcard"><div class="wtoggle"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><b>Afgevinkt</b><span class="c">(2)</span><span class="r"><span class="link">Afgevinkte wissen</span><span style="color:var(--muted);display:flex"><svg width="17" height="17"><use href="#g-down"/></svg></span></span></div></div>
+    <div class="wcard"><div class="wtoggle"><span class="waitdisc k"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><b>Komt later terug</b><span class="c">(3)</span><span class="r"><span style="color:var(--muted);display:flex;transform:rotate(180deg)"><svg width="17" height="17"><use href="#g-down"/></svg></span></span></div><div class="wrow"><span class="waitdisc"><svg width="12" height="12"><use href="#g-repeat"/></svg></span><div class="grow"><div class="nm">Koffiebonen</div><div class="mt">Komt morgen terug · elke week</div></div><span class="am m">1 zak</span><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px" title="Koffiebonen nu op de lijst zetten"><svg width="16" height="16"><use href="#g-plus"/></svg></span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="wrow"><span class="waitdisc"><svg width="12" height="12"><use href="#g-repeat"/></svg></span><div class="grow"><div class="nm">Havermelk</div><div class="mt">Komt terug op do 10 dec · 2 weken na afvinken</div></div><span class="am m">2 pak</span><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px" title="Havermelk nu op de lijst zetten"><svg width="16" height="16"><use href="#g-plus"/></svg></span><span class="dots on"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="wrow"><span class="waitdisc"><svg width="12" height="12"><use href="#g-repeat"/></svg></span><div class="grow"><div class="nm">Vaatwastabletten</div><div class="mt">Komt terug op ma 4 jan · elke maand</div></div><span class="am m">1 pak</span><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px" title="Vaatwastabletten nu op de lijst zetten"><svg width="16" height="16"><use href="#g-plus"/></svg></span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="foot" style="padding:4px 16px 14px">Herhalende items wachten hier tot hun volgende keer. Plus zet ze nu al op de lijst.</div></div>
+    <div class="wmenu" style="right:4px;bottom:70px"><div class="f">Openen</div><div>Nu op de lijst</div><div>Niet meer herhalen</div><div>Verplaatsen naar lijst</div><hr><div class="d">Verwijderen</div></div>
+  </div><div class="panel"><div class="tb"><span class="wbtn" style="background:var(--kWash);border-color:var(--kWash)">Recent</span><span class="wbtn">In huis <span class="tag">1 bijna op</span></span></div>
+  <p class="meta" style="margin:12px 0 6px">Plus zet het terug op de lijst, met de laatste hoeveelheid.</p>
+  <div class="label" style="padding:8px 0 4px"><b>Vandaag · vrijdag 4 december</b></div>
+  <div class="wrow" style="padding-left:0"><div class="grow"><div class="nm">Volkorenbrood</div><div class="mt">Laatst 1 · Brood en bakkerij</div></div><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px"><svg width="16" height="16"><use href="#g-plus"/></svg></span></div>
+  <div class="wrow" style="padding-left:0"><div class="grow"><div class="nm">Appels</div><div class="mt">Laatst 6 · Groente en fruit</div></div><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px"><svg width="16" height="16"><use href="#g-plus"/></svg></span></div>
+  <div class="label" style="padding:8px 0 4px"><b>za 28 november</b></div>
+  <div class="wrow" style="padding-left:0"><div class="grow"><div class="nm">Koffiebonen</div><div class="mt">Laatst 1 zak · Dranken</div></div><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px"><svg width="16" height="16"><use href="#g-plus"/></svg></span></div>
+  <div class="wrow" style="padding-left:0"><div class="grow"><div class="nm">Havermelk</div><div class="mt">Laatst 2 pak · Dranken</div></div><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px"><svg width="16" height="16"><use href="#g-plus"/></svg></span></div>
+  </div></div></div></div></div></div>
+  <div class="grid" style="margin-top:28px">
+    <div class="board"><p class="cap">W3 · 375 px, licht<span>Zelfde kaart; plus en ⋯ blijven zichtbaar (geen hover nodig).</span></p><div class="wboard n th-light"><div style="padding:16px">
+  <div class="wtop"><h1 style="font-size:24px">Boodschappen</h1><p>5 items op Albert Heijn</p></div>
+  <div class="tb" style="margin-top:12px"><span class="wbtn">Albert Heijn <svg width="14" height="14"><use href="#g-down"/></svg></span><span style="flex:1"></span><span class="wbtn icon"><svg width="16" height="16"><use href="#g-book"/></svg></span><span class="wbtn icon"><svg width="16" height="16"><use href="#g-clock"/></svg></span><span class="wbtn icon"><svg width="16" height="16"><use href="#g-house"/></svg></span><span class="wbtn icon"><svg width="18" height="18"><use href="#g-more"/></svg></span></div>
+  <div class="wcard"><div class="wh">Ontbijt en beleg<span>1</span></div><div class="wrow"><span class="cbox"></span><div class="grow"><div class="nm">Pindakaas</div></div><span class="am">1 pot</span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div></div>
+  <div class="wcard"><div class="wtoggle"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><b>Afgevinkt</b><span class="c">(2)</span><span class="r"><span class="link">Afgevinkte wissen</span><span style="color:var(--muted);display:flex"><svg width="17" height="17"><use href="#g-down"/></svg></span></span></div></div>
+  <div class="wcard"><div class="wtoggle"><span class="waitdisc k"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><b>Komt later terug</b><span class="c">(3)</span><span class="r"><span style="color:var(--muted);display:flex;transform:rotate(180deg)"><svg width="17" height="17"><use href="#g-down"/></svg></span></span></div><div class="wrow"><span class="waitdisc"><svg width="12" height="12"><use href="#g-repeat"/></svg></span><div class="grow"><div class="nm">Koffiebonen</div><div class="mt">Komt morgen terug · elke week</div></div><span class="am m">1 zak</span><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px" title="Koffiebonen nu op de lijst zetten"><svg width="16" height="16"><use href="#g-plus"/></svg></span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="wrow"><span class="waitdisc"><svg width="12" height="12"><use href="#g-repeat"/></svg></span><div class="grow"><div class="nm">Havermelk</div><div class="mt">Komt terug op do 10 dec · 2 weken na afvinken</div></div><span class="am m">2 pak</span><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px" title="Havermelk nu op de lijst zetten"><svg width="16" height="16"><use href="#g-plus"/></svg></span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="wrow"><span class="waitdisc"><svg width="12" height="12"><use href="#g-repeat"/></svg></span><div class="grow"><div class="nm">Vaatwastabletten</div><div class="mt">Komt terug op ma 4 jan · elke maand</div></div><span class="am m">1 pak</span><span class="plusbtn" style="width:32px;height:32px;flex-basis:32px" title="Vaatwastabletten nu op de lijst zetten"><svg width="16" height="16"><use href="#g-plus"/></svg></span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div><div class="foot" style="padding:4px 16px 14px">Herhalende items wachten hier tot hun volgende keer. Plus zet ze nu al op de lijst.</div></div>
+  </div></div></div>
+    <div class="board"><p class="cap">W4 · 375 px, donker: item als pagina<span>/groceries/item/$id met kruimelpad, kaart bovenaan.</span></p><div class="wboard n th-dark"><div style="padding:16px">
+  <div class="crumbs">Boodschappen / <b>Koffiebonen</b></div>
+  <div class="wtop" style="margin-top:8px"><h1 style="font-size:24px">Koffiebonen</h1><p style="font-size:13px">Toegevoegd door Eric · 3 oktober</p></div>
+  <div class="panel" style="margin-top:12px;border:0;padding:0;background:transparent">
+  <div class="wnote"><div class="h"><span style="color:var(--kText)"><svg width="18" height="18"><use href="#g-repeat"/></svg></span>Komt morgen terug, zaterdag 5 december</div>
+    <div class="s">Herhaalt elke week. Afgevinkt door Sanne op za 28 november.</div>
+    <div class="bs"><span class="wbtn pri"><svg width="16" height="16"><use href="#g-plus"/></svg>Nu op de lijst</span><span class="wbtn">Niet meer herhalen</span></div></div>
+  <div class="fl"><label>Naam</label><div class="in">Koffiebonen</div></div>
+  <div class="fl"><label>Hoeveelheid</label><div class="in"><span>−</span><b class="rounded">1</b><span>+</span></div></div>
+  <div class="fl"><label>Afdeling</label><div class="in">Dranken <svg width="14" height="14"><use href="#g-down"/></svg></div></div>
+  <div style="display:flex;gap:8px;margin-top:16px"><span class="wbtn pri">Bewaar</span><span class="wbtn">Annuleren</span></div></div>
+  </div></div></div>
+    <div class="board"><p class="cap">W5 · 375 px: na de plus, sectie ingeklapt<span>Koffiebonen in Dranken, sectie (2), melding met Ongedaan maken.</span></p><div class="wboard n th-light"><div style="padding:16px">
+  <div class="wtop"><h1 style="font-size:24px">Boodschappen</h1><p>6 items op Albert Heijn</p></div>
+  <div class="wcard"><div class="wh">Dranken<span>1</span></div><div class="wrow"><span class="cbox"></span><div class="grow"><div class="nm">Koffiebonen</div><div class="mt">Elke week</div></div><span class="am">1 zak</span><span class="dots"><svg width="18" height="18"><use href="#g-more"/></svg></span></div></div>
+  <div class="wcard"><div class="wtoggle"><span class="donedisc"><svg width="14" height="14"><use href="#g-check"/></svg></span><b>Afgevinkt</b><span class="c">(2)</span><span class="r"><span class="link">Afgevinkte wissen</span><span style="color:var(--muted);display:flex"><svg width="17" height="17"><use href="#g-down"/></svg></span></span></div></div>
+  <div class="wcard"><div class="wtoggle"><span class="waitdisc k"><svg width="13" height="13"><use href="#g-repeat"/></svg></span><b>Komt later terug</b><span class="c">(2)</span><span class="r"><span style="color:var(--muted);display:flex;"><svg width="17" height="17"><use href="#g-down"/></svg></span></span></div></div>
+  </div><div class="wtoast" style="left:16px;right:16px;transform:none;justify-content:space-between;white-space:normal"><span>Koffiebonen staat weer op de lijst</span><b>Ongedaan maken</b></div></div></div>
+  </div>
+
+  <h2 class="sec">Referenties</h2>
+  
+  <div class="refs">
+    <div class="choice"><h3>Atoms (iOS)</h3><p>"Snoozed until Sep 21" op het item en een inklapbare sectie met teller onderaan. Bron voor: datum als zin, ingeklapte sectie met aantal.</p><p><a href="https://mobbin.com/screens/3edb9661-2896-41c9-8b86-1efd6304286c">Mobbin</a></p></div>
+    <div class="choice"><h3>Craft Tasks (iOS)</h3><p>"Show Scheduled Tasks" als schakelaar in het menu: geplande taken standaard weg. Bron voor het idee dat wachtende items niet tussen de open items horen.</p><p><a href="https://mobbin.com/screens/fc52b12d-acc4-46e7-a52f-460f52104cec">Mobbin</a></p></div>
+    <div class="choice"><h3>Gather zelf</h3><p>Afgevinkt (CompletedSection) voor de vorm van de rij, Recent voor de plusknop, Taken voor het houdmenu en de Ongedaan maken-balk. Geen nieuwe componenten.</p></div>
+  </div>
+
+  <h2 class="sec">Ook bedacht (uitgewerkt in de companion)</h2>
+  <div class="choice" style="max-width:900px"><ul style="margin:0;padding-left:20px">
+    <li>Engels: <i>Coming back later (n)</i>, <i>Back tomorrow · every week</i>, <i>Back on Thu 10 Dec · 2 weeks after checking</i>, <i>Put on the list now</i>, <i>Stop repeating</i>, <i>{name} is back on the list</i>, <i>{name} no longer repeats</i>.</li>
+    <li>Datum in de taal en tijdzone van de groep: morgen → "Komt morgen terug", anders "Komt terug op {wd} {d} {mnd}"; volgend jaar met jaartal.</li>
+    <li>Telt nergens mee: lijsttelling, afdelingstelling, lijstensheet, Winkelen (APP-992 blijft).</li>
+    <li>Gekoppelde lijst (Gather mag niet schrijven): rijen zonder plus, menu alleen Openen.</li>
+    <li>Offline: zoals Taken; de plus en Niet meer herhalen gaan mee in de wachtrij.</li>
+    <li>VoiceOver: rij "Koffiebonen, komt morgen terug, elke week, 1 zak"; plus "Koffiebonen nu op de lijst zetten"; sectiekop "Komt later terug, 3, ingeklapt".</li>
+  </ul></div>
+</div>
+</body>
+</html>
