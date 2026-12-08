@@ -9,6 +9,7 @@ import {
   inCheckedSection,
   onShoppingList,
   openGroceryList,
+  waitingItems,
 } from '@gather/core/grocery-list'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
@@ -59,6 +60,7 @@ import {
   NewGroceryListDialog,
 } from './GroceryDialogs'
 import { GroceryItemEditor, GroceryItemNotice } from './GroceryItemEditor'
+import { GroceryWaitingSection } from './GroceryWaiting'
 import { InStockPanel } from './InStockPanel'
 import { readLastGroceryList, writeLastGroceryList } from './preferences'
 import { RecentPanel } from './RecentPanel'
@@ -184,6 +186,12 @@ export function GroceriesPage({
     )
   }, [tasks, activeList])
 
+  // Off the list until their next date, under Checked (APP-987).
+  const waitingTasks = useMemo(
+    () => waitingItems(tasks ?? [], today),
+    [tasks, today],
+  )
+
   const sections = useMemo(
     () => aisleSections(openTasks, activeList?.aisleOrder),
     [openTasks, activeList?.aisleOrder],
@@ -290,6 +298,23 @@ export function GroceriesPage({
     () => openTasks.map((task) => task.title),
     [openTasks],
   )
+
+  const waitingSection = activeList ? (
+    <GroceryWaitingSection
+      tasks={waitingTasks}
+      today={today}
+      writable={activeList.writable}
+      canMove={writableLists.length > 1}
+      selectedId={isDesktop ? selectedItemId : undefined}
+      onOpen={selectItem}
+      onMove={setMovingTask}
+      onDelete={confirmDeleteItem}
+      onUndoable={showUndoable}
+      onError={(caught) =>
+        setActionError(errorText(caught, messages.common.errors.didNotWork))
+      }
+    />
+  ) : null
 
   const loadingLists = allLists === undefined
   const loadingTasks =
@@ -657,6 +682,7 @@ export function GroceriesPage({
       {loadingTasks ? (
         <ListLoadingState label={messages.common.errors.loading} />
       ) : openTasks.length === 0 && checkedTasks.length === 0 ? (
+        <>
         <EmptyState
           kind="nothing-yet"
           tile={{ group: 'kitchen', icon: 'ShoppingCart' }}
@@ -671,6 +697,8 @@ export function GroceriesPage({
               : undefined
           }
         />
+        {waitingSection}
+        </>
       ) : (
         <>
           {sections.map(({ aisle, tasks: rows }) => (
@@ -867,6 +895,8 @@ export function GroceriesPage({
               </InsetList>
             </div>
           </CompletedSection>
+
+          {waitingSection}
 
           {activeList.writable ? (
             <InsetList>

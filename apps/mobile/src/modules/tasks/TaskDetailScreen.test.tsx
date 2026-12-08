@@ -74,6 +74,7 @@ vi.mock('./components', () => ({
 }))
 vi.mock('./detailWords', () => ({ detailWords: () => ({}) }))
 vi.mock('./GroceryFields', () => ({ GroceryFields: () => null }))
+vi.mock('./GroceryWaitingCard', () => ({ GroceryWaitingCard: () => null }))
 vi.mock('./icons', () => ({
   TASK_ICONS: new Proxy({}, { get: () => () => null }),
 }))

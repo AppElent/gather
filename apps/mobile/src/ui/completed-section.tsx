@@ -7,10 +7,15 @@
  * in `muted` with tabular figures, and a chevron. Collapsed by default; it
  * expands in place and says so to assistive technology. Nothing at all when
  * the count is 0.
+ *
+ * With a `glyph` it is another row of the same shape: the grocery list's
+ * "Coming back later" (APP-987) wears its repeat glyph in the group's `text`
+ * on its `wash`, since nothing in it is checked.
  */
 import { type ReactNode, useState } from 'react'
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 
+import type { Glyph } from '../theme/glyph'
 import { UI_ICONS } from '../theme/icons'
 import {
   type ModuleGroup,
@@ -33,6 +38,7 @@ export function CompletedSection({
   initiallyExpanded = false,
   testID = 'completed-toggle',
   action,
+  glyph: Glyph,
 }: {
   count: number
   group: ModuleGroup
@@ -53,6 +59,8 @@ export function CompletedSection({
     disabled?: boolean
     testID?: string
   }
+  /** The disc's glyph in place of the check, on the group's wash. */
+  glyph?: Glyph
 }) {
   const tokens = useTokens()
   const tint = tokens.tintOf(group)
@@ -83,9 +91,16 @@ export function CompletedSection({
         <View
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={[styles.disc, { backgroundColor: tint.fill }]}
+          style={[
+            styles.disc,
+            { backgroundColor: Glyph ? tint.wash : tint.fill },
+          ]}
         >
-          <UI_ICONS.Check size={14} color={tint.on} strokeWidth={2.6} />
+          {Glyph ? (
+            <Glyph size={14} color={tint.text} strokeWidth={2.4} />
+          ) : (
+            <UI_ICONS.Check size={14} color={tint.on} strokeWidth={2.6} />
+          )}
         </View>
         <Text style={[styles.label, { color: tokens.ink }]}>
           {label}{' '}

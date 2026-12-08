@@ -199,11 +199,18 @@ export function toggleInPlace(
  * front. Kept for a moment: the moved task's own screen leaves first, and the
  * one under it says it.
  */
-export interface MovedTask {
+export type MovedTask = {
   taskId: string
-  listName: string
   undo: () => Promise<void>
-}
+} & (
+  | { listName: string }
+  /**
+   * What to say instead of "Moved to {list}": a waiting grocery item put on
+   * the list or no longer repeating from its own screen (APP-987), which
+   * leaves it as a move does.
+   */
+  | { message: string }
+)
 
 const MOVED_KEPT_MS = 3000
 let moved: { news: MovedTask; at: number; left: boolean } | null = null
@@ -965,6 +972,29 @@ export function useTaskActions() {
      */
     bringForward: (id: string) =>
       bringForward({ taskId: id as Id<'tasks'>, groupSlug }),
+    /**
+     * A waiting grocery item's "Stop repeating" (APP-987): no rule and no
+     * date, and checked, as it was before it waited. One write, so its undo
+     * and the offline queue are one step too.
+     */
+    stopRepeating: (id: string) =>
+      patch(id, { repeat: null, done: true, dueDate: null }),
+    /**
+     * A grocery item waiting again as it did (APP-987): the undo of Put on
+     * the list now and of Stop repeating. The rule goes back as it was, so a
+     * moved date does not re-anchor it (a monthly rule on the 31st waiting on
+     * the 30th keeps the 31st).
+     */
+    waitAgain: (
+      id: string,
+      was: { dueDate: string; repeat: TaskRepeat; reopen?: boolean },
+    ) =>
+      patch(id, {
+        dueDate: was.dueDate,
+        repeat: was.repeat,
+        today: todayIn(group.timeZone),
+        ...(was.reopen ? { done: false } : {}),
+      }),
     /** A reminder for the caller at this wall clock, or none (APP-305). */
     setReminder: (id: string, clock: ReminderClock | null) =>
       setReminder({ taskId: id as Id<'tasks'>, groupSlug, reminder: clock }),

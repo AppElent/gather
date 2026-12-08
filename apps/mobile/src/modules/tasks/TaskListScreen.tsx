@@ -677,6 +677,10 @@ export function TaskList({
                       undo: { label: t.tasks.grocery.undo, onPress: undo },
                     })
                   }
+                  onOpen={openTask}
+                  onItemAction={(task, action) =>
+                    taskSheets.onAction(task, action)
+                  }
                 />
               ) : (
                 <>

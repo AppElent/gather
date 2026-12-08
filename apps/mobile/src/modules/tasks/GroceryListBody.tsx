@@ -9,7 +9,8 @@
  *
  * The action row starts shopping mode (APP-315), and opens In stock
  * (APP-314) and Recent; Shop and Recent only on a list Gather can write to.
- * Under it, the "Maybe needed" strip (APP-311).
+ * Under it, the "Maybe needed" strip (APP-311). Under Checked, the repeating
+ * items that wait for their next date: Coming back later (APP-987).
  */
 import { useRouter } from 'expo-router'
 import { type ReactNode, useState } from 'react'
@@ -25,10 +26,15 @@ import { InsetList } from '../../ui/inset-list'
 import { moduleHref } from '../moduleDestination'
 import { SuggestionStrip } from './GrocerySuggestions'
 import {
+  GroceryWaitingSection,
+  type WaitingRowAction,
+} from './GroceryWaitingSection'
+import {
   aisleSections,
   checkedOncePerName,
   inCheckedSection,
   onShoppingList,
+  waitingItems,
 } from './groceryList'
 import { useTaskActions } from './store'
 import type { Task, TaskList } from './types'
@@ -41,6 +47,8 @@ export function GroceryListBody({
   empty,
   lingering,
   onUndoable,
+  onOpen,
+  onItemAction,
 }: {
   list: TaskList
   tasks: readonly Task[]
@@ -60,6 +68,10 @@ export function GroceryListBody({
   empty: ReactNode
   /** Shows a message with Undo, outside the scroll view. */
   onUndoable: (message: string, undo: () => void) => void
+  /** Opens an item's own screen: a waiting item's row (APP-987). */
+  onOpen: (task: Task) => void
+  /** A waiting item's Move to list and Delete, as the list's sheets do them. */
+  onItemAction: (task: Task, action: WaitingRowAction) => void
 }) {
   const tokens = useTokens('kitchen')
   const { t, locale } = useI18n()
@@ -80,6 +92,7 @@ export function GroceryListBody({
     ),
   )
   const sections = aisleSections(open, list.aisleOrder)
+  const waiting = waitingItems(tasks, today)
 
   // Each checked item comes back as an open copy, so what was bought stays
   // in the history the suggestions learn from (APP-427); its checked row
@@ -206,6 +219,15 @@ export function GroceryListBody({
       >
         <InsetList>{checked.map(row)}</InsetList>
       </CompletedSection>
+
+      <GroceryWaitingSection
+        tasks={waiting}
+        today={today}
+        writable={list.writable}
+        onOpen={onOpen}
+        onAction={onItemAction}
+        onUndoable={onUndoable}
+      />
     </>
   )
 }

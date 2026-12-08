@@ -45,6 +45,8 @@ import { AssigneeRow } from './assignee'
 import { Checkbox, Chip, priorityColor } from './components'
 import { detailWords } from './detailWords'
 import { GroceryFields } from './GroceryFields'
+import { GroceryWaitingCard } from './GroceryWaitingCard'
+import { waitsToRepeat } from './groceryList'
 import { TASK_ICONS } from './icons'
 import { providerName } from './providerName'
 import { reminderLabel } from './reminder'
@@ -171,6 +173,15 @@ export function TaskDetail({
           { paddingBottom: insets.bottom + 32 },
         ]}
       >
+        {/* Waiting for its next date (APP-987): when, and the two actions. */}
+        {list?.grocery && waitsToRepeat(task, state.today) ? (
+          <GroceryWaitingCard
+            task={task}
+            today={state.today}
+            writable={list.writable}
+          />
+        ) : null}
+
         <View style={styles.head}>
           <Pressable
             testID="detail-toggle"
