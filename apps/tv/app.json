@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Gather TV",
+    "slug": "gather-tv",
+    "scheme": "gathertv",
+    "version": "0.0.0",
+    "platforms": ["ios"],
+    "userInterfaceStyle": "dark",
+    "ios": { "bundleIdentifier": "com.appelent.gather.tv.spike" },
+    "plugins": ["expo-router", "expo-secure-store", "@react-native-tvos/config-tv"]
+  }
+}
