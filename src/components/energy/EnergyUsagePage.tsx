@@ -1,5 +1,12 @@
 import { addDays } from '@gather/core/civil-date'
-import { addEnergyMonths } from '@gather/core/energy'
+import {
+  addEnergyMonths,
+  energyMonthDays,
+  energyMonthOf,
+  energyWeekDays,
+  energyWeekNumber,
+  energyWeekOf,
+} from '@gather/core/energy'
 import {
   capitalise,
   compareYears,
@@ -8,26 +15,45 @@ import {
   formatEnergyNumber,
   monthName,
   signedDifference,
+  type UsageCompareRow,
+  type UsagePeriodKind,
+  type UsageSlot,
+  usageComparePlan,
+  usageCompareTitle,
+  usageCutKwh,
+  usageCutOf,
+  usageDaySentence,
+  usageDaySlots,
+  usageEmptyReason,
+  usageEuroTotals,
+  usageHasFigure,
+  usageHourSentence,
+  usageHourSlots,
+  usageMissingNote,
+  usagePeriodDays,
+  usagePeriodOf,
+  usagePeriodTitle,
+  usageWeekday,
+  usageWeekdayShort,
   yearComparisonNote,
   yearPairHeights,
 } from '@gather/core/energy-present'
+import { Link } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { fmt, type Messages, useI18n } from '../../lib/i18n'
 import { linkTo } from '../../lib/links'
 import { Breadcrumbs } from '../app/Breadcrumbs'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
-import { daySeries, dayTicks, HOUR_TICKS, hourSeries } from './energySeries'
+import { dayTicks } from './energySeries'
 import {
-  ChartFigure,
   type EnergyPeriod,
   energyTrail,
   Facts,
-  MirrorBars,
-  mirrorLegend,
+  Legend,
+  type LegendSwatch,
   monthFigure,
-  monthTitle,
   NavRow,
   NUMERAL,
   PeriodStepper,
@@ -41,97 +67,165 @@ import {
   yearLegend,
 } from './energyShared'
 import { ChargeChart } from './energySolarCharts'
+import { CompareCard, UsageChart } from './energyUsageCharts'
 
-export type EnergyUsageRange = 'day' | 'month' | 'year'
+export type EnergyUsageRange = 'day' | 'week' | 'month' | 'year'
+type Unit = 'kwh' | 'euro'
+type Words = Messages['energy']
+
+/** One selected bar per page: touching another chart moves it there. */
+type Selection = { chart: 'usage' | 'gas'; index: number } | null
+
+/** The same day `amount` months on, at most the month's last day and today. */
+function shiftMonths(day: string, amount: number, today: string): string {
+  const days = energyMonthDays(addEnergyMonths(energyMonthOf(day), amount))
+  const date = Math.min(Number(day.slice(8, 10)), days.length)
+  const next = days[date - 1] ?? days[0] ?? day
+  return next > today ? today : next
+}
 
 /**
- * Usage: a day per hour, a month per day, a year per month next to the year
- * before (APP-494, design section 11.2).
+ * Verbruik (APP-494, redesigned in APP-1313, `designs/energy/usage_final.md`):
+ * a day per hour, a week or a month per day, a year per month next to the
+ * year before.
  *
- * A site with only typed readings has days and months, never hours: its day
- * shows the day's estimate and says why there is no hour chart.
+ * The chosen date carries across a switch: 3 December → week 49 → December.
+ * Two columns from `lg`: the charts on the left; the total, Vergeleken and
+ * the facts on the right. A site with only typed readings has no hours, so
+ * its day says why there is no hour chart.
  */
 export function EnergyUsagePage({
   initialRange = 'day',
   initialYear,
+  initialWeek,
 }: {
   initialRange?: EnergyUsageRange
   initialYear?: number
+  initialWeek?: string
 }) {
   const group = useRequiredCurrentGroup()
   const { messages, locale } = useI18n()
-  const copy = messages.energy.usage
-  const { today, month: thisMonth, now } = useEnergyToday()
+  const words = messages.energy
+  const copy = words.usage
+  const { today, month: thisMonth } = useEnergyToday()
+  const thisWeek = energyWeekOf(today)
   const thisYear = Number(today.slice(0, 4))
   const [range, setRange] = useState<EnergyUsageRange>(initialRange)
-  const [day, setDay] = useState(today)
-  const [month, setMonth] = useState(thisMonth)
-  const [year, setYear] = useState(
-    initialYear !== undefined && initialYear <= thisYear ? initialYear : thisYear,
-  )
+  // The day every period is read from, so a switch keeps the date.
+  const [anchor, setAnchor] = useState(() => {
+    if (initialWeek && initialWeek < thisWeek) {
+      return energyWeekDays(initialWeek)[0] ?? today
+    }
+    if (initialYear !== undefined && initialYear < thisYear) {
+      return `${initialYear}-01-01`
+    }
+    return today
+  })
+  const [unit, setUnit] = useState<Unit>('kwh')
+  const [selection, setSelection] = useState<Selection>(null)
+  const year = Number(anchor.slice(0, 4))
 
+  const go = (next: string) => {
+    setSelection(null)
+    setAnchor(next > today ? today : next)
+  }
   const stepper =
-    range === 'day' ? (
-      <PeriodStepper
-        label={capitalise(formatEnergyDate(day, locale, 'weekdayDayMonth'))}
-        previousLabel={copy.previousDay}
-        nextLabel={copy.nextDay}
-        onPrevious={() => setDay(addDays(day, -1))}
-        onNext={() => setDay(addDays(day, 1))}
-        canNext={day < today}
-      />
-    ) : range === 'month' ? (
-      <PeriodStepper
-        label={monthTitle(month, locale, true)}
-        previousLabel={copy.previousMonth}
-        nextLabel={copy.nextMonth}
-        onPrevious={() => setMonth(addEnergyMonths(month, -1))}
-        onNext={() => setMonth(addEnergyMonths(month, 1))}
-        canNext={month < thisMonth}
-      />
-    ) : (
-      <PeriodStepper
-        label={String(year)}
-        previousLabel={copy.previousYear}
-        nextLabel={copy.nextYear}
-        onPrevious={() => setYear(year - 1)}
-        onNext={() => setYear(year + 1)}
-        canNext={year < thisYear}
-      />
-    )
+    range === 'year'
+      ? {
+          label: String(year),
+          sub: year === thisYear ? copy.runningYear : null,
+          previousLabel: copy.previousYear,
+          nextLabel: copy.nextYear,
+          onPrevious: () => go(shiftMonths(anchor, -12, today)),
+          onNext: () => go(shiftMonths(anchor, 12, today)),
+          canNext: year < thisYear,
+        }
+      : {
+          ...usagePeriodTitle(
+            range,
+            usagePeriodOf(range, anchor),
+            today,
+            words,
+            locale,
+          ),
+          ...(range === 'day'
+            ? {
+                previousLabel: copy.previousDay,
+                nextLabel: copy.nextDay,
+                onPrevious: () => go(addDays(anchor, -1)),
+                onNext: () => go(addDays(anchor, 1)),
+                canNext: anchor < today,
+              }
+            : range === 'week'
+              ? {
+                  previousLabel: copy.previousWeek,
+                  nextLabel: copy.nextWeek,
+                  onPrevious: () => go(addDays(anchor, -7)),
+                  onNext: () => go(addDays(anchor, 7)),
+                  canNext: energyWeekOf(anchor) < thisWeek,
+                }
+              : {
+                  previousLabel: copy.previousMonth,
+                  nextLabel: copy.nextMonth,
+                  onPrevious: () => go(shiftMonths(anchor, -1, today)),
+                  onNext: () => go(shiftMonths(anchor, 1, today)),
+                  canNext: energyMonthOf(anchor) < thisMonth,
+                }),
+        }
+  const chooseUnit = (next: Unit) => {
+    setSelection(null)
+    setUnit(next)
+  }
 
   return (
-    <div className="mx-auto grid max-w-3xl gap-4">
+    <div className="mx-auto grid max-w-5xl gap-4">
       <Breadcrumbs trail={energyTrail(messages, copy.title)} className="mb-0" />
-      <h1 className="m-0 font-rounded text-2xl font-bold">{copy.title}</h1>
-      <Segmented
-        label={copy.rangeLabel}
-        value={range}
-        onChange={setRange}
-        options={[
-          { value: 'day', label: copy.day },
-          { value: 'month', label: copy.month },
-          { value: 'year', label: copy.year },
-        ]}
-      />
-      {stepper}
-      {range === 'day' ? (
-        <DayView groupSlug={group.slug} day={day} today={today} now={now} />
-      ) : range === 'month' ? (
-        <MonthView groupSlug={group.slug} month={month} today={today} />
-      ) : (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="m-0 font-rounded text-2xl font-bold">{copy.title}</h1>
+        <div className="w-full sm:w-80">
+          <Segmented
+            label={copy.rangeLabel}
+            value={range}
+            onChange={(next) => {
+              setSelection(null)
+              setRange(next)
+            }}
+            options={[
+              { value: 'day', label: copy.day },
+              { value: 'week', label: copy.week },
+              { value: 'month', label: copy.month },
+              { value: 'year', label: copy.year },
+            ]}
+          />
+        </div>
+      </div>
+      <PeriodStepper {...stepper} />
+      {range === 'year' ? (
         <YearView
           groupSlug={group.slug}
           year={year}
-          thisMonth={thisMonth}
           today={today}
+          thisMonth={thisMonth}
+          unit={unit}
+          onUnit={chooseUnit}
+        />
+      ) : (
+        <PeriodView
+          groupSlug={group.slug}
+          kind={range}
+          period={usagePeriodOf(range, anchor)}
+          today={today}
+          unit={unit}
+          onUnit={chooseUnit}
+          selection={selection}
+          onSelection={setSelection}
         />
       )}
       <RowList>
         <NavRow
           link={linkTo('energyCosts')}
           label={copy.costsRow}
-          sub={copy.costsRowSub}
+          sub={range === 'year' ? copy.costsRowYearSub : copy.costsRowSub}
         />
       </RowList>
     </div>
@@ -144,16 +238,30 @@ function Loading() {
   )
 }
 
+/** Charts left, the total and what it means right (380 px) from `lg`. */
+function Columns({ main, aside }: { main: ReactNode; aside: ReactNode }) {
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+      <div className="grid gap-4 lg:col-start-2 lg:row-start-1">{aside}</div>
+      <div className="grid min-w-0 gap-4 lg:col-start-1 lg:row-start-1">
+        {main}
+      </div>
+    </div>
+  )
+}
+
 function TotalCard({
   caption,
   total,
   unit,
-  note,
+  notes = [],
+  quietNotes = [],
 }: {
   caption: string
   total: string
   unit?: string
-  note?: string | null
+  notes?: readonly string[]
+  quietNotes?: readonly string[]
 }) {
   return (
     <section aria-label={caption} className={WASH}>
@@ -164,241 +272,548 @@ function TotalCard({
           <span className="text-base text-[var(--muted)]">{unit}</span>
         ) : null}
       </span>
-      {note ? <p className="m-0 text-sm">{note}</p> : null}
+      {notes.map((note) => (
+        <p key={note} className="m-0 text-sm">
+          {note}
+        </p>
+      ))}
+      {quietNotes.map((note) => (
+        <p key={note} className="m-0 text-sm text-[var(--muted)]">
+          {note}
+        </p>
+      ))}
     </section>
   )
 }
 
-/** What came from solar and battery: what was used beyond the grid's share. */
-function fromSolarKwh(period: EnergyPeriod): number {
-  return Math.max(0, period.totals.consumptionKwh - period.totals.importKwh)
+/**
+ * A chart card: its title and, right, the unit or the kWh / € switch. A
+ * shown callout covers the header, so it fades out.
+ */
+function ChartCard({
+  title,
+  aside,
+  covered = false,
+  children,
+  testId,
+}: {
+  title: string
+  aside?: ReactNode
+  covered?: boolean
+  children: ReactNode
+  testId?: string
+}) {
+  return (
+    <section
+      aria-label={title}
+      data-testid={testId}
+      className="shell-card m-0 grid gap-2"
+    >
+      <div
+        className={`flex min-h-9 items-center justify-between gap-3 transition-opacity ${covered ? 'pointer-events-none opacity-0' : ''}`}
+      >
+        <h3 className="m-0 text-base font-semibold">{title}</h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  )
 }
 
-/** The facts a period has; a fact needing a channel the site lacks is left out. */
-function factsOf(period: EnergyPeriod, messages: Messages, locale: string) {
+function UnitSwitch({
+  value,
+  onChange,
+  euroAvailable,
+}: {
+  value: Unit
+  onChange: (unit: Unit) => void
+  euroAvailable: boolean
+}) {
+  const { messages } = useI18n()
   const copy = messages.energy.usage
+  return (
+    <div className="w-28 shrink-0">
+      <Segmented
+        size="small"
+        label={copy.unitLabel}
+        value={value}
+        onChange={onChange}
+        options={[
+          { value: 'kwh', label: copy.kwh },
+          {
+            value: 'euro',
+            label: '€',
+            ariaLabel: euroAvailable
+              ? copy.euro
+              : `${copy.euro}, ${copy.costNotAvailable}`,
+            disabled: !euroAvailable,
+          },
+        ]}
+      />
+    </div>
+  )
+}
+
+/** The facts under a day or a week: those the site has channels for. */
+function periodFacts(period: EnergyPeriod, words: Words, locale: string) {
+  const copy = words.usage
+  const totals = period.totals
   const kwh = (value: number) =>
-    `${formatEnergyNumber(value, locale)} ${messages.energy.units.kWh}`
-  const cost =
-    period.totals.costStatus === 'ok' ? period.totals.cost : null
+    `${formatEnergyNumber(value, locale)} ${words.units.kWh}`
+  const costLabel = period.channels.gas ? copy.factCostWithGas : copy.factCost
   return [
-    { label: copy.factFromGrid, value: kwh(period.totals.importKwh) },
-    ...(period.channels.solar
-      ? [{ label: copy.factFromSolar, value: kwh(fromSolarKwh(period)) }]
-      : []),
-    ...(period.channels.gridExport
-      ? [{ label: copy.factExported, value: kwh(period.totals.exportKwh) }]
-      : []),
-    {
-      // The total holds gas too once the site has a gas meter.
-      label: period.channels.gas ? copy.factCostWithGas : copy.factCost,
-      value: cost
-        ? formatEnergyEuro(cost.totalCents, locale)
-        : copy.costNotAvailable,
-    },
-    ...(period.channels.gas && period.totals.gasM3 !== null
+    { label: copy.factFromGrid, value: kwh(totals.importKwh) },
+    ...(period.channels.solar || period.channels.battery
       ? [
           {
-            label: copy.factGas,
-            value: `${formatEnergyNumber(period.totals.gasM3, locale)} ${messages.energy.units.m3}`,
+            label: copy.factFromSolar,
+            value: kwh(Math.max(0, totals.consumptionKwh - totals.importKwh)),
           },
         ]
       : []),
+    ...(period.channels.gridExport
+      ? [{ label: copy.factExported, value: kwh(totals.exportKwh) }]
+      : []),
+    {
+      // The total holds gas too once the site has a gas meter.
+      label: costLabel,
+      value:
+        totals.cost && totals.costStatus === 'ok'
+          ? formatEnergyEuro(totals.cost.totalCents, locale)
+          : copy.costNotAvailable,
+    },
   ]
 }
 
-function DayView({
-  groupSlug,
-  day,
-  today,
-  now,
-}: {
-  groupSlug: string
-  day: string
-  today: string
-  now: number
-}) {
-  const { messages, locale } = useI18n()
-  const copy = messages.energy.usage
-  const period = useQuery(api.energyUsage.day, { groupSlug, day, today })
-  if (period === undefined) return <Loading />
-  if (period === null) {
-    return <p className="m-0 text-sm">{messages.energy.empty.summary}</p>
-  }
-  const date = capitalise(formatEnergyDate(day, locale, 'weekdayDayMonth'))
-  const showSolar = period.channels.solar
-  const hourly = period.hasHourly
-  // A day no reading reaches yet has no figure: a dash, never 0.0 kWh.
-  const hasData = period.totals.daysWithData > 0
-  return (
-    <>
-      <TotalCard
-        caption={fmt(day === today ? copy.todayCaption : copy.dayCaption, {
-          date,
-        })}
-        total={
-          hasData ? formatEnergyNumber(period.totals.consumptionKwh, locale) : '—'
-        }
-        unit={hasData ? copy.used : undefined}
-        note={
-          !hasData
-            ? copy.chartEmpty
-            : showSolar
-              ? fmt(copy.noteDaySolar, {
-                  kwh: formatEnergyNumber(fromSolarKwh(period), locale),
-                })
-              : null
-        }
-      />
-      {hourly ? (
-        <HourChart period={period} now={now} />
-      ) : (
-        <p className="m-0 text-sm text-[var(--muted)]">{copy.noHours}</p>
-      )}
-      {hourly && period.channels.batterySoc ? (
-        <ChargeChart period={period} isToday={day === today} now={now} />
-      ) : null}
-      {hasData ? <Facts facts={factsOf(period, messages, locale)} /> : null}
-      {period.totals.estimated ? (
-        <p className="m-0 text-sm text-[var(--muted)]">
-          {copy.estimatedNote}
-        </p>
-      ) : null}
-    </>
-  )
+/** What electricity cost in the period: the total without gas. */
+function electricityCents(period: EnergyPeriod): number | null {
+  const cost = period.totals.cost
+  return cost && period.totals.costStatus === 'ok'
+    ? cost.totalCents - cost.gasCents
+    : null
 }
 
-function HourChart({ period, now }: { period: EnergyPeriod; now: number }) {
-  const { messages, locale } = useI18n()
-  const { slots, label } = hourSeries(period, now, messages, locale)
-  const showSolar = period.channels.solar
-  return (
-    <ChartFigure
-      title={messages.energy.usage.perHour}
-      aside={
-        <span className="text-xs text-[var(--muted)]">
-          {messages.energy.units.kWh}
-        </span>
-      }
-      label={label}
-      sentence={label}
-      legend={mirrorLegend(messages, showSolar)}
-    >
-      <MirrorBars
-        slots={slots}
-        upHeight={96}
-        downHeight={72}
-        showDown={showSolar}
-        ticks={HOUR_TICKS}
-      />
-    </ChartFigure>
-  )
+function periodArgs(kind: UsagePeriodKind, period: string) {
+  return kind === 'day'
+    ? { day: period }
+    : kind === 'week'
+      ? { week: period }
+      : { month: period }
 }
 
-function MonthView({
+function PeriodView({
   groupSlug,
-  month,
+  kind,
+  period,
   today,
+  unit,
+  onUnit,
+  selection,
+  onSelection,
 }: {
   groupSlug: string
-  month: string
+  kind: UsagePeriodKind
+  period: string
   today: string
+  unit: Unit
+  onUnit: (unit: Unit) => void
+  selection: Selection
+  onSelection: (selection: Selection) => void
 }) {
   const { messages, locale } = useI18n()
-  const copy = messages.energy.usage
-  const period = useQuery(api.energyUsage.month, { groupSlug, month, today })
-  const previous = useQuery(api.energyUsage.month, {
-    groupSlug,
-    month: addEnergyMonths(month, -1),
-    today,
-  })
-  if (period === undefined) return <Loading />
-  if (period === null) {
-    return <p className="m-0 text-sm">{messages.energy.empty.summary}</p>
+  const words = messages.energy
+  const copy = words.usage
+  const [usageShown, setUsageShown] = useState(false)
+  const [gasShown, setGasShown] = useState(false)
+  // Day, week and month answer the same shape.
+  const query = (
+    kind === 'day'
+      ? api.energyUsage.day
+      : kind === 'week'
+        ? api.energyUsage.week
+        : api.energyUsage.month
+  ) as typeof api.energyUsage.day
+  const read = (each: string) =>
+    ({ groupSlug, today, ...periodArgs(kind, each) }) as {
+      groupSlug: string
+      today: string
+      day: string
+    }
+  const plan = usageComparePlan(kind, period, today, words, locale)
+  const answer = useQuery(query, read(period))
+  const previous = useQuery(query, read(plan[1]?.period ?? period))
+  const yearEarlier = useQuery(query, read(plan[2]?.period ?? period))
+
+  if (answer === undefined) return <Loading />
+  if (answer === null) {
+    return <p className="m-0 text-sm">{words.empty.summary}</p>
   }
-  const totals = period.totals
-  const average =
-    totals.daysWithData > 0 ? totals.consumptionKwh / totals.daysWithData : null
-  const previousAverage =
-    previous && previous.totals.daysWithData > 0
-      ? previous.totals.consumptionKwh / previous.totals.daysWithData
-      : null
-  const note =
-    average === null
-      ? null
-      : previousAverage === null
-        ? fmt(copy.noteMonthAverage, { kwh: formatEnergyNumber(average, locale) })
-        : fmt(copy.noteMonthPrevious, {
-            kwh: formatEnergyNumber(average, locale),
-            previous: monthTitle(addEnergyMonths(month, -1), locale),
-            previousKwh: formatEnergyNumber(previousAverage, locale),
+
+  const now = Date.now()
+  const days = usagePeriodDays(kind, period)
+  const totals = answer.totals
+  const hasData = totals.daysWithData > 0
+  const withHours = kind === 'day' && answer.hasHourly
+  const slots: UsageSlot[] =
+    kind === 'day'
+      ? withHours
+        ? usageHourSlots(period, answer.hours, now)
+        : []
+      : usageDaySlots(answer.days, today)
+  const running = days.includes(today)
+  const periodName =
+    kind === 'day'
+      ? formatEnergyDate(period, locale, 'dayMonth')
+      : kind === 'week'
+        ? fmt(copy.weekNumber, { n: energyWeekNumber(period) })
+        : formatEnergyDate(period, locale, 'monthYear')
+  const caption =
+    kind === 'day'
+      ? fmt(period === today ? copy.todayCaption : copy.dayCaption, {
+          date: capitalise(formatEnergyDate(period, locale, 'weekdayDayMonth')),
+        })
+      : kind === 'week'
+        ? fmt(copy.weekCaption, { n: energyWeekNumber(period) })
+        : fmt(copy.monthCaption, {
+            from: formatEnergyDate(`${period}-01`, locale, 'dayMonth'),
+            to: formatEnergyDate(
+              running ? today : (days[days.length - 1] ?? period),
+              locale,
+              'dayMonth',
+            ),
           })
-  const { slots, label } = daySeries(period, today, messages, locale)
-  const showSolar = period.channels.solar
-  return (
-    <>
-      <TotalCard
-        caption={
-          totals.firstDay && totals.lastDay
-            ? fmt(copy.monthCaption, {
-                from: formatEnergyDate(totals.firstDay, locale, 'dayMonth'),
-                to: formatEnergyDate(totals.lastDay, locale, 'dayMonth'),
-              })
-            : monthTitle(month, locale, true)
-        }
-        total={formatEnergyNumber(totals.consumptionKwh, locale)}
-        unit={copy.used}
-        note={note}
-      />
-      <ChartFigure
-        title={fmt(copy.perDayIn, {
-          month: formatEnergyDate(month, locale, 'month'),
-        })}
+
+  if (!hasData) {
+    return (
+      <Columns
         aside={
-          <span className="text-xs text-[var(--muted)]">
-            {messages.energy.units.kWh}
-          </span>
+          <TotalCard caption={caption} total="—" notes={[copy.emptyTotal]} />
         }
-        label={label}
-        sentence={label}
-        legend={mirrorLegend(messages, showSolar)}
-      >
-        <MirrorBars
-          slots={slots}
-          upHeight={96}
-          downHeight={72}
-          showDown={showSolar}
-          ticks={dayTicks(period.days.length)}
-        />
-      </ChartFigure>
-      <Facts facts={factsOf(period, messages, locale)} />
-      {totals.estimated ? (
-        <p className="m-0 text-sm text-[var(--muted)]">
-          {copy.estimatedNote}
-        </p>
-      ) : null}
-    </>
+        main={
+          <section
+            data-testid="energy-usage-empty"
+            aria-label={fmt(copy.emptyTitle, { period: periodName })}
+            className="shell-card m-0 grid gap-2"
+          >
+            <h3 className="m-0 text-base font-semibold">
+              {fmt(copy.emptyTitle, { period: periodName })}
+            </h3>
+            <p className="m-0 text-sm">
+              {usageEmptyReason(answer.dataSince, days, words, locale)}
+            </p>
+            <Link
+              {...linkTo('energySources')}
+              className="justify-self-start text-sm font-semibold text-[var(--ink)]"
+            >
+              {copy.emptySources}
+            </Link>
+          </section>
+        }
+      />
+    )
+  }
+
+  const euroAvailable = usageHasFigure(slots, 'euro')
+  const measure: Unit = unit === 'euro' && euroAvailable ? 'euro' : 'kwh'
+  const withSolar = answer.channels.solar || answer.channels.battery
+  const selfKwh = Math.max(0, totals.consumptionKwh - totals.importKwh)
+  const kwhText = (value: number) => formatEnergyNumber(value, locale, 1)
+
+  // Vergeleken: each period cut at the same point as this one.
+  const cut = usageCutOf(days, today, now)
+  const answers = [answer, previous, yearEarlier]
+  const rows: UsageCompareRow[] = plan.map((row, index) => {
+    const each = answers[index]
+    return { ...row, kwh: each ? usageCutKwh(each, cut) : null }
+  })
+  const current = rows[0]?.kwh ?? null
+
+  // The total card.
+  const notes: string[] = []
+  const quietNotes: string[] = []
+  const euro = measure === 'euro' ? usageEuroTotals(slots) : null
+  let value = kwhText(totals.consumptionKwh)
+  let valueUnit = copy.used
+  if (euro) {
+    value = formatEnergyNumber(
+      (euro.importCents - euro.exportCents) / 100,
+      locale,
+      2,
+    )
+    valueUnit = copy.euroTotal
+    notes.push(
+      fmt(copy.euroSplit, {
+        import: formatEnergyEuro(euro.importCents, locale),
+        export: formatEnergyEuro(euro.exportCents, locale),
+      }),
+    )
+    if (answer.netMeteringChoice) notes.push(copy.euroBeforeNetting)
+  } else {
+    const cents = electricityCents(answer)
+    const average = kwhText(totals.consumptionKwh / totals.daysWithData)
+    if (kind === 'week') {
+      notes.push(
+        cents === null
+          ? fmt(copy.weekAverageNoCost, { kwh: average })
+          : fmt(copy.weekAverage, {
+              kwh: average,
+              cost: formatEnergyEuro(cents, locale),
+            }),
+      )
+    }
+    if (kind === 'month') {
+      const before =
+        previous && previous.totals.daysWithData > 0 ? previous.totals : null
+      notes.push(
+        before
+          ? fmt(copy.noteMonthPrevious, {
+              kwh: average,
+              previous: capitalise(
+                formatEnergyDate(addEnergyMonths(period, -1), locale, 'month'),
+              ),
+              previousKwh: kwhText(before.consumptionKwh / before.daysWithData),
+            })
+          : fmt(copy.noteMonthAverage, { kwh: average }),
+      )
+    }
+    if (kind !== 'month' && withSolar && selfKwh > 0) {
+      notes.push(fmt(copy.noteDaySolar, { kwh: kwhText(selfKwh) }))
+    }
+    if (kind === 'day') {
+      const parts: string[] = []
+      if (cents !== null) {
+        parts.push(
+          fmt(running ? copy.dayCostNote : copy.dayCostNoteDone, {
+            cost: formatEnergyEuro(cents, locale),
+          }),
+        )
+      }
+      const before = rows[1]?.kwh ?? null
+      if (
+        current !== null &&
+        before !== null &&
+        Math.abs(current - before) >= 0.05
+      ) {
+        parts.push(
+          fmt(current < before ? copy.dayCompareLess : copy.dayCompareMore, {
+            kwh: kwhText(Math.abs(current - before)),
+            weekday: usageWeekday(period, locale),
+          }),
+        )
+      }
+      if (parts.length) quietNotes.push(parts.join(' · '))
+    }
+  }
+  if (totals.estimated) notes.push(copy.estimatedNote)
+  const missing = usageMissingNote(slots, words, locale)
+  if (missing) notes.push(missing)
+
+  const usageSelected = selection?.chart === 'usage' ? selection.index : null
+  const gasSelected = selection?.chart === 'gas' ? selection.index : null
+  const select = (chart: 'usage' | 'gas') => (index: number | null) =>
+    onSelection(index === null ? null : { chart, index })
+
+  const chartTitle =
+    kind === 'day'
+      ? measure === 'euro'
+        ? copy.costPerHour
+        : copy.perHour
+      : measure === 'euro'
+        ? copy.costPerDay
+        : kind === 'week'
+          ? copy.perDay
+          : fmt(copy.perDayIn, {
+              month: formatEnergyDate(period, locale, 'month'),
+            })
+  // The web chart is wide enough for a label every 2 hours.
+  const ticks =
+    kind === 'day'
+      ? Array.from({ length: 12 }, (_, index) =>
+          String(index * 2).padStart(2, '0'),
+        )
+      : kind === 'week'
+        ? slots.map((slot) => usageWeekdayShort(slot.day, locale))
+        : dayTicks(slots.length)
+  // Without a slot that stands out, the title is the answer.
+  const sentence =
+    [
+      kind === 'day'
+        ? usageHourSentence(slots, measure, period === today, words, locale)
+        : usageDaySentence(slots, measure, kind === 'week', words, locale),
+      measure === 'euro' && answer.netMeteringChoice
+        ? copy.euroBeforeNetting
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' ') || `${chartTitle}.`
+
+  const showGas =
+    answer.channels.gas && slots.some((slot) => slot.gasM3 !== null)
+  const gasTitle = kind === 'day' ? copy.gasPerHour : copy.gasPerDay
+  const gasTotal = fmt(running ? copy.gasSoFar : copy.gasTotal, {
+    m3: kwhText(totals.gasM3 ?? 0),
+  })
+
+  return (
+    <Columns
+      aside={
+        <>
+          <TotalCard
+            caption={caption}
+            total={value}
+            unit={valueUnit}
+            notes={notes}
+            quietNotes={quietNotes}
+          />
+          {current !== null ? (
+            <CompareCard title={usageCompareTitle(cut, words)} rows={rows} />
+          ) : null}
+          {kind !== 'month' ? (
+            <Facts facts={periodFacts(answer, words, locale)} />
+          ) : null}
+        </>
+      }
+      main={
+        <>
+          {kind !== 'day' || withHours ? (
+            <ChartCard
+              title={chartTitle}
+              covered={usageShown}
+              aside={
+                <UnitSwitch
+                  value={measure}
+                  onChange={onUnit}
+                  euroAvailable={euroAvailable}
+                />
+              }
+            >
+              <UsageChart
+                testId={
+                  kind === 'day' ? 'energy-usage-hours' : 'energy-usage-days'
+                }
+                slots={slots}
+                measure={measure}
+                upHeight={kind === 'week' ? 150 : 140}
+                downHeight={kind === 'day' ? 56 : 48}
+                label={sentence}
+                ticks={ticks}
+                selected={usageSelected}
+                onSelect={select('usage')}
+                onShown={setUsageShown}
+              />
+              <UsageLegend
+                kind={kind}
+                measure={measure}
+                slots={slots}
+                withSolar={withSolar}
+                withExport={answer.channels.gridExport}
+              />
+              <p className="m-0 text-sm">{sentence}</p>
+            </ChartCard>
+          ) : (
+            <p className="shell-card m-0 text-sm">{copy.noHours}</p>
+          )}
+          {withHours && answer.channels.batterySoc ? (
+            <ChargeChart period={answer} isToday={period === today} now={now} />
+          ) : null}
+          {showGas ? (
+            <ChartCard
+              testId="energy-usage-gas-card"
+              title={gasTitle}
+              covered={gasShown}
+              aside={
+                <span className="text-xs text-[var(--muted)]">
+                  {words.units.m3}
+                </span>
+              }
+            >
+              <UsageChart
+                testId="energy-usage-gas"
+                slots={slots}
+                measure="gas"
+                upHeight={88}
+                downHeight={0}
+                label={fmt(copy.gasLabel, { title: gasTitle, total: gasTotal })}
+                ticks={ticks}
+                selected={gasSelected}
+                onSelect={select('gas')}
+                onShown={setGasShown}
+              />
+              <p className="m-0 text-sm">{gasTotal}</p>
+            </ChartCard>
+          ) : null}
+        </>
+      }
+    />
   )
+}
+
+function UsageLegend({
+  kind,
+  measure,
+  slots,
+  withSolar,
+  withExport,
+}: {
+  kind: UsagePeriodKind
+  measure: Unit
+  slots: readonly UsageSlot[]
+  withSolar: boolean
+  withExport: boolean
+}) {
+  const { messages } = useI18n()
+  const copy = messages.energy.usage
+  const has = (state: UsageSlot['state']) =>
+    slots.some((slot) => slot.state === state)
+  const estimated = slots.some((slot) => slot.estimated)
+  const exported = withExport || slots.some((slot) => slot.exportKwh > 0)
+  const items: { label: string; swatch: LegendSwatch }[] = []
+  if (measure === 'euro') {
+    items.push({ label: copy.legendGridCost, swatch: 'ink' })
+    if (exported) items.push({ label: copy.legendExportEarned, swatch: 'hatch' })
+  } else {
+    items.push({
+      label: estimated ? copy.legendEstimated : copy.legendFromGrid,
+      swatch: 'ink',
+    })
+    if (withSolar) items.push({ label: copy.legendFromSolar, swatch: 'solar' })
+    if (exported) items.push({ label: copy.legendExported, swatch: 'hatch' })
+  }
+  if (has('running')) {
+    items.push({
+      label: kind === 'day' ? copy.legendThisHour : copy.legendToday,
+      swatch: 'outline',
+    })
+  }
+  if (has('future')) items.push({ label: copy.legendFuture, swatch: 'future' })
+  if (has('missing')) {
+    items.push({ label: copy.legendMissing, swatch: 'missing' })
+  }
+  return <Legend items={items} />
 }
 
 function YearView({
   groupSlug,
   year,
-  thisMonth,
   today,
+  thisMonth,
+  unit,
+  onUnit,
 }: {
   groupSlug: string
   year: number
-  thisMonth: string
   today: string
+  thisMonth: string
+  unit: Unit
+  onUnit: (unit: Unit) => void
 }) {
   const { messages, locale } = useI18n()
-  const copy = messages.energy.usage
-  const [unit, setUnit] = useState<'kwh' | 'euro'>('kwh')
+  const words = messages.energy
+  const copy = words.usage
   const years = useEnergyYears(groupSlug, year, today)
   if (years.current.every((each) => each === undefined)) return <Loading />
   if (years.current.every((each) => each === null)) {
-    return <p className="m-0 text-sm">{messages.energy.empty.summary}</p>
+    return <p className="m-0 text-sm">{words.empty.summary}</p>
   }
   const current = years.current.map((each) => monthFigure(each, unit))
   const previous = years.previous.map((each) => monthFigure(each, unit))
@@ -408,10 +823,12 @@ function YearView({
       : null
   const pairs = yearPairHeights(previous, current, runningIndex)
   const compared = compareYears(previous, current, runningIndex)
-  const show = (value: number) =>
+  const figure = (value: number) =>
     unit === 'kwh'
-      ? `${formatEnergyNumber(value, locale, 0)} ${messages.energy.units.kWh}`
+      ? formatEnergyNumber(value, locale, 0)
       : formatEnergyEuro(value, locale)
+  const show = (value: number) =>
+    unit === 'kwh' ? `${figure(value)} ${words.units.kWh}` : figure(value)
   const withData = current
     .map((value, index) => (value === null ? null : index))
     .filter((index) => index !== null)
@@ -420,6 +837,7 @@ function YearView({
   const total = current.reduce<number>((sum, value) => sum + (value ?? 0), 0)
   const estimated = years.current.some((each) => each?.totals.estimated)
   const name = (index: number) => monthName(year, index, locale)
+  const title = fmt(copy.perMonth, { year, previous: year - 1 })
 
   const sentence = compared
     ? fmt(copy.yearLine, {
@@ -435,104 +853,147 @@ function YearView({
         previous: year - 1,
         from: name(compared.fromIndex),
         to: name(compared.toIndex),
-        current:
-          unit === 'kwh'
-            ? formatEnergyNumber(compared.current, locale, 0)
-            : formatEnergyEuro(compared.current, locale),
-        last:
-          unit === 'kwh'
-            ? formatEnergyNumber(compared.previous, locale, 0)
-            : formatEnergyEuro(compared.previous, locale),
+        current: figure(compared.current),
+        last: figure(compared.previous),
       })
-    : sentence
+    : `${title}. ${copy.yearNoCompare}`
+  const comparison = compared
+    ? yearComparisonNote(compared.percent, year - 1, words)
+    : null
+
+  const gas = years.current.map((each) => each?.totals.gasM3 ?? null)
+  const showGas = gas.some((each) => each !== null && each > 0)
+  const gasMax = Math.max(0, ...gas.map((each) => each ?? 0))
+  const gasTotal = fmt(runningIndex !== null ? copy.gasSoFar : copy.gasTotal, {
+    m3: formatEnergyNumber(
+      gas.reduce<number>((sum, each) => sum + (each ?? 0), 0),
+      locale,
+      0,
+    ),
+  })
+  const monthLabels = Array.from({ length: 12 }, (_, index) =>
+    monthName(year, index, locale, 'monthShort'),
+  )
 
   return (
-    <>
-      <TotalCard
-        caption={
-          firstIndex !== undefined && lastIndex !== undefined
-            ? fmt(copy.yearCaption, {
-                from: capitalise(name(firstIndex)),
-                to: name(lastIndex),
-                year,
-              })
-            : String(year)
-        }
-        total={
-          unit === 'kwh'
-            ? formatEnergyNumber(total, locale, 0)
-            : formatEnergyEuro(total, locale)
-        }
-        unit={unit === 'kwh' ? copy.used : undefined}
-        note={
-          compared
-            ? yearComparisonNote(compared.percent, year - 1, messages.energy)
-            : null
-        }
-      />
-      <Segmented
-        label={copy.unitLabel}
-        value={unit}
-        onChange={setUnit}
-        options={[
-          { value: 'kwh', label: copy.kwh },
-          { value: 'euro', label: copy.euro },
-        ]}
-      />
-      <ChartFigure
-        title={fmt(copy.perMonth, { year, previous: year - 1 })}
-        aside={
-          <span className="text-xs text-[var(--muted)]">
-            {unit === 'kwh' ? messages.energy.units.kWh : '€'}
-          </span>
-        }
-        label={label}
-        sentence={sentence}
-        legend={yearLegend(messages, year, runningIndex !== null)}
-      >
-        <YearPairBars
-          pairs={pairs}
-          height={130}
-          labels={Array.from({ length: 12 }, (_, index) =>
-            monthName(year, index, locale, 'monthShort'),
-          )}
-        />
-      </ChartFigure>
-      {compared ? (
-        <RowList>
-          <ValueRow
-            label={fmt(copy.rowThisYear, {
-              from: name(compared.fromIndex),
-              to: name(compared.toIndex),
-              year,
-            })}
-            sub={unit === 'kwh' ? copy.rowThisYearSub : copy.rowThisYearSubEur}
-            value={show(compared.current)}
-          />
-          <ValueRow
-            label={fmt(copy.rowThisYear, {
-              from: name(compared.fromIndex),
-              to: name(compared.toIndex),
-              year: year - 1,
-            })}
-            sub={copy.rowLastYearSub}
-            value={show(compared.previous)}
-          />
-          <ValueRow
-            label={copy.rowDifference}
-            sub={
-              yearComparisonNote(compared.percent, year - 1, messages.energy) ??
-              undefined
+    <Columns
+      aside={
+        <>
+          <TotalCard
+            caption={
+              firstIndex !== undefined && lastIndex !== undefined
+                ? fmt(copy.yearCaption, {
+                    from: capitalise(name(firstIndex)),
+                    to: name(lastIndex),
+                    year,
+                  })
+                : String(year)
             }
-            value={signedDifference(compared.difference, show)}
+            total={withData.length > 0 ? figure(total) : '—'}
+            unit={unit === 'kwh' && withData.length > 0 ? copy.used : undefined}
+            notes={[
+              ...(comparison ? [comparison] : []),
+              ...(estimated ? [copy.estimatedNote] : []),
+            ]}
           />
-        </RowList>
-      ) : null}
-      {estimated ? (
-        <p className="m-0 text-sm text-[var(--muted)]">
-          {copy.estimatedNote}
-        </p>
-      ) : null}
-    </>
+          {compared ? (
+            <RowList>
+              <ValueRow
+                label={fmt(copy.rowThisYear, {
+                  from: name(compared.fromIndex),
+                  to: name(compared.toIndex),
+                  year,
+                })}
+                sub={unit === 'kwh' ? copy.rowThisYearSub : copy.rowThisYearSubEur}
+                value={show(compared.current)}
+              />
+              <ValueRow
+                label={fmt(copy.rowThisYear, {
+                  from: name(compared.fromIndex),
+                  to: name(compared.toIndex),
+                  year: year - 1,
+                })}
+                sub={copy.rowLastYearSub}
+                value={show(compared.previous)}
+              />
+              <ValueRow
+                label={copy.rowDifference}
+                sub={comparison ?? undefined}
+                value={signedDifference(compared.difference, show)}
+              />
+            </RowList>
+          ) : null}
+        </>
+      }
+      main={
+        <>
+          <ChartCard
+            title={title}
+            aside={
+              <UnitSwitch value={unit} onChange={onUnit} euroAvailable />
+            }
+          >
+            <figure aria-label={label} className="m-0 grid gap-2">
+              <YearPairBars pairs={pairs} height={160} labels={monthLabels} />
+              <Legend items={yearLegend(messages, year, runningIndex !== null)} />
+              <figcaption className="text-sm">{sentence}</figcaption>
+            </figure>
+          </ChartCard>
+          {showGas ? (
+            <ChartCard
+              testId="energy-usage-gas-card"
+              title={copy.gasPerMonth}
+              aside={
+                <span className="text-xs text-[var(--muted)]">
+                  {words.units.m3}
+                </span>
+              }
+            >
+              <figure
+                aria-label={fmt(copy.gasLabel, {
+                  title: copy.gasPerMonth,
+                  total: gasTotal,
+                })}
+                className="m-0 grid gap-2"
+              >
+                <div aria-hidden="true" className="flex h-[88px] items-end gap-[3px]">
+                  {gas.map((each, index) => (
+                    <span
+                      key={monthLabels[index]}
+                      className={`min-w-0 flex-1 rounded-t-[3px] ${
+                        runningIndex !== null && index > runningIndex
+                          ? 'h-1 border border-dashed border-[var(--hair-strong)] opacity-50'
+                          : runningIndex === index
+                            ? 'border-2 border-[var(--ink)]'
+                            : 'bg-[var(--ink)]'
+                      }`}
+                      style={
+                        runningIndex !== null && index > runningIndex
+                          ? undefined
+                          : {
+                              height:
+                                gasMax > 0
+                                  ? `${Math.round(((each ?? 0) / gasMax) * 88)}px`
+                                  : 0,
+                            }
+                      }
+                    />
+                  ))}
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="flex justify-between text-xs text-[var(--muted)]"
+                >
+                  {monthLabels.map((month) => (
+                    <span key={month}>{month.charAt(0).toLocaleUpperCase(locale)}</span>
+                  ))}
+                </div>
+                <figcaption className="text-sm">{gasTotal}</figcaption>
+              </figure>
+            </ChartCard>
+          ) : null}
+        </>
+      }
+    />
   )
 }

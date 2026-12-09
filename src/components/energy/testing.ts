@@ -42,6 +42,14 @@ export function day(date: string, overrides: Partial<Day> = {}): Day {
   }
 }
 
+/** An hour without gas or a price. */
+export const NO_HOUR_PRICE = {
+  gasM3: null,
+  importCents: null,
+  exportCents: null,
+  importEurPerKwh: null,
+}
+
 export const CHANNELS = {
   gridImport: true,
   gridExport: true,
@@ -58,7 +66,17 @@ export function monthPeriod(
   overrides: Partial<EnergyPeriod> = {},
   dayOverrides: Partial<Day> = {},
 ): EnergyPeriod {
-  const days = energyMonthDays(month).map((date) =>
+  return daysPeriod(energyMonthDays(month), today, overrides, dayOverrides)
+}
+
+/** Any run of days up to `today`, as `energyUsage.week` and `.month` return it. */
+export function daysPeriod(
+  dates: readonly string[],
+  today: string,
+  overrides: Partial<EnergyPeriod> = {},
+  dayOverrides: Partial<Day> = {},
+): EnergyPeriod {
+  const days = dates.map((date) =>
     date <= today
       ? day(date, dayOverrides)
       : day(date, {
@@ -89,6 +107,7 @@ export function monthPeriod(
       netMetering: true,
     },
     netMeteringChoice: true,
+    dataSince: null,
     days,
     hours: [],
     totals: {
@@ -181,6 +200,7 @@ export function batteryDay(): EnergyPeriod {
         index < 19 ? (index === 17 || index === 18 ? 1.5 : 0) : null,
       consumptionKwh: 0.3,
       socPercent: index < 19 ? (index === 18 ? 64 : 30 + index * 2) : null,
+      ...NO_HOUR_PRICE,
     })),
   }
 }
