@@ -107,6 +107,7 @@ import type * as lib_safeFetch from "../lib/safeFetch.js";
 import type * as lib_savedSplitPot from "../lib/savedSplitPot.js";
 import type * as lib_searchText from "../lib/searchText.js";
 import type * as lib_seed_apply from "../lib/seed/apply.js";
+import type * as lib_seed_localEnergyHours from "../lib/seed/localEnergyHours.js";
 import type * as lib_seed_retailerCatalog from "../lib/seed/retailerCatalog.js";
 import type * as lib_seed_sampleHousehold from "../lib/seed/sampleHousehold.js";
 import type * as lib_seed_tastingCatalog from "../lib/seed/tastingCatalog.js";
@@ -281,6 +282,7 @@ declare const fullApi: ApiFromModules<{
   "lib/savedSplitPot": typeof lib_savedSplitPot;
   "lib/searchText": typeof lib_searchText;
   "lib/seed/apply": typeof lib_seed_apply;
+  "lib/seed/localEnergyHours": typeof lib_seed_localEnergyHours;
   "lib/seed/retailerCatalog": typeof lib_seed_retailerCatalog;
   "lib/seed/sampleHousehold": typeof lib_seed_sampleHousehold;
   "lib/seed/tastingCatalog": typeof lib_seed_tastingCatalog;

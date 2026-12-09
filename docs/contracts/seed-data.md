@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing the Catalog, the tasting or Retailer Catalog, the Sample household, or any seed entrypoint.
-version: 3.1.0
+version: 3.2.0
 status: current
 ---
 
@@ -67,6 +67,16 @@ callable functions, because every export under `convex/` is deployed API.
   deployment sets `ENABLE_SAMPLE_DATA=true`, which production never does
   ([environment](../runbooks/environment.md#hazards)). The internal entrypoints
   do not consult it.
+- **Hourly energy is for a local backend only** (`seedLocal`,
+  `localEnergyHours.ts`, run with `pnpm local:seed`,
+  [verification](../runbooks/verification.md#a-local-backend-in-a-worktree)).
+  It builds the Sample household around `PREVIEW_TEST_USER` and adds a connected
+  source with hours for grid import, grid export, solar and gas: the last 75
+  days, and 40 days a year earlier. It is public, so it refuses unless Convex's
+  own `CONVEX_CLOUD_URL` is `http://127.0.0.1`; `ENABLE_SAMPLE_DATA` would not
+  do, because shared dev and previews set it. The hours are written in steps
+  with a pause between them (`writePauseMs`) and belong to the Sample Group, so
+  a reset removes them.
 - Previews seed through `--preview-run seed:seedPreview` around the hardcoded
   `PREVIEW_TEST_USER` ([previews](../runbooks/previews.md#hazards)).
 
@@ -80,6 +90,8 @@ callable functions, because every export under `convex/` is deployed API.
   replaces only a row that differs from its fixture, and reports the rest as
   `unchanged`. It never changes a Group's Loyalty cards, even when it corrects
   or retires the entry a card was picked from.
+- `seedLocal` refuses on a cloud deployment and writes nothing there
+  (`convex/seedLocal.test.ts`).
 - The Sample household is *not* idempotent: every run wipes it and builds a
   new one dated from that run. A reset leaves no unreachable rows, and content
   the Sample Group only referenced survives: a real person's recipe is

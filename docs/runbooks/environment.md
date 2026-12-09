@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when adding or changing an environment variable, an Infisical value, a Convex deployment variable, or a generated env file.
-version: 2.2.0
+version: 2.2.1
 ---
 
 # Environment
@@ -30,7 +30,7 @@ the manifest and `.env.example`, not here.
 | Infisical folders | `/` then `/gather`; `/gather` overrides a same-named root value. `.infisical.json` holds the project reference only |
 | Local apply writes | `.env.local`, `.dev.vars`, `apps/mobile/.env.local` |
 | Remote apply routes to | GitHub (repository scope holds only `PREVIEW_<name>`; `dev`/`staging`/`production` Environments), Convex, Workers, EAS (`development` from `local`, `preview` from `staging`, `production`) |
-| Worktrees | The `t3.json` hook runs `node scripts/workspace.mjs prepare --editor t3`, which writes the three local files from Infisical ([workspaces](../standards/workspaces.md)) |
+| Worktrees | The `t3.json` hook runs `node scripts/workspace.mjs prepare --editor t3`, which writes the three local files from Infisical ([workspaces](../standards/workspaces.md)). They name the shared dev deployment; `pnpm local:prepare` takes it out for [a local backend](verification.md#a-local-backend-in-a-worktree) |
 | Commands needing deployed values | `pnpm deploy:staging`, `pnpm deploy:production`, `pnpm mobile:update:<channel>`: each runs through `env.mjs exec`, which adds the values to that one command and writes no file. The `preview` channel reads `staging` |
 
 ## Steps
