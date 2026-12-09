@@ -88,6 +88,8 @@ export interface CalendarScreenProps {
   onMeal?: (meal: OverlayMeal) => void
   onTask?: (task: OverlayTask) => void
   onToggleTask?: (task: OverlayTask) => void
+  /** A day a notification opens on (APP-1261): each new one is jumped to. */
+  openDate?: string
 }
 
 export function CalendarScreen({
@@ -105,6 +107,7 @@ export function CalendarScreen({
   onMeal,
   onTask,
   onToggleTask,
+  openDate,
 }: CalendarScreenProps) {
   const { t, locale } = useI18n()
   const tokens = useTokens('home')
@@ -174,6 +177,10 @@ export function CalendarScreen({
     setRange((current) => agendaRangeForJump(current, date))
     setNavigation((current) => selectCalendarDate(current, date))
   }, [])
+
+  useEffect(() => {
+    if (openDate) jumpToDate(openDate)
+  }, [openDate, jumpToDate])
 
   const settle = (next: typeof navigation) => {
     setNavigation(next)

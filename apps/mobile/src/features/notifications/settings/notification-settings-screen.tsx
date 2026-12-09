@@ -31,6 +31,7 @@ import { InsetList, InsetRow } from '../../../ui/inset-list'
 import { SectionLabel } from '../../../ui/section-label'
 import { EventReminderSheet } from '../event-reminder-sheet'
 import { usePushPermission } from '../use-push-permission'
+import { DailyPushSections } from './daily-push-sections'
 
 const AREAS = [
   { area: 'tasks', reminders: 'taskReminders', assignments: 'taskAssignments' },
@@ -188,6 +189,9 @@ export function NotificationSettingsScreen() {
           ) : null}
         </View>
       ))}
+
+      {/* Avondoverzicht and Eten vanavond, per Group (APP-1261). */}
+      <DailyPushSections settings={settings ?? undefined} onFailed={failed} />
 
       <View style={styles.section}>
         <SectionLabel>{text.groups}</SectionLabel>

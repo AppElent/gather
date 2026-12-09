@@ -21,6 +21,19 @@ describe('nativeDestinationForGroupLink', () => {
     ).toEqual({ pathname: '/all/energy/prices', params: { day: '2026-11-24' } })
   })
 
+  test('the daily pushes open Calendar on a day, a recipe, or the Meal planner on a day (APP-1261)', () => {
+    expect(
+      nativeDestinationForGroupLink(['calendar', 'day', '2026-12-09']),
+    ).toEqual({ pathname: '/all/calendar', params: { day: '2026-12-09' } })
+    expect(nativeDestinationForGroupLink(['recipes', 'r1'])).toEqual({
+      pathname: '/all/recipes/recipe',
+      params: { recipeId: 'r1' },
+    })
+    expect(
+      nativeDestinationForGroupLink(['meal-planner', '2026-12-08']),
+    ).toEqual({ pathname: '/all/meal-planner', params: { day: '2026-12-08' } })
+  })
+
   // An old `/g/<slug>/…` link's Module and All addresses are retired (APP-81).
   test.each([
     [[]],
@@ -32,7 +45,11 @@ describe('nativeDestinationForGroupLink', () => {
     [['tasks', 'task', '../settings']],
     [['tasks', 'k57abc']],
     [['calendar', 'j9', 'edit']],
-    [['recipes', 'r1']],
+    [['recipes']],
+    [['recipes', 'r1', 'edit']],
+    [['calendar', 'day', 'tomorrow']],
+    [['meal-planner']],
+    [['meal-planner', 'next-week']],
     [['energy', 'prices']],
     [['energy', 'prices', 'tomorrow']],
   ])('refuses %j, so the Group is left alone', (segments) => {

@@ -1,10 +1,10 @@
 import { useAuth } from '@clerk/expo'
 import type { CalendarEvent, CalendarView } from '@gather/core/calendar'
-import { todayIn } from '@gather/core/civil-date'
+import { parseIsoDate, todayIn } from '@gather/core/civil-date'
 import { asksAboutSubtasks } from '@gather/core/subtasks'
 import { deviceTimeZone } from '@gather/core/time-zones'
 import { useAction, useMutation } from 'convex/react'
-import { useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useRef, useState } from 'react'
 import { api, type Id } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
@@ -33,7 +33,10 @@ export function ConnectedCalendarScreen() {
   const { group } = useGroup()
   const { t, locale } = useI18n()
   const today = todayIn(group.timeZone)
-  const [activeDate, setActiveDate] = useState(today)
+  // Avondoverzicht opens Calendar on the day it is about (APP-1261).
+  const { day } = useLocalSearchParams<{ day?: string }>()
+  const openDate = typeof day === 'string' && parseIsoDate(day) ? day : undefined
+  const [activeDate, setActiveDate] = useState(openDate ?? today)
   const [lastToday, setLastToday] = useState(today)
   if (lastToday !== today) {
     setLastToday(today)
@@ -163,6 +166,7 @@ export function ConnectedCalendarScreen() {
   return (
     <>
       <CalendarScreen
+        openDate={openDate}
         key={
           data.preferencesReady
             ? 'calendar-preferences-ready'

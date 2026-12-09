@@ -50,6 +50,10 @@ describe('notification links', () => {
       { type: 'task', id: 'k57abc123' },
       { type: 'event', id: 'j9xyz' },
       { type: 'energyPrices', day: '2026-11-24' },
+      // APP-1261: the daily pushes' three.
+      { type: 'calendarDay', day: '2026-12-09' },
+      { type: 'recipe', id: 'r42' },
+      { type: 'mealPlannerDay', day: '2026-12-08' },
     ] as const) {
       const link = notificationLink({ url: notificationPath('home', target) })
       expect(link?.groupSlug).toBe('home')
@@ -81,6 +85,12 @@ describe('notification links', () => {
     { url: '/g/home/energy/prices/tomorrow' },
     { url: '/g/home/energy/prices/2026-13-40' },
     { url: '/g/home/energy/prices/2026-11-24/x' },
+    { url: '/g/home/calendar/day/tomorrow' },
+    { url: '/g/home/calendar/day/2026-02-30' },
+    { url: '/g/home/recipes' },
+    { url: '/g/home/recipes/r42/edit' },
+    { url: '/g/home/meal-planner/2026-12-08/x' },
+    { url: '/g/home/meal-planner/next-week' },
   ])('refuses %j', (data) => {
     expect(notificationLink(data)).toBeNull()
   })

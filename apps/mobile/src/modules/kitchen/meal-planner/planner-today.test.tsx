@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   timeZone: undefined as string | undefined,
   weeks: [] as unknown[],
   today: [] as string[],
+  params: {} as { day?: string },
 }))
 const nothing = vi.hoisted(() => () => null)
 vi.mock('react-native', () => ({
@@ -40,6 +41,7 @@ vi.mock('@expo/ui/community/menu', () => ({ MenuView: nothing }))
 vi.mock('expo-router', () => ({
   router: {},
   Stack: { Screen: nothing },
+  useLocalSearchParams: () => state.params,
 }))
 vi.mock('convex/react', () => ({
   useAction: () => async () => {},
@@ -137,6 +139,7 @@ vi.mock('@gather/core/week-menu-plan', async (load) => ({
 beforeEach(() => {
   state.weeks = []
   state.today = []
+  state.params = {}
   // Sunday the 29th in UTC; Monday at UTC+14.
   vi.useFakeTimers({ now: new Date('2026-11-29T10:30:00Z') })
 })
@@ -172,4 +175,22 @@ test('an open planner follows the zone to its week', () => {
   state.timeZone = 'Pacific/Kiritimati'
   rerender(createElement(MealPlannerScreen))
   expect(state.weeks.at(-1)).toMatchObject({ from: '2026-11-30' })
+})
+
+// Eten vanavond opens the planner on the day it names (APP-1261).
+test('a notification’s day opens that day’s week, and a new one moves to it', () => {
+  state.timeZone = 'Europe/Amsterdam'
+  state.params = { day: '2026-12-09' }
+  const { rerender } = mount(createElement(MealPlannerScreen))
+  expect(state.weeks[0]).toMatchObject({ from: '2026-12-07' })
+  state.params = { day: '2026-12-16' }
+  rerender(createElement(MealPlannerScreen))
+  expect(state.weeks.at(-1)).toMatchObject({ from: '2026-12-14' })
+})
+
+test('a day that is no date opens the Group’s week', () => {
+  state.timeZone = 'Europe/Amsterdam'
+  state.params = { day: 'tomorrow' }
+  mount(createElement(MealPlannerScreen))
+  expect(state.weeks[0]).toMatchObject({ from: '2026-11-23' })
 })

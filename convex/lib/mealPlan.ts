@@ -1,10 +1,13 @@
-import type { MealSlot } from '@gather/core/meal-planner'
+import { eventDays } from '@gather/core/calendar'
+import { addDays } from '@gather/core/civil-date'
+import { isEveningEvent, type MealSlot } from '@gather/core/meal-planner'
 import {
   type ResolvedMealPreferences,
   resolveMealPreferences,
 } from '@gather/core/meal-preferences'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
+import { clockOnDate, occurrencesIn } from './calendar'
 
 /** A day's Planned meals, every slot. At most three rows. */
 export async function mealsOn(
@@ -60,4 +63,40 @@ export async function mealPreferencesOf(
     .withIndex('by_group', (q) => q.eq('groupId', groupId))
     .unique()
   return resolveMealPreferences(row, members)
+}
+
+/** The Group's calendar events in a range that take an evening. */
+export async function eveningEventsIn(
+  ctx: QueryCtx,
+  groupId: Id<'groups'>,
+  from: string,
+  to: string,
+) {
+  const calendars = await ctx.db
+    .query('calendars')
+    .withIndex('by_group', (q) => q.eq('groupId', groupId))
+    .collect()
+  // Every occurrence of a repeating event and every day of a multi-day one
+  // (APP-330, 331), with its times on that day.
+  const occurrences = (
+    await Promise.all(
+      calendars.map((calendar) =>
+        occurrencesIn(ctx, calendar, from, addDays(to, 1)),
+      ),
+    )
+  ).flat()
+  return occurrences.flatMap((event) =>
+    eventDays(event, from, addDays(to, 1)).flatMap((date) => {
+      const times = clockOnDate(event, date)
+      const day = {
+        _id: event._id,
+        date,
+        title: event.title,
+        startMinutes: times?.startMinutes,
+        endMinutes: times?.endMinutes,
+        assigneeIds: event.assigneeIds,
+      }
+      return isEveningEvent(day) ? [day] : []
+    }),
+  )
 }

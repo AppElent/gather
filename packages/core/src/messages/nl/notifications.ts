@@ -50,6 +50,63 @@ export const notifications = {
       'Afspraken van een hele dag krijgen geen herinnering, tenzij je er zelf een kiest. Geldt in al je groepen.',
     failed: 'Je herinnering kon niet worden bewaard. Probeer het opnieuw.',
   },
+  dailyPush: {
+    title: {
+      eveningBriefing: 'Morgen · {group}',
+      dinnerNudge: 'Vanavond · {group}',
+    },
+    briefing: {
+      events: { one: '{count} afspraak', other: '{count} afspraken' },
+      dinner: 'eten: {title}',
+      tasks: { one: '{count} taak', other: '{count} taken' },
+      groceries: {
+        one: '{count} boodschap',
+        other: '{count} boodschappen',
+      },
+      separator: ' · ',
+    },
+    nudge: {
+      planned: 'Op het menu: {title}',
+      minutes: ' · {count} min',
+      nothing: 'Nog niets gepland voor vanavond. Tik om iets te kiezen.',
+    },
+    eveningBriefing: 'Avondoverzicht',
+    eveningBriefingHint: 'Wat morgen brengt',
+    dinnerNudge: 'Eten vanavond',
+    dinnerNudgeHint: 'Wat er op het menu staat',
+    time: 'Tijd',
+    footer: {
+      base: 'Alleen voor jou en alleen voor {group}.',
+      eveningBriefing:
+        'Geen Avondoverzicht op een dag zonder afspraken, eten of taken.',
+      dinnerNudge: 'Eten vanavond gaat naar wie die avond meeëet.',
+      muted:
+        '{group} is gedempt. Zet hem hieronder aan om deze meldingen te krijgen.',
+      zone: 'Tijden in {zone}-tijd.',
+    },
+    switchLabel: '{group}: {kind}',
+    card: {
+      title: 'Elke dag weten wat er komt?',
+      body: 'Twee korte meldingen uit {group}. Alleen voor jou.',
+      eveningBriefing: 'Om {time}: wat morgen brengt',
+      dinnerNudge: 'Om {time}: wat er op het menu staat',
+      turnOn: 'Aanzetten',
+      noThanks: 'Nee, bedankt',
+      close: 'Sluiten',
+      footnote: 'Tijden wijzigen kan in Instellingen → Meldingen.',
+      failed: 'Kon niet worden bewaard. Probeer het opnieuw.',
+      selected: '{kind} om {time}, geselecteerd',
+      notSelected: '{kind} om {time}, niet geselecteerd',
+      blocked: {
+        title: 'Aangezet, maar iOS houdt ze tegen',
+        body: 'Meldingen staan uit voor Gather in de iOS-instellingen, dus {kinds} komt niet aan.',
+        openSettings: 'iOS-instellingen openen',
+        eveningBriefing: 'het Avondoverzicht',
+        dinnerNudge: 'Eten vanavond',
+        both: 'het Avondoverzicht en Eten vanavond',
+      },
+    },
+  },
   short: {
     weekdays: ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'],
     months: [

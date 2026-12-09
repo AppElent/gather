@@ -28,6 +28,11 @@
  */
 
 import { minutesToClock } from '@gather/core/civil-date'
+import {
+  DAILY_PUSH_KINDS,
+  type DailyPushKind,
+  dailyPushSendDay,
+} from '@gather/core/daily-pushes'
 import { isEnergyCheapestPush } from '@gather/core/energy'
 import { energyCheapestPushMessage } from '@gather/core/energy-present'
 import {
@@ -51,6 +56,7 @@ import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { type NormalizedEvent, normalizedEvent, occurrenceOf } from './calendar'
+import { dailyPushContent } from './dailyPushContent'
 import { priceDay } from './energyPriceDay'
 import { priceFeedOf } from './energyPriceRows'
 import { primarySiteOf } from './energyUsage'
@@ -116,7 +122,8 @@ async function recordOf(
     title = occurrence.title
     groupId = calendar.groupId
   } else {
-    // Energy's push has no record to name (`energyDelivery`).
+    // Energy's push and the daily pushes have no record to name
+    // (`energyDelivery`, `dailyDelivery`).
     return null
   }
   if (groupId !== payload.groupId) return null
@@ -156,6 +163,9 @@ export async function mayDeliver(
   // Off until the Member turns it on in this Group (APP-499).
   if (payload.kind === 'energyCheapestHours' && !membership.energyCheapestPush)
     return false
+  // Off until the Member turns it on in this Group (APP-1261).
+  if (isDailyPushKind(payload.kind) && !membership[payload.kind]?.enabled)
+    return false
   return mayNotify(
     payload.kind,
     user.notificationSwitches,
@@ -163,8 +173,16 @@ export async function mayDeliver(
   )
 }
 
+/** Avondoverzicht or Eten vanavond (APP-1261). */
+export function isDailyPushKind(kind: NotificationKind): kind is DailyPushKind {
+  return (DAILY_PUSH_KINDS as readonly string[]).includes(kind)
+}
+
 function bodyOf(
-  kind: Exclude<NotificationKind, 'energyCheapestHours'>,
+  kind: Exclude<
+    NotificationKind,
+    'energyCheapestHours' | 'eveningBriefing' | 'dinnerNudge'
+  >,
   locale: keyof typeof MESSAGES,
   groupName: string,
 ): string {
@@ -238,6 +256,8 @@ function messageOf(
   }
   if (payload.kind === 'energyCheapestHours')
     throw new Error('notifications: energy pushes go through energyDelivery')
+  if (isDailyPushKind(payload.kind))
+    throw new Error('notifications: daily pushes go through dailyDelivery')
   return {
     title: record.title,
     body: bodyOf(payload.kind, locale, record.group.name),
@@ -300,6 +320,8 @@ export async function queueDelivery(
   if (!(await mayDeliver(ctx, userId, payload))) return 0
   if (payload.target.type === 'energyPrices')
     return await energyDelivery(ctx, userId, payload, payload.target.day)
+  if (isDailyPushKind(payload.kind))
+    return await dailyDelivery(ctx, userId, payload, payload.kind)
   const record = await recordOf(ctx, payload)
   if (!record) return 0
   if (payload.kind === 'eventReminder') {
@@ -313,6 +335,9 @@ export async function queueDelivery(
     .withIndex('by_user', (q) => q.eq('userId', userId))
     .collect()
   if (devices.length === 0) return 0
+  // Only a task or an event has a record (`recordOf`).
+  if (payload.target.type !== 'task' && payload.target.type !== 'event')
+    return 0
   const url = notificationPath(record.group.slug, payload.target)
   const giverName = by ? await nameOf(ctx, by) : await giverOf(ctx, record.task)
   const messages: PushMessage[] = devices.map((device) => ({
@@ -366,7 +391,7 @@ async function energyDelivery(
     .query('pushDevices')
     .withIndex('by_user', (q) => q.eq('userId', userId))
     .collect()
-  const url = notificationPath(group.slug, payload.target)
+  const url = notificationPath(group.slug, { type: 'energyPrices', day })
   const messages: PushMessage[] = []
   for (const device of devices) {
     const message = energyCheapestPushMessage(
@@ -383,6 +408,63 @@ async function energyDelivery(
     messages,
   })
   return messages.length
+}
+
+/**
+ * Avondoverzicht or Eten vanavond (APP-1261), read when it sends: the
+ * Member's setting as it is now, and what the day holds. Nothing goes out
+ * when the briefing's day is empty or the Member does not eat along tonight.
+ * A tap opens Calendar on tomorrow, tonight's recipe, or the Meal planner on
+ * today.
+ */
+async function dailyDelivery(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  payload: NotificationPayload,
+  kind: DailyPushKind,
+): Promise<number> {
+  const target = payload.target
+  if (target.type !== 'calendarDay' && target.type !== 'dinner') return 0
+  // The kind and its target travel together; a mismatch is not ours.
+  if ((kind === 'eveningBriefing') !== (target.type === 'calendarDay'))
+    return 0
+  const group = await ctx.db.get(payload.groupId)
+  if (!group) return 0
+  const memberships = await ctx.db
+    .query('memberships')
+    .withIndex('by_user', (q) => q.eq('userId', userId))
+    .collect()
+  const membership = memberships.find((m) => m.groupId === group._id)
+  if (!membership?.[kind]?.enabled) return 0
+  const devices = await ctx.db
+    .query('pushDevices')
+    .withIndex('by_user', (q) => q.eq('userId', userId))
+    .collect()
+  if (devices.length === 0) return 0
+  const content = await dailyPushContent(ctx, kind, group, membership, target.day)
+  if (!content) return 0
+  const url = notificationPath(group.slug, content.target)
+  const messages: PushMessage[] = devices.map((device) => ({
+    to: device.token,
+    ...content.message(
+      MESSAGES[device.locale].notifications.dailyPush,
+      device.locale,
+    ),
+    data: { url },
+    sound: 'default',
+  }))
+  await ctx.scheduler.runAfter(0, internal.notifications.sendPush, {
+    messages,
+  })
+  return messages.length
+}
+
+/** The day a daily push goes out on, from the day its target names. */
+export function dailySendDayOf(payload: NotificationPayload): string | null {
+  if (!isDailyPushKind(payload.kind)) return null
+  const target = payload.target
+  if (target.type !== 'calendarDay' && target.type !== 'dinner') return null
+  return dailyPushSendDay(payload.kind, target.day)
 }
 
 /**

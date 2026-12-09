@@ -26,10 +26,14 @@ and on again keeps the time.
 - Writable only by the Member for their own Membership (like
   `energyCheapestPush` and `hiddenCalendarIds`); another Member never reads
   them.
-- Setters: `notifications.setDailyPush({ groupId, kind, enabled, minutes })`
-  and `notifications.answerDailyPushOffer({ groupId, evening, dinner })`
+- Setters: `notifications.setDailyPush({ groupSlug, kind, enabled, minutes })`
+  and `notifications.answerDailyPushOffer({ groupSlug, evening, dinner })`
   (writes the ticked kinds with default times and `dailyPushOfferedAt` in one
-  mutation; both false = only the marker).
+  mutation; both false = only the marker). Built with `groupSlug`, not
+  `groupId`, as `setGroupMuted` beside them (`requireGroupBySlug`).
+- `notifications.settings` returns, per Membership, `dailyPushes: [{ groupId,
+  offered, eveningBriefing, dinnerNudge }]`; the phone takes the Group's name,
+  zone and mute from what it already has.
 
 ## `convex/lib/notificationFields.ts` (changed)
 
@@ -43,8 +47,8 @@ and on again keeps the time.
 
 Stored in `scheduledNotifications.payload` as now. Dedupe key per user:
 `eveningBriefing:<groupId>:<day>` and `dinnerNudge:<groupId>:<day>`, so at most
-one of each per Member per Group per day. `day` is the day the push is about
-for the nudge (today) and the send day for the briefing.
+one of each per Member per Group per day. `day` is the send day, in Group time
+(for the nudge also the day it is about).
 
 ```mermaid
 erDiagram
@@ -59,20 +63,25 @@ erDiagram
 
 | Step | What |
 | --- | --- |
-| Daily cron | Plans, for each Membership with either kind enabled, tomorrow's send at `day + minutes` in Group time (DST-safe, through the Group's `timeZone`, else Europe/Amsterdam), via `schedule` with the dedupe key. Runs through `jobFailures.runCron`, 50 memberships per step. |
-| Setter | Turning on or changing the time reschedules today when the time is still ahead; turning off removes the waiting send. |
+| Chain | One send of each kind waits per Member at a time. When it fires, `fireScheduled` plans the next day's at the Member's time (DST-safe, through the Group's `timeZone`, else Europe/Amsterdam), while the kind is on. A zone change therefore applies from the next send that is planned. |
+| Daily cron | Repairs a broken chain: for each Membership with a kind enabled and no send waiting for today or tomorrow, plans tomorrow's (never today's, which may have gone). Runs through `jobFailures.runCron`, 50 memberships per step (`notifications.planDailyPushes`). |
+| Setter | A row is deleted when it fires, so a waiting row for *tomorrow* without one for today means today's has gone: a change then starts tomorrow. Otherwise, turning on or changing the time plans today when the time is still ahead, else tomorrow. Turning off withdraws today's waiting send and leaves tomorrow's, which sends nothing while the kind is off and keeps marking today as done (`convex/lib/dailyPushes.ts`). |
 | At send | Re-reads: the Membership exists, the kind is `enabled`, `minutes` unchanged, the Group not muted. Computes the content in the phone's `pushLocale`; empty = send nothing. Eten vanavond: the recipient must be among that dinner's eaters (`mealEaters`, else `defaultEaters` in `packages/core/src/mealPlanner.ts`). |
 
 ## Existing data
 
 - All changes are additive: optional fields and new union members. **No
   backfill**; absent means off and not yet offered.
-- OTA-safe: installed apps ignore the new fields. A push of a new kind that
-  reaches an old app opens the Group (its path is unknown to the old
-  `recordOfSegments`), as an unknown link does now.
-- **Data export:** the fields go out with the Member's own Membership of that
-  Group, e.g. `Avondoverzicht: aan, 20:00`, `Eten vanavond: uit`,
-  `dailyPushOfferedAt` as a date. Another Member's fields are not exported.
+- OTA-safe: installed apps ignore the new fields. A push of a new kind can
+  only reach a phone whose Member turned it on, which takes the new app. A
+  tap on one that still reaches an old app opens nothing: the old
+  `recordOfSegments` refuses the unknown path, so `notificationLink` returns
+  null and the app stays where it is (corrected in the build; the approved
+  text said it opens the Group).
+- **Data export:** the fields go out as stored with the Member's own
+  Membership of that Group (`eveningBriefing: { enabled, minutes }`,
+  `dailyPushOfferedAt` as a timestamp), through the existing `memberships`
+  treatment. Another Member's fields are not exported.
 - **Group deletion and account deletion:** the fields go with the Membership
   row; waiting sends are removed through `scheduledNotifications.by_group` and
   the user's cascade, as now. No new cascade entry.

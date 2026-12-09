@@ -40,6 +40,15 @@ crons.daily(
   viaScheduler(internal.groceryPrune.pruneCheckedGroceries, {}),
 )
 
+// Avondoverzicht and Eten vanavond plan their next day as they send; this
+// repairs a Member whose chain broke, from tomorrow on (APP-1261).
+crons.daily(
+  'plan daily pushes',
+  { hourUTC: 2, minuteUTC: 23 },
+  internal.jobFailures.runCron,
+  viaScheduler(internal.notifications.planDailyPushes, {}),
+)
+
 // Notes deleted more than 30 days ago leave Recently deleted for good (APP-346).
 crons.daily(
   'purge deleted notes',

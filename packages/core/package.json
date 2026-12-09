@@ -18,6 +18,7 @@
     "./calendar-subscriptions": "./src/calendarSubscriptions.ts",
     "./civil-date": "./src/civilDate.ts",
     "./convex-failures": "./src/convexFailures.ts",
+    "./daily-pushes": "./src/dailyPushes.ts",
     "./data-export": "./src/dataExport.ts",
     "./decimal": "./src/decimal.ts",
     "./domain": "./src/domain.ts",

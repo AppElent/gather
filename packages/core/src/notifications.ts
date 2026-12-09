@@ -10,6 +10,10 @@
  * off until a Member turns it on for a Group (`memberships.energyCheapestPush`),
  * and that opt-in is its switch. The Group mute still silences it.
  *
+ * Avondoverzicht and Eten vanavond (APP-1261, `daily-pushes`) work the same
+ * way: each is off until the Member turns it on for a Group
+ * (`memberships.eveningBriefing`, `memberships.dinnerNudge`).
+ *
  * A notification names its record, never carries a copy of it: the server
  * reads the task or event when it sends, so a renamed record sends its new
  * title and a deleted one sends nothing. The tap target is a `/g/<slug>/…`
@@ -27,6 +31,8 @@ export const NOTIFICATION_KINDS = [
   'eventReminder',
   'eventAssignment',
   'energyCheapestHours',
+  'eveningBriefing',
+  'dinnerNudge',
 ] as const
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
 
@@ -46,6 +52,9 @@ export const SWITCH_OF_KIND = {
   eventAssignment: 'eventAssignments',
   // Its opt-in is on the membership, checked where the push is sent.
   energyCheapestHours: null,
+  // APP-1261: the same, on `memberships.eveningBriefing` / `dinnerNudge`.
+  eveningBriefing: null,
+  dinnerNudge: null,
 } as const satisfies Record<NotificationKind, NotificationSwitch | null>
 
 /** The stored switches: each one optional, absent meaning on. */
@@ -85,6 +94,12 @@ export type NotificationTarget =
   | { type: 'event'; id: string; occurrenceDate?: string }
   /** Energy › Prices on this day (APP-499). */
   | { type: 'energyPrices'; day: string }
+  /** Calendar's agenda on this day: the evening briefing (APP-1261). */
+  | { type: 'calendarDay'; day: string }
+  /** A recipe: tonight's dinner, when it has one (APP-1261). */
+  | { type: 'recipe'; id: string }
+  /** The Meal planner on this day: tonight without a recipe (APP-1261). */
+  | { type: 'mealPlannerDay'; day: string }
 
 /** Convex ids, and nothing a path segment could be confused by. */
 const RECORD_ID = /^[a-z0-9]{1,64}$/i
@@ -98,11 +113,20 @@ export function notificationPath(
   target: NotificationTarget,
 ): string {
   const slug = encodeURIComponent(groupSlug)
-  if (target.type === 'energyPrices')
-    return `/g/${slug}/energy/prices/${target.day}`
-  return target.type === 'task'
-    ? `/g/${slug}/tasks/task/${target.id}`
-    : `/g/${slug}/calendar/${target.id}`
+  switch (target.type) {
+    case 'energyPrices':
+      return `/g/${slug}/energy/prices/${target.day}`
+    case 'calendarDay':
+      return `/g/${slug}/calendar/day/${target.day}`
+    case 'recipe':
+      return `/g/${slug}/recipes/${target.id}`
+    case 'mealPlannerDay':
+      return `/g/${slug}/meal-planner/${target.day}`
+    case 'task':
+      return `/g/${slug}/tasks/task/${target.id}`
+    case 'event':
+      return `/g/${slug}/calendar/${target.id}`
+  }
 }
 
 /**
@@ -136,6 +160,28 @@ export function recordOfSegments(
     parseIsoDate(third)
   )
     return { type: 'energyPrices', day: third }
+  if (
+    segments.length === 3 &&
+    first === 'calendar' &&
+    second === 'day' &&
+    third &&
+    parseIsoDate(third)
+  )
+    return { type: 'calendarDay', day: third }
+  if (
+    segments.length === 2 &&
+    first === 'recipes' &&
+    second &&
+    RECORD_ID.test(second)
+  )
+    return { type: 'recipe', id: second }
+  if (
+    segments.length === 2 &&
+    first === 'meal-planner' &&
+    second &&
+    parseIsoDate(second)
+  )
+    return { type: 'mealPlannerDay', day: second }
   return null
 }
 

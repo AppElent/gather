@@ -10,6 +10,9 @@ export const notificationKindValidator = v.union(
   v.literal('eventReminder'),
   v.literal('eventAssignment'),
   v.literal('energyCheapestHours'),
+  // APP-1261: Avondoverzicht and Eten vanavond.
+  v.literal('eveningBriefing'),
+  v.literal('dinnerNudge'),
 )
 
 /** The record a notification opens, by id; its title is read when it sends. */
@@ -24,6 +27,17 @@ export const notificationTargetValidator = v.union(
   }),
   /** Energy › Prices on a day (APP-499): `YYYY-MM-DD`, Amsterdam time. */
   v.object({ type: v.literal('energyPrices'), day: v.string() }),
+  /**
+   * The evening briefing (APP-1261): Calendar's agenda on `day`, the
+   * `YYYY-MM-DD` it is about (tomorrow), in the Group's time zone.
+   */
+  v.object({ type: v.literal('calendarDay'), day: v.string() }),
+  /**
+   * Eten vanavond (APP-1261): the dinner on `day` (today, Group time). It
+   * opens that dinner's recipe, or the Meal planner on `day` without one,
+   * decided when it sends.
+   */
+  v.object({ type: v.literal('dinner'), day: v.string() }),
 )
 
 /**
@@ -58,6 +72,17 @@ export const pushLocaleValidator = v.union(v.literal('en'), v.literal('nl'))
 export const energyCheapestPushValidator = v.object({
   blockHours: v.number(),
   includeNegative: v.boolean(),
+})
+
+/**
+ * A Member's Avondoverzicht or Eten vanavond in one Group (APP-1261):
+ * `minutes` after midnight in the Group's zone, a multiple of 15 in 0–1425
+ * (`isDailyPushMinutes` in core). `enabled` sits beside it so turning the
+ * push off and on again keeps the time. Absent means off.
+ */
+export const dailyPushValidator = v.object({
+  enabled: v.boolean(),
+  minutes: v.number(),
 })
 
 /** Minutes before an event, or `off` (APP-333, `@gather/core/event-reminders`). */
