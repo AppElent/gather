@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Grafiek aanraken, final</title>
+<style>
+/* VOICE work: a design study for Eric, Gather's own tokens
+   IDEA the real Energy cards, touched: one selected bar, the rest dimmed, its value in a chip above
+   PICTURE the phone cards themselves, live: drag across them
+   COLOUR Gather tokens (ground/surface/ink), Home group for solar only
+   TYPE SF Pro Rounded 700 for numerals and titles, system text
+   LAYOUT rows of 390 pt phone boards, wrapping; one column on a phone */
+:root {
+  --ground:#F2F3F1; --surface:#FFFFFF; --surface2:#E9EBE8; --ink:#1A1F1D; --muted:#5E6764;
+  --hair:#DFE2DE; --hairStrong:#9AA19D; --onInk:#FFFFFF;
+  --hFill:#F2B233; --hOn:#2B1F06; --hText:#8A5C08; --hWash:#FBEBC6; --solar:#8A5C08;
+  --glass:rgba(255,255,255,.72); --page:#E4E6E2; --finger:rgba(26,31,29,.14); --vo:#1A1F1D;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+    --hair:#2E3331; --hairStrong:#5A615E; --onInk:#0F1110;
+    --hFill:#D99B2B; --hOn:#2B1F06; --hText:#F2C060; --hWash:#2E2611; --solar:#D99B2B;
+    --glass:rgba(40,44,42,.72); --page:#070808; --finger:rgba(241,243,241,.16); --vo:#F1F3F1;
+  }
+}
+:root[data-theme="dark"] {
+  --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+  --hair:#2E3331; --hairStrong:#5A615E; --onInk:#0F1110;
+  --hFill:#D99B2B; --hOn:#2B1F06; --hText:#F2C060; --hWash:#2E2611; --solar:#D99B2B;
+  --glass:rgba(40,44,42,.72); --page:#070808; --finger:rgba(241,243,241,.16); --vo:#F1F3F1;
+}
+* { box-sizing:border-box; min-width:0 }
+body { margin:0; background:var(--page); color:var(--ink); font:15px/20px -apple-system,'SF Pro Text',system-ui,'Helvetica Neue',Arial,sans-serif; overflow-x:clip }
+.page { padding-block:32px; padding-left:max(32px,env(safe-area-inset-left,0px)); padding-right:max(32px,env(safe-area-inset-right,0px)); max-width:1700px }
+@media (max-width:600px) { .page { padding-left:max(16px,env(safe-area-inset-left,0px)); padding-right:max(16px,env(safe-area-inset-right,0px)) } }
+.rnd { font-family:'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif; font-weight:700 }
+.intro h1 { margin:0 0 6px; font:700 30px/36px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.intro p { margin:6px 0; max-width:900px; color:var(--muted) }
+.intro b { color:var(--ink) }
+.themebar { margin:12px 0 0; display:flex; gap:8px; flex-wrap:wrap }
+.themebar button { font:inherit; padding:6px 14px; border-radius:999px; border:1px solid var(--hair); background:var(--surface); color:var(--ink); cursor:pointer; min-height:36px }
+.themebar button[aria-pressed="true"] { background:var(--ink); color:var(--onInk); border-color:var(--ink) }
+h2.sec { margin:40px 0 4px; font:700 22px/28px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+p.secp { margin:0 0 14px; color:var(--muted); max-width:900px }
+.grid { display:flex; flex-wrap:wrap; gap:28px 24px; align-items:flex-start }
+.board { width:min(390px,100%) }
+.board.se { width:min(375px,100%) }
+.board.web { width:min(640px,100%) }
+.board > .cap { margin:0 0 8px; font-weight:600; min-height:40px }
+.board > .cap span { display:block; font-weight:400; color:var(--muted); font-size:13px; line-height:18px }
+.rec { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:999px; background:var(--ink); color:var(--onInk); font-size:12px; font-weight:600; vertical-align:2px }
+.phone { width:100%; position:relative; overflow:hidden; background:var(--ground); border-radius:44px; outline:1px solid var(--hair); padding-bottom:20px }
+.phone.se { border-radius:20px }
+.status { height:54px; display:flex; justify-content:space-between; align-items:center; padding:0 32px 0 40px; font-weight:600; font-size:16px }
+.se .status { height:24px; padding:0 12px; font-size:13px }
+.navrow { display:flex; align-items:center; padding:0 16px; min-height:44px; gap:8px }
+.glassbtn { height:44px; min-width:44px; padding:0 14px; border-radius:999px; background:var(--glass); display:inline-flex; align-items:center; justify-content:center; font-size:17px }
+.title { margin:6px 20px 8px; font:700 34px/41px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.seg { margin:0 16px 4px; display:flex; background:var(--surface2); border-radius:10px; padding:2px }
+.seg span { flex:1; text-align:center; padding:6px 0; border-radius:8px; font-size:13px; font-weight:600; color:var(--muted) }
+.seg span.on { background:var(--surface); color:var(--ink) }
+.card { margin:12px 16px 0; background:var(--surface); border-radius:22px; padding:14px 16px 12px; position:relative }
+.ch { min-height:46px; transition:opacity .12s }
+.ch .ct { font:700 17px/21px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.ch .cs { margin-top:2px; color:var(--muted); font-size:13px; line-height:18px }
+.card.has-sel .ch { opacity:0 }
+.chart { position:relative; margin-top:8px; outline:none; touch-action:pan-y; user-select:none; -webkit-user-select:none; cursor:default }
+.chart:focus-visible, .chart.ring { outline:2px solid var(--ink); outline-offset:6px; border-radius:6px }
+.plot { position:relative; display:flex; align-items:flex-end; gap:3px }
+.plot.dense { gap:2px }
+.plot.down { align-items:flex-start }
+.b { flex:1; position:relative; border-radius:3px 3px 0 0; transition:opacity .12s }
+.down .b { border-radius:0 0 3px 3px }
+.b.out { border:2px solid var(--ink); background:transparent !important }
+.b.fut { border:1px dashed var(--hairStrong); background:transparent !important; height:4px !important }
+.b.pair { display:flex; gap:2px; align-items:flex-end; border-radius:0; height:100% }
+.b.pair i { flex:1; border-radius:3px 3px 0 0; display:block }
+.dim .b:not(.on) { opacity:.32 }
+.dim .soc-line { opacity:.45 }
+.base { height:1px; background:var(--hairStrong) }
+.ticks { display:flex; justify-content:space-between; margin-top:4px; color:var(--muted); font-size:13px; line-height:18px; font-variant-numeric:tabular-nums }
+.strip { display:flex; gap:2px; margin-top:8px; height:10px }
+.strip i { flex:1; border-radius:2px }
+.callout { position:absolute; z-index:3; background:var(--surface2); color:var(--ink); border-radius:12px; padding:6px 10px 7px; white-space:nowrap; pointer-events:none }
+.callout .v { font:700 17px/22px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif; font-variant-numeric:tabular-nums }
+.callout .v small { font:600 13px/18px -apple-system,system-ui,sans-serif; color:var(--muted); margin-left:2px }
+.callout .p { font-size:13px; line-height:18px; color:var(--muted); font-variant-numeric:tabular-nums }
+.guide { position:absolute; z-index:2; width:1px; background:var(--ink); pointer-events:none }
+.dot { position:absolute; z-index:3; width:10px; height:10px; margin:-5px 0 0 -5px; border-radius:50%; background:var(--ink); border:2px solid var(--surface) }
+.finger { position:absolute; z-index:4; width:44px; height:44px; margin:-22px 0 0 -22px; border-radius:50%; background:var(--finger); border:1.5px solid var(--hairStrong); pointer-events:none }
+.tick { position:absolute; z-index:4; font-size:11px; line-height:14px; font-weight:600; color:var(--muted); pointer-events:none; white-space:nowrap }
+.trail { position:absolute; z-index:4; height:2px; background:var(--hairStrong); pointer-events:none }
+.tickmark { position:absolute; z-index:4; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:var(--ink); pointer-events:none }
+.cursor { position:absolute; z-index:5; width:14px; height:20px; pointer-events:none }
+.facts { margin:12px 16px 0; display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.fact { background:var(--surface); border-radius:16px; padding:10px 12px }
+.fact .l { color:var(--muted); font-size:13px; line-height:18px }
+.fact .n { font:700 20px/25px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif; font-variant-numeric:tabular-nums }
+.foot { margin:10px 20px 0; color:var(--muted); font-size:13px; line-height:18px }
+.legend { display:flex; flex-wrap:wrap; gap:4px 16px; margin-top:8px; color:var(--muted); font-size:13px }
+.legend span { display:inline-flex; align-items:center; gap:6px }
+.legend i { width:10px; height:10px; border-radius:3px; display:inline-block }
+.vo { position:absolute; z-index:6; border:3px solid var(--vo); border-radius:10px; pointer-events:none }
+.speech { margin:12px 16px 0; background:var(--ink); color:var(--onInk); border-radius:14px; padding:10px 12px; font-size:13px; line-height:18px }
+.speech b { display:block; font-size:11px; letter-spacing:.02em; opacity:.7; font-weight:600 }
+.speech + .speech { margin-top:6px }
+.big .ch .ct { font-size:23px; line-height:28px }
+.big .ch .cs { font-size:19px; line-height:24px }
+.big .ch { min-height:110px }
+.big .callout .v { font-size:24px; line-height:29px }
+.big .callout .v small { font-size:19px; line-height:24px }
+.big .callout .p { font-size:19px; line-height:24px }
+.big .callout { white-space:normal; max-width:78% }
+.big .ticks { font-size:17px; line-height:22px }
+.webframe { background:var(--ground); border-radius:14px; outline:1px solid var(--hair); overflow:hidden }
+.webbar { height:34px; display:flex; align-items:center; gap:6px; padding:0 12px; background:var(--surface2) }
+.webbar i { width:10px; height:10px; border-radius:50%; background:var(--hairStrong); display:block }
+.webbar span { margin-left:12px; color:var(--muted); font-size:12px }
+.webbody { padding:20px 24px 24px }
+.webbody h3 { margin:0 0 4px; font:700 26px/32px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.webbody .card { margin:14px 0 0 }
+.keys { margin-top:10px; color:var(--muted); font-size:13px }
+.keys kbd { font:600 12px/16px -apple-system,system-ui,sans-serif; padding:1px 6px; border:1px solid var(--hairStrong); border-radius:5px; color:var(--ink) }
+.rules { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:16px; margin-top:8px }
+.rule { background:var(--surface); border-radius:22px; padding:16px 18px }
+.rule h3 { margin:0 0 6px; font:700 17px/22px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.rule ul { margin:0; padding-left:18px }
+.rule li { margin:4px 0 }
+.scroll { overflow-x:auto }
+table.copy { border-collapse:collapse; width:100%; font-size:14px }
+table.copy th, table.copy td { text-align:left; padding:6px 8px; border-top:1px solid var(--hair); vertical-align:top }
+table.copy th { color:var(--muted); font-weight:600 }
+.choice { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:16px; margin-top:8px }
+@media (prefers-reduced-motion: reduce) { .b, .ch { transition:none } }
+</style>
+</head>
+<body>
+<div class="page">
+<section class="intro">
+  <h1>Grafiek aanraken: de waarde van één staaf · goedgekeurd</h1>
+  <p><b>Goedgekeurd 9 december 2026</b> door Eric, met de vijf aanbevolen keuzes van ronde 1: label volgt de staaf (A), blijft staan na loslaten, prijs als “€ 0,24 per kWh”, VoiceOver als één aanpasbaar element, en op Home opent een tik naast de grafiek nog steeds het scherm. Ronde 1: <code>chart-callout_round1.html</code>, screenshots in <code>chart-callout_round1/</code>. Bouwen vanuit <code>chart-callout_final.md</code>.</p>
+  <p><b>APP-1314.</b> Eric, 8 december: “Op staafgrafieken zou aanraken haptische feedback moeten geven en iets laten zien (prijs of verbruik of wat dan ook).” Eén patroon voor elke staafgrafiek in Gather, binnen richting A van Energie: zelfde tokens, geen nieuwe kleuren.</p>
+  <p><b>Het patroon:</b> raak een staaf aan of veeg er horizontaal overheen. Die staaf blijft vol, de andere vervagen, een dunne lijn loopt omhoog naar een label met de <b>waarde en eenheid</b> en daaronder het <b>uur, de dag of de maand</b>. Elke nieuwe staaf geeft één lichte tik (<code>haptics.selectionChanged()</code>). Het label vervangt zolang de kop van de kaart, dus de grafiek schuift niet. Na loslaten blijft het staan; tik ernaast om het te sluiten.</p>
+  <p><b>Probeer het:</b> elke grafiek op deze pagina werkt. Sleep met je vinger of muis over de staven; “tik” knippert waar de telefoon zou tikken. Voorbeelddata: woensdag 9 december 2026, 14:20, adres Thuis.</p>
+  <div class="themebar" role="group" aria-label="Thema">
+    <button type="button" data-t="system" aria-pressed="true">Systeem</button>
+    <button type="button" data-t="light" aria-pressed="false">Licht</button>
+    <button type="button" data-t="dark" aria-pressed="false">Donker</button>
+  </div>
+</section>
+
+<h2 class="sec">1. Het gebaar, op Prijzen</h2>
+<p class="secp">Van rust naar aanraken, slepen, loslaten en sluiten. Het label volgt de staaf, maar blijft binnen de kaart: aan de rand schuift het label, niet de lijn.</p>
+<div class="grid" id="gesture"></div>
+
+<h2 class="sec">2. Elke staafgrafiek</h2>
+<p class="secp">Dezelfde grammatica: eerst de waarde(n) met eenheid, dan de periode. Twee reeksen in één grafiek noemen beide. Een uur of dag die nog komt zegt dat, nooit 0.</p>
+<div class="grid" id="every"></div>
+
+<h2 class="sec">3. Waar staat de waarde: bij de staaf</h2>
+<p class="secp">Het label volgt de vinger, zoals Gezondheid op de iPhone, en vervangt de kop van de kaart, zodat niets verschuift. (B, vast linksboven, is niet gekozen; zie ronde 1.)</p>
+<div class="choice" id="choice"></div>
+
+<h2 class="sec">4. VoiceOver, grote tekst, klein scherm</h2>
+<p class="secp">VoiceOver: de grafiek wordt één <i>aanpasbaar</i> element. De samenvatting blijft het label; veeg omhoog of omlaag om per staaf te horen. Met grote tekst mag het label twee regels breed worden.</p>
+<div class="grid" id="a11y"></div>
+
+<h2 class="sec">5. Web: hover, tik en toetsenbord</h2>
+<p class="secp">Op het web hetzelfde label met dezelfde tekst. De muis toont het bij hover; een tik (touchscreen) zet het vast; met Tab op de grafiek stappen ← → per staaf, Home/End naar de eerste of laatste, Esc sluit.</p>
+<div class="grid" id="web"></div>
+
+<h2 class="sec">6. Regels</h2>
+<div class="rules">
+  <div class="rule"><h3>Aanraken en slepen</h3><ul>
+    <li>Een tik op een staaf selecteert hem. Horizontaal slepen selecteert meteen de staaf onder de vinger en volgt die.</li>
+    <li>Eén tik per <i>nieuwe</i> staaf; blijven op dezelfde staaf tikt niet.</li>
+    <li>Verticaal vegen dat op een grafiek begint, scrolt het scherm en selecteert niets. Horizontaal slepen scrolt nooit.</li>
+    <li>De hele kolom is het raakvlak, ook boven een korte staaf; met 31 dagen is een staaf smal, de vinger kiest de dichtstbijzijnde.</li>
+  </ul></div>
+  <div class="rule"><h3>Loslaten en sluiten</h3><ul>
+    <li>Na loslaten blijft het label staan, zodat je het kunt lezen zonder vinger ervoor.</li>
+    <li>Sluiten: tik naast de grafiek, tik nog eens op dezelfde staaf, wissel Vandaag/Morgen of Dag/Maand/Jaar, of verlaat het scherm. Scrollen sluit niet.</li>
+    <li>Eén selectie per scherm: een andere grafiek aanraken sluit de vorige.</li>
+    <li>Een kaart die naar een ander scherm leidt (Home › Prijs per uur) opent dat nog steeds met een tik <i>naast</i> de grafiek; op de grafiek selecteert een tik.</li>
+  </ul></div>
+  <div class="rule"><h3>Uiterlijk</h3><ul>
+    <li>Gekozen staaf behoudt zijn eigen vorm en kleur (ink, omlijnd, gestippeld, amber); de rest gaat naar 32% dekking.</li>
+    <li>Lijn: 1 pt <code>ink</code> van het label tot de bovenkant van de staaf (bij gespiegeld: tot de basislijn). Laadstand: een punt op de lijn.</li>
+    <li>Label: <code>surface2</code>, radius 12, geen schaduw. Waarde in <code>numeralS</code>-stijl (rounded 700, 17), periode in footnote <code>muted</code>. Binnen de kaart met 12 pt marge.</li>
+    <li>Kop van de kaart vervaagt onder het label (120 ms); met Verminder beweging zonder overgang.</li>
+    <li>Haptiek is nooit het enige signaal: vervagen, lijn en label tonen altijd.</li>
+  </ul></div>
+  <div class="rule"><h3>Toegankelijkheid</h3><ul>
+    <li>iOS: <code>accessibilityRole="adjustable"</code>, label = de bestaande samenvatting, <code>accessibilityValue</code> = de tekst van het label voor de gekozen staaf. Omhoog/omlaag vegen stapt, met dezelfde tik.</li>
+    <li>Web: de figuur krijgt <code>tabindex=0</code> en <code>role="slider"</code> met <code>aria-valuetext</code> = de labeltekst. Het zichtbare label is voor VoiceOver verborgen, zodat het niet dubbel wordt voorgelezen.</li>
+    <li>De zin onder de grafiek blijft voor iedereen.</li>
+  </ul></div>
+</div>
+
+<h2 class="sec">7. Tekst</h2>
+<div class="scroll"><table class="copy">
+  <thead><tr><th>Grafiek</th><th>Waarde (regel 1)</th><th>Periode (regel 2)</th><th>Engels</th></tr></thead>
+  <tbody>
+    <tr><td>Prijs per uur</td><td>€ 0,24 per kWh</td><td>14:00–15:00 · nu / · goedkoopste 3 uur</td><td>€0.24 per kWh · 14:00–15:00 · now / · cheapest 3 hours</td></tr>
+    <tr><td>Verbruik en zon per uur</td><td>0,48 kWh verbruikt · 0,22 kWh zon</td><td>10:00–11:00</td><td>0.48 kWh used · 0.22 kWh solar</td></tr>
+    <tr><td>Uur of dag die nog komt</td><td>Nog niet bekend</td><td>16:00–17:00 / do 17 december</td><td>Not known yet</td></tr>
+    <tr><td>Verleden zonder cijfer</td><td>Geen gegevens</td><td>03:00–04:00</td><td>No data</td></tr>
+    <tr><td>Per dag</td><td>12,3 kWh</td><td>di 8 december / wo 9 december · tot nu</td><td>Tue 8 December / · so far</td></tr>
+    <tr><td>Jaar, 2026 naast 2025</td><td>2026: 312 kWh · 2025: 344 kWh</td><td>maart / december · tot nu</td><td>March / December · so far</td></tr>
+    <tr><td>Laadstand</td><td>64%</td><td>13:00–14:00 · laden / ontladen / rust</td><td>charging / discharging / idle</td></tr>
+    <tr><td>VoiceOver-hint</td><td colspan="2">Veeg omhoog of omlaag om per uur te horen. (per dag, per maand)</td><td>Swipe up or down to hear each hour.</td></tr>
+  </tbody>
+</table></div>
+<p class="secp" style="margin-top:12px">Prijzen zoals op de kaart Stroom nu (“€ 0,24 per kWh”), niet in cent, zodat het label en de kaart hetzelfde getal tonen. De opmaak komt in <code>@gather/core</code>, zodat telefoon en web dezelfde tekst geven.</p>
+</div>
+
+<script>
+{
+const P=[.24,.23,.21,.20,.21,.23,.27,.31,.34,.32,.29,.27,.25,.24,.24,.26,.30,.35,.38,.36,.32,.29,.27,.25];
+const PT=[.26,.25,.24,.23,.23,.25,.28,.33,.36,.33,.28,.24,.21,.19,.20,.23,.29,.34,.37,.35,.31,.28,.27,.26];
+const NOW=14, CHEAP=[2,3,4];
+const USE=[.32,.28,.26,.25,.27,.30,.45,.82,.95,.60,.48,.44,.70,.55,.21];
+const SUN=[0,0,0,0,0,0,0,0,0,.05,.22,.41,.52,.46,.12];
+const DAY=[11.2,12.8,10.9,13.4,15.1,14.6,11.8,12.3,6.1];
+const Y25=[412,365,344,288,240,205,198,214,252,318,372,421];
+const Y26=[398,350,312,270,228,196,205,201,241,301,355,118];
+const MON=['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
+const MONL=['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
+const SOC=[58,52,49,56,63,70,72,64,51,40,36,45,58,64,66];
+const WD=['ma','di','wo','do','vr','za','zo'];
+const nl=(v,d)=>v.toLocaleString('nl-NL',{minimumFractionDigits:d,maximumFractionDigits:d});
+const hh=h=>String(h).padStart(2,'0')+':00';
+const hr=h=>hh(h)+'–'+hh((h+1)%24===0?24:h+1);
+const dayName=d=>WD[(d+0)%7];// 1 Dec 2026 is a Tuesday: index 1 → 'di'
+const dlab=d=>WD[(d)%7]+' '+d+' december';
+
+const K={
+  price:{n:24,h:150,ticks:['00','06','12','18','24'],
+    bar:(i,o)=>{const p=(o.tomorrow?PT:P)[i];const hi=p/.4;let c='var(--hairStrong)',cls='';
+      if(!o.tomorrow&&i<NOW)c='var(--surface2)';
+      if(o.highlight!==false&&!o.tomorrow&&CHEAP.includes(i))c='var(--ink)';
+      if(!o.tomorrow&&i===NOW)cls='out';
+      return {h:Math.max(.03,hi),c,cls}},
+    text:(i,o)=>{const p=(o.tomorrow?PT:P)[i];let t=hr(i);if(!o.tomorrow&&i===NOW)t+=' · nu';else if(!o.tomorrow&&CHEAP.includes(i))t+=' · goedkoopste 3 uur';
+      return {v:'€ '+nl(p,2)+'<small>per kWh</small>',p:(o.tomorrow?'morgen ':'')+t,s:'€ '+nl(p,2)+' per kWh, '+t}}},
+  mirror:{n:24,h:96,hd:52,ticks:['00','06','12','18','24'],
+    text:i=>{if(i>NOW)return{v:'Nog niet bekend',p:hr(i),s:hr(i)+', nog niet bekend'};
+      const t=i===NOW?hr(i)+' · tot nu':hr(i);const v=nl(USE[i],2)+'<small>kWh verbruikt</small>'+(SUN[i]?' · '+nl(SUN[i],2)+'<small>kWh zon</small>':'');
+      return {v,p:t,s:t+', '+nl(USE[i],2)+' kWh verbruikt'+(SUN[i]?', '+nl(SUN[i],2)+' kWh zon':'')}}},
+  day:{n:31,h:110,ticks:['1','8','15','22','31'],dense:true,
+    bar:i=>i>=9?{fut:true}:{h:DAY[i]/16,c:'var(--ink)'},
+    text:i=>{const d=i+1;if(i>=9)return{v:'Nog niet bekend',p:dlab(d),s:dlab(d)+', nog niet bekend'};const t=dlab(d)+(i===8?' · tot nu':'');return{v:nl(DAY[i],1)+'<small>kWh</small>',p:t,s:t+', '+nl(DAY[i],1)+' kWh'}}},
+  year:{n:12,h:120,ticks:['jan','apr','jul','okt','dec'],
+    text:i=>{const t=MONL[i]+(i===11?' · tot nu':'');const diff=Math.round((Y26[i]-Y25[i])/Y25[i]*100);
+      return{v:'2026: '+Y26[i]+'<small>kWh</small> · 2025: '+Y25[i]+'<small>kWh</small>',p:t+(i<11?' · '+Math.abs(diff)+'% '+(diff<0?'minder':'meer'):''),s:t+', 2026 '+Y26[i]+' kWh, 2025 '+Y25[i]+' kWh'}}},
+  soc:{n:24,h:96,ticks:['00','06','12','18','24'],
+    text:i=>{if(i>NOW)return{v:'Nog niet bekend',p:hr(i),s:hr(i)+', nog niet bekend'};const st=i===0?'rust':SOC[i]>SOC[i-1]?'laden':SOC[i]<SOC[i-1]?'ontladen':'rust';
+      return{v:SOC[i]+'%',p:hr(i)+(i===NOW?' · tot nu':'')+' · '+st,s:hr(i)+', '+SOC[i]+' procent, '+st}}}
+};
+
+function plotHTML(kind,o){
+  const k=K[kind],n=k.n;let s='';
+  if(kind==='price'||kind==='day'){
+    s+='<div class="plot'+(k.dense?' dense':'')+'" style="height:'+k.h+'px">';
+    for(let i=0;i<n;i++){const b=k.bar(i,o);s+=b.fut?'<div class="b fut" data-i="'+i+'"></div>':'<div class="b '+(b.cls||'')+'" data-i="'+i+'" style="height:'+(b.h*100)+'%;background:'+b.c+'"></div>'}
+    s+='</div>';
+  } else if(kind==='mirror'){
+    s+='<div class="plot" style="height:'+k.h+'px">';
+    for(let i=0;i<n;i++)s+=i>NOW?'<div class="b fut" data-i="'+i+'"></div>':'<div class="b" data-i="'+i+'" style="height:'+Math.max(2,USE[i]/1*100)+'%;background:var(--ink)"></div>';
+    s+='</div><div class="base"></div><div class="plot down" style="height:'+k.hd+'px">';
+    for(let i=0;i<n;i++)s+='<div class="b" data-i="'+i+'" style="height:'+(i<=NOW&&SUN[i]?SUN[i]*100:0)+'%;background:var(--solar)"></div>';
+    s+='</div>';
+  } else if(kind==='year'){
+    s+='<div class="plot" style="height:'+k.h+'px;gap:6px">';
+    for(let i=0;i<n;i++){const run=i===11;s+='<div class="b pair" data-i="'+i+'"><i style="height:'+Y25[i]/440*100+'%;background:var(--muted)"></i><i style="height:'+Y26[i]/440*100+'%;'+(run?'border:2px solid var(--ink);background:transparent':'background:var(--ink)')+'"></i></div>'}
+    s+='</div>';
+  } else if(kind==='soc'){
+    const W=100,H=k.h;let pts=SOC.map((v,i)=>((i+.5)/24*W).toFixed(2)+','+(H-v/100*H).toFixed(1)).join(' ');
+    s+='<div class="plot soc" style="height:'+H+'px;display:block"><svg class="soc-line" viewBox="0 0 100 '+H+'" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%">'+
+      [0,50,100].map(g=>'<line x1="0" x2="100" y1="'+(H-g/100*H)+'" y2="'+(H-g/100*H)+'" stroke="var(--hair)" vector-effect="non-scaling-stroke"/>').join('')+
+      '<polygon points="'+((.5/24*W).toFixed(2))+','+H+' '+pts+' '+(((NOW+.5)/24*W).toFixed(2))+','+H+'" fill="var(--hFill)" opacity=".22"/>'+
+      '<polyline points="'+pts+'" fill="none" stroke="var(--ink)" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>'+
+      '<div style="position:absolute;inset:0;display:flex;gap:2px">'+Array.from({length:24},(_,i)=>'<div class="b" data-i="'+i+'" style="height:100%;background:transparent"></div>').join('')+'</div></div>';
+    s+='<div class="strip">'+Array.from({length:24},(_,i)=>{if(i>NOW)return'<i style="border:1px dashed var(--hairStrong)"></i>';const st=i===0?0:SOC[i]-SOC[i-1];return'<i class="b" data-i="'+i+'" style="border-radius:2px;background:'+(st>0?'var(--ink)':st<0?'var(--hText)':'var(--surface2)')+'"></i>'}).join('')+'</div>';
+  }
+  s+='<div class="ticks">'+k.ticks.map(t=>'<span>'+t+'</span>').join('')+'</div>';
+  return s;
+}
+
+const charts=[];
+function card(kind,o){
+  o=o||{};
+  const head=o.head||{price:['Prijs per uur vandaag','Goedkoopst 02:00–05:00, gemiddeld € 0,21'],mirror:['Verbruik en zon per uur','7,1 kWh verbruikt, 1,8 kWh zon tot nu'],day:['Per dag in december','98 kWh tot nu, 4% minder dan november'],year:['Per maand, 2026 en 2025','3.215 kWh, 5% minder dan 2025'],soc:['Laadstand vandaag','Nu 66%, laagst 36% om 10:00']}[kind];
+  const legend={mirror:'<div class="legend"><span><i style="background:var(--ink)"></i>Verbruikt, boven de lijn</span><span><i style="background:var(--solar)"></i>Zon, eronder</span></div>',year:'<div class="legend"><span><i style="background:var(--muted)"></i>2025</span><span><i style="background:var(--ink)"></i>2026</span></div>',soc:'<div class="legend"><span><i style="background:var(--ink)"></i>Laden</span><span><i style="background:var(--hText)"></i>Ontladen</span><span><i style="background:var(--surface2)"></i>Rust</span></div>'}[kind]||'';
+  const id='c'+charts.length;charts.push({id,kind,o,sel:o.sel??null,deco:true});
+  return '<div class="card" id="'+id+'"><div class="ch"><div class="ct">'+head[0]+'</div><div class="cs">'+head[1]+'</div></div>'+
+    '<div class="chart'+(o.ring?' ring':'')+'" tabindex="0" role="slider" aria-label="'+head[0]+'. '+head[1]+'">'+plotHTML(kind,o)+'</div>'+legend+'</div>';
+}
+function phone(inner,o){o=o||{};return '<div class="phone'+(o.se?' se':'')+(o.big?' big':'')+'"><div class="status"><span>14:20</span><span>●●● ▭</span></div><div class="navrow"><span class="glassbtn">‹</span><span style="flex:1"></span><span class="glassbtn">…</span></div><div class="title">'+(o.title||'Prijzen')+'</div>'+inner+'</div>'}
+function board(cap,sub,inner,cls,rec){return '<div class="board '+(cls||'')+'"><p class="cap">'+cap+(rec?'<span class="rec" style="display:inline-block">aanbevolen</span>':'')+'<span>'+sub+'</span></p>'+inner+'</div>'}
+const seg=(a,b,c)=>'<div class="seg">'+[a,b,c].filter(Boolean).map((t,i)=>'<span class="'+(i===0?'on':'')+'">'+t+'</span>').join('')+'</div>';
+const priceFacts='<div class="facts"><div class="fact"><div class="l">Gemiddeld</div><div class="n">€ 0,28</div></div><div class="fact"><div class="l">Duurst</div><div class="n">€ 0,38 <span style="font-size:13px;color:var(--muted);font-weight:400">18:00</span></div></div></div>';
+
+document.getElementById('gesture').innerHTML=[
+  board('1 · In rust','Zoals nu: geen selectie.',phone(seg('Vandaag','Morgen')+card('price')+priceFacts)),
+  board('2 · Aanraken','Tik op 13:00: één tik, staaf vol, rest vervaagt.',phone(seg('Vandaag','Morgen')+card('price',{sel:13,finger:true,tick:true})+priceFacts)),
+  board('3 · Slepen','Van 13:00 naar 18:00: vijf nieuwe staven, vijf tikken.',phone(seg('Vandaag','Morgen')+card('price',{sel:18,finger:true,trail:[13,18]})+priceFacts)),
+  board('4 · Losgelaten','Het label blijft staan. Tik ernaast om te sluiten.',phone(seg('Vandaag','Morgen')+card('price',{sel:18})+priceFacts)),
+  board('5 · Rand en morgen','23:00 morgen: het label schuift binnen de kaart, de lijn blijft bij de staaf.',phone('<div class="seg"><span>Vandaag</span><span class="on">Morgen</span></div>'+card('price',{sel:23,tomorrow:true,head:['Prijs per uur morgen','Goedkoopst 12:00–15:00, gemiddeld € 0,20']})+priceFacts)),
+].join('');
+
+document.getElementById('every').innerHTML=[
+  board('Verbruik en zon per uur','Gespiegeld: beide waarden in één label; de lijn loopt tot de basislijn.',phone(seg('Dag','Maand','Jaar')+card('mirror',{sel:10,finger:true,tick:true}),{title:'Verbruik'})),
+  board('Een uur dat nog komt','Gestippelde staaf: “Nog niet bekend”, nooit 0.',phone(seg('Dag','Maand','Jaar')+card('mirror',{sel:16}),{title:'Verbruik'})),
+  board('Per dag','31 smalle staven: de vinger kiest de dichtstbijzijnde.',phone('<div class="seg"><span>Dag</span><span class="on">Maand</span><span>Jaar</span></div>'+card('day',{sel:7}),{title:'Verbruik'})),
+  board('Jaar, 2026 naast 2025','Een maand is één doel: beide jaren en het verschil.',phone('<div class="seg"><span>Dag</span><span>Maand</span><span class="on">Jaar</span></div>'+card('year',{sel:2}),{title:'Verbruik'})),
+  board('Laadstand','Lijn en strook: punt op de lijn, de strook-cel blijft vol.',phone('<div class="seg"><span class="on">Vandaag</span><span>Deze maand</span></div>'+card('soc',{sel:13}),{title:'Zon en batterij'})),
+].join('');
+
+document.getElementById('choice').innerHTML=[
+  board('Label volgt de staaf','Je ziet meteen bij welke staaf het hoort; de lijn verbindt ze.',phone(seg('Vandaag','Morgen')+card('price',{sel:8}))),
+].join('');
+
+document.getElementById('a11y').innerHTML=[
+  board('VoiceOver','Eén aanpasbaar element; veeg omhoog voor het volgende uur.',phone(seg('Vandaag','Morgen')+card('price',{sel:15,vo:true})+
+    '<div class="speech"><b>Bij focus</b>Prijs per uur vandaag. Goedkoopst 02:00–05:00, gemiddeld € 0,21. Duurst 18:00, € 0,38. Aanpasbaar. Veeg omhoog of omlaag om per uur te horen.</div>'+
+    '<div class="speech"><b>Na omhoog vegen</b>15:00–16:00, € 0,26 per kWh.</div>')),
+  board('Grootste tekst (AX3)','Label mag twee regels hoog en 78% breed; de kop groeit mee.',phone(seg('Vandaag','Morgen')+card('price',{sel:17}),{big:true})),
+  board('iPhone SE, 375 pt','Kleinste scherm: label past bij elke staaf.',phone(seg('Dag','Maand','Jaar')+card('mirror',{sel:12}),{se:true,title:'Verbruik'}),'se'),
+].join('');
+
+const webCard=(o)=>'<div class="webframe"><div class="webbar"><i></i><i></i><i></i><span>gather.app/energy/prices</span></div><div class="webbody"><h3>Prijzen</h3><div style="color:var(--muted)">Thuis · EnergyZero · bijgewerkt 14:15</div>'+card('price',o)+(o.ring?'<div class="keys"><kbd>←</kbd> <kbd>→</kbd> per uur · <kbd>Home</kbd> <kbd>End</kbd> · <kbd>Esc</kbd> sluit</div>':'')+'</div></div>';
+document.getElementById('web').innerHTML=[
+  board('Hover','De muis boven de grafiek toont het label; eraf haalt het weg, tenzij vastgezet met een klik.',webCard({sel:19,cursor:true}),'web'),
+  board('Toetsenbord','Tab naar de grafiek kiest het uur van nu; pijltjes stappen.',webCard({sel:14,ring:true}),'web'),
+].join('');
+
+function bars(el){return [...el.querySelectorAll('.plot .b, .strip .b')]}
+function colRect(el,i){const c=el.querySelector('.chart');const all=[...c.querySelectorAll('.plot .b[data-i="'+i+'"]')];return all}
+function place(ch){
+  const el=document.getElementById(ch.id),c=el.querySelector('.chart');
+  el.querySelectorAll('.callout,.guide,.dot,.finger,.tick,.trail,.tickmark,.cursor,.vo').forEach(x=>x.remove());
+  c.classList.toggle('dim',ch.sel!=null);el.classList.toggle('has-sel',ch.sel!=null);
+  bars(el).forEach(b=>b.classList.toggle('on',ch.sel!=null&&+b.dataset.i===ch.sel));
+  const k=K[ch.kind];c.setAttribute('aria-valuetext',ch.sel==null?'':k.text(ch.sel,ch.o).s);
+  if(ch.sel==null)return;
+  const er=el.getBoundingClientRect(),cols=colRect(el,ch.sel);if(!cols.length)return;
+  const r0=cols[0].getBoundingClientRect(),cx=r0.left+r0.width/2-er.left;
+  const plot=c.querySelector('.plot').getBoundingClientRect();
+  const t=k.text(ch.sel,ch.o);
+  const co=document.createElement('div');co.className='callout';co.innerHTML='<div class="v">'+t.v+'</div><div class="p">'+t.p+'</div>';el.appendChild(co);
+  const w=co.offsetWidth,h=co.offsetHeight,pad=12;
+  const left=ch.o.fixed?pad:Math.min(Math.max(cx-w/2,pad),er.width-w-pad);
+  const top=Math.max(6,plot.top-er.top-8-h);
+  co.style.left=left+'px';co.style.top=top+'px';
+  let barTop;
+  if(ch.kind==='soc'){const H=plot.height;barTop=plot.top-er.top+H-SOC[Math.min(ch.sel,NOW)]/100*H;
+    if(ch.sel<=NOW){const d=document.createElement('div');d.className='dot';d.style.left=cx+'px';d.style.top=barTop+'px';el.appendChild(d)}
+    else barTop=plot.bottom-er.top;}
+  else if(ch.kind==='mirror'){const up=cols[0].getBoundingClientRect();barTop=(cols[0].classList.contains('fut')?up.top:up.top)-er.top;}
+  else{const rr=ch.kind==='year'?Math.min(...[...cols[0].children].map(x=>x.getBoundingClientRect().top)):r0.top;barTop=rr-er.top}
+  const g=document.createElement('div');g.className='guide';g.style.left=Math.round(cx)+'px';g.style.top=(top+h)+'px';g.style.height=Math.max(0,barTop-(top+h)-2)+'px';el.appendChild(g);
+  if(!ch.deco)return;
+  const fy=plot.top-er.top+plot.height*.55;
+  if(ch.o.finger){const f=document.createElement('div');f.className='finger';f.style.left=cx+'px';f.style.top=fy+'px';el.appendChild(f)}
+  if(ch.o.tick){const tk=document.createElement('div');tk.className='tick';tk.textContent='tik';tk.style.left=(cx+26)+'px';tk.style.top=(fy-7)+'px';el.appendChild(tk)}
+  if(ch.o.trail){const[a,b]=ch.o.trail;const ra=colRect(el,a)[0].getBoundingClientRect();const x0=ra.left+ra.width/2-er.left;
+    const tr=document.createElement('div');tr.className='trail';tr.style.left=x0+'px';tr.style.width=(cx-x0)+'px';tr.style.top=(plot.bottom-er.top+30)+'px';el.appendChild(tr);
+    for(let i=a+1;i<=b;i++){const ri=colRect(el,i)[0].getBoundingClientRect();const m=document.createElement('div');m.className='tickmark';m.style.left=(ri.left+ri.width/2-er.left)+'px';m.style.top=(plot.bottom-er.top+31)+'px';el.appendChild(m)}
+    const tk=document.createElement('div');tk.className='tick';tk.textContent='5 tikken';tk.style.left=(x0)+'px';tk.style.top=(plot.bottom-er.top+36)+'px';el.appendChild(tk)}
+  if(ch.o.cursor){const cu=document.createElementNS('http://www.w3.org/2000/svg','svg');cu.setAttribute('viewBox','0 0 14 20');cu.setAttribute('class','cursor');cu.innerHTML='<path d="M1 1 L1 16 L5 12 L8 19 L10.5 18 L7.5 11 L13 11 Z" fill="var(--ink)" stroke="var(--surface)" stroke-width="1.2"/>';cu.style.left=(cx+2)+'px';cu.style.top=fy+'px';el.appendChild(cu)}
+  if(ch.o.vo){const cr=c.getBoundingClientRect();const v=document.createElement('div');v.className='vo';v.style.left=(cr.left-er.left-6)+'px';v.style.top=(cr.top-er.top-6)+'px';v.style.width=(cr.width+12)+'px';v.style.height=(cr.height+12)+'px';el.appendChild(v)}
+}
+const placeAll=()=>charts.forEach(place);
+let active=null;
+function select(ch,i,haptic){
+  if(active&&active!==ch){active.sel=null;place(active)}
+  active=ch;ch.deco=false;
+  if(ch.sel!==i){ch.sel=i;place(ch);if(haptic){const el=document.getElementById(ch.id);const tk=document.createElement('div');tk.className='tick';tk.textContent='tik';const cr=el.querySelector('.chart').getBoundingClientRect(),er=el.getBoundingClientRect();tk.style.right='16px';tk.style.top=(cr.bottom-er.top+2)+'px';el.appendChild(tk);setTimeout(()=>tk.remove(),260)}}
+}
+function idxAt(ch,x){const el=document.getElementById(ch.id);const r=el.querySelector('.chart .plot').getBoundingClientRect();return Math.max(0,Math.min(K[ch.kind].n-1,Math.floor((x-r.left)/r.width*K[ch.kind].n)))}
+charts.forEach(ch=>{
+  const el=document.getElementById(ch.id),c=el.querySelector('.chart');let down=null,moved=false;
+  c.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,start:ch.sel};moved=false;if(e.pointerType==='mouse'){select(ch,idxAt(ch,e.clientX),true)}});
+  c.addEventListener('pointermove',e=>{
+    if(down&&!moved&&Math.abs(e.clientX-down.x)>8&&Math.abs(e.clientX-down.x)>Math.abs(e.clientY-down.y)){moved=true;try{c.setPointerCapture(e.pointerId)}catch(_){}}
+    if(down&&moved){e.preventDefault();select(ch,idxAt(ch,e.clientX),true)}
+    else if(!down&&e.pointerType==='mouse'){select(ch,idxAt(ch,e.clientX),true)}});
+  c.addEventListener('pointerup',e=>{if(down&&!moved&&e.pointerType!=='mouse'){const i=idxAt(ch,e.clientX);if(down.start===i&&ch.sel===i){ch.sel=null;place(ch)}else select(ch,i,true)}down=null});
+  c.addEventListener('pointercancel',()=>{down=null});
+  c.addEventListener('keydown',e=>{const n=K[ch.kind].n;let i=ch.sel??NOW;
+    if(e.key==='ArrowRight'||e.key==='ArrowUp')i=Math.min(n-1,(ch.sel==null?NOW:i+1));else if(e.key==='ArrowLeft'||e.key==='ArrowDown')i=Math.max(0,(ch.sel==null?NOW:i-1));else if(e.key==='Home')i=0;else if(e.key==='End')i=n-1;
+    else if(e.key==='Escape'){ch.sel=null;place(ch);return}else return;e.preventDefault();select(ch,i,true)});
+});
+document.addEventListener('pointerdown',e=>{if(active&&!e.target.closest('.chart')){active.sel=null;place(active);active=null}});
+document.querySelectorAll('.themebar button').forEach(b=>b.addEventListener('click',()=>{
+  const t=b.dataset.t;if(t==='system')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',t);
+  document.querySelectorAll('.themebar button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));requestAnimationFrame(placeAll)}));
+const q=new URLSearchParams(location.search).get('theme');if(q){document.documentElement.setAttribute('data-theme',q)}
+const ro=new ResizeObserver(()=>placeAll());ro.observe(document.body);
+placeAll();
+}
+</script>
+</body>
+</html>
