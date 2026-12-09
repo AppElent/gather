@@ -43,6 +43,7 @@ progress fill is `ink`; no traffic-light colours.
 | `Usage-Year.dc.html` | Verbruik, year: each month of 2026 next to 2025, kWh or euro | APP-494 |
 | `Solar-Charts.dc.html` | Solar and battery with solar per hour and state of charge | APP-496 |
 | `Costs-Charts.dc.html` | Costs per month with the 2026 vs 2025 month chart | APP-494 |
+| `chart-callout_round1.html`, screenshots in `chart-callout_round1/`, `chart-callout_final.html`, screenshots in `chart-callout_final/`, companion [`chart-callout_final.md`](chart-callout_final.md) | Touch a bar chart: the bar's value in a label with a haptic tick, on every chart, phone and web. Approved 9 Dec 2026 (local HTML study, not on the canvas; round 1 also as [a Claude Artifact](https://claude.ai/artifact/8w5FEpcNstpmyY5AtvF9Ur)) | APP-1314 |
 | `canvas.json` | Positions, titles, sticky notes (brief and rationale) | |
 
 The artboards are a visual reference. Build from this companion and the phone's
