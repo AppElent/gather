@@ -18,10 +18,19 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { en } from '../../i18n/messages/en'
 import { mount as mountOnce, settle } from '../../testing/dom'
-import { byTestId, energyState, resetEnergyState, usagePeriod } from './energy-test-mocks'
+import {
+  byTestId,
+  energyState,
+  resetEnergyState,
+  tapChart,
+  usagePeriod,
+} from './energy-test-mocks'
 import { EnergyUsageScreen } from './energy-usage-screen'
 
 vi.mock('react-native', async () => (await import('./energy-test-mocks')).reactNativeMock())
+vi.mock('react-native-reanimated', async () =>
+  (await import('./energy-test-mocks')).reanimatedMock(),
+)
 vi.mock('react-native-svg', async () => (await import('./energy-test-mocks')).svgMock())
 vi.mock('react-native-gesture-handler', async () =>
   (await import('./energy-test-mocks')).gestureHandlerMock(),
@@ -185,7 +194,7 @@ test('Month draws a bar per day, the days to come dashed', async () => {
 test('Year compares the completed months with the year before', () => {
   const view = mount(createElement(EnergyUsageScreen, { initialRange: 'year' }))
   const chart = byTestId('energy-usage-year')
-  expect(chart?.getAttribute('role')).toBe('image')
+  expect(chart?.getAttribute('role')).toBe('adjustable')
   expect(chart?.getAttribute('aria-label')).toContain('2025')
   expect(byTestId('energy-usage-year-rows')).not.toBeNull()
   expect(byTestId('energy-usage-period-next')?.hasAttribute('disabled')).toBe(true)
@@ -276,7 +285,7 @@ test('stepping through the chart selects an hour, says its value and ticks once 
   key('ArrowRight')
   await settle()
   expect(byTestId('energy-usage-hours-callout')?.textContent).toContain('13:00–14:00')
-  expect(byTestId('energy-usage-hours-callout')?.textContent).toContain('so far')
+  expect(byTestId('energy-usage-hours-callout')?.textContent).toContain('Not known yet')
   key('ArrowLeft')
   await settle()
   expect(chart.getAttribute('aria-valuetext')).toBe('12:00–13:00, 0.40 kWh used')
@@ -287,6 +296,35 @@ test('stepping through the chart selects an hour, says its value and ticks once 
   button(en.energy.usage.week)?.click()
   await settle()
   expect(document.querySelector('[data-testid$="-callout"]')).toBeNull()
+  view.unmount()
+})
+
+test('the year, its gas and the charge level say their bar too', async () => {
+  energyState.queries['energyUsage:day'] = hourlyDay()
+  energyState.queries['energyUsage:month'] = (args: { month: string }) => {
+    const period = usagePeriod({
+      days: energyMonthDays(args.month),
+      lastDay: args.month < '2026-11' ? `${args.month}-31` : '2026-11-22',
+      kwhPerDay: args.month < '2026-01' ? 12 : 10,
+      channels: { gas: true },
+    })
+    for (const day of period.days) if (day.hasData) day.gasM3 = 2 as never
+    period.totals.gasM3 = 60 as never
+    return period
+  }
+  const view = mount(createElement(EnergyUsageScreen))
+  tapChart('energy-soc-chart', 25)
+  expect(byTestId('energy-soc-chart-callout')?.textContent).toContain('25%')
+  expect(byTestId('energy-soc-dot')).not.toBeNull()
+  button(en.energy.usage.year)?.click()
+  await settle()
+  expect(byTestId('energy-soc-dot')).toBeNull()
+  tapChart('energy-usage-year', 30)
+  expect(byTestId('energy-usage-year-callout')?.textContent).toContain('February')
+  expect(byTestId('energy-usage-year-callout')?.textContent).toContain('kWh')
+  tapChart('energy-usage-gas', 30)
+  expect(byTestId('energy-usage-year-callout')).toBeNull()
+  expect(byTestId('energy-usage-gas-callout')?.textContent).toContain('m³')
   view.unmount()
 })
 

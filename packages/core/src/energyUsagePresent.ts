@@ -18,7 +18,7 @@ import {
   formatEnergyEuro,
   formatEnergyNumber,
 } from './energyPresent'
-import { energyHourLabel, formatEnergyPrice } from './energyPricePresent'
+import { energyHourLabel } from './energyPricePresent'
 import {
   addEnergyMonths,
   addEnergyWeeks,
@@ -55,6 +55,8 @@ export interface UsageSlot {
   /** The day (`YYYY-MM-DD`) of a day slot, or the day an hour is in. */
   day: string
   state: UsageSlotState
+  /** Whether it has a figure; a running slot may not have one yet. */
+  measured: boolean
   /** What came from the grid. */
   gridKwh: number
   /** What came from solar and battery: the rest of what the home used. */
@@ -145,6 +147,7 @@ export function usageHourSlots(
       hourStart,
       day,
       state,
+      measured: known,
       ...(known && hour
         ? split(hour)
         : { gridKwh: 0, selfKwh: 0, exportKwh: 0 }),
@@ -191,6 +194,7 @@ export function usageDaySlots(
       hourStart: null,
       day: row.day,
       state,
+      measured: known,
       ...(known ? split(row) : { gridKwh: 0, selfKwh: 0, exportKwh: 0 }),
       importCents: cost ? cost.importCents : null,
       exportCents: cost ? Math.abs(cost.exportCents) : null,
@@ -321,76 +325,6 @@ export function usageWeekdayShort(day: string, locale: string): string {
 
 const kwhText = (value: number, locale: string, decimals = 2) =>
   formatEnergyNumber(value, locale, decimals)
-
-/**
- * The callout of one bar (APP-1314's grammar): line 1 the value(s) with
- * their unit, line 2 the slot. `spoken` is both as one sentence, for
- * VoiceOver and `aria-valuetext`.
- */
-export function usageCallout(
-  slot: UsageSlot,
-  measure: UsageMeasure,
-  words: EnergyWords,
-  locale: string,
-): { value: string; period: string; spoken: string } {
-  const usage = words.usage
-  const isHour = slot.hourStart !== null
-  const when = isHour
-    ? usageHourRange(slot.hourStart as number, slot.day, locale)
-    : usageDayName(slot.day, locale)
-  const extras: string[] = []
-  if (
-    isHour &&
-    measure !== 'gas' &&
-    slot.importEurPerKwh !== null &&
-    slot.state !== 'missing'
-  ) {
-    extras.push(
-      fmt(usage.calloutPrice, {
-        price: formatEnergyPrice(slot.importEurPerKwh, locale),
-      }),
-    )
-  }
-  if (slot.state === 'running') extras.push(usage.calloutSoFar)
-  const period = [when, ...extras].join(' · ')
-  let value: string
-  if (slot.state === 'future') value = usage.calloutNotYet
-  else if (slot.state === 'missing') value = usage.calloutNoData
-  else if (measure === 'gas') {
-    value =
-      slot.gasM3 === null
-        ? usage.calloutNoData
-        : fmt(usage.calloutGas, { m3: formatEnergyNumber(slot.gasM3, locale, 2) })
-  } else if (measure === 'euro') {
-    value =
-      slot.importCents === null
-        ? usage.costNotAvailable
-        : [
-            fmt(usage.calloutGridCost, {
-              cost: formatEnergyEuro(slot.importCents, locale),
-            }),
-            ...((slot.exportCents ?? 0) >= 1
-              ? [
-                  fmt(usage.calloutEarned, {
-                    cost: formatEnergyEuro(slot.exportCents ?? 0, locale),
-                  }),
-                ]
-              : []),
-          ].join(' · ')
-  } else {
-    const used = slot.gridKwh + slot.selfKwh
-    value = [
-      fmt(usage.calloutUsed, { kwh: kwhText(used, locale) }),
-      ...(slot.selfKwh >= TINY_KWH
-        ? [fmt(usage.calloutSolar, { kwh: kwhText(slot.selfKwh, locale) })]
-        : []),
-      ...(slot.exportKwh >= TINY_KWH
-        ? [fmt(usage.calloutReturned, { kwh: kwhText(slot.exportKwh, locale) })]
-        : []),
-    ].join(' · ')
-  }
-  return { value, period, spoken: `${period}, ${value}` }
-}
 
 /** The bar a keyboard or VoiceOver lands on first: the running one, or the last with a figure. */
 export function usageFirstFocus(slots: readonly UsageSlot[]): number {

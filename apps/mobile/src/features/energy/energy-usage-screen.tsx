@@ -31,6 +31,8 @@ import {
 import {
   capitalise,
   compareYears,
+  energyAmountValues,
+  energyYearPairValues,
   formatEnergyDate,
   formatEnergyEuro,
   formatEnergyNumber,
@@ -61,7 +63,14 @@ import {
 import type { FunctionReturnType } from 'convex/server'
 import { Stack, useRouter } from 'expo-router'
 import { type ReactNode, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
@@ -73,7 +82,13 @@ import { fmt, useI18n } from '../../i18n'
 import { moduleHref } from '../../modules/moduleDestination'
 import { RADIUS, SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { InsetList, InsetRow } from '../../ui/inset-list'
+import { isAccessibilityTextSize } from '../../ui/text-scale'
 import { EnergyChargeCard } from './components/energy-charge-card'
+import { EnergyChartHead } from './components/energy-chart-head'
+import {
+  type EnergyChartSelection,
+  useEnergyChartSelection,
+} from './components/energy-chart-selection'
 import { EnergyCompareCard } from './components/energy-compare-card'
 import { EnergyDayBars } from './components/energy-day-bars'
 import { type EnergyFact, EnergyFactGrid } from './components/energy-fact-grid'
@@ -93,9 +108,7 @@ export type EnergyUsageUnit = 'kwh' | 'euro'
 
 type Period = NonNullable<FunctionReturnType<typeof api.energyUsage.day>>
 type Words = ReturnType<typeof useI18n>['t']['energy']
-
-/** One selected bar per screen: touching another chart moves it there. */
-type Selection = { chart: 'usage' | 'gas'; index: number } | null
+type Selection = ReturnType<typeof useEnergyChartSelection>
 
 /** The same day `amount` months on, at most the month's last day and today. */
 function shiftMonths(day: string, amount: number, today: string): string {
@@ -161,11 +174,11 @@ export function EnergyUsageScreen({
     return today
   })
   const [unit, setUnit] = useState<EnergyUsageUnit>(initialUnit)
-  const [selection, setSelection] = useState<Selection>(null)
+  const selection = useEnergyChartSelection()
   const year = Number(anchor.slice(0, 4))
 
   const go = (next: string) => {
-    setSelection(null)
+    selection.clear()
     setAnchor(next > today ? today : next)
   }
   const stepper =
@@ -220,7 +233,7 @@ export function EnergyUsageScreen({
         ? energyMonthOf(energyWeekDays(energyWeekOf(anchor))[3] ?? anchor)
         : undefined
   const chooseUnit = (next: EnergyUsageUnit) => {
-    setSelection(null)
+    selection.clear()
     setUnit(next)
   }
 
@@ -234,6 +247,7 @@ export function EnergyUsageScreen({
         }}
       />
       <ScrollView
+        {...selection.beside}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={[
@@ -250,13 +264,19 @@ export function EnergyUsageScreen({
           ]}
           value={range}
           onChange={(next) => {
-            setSelection(null)
+            selection.clear()
             setRange(next)
           }}
         />
         <EnergyPeriodStepper testID="energy-usage-period" {...stepper} />
         {range === 'year' ? (
-          <YearView year={year} today={today} unit={unit} onUnit={chooseUnit} />
+          <YearView
+            year={year}
+            today={today}
+            unit={unit}
+            onUnit={chooseUnit}
+            selection={selection}
+          />
         ) : (
           <PeriodView
             kind={range}
@@ -265,7 +285,6 @@ export function EnergyUsageScreen({
             unit={unit}
             onUnit={chooseUnit}
             selection={selection}
-            onSelection={setSelection}
           />
         )}
         <InsetList>
@@ -365,7 +384,6 @@ function PeriodView({
   unit,
   onUnit,
   selection,
-  onSelection,
 }: {
   kind: UsagePeriodKind
   period: string
@@ -373,7 +391,6 @@ function PeriodView({
   unit: EnergyUsageUnit
   onUnit: (unit: EnergyUsageUnit) => void
   selection: Selection
-  onSelection: (selection: Selection) => void
 }) {
   const tokens = useTokens('home')
   const router = useRouter()
@@ -578,10 +595,8 @@ function PeriodView({
   const missing = usageMissingNote(slots, words, locale)
   if (missing) notes.push(missing)
 
-  const usageSelected = selection?.chart === 'usage' ? selection.index : null
-  const gasSelected = selection?.chart === 'gas' ? selection.index : null
-  const select = (chart: 'usage' | 'gas') => (index: number | null) =>
-    onSelection(index === null ? null : { chart, index })
+  const usageSelection = selection.of('usage')
+  const gasSelection = selection.of('gas')
 
   const chartTitle =
     kind === 'day'
@@ -634,8 +649,8 @@ function PeriodView({
       />
       {kind !== 'day' || withHours ? (
         <View style={[styles.card, { backgroundColor: tokens.surface }]}>
-          <ChartHead title={chartTitle} hidden={usageSelected !== null}>
-            <View style={styles.unit}>
+          <ChartHead title={chartTitle} selection={usageSelection}>
+            <UnitSlot>
               <Segmented<EnergyUsageUnit>
                 compact
                 options={[
@@ -652,7 +667,7 @@ function PeriodView({
                 value={measure}
                 onChange={onUnit}
               />
-            </View>
+            </UnitSlot>
           </ChartHead>
           <EnergyUsageChart
             testID={kind === 'day' ? 'energy-usage-hours' : 'energy-usage-days'}
@@ -662,8 +677,7 @@ function PeriodView({
             downHeight={kind === 'day' ? 40 : 36}
             label={sentence}
             ticks={ticks}
-            selected={usageSelected}
-            onSelect={select('usage')}
+            selection={usageSelection}
           />
           <UsageLegend
             kind={kind}
@@ -697,6 +711,7 @@ function PeriodView({
           today={today}
           hours={answer.hours}
           now={now}
+          selection={selection.of('charge')}
         />
       ) : null}
       {showGas ? (
@@ -704,7 +719,7 @@ function PeriodView({
           testID="energy-usage-gas-card"
           style={[styles.card, { backgroundColor: tokens.surface }]}
         >
-          <ChartHead title={gasTitle} hidden={gasSelected !== null}>
+          <ChartHead title={gasTitle} selection={gasSelection}>
             <Text style={[TYPE.footnote, { color: tokens.muted }]}>
               {words.units.m3}
             </Text>
@@ -717,8 +732,7 @@ function PeriodView({
             downHeight={0}
             label={fmt(words.usage.gasLabel, { title: gasTitle, total: gasTotal })}
             ticks={ticks}
-            selected={gasSelected}
-            onSelect={select('gas')}
+            selection={gasSelection}
           />
           <Text style={[TYPE.subhead, { color: tokens.ink }]}>{gasTotal}</Text>
         </View>
@@ -807,11 +821,13 @@ function YearView({
   today,
   unit,
   onUnit,
+  selection,
 }: {
   year: number
   today: string
   unit: EnergyUsageUnit
   onUnit: (unit: EnergyUsageUnit) => void
+  selection: Selection
 }) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
@@ -880,6 +896,8 @@ function YearView({
       })
     : `${fmt(words.usage.perMonth, { year, previous: year - 1 })}. ${words.usage.yearNoCompare}`
 
+  const yearSelection = selection.of('year')
+  const gasSelection = selection.of('gas')
   const gas = series.gas.current
   const showGas = gas.some((each) => each !== null && each > 0)
   const gasTotal = fmt(
@@ -905,8 +923,9 @@ function YearView({
       <View style={[styles.card, { backgroundColor: tokens.surface }]}>
         <ChartHead
           title={fmt(words.usage.perMonth, { year, previous: year - 1 })}
+          selection={yearSelection}
         >
-          <View style={styles.unit}>
+          <UnitSlot>
             <Segmented<EnergyUsageUnit>
               compact
               options={[
@@ -920,12 +939,24 @@ function YearView({
               value={unit}
               onChange={onUnit}
             />
-          </View>
+          </UnitSlot>
         </ChartHead>
         <EnergyYearChart
           testID="energy-usage-year"
           previous={values.previous}
           current={values.current}
+          values={energyYearPairValues(
+            {
+              year,
+              previous: values.previous,
+              current: values.current,
+              runningIndex: series.runningIndex,
+            },
+            unit,
+            words,
+            locale,
+          )}
+          selection={yearSelection}
           runningIndex={series.runningIndex}
           monthLabels={initials}
           height={130}
@@ -987,7 +1018,7 @@ function YearView({
           testID="energy-usage-gas-card"
           style={[styles.card, { backgroundColor: tokens.surface }]}
         >
-          <ChartHead title={words.usage.gasPerMonth}>
+          <ChartHead title={words.usage.gasPerMonth} selection={gasSelection}>
             <Text style={[TYPE.footnote, { color: tokens.muted }]}>
               {words.units.m3}
             </Text>
@@ -1000,6 +1031,14 @@ function YearView({
               future:
                 series.runningIndex !== null && index > series.runningIndex,
             }))}
+            values={energyAmountValues(
+              { slot: 'month', year, runningIndex: series.runningIndex },
+              gas,
+              'm3',
+              words,
+              locale,
+            )}
+            selection={gasSelection}
             height={72}
             label={fmt(words.usage.gasLabel, {
               title: words.usage.gasPerMonth,
@@ -1014,30 +1053,41 @@ function YearView({
   )
 }
 
-/**
- * A chart card's header: its title and, at the right, the unit or the kWh / €
- * switch. A selected bar's label covers it, so it fades out.
- */
+/** The kWh / € switch's width: "kWh" fits its half on one line. */
+function UnitSlot({ children }: { children: ReactNode }) {
+  const { fontScale } = useWindowDimensions()
+  const width = isAccessibilityTextSize(fontScale)
+    ? ('100%' as const)
+    : 120 * Math.max(1, fontScale)
+  return <View style={{ width }}>{children}</View>
+}
+
+/** The title and, at the right, the unit or the kWh / € switch. */
 function ChartHead({
   title,
-  hidden = false,
+  selection,
   children,
 }: {
   title: string
-  hidden?: boolean
+  selection: EnergyChartSelection
   children?: ReactNode
 }) {
   const tokens = useTokens('home')
+  const { fontScale } = useWindowDimensions()
+  // At the accessibility text sizes the switch goes under the title.
+  const stacked = isAccessibilityTextSize(fontScale)
   return (
-    <View style={[styles.head, hidden && styles.hidden]}>
-      <Text
-        accessibilityRole="header"
-        style={[TYPE.bodyStrong, styles.flex, { color: tokens.ink }]}
-      >
-        {title}
-      </Text>
-      {children}
-    </View>
+    <EnergyChartHead selection={selection}>
+      <View style={[styles.flex, stacked ? styles.headStack : styles.headRow]}>
+        <Text
+          accessibilityRole="header"
+          style={[TYPE.bodyStrong, !stacked && styles.flex, { color: tokens.ink }]}
+        >
+          {title}
+        </Text>
+        {children}
+      </View>
+    </EnergyChartHead>
   )
 }
 
@@ -1074,14 +1124,8 @@ const styles = StyleSheet.create({
     paddingBottom: SPACE[3],
     gap: SPACE[2],
   },
-  head: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE[2],
-    minHeight: 36,
-  },
-  hidden: { opacity: 0 },
   flex: { flex: 1 },
-  unit: { width: 104 },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE[2] },
+  headStack: { gap: SPACE[2] },
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
 })

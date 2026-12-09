@@ -12,7 +12,6 @@ import {
   type UsageDayRow,
   type UsageHourRow,
   usageBars,
-  usageCallout,
   usageComparePlan,
   usageCompareSentence,
   usageCompareTitle,
@@ -163,41 +162,7 @@ describe('the stacked bar', () => {
   })
 })
 
-describe('the callout', () => {
-  test('an hour says what was used, what came from the sun and the price', () => {
-    const slots = usageHourSlots(
-      DAY,
-      [hour(10, { importKwh: 0.26, consumptionKwh: 0.48 })],
-      at(23),
-    )
-    const callout = usageCallout(slots[10] as never, 'kwh', nl.energy, 'nl')
-    expect(callout.value).toBe('0,48 kWh verbruikt · 0,22 kWh zon')
-    expect(callout.period.replace(/\u00a0/g, ' ')).toBe('10:00–11:00 · € 0,24 per kWh')
-    expect(callout.spoken).toBe(`${callout.period}, ${callout.value}`)
-  })
-
-  test('the running hour says so far, an hour to come is not known yet', () => {
-    const slots = usageHourSlots(DAY, [hour(19)], at(19) + 60_000)
-    expect(usageCallout(slots[19] as never, 'kwh', en.energy, 'en').period).toBe(
-      '19:00–20:00 · €0.24 per kWh · so far',
-    )
-    expect(usageCallout(slots[20] as never, 'kwh', en.energy, 'en').value).toBe(
-      'Not known yet',
-    )
-    expect(usageCallout(slots[3] as never, 'kwh', en.energy, 'en').value).toBe('No data')
-    expect(usageCallout(slots[23] as never, 'kwh', en.energy, 'en').period).toContain(
-      '23:00–24:00',
-    )
-  })
-
-  test('in euro and for gas', () => {
-    const [slot] = usageDaySlots([day('2026-12-08')], '2026-12-09')
-    expect(usageCallout(slot as never, 'euro', en.energy, 'en').value).toBe(
-      '€2.50 from the grid · €0.20 earned',
-    )
-    expect(usageCallout(slot as never, 'gas', en.energy, 'en').value).toBe('2.00 m³')
-  })
-
+describe('the first focus', () => {
   test('focus lands on the running bar, else the last with a figure', () => {
     const slots = usageHourSlots(DAY, [hour(0), hour(1)], at(19) + 1)
     expect(usageFirstFocus(slots)).toBe(19)

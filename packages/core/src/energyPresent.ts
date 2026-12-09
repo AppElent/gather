@@ -653,6 +653,9 @@ export function energyChannelRows<
   return rows
 }
 
+// What touching a bar says (APP-1314).
+export * from './energyCalloutPresent'
+
 // -- Prices (APP-493) --------------------------------------------------------------
 export * from './energyPricePresent'
 

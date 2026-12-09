@@ -8,6 +8,7 @@ import {
   energyPriceChart,
   energyPriceSourceName,
   energyPriceStateLine,
+  energyPriceValues,
   energyTomorrowLine,
   formatEnergyPrice,
 } from '@gather/core/energy-present'
@@ -121,7 +122,20 @@ function Prices({ view, now }: { view: EnergyPriceView; now: number }) {
             sentence={chart.sentence}
             legend={chart.legend}
           >
-            <PriceBars bars={chart.bars} height={150} highlight />
+            <PriceBars
+              key={tab}
+              testId="energy-prices-chart"
+              bars={chart.bars}
+              values={energyPriceValues(
+                prices,
+                tab === 'today' ? now : null,
+                words,
+                locale,
+              )}
+              label={chart.sentence}
+              height={150}
+              highlight
+            />
           </ChartFigure>
           {note ? (
             <p className="m-0 px-1 text-sm text-[var(--muted)]">{note}</p>

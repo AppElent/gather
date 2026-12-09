@@ -1,37 +1,26 @@
 /**
  * Verbruik's charts on the web (APP-1313, `designs/energy/usage_final.md`):
- * the stacked bar chart with APP-1314's callout, and Vergeleken.
- *
- * The chart is one `role="slider"` element whose label is the answer in
- * words and whose value is the selected bar in words. Hover shows a bar's
- * callout and leaving hides it unless a click pinned it; a tap pins it. With
- * the keyboard, focus lands on the running bar (or the last with data),
- * ← → step, Home / End go to the ends and Esc closes. The bars and the
- * visible callout are hidden from screen readers: the slider says the same.
+ * the stacked bar chart, which shows a bar's value as every Energy chart does
+ * (`ChartSlider`), and Vergeleken.
  */
 import {
+  energyUsageValues,
   type UsageCompareRow,
   type UsageMeasure,
   type UsageSlot,
   usageBars,
-  usageCallout,
   usageCompareSentence,
   usageCompareValue,
   usageCompareWidths,
-  usageFirstFocus,
 } from '@gather/core/energy-present'
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useI18n } from '../../lib/i18n'
+import { barOpacity, ChartSlider } from './energyChartSlider'
 import { FUTURE_BAR, HatchFill, MISSING_BAR } from './energyShared'
 
 const FUTURE_SHARE = 0.28
 const MISSING_SHARE = 0.5
-const DIMMED = 0.32
 
-/**
- * The bars of one period. `selected` is the pinned bar, held by the page so
- * a change of period or unit clears it; hover only shows.
- */
+/** The bars of one period. */
 export function UsageChart({
   slots,
   measure,
@@ -39,9 +28,6 @@ export function UsageChart({
   downHeight,
   label,
   ticks,
-  selected,
-  onSelect,
-  onShown,
   testId,
 }: {
   slots: readonly UsageSlot[]
@@ -51,26 +37,10 @@ export function UsageChart({
   /** The answer in words: the slider's name. */
   label: string
   ticks: readonly string[]
-  selected: number | null
-  onSelect: (index: number | null) => void
-  /** Whether a callout shows, so the card's header can make room. */
-  onShown?: (shown: boolean) => void
   testId?: string
 }) {
   const { messages, locale } = useI18n()
-  const words = messages.energy
-  const [hover, setHover] = useState<number | null>(null)
-  // A click focuses the chart too; only keyboard focus picks the first bar.
-  const pointing = useRef(false)
-  const select = onSelect
-
   const bars = usageBars(slots, measure)
-  const shown = hover ?? selected
-  const isShown = shown !== null
-  useEffect(() => {
-    onShown?.(isShown)
-  }, [isShown, onShown])
-  const last = slots.length - 1
   const gap = bars.length > 26 ? 2 : 3
   const maxAbove = Math.max(0, ...bars.map((bar) => bar.lower + bar.upper))
   const maxBelow = Math.max(0, ...bars.map((bar) => bar.below))
@@ -90,173 +60,79 @@ export function UsageChart({
     return px(bar.lower + bar.upper)
   }
 
-  const slot = shown !== null ? slots[shown] : undefined
-  const callout = slot ? usageCallout(slot, measure, words, locale) : null
-  const selectedSlot = selected !== null ? slots[selected] : undefined
-  const spoken = selectedSlot
-    ? usageCallout(selectedSlot, measure, words, locale).spoken
-    : undefined
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const from = selected ?? usageFirstFocus(slots)
-    let next: number | null
-    switch (event.key) {
-      case 'ArrowLeft':
-      case 'ArrowDown':
-        next = selected === null ? from : Math.max(0, from - 1)
-        break
-      case 'ArrowRight':
-      case 'ArrowUp':
-        next = selected === null ? from : Math.min(last, from + 1)
-        break
-      case 'Home':
-        next = 0
-        break
-      case 'End':
-        next = last
-        break
-      case 'Escape':
-        if (selected === null) return
-        next = null
-        break
-      default:
-        return
-    }
-    event.preventDefault()
-    setHover(null)
-    select(next)
-  }
-
-  // Where the callout sits: over its bar, kept inside the chart at the ends.
-  const centre = shown !== null ? ((shown + 0.5) / slots.length) * 100 : 0
-  const align =
-    centre < 18 ? 'left-0' : centre > 82 ? 'right-0' : '-translate-x-1/2'
-
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a chart has no native slider element; the role carries the keyboard model.
-    <div
-      data-testid={testId}
-      role="slider"
-      tabIndex={0}
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={last}
-      aria-valuenow={selected ?? undefined}
-      aria-valuetext={spoken}
-      onKeyDown={onKeyDown}
-      onPointerDown={() => {
-        pointing.current = true
-      }}
-      onFocus={() => {
-        if (!pointing.current && selected === null && slots.length > 0) {
-          select(usageFirstFocus(slots))
-        }
-        pointing.current = false
-      }}
-      onPointerLeave={() => setHover(null)}
-      className="relative grid rounded-[var(--radius-control)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--surface)]"
+    <ChartSlider
+      testId={testId}
+      values={energyUsageValues(slots, measure, messages.energy, locale)}
+      label={label}
+      gap={gap}
+      lineEnd={(index) => upHeight - aboveHeight(index)}
     >
-      {callout && shown !== null ? (
-        <div
-          aria-hidden="true"
-          data-testid={testId ? `${testId}-callout` : undefined}
-          className={`pointer-events-none absolute bottom-full z-10 mb-1 grid max-w-[90%] rounded-[12px] bg-[var(--surface-2)] px-2.5 py-1.5 text-left ${align}`}
-          style={
-            align === '-translate-x-1/2' ? { left: `${centre}%` } : undefined
-          }
-        >
-          <span className="text-sm font-semibold tabular-nums whitespace-nowrap">
-            {callout.value}
-          </span>
-          <span className="text-xs text-[var(--muted)] whitespace-nowrap">
-            {callout.period}
-          </span>
-        </div>
-      ) : null}
-      {shown !== null ? (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 w-px bg-[var(--ink)]"
-          style={{
-            left: `${centre}%`,
-            height: Math.max(0, upHeight - aboveHeight(shown)),
-          }}
-        />
-      ) : null}
-      <div aria-hidden="true" className="flex items-end" style={{ height: upHeight, gap }}>
-        {bars.map((bar, index) => {
-          const dim = shown !== null && shown !== index ? DIMMED : 1
-          const height = aboveHeight(index)
-          const look =
-            bar.state === 'future'
-              ? FUTURE_BAR
-              : bar.state === 'missing'
-                ? MISSING_BAR
-                : bar.state === 'running'
-                  ? 'border-2 border-[var(--ink)]'
-                  : ''
-          return (
-            // biome-ignore lint/a11y/noStaticElementInteractions: the slider around the bars is the keyboard and screen reader route.
-            // biome-ignore lint/a11y/useKeyWithClickEvents: the slider around the bars handles the keys.
-            <span
-              key={bar.key}
-              data-bar={bar.state}
-              data-opacity={dim}
-              onPointerEnter={() => setHover(index)}
-              onClick={() => select(selected === index ? null : index)}
-              className="flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-end"
-              style={{ opacity: dim }}
-            >
-              <span
-                className={`flex flex-col overflow-hidden rounded-t-[3px] ${look}`}
-                style={{ height }}
-              >
-                {bar.state === 'past' && bar.upper > 0 ? (
+      {(shown) => (
+        <>
+          <div className="flex items-end" style={{ height: upHeight, gap }}>
+            {bars.map((bar, index) => {
+              const height = aboveHeight(index)
+              const look =
+                bar.state === 'future'
+                  ? FUTURE_BAR
+                  : bar.state === 'missing'
+                    ? MISSING_BAR
+                    : bar.state === 'running'
+                      ? 'border-2 border-[var(--ink)]'
+                      : ''
+              return (
+                <span
+                  key={bar.key}
+                  data-bar={bar.state}
+                  className="flex h-full min-w-0 flex-1 flex-col justify-end"
+                  style={{ opacity: barOpacity(shown, index) }}
+                >
                   <span
-                    className="block shrink-0 bg-[var(--energy-solar)]"
-                    style={{ height: px(bar.upper) }}
-                  />
-                ) : null}
-                {bar.state === 'past' && bar.lower > 0 ? (
-                  <span className="block flex-1 bg-[var(--ink)]" />
-                ) : null}
-              </span>
-            </span>
-          )
-        })}
-      </div>
-      <div aria-hidden="true" className="h-px bg-[var(--hair-strong)]" />
-      {showBelow ? (
-        <div aria-hidden="true" className="flex items-start" style={{ height: downHeight, gap }}>
-          {bars.map((bar, index) => (
-            // biome-ignore lint/a11y/noStaticElementInteractions: as the bars above.
-            // biome-ignore lint/a11y/useKeyWithClickEvents: as the bars above.
-            <span
-              key={bar.key}
-              onPointerEnter={() => setHover(index)}
-              onClick={() => select(selected === index ? null : index)}
-              className="flex h-full min-w-0 flex-1 cursor-pointer flex-col"
-              style={{ opacity: shown !== null && shown !== index ? DIMMED : 1 }}
-            >
-              <span
-                className="block overflow-hidden rounded-b-[3px]"
-                style={{ height: px(bar.below) }}
-              >
-                {bar.below > 0 ? <HatchFill /> : null}
-              </span>
-            </span>
-          ))}
-        </div>
-      ) : null}
-      <div
-        aria-hidden="true"
-        className="mt-1 flex justify-between text-xs text-[var(--muted)] tabular-nums"
-      >
-        {ticks.map((tick, index) => (
-          <span key={`${tick}-${index}`}>{tick}</span>
-        ))}
-      </div>
-    </div>
+                    className={`flex flex-col overflow-hidden rounded-t-[3px] ${look}`}
+                    style={{ height }}
+                  >
+                    {bar.state === 'past' && bar.upper > 0 ? (
+                      <span
+                        className="block shrink-0 bg-[var(--energy-solar)]"
+                        style={{ height: px(bar.upper) }}
+                      />
+                    ) : null}
+                    {bar.state === 'past' && bar.lower > 0 ? (
+                      <span className="block flex-1 bg-[var(--ink)]" />
+                    ) : null}
+                  </span>
+                </span>
+              )
+            })}
+          </div>
+          <div className="h-px bg-[var(--hair-strong)]" />
+          {showBelow ? (
+            <div className="flex items-start" style={{ height: downHeight, gap }}>
+              {bars.map((bar, index) => (
+                <span
+                  key={bar.key}
+                  className="flex h-full min-w-0 flex-1 flex-col"
+                  style={{ opacity: barOpacity(shown, index) }}
+                >
+                  <span
+                    className="block overflow-hidden rounded-b-[3px]"
+                    style={{ height: px(bar.below) }}
+                  >
+                    {bar.below > 0 ? <HatchFill /> : null}
+                  </span>
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <div className="mt-1 flex justify-between text-xs text-[var(--muted)] tabular-nums">
+            {ticks.map((tick, index) => (
+              <span key={`${tick}-${index}`}>{tick}</span>
+            ))}
+          </div>
+        </>
+      )}
+    </ChartSlider>
   )
 }
 

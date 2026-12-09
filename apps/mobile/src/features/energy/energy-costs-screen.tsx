@@ -24,6 +24,8 @@ import {
 import {
   capitalise,
   compareYears,
+  energyAmountValues,
+  energyYearPairValues,
   formatEnergyDate,
   formatEnergyEuro,
   formatEnergyNumber,
@@ -45,6 +47,8 @@ import { moduleHref } from '../../modules/moduleDestination'
 import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { InsetList, InsetRow } from '../../ui/inset-list'
+import { EnergyChartHead } from './components/energy-chart-head'
+import { useEnergyChartSelection } from './components/energy-chart-selection'
 import { EnergyDayBars } from './components/energy-day-bars'
 import { EnergyChartLegend } from './components/energy-mirror-chart'
 import { EnergyPeriodStepper } from './components/energy-period-stepper'
@@ -69,6 +73,13 @@ export function EnergyCostsScreen({ initialMonth }: { initialMonth?: string }) {
     initialMonth && initialMonth <= thisMonth ? initialMonth : thisMonth,
   )
   const [method, setMethod] = useState<Method>('with')
+  const selection = useEnergyChartSelection()
+  const perDaySelection = selection.of('days')
+  const perMonthSelection = selection.of('year')
+  const changeMonth = (by: number) => {
+    selection.clear()
+    setMonth(addEnergyMonths(month, by))
+  }
   const data = useQuery(api.energyUsage.month, {
     groupSlug: group.slug,
     month,
@@ -245,7 +256,10 @@ export function EnergyCostsScreen({ initialMonth }: { initialMonth?: string }) {
               { value: 'without', label: words.costs.withoutNet },
             ]}
             value={method}
-            onChange={setMethod}
+            onChange={(next) => {
+              selection.clear()
+              setMethod(next)
+            }}
           />
         ) : null}
 
@@ -257,12 +271,22 @@ export function EnergyCostsScreen({ initialMonth }: { initialMonth?: string }) {
         />
 
         <View style={[styles.card, { backgroundColor: tokens.surface }]}>
-          <Text style={[TYPE.subhead, { color: tokens.muted }]}>
-            {words.costs.perDay}
-          </Text>
+          <EnergyChartHead selection={perDaySelection}>
+            <Text style={[TYPE.subhead, { color: tokens.muted }]}>
+              {words.costs.perDay}
+            </Text>
+          </EnergyChartHead>
           <EnergyDayBars
             testID="energy-costs-days"
             bars={bars}
+            values={energyAmountValues(
+              { slot: 'day', days: data.days.map((day) => day.day), today },
+              bars.map((bar) => bar.value),
+              'euro',
+              words,
+              locale,
+            )}
+            selection={perDaySelection}
             height={80}
             label={perDayLabel}
             ticks={dayTicks(bars.length)}
@@ -278,7 +302,7 @@ export function EnergyCostsScreen({ initialMonth }: { initialMonth?: string }) {
         </View>
 
         <View style={[styles.card, { backgroundColor: tokens.surface }]}>
-          <View style={styles.head}>
+          <EnergyChartHead selection={perMonthSelection}>
             <Text style={[TYPE.subhead, styles.flex, { color: tokens.muted }]}>
               {fmt(words.costs.perMonth, { year, previous: year - 1 })}
             </Text>
@@ -304,9 +328,16 @@ export function EnergyCostsScreen({ initialMonth }: { initialMonth?: string }) {
               </Text>
               <UI_ICONS.ChevronRight size={14} color={tokens.muted} strokeWidth={2.6} />
             </Pressable>
-          </View>
+          </EnergyChartHead>
           <EnergyYearChart
             testID="energy-costs-year"
+            values={energyYearPairValues(
+              { year, ...yearCents, runningIndex: series.runningIndex },
+              'euro',
+              words,
+              locale,
+            )}
+            selection={perMonthSelection}
             previous={yearCents.previous}
             current={yearCents.current}
             runningIndex={series.runningIndex}
@@ -393,6 +424,7 @@ export function EnergyCostsScreen({ initialMonth }: { initialMonth?: string }) {
         }}
       />
       <ScrollView
+        {...selection.beside}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={[
@@ -405,8 +437,8 @@ export function EnergyCostsScreen({ initialMonth }: { initialMonth?: string }) {
           label={capitalise(formatEnergyDate(month, locale, 'monthYear'))}
           previousLabel={words.costs.previousMonth}
           nextLabel={words.costs.nextMonth}
-          onPrevious={() => setMonth(addEnergyMonths(month, -1))}
-          onNext={() => setMonth(addEnergyMonths(month, 1))}
+          onPrevious={() => changeMonth(-1)}
+          onNext={() => changeMonth(1)}
           canGoNext={month < thisMonth}
         />
         {body()}
@@ -450,7 +482,6 @@ const styles = StyleSheet.create({
     paddingBottom: SPACE[3],
     gap: SPACE[2],
   },
-  head: { flexDirection: 'row', alignItems: 'baseline', gap: SPACE[2] },
   link: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   flex: { flex: 1 },
   hint: { paddingHorizontal: 4 },

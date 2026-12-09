@@ -15,23 +15,22 @@
  * keeps its look and the others dim.
  */
 import {
+  energyUsageValues,
   type UsageMeasure,
   type UsageSlot,
   usageBars,
-  usageCallout,
-  usageFirstFocus,
 } from '@gather/core/energy-present'
 import { StyleSheet, View } from 'react-native'
 
-import { fmt, useI18n } from '../../../i18n'
+import { useI18n } from '../../../i18n'
 import { useTokens } from '../../../theme/tokens'
-import { EnergyChartTouch } from './energy-chart-touch'
+import type { EnergyChartSelection } from './energy-chart-selection'
+import { EnergyChartTouch, energyBarOpacity } from './energy-chart-touch'
 import { EnergyHatch } from './energy-hatch'
 import { EnergyChartTicks, energySolarColour } from './energy-mirror-chart'
 
 const FUTURE_SHARE = 0.28
 const MISSING_SHARE = 0.5
-const DIMMED = 0.32
 
 export function EnergyUsageChart({
   slots,
@@ -40,8 +39,7 @@ export function EnergyUsageChart({
   downHeight,
   label,
   ticks,
-  selected,
-  onSelect,
+  selection,
   testID,
 }: {
   slots: readonly UsageSlot[]
@@ -52,13 +50,12 @@ export function EnergyUsageChart({
   label: string
   /** The axis under the bars, evenly spread. */
   ticks: readonly string[]
-  selected: number | null
-  onSelect: (index: number | null) => void
+  selection: EnergyChartSelection
   testID?: string
 }) {
   const tokens = useTokens()
   const { t, locale } = useI18n()
-  const words = t.energy
+  const { selected } = selection
   const bars = usageBars(slots, measure)
   const solar = energySolarColour(tokens)
   const gap = bars.length > 26 ? 2 : 3
@@ -80,28 +77,19 @@ export function EnergyUsageChart({
     if (bar.state === 'missing') return upHeight * MISSING_SHARE
     return px(bar.lower + bar.upper)
   }
-  const slot = selected !== null ? slots[selected] : undefined
-  const callout = slot ? usageCallout(slot, measure, words, locale) : null
-  const hint = fmt(words.usage.calloutHint, {
-    slot: slots[0]?.hourStart != null ? words.usage.slotHour : words.usage.slotDay,
-  })
 
   return (
     <EnergyChartTouch
       testID={testID}
-      count={slots.length}
-      selected={selected}
-      onSelect={onSelect}
-      firstFocus={usageFirstFocus(slots)}
+      values={energyUsageValues(slots, measure, t.energy, locale)}
+      selection={selection}
+      gap={gap}
       label={label}
-      hint={hint}
-      spoken={callout?.spoken ?? null}
-      callout={callout}
       lineEnd={(index) => upHeight - aboveHeight(index)}
     >
       <View style={[styles.row, styles.up, { height: upHeight, gap }]}>
         {bars.map((bar, index) => {
-          const dim = selected !== null && selected !== index ? DIMMED : 1
+          const dim = energyBarOpacity(selected, index)
           if (bar.state === 'future' || bar.state === 'missing') {
             return (
               <View
@@ -161,7 +149,7 @@ export function EnergyUsageChart({
                 styles.bar,
                 styles.barDown,
                 {
-                  opacity: selected !== null && selected !== index ? DIMMED : 1,
+                  opacity: energyBarOpacity(selected, index),
                   height: px(bar.below),
                 },
               ]}

@@ -337,32 +337,31 @@ function HourCard({ period }: { period: EnergyPeriod }) {
   const { messages, locale } = useI18n()
   const { now } = useEnergyToday()
   const showSolar = period.channels.solar
-  const { slots, label } = hourSeries(period, now, messages, locale)
+  const { slots, values, label } = hourSeries(period, now, messages, locale)
   return (
-    <Link
-      {...linkTo('energyUsage')}
-      className="block text-[var(--ink)] no-underline"
+    <ChartFigure
+      link={linkTo('energyUsage')}
+      title={messages.energy.home.hourCard}
+      aside={
+        <span className="text-sm text-[var(--muted)]">
+          {messages.energy.home.openUsage} ›
+        </span>
+      }
+      label={label}
+      sentence={label}
+      legend={mirrorLegend(messages, showSolar)}
     >
-      <ChartFigure
-        title={messages.energy.home.hourCard}
-        aside={
-          <span className="text-sm text-[var(--muted)]">
-            {messages.energy.home.openUsage} ›
-          </span>
-        }
+      <MirrorBars
+        testId="energy-home-hours"
+        slots={slots}
+        values={values}
         label={label}
-        sentence={label}
-        legend={mirrorLegend(messages, showSolar)}
-      >
-        <MirrorBars
-          slots={slots}
-          upHeight={56}
-          downHeight={52}
-          showDown={showSolar}
-          ticks={['00', '06', '12', '18', '24']}
-        />
-      </ChartFigure>
-    </Link>
+        upHeight={56}
+        downHeight={52}
+        showDown={showSolar}
+        ticks={['00', '06', '12', '18', '24']}
+      />
+    </ChartFigure>
   )
 }
 
@@ -371,36 +370,35 @@ function DayCard({ period }: { period: EnergyPeriod }) {
   const { messages, locale } = useI18n()
   const { today } = useEnergyToday()
   const showSolar = period.channels.solar
-  const { slots, label } = daySeries(period, today, messages, locale)
+  const { slots, values, label } = daySeries(period, today, messages, locale)
   return (
-    <Link
-      {...linkTo('energyUsage')}
-      className="block text-[var(--ink)] no-underline"
+    <ChartFigure
+      link={linkTo('energyUsage')}
+      title={messages.energy.home.dayCard}
+      aside={
+        <span className="text-sm text-[var(--muted)]">
+          {messages.energy.home.openUsage} ›
+        </span>
+      }
+      label={label}
+      sentence={
+        period.totals.estimated
+          ? `${label} ${messages.energy.usage.estimatedNote}`
+          : label
+      }
+      legend={mirrorLegend(messages, showSolar)}
     >
-      <ChartFigure
-        title={messages.energy.home.dayCard}
-        aside={
-          <span className="text-sm text-[var(--muted)]">
-            {messages.energy.home.openUsage} ›
-          </span>
-        }
+      <MirrorBars
+        testId="energy-home-days"
+        slots={slots}
+        values={values}
         label={label}
-        sentence={
-          period.totals.estimated
-            ? `${label} ${messages.energy.usage.estimatedNote}`
-            : label
-        }
-        legend={mirrorLegend(messages, showSolar)}
-      >
-        <MirrorBars
-          slots={slots}
-          upHeight={56}
-          downHeight={52}
-          showDown={showSolar}
-          ticks={dayTicks(period.days.length)}
-        />
-      </ChartFigure>
-    </Link>
+        upHeight={56}
+        downHeight={52}
+        showDown={showSolar}
+        ticks={dayTicks(period.days.length)}
+      />
+    </ChartFigure>
   )
 }
 

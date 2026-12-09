@@ -7,6 +7,7 @@ import {
 } from '@gather/core/energy'
 import {
   capitalise,
+  type EnergyChartValues,
   formatEnergyDate,
   formatEnergyNumber,
   type mirrorHeights,
@@ -23,6 +24,7 @@ import { useErrorMessage } from '../../lib/errorMessage'
 import { fmt, type Messages, useI18n } from '../../lib/i18n'
 import { type AppLink, linkTo } from '../../lib/links'
 import type { Crumb } from '../app/Breadcrumbs'
+import { barOpacity, ChartHead, ChartSlider } from './energyChartSlider'
 
 /**
  * What the Energy pages share (APP-494): the day it is in Amsterdam, the
@@ -495,7 +497,12 @@ export function Legend({
   )
 }
 
-/** A chart card: a figure whose label and visible sentence say the answer. */
+/**
+ * A chart card: a figure whose label and visible sentence say the answer.
+ * With a `link` the card opens a page: the link lies over the card and the
+ * chart over the link, so a click beside the chart opens it and a click on
+ * the chart selects a bar.
+ */
 export function ChartFigure({
   title,
   aside,
@@ -503,6 +510,7 @@ export function ChartFigure({
   sentence,
   children,
   legend,
+  link,
 }: {
   title: string
   aside?: ReactNode
@@ -510,14 +518,24 @@ export function ChartFigure({
   sentence?: string | null
   children: ReactNode
   legend?: Parameters<typeof Legend>[0]['items']
+  link?: AppLink
 }) {
   return (
-    <figure aria-label={label} className="shell-card m-0 grid gap-2">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="m-0 text-base font-semibold">{title}</h3>
-        {aside}
-      </div>
-      {children}
+    <figure aria-label={label} className="shell-card relative m-0 grid gap-2">
+      <ChartHead title={title} aside={aside}>
+        {link ? (
+          <>
+            <Link
+              {...link}
+              aria-label={title}
+              className="absolute inset-0 rounded-[var(--radius-card)]"
+            />
+            <div className="relative z-[1]">{children}</div>
+          </>
+        ) : (
+          children
+        )}
+      </ChartHead>
       {legend ? <Legend items={legend} /> : null}
       {sentence ? <figcaption className="text-sm">{sentence}</figcaption> : null}
     </figure>
@@ -530,61 +548,79 @@ export function ChartFigure({
  */
 export function MirrorBars({
   slots,
+  values,
+  label,
   upHeight,
   downHeight,
   ticks,
   showDown,
+  testId,
 }: {
   slots: ReturnType<typeof mirrorHeights>
+  values: EnergyChartValues
+  label: string
   upHeight: number
   downHeight: number
   ticks: readonly string[]
   showDown: boolean
+  testId?: string
 }) {
-  const gap = slots.length > 25 ? 'gap-[2px]' : 'gap-[3px]'
+  const gap = slots.length > 25 ? 2 : 3
   return (
-    <div aria-hidden="true" className="grid">
-      <div className={`flex items-end ${gap}`} style={{ height: upHeight }}>
-        {slots.map((slot) => (
-          <span
-            key={slot.key}
-            data-bar={slot.future ? 'future' : slot.empty ? 'empty' : 'up'}
-            className={`min-w-0 flex-1 rounded-t-[3px] ${
-              slot.future ? FUTURE_BAR : slot.empty ? '' : 'bg-[var(--ink)]'
-            }`}
-            style={{
-              height: slot.future
-                ? '4px' // designs/energy §11: a 4 pt dashed stub, never a bar
-                : `${Math.round(slot.up * upHeight)}px`,
-            }}
-          />
-        ))}
-      </div>
-      <div className="h-px bg-[var(--hair)]" />
-      {showDown ? (
-        <div
-          className={`flex items-start ${gap}`}
-          style={{ height: downHeight }}
-        >
-          {slots.map((slot) => (
-            <span
-              key={slot.key}
-              className="min-w-0 flex-1 rounded-b-[3px] bg-[var(--energy-solar)]"
-              style={{
-                height: slot.future
-                  ? 0
-                  : `${Math.round(slot.down * downHeight)}px`,
-              }}
-            />
-          ))}
-        </div>
-      ) : null}
-      <div className="mt-1 flex justify-between text-xs text-[var(--muted)] tabular-nums">
-        {ticks.map((tick) => (
-          <span key={tick}>{tick}</span>
-        ))}
-      </div>
-    </div>
+    <ChartSlider
+      testId={testId}
+      values={values}
+      label={label}
+      gap={gap}
+      lineEnd={(index) => (slots[index]?.future ? upHeight - 4 : upHeight)}
+    >
+      {(shown) => (
+        <>
+          <div className="flex items-end" style={{ height: upHeight, gap }}>
+            {slots.map((slot, index) => (
+              <span
+                key={slot.key}
+                data-bar={slot.future ? 'future' : slot.empty ? 'empty' : 'up'}
+                className={`min-w-0 flex-1 rounded-t-[3px] ${
+                  slot.future ? FUTURE_BAR : slot.empty ? '' : 'bg-[var(--ink)]'
+                }`}
+                style={{
+                  opacity: barOpacity(shown, index),
+                  height: slot.future
+                    ? '4px' // designs/energy §11: a 4 pt dashed stub, never a bar
+                    : `${Math.round(slot.up * upHeight)}px`,
+                }}
+              />
+            ))}
+          </div>
+          <div className="h-px bg-[var(--hair)]" />
+          {showDown ? (
+            <div
+              className="flex items-start"
+              style={{ height: downHeight, gap }}
+            >
+              {slots.map((slot, index) => (
+                <span
+                  key={slot.key}
+                  className="min-w-0 flex-1 rounded-b-[3px] bg-[var(--energy-solar)]"
+                  style={{
+                    opacity: barOpacity(shown, index),
+                    height: slot.future
+                      ? 0
+                      : `${Math.round(slot.down * downHeight)}px`,
+                  }}
+                />
+              ))}
+            </div>
+          ) : null}
+          <div className="mt-1 flex justify-between text-xs text-[var(--muted)] tabular-nums">
+            {ticks.map((tick) => (
+              <span key={tick}>{tick}</span>
+            ))}
+          </div>
+        </>
+      )}
+    </ChartSlider>
   )
 }
 
@@ -600,52 +636,76 @@ export function mirrorLegend(messages: Messages, showSolar: boolean) {
 /** Twelve month pairs: last year muted, this year ink, the running month outlined. */
 export function YearPairBars({
   pairs,
+  values,
+  label,
   labels,
   height,
+  testId,
 }: {
   pairs: ReturnType<typeof yearPairHeights>
+  values: EnergyChartValues
+  label: string
   labels: readonly string[]
   height: number
+  testId?: string
 }) {
+  const pairHeight = (pair: (typeof pairs)[number]) => ({
+    previous: Math.round(pair.previous * height),
+    current: pair.hasCurrent
+      ? Math.max(pair.running ? 4 : 0, Math.round(pair.current * height))
+      : 0,
+  })
   return (
-    <div aria-hidden="true" className="grid gap-1">
-      <div className="flex items-end gap-1" style={{ height }}>
-        {pairs.map((pair, index) => (
-          <span
-            // Twelve fixed months: the position is the month.
-            // biome-ignore lint/suspicious/noArrayIndexKey: months are positions
-            key={index}
-            className="flex h-full min-w-0 flex-1 items-end gap-px"
-          >
-            <span
-              className="min-w-0 flex-1 rounded-t-[2px] bg-[var(--muted)]"
-              style={{ height: `${Math.round(pair.previous * height)}px` }}
-            />
-            <span
-              data-bar={pair.running ? 'running' : 'current'}
-              className={`box-border min-w-0 flex-1 rounded-t-[2px] ${
-                pair.running
-                  ? 'border-2 border-[var(--ink)]'
-                  : 'bg-[var(--ink)]'
-              }`}
-              style={{
-                height: pair.hasCurrent
-                  ? `${Math.max(pair.running ? 4 : 0, Math.round(pair.current * height))}px`
-                  : 0,
-              }}
-            />
-          </span>
-        ))}
-      </div>
-      <div className="flex gap-1 text-[11px] text-[var(--muted)] sm:text-xs">
-        {labels.map((label, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: months are positions
-          <span key={index} className="min-w-0 flex-1 truncate text-center">
-            {label}
-          </span>
-        ))}
-      </div>
-    </div>
+    <ChartSlider
+      testId={testId}
+      values={values}
+      label={label}
+      gap={4}
+      lineEnd={(index) => {
+        const pair = pairs[index]
+        if (!pair) return height
+        const tops = pairHeight(pair)
+        return height - Math.max(tops.previous, tops.current)
+      }}
+    >
+      {(shown) => (
+        <>
+          <div className="flex items-end gap-1" style={{ height }}>
+            {pairs.map((pair, index) => (
+              <span
+                // Twelve fixed months: the position is the month.
+                // biome-ignore lint/suspicious/noArrayIndexKey: months are positions
+                key={index}
+                className="flex h-full min-w-0 flex-1 items-end gap-px"
+                style={{ opacity: barOpacity(shown, index) }}
+              >
+                <span
+                  className="min-w-0 flex-1 rounded-t-[2px] bg-[var(--muted)]"
+                  style={{ height: pairHeight(pair).previous }}
+                />
+                <span
+                  data-bar={pair.running ? 'running' : 'current'}
+                  className={`box-border min-w-0 flex-1 rounded-t-[2px] ${
+                    pair.running
+                      ? 'border-2 border-[var(--ink)]'
+                      : 'bg-[var(--ink)]'
+                  }`}
+                  style={{ height: pairHeight(pair).current }}
+                />
+              </span>
+            ))}
+          </div>
+          <div className="mt-1 flex gap-1 text-[11px] text-[var(--muted)] sm:text-xs">
+            {labels.map((month, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: months are positions
+              <span key={index} className="min-w-0 flex-1 truncate text-center">
+                {month}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+    </ChartSlider>
   )
 }
 
