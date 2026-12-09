@@ -43,6 +43,7 @@ progress fill is `ink`; no traffic-light colours.
 | `Usage-Year.dc.html` | Verbruik, year: each month of 2026 next to 2025, kWh or euro | APP-494 |
 | `Solar-Charts.dc.html` | Solar and battery with solar per hour and state of charge | APP-496 |
 | `Costs-Charts.dc.html` | Costs per month with the 2026 vs 2025 month chart | APP-494 |
+| `usage_round1.html`, screenshots in `usage_round1/`, `usage_final.html`, screenshots in `usage_final/`, companion [`usage_final.md`](usage_final.md) | Verbruik with Dag, Week, Maand and Jaar: bars stacked by where the power came from, kWh / € per period, the Vergeleken card, gas, touch. Approved 9 Dec 2026 (local HTML study, not on the canvas); supersedes the Verbruik part of §11 | APP-1313 |
 | `canvas.json` | Positions, titles, sticky notes (brief and rationale) | |
 
 The artboards are a visual reference. Build from this companion and the phone's
