@@ -344,6 +344,140 @@ describe('adding', () => {
   })
 })
 
+describe('coming back later (APP-987)', () => {
+  const MONTHLY = { mode: 'fixed', unit: 'month', every: 1, monthDay: 31 }
+  const COFFEE = task('t4', 'Koffie', {
+    repeat: MONTHLY,
+    dueDate: '2999-01-31',
+    everChecked: true,
+    quantity: 2,
+    unit: 'pak',
+  })
+  const waits = (rows: object[]) => {
+    state.queries['tasks:listByList'] = () => rows
+    state.queries['tasks:listOf'] = () => 'l1'
+  }
+  const expand = () =>
+    fireEvent.click(screen.getByRole('button', { name: /^Coming back later/ }))
+
+  test('waits collapsed under Checked, counted nowhere else', () => {
+    waits([SOAP, MILK, DONE, COFFEE])
+    renderInGroup(<GroceriesPage />)
+    expect(screen.getByText('2 items on Supermarkt')).toBeTruthy()
+    const section = screen.getByTestId('grocery-waiting')
+    expect(within(section).getByText('(1)')).toBeTruthy()
+    expect(screen.queryByText('Koffie')).toBeNull()
+    expand()
+    expect(screen.getByTestId('waiting-meta-t4').textContent).toMatch(
+      /^Back on .*2999 · every month on day 31$/i,
+    )
+    expect(
+      screen.getByText(/Repeating items wait here until their next time/),
+    ).toBeTruthy()
+  })
+
+  test('is there with an otherwise empty list', () => {
+    waits([COFFEE])
+    renderInGroup(<GroceriesPage />)
+    expect(screen.getByText('Supermarkt is empty')).toBeTruthy()
+    expect(screen.getByTestId('grocery-waiting')).toBeTruthy()
+  })
+
+  test('the plus puts it on the list now; Undo waits as before, rule and all', async () => {
+    waits([MILK, COFFEE])
+    renderInGroup(<GroceriesPage />)
+    expand()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Put Koffie on the list now' }),
+    )
+    await screen.findByText('Koffie is back on the list')
+    expect(callsOf('tasks:bringForward')).toEqual([
+      { taskId: 't4', groupSlug: 'jansen-household' },
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() =>
+      expect(callsOf('tasks:update')).toEqual([
+        expect.objectContaining({
+          taskId: 't4',
+          dueDate: '2999-01-31',
+          repeat: MONTHLY,
+        }),
+      ]),
+    )
+    expect(callsOf('tasks:update')[0]).not.toHaveProperty('done')
+  })
+
+  test('Stop repeating checks it off without a rule; Undo reopens it waiting', async () => {
+    waits([MILK, COFFEE])
+    renderInGroup(<GroceriesPage />)
+    expand()
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Koffie' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop repeating' }))
+    await screen.findByText('Koffie no longer repeats')
+    expect(callsOf('tasks:update')).toEqual([
+      {
+        taskId: 't4',
+        groupSlug: 'jansen-household',
+        repeat: null,
+        done: true,
+        dueDate: null,
+      },
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() =>
+      expect(callsOf('tasks:update')[1]).toMatchObject({
+        taskId: 't4',
+        dueDate: '2999-01-31',
+        repeat: MONTHLY,
+        done: false,
+      }),
+    )
+  })
+
+  test('a list Gather may not write keeps Open only', () => {
+    state.queries['taskLists:list'] = [
+      { ...list('l1', 'Supermarkt', 1), writable: false },
+    ]
+    waits([MILK, COFFEE])
+    renderInGroup(<GroceriesPage />)
+    expand()
+    expect(
+      screen.queryByRole('button', { name: 'Put Koffie on the list now' }),
+    ).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Koffie' }))
+    expect(
+      screen.getAllByRole('menuitem').map((item) => item.textContent),
+    ).toEqual(['Open'])
+  })
+
+  test('its editor says when it comes back and who checked it, and stops it', async () => {
+    waits([MILK, COFFEE])
+    state.queries['tasks:completions'] = [
+      { _id: 'c1', completedAt: Date.UTC(2026, 10, 7, 12), byName: 'Anna' },
+    ]
+    renderInGroup(<GroceriesPage selectedItemId="t4" />)
+    const card = screen.getByTestId('grocery-item-waiting')
+    expect(within(card).getByRole('heading').textContent).toMatch(/^Back on /)
+    expect(card.textContent).toMatch(
+      /Repeats every month on day 31\. Checked by Anna on Sat, November 7\.Put/,
+    )
+    fireEvent.click(within(card).getByRole('button', { name: 'Stop repeating' }))
+    await screen.findByText('Koffie no longer repeats')
+    expect(callsOf('tasks:update')[0]).toMatchObject({
+      taskId: 't4',
+      repeat: null,
+      done: true,
+      dueDate: null,
+    })
+  })
+
+  test('an item never checked, or due, has no card', () => {
+    waits([MILK, { ...COFFEE, everChecked: false }])
+    renderInGroup(<GroceriesPage selectedItemId="t4" />)
+    expect(screen.queryByTestId('grocery-item-waiting')).toBeNull()
+  })
+})
+
 describe('the item editor', () => {
   const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name)
 

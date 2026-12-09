@@ -11,7 +11,7 @@ import { useMutation, useQuery } from 'convex/react'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useId, useMemo, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
-import type { Doc, Id } from '../../../convex/_generated/dataModel'
+import type { Id } from '../../../convex/_generated/dataModel'
 import { useErrorMessage } from '../../lib/errorMessage'
 import { fmt, useI18n, useMessages } from '../../lib/i18n'
 import { buttonClass } from '../app/buttons'
@@ -19,6 +19,7 @@ import { useConfirmAction } from '../app/ConfirmAction'
 import { Dialog } from '../app/Dialog'
 import { DetailPanelHeader } from '../app/ListDetailLayout'
 import { fieldClass, inputClass } from '../recipes/fields'
+import { GroceryWaitingCard, type WaitingTask } from './GroceryWaiting'
 import {
   formatAmountDraft,
   parseAmountDraft,
@@ -44,7 +45,8 @@ interface Draft {
 
 export interface GroceryItemEditorProps {
   groupSlug: string
-  task: Doc<'tasks'>
+  /** As `tasks.listByList` answers it, with `everChecked`. */
+  task: WaitingTask
   lists: readonly GroceryListOption[]
   /** Closes the panel; absent on the item's own page. */
   onClose?: () => void
@@ -221,6 +223,12 @@ export function GroceryItemEditor({
         }
         level={onClose ? 2 : 1}
         onClose={onClose}
+      />
+
+      <GroceryWaitingCard
+        task={task}
+        groupSlug={groupSlug}
+        writable={writable}
       />
 
       {error || !amountValid ? (

@@ -46,6 +46,7 @@ export function RepeatSheet({
   place,
   onSave,
   onClose,
+  onNever,
 }: {
   task: Pick<Task, 'repeat' | 'dueDate'> & { id?: string }
   /** Where a task without an id is being made: keys its draft. */
@@ -57,6 +58,11 @@ export function RepeatSheet({
   onSave?: (rule: TaskRepeat | null) => void
   /** Told whether a share closed it, so nothing reopens over its chooser. */
   onClose: (byShare: boolean) => void
+  /**
+   * Saving Never does this instead of clearing the rule: a waiting grocery
+   * item's Stop repeating (APP-987).
+   */
+  onNever?: () => void
 }) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
@@ -84,6 +90,7 @@ export function RepeatSheet({
   const save = () => {
     if (invalid) return
     if (onSave) onSave(rule)
+    else if (rule === null && onNever && task.repeat) onNever()
     else if (task.id && !sameRepeat(rule, task.repeat)) {
       actions.setRepeat(task.id, rule).catch(() => haptics.actionFailed())
     }

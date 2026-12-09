@@ -8,18 +8,31 @@ import { useMessages } from '../../lib/i18n'
  * the accent with its check, the label, the count in `muted`, a chevron.
  * Collapsed by default; it opens in place and says so (`aria-expanded`).
  * Nothing at all when the count is 0.
+ *
+ * Another collapsed section of the same shape passes its own `label` and
+ * `icon` (Groceries' Coming back later, APP-987): the disc is then the
+ * kitchen wash behind the icon in the kitchen's text colour.
  */
 export function CompletedSection({
   count,
   children,
   initiallyExpanded = false,
+  label: ownLabel,
+  icon,
+  testId,
 }: {
   count: number
+  /** The row's words; Completed when absent. */
+  label?: string
+  /** The disc's icon in place of the check. */
+  icon?: ReactNode
+  testId?: string
   /** The completed rows (an `InsetList`), drawn when expanded. */
   children: ReactNode
   initiallyExpanded?: boolean
 }) {
-  const label = useMessages().common.completed
+  const completed = useMessages().common.completed
+  const label = ownLabel ?? completed
   const [expanded, setExpanded] = useState(initiallyExpanded)
   const panelId = useId()
 
@@ -30,7 +43,7 @@ export function CompletedSection({
   }
 
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2" data-testid={testId}>
       <button
         type="button"
         aria-expanded={expanded}
@@ -40,9 +53,13 @@ export function CompletedSection({
       >
         <span
           aria-hidden="true"
-          className="grid size-6 place-items-center rounded-[var(--radius-pill)] bg-[var(--accent)] text-[var(--on-accent)]"
+          className={`grid size-6 place-items-center rounded-[var(--radius-pill)] ${
+            icon
+              ? 'bg-[var(--kitchen-wash)] text-[var(--kitchen-text)]'
+              : 'bg-[var(--accent)] text-[var(--on-accent)]'
+          }`}
         >
-          <Check className="size-3.5" strokeWidth={3} />
+          {icon ?? <Check className="size-3.5" strokeWidth={3} />}
         </span>
         <span className="flex-1 text-body">
           {label}{' '}

@@ -32,6 +32,7 @@ import {
   RenameSheet,
 } from './sheets'
 import {
+  announceMove,
   onMoved,
   onOccurrenceCompleted,
   takeMove,
@@ -40,6 +41,7 @@ import {
 } from './store'
 import { dueLabel } from './taskDates'
 import type { Task } from './types'
+import { useWaitingActions } from './waiting'
 import { showReconnectToDelete, useWriteFailed } from './writeFailed'
 
 /**
@@ -292,13 +294,35 @@ export function useTaskSheets({
 
   const undoToast = useTaskUndo({ aboutTaskId, onGone })
 
+  // Repeat set to Never on a grocery item that waits for its next date is
+  // its Stop repeating (APP-987): never an open item with a later date and
+  // no rule, which would wait for nothing.
+  const waiting = useWaitingActions()
+  const waitingOnGroceries = (task: Task) =>
+    Boolean(lists?.find((list) => list._id === task.listId)?.grocery) &&
+    waiting.waits(task)
+  const stopWaiting = (task: Task) => {
+    void waiting.stop(task).then((news) => {
+      if (news)
+        announceMove({
+          taskId: task.id,
+          message: news.message,
+          undo: async () => news.undo(),
+        })
+    })
+  }
+
   const sheets = !open || !task ? (
     undoToast
   ) : (
     <>
       {open.kind === 'due' ? <DueDateSheet task={task} onClose={close} /> : null}
       {open.kind === 'repeat' ? (
-        <RepeatSheet task={task} onClose={close} />
+        <RepeatSheet
+          task={task}
+          onClose={close}
+          onNever={waitingOnGroceries(task) ? () => stopWaiting(task) : undefined}
+        />
       ) : null}
       {open.kind === 'priority' ? (
         <PrioritySheet task={task} onClose={close} />
@@ -397,7 +421,10 @@ function useTaskUndo({
         return
       }
       show({
-        message: fmt(t.tasks.linkedWrite.moveTo.moved, { list: move.listName }),
+        message:
+          'message' in move
+            ? move.message
+            : fmt(t.tasks.linkedWrite.moveTo.moved, { list: move.listName }),
         undo: {
           label: words.undo,
           onPress: () => {

@@ -4,7 +4,12 @@
  * order, Recent in days, newest first, and which of a Group's grocery lists
  * the Groceries Module opens.
  */
-import { compareIsoDates, dayIn } from '../civilDate'
+import { addDays, compareIsoDates, dayIn, parseIsoDate } from '../civilDate'
+import {
+  describeRepeat,
+  type RepeatSummaryWords,
+  type TaskRepeat,
+} from '../taskRepeat'
 import {
   aisleOrder,
   type GroceryAisle,
@@ -117,6 +122,77 @@ export function waitsToRepeat(task: ShoppingListItem, today: string): boolean {
 /** Whether an item stands among a grocery list's open items today. */
 export function onShoppingList(task: ShoppingListItem, today: string): boolean {
   return !task.done && !waitsToRepeat(task, today)
+}
+
+/**
+ * A grocery list's "Coming back later" section (APP-987): the items that wait
+ * for their next date, soonest first, ties by name. They count nowhere else.
+ */
+export function waitingItems<T extends ShoppingListItem & { title: string }>(
+  tasks: readonly T[],
+  today: string,
+): T[] {
+  return tasks
+    .filter((task) => waitsToRepeat(task, today))
+    .sort(
+      (a, b) =>
+        compareIsoDates(a.dueDate ?? today, b.dueDate ?? today) ||
+        a.title.localeCompare(b.title),
+    )
+}
+
+/** The words for when a waiting item comes back. */
+export interface WaitingWhenWords {
+  /** "Back tomorrow". */
+  tomorrow: string
+  /** "Back on {date}". */
+  on: string
+  /** "Back tomorrow, {date}": the item's own card, which names the day. */
+  tomorrowOn: string
+}
+
+/**
+ * When a waiting item comes back (APP-987): "Back tomorrow" on the Group's
+ * tomorrow, otherwise "Back on Thu 10 Dec", with the year when it is not this
+ * year's. `long` writes the weekday and month out, and names tomorrow's
+ * day too, for the item's own card. `dueDate` and `today` are civil days, so
+ * no time zone moves them.
+ */
+export function waitingWhen(
+  dueDate: string,
+  today: string,
+  locale: string,
+  words: WaitingWhenWords,
+  long = false,
+): string {
+  const tomorrow = dueDate === addDays(today, 1)
+  if (tomorrow && !long) return words.tomorrow
+  const template = tomorrow ? words.tomorrowOn : words.on
+  const due = parseIsoDate(dueDate)
+  const now = parseIsoDate(today)
+  if (!due) return template.replace('{date}', dueDate)
+  const date = new Date(Date.UTC(due.year, due.month - 1, due.day))
+  const written = date.toLocaleDateString(locale, {
+    weekday: long ? 'long' : 'short',
+    day: 'numeric',
+    month: long ? 'long' : 'short',
+    ...(now && now.year !== due.year ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  })
+  return template.replace('{date}', written)
+}
+
+/**
+ * How a waiting item repeats, mid-sentence: "every week, Sat" after "Back
+ * tomorrow ·" or "Repeats". The repeat labels themselves, lower-cased first.
+ */
+export function repeatInSentence(
+  rule: TaskRepeat,
+  words: RepeatSummaryWords,
+  locale: string,
+): string {
+  const said = describeRepeat(rule, words, locale)
+  return said.charAt(0).toLocaleLowerCase(locale) + said.slice(1)
 }
 
 /** How many open items each aisle holds, for the Aisles screen. */

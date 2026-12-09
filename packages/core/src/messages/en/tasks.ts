@@ -465,6 +465,32 @@ export const tasks = {
     },
     undo: 'Undo',
     /**
+     * Coming back later (APP-987; `designs/groceries/waiting-repeats_final.md`):
+     * the repeating items that wait off the list for their next date.
+     */
+    waiting: {
+      title: 'Coming back later',
+      tomorrow: 'Back tomorrow',
+      on: 'Back on {date}',
+      /** The item's own card, which names tomorrow's day too. */
+      tomorrowOn: 'Back tomorrow, {date}',
+      /** A row's meta: when, then how it repeats. */
+      meta: '{when} · {repeat}',
+      /** Read out for a row. */
+      row: '{name}, {when}, {repeat}',
+      /** The item's card, under its title. */
+      repeats: 'Repeats {repeat}.',
+      checkedBy: 'Checked by {name} on {date}.',
+      bringBack: 'Put on the list now',
+      bringBackItem: 'Put {name} on the list now',
+      stop: 'Stop repeating',
+      open: 'Open',
+      broughtBack: '{name} is back on the list',
+      stopped: '{name} no longer repeats',
+      footnote:
+        'Repeating items wait here until their next time. Plus puts them on the list now.',
+    },
+    /**
      * Several grocery lists, one per store, each with its own aisle order
      * (APP-313; `designs/groceries/README.md` section 6).
      */
