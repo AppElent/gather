@@ -38,6 +38,8 @@ export const energyState = {
   fieldClears: [] as string[],
   /** The route's search params (`useLocalSearchParams`). */
   params: {} as Record<string, string>,
+  /** Haptics played, by event name. */
+  haptics: [] as string[],
 }
 
 export function resetEnergyState() {
@@ -54,6 +56,7 @@ export function resetEnergyState() {
   energyState.navListeners = {}
   energyState.fieldClears = []
   energyState.params = {}
+  energyState.haptics = []
 }
 
 /** The calls made to one mutation, by its `module:fn` name. */
@@ -90,6 +93,22 @@ function common(props: Props) {
     role: props.accessibilityRole as string | undefined,
     'data-border-style': style.borderStyle as string | undefined,
     'data-border-color': style.borderColor as string | undefined,
+    'data-opacity': style.opacity as number | undefined,
+    'aria-valuetext': (props.accessibilityValue as { text?: string } | undefined)
+      ?.text,
+    // VoiceOver's swipe up / down on an adjustable element, as arrow keys.
+    onKeyDown: props.onAccessibilityAction
+      ? (event: { key: string }) =>
+          (
+            props.onAccessibilityAction as (event: {
+              nativeEvent: { actionName: string }
+            }) => void
+          )({
+            nativeEvent: {
+              actionName: event.key === 'ArrowLeft' ? 'decrement' : 'increment',
+            },
+          })
+      : undefined,
   }
 }
 
@@ -444,10 +463,35 @@ export const reactNativeMock = () => ({
 export const svgMock = () => ({
   default: Svg,
   Svg,
+  Defs: Nothing,
+  Pattern: Nothing,
+  Rect: Nothing,
   Line: Nothing,
   Polygon: Nothing,
   Polyline: Nothing,
 })
+/** Gestures do not run in jsdom; the chart is driven through its accessibility actions. */
+export function gestureHandlerMock() {
+  const chain: Record<string, unknown> = {}
+  for (const name of [
+    'runOnJS',
+    'activeOffsetX',
+    'failOffsetY',
+    'onStart',
+    'onUpdate',
+    'onEnd',
+  ]) {
+    chain[name] = () => chain
+  }
+  return {
+    Gesture: {
+      Pan: () => chain,
+      Tap: () => chain,
+      Exclusive: () => chain,
+    },
+    GestureDetector: ({ children }: { children: ReactNode }) => children,
+  }
+}
 export const safeAreaMock = () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 })
@@ -525,7 +569,14 @@ export const tokensMock = () => ({
   useTokens: () => tokens,
 })
 export const hapticsMock = () => ({
-  haptics: new Proxy({}, { get: () => () => {} }),
+  haptics: new Proxy(
+    {},
+    {
+      get: (_, name) => () => {
+        energyState.haptics.push(String(name))
+      },
+    },
+  ),
 })
 export const skeletonMock = () => ({ LoadingSkeleton })
 export const buttonMock = () => ({ Button })
@@ -671,6 +722,7 @@ export function usagePeriod({
       costMissingDays: 0,
       costStatus,
     },
+    dataSince: withData.length ? null : '2026-01-01',
   }
 }
 

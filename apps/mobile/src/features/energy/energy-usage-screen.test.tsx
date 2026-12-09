@@ -1,22 +1,31 @@
 // @vitest-environment jsdom
 /**
- * Usage (APP-494, designs/energy section 11.2): Day per hour from an hourly
- * source, Month per day, Year against the year before. A site with only
- * typed readings has no hours, so its Day draws no hour chart and no battery
- * chart and says why. Each chart is one VoiceOver element that states the
- * answer, with its bars hidden.
+ * Usage (APP-494, redesigned in APP-1313, designs/energy/usage_final.md): Day
+ * per hour from an hourly source, Week and Month per day, Year against the
+ * year before. A site with only typed readings has no hours, so its Day draws
+ * no hour chart and no battery chart and says why. Each chart is one
+ * adjustable VoiceOver element that states the answer, with its bars hidden;
+ * stepping through it selects a bar and says its value.
  */
-import { amsterdamDayHours, energyMonthDays } from '@gather/core/energy'
+import { addDays } from '@gather/core/civil-date'
+import {
+  amsterdamDayHours,
+  energyMonthDays,
+  energyWeekDays,
+} from '@gather/core/energy'
 import { createElement } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { en } from '../../i18n/messages/en'
-import { mount, settle } from '../../testing/dom'
+import { mount as mountOnce, settle } from '../../testing/dom'
 import { byTestId, energyState, resetEnergyState, usagePeriod } from './energy-test-mocks'
 import { EnergyUsageScreen } from './energy-usage-screen'
 
 vi.mock('react-native', async () => (await import('./energy-test-mocks')).reactNativeMock())
 vi.mock('react-native-svg', async () => (await import('./energy-test-mocks')).svgMock())
+vi.mock('react-native-gesture-handler', async () =>
+  (await import('./energy-test-mocks')).gestureHandlerMock(),
+)
 vi.mock('react-native-safe-area-context', async () =>
   (await import('./energy-test-mocks')).safeAreaMock(),
 )
@@ -52,26 +61,41 @@ const TODAY = '2026-11-23'
 const button = (label: string) =>
   document.querySelector<HTMLElement>(`button[aria-label="${label}"]`)
 
-function hourlyDay() {
-  const hours = amsterdamDayHours(TODAY)
+/** An hourly day: 0.4 kWh an hour, 1.5 at 07:00, each hour 10 cents. */
+function hourlyDay({
+  day = TODAY,
+  kwh = 0.4,
+  priced = false,
+  channels = {},
+}: {
+  day?: string
+  kwh?: number
+  priced?: boolean
+  channels?: Record<string, boolean>
+} = {}) {
+  const hours = amsterdamDayHours(day)
     .filter((start) => start < NOW)
     .map((hourStart, index) => ({
       hourStart,
       hasData: true,
-      importKwh: index === 7 ? 1.5 : 0.4,
-        consumptionKwh: index === 7 ? 1.5 : 0.4,
-        batteryChargeKwh: null,
-        batteryDischargeKwh: null,
+      importKwh: index === 7 ? 1.5 : kwh,
+      consumptionKwh: index === 7 ? 1.5 : kwh,
+      batteryChargeKwh: null,
+      batteryDischargeKwh: null,
       exportKwh: 0,
       solarKwh: null,
       socPercent: 20 + index * 5,
+      gasM3: null,
+      importCents: priced ? 10 : null,
+      exportCents: priced ? 0 : null,
+      importEurPerKwh: priced ? 0.25 : null,
     }))
   return usagePeriod({
-    days: [TODAY],
-    lastDay: TODAY,
+    days: [day],
+    lastDay: day,
     kwhPerDay: 6,
     hasHourly: true,
-    channels: { battery: true, batterySoc: true },
+    channels: { battery: true, batterySoc: true, ...channels },
     hours,
   })
 }
@@ -86,16 +110,35 @@ beforeEach(() => {
       lastDay: args.month < '2026-11' ? `${args.month}-31` : '2026-11-22',
       kwhPerDay: args.month < '2026-01' ? 12 : 10,
     })
+  energyState.queries['energyUsage:week'] = (args: { week: string }) =>
+    usagePeriod({ days: energyWeekDays(args.week), lastDay: '2026-11-22' })
+  // Days other than today, from typed readings.
+  energyState.queries['energyUsage:day'] = (args: { day: string }) =>
+    args.day === TODAY
+      ? hourlyDay()
+      : usagePeriod({ days: [args.day], lastDay: args.day, kwhPerDay: 7 })
 })
+// A failed test still unmounts its screen, so the next one starts clean.
+const mounted = new Set<() => void>()
+function mount(element: Parameters<typeof mountOnce>[0]) {
+  const view = mountOnce(element)
+  const unmount = () => {
+    if (!mounted.delete(unmount)) return
+    view.unmount()
+  }
+  mounted.add(unmount)
+  return { ...view, unmount }
+}
+
 afterEach(() => {
+  for (const unmount of [...mounted]) unmount()
   vi.useRealTimers()
 })
 
 test('Day from an hourly source draws the hours, the battery and the facts', () => {
-  energyState.queries['energyUsage:day'] = hourlyDay()
   const view = mount(createElement(EnergyUsageScreen))
   const chart = byTestId('energy-usage-hours')
-  expect(chart?.getAttribute('role')).toBe('image')
+  expect(chart?.getAttribute('role')).toBe('adjustable')
   expect(chart?.getAttribute('aria-label')).toMatch(/kWh/)
   expect(chart?.querySelector('[aria-hidden="true"]')).not.toBeNull()
   // The hours after now are still to come: dashed outlines, not zero bars.
@@ -128,12 +171,11 @@ test('Day for a site with only meter readings has no hour or battery chart', () 
 })
 
 test('Month draws a bar per day, the days to come dashed', async () => {
-  energyState.queries['energyUsage:day'] = hourlyDay()
   const view = mount(createElement(EnergyUsageScreen))
   button(en.energy.usage.month)?.click()
   await settle()
   const chart = byTestId('energy-usage-days')
-  expect(chart?.getAttribute('role')).toBe('image')
+  expect(chart?.getAttribute('role')).toBe('adjustable')
   expect(chart?.querySelectorAll('[data-border-style="dashed"]').length).toBe(7)
   expect(byTestId('energy-usage-total-value')?.textContent).toBe('220.0')
   expect(byTestId('energy-usage-period-label')?.textContent).toBe('November 2026')
@@ -151,7 +193,6 @@ test('Year compares the completed months with the year before', () => {
 })
 
 test('the costs row opens Costs on the month in view', () => {
-  energyState.queries['energyUsage:day'] = hourlyDay()
   const view = mount(createElement(EnergyUsageScreen))
   byTestId('energy-usage-costs')?.click()
   expect(energyState.pushes).toEqual([
@@ -168,7 +209,6 @@ test('a month in the route opens that month', () => {
 })
 
 test('a day in the route opens that day, and its month behind it', async () => {
-  energyState.queries['energyUsage:day'] = hourlyDay()
   const view = mount(createElement(EnergyUsageScreen, { initialDay: '2026-09-14' }))
   expect(byTestId('energy-usage-period-label')?.textContent).toContain('14')
   button(en.energy.usage.month)?.click()
@@ -185,16 +225,15 @@ test('a month in the route still to come opens this month', () => {
   view.unmount()
 })
 
-test('Month names the peak day only when one day stands out', async () => {
-  energyState.queries['energyUsage:day'] = hourlyDay()
+test('Month names the busiest day only when one day stands out', async () => {
   const view = mount(createElement(EnergyUsageScreen))
   button(en.energy.usage.month)?.click()
   await settle()
-  // Every day uses 10 kWh: no peak, no "Most usage on".
+  // Every day uses 10 kWh: no busiest day, the title is the answer.
   expect(byTestId('energy-usage-days')?.getAttribute('aria-label')).toBe(
-    'Usage per day in November.',
+    'Per day in November.',
   )
-  expect(document.body.textContent).not.toContain('Most usage on')
+  expect(document.body.textContent).not.toContain('busiest')
   view.unmount()
 
   energyState.queries['energyUsage:month'] = (args: { month: string }) => {
@@ -211,7 +250,7 @@ test('Month names the peak day only when one day stands out', async () => {
   button(en.energy.usage.month)?.click()
   await settle()
   expect(byTestId('energy-usage-days')?.getAttribute('aria-label')).toBe(
-    'Usage per day in November. Most usage on November 5, 18.0 kWh.',
+    'Thursday, November 5 was the busiest day: 18.0 kWh.',
   )
   peaked.unmount()
 })
@@ -224,8 +263,148 @@ test('Day names no peak hour when every hour uses the same', () => {
   }
   energyState.queries['energyUsage:day'] = day
   const view = mount(createElement(EnergyUsageScreen))
-  expect(byTestId('energy-usage-hours')?.getAttribute('aria-label')).toBe(
-    'Usage per hour on November 23.',
+  expect(byTestId('energy-usage-hours')?.getAttribute('aria-label')).toBe('Per hour.')
+  view.unmount()
+})
+
+test('stepping through the chart selects an hour, says its value and ticks once per bar', async () => {
+  const view = mount(createElement(EnergyUsageScreen))
+  const chart = byTestId('energy-usage-hours') as HTMLElement
+  const key = (name: string) =>
+    chart.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
+  // The first step lands on the running hour.
+  key('ArrowRight')
+  await settle()
+  expect(byTestId('energy-usage-hours-callout')?.textContent).toContain('13:00–14:00')
+  expect(byTestId('energy-usage-hours-callout')?.textContent).toContain('so far')
+  key('ArrowLeft')
+  await settle()
+  expect(chart.getAttribute('aria-valuetext')).toBe('12:00–13:00, 0.40 kWh used')
+  expect(energyState.haptics).toEqual(['selectionChanged', 'selectionChanged'])
+  // The other bars dim; the selected one keeps its look.
+  expect(chart.querySelectorAll('[data-opacity="0.32"]').length).toBeGreaterThan(20)
+  // Switching the period closes the label.
+  button(en.energy.usage.week)?.click()
+  await settle()
+  expect(document.querySelector('[data-testid$="-callout"]')).toBeNull()
+  view.unmount()
+})
+
+test('kWh / € shows what each hour cost, and is off without prices', async () => {
+  energyState.queries['energyUsage:day'] = (args: { day: string }) =>
+    hourlyDay({ day: args.day, priced: true })
+  const view = mount(createElement(EnergyUsageScreen))
+  button(en.energy.usage.euro)?.click()
+  await settle()
+  expect(document.body.textContent).toContain(en.energy.usage.costPerHour)
+  expect(byTestId('energy-usage-total')?.textContent).toContain(en.energy.usage.euroTotal)
+  // 13 priced hours of 10 cents.
+  expect(byTestId('energy-usage-total-value')?.textContent).toBe('1.30')
+  view.unmount()
+
+  energyState.queries['energyUsage:day'] = hourlyDay()
+  const unpriced = mount(createElement(EnergyUsageScreen))
+  const euro = button(`${en.energy.usage.euro}, ${en.energy.usage.costNotAvailable}`)
+  expect(euro?.hasAttribute('disabled')).toBe(true)
+  unpriced.unmount()
+})
+
+test('Vergeleken compares today with last Monday up to the running hour', async () => {
+  energyState.queries['energyUsage:day'] = (args: { day: string }) =>
+    hourlyDay({ day: args.day, kwh: args.day === TODAY ? 0.4 : 0.5 })
+  const view = mount(createElement(EnergyUsageScreen))
+  const card = byTestId('energy-usage-compare')
+  expect(card?.textContent).toContain('Compared, up to 13:00')
+  expect(card?.textContent).toContain('Last Monday')
+  expect(card?.textContent).toContain(en.energy.usage.compareYearEarlier)
+  view.unmount()
+})
+
+test('Week shows its seven days with the week number, and the date carries across', async () => {
+  const view = mount(createElement(EnergyUsageScreen, { initialDay: '2026-11-03' }))
+  button(en.energy.usage.week)?.click()
+  await settle()
+  expect(byTestId('energy-usage-period-label')?.textContent).toBe('Nov 2 – Nov 8')
+  expect(byTestId('energy-usage-period-sub')?.textContent).toBe('Week 45')
+  const chart = byTestId('energy-usage-days')
+  expect(chart?.textContent).toContain('Mon')
+  expect(byTestId('energy-usage-total')?.textContent).toContain('Week 45, Monday to Sunday')
+  expect(byTestId('energy-fact-grid')).not.toBeNull()
+  button(en.energy.usage.month)?.click()
+  await settle()
+  expect(byTestId('energy-usage-period-label')?.textContent).toBe('November 2026')
+  view.unmount()
+})
+
+test("a week's costs open the month of its Thursday", () => {
+  const view = mount(createElement(EnergyUsageScreen, { initialWeek: '2026-W44' }))
+  byTestId('energy-usage-costs')?.click()
+  expect(energyState.pushes).toEqual([
+    { pathname: '/all/energy/costs', params: { month: '2026-10' } },
+  ])
+  view.unmount()
+})
+
+test('a period without data says why and links to the sources', async () => {
+  const view = mount(createElement(EnergyUsageScreen, { initialRange: 'week' }))
+  // This week (23 to 29 November) has nothing in yet.
+  expect(byTestId('energy-usage-period-sub')?.textContent).toBe('Week 48, running')
+  expect(byTestId('energy-usage-total-value')?.textContent).toBe('—')
+  expect(byTestId('energy-usage-empty')?.textContent).toContain('No data for Week 48')
+  expect(byTestId('energy-usage-empty')?.textContent).toContain(en.energy.usage.emptyGap)
+  expect(byTestId('energy-usage-days')).toBeNull()
+  expect(byTestId('energy-usage-compare')).toBeNull()
+  byTestId('energy-usage-empty-sources')?.click()
+  expect(energyState.pushes).toEqual(['/all/energy/sources'])
+  view.unmount()
+})
+
+test('gas has its own card when the site measures it', async () => {
+  energyState.queries['energyUsage:week'] = (args: { week: string }) => {
+    const period = usagePeriod({
+      days: energyWeekDays(args.week),
+      lastDay: '2026-11-22',
+      channels: { gas: true },
+    })
+    for (const day of period.days as { hasData: boolean; gasM3: number | null }[]) {
+      if (day.hasData) day.gasM3 = 2
+    }
+    return period
+  }
+  const view = mount(
+    createElement(EnergyUsageScreen, { initialWeek: '2026-W47' }),
+  )
+  expect(byTestId('energy-usage-gas-card')?.textContent).toContain(
+    en.energy.usage.gasPerDay,
+  )
+  expect(byTestId('energy-usage-gas')?.getAttribute('role')).toBe('adjustable')
+  view.unmount()
+})
+
+test('a day with a gap in the hours says what is missing', () => {
+  const day = hourlyDay()
+  const hours = day.hours as { hasData: boolean }[]
+  for (const index of [2, 3]) {
+    const hour = hours[index]
+    if (hour) hour.hasData = false
+  }
+  energyState.queries['energyUsage:day'] = day
+  const view = mount(createElement(EnergyUsageScreen))
+  expect(byTestId('energy-usage-total')?.textContent).toContain(
+    '02:00 to 04:00 is missing',
+  )
+  expect(
+    byTestId('energy-usage-hours')?.querySelectorAll('[data-border-style="dotted"]').length,
+  ).toBe(2)
+  view.unmount()
+})
+
+test('the stepper names yesterday', () => {
+  const view = mount(
+    createElement(EnergyUsageScreen, { initialDay: addDays(TODAY, -1) }),
+  )
+  expect(byTestId('energy-usage-period-sub')?.textContent).toBe(
+    en.energy.usage.yesterday,
   )
   view.unmount()
 })

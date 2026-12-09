@@ -659,6 +659,9 @@ export * from './energyPricePresent'
 // -- Solar and battery (APP-496) ----------------------------------------------------
 export * from './energySolarPresent'
 
+// Verbruik's charts (APP-1313).
+export * from './energyUsagePresent'
+
 /** What removing an address deletes, as `energy.removal` counts it (APP-579). */
 export interface EnergyRemoval {
   name: string

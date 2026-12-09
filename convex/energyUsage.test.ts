@@ -1039,6 +1039,112 @@ describe('two hourly sources of the same thing (APP-727)', () => {
   })
 })
 
+describe('Verbruik charts (APP-1313)', () => {
+  test('each hour carries its gas, its import cost and what export earned', async () => {
+    const { t } = await seedHourlySite('2026-11-10')
+    const day = await t
+      .withIdentity(bob)
+      .query(api.energyUsage.day, { ...HOME, day: '2026-11-10', today: '2026-11-20' })
+    // 0.5 kWh at (0.29 + 0.1088) × 1.21 = € 0.4825 a kWh.
+    expect(day?.hours[0]).toMatchObject({ importCents: 24, exportCents: 0, gasM3: null })
+    expect(day?.hours[0]?.importEurPerKwh).toBeCloseTo(0.4825, 4)
+    // 1 kWh sent back at noon earns the fixed contract's 0.06.
+    expect(day?.hours[12]?.exportCents).toBe(-6)
+    // The hours add up to the day before net metering, to rounding.
+    const hours = day?.hours ?? []
+    const sum = hours.reduce((total, hour) => total + (hour.importCents ?? 0), 0)
+    expect(Math.abs(sum - (day?.days[0]?.costWithoutNet?.importCents ?? 0))).toBeLessThanOrEqual(12)
+  })
+
+  test('an hour without a contract has no cost, never zero', async () => {
+    const { t } = await seedHourlySite('2026-11-10', {
+      ...FIXED_TERMS,
+      validFrom: '2026-12-01',
+    })
+    const day = await t
+      .withIdentity(bob)
+      .query(api.energyUsage.day, { ...HOME, day: '2026-11-10', today: '2026-11-20' })
+    expect(day?.hours[0]).toMatchObject({ importCents: null, exportCents: null })
+  })
+
+  test('a week is its seven days, Monday first, as the month has them', async () => {
+    const { t } = await seedReadSite()
+    const week = await t.withIdentity(bob).query(api.energyUsage.week, {
+      ...HOME,
+      week: '2026-W45',
+      today: '2026-11-20',
+    })
+    const month = await t.withIdentity(bob).query(api.energyUsage.month, NOVEMBER)
+    expect(week?.days.map((day) => day.day)).toEqual([
+      '2026-11-02',
+      '2026-11-03',
+      '2026-11-04',
+      '2026-11-05',
+      '2026-11-06',
+      '2026-11-07',
+      '2026-11-08',
+    ])
+    for (const day of week?.days ?? []) {
+      const same = month?.days.find((each) => each.day === day.day)
+      expect(day.consumptionKwh).toBeCloseTo(same?.consumptionKwh ?? Number.NaN)
+      expect(day.cost).toEqual(same?.cost)
+    }
+    expect(week?.totals.daysWithData).toBe(7)
+    expect(week?.dataSince).toBeNull()
+  })
+
+  test('a week across two months nets each day as its month does', async () => {
+    const { t } = await seedReadSite()
+    const week = await t.withIdentity(bob).query(api.energyUsage.week, {
+      ...HOME,
+      week: '2026-W44',
+      today: '2026-11-20',
+    })
+    const month = await t.withIdentity(bob).query(api.energyUsage.month, NOVEMBER)
+    expect(week?.days[0]?.day).toBe('2026-10-26')
+    const sunday = week?.days.find((day) => day.day === '2026-11-01')
+    expect(sunday?.cost).toEqual(
+      month?.days.find((day) => day.day === '2026-11-01')?.cost,
+    )
+  })
+
+  test('a week still running leaves the days to come empty', async () => {
+    const { t } = await seedReadSite()
+    const week = await t.withIdentity(bob).query(api.energyUsage.week, {
+      ...HOME,
+      week: '2026-W45',
+      today: '2026-11-04',
+    })
+    expect(week?.days).toHaveLength(7)
+    expect(week?.days.filter((day) => day.hasData).map((day) => day.day)).toEqual([
+      '2026-11-02',
+      '2026-11-03',
+      '2026-11-04',
+    ])
+  })
+
+  test('an empty period says when the data starts', async () => {
+    const { t } = await seedReadSite()
+    const september = await t.withIdentity(bob).query(api.energyUsage.month, {
+      ...NOVEMBER,
+      month: '2026-09',
+    })
+    expect(september?.totals.daysWithData).toBe(0)
+    expect(september?.dataSince).toBe('2026-11-01')
+  })
+
+  test('refuses a week that is not one', async () => {
+    const { t } = await seedReadSite()
+    for (const week of ['2026-W54', '2026-49', '2026-W00']) {
+      await expect(
+        t
+          .withIdentity(bob)
+          .query(api.energyUsage.week, { ...HOME, week, today: '2026-11-20' }),
+      ).rejects.toThrow('energy:notFound')
+    }
+  })
+})
+
 describe('who may read usage', () => {
   test('nothing while the Group has no address', async () => {
     const { t } = await seedEnergyGroups()

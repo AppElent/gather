@@ -7,6 +7,8 @@
  * hours. Days that come from typed readings are estimated; such a site has days
  * and months, never hours.
  *
+ * A week (APP-1313) reads like a month: its seven days.
+ *
  * Group-scoped like every Energy function (ADR-0031). `today` is the caller's
  * Amsterdam day, so a cached answer never goes stale at midnight.
  */
@@ -15,7 +17,9 @@ import {
   amsterdamDayOf,
   energyContractOn,
   energyMonthDays,
+  energyWeekDays,
   isEnergyMonth,
+  isEnergyWeek,
   netMeteringOn,
   netMeteringPossibleIn,
 } from '@gather/core/energy'
@@ -33,6 +37,7 @@ import {
   energyCostValidator,
   energyDayValidator,
   energyHourValidator,
+  firstDataDay,
   hasHourlySource,
   primarySiteOf,
   siteChannels,
@@ -78,6 +83,11 @@ const periodValidator = v.union(
     days: v.array(energyDayValidator),
     hours: v.array(energyHourValidator),
     totals: totalsValidator,
+    /**
+     * The first day the site has any figure, only when this period has
+     * none: what an empty period's note says (APP-1313). Null otherwise.
+     */
+    dataSince: v.union(v.string(), v.null()),
   }),
 )
 
@@ -111,6 +121,10 @@ function emptyHour(hourStart: number): EnergyHour {
     batteryDischargeKwh: null,
     consumptionKwh: 0,
     socPercent: null,
+    gasM3: null,
+    importCents: null,
+    exportCents: null,
+    importEurPerKwh: null,
   }
 }
 
@@ -151,6 +165,69 @@ function totalsOf(days: EnergyDay[]) {
   }
 }
 
+type Ctx = Parameters<typeof requireGroupBySlug>[0]
+
+/**
+ * Consecutive days (a month or a week), day by day: usage, export, solar,
+ * gas and what each day cost with and without net metering. Days after
+ * `today` are left without data. Net metering is settled per month, so when
+ * a day's contract nets, each month the days touch is read up to `today`,
+ * as `day` does, and a week's days get the same share as in their month.
+ */
+async function daysPeriod(
+  ctx: Ctx,
+  groupSlug: string,
+  allDays: readonly string[],
+  today: string,
+) {
+  const { group } = await requireGroupBySlug(ctx, groupSlug)
+  const site = await primarySiteOf(ctx, group._id)
+  if (!site) return null
+  const channels = await siteChannels(ctx, site._id)
+  const days = allDays.filter((day) => day <= today)
+  const contracts = await siteContracts(ctx, site._id)
+  const months = [...new Set(allDays.map((day) => day.slice(0, 7)))]
+  const wholeMonths = months.flatMap(energyMonthDays)
+  const netted = days.some((day) => {
+    const contract = energyContractOn(contracts, day)
+    return contract !== undefined && netMeteringOn(contract, day)
+  })
+  // A month reads only its own days; a week that nets reads its months.
+  const read =
+    netted && wholeMonths.length !== allDays.length
+      ? wholeMonths.filter((day) => day <= today)
+      : days
+  const range = await computeEnergyRange(ctx, site, channels, read)
+  const inPeriod = new Set(days)
+  const measured = range.days.filter((day) => inPeriod.has(day.day))
+  // Days still to come are part of the period, with nothing in them yet.
+  const future = allDays.filter((day) => day > today).map(emptyDay)
+  const lastDay = days[days.length - 1] ?? allDays[0] ?? today
+  const contract = energyContractOn(range.contracts, lastDay) ?? null
+  const totals = totalsOf(measured)
+  return {
+    siteName: site.name,
+    hasHourly: hasHourlySource(channels),
+    channels: channelsPresent(channels),
+    contract: contract && {
+      kind: contract.kind,
+      supplierName: contract.supplierName,
+      validFrom: contract.validFrom,
+      netMetering: contract.netMetering,
+    },
+    netMeteringChoice: allDays.some(
+      (day) =>
+        netMeteringPossibleIn(day.slice(0, 7)) &&
+        energyContractOn(range.contracts, day)?.netMetering === true,
+    ),
+    days: [...measured, ...future],
+    hours: [] as EnergyHour[],
+    totals,
+    dataSince:
+      totals.daysWithData === 0 ? await firstDataDay(ctx, channels) : null,
+  }
+}
+
 /**
  * A month, day by day: usage, export, solar, gas and what each day cost with
  * and without net metering. Days after `today` are left without data.
@@ -159,40 +236,27 @@ export const month = query({
   args: { groupSlug: v.string(), month: v.string(), today: v.string() },
   returns: periodValidator,
   handler: async (ctx, args) => {
-    const { group } = await requireGroupBySlug(ctx, args.groupSlug)
     if (!isEnergyMonth(args.month) || !isIsoDate(args.today)) {
+      await requireGroupBySlug(ctx, args.groupSlug)
       throw new ConvexError(energyRefusal('notFound'))
     }
-    const site = await primarySiteOf(ctx, group._id)
-    if (!site) return null
-    const channels = await siteChannels(ctx, site._id)
-    const days = energyMonthDays(args.month).filter((day) => day <= args.today)
-    const range = await computeEnergyRange(ctx, site, channels, days)
-    // Days still to come are part of the month, with nothing in them yet.
-    const future = energyMonthDays(args.month)
-      .filter((day) => day > args.today)
-      .map(emptyDay)
-    const lastDay = days[days.length - 1] ?? `${args.month}-01`
-    const contract = energyContractOn(range.contracts, lastDay) ?? null
-    return {
-      siteName: site.name,
-      hasHourly: hasHourlySource(channels),
-      channels: channelsPresent(channels),
-      contract: contract && {
-        kind: contract.kind,
-        supplierName: contract.supplierName,
-        validFrom: contract.validFrom,
-        netMetering: contract.netMetering,
-      },
-      netMeteringChoice:
-        netMeteringPossibleIn(args.month) &&
-        energyMonthDays(args.month).some(
-          (day) => energyContractOn(range.contracts, day)?.netMetering === true,
-        ),
-      days: [...range.days, ...future],
-      hours: [] as EnergyHour[],
-      totals: totalsOf(range.days),
+    return daysPeriod(ctx, args.groupSlug, energyMonthDays(args.month), args.today)
+  },
+})
+
+/**
+ * An ISO week (`YYYY-Www`, Monday to Sunday), day by day, as `month`
+ * (APP-1313). Days after `today` are left without data.
+ */
+export const week = query({
+  args: { groupSlug: v.string(), week: v.string(), today: v.string() },
+  returns: periodValidator,
+  handler: async (ctx, args) => {
+    if (!isEnergyWeek(args.week) || !isIsoDate(args.today)) {
+      await requireGroupBySlug(ctx, args.groupSlug)
+      throw new ConvexError(energyRefusal('notFound'))
     }
+    return daysPeriod(ctx, args.groupSlug, energyWeekDays(args.week), args.today)
   },
 })
 
@@ -242,6 +306,7 @@ export const day = query({
       range.days = [emptyDay(args.day)]
       range.hours = range.hours.map(({ hourStart }) => emptyHour(hourStart))
     }
+    const totals = totalsOf(range.days)
     return {
       siteName: site.name,
       hasHourly: hourly,
@@ -257,7 +322,9 @@ export const day = query({
       ),
       days: range.days,
       hours: hourly ? range.hours : [],
-      totals: totalsOf(range.days),
+      totals,
+      dataSince:
+        totals.daysWithData === 0 ? await firstDataDay(ctx, channels) : null,
     }
   },
 })

@@ -13,6 +13,7 @@ import { type MirrorSlot, mirrorHeights } from '@gather/core/energy-present'
 import { StyleSheet, Text, View } from 'react-native'
 
 import { SPACE, TABULAR, TYPE, useTokens } from '../../../theme/tokens'
+import { EnergyHatch } from './energy-hatch'
 
 /** The 4 pt outline of a slot still to come. */
 const FUTURE_HEIGHT = 4
@@ -126,7 +127,8 @@ export function EnergyChartLegend({
 }: {
   items: readonly {
     label: string
-    kind: 'fill' | 'dashed' | 'outline'
+    /** `hatch` is Verbruik's "teruggeleverd" (APP-1313); its colour is unused. */
+    kind: 'fill' | 'dashed' | 'dotted' | 'outline' | 'hatch'
     colour: string
   }[]
 }) {
@@ -140,13 +142,22 @@ export function EnergyChartLegend({
               styles.swatch,
               item.kind === 'fill'
                 ? { backgroundColor: item.colour }
-                : {
-                    borderWidth: item.kind === 'outline' ? 1.5 : 1,
-                    borderStyle: item.kind === 'dashed' ? 'dashed' : 'solid',
-                    borderColor: item.colour,
-                  },
+                : item.kind === 'hatch'
+                  ? styles.hatch
+                  : {
+                      borderWidth: item.kind === 'outline' ? 1.5 : 1,
+                      borderStyle:
+                        item.kind === 'dashed' || item.kind === 'dotted'
+                          ? item.kind
+                          : 'solid',
+                      borderColor: item.colour,
+                    },
             ]}
-          />
+          >
+            {item.kind === 'hatch' ? (
+              <EnergyHatch id={`legend-${item.label}`} />
+            ) : null}
+          </View>
           <Text style={[TYPE.footnote, { color: tokens.muted }]}>
             {item.label}
           </Text>
@@ -171,4 +182,5 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: SPACE[4], rowGap: SPACE[1] },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 10, height: 10, borderRadius: 3 },
+  hatch: { overflow: 'hidden' },
 })

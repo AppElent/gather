@@ -1,6 +1,6 @@
 /**
  * The period a screen shows, with a step back and a step forward (Costs per
- * month's month pill, Usage's day, month and year). Forward stops at the
+ * month's month pill, Usage's day, week, month and year). Forward stops at the
  * running period: there is nothing to show after today.
  */
 import { Pressable, StyleSheet, Text, View } from 'react-native'
@@ -16,9 +16,12 @@ export function EnergyPeriodStepper({
   onPrevious,
   onNext,
   canGoNext,
+  sub,
   testID,
 }: {
   label: string
+  /** A line under the label: "Vandaag", "Week 49" (APP-1313). */
+  sub?: string | null
   previousLabel: string
   nextLabel: string
   onPrevious: () => void
@@ -54,6 +57,14 @@ export function EnergyPeriodStepper({
         >
           {label}
         </Text>
+        {sub ? (
+          <Text
+            testID={testID ? `${testID}-sub` : undefined}
+            style={[TYPE.footnote, styles.label, styles.sub, { color: tokens.muted }]}
+          >
+            {sub}
+          </Text>
+        ) : null}
       </View>
       <Pressable
         testID={testID ? `${testID}-next` : undefined}
@@ -99,11 +110,13 @@ const styles = StyleSheet.create({
   pill: {
     minHeight: 36,
     paddingHorizontal: 14,
+    paddingVertical: 4,
     borderRadius: RADIUS.pill,
     justifyContent: 'center',
     flexShrink: 1,
   },
   label: { fontWeight: '600', textAlign: 'center' },
+  sub: { fontWeight: '400' },
   inert: { opacity: 0.35 },
   pressed: { opacity: 0.7 },
 })

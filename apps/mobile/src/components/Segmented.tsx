@@ -27,6 +27,8 @@ export interface SegmentedOption<Value extends string> {
   label: string
   /** Spoken instead of the label, where the label alone is not a sentence. */
   accessibilityLabel?: string
+  /** Shown but not choosable, at reduced opacity (Verbruik's € without prices). */
+  disabled?: boolean
 }
 
 export function Segmented<Value extends string>({
@@ -60,7 +62,8 @@ export function Segmented<Value extends string>({
           <Pressable
             key={option.value}
             accessibilityRole="button"
-            accessibilityState={{ selected: isOn }}
+            accessibilityState={{ selected: isOn, disabled: option.disabled }}
+            disabled={option.disabled}
             accessibilityLabel={option.accessibilityLabel ?? option.label}
             // A compact segment is 32 pt: reach the 44 pt minimum vertically.
             hitSlop={compact ? COMPACT_HIT_SLOP : undefined}
@@ -73,6 +76,7 @@ export function Segmented<Value extends string>({
               compact && styles.compactOption,
               { backgroundColor: isOn ? tokens.surface : 'transparent' },
               pressed && styles.pressed,
+              option.disabled && styles.disabled,
             ]}
           >
             <Text
@@ -118,4 +122,5 @@ const styles = StyleSheet.create({
   compactOption: { minHeight: 32, paddingVertical: 0 },
   compactLabel: { ...TYPE.subhead, fontWeight: '600' },
   pressed: { opacity: 0.75 },
+  disabled: { opacity: 0.35 },
 })

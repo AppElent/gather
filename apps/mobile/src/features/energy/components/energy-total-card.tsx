@@ -22,6 +22,7 @@ export function EnergyTotalCard({
   value,
   unit,
   notes,
+  quietNotes = [],
   testID,
 }: {
   caption: string
@@ -30,6 +31,8 @@ export function EnergyTotalCard({
   unit?: string
   /** The sentences under it; the first stands in for a missing figure. */
   notes: readonly string[]
+  /** Secondary sentences, in `muted` (Verbruik's cost and comparison line). */
+  quietNotes?: readonly string[]
   testID?: string
 }) {
   const tokens = useTokens()
@@ -57,6 +60,11 @@ export function EnergyTotalCard({
       ) : null}
       {notes.map((note) => (
         <Text key={note} style={[TYPE.subhead, { color: tokens.ink }]}>
+          {note}
+        </Text>
+      ))}
+      {quietNotes.map((note) => (
+        <Text key={note} style={[TYPE.subhead, { color: tokens.muted }]}>
           {note}
         </Text>
       ))}
