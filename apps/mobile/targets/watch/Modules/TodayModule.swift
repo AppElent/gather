@@ -16,7 +16,7 @@ struct TodayModule: WatchModule {
   let snapshotPath = "today"
   let changes: Set<String> = [TaskDone.kind]
 
-  func summary(_ entry: ModuleEntry) -> String {
+  func summary(_ entry: ModuleEntry, store: WatchStore, now: Date) -> String {
     let events = String(localized: "\(entry.count("events")) appointments")
     let tasks = String(localized: "\(entry.count("tasks")) tasks")
     return "\(events) · \(tasks)"

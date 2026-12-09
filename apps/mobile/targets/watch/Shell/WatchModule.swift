@@ -21,8 +21,9 @@ protocol WatchModule {
   /// The `POST /watch/v1/changes` kinds it sends.
   var changes: Set<String> { get }
 
-  /// The start list's one-line summary, from the Module's row.
-  func summary(_ entry: ModuleEntry) -> String
+  /// The start list's one-line summary, from the Module's row or, for a
+  /// Module whose row holds no counts (Energy), the store's copy at `now`.
+  @MainActor func summary(_ entry: ModuleEntry, store: WatchStore, now: Date) -> String
 
   @MainActor func root(_ store: WatchStore) -> AnyView
 }
@@ -30,7 +31,7 @@ protocol WatchModule {
 enum WatchModules {
   /// Every Module this build has. The start list shows those the server
   /// lists, in the phone's order.
-  static let all: [any WatchModule] = [GroceriesModule(), TodayModule(), CardsModule()]
+  static let all: [any WatchModule] = [GroceriesModule(), TodayModule(), CardsModule(), EnergyModule()]
 
   static func module(_ id: String) -> (any WatchModule)? {
     all.first { $0.id == id }

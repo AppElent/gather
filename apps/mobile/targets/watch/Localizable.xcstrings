@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ ct": {
+      "comment": "Energy: a price in euro cents per kWh; %@ is the number, with a minus sign when negative.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ct"
+          }
+        }
+      }
+    },
+    "%@ ct · %@": {
+      "comment": "Energy's start-list summary: the price now in euro cents per kWh (with a minus sign when negative), then its judgement in lower case, such as \"29 ct · average\".",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ct · %2$@"
+          }
+        }
+      }
+    },
     "%@, check off": {
       "comment": "VoiceOver, an open grocery item; %@ is its name and amount.",
       "localizations": {
@@ -220,6 +242,17 @@
         }
       }
     },
+    "Add an address in Energy on your iPhone.": {
+      "comment": "Energy, empty: the Group has no address.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg een adres toe in Energie op je iPhone."
+          }
+        }
+      }
+    },
     "Add them in Gather on your iPhone.": {
       "comment": "Cards, empty: adding cards happens on the phone.",
       "localizations": {
@@ -253,6 +286,17 @@
         }
       }
     },
+    "Average": {
+      "comment": "Energy: the price now judged against the day's average. Lower case in the start-list summary.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemiddeld"
+          }
+        }
+      }
+    },
     "Breakfast": {
       "comment": "A meal's slot on Today.",
       "localizations": {
@@ -282,6 +326,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kaarten"
+          }
+        }
+      }
+    },
+    "Cheap": {
+      "comment": "Energy: the price now judged against the day's average. Lower case in the start-list summary.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goedkoop"
+          }
+        }
+      }
+    },
+    "Cheapest %@ to %@, average %@ cents.": {
+      "comment": "Energy, VoiceOver: a chart's cheapest block and its average price.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goedkoopst %@ tot %@, gemiddeld %@ cent."
+          }
+        }
+      }
+    },
+    "Cheapest now, until %@": {
+      "comment": "Energy: inside today's cheapest block; %@ is when it ends.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu het goedkoopst, tot %@"
+          }
+        }
+      }
+    },
+    "Cheapest today": {
+      "comment": "Energy: today's cheapest three hours, still to come.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goedkoopst vandaag"
+          }
+        }
+      }
+    },
+    "Cheapest tomorrow": {
+      "comment": "Energy: today's cheapest block has passed; tomorrow's.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goedkoopst morgen"
+          }
+        }
+      }
+    },
+    "Choose a price source in Energy.": {
+      "comment": "Energy, empty: an address but no price source or no prices for today.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een prijsbron in Energie."
           }
         }
       }
@@ -341,6 +451,17 @@
         }
       }
     },
+    "Expensive": {
+      "comment": "Energy: the price now judged against the day's average. Lower case in the start-list summary.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duur"
+          }
+        }
+      }
+    },
     "Gather": {
       "comment": "The app's name, in the title bar before the Group is known.",
       "shouldTranslate": false
@@ -389,6 +510,28 @@
         }
       }
     },
+    "Including VAT and energy tax · updated %@": {
+      "comment": "Energy footer with a dynamic contract; %@ is when the copy was fetched.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inclusief btw en energiebelasting · bijgewerkt %@"
+          }
+        }
+      }
+    },
+    "Last copy: %@. Gather couldn't update them.": {
+      "comment": "Energy, stale; %@ is when the copy was fetched (\"Sun 6 Dec, 22:10\").",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laatste kopie: %@. Gather kon ze niet bijwerken."
+          }
+        }
+      }
+    },
     "Link it again in Gather on your iPhone, under Settings › Apple Watch.": {
       "comment": "Under 'This watch is unlinked'. Same words as the phone's Settings › Apple Watch.",
       "localizations": {
@@ -422,6 +565,17 @@
         }
       }
     },
+    "Loading prices": {
+      "comment": "Energy, VoiceOver: the first sync, before there is a copy.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prijzen laden"
+          }
+        }
+      }
+    },
     "Lunch": {
       "comment": "A meal's slot on Today.",
       "localizations": {
@@ -444,6 +598,39 @@
         }
       }
     },
+    "Market price, excluding VAT and tax": {
+      "comment": "Energy footer without a dynamic contract.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marktprijs, zonder btw en belasting"
+          }
+        }
+      }
+    },
+    "Most expensive at %@, %@ cents.": {
+      "comment": "Energy, VoiceOver: a chart's dearest hour and its price.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duurst om %@, %@ cent."
+          }
+        }
+      }
+    },
+    "Negative until %@": {
+      "comment": "Energy, market prices: the price now is below zero until %@.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Negatief tot %@"
+          }
+        }
+      }
+    },
     "No cards yet": {
       "comment": "Cards: the Group has no loyalty cards.",
       "localizations": {
@@ -462,6 +649,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nog geen boodschappenlijst"
+          }
+        }
+      }
+    },
+    "No prices yet": {
+      "comment": "Energy, empty: no address, no price source or no prices for today. Also its start-list summary.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog geen prijzen"
           }
         }
       }
@@ -506,6 +704,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niets meer voor vandaag"
+          }
+        }
+      }
+    },
+    "Now %@ cents.": {
+      "comment": "Energy, VoiceOver: today's chart, the price now.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu %@ cent."
+          }
+        }
+      }
+    },
+    "Now %@ to %@: %@ cents, %@": {
+      "comment": "Energy, VoiceOver: the hour now, its price in cents and its judgement.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu %@ tot %@: %@ cent, %@"
+          }
+        }
+      }
+    },
+    "Now · %@–%@": {
+      "comment": "Energy: the hour the price now is for; the two %@ are its start and end (\"11:00–12:00\").",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu · %@–%@"
           }
         }
       }
@@ -617,6 +848,50 @@
         }
       }
     },
+    "Power": {
+      "comment": "Energy's name on the start list and its screen's title (APP-1192).",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stroom"
+          }
+        }
+      }
+    },
+    "Price per hour today.": {
+      "comment": "Energy, VoiceOver: today's chart, first sentence.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prijs per uur vandaag."
+          }
+        }
+      }
+    },
+    "Price per hour tomorrow.": {
+      "comment": "Energy, VoiceOver: tomorrow's chart, first sentence.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prijs per uur morgen."
+          }
+        }
+      }
+    },
+    "Prices out of date": {
+      "comment": "Energy, stale: the copy no longer holds the hour now. Also its start-list summary.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prijzen verouderd"
+          }
+        }
+      }
+    },
     "Repeats": {
       "comment": "On a task's detail: the task repeats.",
       "localizations": {
@@ -646,6 +921,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vandaag"
+          }
+        }
+      }
+    },
+    "Tomorrow": {
+      "comment": "Energy: the heading over tomorrow's prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Morgen"
+          }
+        }
+      }
+    },
+    "Tomorrow's prices arrive around 14:00.": {
+      "comment": "Energy: tomorrow's prices are not published yet.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De prijzen van morgen komen rond 14:00."
           }
         }
       }

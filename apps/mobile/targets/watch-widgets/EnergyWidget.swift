@@ -44,8 +44,7 @@ struct EnergyProvider: TimelineProvider {
 struct EnergyWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "energy", provider: EnergyProvider()) { entry in
-      // No Energy screen on the watch yet: the link opens the list, never
-      // the Module used last.
+      // Opens the watch app's Energy screen (APP-1192).
       EnergyView(glance: entry.glance)
         .widgetURL(WidgetLink.module(SharedSnapshot.energy).url)
         .widgetBackground()

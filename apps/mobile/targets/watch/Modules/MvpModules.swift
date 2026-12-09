@@ -15,7 +15,7 @@ struct GroceriesModule: WatchModule {
   let snapshotPath = "groceries"
   let changes: Set<String> = ["grocery.add", "grocery.check", "grocery.uncheck"]
 
-  func summary(_ entry: ModuleEntry) -> String {
+  func summary(_ entry: ModuleEntry, store: WatchStore, now: Date) -> String {
     String(localized: "\(entry.count("open")) open")
   }
 
@@ -32,7 +32,7 @@ struct CardsModule: WatchModule {
   let snapshotPath = "cards"
   let changes: Set<String> = []
 
-  func summary(_ entry: ModuleEntry) -> String {
+  func summary(_ entry: ModuleEntry, store: WatchStore, now: Date) -> String {
     String(localized: "\(entry.count("cards")) cards")
   }
 
