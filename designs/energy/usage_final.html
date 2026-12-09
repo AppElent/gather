@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verbruik, definitief</title>
+<style>
+:root, .light {
+  --ground:#F2F3F1; --surface:#FFFFFF; --surface2:#E9EBE8; --ink:#1A1F1D; --muted:#5E6764;
+  --hair:#DFE2DE; --hairStrong:#9AA19D; --danger:#A4372C; --onInk:#FFFFFF;
+  --hFill:#F2B233; --hOn:#2B1F06; --hText:#8A5C08; --hWash:#FBEBC6;
+  --glass:rgba(255,255,255,.72); --page:#E4E6E2; --callout:#1A1F1D; --onCallout:#FFFFFF;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+    --hair:#2E3331; --hairStrong:#5A615E; --danger:#F0917F; --onInk:#0F1110;
+    --hFill:#D99B2B; --hOn:#2B1F06; --hText:#F2C060; --hWash:#2E2611;
+    --glass:rgba(40,44,42,.72); --page:#070808; --callout:#F1F3F1; --onCallout:#0F1110;
+  }
+}
+:root[data-theme="dark"], .dark {
+  --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+  --hair:#2E3331; --hairStrong:#5A615E; --danger:#F0917F; --onInk:#0F1110;
+  --hFill:#D99B2B; --hOn:#2B1F06; --hText:#F2C060; --hWash:#2E2611;
+  --glass:rgba(40,44,42,.72); --page:#070808; --callout:#F1F3F1; --onCallout:#0F1110;
+}
+.dark, .light { color:var(--ink) }
+* { box-sizing:border-box }
+body { margin:0; background:var(--page); color:var(--ink); font:15px/20px -apple-system,'SF Pro Text',system-ui,'Helvetica Neue',Arial,sans-serif }
+.page { padding:32px; max-width:1720px }
+.rounded { font-family:'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif; font-weight:700 }
+.intro h1 { margin:0 0 6px; font:700 30px/36px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.intro p { margin:4px 0; max-width:960px; color:var(--muted) }
+.intro b { color:var(--ink) }
+.themebar { margin:12px 0 0; display:flex; gap:8px }
+.themebar button { font:inherit; padding:6px 14px; border-radius:999px; border:1px solid var(--hair); background:var(--surface); color:var(--ink); cursor:pointer }
+h2.sec { margin:40px 0 6px; font:700 22px/28px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+p.secp { margin:0 0 14px; max-width:960px; color:var(--muted) }
+.grid { display:flex; flex-wrap:wrap; gap:28px 24px; align-items:flex-start }
+.board { width:390px }
+.board.se { width:375px }
+.board.web { width:1280px }
+.board > .cap { margin:0 0 8px; font-weight:600 }
+.board > .cap span { display:block; font-weight:400; color:var(--muted); font-size:13px; line-height:18px }
+.board > .cap em { font-style:normal; font-size:12px; padding:2px 8px; border-radius:999px; background:var(--ink); color:var(--onInk); margin-left:6px; vertical-align:1px }
+.board > .cap em.alt { background:var(--surface2); color:var(--ink) }
+.phone { width:390px; position:relative; overflow:hidden; background:var(--ground); color:var(--ink); border-radius:44px; outline:1px solid var(--hair); padding-bottom:28px }
+.phone.se { width:375px; height:667px; border-radius:20px }
+.status { height:54px; display:flex; justify-content:space-between; align-items:center; padding:0 32px 0 40px; font-weight:600; font-size:16px }
+.se .status { height:24px; padding:0 12px; font-size:13px }
+.navrow { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:0 16px; min-height:44px }
+.glassbtn { height:44px; min-width:44px; padding:0 14px; border-radius:999px; background:var(--glass); box-shadow:0 1px 6px rgba(0,0,0,.08); display:inline-flex; align-items:center; justify-content:center; gap:4px; font-size:17px; justify-self:start }
+.navtitle { font-weight:600; font-size:17px }
+.content { padding:12px 16px 0; display:flex; flex-direction:column; gap:16px }
+.seg { display:flex; background:var(--surface2); border-radius:12px; padding:2px; height:36px }
+.seg div { flex:1; display:flex; align-items:center; justify-content:center; font-size:15px; border-radius:10px; font-weight:500 }
+.seg div.on { background:var(--surface); font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.12) }
+.dark .seg div.on, :root[data-theme="dark"] .seg div.on { background:#3A3F3D }
+.seg.mini { height:28px; border-radius:9px; width:auto; flex:0 0 auto }
+.seg.mini div { padding:0 10px; font-size:13px; border-radius:7px }
+.stepper { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.stepper .sb { width:44px; height:44px; border-radius:999px; background:var(--surface); display:flex; align-items:center; justify-content:center; font-size:20px; color:var(--ink) }
+.stepper .sb.off { color:var(--hairStrong) }
+.stepper .sl { flex:1; text-align:center; font-weight:600; font-size:17px; line-height:22px }
+.stepper .sl small { display:block; font-weight:400; font-size:13px; color:var(--muted); line-height:16px }
+.total { background:var(--hWash); border-radius:28px; padding:16px 18px 16px }
+.total .tc { font-size:13px; line-height:18px; color:var(--muted) }
+.total .tv { display:flex; align-items:baseline; gap:8px; margin-top:2px }
+.total .tv b { font:700 44px/48px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif; font-variant-numeric:tabular-nums; letter-spacing:-.5px }
+.total .tv span { font-size:17px }
+.total .tn { margin-top:6px; font-size:15px; line-height:20px }
+.total .tn + .tn { margin-top:2px; color:var(--muted) }
+.card { background:var(--surface); border-radius:22px; padding:14px 16px 12px; display:flex; flex-direction:column; gap:8px }
+.head { display:flex; align-items:center; gap:8px; min-height:28px }
+.head .ht { flex:1; font-weight:600; font-size:17px }
+.head .hu { font-size:13px; color:var(--muted) }
+.legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:13px; line-height:18px; color:var(--muted) }
+.legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px }
+.sent { font-size:15px; line-height:20px }
+.facts { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.fact { background:var(--surface); border-radius:22px; padding:12px 14px }
+.fact .fl { font-size:13px; line-height:18px; color:var(--muted) }
+.fact .fv { font:700 24px/30px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif; font-variant-numeric:tabular-nums }
+.fact .fv small { font:400 15px system-ui,sans-serif; margin-left:3px }
+.inset { background:var(--surface); border-radius:22px; overflow:hidden }
+.row { min-height:52px; padding:10px 16px; display:flex; align-items:center; gap:12px; position:relative }
+.row + .row::before { content:''; position:absolute; top:0; left:16px; right:0; border-top:.5px solid var(--hair) }
+.grow { flex:1; min-width:0 }
+.name { font-size:17px; line-height:22px }
+.meta { font-size:13px; line-height:18px; color:var(--muted) }
+.val { font-size:17px; font-weight:600; font-variant-numeric:tabular-nums }
+.chev { color:var(--muted) }
+.cmp { display:flex; flex-direction:column; gap:10px; margin-top:4px }
+.cmp .cr { display:grid; grid-template-columns:minmax(0,118px) minmax(48px,1fr) auto; align-items:center; gap:10px }
+.cmp .cl { font-size:15px; line-height:18px }
+.cmp .cl small { display:block; font-size:12px; color:var(--muted); line-height:15px }
+.cmp .bar { height:14px; border-radius:4px }
+.cmp .cv { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; min-width:70px; text-align:right }
+.note { font-size:13px; line-height:18px; color:var(--muted) }
+.empty { padding:22px 6px 10px; text-align:center }
+.empty .et { font-weight:600; font-size:17px }
+.empty .eb { margin-top:4px; color:var(--muted); font-size:15px; line-height:20px }
+.btn { height:44px; border-radius:999px; display:inline-flex; align-items:center; justify-content:center; font-weight:600; font-size:17px; padding:0 18px; margin-top:12px }
+.btn.quiet { background:var(--surface2); color:var(--ink) }
+.sk { background:var(--surface2); border-radius:8px }
+.chart { position:relative }
+.chart svg { display:block; overflow:visible }
+.callout { position:absolute; top:-6px; transform:translateX(-50%); background:var(--callout); color:var(--onCallout); border-radius:12px; padding:7px 10px; font-size:13px; line-height:17px; white-space:nowrap; box-shadow:0 4px 14px rgba(0,0,0,.18); z-index:2 }
+.callout b { font-weight:600 }
+.flow { background:var(--surface); border-radius:22px; padding:18px 20px; max-width:1120px }
+.flow ol { margin:0; padding-left:20px; color:var(--ink) }
+.flow li { margin:3px 0 }
+.flow li span { color:var(--muted) }
+.choices { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr)); gap:16px; max-width:1120px }
+.choice { background:var(--surface); border-radius:22px; padding:16px 18px }
+.choice h3 { margin:0 0 6px; font:700 17px/22px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.choice p { margin:4px 0; color:var(--muted) }
+.choice p b { color:var(--ink) }
+.refs { margin:0; padding-left:18px; color:var(--muted); font-size:13px; line-height:18px; max-width:1120px }
+/* large text */
+.xl .seg div { font-size:18px }
+.xl .stepper .sl { font-size:21px; line-height:26px }
+.xl .total .tv b { font-size:52px; line-height:56px }
+.xl .total .tn, .xl .sent { font-size:19px; line-height:25px }
+.xl .legend { font-size:16px; line-height:22px }
+.xl .head .ht { font-size:21px }
+/* web */
+.webframe { width:1280px; background:var(--ground); color:var(--ink); border-radius:16px; outline:1px solid var(--hair); overflow:hidden; display:grid; grid-template-columns:240px 1fr }
+.webside { background:var(--surface); border-right:.5px solid var(--hair); padding:18px 12px; display:flex; flex-direction:column; gap:2px; font-size:15px }
+.webside .ws { padding:9px 12px; border-radius:12px }
+.webside .ws.on { background:var(--surface2); font-weight:600 }
+.webside .wh { padding:4px 12px 10px; font:700 20px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.webmain { padding:20px 28px 28px; display:flex; flex-direction:column; gap:16px }
+.crumb { font-size:13px; color:var(--muted) }
+.crumb a { color:var(--hText); text-decoration:none }
+.webtop { display:flex; align-items:center; gap:16px }
+.webtop h1 { margin:0; flex:1; font:700 28px/34px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.webcols { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:16px; align-items:start }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="5" height="5" style="fill:var(--hWash)"/>
+      <rect width="2" height="5" style="fill:var(--hText)"/>
+    </pattern>
+  </defs>
+</svg>
+<div class="page">
+  <section class="intro">
+    <h1>Energie · Verbruik, definitief (APP-1313)</h1>
+    <p><b>Goedgekeurd door Eric op 9 december 2026 ("Goedkeuren"), met de aanbevolen keuzes van <a href="usage_round1.html">ronde 1</a>.</b> Bouw uit <a href="usage_final.md">usage_final.md</a>; dit is de visuele referentie.</p>
+    <p>Eric, 8 dec: <i>"Meer grafieken, waar ik het verbruik visueel zie, zoals elk ander energiedashboard."</i> Binnen richting A en de grafiektaal van APP-577: zelfde tokens, getallen in <b>ink</b>, zon in <b>amber (home-text)</b>, wat nog komt <b>gestippeld</b>. Geen nieuwe kleuren.</p>
+    <p><b>Nieuw t.o.v. wat nu draait:</b> Week naast Dag, Maand en Jaar · per balk zie je <b>van het net</b>, <b>uit zon en batterij</b> en <b>teruggeleverd</b> apart · <b>kWh / €</b> op elke periode (met dynamische prijs: kosten per uur) · een kaart <b>Vergeleken</b> (vorige periode en vorig jaar) · <b>Gas</b> als eigen grafiek · aanraken toont de waarde (patroon uit APP-1314).</p>
+    <p>Voorbeelddata: adres "Thuis", Zonneplan dynamisch, 4.200 Wp zon, 10 kWh batterij, gasmeter. Nu: woensdag 9 december 2026, 19:55.</p>
+    <div class="themebar"><button onclick="document.documentElement.dataset.theme='light'">Licht</button><button onclick="document.documentElement.dataset.theme='dark'">Donker</button><button onclick="delete document.documentElement.dataset.theme">Systeem</button></div>
+  </section>
+
+  <h2 class="sec">Besluiten</h2>
+  <div class="choices">
+    <div class="choice">
+      <h3>1 · De dagbalk: waar je stroom vandaan kwam</h3>
+      <p>Boven de lijn één balk per uur (of dag, of maand) = je verbruik, opgebouwd uit <b>van het net</b> (ink) en <b>uit zon en batterij</b> (amber). Eronder alleen <b>teruggeleverd</b> (gearceerd amber). Niets telt twee keer. <i>Niet gekozen: de spiegel met alles wat het dak maakte eronder (ronde 1, 1B).</i></p>
+    </div>
+    <div class="choice">
+      <h3>2 · Vergelijken: de kaart "Vergeleken"</h3>
+      <p>Onder de grafiek: deze periode, de vorige en dezelfde periode vorig jaar als drie liggende balken, met het verschil in woorden. Een lopende periode vergelijkt alleen het deel dat al voorbij is. <i>Niet gekozen: schaduwbalken in de grafiek (ronde 1, 2B).</i></p>
+    </div>
+    <div class="choice">
+      <h3>Vast</h3>
+      <p><b>kWh / €</b> klein rechts in de kop van de grafiekkaart, voor elke periode. In euro: kosten per uur bij de uurprijs boven de lijn, wat teruglevering opbracht eronder.</p>
+      <p><b>Week</b> maandag t/m zondag, met het weeknummer. <b>Gas</b> een eigen kaart in m³, alleen met een gasmeter. <b>Aanraken</b> volgt APP-1314: balk licht op, de rest dimt, ballon met uur, opbouw, prijs en kosten.</p>
+    </div>
+  </div>
+
+  <h2 class="sec">Reis</h2>
+  <div class="flow">
+    <ol>
+      <li>Energie › kaart "Verbruik en zon per uur" of rij <b>Verbruik</b> <span>(blijft zoals APP-577)</span></li>
+      <li>Verbruik opent op <b>Dag, vandaag</b>. Dag · Week · Maand · Jaar wisselt de periode; ‹ › stapt terug in de tijd <span>(› uit bij de lopende periode)</span>; de gekozen periode blijft staan als je wisselt <span>(dag 3 dec → Week toont week 49)</span></li>
+      <li>Grafiek aanraken of slepen → waarde per balk met tik-haptiek <span>(APP-1314)</span> · kWh / € wisselt de eenheid</li>
+      <li>Onderaan: <b>Kosten per maand</b> (maand van de getoonde periode) · terug met ‹ Energie of veeg terug</li>
+    </ol>
+  </div>
+
+  <h2 class="sec">Dag</h2>
+  <p class="secp">Vandaag tot nu: het lopende uur omlijnd, de rest van de dag gestippeld. Batterijkaart blijft zoals APP-577; gas per uur alleen met een gasmeter die uurdata geeft.</p>
+  <div class="grid" id="g-day"></div>
+
+  <h2 class="sec">Week, maand en jaar</h2>
+  <p class="secp">Week en maand: per dag. Jaar: per maand, 2026 naast 2025 (zoals nu). Dezelfde opbouw en dezelfde Vergeleken-kaart in elke periode.</p>
+  <div class="grid" id="g-period"></div>
+
+  <h2 class="sec">Staten</h2>
+  <p class="secp">Laden, leeg, gedeeltelijk (bron viel uit), alleen meterstanden, zonder zonnepanelen, klein scherm met grotere tekst, donker.</p>
+  <div class="grid" id="g-states"></div>
+
+  <h2 class="sec">Web</h2>
+  <p class="secp">Zelfde functies in de webindeling van de module (lijst links, paneel rechts). Hover, tik en toetsenbordfocus tonen dezelfde ballon; de grafiek is breed genoeg voor 24 uurlabels.</p>
+  <div class="grid" id="g-web"></div>
+
+  <h2 class="sec">Referenties</h2>
+  <ul class="refs">
+    <li>Home Assistant Energie: verbruik per uur gestapeld naar bron (net, zon, batterij), teruglevering onder de nullijn → keuze 1A.</li>
+    <li>HomeWizard Energy: periodes dag/week/maand/jaar met terugstappen, import boven en export onder de lijn → periodeschakelaar en stapper.</li>
+    <li>Tibber en Frank Energie: kosten per uur naast de uurprijs → kWh / € op de dag.</li>
+    <li>Zonneplan: vergelijking met vorige periode in woorden onder de grafiek → kaart Vergeleken.</li>
+  </ul>
+</div>
+
+<script>
+const nl1 = v => v.toLocaleString('nl-NL',{minimumFractionDigits:1,maximumFractionDigits:1});
+const nl0 = v => Math.round(v).toLocaleString('nl-NL');
+const eur = v => '€ ' + v.toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct = (a,b) => Math.round(Math.abs(a-b)/b*100);
+
+// ---------- data: Wednesday 9 Dec 2026, 19:55 ----------
+const USE  = [0.42,0.38,0.35,0.34,0.36,0.41,0.62,1.05,0.88,0.55,0.48,0.52,0.61,0.47,0.44,0.53,0.71,1.32,1.86,1.48,1.10,0.90,0.70,0.50];
+const SELF = [0,0,0,0,0,0,0,0,0,0.12,0.31,0.48,0.55,0.44,0.30,0.10,0,0.60,0.90,0.50,0,0,0,0];
+const EXP  = [0,0,0,0,0,0,0,0,0,0,0,0.22,0.41,0.18,0,0,0,0,0,0,0,0,0,0];
+const PRICE= [24,23,22,22,23,26,31,36,34,29,26,24,22,23,25,29,35,41,44,40,34,30,28,26]; // ct/kWh all-in
+const GASH = [0.08,0.06,0.06,0.06,0.07,0.21,0.48,0.52,0.31,0.18,0.14,0.11,0.10,0.11,0.13,0.19,0.27,0.34,0.38,0.33,0.3,0.28,0.2,0.1];
+const NOWH = 19; // running hour
+
+function daySlots({upto=NOWH, missing=[]}={}) {
+  return USE.map((u,h)=>({
+    label:String(h).padStart(2,'0'),
+    state: missing.includes(h) ? 'missing' : h<upto ? 'done' : h===upto ? 'running' : 'future',
+    grid: Math.max(0,u-SELF[h]), self: SELF[h], exp: EXP[h], use:u,
+    cost: Math.max(0,u-SELF[h])*PRICE[h]/100, credit: EXP[h]*PRICE[h]/100,
+  }));
+}
+// week 49: Mon 30 Nov - Sun 6 Dec
+const WK = {
+  labels:['ma','di','wo','do','vr','za','zo'],
+  use:[13.2,12.1,14.0,12.6,15.1,17.4,16.0], self:[1.8,0.6,2.4,1.1,0.4,2.9,2.2], exp:[0.3,0,0.8,0.1,0,1.1,0.6],
+  gas:[4.1,4.6,3.8,4.9,5.2,5.6,5.0], price:[0.27,0.29,0.26,0.28,0.31,0.30,0.27],
+};
+// December so far
+const MO_USE=[13.6,12.9,13.3,14.4,16.8,15.2,12.7,13.1,11.9];
+const MO_SELF=[1.6,0.8,1.9,0.5,2.6,2.1,0.9,1.4,2.66];
+const MO_EXP=[0.4,0,0.6,0,0.9,0.5,0.1,0.2,0.81];
+const Y25=[402,351,330,268,231,212,224,236,251,302,355,421];
+const Y26=[395,338,301,247,205,190,198,214,233,288,342,128];
+
+const sum = a => a.reduce((s,v)=>s+v,0);
+
+// ---------- chart renderer ----------
+// slots: {label,state,grid,self,exp,use,cost,credit}
+function stackChart(slots, {w=326, up=104, down=40, mode='A', unit='kwh', ticks, touched=null, ghost=null, maxUp, maxDown}={}) {
+  const n = slots.length, gap = n>20 ? 3 : n>10 ? 3 : 10;
+  const bw = (w - gap*(n-1))/n;
+  const v = s => unit==='eur' ? {a:s.cost, b:0, d:s.credit, tot:s.cost} :
+                 mode==='A' ? {a:s.grid, b:s.self, d:s.exp, tot:s.use} :
+                              {a:s.use, b:0, d:s.self+s.exp, d1:s.self, d2:s.exp, tot:s.use};
+  const mU = maxUp ?? Math.max(...slots.map(s=>v(s).tot), ...(ghost||[]))*1.05;
+  const mD = maxDown ?? Math.max(0.0001,...slots.map(s=>v(s).d))*1.05;
+  const H = up + 1 + down + 18;
+  let out = `<svg width="${w}" height="${H}" viewBox="0 0 ${w} ${H}" aria-hidden="true">`;
+  // gridline top
+  out += `<line x1="0" x2="${w}" y1="0.5" y2="0.5" style="stroke:var(--hair)" stroke-dasharray="2 3"/>`;
+  slots.forEach((s,i)=>{
+    const x = i*(bw+gap), val = v(s);
+    const dim = touched!==null && touched!==i ? ' opacity="0.35"' : '';
+    if (ghost && ghost[i]!=null) {
+      const gh = ghost[i]/mU*up;
+      out += `<rect x="${x-1}" y="${up-gh}" width="${bw+2}" height="${gh}" rx="2" style="fill:none;stroke:var(--muted)" stroke-width="1"${dim}/>`;
+    }
+    if (s.state==='future' || s.state==='missing') {
+      const hgt = s.state==='missing' ? up*0.5 : up*0.28;
+      out += `<rect x="${x+.75}" y="${up-hgt+.75}" width="${bw-1.5}" height="${hgt-1.5}" rx="2" style="fill:none;stroke:var(--hairStrong)" stroke-width="1.5" stroke-dasharray="${s.state==='missing'?'1.5 2.5':'4 3'}"/>`;
+      return;
+    }
+    const ha = val.a/mU*up, hb = val.b/mU*up;
+    if (s.state==='running') {
+      out += `<rect x="${x+1}" y="${up-ha-hb+1}" width="${bw-2}" height="${Math.max(2,ha+hb-2)}" rx="2" style="fill:none;stroke:var(--ink)" stroke-width="2"/>`;
+    } else {
+      out += `<rect x="${x}" y="${up-ha}" width="${bw}" height="${ha}" rx="${hb>0?0:2}" style="fill:var(--ink)"${dim}/>`;
+      if (hb>0) out += `<rect x="${x}" y="${up-ha-hb}" width="${bw}" height="${hb}" rx="2" style="fill:var(--hText)"${dim}/>`;
+    }
+    if (val.d>0 && s.state!=='running') {
+      if (mode==='B' && unit==='kwh') {
+        const h1 = val.d1/mD*down, h2 = val.d2/mD*down;
+        if (h1>0) out += `<rect x="${x}" y="${up+2}" width="${bw}" height="${h1}" style="fill:var(--hText)"${dim}/>`;
+        if (h2>0) out += `<rect x="${x}" y="${up+2+h1}" width="${bw}" height="${h2}" rx="2" style="fill:url(#hatch)"${dim}/>`;
+      } else {
+        const hd = val.d/mD*down;
+        out += `<rect x="${x}" y="${up+2}" width="${bw}" height="${hd}" rx="2" style="fill:url(#hatch)"${dim}/>`;
+      }
+    }
+  });
+  out += `<line x1="0" x2="${w}" y1="${up+1}" y2="${up+1}" style="stroke:var(--hairStrong)" stroke-width="1"/>`;
+  (ticks||[]).forEach(([i,t])=>{
+    const x = Math.min(w-8, Math.max(8, i*(bw+gap) + (i>=n? -gap : bw/2)));
+    out += `<text x="${x}" y="${H-3}" text-anchor="middle" style="fill:var(--muted);font:11px -apple-system,system-ui,sans-serif">${t}</text>`;
+  });
+  out += `</svg>`;
+  return {svg:out, slotX:i=>i*(bw+gap)+bw/2};
+}
+const hourTicks = [[0,'00'],[6,'06'],[12,'12'],[18,'18'],[24,'24']];
+
+function legend(items) {
+  const sw = {ink:'background:var(--ink)', amber:'background:var(--hText)', hatch:'background:repeating-linear-gradient(45deg,var(--hText) 0 2px,var(--hWash) 2px 4.5px)', future:'border:1.5px dashed var(--hairStrong)', running:'border:2px solid var(--ink)', muted:'background:var(--muted)', ghost:'border:1px solid var(--muted)', missing:'border:1.5px dotted var(--hairStrong)'};
+  return `<div class="legend">${items.map(([k,l])=>`<span><i style="${sw[k]}"></i>${l}</span>`).join('')}</div>`;
+}
+
+// ---------- phone parts ----------
+const status = (se) => `<div class="status"><span>19:55</span><span><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" style="fill:none;stroke:currentColor;opacity:.4"/><rect x="2" y="2" width="17" height="9" rx="2" style="fill:currentColor"/><rect x="24.5" y="4.5" width="1.5" height="4" rx=".75" style="fill:currentColor;opacity:.4"/></svg></span></div>`;
+const nav = `<div class="navrow"><span class="glassbtn">‹ Energie</span><span class="navtitle">Verbruik</span><span></span></div>`;
+const seg = (on) => `<div class="seg">${['Dag','Week','Maand','Jaar'].map(x=>`<div class="${x===on?'on':''}">${x}</div>`).join('')}</div>`;
+const mini = (on) => `<div class="seg mini">${['kWh','€'].map(x=>`<div class="${x===on?'on':''}">${x}</div>`).join('')}</div>`;
+const stepper = (label, sub, next=false) => `<div class="stepper"><span class="sb" aria-label="Vorige">‹</span><div class="sl">${label}${sub?`<small>${sub}</small>`:''}</div><span class="sb ${next?'':'off'}" aria-label="Volgende">›</span></div>`;
+const total = (cap, val, unit, notes) => `<div class="total"><div class="tc">${cap}</div><div class="tv"><b>${val}</b><span>${unit}</span></div>${notes.map(n=>`<div class="tn">${n}</div>`).join('')}</div>`;
+const facts = (list) => `<div class="facts">${list.map(([l,v,u])=>`<div class="fact"><div class="fl">${l}</div><div class="fv">${v}${u?`<small>${u}</small>`:''}</div></div>`).join('')}</div>`;
+const costsRow = (sub) => `<div class="inset"><div class="row"><div class="grow"><div class="name">Kosten per maand</div><div class="meta">${sub}</div></div><span class="chev">›</span></div></div>`;
+function cmpCard(title, rows, sentence) {
+  const max = Math.max(...rows.map(r=>r[2]));
+  return `<div class="card"><div class="head"><span class="ht">${title}</span></div><div class="cmp">${rows.map(([l,s,v,txt,c])=>`<div class="cr"><div class="cl">${l}${s?`<small>${s}</small>`:''}</div><div class="bar" style="width:${Math.max(4,v/max*100)}%;background:var(--${c})"></div><div class="cv">${txt}</div></div>`).join('')}</div><div class="sent">${sentence}</div></div>`;
+}
+function chartCard(title, unitOn, chart, leg, sentence, extra='') {
+  return `<div class="card"><div class="head"><span class="ht">${title}</span>${unitOn?mini(unitOn):''}</div>${chart}${leg}${sentence?`<div class="sent">${sentence}</div>`:''}${extra}</div>`;
+}
+function gasCard(title, slots, ticks, sentence, w=326) {
+  const n = slots.length, gap = n>10?3:10, bw=(w-gap*(n-1))/n, up=64, max=Math.max(...slots.map(s=>s.v||0))*1.08;
+  let s = `<svg width="${w}" height="${up+20}" aria-hidden="true">`;
+  slots.forEach((sl,i)=>{ const x=i*(bw+gap);
+    if (sl.state==='future') { s+=`<rect x="${x+.75}" y="${up-18}" width="${bw-1.5}" height="17" rx="2" style="fill:none;stroke:var(--hairStrong)" stroke-width="1.5" stroke-dasharray="4 3"/>`; return; }
+    const h=sl.v/max*up;
+    s += sl.state==='running' ? `<rect x="${x+1}" y="${up-h+1}" width="${bw-2}" height="${h-1}" rx="2" style="fill:none;stroke:var(--ink)" stroke-width="2"/>` : `<rect x="${x}" y="${up-h}" width="${bw}" height="${h}" rx="2" style="fill:var(--ink)"/>`;
+  });
+  s += `<line x1="0" x2="${w}" y1="${up+.5}" y2="${up+.5}" style="stroke:var(--hairStrong)"/>`;
+  ticks.forEach(([i,t])=>{ const x=Math.min(w-8,Math.max(8,i*(bw+gap)+(i>=n?-gap:bw/2))); s+=`<text x="${x}" y="${up+16}" text-anchor="middle" style="fill:var(--muted);font:11px system-ui,sans-serif">${t}</text>`;});
+  s += `</svg>`;
+  return `<div class="card"><div class="head"><span class="ht">${title}</span><span class="hu">m³</span></div><figure style="margin:0" aria-label="${sentence}">${s}</figure><div class="sent">${sentence}</div></div>`;
+}
+function phone(inner, {cls='', se=false}={}) {
+  return `<div class="phone ${se?'se':''}">${status(se)}${nav}<div class="content">${inner}</div></div>`;
+}
+function board(target, title, sub, html, {tag='', alt=false, theme='', cls=''}={}) {
+  const el = document.createElement('div');
+  el.className = `board ${cls} ${theme}`;
+  el.innerHTML = `<div class="cap">${title}${tag?`<em class="${alt?'alt':''}">${tag}</em>`:''}<span>${sub}</span></div>${html}`;
+  document.getElementById(target).appendChild(el);
+}
+
+// ---------- Day ----------
+function dayFigures(slots) {
+  const done = slots.filter(s=>s.state==='done'||s.state==='running');
+  return { use: sum(done.map(s=>s.use)), grid: sum(done.map(s=>s.grid)), self: sum(done.map(s=>s.self)), exp: sum(done.map(s=>s.exp)),
+           cost: sum(done.map(s=>s.cost)) - sum(done.map(s=>s.credit)), costIn: sum(done.map(s=>s.cost)), credit: sum(done.map(s=>s.credit)) };
+}
+function dayScreen({mode='A', unit='kwh', touched=null, cmp='A', missing=[], gas=true}={}) {
+  const slots = daySlots({missing});
+  const f = dayFigures(slots);
+  const peakI = slots.reduce((b,s,i)=> s.state==='done' && s.use>slots[b].use ? i : b, 0);
+  const ghost = cmp==='B' ? USE.map((u,i)=> i<=NOWH ? u*(0.86+((i*37)%11)/40) : null) : null;
+  const ch = stackChart(slots, {mode, unit, ticks:hourTicks, touched, ghost});
+  let callout = '';
+  if (touched!==null) {
+    const s = slots[touched];
+    callout = `<div class="callout" style="left:${Math.min(206,Math.max(110,ch.slotX(touched)))}px"><b>${s.label}:00–${String(+s.label+1).padStart(2,'0')}:00 · ${nl1(s.use)} kWh</b><br>${nl1(s.grid)} van het net · ${nl1(s.self)} uit batterij<br>${PRICE[touched]} ct/kWh · ${eur(s.cost)}</div>`;
+  }
+  const chart = `<figure class="chart" style="margin:${touched!==null?'54px':'0'} 0 0" aria-label="${unit==='eur'?'Kosten per uur':'Verbruik per uur'}">${callout}${ch.svg}</figure>`;
+  const leg = unit==='eur'
+    ? legend([['ink','Kosten van het net'],['hatch','Teruglevering bracht op'],['running','Dit uur'],['future','Nog niet']])
+    : mode==='A'
+      ? legend([['ink','Van het net'],['amber','Uit zon en batterij'],['hatch','Teruggeleverd'],...(cmp==='B'?[['ghost','Vorige woensdag']]:[['future','Nog niet']])])
+      : legend([['ink','Verbruikt'],['amber','Zon, zelf gebruikt'],['hatch','Zon, teruggeleverd'],['future','Nog niet']]);
+  const sentence = unit==='eur'
+    ? `Duurste uur: 18:00–19:00, ${eur(slots[18].cost)} bij 44 ct/kWh. Teruglevering rond het middaguur bracht ${eur(f.credit)} op.`
+    : missing.length
+      ? `Van 02:00 tot 06:00 kwam er geen data binnen. Piek tot nu: 18:00–19:00, ${nl1(slots[18].use)} kWh.`
+      : `Piek tot nu: 18:00–19:00, ${nl1(slots[peakI].use)} kWh. Tussen 11:00 en 14:00 ging ${nl1(f.exp)} kWh terug het net op.`;
+  const title = unit==='eur' ? 'Kosten per uur' : 'Per uur';
+  const totalUse = missing.length ? f.use - sum(missing.map(h=>USE[h])) : f.use;
+  const tot = unit==='eur'
+    ? total('Woensdag 9 december, tot nu', eur(f.cost).replace('€ ',''), 'euro stroom', [`${eur(f.costIn)} van het net, ${eur(f.credit)} terug voor teruglevering.`])
+    : total('Woensdag 9 december, tot nu', nl1(totalUse), 'kWh verbruikt', missing.length
+        ? [`${nl1(f.self)} kWh kwam van je dak en je batterij.`, 'Van 02:00 tot 06:00 ontbreekt: Home Assistant gaf geen data. Het totaal is zonder die uren.']
+        : [`${nl1(f.self)} kWh kwam van je dak en je batterij.`, `${eur(f.cost)} stroom tot nu · 1,4 kWh minder dan vorige woensdag`]);
+  const cmpHtml = cmp==='A' ? cmpCard('Vergeleken, t/m 19:00', [
+      ['Vandaag','',f.use,`${nl1(f.use)} kWh`,'ink'],
+      ['Vorige woensdag','2 december',f.use+1.4,`${nl1(f.use+1.4)} kWh`,'muted'],
+      ['Een jaar eerder','woensdag 10 dec 2025',f.use+2.6,`${nl1(f.use+2.6)} kWh`,'muted'],
+    ], `${pct(f.use,f.use+1.4)} % minder dan vorige woensdag en ${pct(f.use,f.use+2.6)} % minder dan een jaar eerder, steeds tot hetzelfde uur.`) : '';
+  const soc = `<div class="card"><div class="head"><span class="ht">Laadstand</span><span class="hu">nu 38 %</span></div>${socSvg()}<div class="sent">Vol om 14:00 (96 %), daarna ontladen in de dure avonduren.</div></div>`;
+  const gasHtml = gas ? gasCard('Gas per uur', GASH.map((v,i)=>({v,state:i<NOWH?'done':i===NOWH?'running':'future'})), hourTicks, `Tot nu ${nl1(sum(GASH.slice(0,NOWH+1)))} m³. Het meest rond 07:00 en 18:00.`) : '';
+  return [
+    seg('Dag'),
+    stepper('Woensdag 9 december','Vandaag'),
+    tot,
+    chartCard(title, unit==='eur'?'€':'kWh', chart, leg, sentence),
+    cmpHtml,
+    unit==='kwh' && touched===null && cmp==='A' && !missing.length ? soc : '',
+    gasHtml,
+    facts([['Van het net',nl1(f.grid),'kWh'],['Uit zon en batterij',nl1(f.self),'kWh'],['Teruggeleverd',nl1(f.exp),'kWh'],['Energie kostte',eur(f.cost+sum(GASH.slice(0,NOWH+1))*1.42),'']]),
+    costsRow('December: wat dit verbruik kostte'),
+  ].join('');
+}
+function socSvg(w=326) {
+  const soc=[52,48,44,40,36,32,30,24,20,20,34,52,74,90,96,96,94,86,68,46,38];
+  const up=60; let p='';
+  soc.forEach((v,i)=>{ const x=i*(w/24), y=up-v/100*up; p+= (i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1); });
+  const area = p + `L${(20*w/24).toFixed(1)} ${up} L0 ${up}Z`;
+  return `<svg width="${w}" height="${up+16}" aria-hidden="true"><line x1="0" x2="${w}" y1="0.5" y2="0.5" style="stroke:var(--hair)" stroke-dasharray="2 3"/><line x1="0" x2="${w}" y1="${up/2}" y2="${up/2}" style="stroke:var(--hair)" stroke-dasharray="2 3"/><path d="${area}" style="fill:var(--hFill);opacity:.28"/><path d="${p}" style="fill:none;stroke:var(--ink)" stroke-width="2.5"/><line x1="0" x2="${w}" y1="${up+.5}" y2="${up+.5}" style="stroke:var(--hairStrong)"/>${hourTicks.map(([i,t])=>`<text x="${Math.min(w-8,Math.max(8,i*w/24))}" y="${up+14}" text-anchor="middle" style="fill:var(--muted);font:11px system-ui,sans-serif">${t}</text>`).join('')}</svg>`;
+}
+
+board('g-day','Dag, waar je stroom vandaan kwam','Vandaag tot nu, kWh. Boven: net (ink) + zon en batterij (amber). Onder: teruggeleverd.', phone(dayScreen()), {tag:'gekozen'});
+board('g-day','Dag · in euro','kWh / € op €: kosten per uur bij de uurprijs, eronder wat teruglevering opbracht.', phone(dayScreen({unit:'eur'})));
+board('g-day','Dag · balk aangeraakt','Vinger op 18:00: balk licht op, de rest dimt, ballon met uur, opbouw, prijs en kosten. Slepen volgt de vinger, één tik per nieuwe balk.', phone(dayScreen({touched:18})));
+
+// ---------- Week ----------
+function weekScreen({unit='kwh', theme=''}={}) {
+  const slots = WK.use.map((u,i)=>({label:WK.labels[i],state:'done',use:u,self:WK.self[i],grid:u-WK.self[i],exp:WK.exp[i],cost:(u-WK.self[i])*WK.price[i],credit:WK.exp[i]*WK.price[i]}));
+  const use=sum(WK.use), self=sum(WK.self), exp=sum(WK.exp), cost=sum(slots.map(s=>s.cost))-sum(slots.map(s=>s.credit));
+  const prev=96.1, ly=108.7;
+  const ch = stackChart(slots,{unit, ticks:WK.labels.map((l,i)=>[i,l]), up:110, down:36});
+  return [
+    seg('Week'),
+    stepper('30 nov – 6 dec','Week 49', true),
+    total('Week 49, maandag t/m zondag', nl1(use), 'kWh verbruikt', [`Gemiddeld ${nl1(use/7)} kWh per dag · ${eur(cost)} stroom`, `${nl1(self)} kWh kwam van je dak en je batterij.`]),
+    chartCard('Per dag','kWh',`<figure class="chart" style="margin:0" aria-label="Verbruik per dag">${ch.svg}</figure>`, legend([['ink','Van het net'],['amber','Uit zon en batterij'],['hatch','Teruggeleverd']]), `Zaterdag was de drukste dag: 17,4 kWh. Dinsdag de rustigste: 12,1 kWh.`),
+    cmpCard('Vergeleken',[['Week 49','30 nov – 6 dec',use,`${nl1(use)} kWh`,'ink'],['Week 48','23 – 29 nov',prev,`${nl1(prev)} kWh`,'muted'],['Week 49, 2025','1 – 7 dec 2025',ly,`${nl1(ly)} kWh`,'muted']], `${pct(use,prev)} % meer dan de week ervoor, ${pct(use,ly)} % minder dan een jaar eerder.`),
+    gasCard('Gas per dag', WK.gas.map(v=>({v,state:'done'})), WK.labels.map((l,i)=>[i,l]), `${nl1(sum(WK.gas))} m³ deze week, het meest op zaterdag (5,6 m³). Week 48: 29,8 m³.`),
+    facts([['Van het net',nl1(use-self),'kWh'],['Uit zon en batterij',nl1(self),'kWh'],['Teruggeleverd',nl1(exp),'kWh'],['Energie kostte',eur(cost+sum(WK.gas)*1.42),'']]),
+    costsRow('December: wat dit verbruik kostte'),
+  ].join('');
+}
+board('g-period','Week','Week 49, afgelopen. Per dag, maandag t/m zondag; › gaat naar week 50 (lopend).', phone(weekScreen()));
+
+function monthScreen() {
+  const slots = Array.from({length:31},(_,i)=> i<9 ? {label:String(i+1),state:i===8?'running':'done',use:MO_USE[i],self:MO_SELF[i],grid:MO_USE[i]-MO_SELF[i],exp:MO_EXP[i]} : {label:String(i+1),state:'future',use:0,self:0,grid:0,exp:0});
+  const done = MO_USE.slice(0,8);
+  const use=sum(MO_USE), self=sum(MO_SELF), exp=sum(MO_EXP);
+  const ch = stackChart(slots,{ticks:[[0,'1'],[9,'10'],[19,'20'],[30,'31']], up:104, down:30, maxUp:18});
+  return [
+    seg('Maand'),
+    stepper('December 2026','Lopende maand'),
+    total('1 t/m 9 december, tot nu', nl1(use), 'kWh verbruikt', [`Gemiddeld ${nl1(sum(done)/8)} kWh per dag. November: 11,4 per dag.`, `${nl1(self)} kWh kwam van je dak en je batterij.`]),
+    chartCard('Per dag in december','kWh',`<figure class="chart" style="margin:0" aria-label="Verbruik per dag in december">${ch.svg}</figure>`, legend([['ink','Van het net'],['amber','Uit zon en batterij'],['hatch','Teruggeleverd'],['running','Vandaag'],['future','Nog niet']]), `Zaterdag 5 december was de drukste dag: 16,8 kWh.`),
+    cmpCard('Vergeleken, 1 t/m 9',[['December','2026',use,`${nl1(use)} kWh`,'ink'],['November','1 t/m 9 nov',104.2,`104,2 kWh`,'muted'],['December 2025','1 t/m 9 dec',131.5,`131,5 kWh`,'muted']], `${pct(use,104.2)} % meer dan begin november: kouder en minder zon. ${pct(use,131.5)} % minder dan een jaar eerder.`),
+    gasCard('Gas per dag', Array.from({length:31},(_,i)=> i<9?{v:[4.4,4.6,4.0,5.1,5.4,5.0,4.2,4.5,3.6][i],state:i===8?'running':'done'}:{state:'future'}), [[0,'1'],[9,'10'],[19,'20'],[30,'31']], `41,0 m³ tot nu, gemiddeld 4,6 m³ per dag.`),
+    costsRow('December: wat dit verbruik kostte'),
+  ].join('');
+}
+board('g-period','Maand','December, lopend. Vandaag omlijnd, de rest gestippeld; Vergeleken neemt dezelfde dagen.', phone(monthScreen()));
+
+function yearScreen() {
+  const w=326, up=130, n=12, gap=6, bw=(w-gap*(n-1))/n, max=440;
+  let s=`<svg width="${w}" height="${up+18}" aria-hidden="true">`;
+  for (let i=0;i<12;i++){ const x=i*(bw+gap), h1=Y25[i]/max*up, h2=Y26[i]/max*up, b=(bw-2)/2;
+    s+=`<rect x="${x}" y="${up-h1}" width="${b}" height="${h1}" rx="2" style="fill:var(--muted)"/>`;
+    s+= i===11 ? `<rect x="${x+b+2+1}" y="${up-h2+1}" width="${b-2}" height="${h2-1}" rx="2" style="fill:none;stroke:var(--ink)" stroke-width="2"/>` : `<rect x="${x+b+2}" y="${up-h2}" width="${b}" height="${h2}" rx="2" style="fill:var(--ink)"/>`;
+    s+=`<text x="${x+bw/2}" y="${up+15}" text-anchor="middle" style="fill:var(--muted);font:11px system-ui,sans-serif">${'JFMAMJJASOND'[i]}</text>`;
+  }
+  s+=`<line x1="0" x2="${w}" y1="${up+.5}" y2="${up+.5}" style="stroke:var(--hairStrong)"/></svg>`;
+  const a=sum(Y26.slice(0,11)), b=sum(Y25.slice(0,11));
+  return [
+    seg('Jaar'),
+    stepper('2026','Lopend jaar'),
+    total('Januari t/m december 2026', nl0(sum(Y26)), 'kWh verbruikt', [`${pct(a,b)} % minder dan 2025 over januari t/m november.`]),
+    chartCard('Per maand, 2026 en 2025','kWh',`<figure class="chart" style="margin:0" aria-label="Per maand">${s}</figure>`, legend([['muted','2025'],['ink','2026'],['running','Lopende maand']]), `Januari t/m november: ${nl0(a)} kWh, in 2025 ${nl0(b)} kWh.`),
+    `<div class="inset"><div class="row"><div class="grow"><div class="name">Jan t/m nov 2026</div><div class="meta">Afgelopen maanden</div></div><span class="val">${nl0(a)} kWh</span></div><div class="row"><div class="grow"><div class="name">Jan t/m nov 2025</div><div class="meta">Dezelfde maanden</div></div><span class="val">${nl0(b)} kWh</span></div><div class="row"><div class="grow"><div class="name">Verschil</div><div class="meta">${pct(a,b)} % minder dan 2025</div></div><span class="val">−${nl0(b-a)} kWh</span></div></div>`,
+    gasCard('Gas per maand', [212,188,150,96,52,24,18,20,38,92,160,41].map((v,i)=>({v,state:i===11?'running':'done'})), 'JFMAMJJASOND'.split('').map((l,i)=>[i,l]), `1.091 m³ tot nu. 2025, zelfde maanden: 1.164 m³.`),
+    costsRow('Per maand in euro: zet kWh / € op €'),
+  ].join('');
+}
+board('g-period','Jaar','Zoals nu (APP-577), met kWh / € in de kaartkop in plaats van een tweede balk, en gas per maand eronder.', phone(yearScreen()));
+
+// ---------- States ----------
+function loadingScreen() {
+  return [seg('Week'), stepper('7 – 13 dec','Week 50, lopend'),
+    `<div class="total" aria-label="Laden"><div class="sk" style="width:140px;height:14px"></div><div class="sk" style="width:120px;height:40px;margin-top:10px;background:rgba(0,0,0,.06)"></div><div class="sk" style="width:220px;height:14px;margin-top:10px;background:rgba(0,0,0,.06)"></div></div>`,
+    `<div class="card"><div class="head"><span class="ht">Per dag</span>${mini('kWh')}</div><div style="display:flex;gap:10px;align-items:flex-end;height:140px">${[60,48,72,55,80,66,40].map(h=>`<div class="sk" style="flex:1;height:${h}%"></div>`).join('')}</div><div class="sk" style="width:70%;height:14px"></div></div>`,
+    `<div class="card"><div class="sk" style="width:40%;height:16px"></div><div class="sk" style="width:100%;height:14px"></div><div class="sk" style="width:80%;height:14px"></div></div>`].join('');
+}
+board('g-states','Laden','Skelet in de vorm van de periode; de kop en de schakelaars staan er al. Bij wisselen blijft de vorige grafiek staan tot de nieuwe er is.', phone(loadingScreen()));
+
+function emptyScreen() {
+  return [seg('Maand'), stepper('Oktober 2026',''),
+    total('Oktober 2026','—','', ['Nog geen verbruik in deze periode.']),
+    `<div class="card"><div class="empty"><div class="et">Geen data voor oktober</div><div class="eb">Home Assistant is gekoppeld sinds 20 november. Bij het koppelen haalde Gather 12 maanden geschiedenis op, maar je Energie-dashboard begint pas op 3 november.</div><span class="btn quiet">Bronnen bekijken</span></div></div>`,
+    costsRow('Oktober: wat dit verbruik kostte')].join('');
+}
+board('g-states','Leeg','Een periode zonder data: zegt waarom en waar je het oplost. Geen nullen, geen lege grafiek, geen Vergeleken-kaart.', phone(emptyScreen()));
+
+board('g-states','Gedeeltelijk','Bron gaf 4 uur geen data. Die uren zijn gestippeld (fijner dan "nog niet"), het totaal zegt dat ze ontbreken.', phone(dayScreen({missing:[2,3,4,5], gas:false})));
+
+function manualScreen() {
+  const est=[12.4,12.4,12.4,12.4,13.9,13.9,13.9];
+  const slots = est.map((u,i)=>({label:WK.labels[i],state:'done',use:u,self:0,grid:u,exp:0}));
+  const ch = stackChart(slots,{ticks:WK.labels.map((l,i)=>[i,l]), up:110, down:0});
+  return [seg('Week'), stepper('30 nov – 6 dec','Week 49',true),
+    total('Week 49, geschat', '91,3', 'kWh verbruikt', ['Geschat uit meterstanden: het verschil verdeeld over de dagen ertussen.']),
+    chartCard('Per dag','kWh',`<figure class="chart" style="margin:0">${ch.svg}</figure>`, legend([['ink','Van het net, geschat']]), 'Standen op 26 nov, 3 dec en 7 dec: daarom gelijke dagen tussen twee standen.'),
+    `<div class="note" style="padding:0 4px">Op Dag staat geen uurgrafiek: meterstanden geven geen uren. Koppel Home Assistant of HomeWizard voor verbruik per uur.</div>`,
+    costsRow('December: wat dit verbruik kostte')].join('');
+}
+board('g-states','Alleen meterstanden','Geen uren, geen zon. Dagen geschat; zelfde balk, alleen ink.', phone(manualScreen()));
+
+board('g-states','Donker · Dag','Referentie voor donker; amber wordt home-text donker, de arcering blijft leesbaar.', phone(dayScreen()), {theme:'dark'});
+board('g-states','Donker · Week','', phone(weekScreen()), {theme:'dark'});
+
+function seScreen() {
+  const slots = daySlots();
+  const ch = stackChart(slots,{w:311, mode:'A', ticks:hourTicks, up:90, down:30});
+  const f = dayFigures(slots);
+  return `<div class="phone se xl">${status(true)}${nav}<div class="content" style="gap:12px">${seg('Dag')}${stepper('Wo 9 dec','Vandaag')}${total('9 december, tot nu', nl1(f.use),'kWh',[`${nl1(f.self)} kWh van je dak en je batterij.`])}${chartCard('Per uur','kWh',`<figure class="chart" style="margin:0">${ch.svg}</figure>`, legend([['ink','Van het net'],['amber','Uit zon en batterij'],['hatch','Teruggeleverd']]),'')}</div></div>`;
+}
+board('g-states','Klein scherm, grotere tekst','iPhone SE, tekst +2 stappen: de stapper kort de datum af, de legenda loopt over twee regels, cijfers tot 1,5×.', seScreen(), {cls:'se'});
+
+// ---------- Web ----------
+function webScreen() {
+  const slots = daySlots();
+  const f = dayFigures(slots);
+  const ch = stackChart(slots,{w:550, mode:'A', ticks:Array.from({length:13},(_,i)=>[i*2,String(i*2).padStart(2,'0')]), up:150, down:44, touched:12});
+  const s=slots[12];
+  const callout = `<div class="callout" style="left:${ch.slotX(12)}px"><b>12:00–13:00 · ${nl1(s.use)} kWh</b><br>${nl1(s.grid)} van het net · ${nl1(s.self)} uit zon · ${nl1(s.exp)} terug<br>22 ct/kWh · ${eur(s.cost)}</div>`;
+  return `<div class="webframe"><div class="webside"><div class="wh">Energie</div>${['Vandaag','Verbruik','Prijzen','Kosten per maand','Zon en batterij','Bronnen','Contract'].map(x=>`<div class="ws ${x==='Verbruik'?'on':''}">${x}</div>`).join('')}</div>
+  <div class="webmain"><div class="crumb"><a href="#">Energie</a> › Verbruik</div>
+  <div class="webtop"><h1>Verbruik</h1><div style="width:340px">${seg('Dag')}</div></div>
+  <div style="max-width:420px">${stepper('Woensdag 9 december','Vandaag')}</div>
+  <div class="webcols"><div style="display:flex;flex-direction:column;gap:16px">
+    ${chartCard('Per uur','kWh',`<figure class="chart" style="margin:60px 0 0">${callout}${ch.svg}</figure>`, legend([['ink','Van het net'],['amber','Uit zon en batterij'],['hatch','Teruggeleverd'],['running','Dit uur'],['future','Nog niet']]), `Piek tot nu: 18:00–19:00, 1,9 kWh. Tussen 11:00 en 14:00 ging ${nl1(f.exp)} kWh terug het net op.`)}
+    ${gasCard('Gas per uur', GASH.map((v,i)=>({v,state:i<NOWH?'done':i===NOWH?'running':'future'})), hourTicks, `Tot nu ${nl1(sum(GASH.slice(0,NOWH+1)))} m³. Het meest rond 07:00 en 18:00.`, 550)}
+  </div><div style="display:flex;flex-direction:column;gap:16px">
+    ${total('Woensdag 9 december, tot nu', nl1(f.use),'kWh verbruikt',[`${nl1(f.self)} kWh kwam van je dak en je batterij.`, `${eur(f.cost)} stroom tot nu`])}
+    ${cmpCard('Vergeleken, t/m 19:00',[['Vandaag','',f.use,`${nl1(f.use)} kWh`,'ink'],['Vorige woensdag','2 december',f.use+1.4,`${nl1(f.use+1.4)} kWh`,'muted'],['Een jaar eerder','10 dec 2025',f.use+2.6,`${nl1(f.use+2.6)} kWh`,'muted']],`${pct(f.use,f.use+1.4)} % minder dan vorige woensdag.`)}
+    ${facts([['Van het net',nl1(f.grid),'kWh'],['Uit zon en batterij',nl1(f.self),'kWh'],['Teruggeleverd',nl1(f.exp),'kWh'],['Energie kostte',eur(f.cost+sum(GASH.slice(0,NOWH+1))*1.42),'']])}
+  </div></div></div></div>`;
+}
+board('g-web','Web · Dag, hover op 12:00','Breed paneel: grafiek en gas links, totaal, Vergeleken en feiten rechts. Pijltjestoetsen stappen door de balken met dezelfde ballon.', webScreen(), {cls:'web'});
+</script>
+</body>
+</html>
