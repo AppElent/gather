@@ -155,12 +155,10 @@ public struct EnergyMoment: Equatable, Sendable {
   /// The block's price: the mean of its hours, euro per kWh.
   public let blockPrice: Double?
   public let inline: Inline
-  /// Smart Stack: high during the cheapest block and the hour before it.
-  public let relevance: Double
 
   public init(
     hourStart: Date, price: Double, judgement: EnergyJudgement, bars: [Bar], low: Double, high: Double,
-    block: DateInterval?, blockPrice: Double? = nil, inline: Inline, relevance: Double
+    block: DateInterval?, blockPrice: Double? = nil, inline: Inline
   ) {
     self.hourStart = hourStart
     self.price = price
@@ -171,7 +169,6 @@ public struct EnergyMoment: Equatable, Sendable {
     self.block = block
     self.blockPrice = blockPrice
     self.inline = inline
-    self.relevance = relevance
   }
 
   /// The price in whole cents, as the widgets write it.
@@ -210,6 +207,10 @@ public enum EnergyGlance: Equatable, Sendable {
   case stale(fetchedAt: Date)
   case price(EnergyMoment)
 
+  /// The widget's kind, for the extension that draws it and the watch app that
+  /// tells watchOS its clues changed.
+  public static let widgetKind = "energy"
+
   static let hour: TimeInterval = 3600
   /// Bars on the rectangular widget.
   static let barCount = 8
@@ -237,7 +238,6 @@ public enum EnergyGlance: Equatable, Sendable {
     let upcoming = blocks.first { $0.end > at }
     let inline: EnergyMoment.Inline =
       upcoming.map { $0.start <= at ? .cheapUntil(date($0.end)) : .cheapestAt(date($0.start)) } ?? .none
-    let soon = upcoming.map { $0.start - hour * 1000 <= at } ?? false
     let blockPrice = upcoming.flatMap { block -> Double? in
       let inside = hours.filter { block.start <= $0.start && $0.start < block.end }.map(\.price)
       return inside.isEmpty ? nil : inside.reduce(0, +) / Double(inside.count)
@@ -249,8 +249,7 @@ public enum EnergyGlance: Equatable, Sendable {
         judgement: EnergyJudgement(rawValue: current.judgement) ?? .average,
         bars: Array(bars), low: prices.min() ?? current.price, high: prices.max() ?? current.price,
         block: upcoming.map { DateInterval(start: date($0.start), end: date($0.end)) }, blockPrice: blockPrice,
-        inline: inline,
-        relevance: soon ? 1 : 0.2))
+        inline: inline))
   }
 
   /// The moments the widget changes: now, every hour the copy holds after
@@ -261,6 +260,15 @@ public enum EnergyGlance: Equatable, Sendable {
     dates += starts.filter { $0 > now }
     if let last = starts.last, last.addingTimeInterval(hour) > now { dates.append(last.addingTimeInterval(hour)) }
     return dates
+  }
+
+  /// When the Smart Stack should bring the widget up (APP-1450): each known
+  /// cheapest block that has not ended, from an hour before its start.
+  public static func relevantIntervals(from now: Date, answer: EnergyAnswer?, paired: Bool) -> [DateInterval] {
+    guard paired, let answer, answer.address else { return [] }
+    return [answer.today, answer.tomorrow].compactMap { $0?.cheapest }
+      .filter { $0.start < $0.end && date($0.end) > now }
+      .map { DateInterval(start: date($0.start).addingTimeInterval(-hour), end: date($0.end)) }
   }
 
   static func date(_ milliseconds: Double) -> Date { Date(timeIntervalSince1970: milliseconds / 1000) }

@@ -51,18 +51,14 @@ final class WidgetTimelineTests: XCTestCase {
     XCTAssertEqual(now.block, DateInterval(start: at(13), end: at(16)))
     XCTAssertEqual(now.low, 0.1)
     XCTAssertEqual(now.high, 0.4)
-    XCTAssertEqual(now.relevance, 0.2)
     // Eight bars from now: 10–17, the block's three filled, the first outlined.
     XCTAssertEqual(now.bars.map(\.start), (10..<18).map { at(Double($0)) })
     XCTAssertEqual(now.bars.map(\.cheapest), [false, false, false, true, true, true, false, false])
     XCTAssertEqual(now.bars.map(\.current), [true] + Array(repeating: false, count: 7))
   }
 
-  func testTheHourBeforeAndDuringTheBlockAreRelevant() throws {
-    let before = try XCTUnwrap(moment(EnergyGlance.at(at(12.2), answer: try answer(), fetchedAt: nil, paired: true)))
+  func testDuringTheCheapestBlock() throws {
     let during = try XCTUnwrap(moment(EnergyGlance.at(at(14), answer: try answer(), fetchedAt: nil, paired: true)))
-    XCTAssertEqual(before.relevance, 1)
-    XCTAssertEqual(during.relevance, 1)
     XCTAssertEqual(during.inline, .cheapUntil(at(16)))
     XCTAssertEqual(during.judgement, .cheap)
   }
@@ -145,7 +141,7 @@ final class WidgetTimelineTests: XCTestCase {
     }
     return EnergyMoment(
       hourStart: at(0), price: prices[0], judgement: .average, bars: bars, low: prices.min()!, high: prices.max()!,
-      block: nil, inline: .none, relevance: 0.2)
+      block: nil, inline: .none)
   }
 
   /// APP-1445: 30.6 against 39.2 ct is 22% cheaper, and looks it.
@@ -198,6 +194,37 @@ final class WidgetTimelineTests: XCTestCase {
     XCTAssertEqual(dates.last, at(48))
     XCTAssertEqual(dates.count, 1 + 37 + 1)
     XCTAssertEqual(EnergyGlance.timeline(from: at(10.5), answer: nil), [at(10.5)])
+  }
+
+  /// APP-1450: the Smart Stack's clues run from an hour before each block to its end.
+  func testTheSmartStackCluesCoverEachBlockAndTheHourBefore() throws {
+    let today = DateInterval(start: at(12), end: at(16))
+    let tomorrow = DateInterval(start: at(26), end: at(30))
+    func clues(_ hour: Double, _ answer: EnergyAnswer) -> [DateInterval] {
+      EnergyGlance.relevantIntervals(from: at(hour), answer: answer, paired: true)
+    }
+    XCTAssertEqual(clues(10.5, try answer()), [today, tomorrow])
+    // Under way it keeps its whole interval; at its end it goes.
+    XCTAssertEqual(clues(15.99, try answer()), [today, tomorrow])
+    XCTAssertEqual(clues(16, try answer()), [tomorrow])
+    XCTAssertEqual(clues(30, try answer()), [])
+    // Only today known.
+    XCTAssertEqual(clues(10.5, try answer(tomorrow: false)), [today])
+    XCTAssertEqual(clues(16, try answer(tomorrow: false)), [])
+  }
+
+  func testNoSmartStackClues() throws {
+    func clues(_ answer: EnergyAnswer?, paired: Bool = true) -> [DateInterval] {
+      EnergyGlance.relevantIntervals(from: at(10), answer: answer, paired: paired)
+    }
+    let known = try answer()
+    XCTAssertEqual(clues(known, paired: false), [])
+    XCTAssertEqual(clues(nil), [])
+    XCTAssertEqual(clues(EnergyAnswer(address: false, today: known.today, tomorrow: known.tomorrow)), [])
+    XCTAssertEqual(clues(EnergyAnswer(address: true, today: nil, tomorrow: nil)), [])
+    // Prices, but no cheapest block.
+    let flat = EnergyAnswer.Day(day: "2026-11-23", average: 0.2, cheapest: nil, hours: known.today?.hours ?? [])
+    XCTAssertEqual(clues(EnergyAnswer(address: true, today: flat, tomorrow: nil)), [])
   }
 
   // MARK: Today, next appointment, dinner, tasks

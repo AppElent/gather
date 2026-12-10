@@ -278,10 +278,12 @@ final class WatchStore: ObservableObject {
   }
 
   /// Redraws every widget from the shared copies, and the card picker's
-  /// suggestions, which list the Group's cards.
+  /// suggestions, which list the Group's cards. watchOS also asks again when
+  /// the electricity widget belongs in the Smart Stack (APP-1450).
   private func reloadWidgets() {
     WidgetCenter.shared.reloadAllTimelines()
     WidgetCenter.shared.invalidateConfigurationRecommendations()
+    WidgetCenter.shared.invalidateRelevance(ofKind: EnergyGlance.widgetKind)
   }
 
   /// A Module's last copy, for offline.
