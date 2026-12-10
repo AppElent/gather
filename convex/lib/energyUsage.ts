@@ -35,6 +35,7 @@ import {
   energyNetMetering,
   energySolarDay,
   netMeteringOn,
+  parseHomeWizardRef,
   primaryEnergySite,
   spreadReadingsOverDays,
 } from '@gather/core/energy'
@@ -66,6 +67,12 @@ export type EnergyCostStatus = 'ok' | 'noData' | 'noContract' | 'noPrices'
 export const energyDayValidator = v.object({
   day: v.string(),
   hasData: v.boolean(),
+  /**
+   * Whether what the home used is known: `hasData` is also true when only
+   * the battery, solar or gas reported, which says nothing about the grid
+   * (APP-1313).
+   */
+  usageMeasured: v.boolean(),
   estimated: v.boolean(),
   importKwh: v.number(),
   exportKwh: v.number(),
@@ -88,6 +95,8 @@ export type EnergyDay = typeof energyDayValidator.type
 export const energyHourValidator = v.object({
   hourStart: v.number(),
   hasData: v.boolean(),
+  /** As for a day: whether the grid import of this hour is known. */
+  usageMeasured: v.boolean(),
   importKwh: v.number(),
   exportKwh: v.number(),
   solarKwh: v.union(v.number(), v.null()),
@@ -821,6 +830,13 @@ export async function computeEnergyRange(
     (each) => !each.manual && each.channel.kind === 'gridImport',
   )
 
+  // Without a grid meter there is nothing to wait for: any figure counts.
+  const hasGrid = channels.some((each) => each.channel.kind === 'gridImport')
+  const homeWizardGrid = hourly.filter(({ channel }) => isHomeWizardGrid(channel))
+  const zeroHours = options.hourly
+    ? await homeWizardZeroHours(ctx, homeWizardGrid, start, end)
+    : new Set<number>()
+
   // Electricity alone, without gas, for what the roof sent back (APP-920).
   const electricity: (EnergyCost | null)[] = []
   const result: EnergyDay[] = days.map((day) => {
@@ -828,6 +844,12 @@ export async function computeEnergyRange(
     const base = {
       day,
       hasData: bucket.hasData,
+      // A HomeWizard meter stores no import of 0, but then its export says it
+      // was read: no day has neither.
+      usageMeasured: hasGrid
+        ? bucket.importMeasured ||
+          (bucket.exportMeasured && homeWizardGrid.length > 0)
+        : bucket.hasData,
       estimated: bucket.estimated,
       importKwh: sum(bucket.importKwh),
       exportKwh: sum(bucket.exportKwh),
@@ -916,6 +938,9 @@ export async function computeEnergyRange(
     ([hourStart, bucket]) => ({
       hourStart,
       hasData: bucket.hasData,
+      usageMeasured: hasGrid
+        ? bucket.importMeasured || zeroHours.has(hourStart)
+        : bucket.hasData,
       importKwh: sum(bucket.importKwh),
       exportKwh: sum(bucket.exportKwh),
       solarKwh: bucket.solar,
@@ -926,6 +951,7 @@ export async function computeEnergyRange(
       gasM3: bucket.gas,
       ...hourCost(
         bucket,
+        zeroHours.has(hourStart),
         energyContractOn(contracts, amsterdamDayOf(hourStart)),
         prices.electricity(hourStart, hourStart + HOUR_MS),
       ),
@@ -976,6 +1002,74 @@ export async function computeEnergyRange(
     : []
 
   return { days: result, hours, contracts, solarDays, exportCents, assetKwh }
+}
+
+const isHomeWizardGrid = (channel: Doc<'energyChannels'>) =>
+  channel.kind === 'gridImport' &&
+  channel.externalRef !== undefined &&
+  parseHomeWizardRef(channel.externalRef) !== null
+
+/**
+ * The hours in [start, end) without a grid import row that are a real 0: a
+ * HomeWizard meter stores no hour of 0 kWh (`homeWizardHours`), while the
+ * other sources do. Such an hour is 0 when the meter was read after it:
+ *
+ * - The next row is exact: nothing was counted in between.
+ * - There is no next row, and the last read saw the same counter.
+ *
+ * A next row that is an estimate may hold the use of every hour before it
+ * since the last read, so those hours are unknown. Reads one hour and one
+ * reading per channel.
+ */
+async function homeWizardZeroHours(
+  ctx: QueryCtx,
+  grid: readonly {
+    channel: Doc<'energyChannels'>
+    intervals: readonly Doc<'energyIntervals'>[]
+  }[],
+  start: number,
+  end: number,
+): Promise<Set<number>> {
+  const read = await Promise.all(
+    grid.map(async ({ channel, intervals }) => {
+      const [after, reading] = await Promise.all([
+        ctx.db
+          .query('energyIntervals')
+          .withIndex('by_channel_hour', (q) =>
+            q.eq('channelId', channel._id).gte('hourStart', end),
+          )
+          .first(),
+        ctx.db
+          .query('energyReadings')
+          .withIndex('by_channel_at', (q) => q.eq('channelId', channel._id))
+          .order('desc')
+          .first(),
+      ])
+      const rows = new Map(intervals.map((each) => [each.hourStart, each]))
+      const zero = new Set<number>()
+      let next = after
+      for (let at = end - HOUR_MS; at >= start; at -= HOUR_MS) {
+        const row = rows.get(at)
+        if (row) next = row
+        else if (
+          at >= channel._creationTime &&
+          (next ? !next.estimated : at + HOUR_MS <= (reading?.at ?? 0))
+        ) {
+          zero.add(at)
+        }
+      }
+      return { channel, rows, zero }
+    }),
+  )
+  const hours = new Set<number>()
+  for (let at = start; at < end; at += HOUR_MS) {
+    // Both tariffs of a split meter, without one that was switched off.
+    const on = read.filter(({ channel }) => !channelOffAt(channel, at))
+    if (on.length && on.every(({ rows, zero }) => rows.has(at) || zero.has(at))) {
+      hours.add(at)
+    }
+  }
+  return hours
 }
 
 /**
@@ -1096,6 +1190,8 @@ function solarHours(
  */
 function hourCost(
   bucket: Bucket,
+  /** Nothing from the grid, also without a row that says so. */
+  zero: boolean,
   contract: Doc<'energyContracts'> | undefined,
   price: EnergyElectricityPrice,
 ): {
@@ -1108,7 +1204,7 @@ function hourCost(
   const t2 = energyHourImportPrice(terms, price, 't2')
   const tariff = hourTariff(bucket) ?? 't2'
   const importEurPerKwh = tariff === 't1' ? t1 : t2
-  if (!terms || !bucket.hasData || t1 === null || t2 === null) {
+  if (!terms || !(bucket.hasData || zero) || t1 === null || t2 === null) {
     return { importCents: null, exportCents: null, importEurPerKwh }
   }
   const importEur =

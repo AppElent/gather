@@ -118,7 +118,7 @@ Vergeleken and facts right (380 px). Callout on hover, tap and keyboard focus;
 | --- | --- |
 | Loading | Segmented control and stepper at once; skeletons in the shape of the period (total, 7/24/31 bars, Vergeleken lines). When switching, the previous chart stays until the new data arrives. |
 | Empty period | Total `—` with `Nog geen verbruik in deze periode.`; a card `Geen data voor {period}` that says why (source linked since / history starts on) and `Bronnen bekijken`. No zeros, no empty chart, no Vergeleken card. |
-| Partial | Hours (or days) without data are a finer dotted outline at half height, distinct from "Nog niet". The total note says what is missing and that the total excludes it: `Van {from} tot {to} ontbreekt: {source} gaf geen data. Het totaal is zonder die uren.` Vergeleken compares the same hours only. |
+| Partial | Hours (or days) without data are a finer dotted outline at half height, distinct from "Nog niet". The total note says what is missing and that the total excludes it: `Van {from} tot {to} ontbreekt: {source} gaf geen data. Het totaal is zonder die uren.` Vergeleken compares the same hours only; the hour a clock change skips or repeats is left out too, and a day known from meter readings only then gets `—`. What the home used is known only when the grid meter was read: a battery, solar or gas meter that reports alone leaves a gap, never 0 kWh. |
 | Only meter readings | No hour chart on Dag (existing `noHours` note); Week and Maand bars `ink` only, legend `Van het net, geschat`, `estimatedNote` under the total, a sentence naming the reading dates. |
 | No solar or battery | No amber part, no hatch, legend and facts leave those out (not zeros). |
 | No gas channel | No gas card; Energie kostte becomes Stroom kostte. |

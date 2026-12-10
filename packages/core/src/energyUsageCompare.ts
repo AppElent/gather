@@ -12,6 +12,7 @@ import {
   type UsageDayRow,
   type UsageHourRow,
   type UsagePeriodKind,
+  usageMeasured,
   usagePeriodDays,
   usageWeekday,
 } from './energyUsagePresent'
@@ -35,8 +36,12 @@ export interface UsageComparison {
   note: string | null
 }
 
-/** One period's use by clock hour (a day) or by day number from 0. */
-type Parts = Map<number, { kwh: number; hasData: boolean }>
+/**
+ * One period's use by clock hour (a day) or by day number from 0. `counts` is
+ * false for a part that cannot be compared: its use is not known, or the
+ * clock had that hour twice.
+ */
+type Parts = Map<number, { kwh: number; counts: boolean }>
 
 /**
  * The hour on the clock an hour starts at. Not the hours since midnight:
@@ -45,34 +50,55 @@ type Parts = Map<number, { kwh: number; hasData: boolean }>
 const clockHour = (at: number) =>
   Number(energyHourLabel(at, amsterdamDayOf(at), 'nl').slice(0, 2)) % 24
 
+const measuredHours = (period: UsageComparePeriod) =>
+  period.hours.filter(usageMeasured).length
+
+/** A day with hours, but not all of them: its total is not a whole day's. */
+const missesHours = (period: UsageComparePeriod) => {
+  const count = measuredHours(period)
+  return count > 0 && count < period.hours.length
+}
+
 /** The parts of a week or month, or of a day as one whole. */
-function dayParts(period: UsageComparePeriod): Parts {
+function dayParts(kind: UsagePeriodKind, period: UsageComparePeriod): Parts {
+  const partial = kind === 'day' && missesHours(period)
   return new Map(
     period.days.map((day, index) => [
       index,
-      { kwh: day.consumptionKwh, hasData: day.hasData },
+      { kwh: day.consumptionKwh, counts: usageMeasured(day) && !partial },
     ]),
   )
 }
 
 function hourParts(period: UsageComparePeriod): Parts {
   const parts: Parts = new Map()
-  for (const { hourStart, consumptionKwh, hasData } of period.hours) {
-    const key = clockHour(hourStart)
-    const same = parts.get(key)
-    // The hour the clock goes back comes twice: both count.
+  for (const hour of period.hours) {
+    const key = clockHour(hour.hourStart)
+    // The hour the clock goes back comes twice, and no other day has that.
     parts.set(key, {
-      kwh: (same?.kwh ?? 0) + (hasData ? Math.max(0, consumptionKwh) : 0),
-      hasData: hasData && (same?.hasData ?? true),
+      kwh: Math.max(0, hour.consumptionKwh),
+      counts: usageMeasured(hour) && !parts.has(key),
     })
   }
   return parts
 }
 
-/** Whether a day has a gap in its hours; typed readings have no hours at all. */
-function hasHourGap(period: UsageComparePeriod): boolean {
-  const measured = period.hours.filter((hour) => hour.hasData).length
-  return measured > 0 && measured < period.hours.length
+/**
+ * Whether a day that is over is compared by the hour: an hour is missing in
+ * one of the days, or the clock changed on one. A day with typed readings only
+ * has no hours, so it gets no figure then; when this day is such a day, whole
+ * days are all there is to compare.
+ */
+function unequalHours(
+  current: UsageComparePeriod,
+  periods: readonly (UsageComparePeriod | null)[],
+): boolean {
+  if (!measuredHours(current)) return false
+  const hourly = periods.filter(
+    (period): period is UsageComparePeriod =>
+      period !== null && measuredHours(period) > 0,
+  )
+  return hourly.some(missesHours) || new Set(hourly.map(measuredHours)).size > 1
 }
 
 /** Where a running period stops, as a key of its parts; null when it is over. */
@@ -89,13 +115,16 @@ function runningEnd(
 
 /**
  * The periods of `plan` over the same hours (a day) or days (a week, a
- * month), so a gap in one of them never reads as a saving:
+ * month), so neither a gap nor a shorter period ever reads as a saving:
  *
  * - A running period counts up to now: a day to the hour on the clock, a week
- *   or month to today. A running month stops at the shortest month's last day.
- * - An hour or day one period has no data for counts in none. A period with
- *   less than half of them has no figure instead, and takes nothing away.
- * - A month that is over is compared whole, also with a shorter one.
+ *   or month to today.
+ * - Only an hour or day that every compared period has data for counts. So
+ *   the hour a clock change skips or repeats counts in none.
+ * - A period that would leave less than half of them has no figure instead,
+ *   and takes nothing away.
+ * - A month that is over and has no gap is compared whole, also with a
+ *   shorter one: that is how people read a month.
  *
  * Null when this period has nothing to compare: no data, or a running day
  * with typed readings only, which has no hours to stop at.
@@ -125,57 +154,59 @@ export function usageCompare({
   if (kind === 'day' && runsTo !== null && !currentPeriod.hasHourly) return null
 
   const until = runsTo ?? Number.POSITIVE_INFINITY
-  // A day is compared by the hour when it still runs or an hour is missing.
-  const byHour =
-    kind === 'day' &&
-    (runsTo !== null ||
-      periods.some((period) => period !== null && hasHourGap(period)))
+  const byHour = kind === 'day' && (runsTo !== null || unequalHours(currentPeriod, periods))
   const parts = periods.map((period) =>
-    period ? (byHour ? hourParts(period) : dayParts(period)) : null,
+    period ? (byHour ? hourParts(period) : dayParts(kind, period)) : null,
   )
   const current = parts[0] as Parts
-  const measured = [...current]
-    .filter(([key, part]) => key < until && part.hasData)
-    .map(([key]) => key)
-  const counted = parts.map((each, index) => {
-    if (!each || index === 0) return each
-    const shared = measured.filter((key) => each.get(key)?.hasData).length
-    return shared > 0 && shared * 2 >= measured.length ? each : null
-  })
-  const compared = counted.filter((each) => each !== null)
-  const without = new Set<number>()
-  const keys = new Set<number>()
-  for (const each of compared) {
-    for (const [key, part] of each) {
-      if (key >= until) continue
-      if (part.hasData) keys.add(key)
-      else without.add(key)
-    }
+  const sharedWith = (keys: readonly number[], each: Parts) =>
+    keys.filter((key) => each.get(key)?.counts)
+  const measured = [...current.keys()].filter(
+    (key) => key < until && current.get(key)?.counts,
+  )
+  if (!measured.length) return null
+
+  // The period with the most in common first, so a poor one never costs it.
+  let keys = measured
+  const compared: Parts[] = [current]
+  const others = parts
+    .slice(1)
+    .filter((each) => each !== null)
+    .sort((a, b) => sharedWith(measured, b).length - sharedWith(measured, a).length)
+  for (const each of others) {
+    const shared = sharedWith(keys, each)
+    if (!shared.length || shared.length * 2 < measured.length) continue
+    keys = shared
+    compared.push(each)
   }
-  for (const key of keys) {
-    const beyondAMonth =
-      runsTo !== null &&
-      kind === 'month' &&
-      compared.some((each) => !each.has(key))
-    if (without.has(key) || beyondAMonth) keys.delete(key)
-  }
-  if (!measured.some((key) => keys.has(key))) return null
+  const whole =
+    kind === 'month' &&
+    runsTo === null &&
+    compared.every((each) => [...each.values()].every((part) => part.counts))
 
   // What is not in yet at the end only moves the point compared up to.
   const last = Math.max(...keys)
   // With no other period to compare with, nothing was left out for one.
-  const gap =
+  const leftOut =
+    !whole &&
     compared.length > 1 &&
-    [...without].some((key) => runsTo === null || key < last)
+    compared.some((each) =>
+      [...each.keys()].some(
+        (key) =>
+          key < until && !keys.includes(key) && (runsTo === null || key < last),
+      ),
+    )
   const rows = plan.map(({ key, label, sub, what }, index) => {
-    const each = counted[index]
+    const each = parts[index]
+    const counted = each && compared.includes(each) ? each : null
+    const from = whole && counted ? [...counted.keys()] : keys
     return {
       key,
       label,
       sub,
       what,
-      kwh: each
-        ? [...keys].reduce((total, part) => total + (each.get(part)?.kwh ?? 0), 0)
+      kwh: counted
+        ? from.reduce((total, part) => total + (counted.get(part)?.kwh ?? 0), 0)
         : null,
     }
   })
@@ -188,7 +219,7 @@ export function usageCompare({
       locale,
     ),
     rows,
-    note: gap
+    note: leftOut
       ? kind === 'day'
         ? words.usage.compareSharedHours
         : words.usage.compareSharedDays

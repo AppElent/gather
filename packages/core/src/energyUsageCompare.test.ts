@@ -60,6 +60,11 @@ function hours(
   return { hasHourly: true, hours: list, days: [row(day, total || null)] }
 }
 
+/** A day known from typed readings only: a total, and no hour measured. */
+function typedDay(day: string, kwh: number): UsageComparePeriod {
+  return { ...hours(day, 1, () => false), days: [row(day, kwh)] }
+}
+
 function compare(
   kind: UsagePeriodKind,
   period: string,
@@ -130,7 +135,7 @@ describe('a day', () => {
   })
 
   test('a day over keeps its own total, also next to typed readings', () => {
-    const typed = { hasHourly: true, hours: hours('2025-12-10', 1, () => false).hours, days: [row('2025-12-10', 7)] }
+    const typed = typedDay('2025-12-10', 7)
     const result = compare('day', DAY, [hours(DAY, 1), hours('2026-12-02', 1), typed], {
       today: '2026-12-20',
     })
@@ -142,11 +147,16 @@ describe('a day', () => {
     expect(compare('day', DAY, [typed, typed, typed], { now })).toBeNull()
   })
 
-  // The clock goes on an hour at 02:00 on 29 March 2026, and back on 25 October.
+  // The clock goes on an hour at 02:00 on 29 March 2026, and back on 25
+  // October: 02:00 is then in none of the rows, so the same use stays the same.
   test.each([
-    ['2026-03-29', '2026-03-22', 5],
-    ['2026-10-25', '2026-10-18', 7],
-  ])('%s at half past six is cut at 06:00 on the clock', (day, before, elapsed) => {
+    ['2026-03-29', '2026-03-22', 3, '04:00', 3],
+    ['2026-03-29', '2026-03-22', 5, '06:00', 5],
+    ['2026-04-05', '2026-03-29', 4, '04:00', 3],
+    ['2026-10-25', '2026-10-18', 4, '02:00', 2],
+    ['2026-10-25', '2026-10-18', 7, '06:00', 5],
+    ['2026-11-01', '2026-10-25', 6, '06:00', 5],
+  ])('%s next to %s, %i hours in, compares the same hours', (day, before, elapsed, until, same) => {
     const at = (amsterdamDayHours(day)[elapsed] as number) + HOUR_MS / 2
     const result = compare(
       'day',
@@ -154,8 +164,62 @@ describe('a day', () => {
       [hours(day, 1, (index) => index < elapsed), hours(before, 1), null],
       { today: day, now: at },
     )
-    expect(result?.title).toBe('Compared, up to 06:00')
-    expect(kwh(result)).toEqual([elapsed, 6, null])
+    expect(result?.title).toBe(`Compared, up to ${until}`)
+    expect(kwh(result)).toEqual([same, same, null])
+  })
+
+  test('a day over on which the clock changed compares the same hours, and says so', () => {
+    const result = compare(
+      'day',
+      '2026-03-29',
+      [hours('2026-03-29', 1), hours('2026-03-22', 1), hours('2025-03-30', 1)],
+      { today: '2026-04-20' },
+    )
+    expect(kwh(result)).toEqual([23, 23, 23])
+    expect(result?.note).toBe(en.energy.usage.compareSharedHours)
+  })
+
+  // Seen on the Sample household: its readings a year earlier have no hours.
+  test.each([
+    ['2026-03-29', '2026-03-22', '2025-03-30', 23],
+    ['2026-10-25', '2026-10-18', '2025-10-26', 23],
+  ])('%s is compared by the hour next to a day with typed readings only', (day, before, yearAgo, same) => {
+    const result = compare('day', day, [hours(day, 1), hours(before, 1), typedDay(yearAgo, 14)], {
+      today: '2026-11-20',
+    })
+    expect(kwh(result)).toEqual([same, same, null])
+    expect(result?.note).toBe(en.energy.usage.compareSharedHours)
+  })
+
+  test('a day with typed readings only is never compared with part of a day', () => {
+    const result = compare('day', DAY, [
+      typedDay(DAY, 14),
+      hours('2026-12-02', 1, (index) => index < 13),
+      typedDay('2025-12-10', 12),
+    ], { today: '2026-12-20' })
+    expect(kwh(result)).toEqual([14, null, 12])
+  })
+
+  test('hours only another meter reported count in none', () => {
+    const current = hours(DAY, 1)
+    const stopped = {
+      ...current,
+      hours: current.hours.map((hour, index) =>
+        index < 12 ? hour : { ...hour, consumptionKwh: 0, usageMeasured: false },
+      ),
+    }
+    const result = compare('day', DAY, [stopped, hours('2026-12-02', 1), null], { now })
+    expect(result?.title).toBe('Compared, up to 12:00')
+    expect(kwh(result)).toEqual([12, 12, null])
+  })
+
+  test('two days that share no hours never cost the card', () => {
+    const result = compare('day', DAY, [
+      hours(DAY, 1),
+      hours('2026-12-02', 1, (index) => index < 13),
+      hours('2025-12-10', 1, (index) => index >= 10),
+    ], { today: '2026-12-20' })
+    expect(kwh(result)).toEqual([14, null, 14])
   })
 })
 
@@ -219,6 +283,16 @@ describe('a week and a month', () => {
     expect(result?.title).toBe('Compared')
     expect(kwh(result)).toEqual([31, 28, 31])
     expect(result?.note).toBeNull()
+  })
+
+  test('a month with a gap leaves out the days a shorter one does not have', () => {
+    const result = compare('month', '2026-03', [
+      days('month', '2026-03', 1, [5]),
+      days('month', '2026-02', 1),
+      days('month', '2025-03', 1),
+    ])
+    expect(kwh(result)).toEqual([27, 27, 27])
+    expect(result?.note).toBe(en.energy.usage.compareSharedDays)
   })
 
   test('nothing to compare without data in this period', () => {

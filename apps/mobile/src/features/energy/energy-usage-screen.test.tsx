@@ -431,6 +431,36 @@ test('a day with a gap in the hours says what is missing', () => {
   view.unmount()
 })
 
+test('a grid meter that stopped is not 0 kWh while the battery reports', () => {
+  const day = hourlyDay()
+  const hours = day.hours as Record<string, unknown>[]
+  for (const hour of hours.slice(5)) {
+    Object.assign(hour, { usageMeasured: false, importKwh: 0, consumptionKwh: 0 })
+  }
+  energyState.queries['energyUsage:day'] = day
+  const view = mount(createElement(EnergyUsageScreen))
+  const total = byTestId('energy-usage-total')?.textContent
+  // Five hours of 0.4 kWh, as the chart has them.
+  expect(total).toContain('2.0')
+  expect(total).toMatch(/Data up to 05:00|05:00 to 13:00 is missing/)
+  view.unmount()
+})
+
+test('a day only the battery reported has no usage, never 0 kWh', () => {
+  const day = hourlyDay()
+  for (const row of [...day.hours, ...day.days] as Record<string, unknown>[]) {
+    Object.assign(row, { usageMeasured: false, importKwh: 0, consumptionKwh: 0 })
+  }
+  energyState.queries['energyUsage:day'] = day
+  const view = mount(createElement(EnergyUsageScreen))
+  const total = byTestId('energy-usage-total')?.textContent
+  expect(total).toContain('—')
+  expect(total).not.toContain(en.energy.usage.used)
+  expect(total).toContain(en.energy.usage.emptyTotal)
+  expect(byTestId('energy-usage-compare')).toBeNull()
+  view.unmount()
+})
+
 test('the stepper names yesterday', () => {
   const view = mount(
     createElement(EnergyUsageScreen, { initialDay: addDays(TODAY, -1) }),

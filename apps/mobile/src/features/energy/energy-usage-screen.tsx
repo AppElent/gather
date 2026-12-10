@@ -58,6 +58,7 @@ import {
   usagePeriodOf,
   usagePeriodTitle,
   usageSlotState,
+  usageTotals,
   usageUnpricedNote,
   usageWeekday,
   usageWeekdayShort,
@@ -350,13 +351,14 @@ export function EnergyUsageScreen({
 /** The facts under a day or a week: those the site has channels for. */
 function periodFacts(period: Period, locale: string, words: Words): EnergyFact[] {
   const totals = period.totals
+  const used = usageTotals(period)
   const kwh = (value: number) => formatEnergyNumber(value, locale, 1)
-  const unit = words.units.kWh
+  const unit = used ? words.units.kWh : undefined
   const facts: EnergyFact[] = [
     {
       key: 'grid',
       label: words.usage.factFromGrid,
-      value: kwh(totals.importKwh),
+      value: used ? kwh(used.gridKwh) : '—',
       unit,
     },
   ]
@@ -364,7 +366,7 @@ function periodFacts(period: Period, locale: string, words: Words): EnergyFact[]
     facts.push({
       key: 'solar',
       label: words.usage.factFromSolar,
-      value: kwh(Math.max(0, totals.consumptionKwh - totals.importKwh)),
+      value: used ? kwh(used.selfKwh) : '—',
       unit,
     })
   }
@@ -372,7 +374,7 @@ function periodFacts(period: Period, locale: string, words: Words): EnergyFact[]
     facts.push({
       key: 'exported',
       label: words.usage.factExported,
-      value: kwh(totals.exportKwh),
+      value: used ? kwh(used.exportKwh) : '—',
       unit,
     })
   }
@@ -604,7 +606,7 @@ function PeriodAnswer({
   const measure: EnergyUsageUnit =
     unit === 'euro' && euroAvailable ? 'euro' : 'kwh'
   const withSolar = answer.channels.solar || answer.channels.battery
-  const selfKwh = Math.max(0, totals.consumptionKwh - totals.importKwh)
+  const used = usageTotals(answer)
   const kwhText = (value: number) => formatEnergyNumber(value, locale, 1)
 
   const compared = usageCompare({
@@ -622,8 +624,8 @@ function PeriodAnswer({
   const notes: string[] = []
   const quietNotes: string[] = []
   const euro = measure === 'euro' ? usageEuroTotals(slots) : null
-  let value = kwhText(totals.consumptionKwh)
-  let valueUnit = words.usage.used
+  let value = used ? kwhText(used.usedKwh) : '—'
+  let valueUnit: string | undefined = used ? words.usage.used : undefined
   if (euro) {
     value = formatEnergyNumber(
       (euro.importCents - euro.exportCents) / 100,
@@ -635,9 +637,10 @@ function PeriodAnswer({
     if (answer.netMeteringChoice) notes.push(words.usage.euroBeforeNetting)
     const unpriced = usageUnpricedNote(slots, words)
     if (unpriced) notes.push(unpriced)
-  } else {
+  } else if (!used) notes.push(words.usage.emptyTotal)
+  else {
     const cents = electricityCents(answer)
-    const average = kwhText(totals.consumptionKwh / totals.daysWithData)
+    const average = kwhText(used.usedKwh / used.days)
     if (kind === 'week') {
       notes.push(
         cents === null
@@ -649,8 +652,7 @@ function PeriodAnswer({
       )
     }
     if (kind === 'month') {
-      const before =
-        previous && previous.totals.daysWithData > 0 ? previous.totals : null
+      const before = previous ? usageTotals(previous) : null
       notes.push(
         before
           ? fmt(words.usage.noteMonthPrevious, {
@@ -658,13 +660,13 @@ function PeriodAnswer({
               previous: capitalise(
                 formatEnergyDate(addEnergyMonths(period, -1), locale, 'month'),
               ),
-              previousKwh: kwhText(before.consumptionKwh / before.daysWithData),
+              previousKwh: kwhText(before.usedKwh / before.days),
             })
           : fmt(words.usage.noteMonthAverage, { kwh: average }),
       )
     }
-    if (kind !== 'month' && withSolar && selfKwh > 0) {
-      notes.push(fmt(words.usage.noteDaySolar, { kwh: kwhText(selfKwh) }))
+    if (kind !== 'month' && withSolar && used.selfKwh > 0) {
+      notes.push(fmt(words.usage.noteDaySolar, { kwh: kwhText(used.selfKwh) }))
     }
     if (kind === 'day') {
       const parts: string[] = []
@@ -1083,7 +1085,7 @@ function YearAnswer({ year, unit, onUnit, series }: YearAnswerProps) {
         current: figure(compared.current),
         last: figure(compared.previous),
       })
-    : `${fmt(words.usage.perMonth, { year, previous: year - 1 })}. ${words.usage.yearNoCompare}`
+    : `${fmt(words.usage.perMonth, { year, previous: year - 1 })}${known.length ? `: ${withUnit(total)}` : ''}. ${words.usage.yearNoCompare}`
 
   // Neither year has anything to draw: say why instead of an empty chart.
   const figures = [series.kwh, series.cents].flatMap((each) => [

@@ -4,7 +4,7 @@ import {
   amsterdamDayStart,
   mergeEnergyPeriods,
 } from '@gather/core/energy'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { alice, bob, carol, testConvexWithLimits } from '../test/convexHarness'
 import {
   DYNAMIC_TERMS,
@@ -1058,6 +1058,106 @@ describe('Verbruik charts (APP-1313)', () => {
     const hours = day?.hours ?? []
     const sum = hours.reduce((total, hour) => total + (hour.importCents ?? 0), 0)
     expect(Math.abs(sum - (day?.days[0]?.costWithoutNet?.importCents ?? 0))).toBeLessThanOrEqual(12)
+  })
+
+  test('only the grid meter makes the use known, not the battery or the sun', async () => {
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [
+        { kind: 'gridImport', hours: range(0, 12), amount: 0.5 },
+        { kind: 'solar', hours: range(8, 16), amount: 1 },
+        { kind: 'batterySoc', hours: ALL_DAY, amount: 50 },
+      ],
+      { kind: 'enelogic', channels: [] },
+    )
+    const measured = day?.hours.map((hour) => hour.usageMeasured)
+    expect(measured).toEqual(ALL_DAY.map((index) => index < 12))
+    expect(day?.hours[20]?.hasData).toBe(true)
+    expect(day?.days[0]?.usageMeasured).toBe(true)
+  })
+
+  test('a day with only a battery level has no known use', async () => {
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [
+        { kind: 'gridImport', hours: [], amount: 0 },
+        { kind: 'solar', hours: range(8, 16), amount: 1 },
+      ],
+      { kind: 'enelogic', channels: [] },
+    )
+    expect(day?.days[0]).toMatchObject({ hasData: true, usageMeasured: false })
+    expect(day?.hours.some((hour) => hour.usageMeasured)).toBe(false)
+  })
+
+  test('a HomeWizard hour of 0 kWh, which has no row, is 0 and not a gap', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-01T12:00:00Z'))
+    try {
+      const { t, homeId, aliceId } = await seedEnergyGroups()
+      const hours = amsterdamDayHours('2026-11-10')
+      const channelId = await t.run(async (ctx) => {
+        const siteId = await insertSite(ctx, homeId, aliceId)
+        const sourceId = await ctx.db.insert('energySources', {
+          groupId: homeId,
+          siteId,
+          kind: 'homeWizard',
+          label: 'P1',
+          status: 'ok',
+          connectedByUserId: aliceId,
+        })
+        const channelId = await ctx.db.insert('energyChannels', {
+          groupId: homeId,
+          siteId,
+          sourceId,
+          kind: 'gridImport',
+          unit: 'kWh',
+          externalRef: 'homewizard:5c2faf0a1b2c:energy_import_kwh',
+        })
+        const add = (index: number, estimated = false) =>
+          ctx.db.insert('energyIntervals', {
+            groupId: homeId,
+            channelId,
+            hourStart: hours[index] as number,
+            amount: 0.5,
+            estimated,
+          })
+        // 02:00 counted nothing. From 06:00 the meter was not read until the
+        // estimate at 10:00, which may hold those hours; 12:00 to 15:00 was 0.
+        for (const index of [0, 1, 3, 4, 5]) await add(index)
+        await add(10, true)
+        await add(11, true)
+        await ctx.db.insert('energyReadings', {
+          groupId: homeId,
+          channelId,
+          at: hours[15] as number,
+          value: 100,
+        })
+        await insertContract(ctx, homeId, siteId, FIXED_TERMS)
+        return channelId
+      })
+      const read = () =>
+        t
+          .withIdentity(bob)
+          .query(api.energyUsage.day, { ...HOME, day: '2026-11-10', today: '2026-11-20' })
+      const day = await read()
+      const known = (from: typeof day) =>
+        from?.hours.flatMap((hour, index) => (hour.usageMeasured ? [index] : []))
+      expect(known(day)).toEqual([0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14])
+      expect(day?.hours[2]).toMatchObject({ consumptionKwh: 0, importCents: 0 })
+      // A first hour after this day that is an estimate may hold the evening.
+      await t.run((ctx) =>
+        ctx.db.insert('energyIntervals', {
+          groupId: homeId,
+          channelId,
+          hourStart: amsterdamDayStart('2026-11-12'),
+          amount: 9,
+          estimated: true,
+        }),
+      )
+      expect(known(await read())).toEqual([0, 1, 2, 3, 4, 5, 10, 11])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test('an hour without a contract has no cost, never zero', async () => {

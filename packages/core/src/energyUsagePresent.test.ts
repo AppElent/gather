@@ -30,6 +30,7 @@ import {
   usageMissingNotes,
   usagePeriodOf,
   usagePeriodTitle,
+  usageTotals,
   usageUnpricedNote,
 } from './energyUsagePresent'
 import { en } from './messages/en'
@@ -435,13 +436,42 @@ describe('periods', () => {
     // One hour on its way is how a source works, not something to say.
     const oneLate = usageHourSlots(DAY, morning, at(13) + 60_000)
     expect(usageMissingNotes(oneLate, en.energy, 'en')).toEqual([])
-    const later = usageHourSlots(DAY, morning, at(22))
-    expect(later[12]?.state).toBe('missing')
+    // Too late for the first of them: one gap, not a gap and hours to come.
+    const later = usageHourSlots(DAY, morning, at(20) + 30 * 60_000)
+    expect(later[19]?.state).toBe('missing')
+    expect(usageMissingNotes(later, en.energy, 'en')).toEqual([
+      '12:00 to 20:00 is missing: the source sent no data. The total leaves those hours out.',
+    ])
     // Seen the next day, every hour after it is a gap.
     const tomorrow = usageHourSlots(DAY, morning, at(23) + 12 * 3_600_000)
     expect(usageMissingNotes(tomorrow, en.energy, 'en')).toEqual([
       '12:00 to 24:00 is missing: the source sent no data. The total leaves those hours out.',
     ])
+  })
+
+  test('a battery or gas meter that goes on does not make the use 0 kWh', () => {
+    const rows = Array.from({ length: 18 }, (_, index) =>
+      index < 12
+        ? hour(index, { gasM3: 0.1 })
+        : hour(index, { usageMeasured: false, importKwh: 0, consumptionKwh: 0, gasM3: 0.2 }),
+    )
+    const slots = usageHourSlots(DAY, rows, at(18) + 30 * 60_000)
+    const said = (measure: 'kwh' | 'gas') =>
+      usageCallout(slots[14] as (typeof slots)[number], measure, en.energy, 'en').value
+    expect(slots[14]?.state).toBe('future')
+    expect(said('kwh')).toBe('Not known yet')
+    expect(said('gas')).toBe('0.20 m³')
+    expect(usageBars(slots, 'gas')[14]).toMatchObject({ state: 'past', lower: 1 })
+    expect(usageMissingNotes(slots, en.energy, 'en')).toEqual([
+      'Data up to 12:00; the hours after it are not in yet.',
+    ])
+    expect(usageTotals({ days: [day(DAY)], hours: rows })?.usedKwh).toBeCloseTo(3.6)
+    expect(
+      usageTotals({ days: [day(DAY, { usageMeasured: false })], hours: rows }),
+    ).toBeNull()
+    expect(usageDaySlots([day('2026-12-08', { usageMeasured: false })], DAY, true)[0]).toMatchObject(
+      { state: 'missing', gasM3: 2 },
+    )
   })
 
   test('days after the last one wait for a typed reading, not for a source', () => {

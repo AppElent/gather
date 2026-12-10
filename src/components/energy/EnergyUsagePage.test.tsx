@@ -123,6 +123,7 @@ function hourlyDay({
     hours: Array.from({ length: 24 }, (_, index) => ({
       hourStart: DAY_START + index * 3_600_000,
       hasData: index < 20,
+      usageMeasured: index < 20,
       importKwh: index === 18 ? 2 : 0.3,
       consumptionKwh: index === 18 ? 2 : 0.3,
       batteryChargeKwh: null,
@@ -361,7 +362,10 @@ describe('EnergyUsagePage', () => {
 
   test('a gap in the week before is compared over the same days, and says so', () => {
     const before = state.weeks['2026-W46'] as EnergyPeriod
-    for (const row of before.days.slice(0, 2)) row.hasData = false
+    for (const row of before.days.slice(0, 2)) {
+      row.hasData = false
+      row.usageMeasured = false
+    }
     renderInGroup(<EnergyUsagePage initialRange="week" />)
     const compare = screen.getByRole('region', { name: 'Compared, up to Friday' })
     // Wednesday to Friday: 3 × 10 against 3 × 12.
@@ -387,7 +391,7 @@ describe('EnergyUsagePage', () => {
     }
     renderInGroup(<EnergyUsagePage />)
     expect(screen.getByText('—')).toBeInTheDocument()
-    expect(screen.getByText('No usage in this period yet.')).toBeInTheDocument()
+    expect(screen.getAllByText('No usage in this period yet.').length).toBeGreaterThan(0)
     const empty = screen.getByTestId('energy-usage-empty')
     expect(within(empty).getByRole('link')).toHaveAttribute(
       'href',
@@ -395,6 +399,47 @@ describe('EnergyUsagePage', () => {
     )
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
     expect(screen.queryByText('0.0')).not.toBeInTheDocument()
+  })
+
+  test('a grid meter that stopped is not 0 kWh while the battery reports', () => {
+    const stopped = hourlyDay({ gas: true })
+    stopped.hours = stopped.hours.map((hour, index) =>
+      index < 12
+        ? hour
+        : { ...hour, usageMeasured: false, importKwh: 0, consumptionKwh: 0 },
+    )
+    state.days = { [TODAY]: stopped, '2026-11-13': hourlyDay() }
+    renderInGroup(<EnergyUsagePage />)
+    expect(
+      screen.getByText('Data up to 12:00; the hours after it are not in yet.'),
+    ).toBeInTheDocument()
+    // The total counts the same hours as the chart: 12 of 0.3 kWh.
+    expect(screen.getByRole('region', { name: /so far/i })).toHaveTextContent('3.6')
+    const bars = (id: string) =>
+      [...screen.getByTestId(id).querySelectorAll('[data-bar]')].map((bar) =>
+        bar.getAttribute('data-bar'),
+      )
+    expect(bars('energy-usage-hours')[14]).toBe('future')
+    // Gas has its own meter, which did report.
+    expect(bars('energy-usage-gas')[14]).toBe('past')
+  })
+
+  test('a day only the battery reported has no usage, never 0 kWh', () => {
+    const only = hourlyDay()
+    only.days = [day(TODAY, { usageMeasured: false, importKwh: 0, consumptionKwh: 0 })]
+    only.hours = only.hours.map((hour) => ({
+      ...hour,
+      usageMeasured: false,
+      importKwh: 0,
+      consumptionKwh: 0,
+    }))
+    state.days = { [TODAY]: only }
+    renderInGroup(<EnergyUsagePage />)
+    expect(screen.getAllByText('No usage in this period yet.').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/^0\.0/)).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('figure', { name: /Battery charge level/ }),
+    ).toBeInTheDocument()
   })
 
   test('a year without data says why instead of drawing an empty chart', () => {
