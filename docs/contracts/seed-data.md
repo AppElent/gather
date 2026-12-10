@@ -71,12 +71,16 @@ callable functions, because every export under `convex/` is deployed API.
   `localEnergyHours.ts`, run with `pnpm local:seed`,
   [verification](../runbooks/verification.md#a-local-backend-in-a-worktree)).
   It builds the Sample household around `PREVIEW_TEST_USER` and adds a connected
-  source with hours for grid import, grid export, solar and gas: the last 75
-  days, and 40 days a year earlier. It is public, so it refuses unless Convex's
-  own `CONVEX_CLOUD_URL` is `http://127.0.0.1`; `ENABLE_SAMPLE_DATA` would not
-  do, because shared dev and previews set it. The hours are written in steps
-  with a pause between them (`writePauseMs`) and belong to the Sample Group, so
-  a reset removes them.
+  source with every hour, without a gap, of grid import, grid export and gas
+  for the last 375 days, and of solar since the first typed reading. Usage
+  counts the time between a channel's first and last hour as measured, so a gap
+  would show as empty months. Before those 375 days a month shows the typed
+  readings; they have no solar, so without its hours a summer month would count
+  as less than nothing used and have no bar. It is public, so it refuses unless
+  Convex's own `CONVEX_CLOUD_URL` is `http://127.0.0.1`; `ENABLE_SAMPLE_DATA`
+  would not do, because shared dev and previews set it. The hours are written in
+  steps with a pause between them (`writePauseMs`) and belong to the Sample
+  Group, so a reset removes them.
 - Previews seed through `--preview-run seed:seedPreview` around the hardcoded
   `PREVIEW_TEST_USER` ([previews](../runbooks/previews.md#hazards)).
 

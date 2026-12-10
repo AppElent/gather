@@ -12,6 +12,16 @@ import {
 
 const LOCAL = 'http://127.0.0.1:3210'
 const HOUR_MS = 3_600_000
+/** Noon in Amsterdam, 23 months before the last reading two days ago. */
+const FIRST_READING = Date.parse('2025-01-07T11:00:00Z')
+const KINDS = ['gas', 'gridExport', 'gridImport', 'solar'] as const
+
+/** A test that writes all hours: about two seconds here, longer on CI. */
+const SEED_MS = 20_000
+
+/** Run every step of the seed or the purge: more than the default of 100. */
+const finishJobs = (t: ReturnType<typeof testConvexWithLimits>) =>
+  t.finishAllScheduledFunctions(vi.runAllTimers, 200)
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -50,42 +60,77 @@ describe('seedLocal only runs on this machine (APP-1395)', () => {
 })
 
 describe('hourly energy', () => {
-  test('fills every hour once, and a reset removes it', async () => {
+  test('fills every hour once, and a reset removes it', { timeout: SEED_MS }, async () => {
     vi.stubEnv('CONVEX_CLOUD_URL', LOCAL)
     const t = testConvexWithLimits()
     const now = Date.now()
     expect(await t.mutation(api.seed.seedLocal, {})).toEqual({
       groupSlug: 'willow-street',
     })
-    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    await finishJobs(t)
 
-    const hours = localEnergyHours(now)
-    const read = () =>
-      t.run(async (ctx) => ({
-        channels: await ctx.db.query('energyChannels').collect(),
-        intervals: await ctx.db.query('energyIntervals').collect(),
-      }))
-    const { channels, intervals } = await read()
-    const hourly = channels.filter((channel) =>
-      intervals.some((row) => row.channelId === channel._id),
+    const channels = await t.run((ctx) =>
+      ctx.db.query('energyChannels').collect(),
     )
-    expect(hourly.map((channel) => channel.kind).sort()).toEqual([
-      'gas',
-      'gridExport',
-      'gridImport',
-      'solar',
-    ])
-    for (const channel of hourly)
-      expect(
-        intervals
-          .filter((row) => row.channelId === channel._id)
-          .map((row) => row.hourStart)
-          .sort((a, b) => a - b),
-      ).toEqual(hours)
+    const hourly: (typeof KINDS)[number][] = []
+    for (const channel of channels) {
+      // One channel at a time: all rows are over what one function may read.
+      const rows = await t.run((ctx) =>
+        ctx.db
+          .query('energyIntervals')
+          .withIndex('by_channel_hour', (q) => q.eq('channelId', channel._id))
+          .collect(),
+      )
+      if (rows.length === 0) continue
+      const kind = channel.kind as (typeof KINDS)[number]
+      hourly.push(kind)
+      expect(rows.map((row) => row.hourStart)).toEqual(
+        localEnergyHours(kind, now, FIRST_READING),
+      )
+    }
+    expect(hourly.sort()).toEqual(KINDS)
 
     await t.run((ctx) => resetSample(ctx))
-    await t.finishAllScheduledFunctions(vi.runAllTimers)
-    expect(await read()).toEqual({ channels: [], intervals: [] })
+    await finishJobs(t)
+    const left = await t.run(async (ctx) => [
+      await ctx.db.query('energyChannels').first(),
+      await ctx.db.query('energyIntervals').first(),
+    ])
+    expect(left).toEqual([null, null])
+  })
+
+  // A few months, as each one reads slowly here: the first meter reading, a
+  // summer of typed readings, the first hour of the grid, two that were empty
+  // while the hours had a gap, and now.
+  test('leaves no month of the Sample household empty (APP-1422)', { timeout: SEED_MS }, async () => {
+    vi.stubEnv('CONVEX_CLOUD_URL', LOCAL)
+    const t = testConvexWithLimits()
+    const { groupSlug } = await t.mutation(api.seed.seedLocal, {})
+    await finishJobs(t)
+    const subject = await t.run(async (ctx) => {
+      const site = await ctx.db.query('energySites').first()
+      const owner = site && (await ctx.db.get(site.createdByUserId))
+      if (!owner) throw new Error('no Sample household')
+      return owner.clerkId
+    })
+    for (const month of [
+      '2025-01',
+      '2025-06',
+      '2025-11',
+      '2026-03',
+      '2026-07',
+      '2026-12',
+    ]) {
+      const usage = await t
+        .withIdentity({ subject })
+        .query(api.energyUsage.month, { groupSlug, month, today: '2026-12-09' })
+      expect(usage?.totals.importKwh, `import ${month}`).toBeGreaterThan(0)
+      expect(usage?.totals.exportKwh, `export ${month}`).toBeGreaterThan(0)
+      expect(usage?.totals.gasM3, `gas ${month}`).toBeGreaterThan(0)
+      expect(usage?.totals.solarKwh, `solar ${month}`).toBeGreaterThan(0)
+      // The bar of the year chart.
+      expect(usage?.totals.consumptionKwh, `used ${month}`).toBeGreaterThan(0)
+    }
   })
 
   test('stops when the household was reset halfway', async () => {
@@ -102,7 +147,7 @@ describe('hourly energy', () => {
       return await writeLocalEnergyHours(ctx, source._id, Date.now(), 0)
     })
     expect(rows).toBe(0)
-    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    await finishJobs(t)
     const left = await t.run((ctx) => ctx.db.query('energyIntervals').collect())
     expect(left).toEqual([])
   })
@@ -121,16 +166,20 @@ describe('hourly energy', () => {
     ).rejects.toThrow('no energy address')
   })
 
-  test('runs up to the last whole hour, with a year-ago stretch', () => {
-    const hours = localEnergyHours(Date.now())
+  test.each(KINDS)('runs without a gap to the last whole hour: %s', (kind) => {
+    const hours = localEnergyHours(kind, Date.now(), FIRST_READING)
+    expect(hours[0]).toBe(
+      kind === 'solar' ? FIRST_READING : Date.parse('2025-11-29T14:00:00Z'),
+    )
     expect(hours.at(-1)).toBe(Date.parse('2026-12-09T13:00:00Z'))
-    expect(new Set(hours).size).toBe(hours.length)
-    expect(hours.every((hour) => hour % HOUR_MS === 0)).toBe(true)
-    expect(new Date(hours[0]).getUTCFullYear()).toBe(2025)
+    const gaps = hours.filter(
+      (hour, index) => index > 0 && hour - hours[index - 1] !== HOUR_MS,
+    )
+    expect(gaps).toEqual([])
   })
 
   test('never both imports and exports in one hour', () => {
-    for (const hour of localEnergyHours(Date.now())) {
+    for (const hour of localEnergyHours('solar', Date.now(), FIRST_READING)) {
       const [imported, exported] = (['gridImport', 'gridExport'] as const).map(
         (kind) => localEnergyAmount(kind, hour),
       )
