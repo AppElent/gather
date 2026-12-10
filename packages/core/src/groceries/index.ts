@@ -36,6 +36,7 @@ export type {
   GroceryAisleSource,
   ResolvedGroceryLine,
 } from './resolve'
+export * from './retailer'
 
 let bundled: GroceryDictionary | undefined
 

@@ -1,19 +1,30 @@
 // @vitest-environment jsdom
 /**
- * Naar AH (APP-1092) against a mocked AH: link through the browser session
- * and through a pasted link, push in batches, a 401 that asks for a new login
- * without forgetting the old one, a 5xx that offers the rest as text, and
- * Unlink. The sheet, rows and buttons are plain elements.
+ * The Naar AH sheet (APP-1092, APP-1185) against a mocked AH, page by page:
+ * not linked, the login and its pasted link, the review with the Group's
+ * products, the picker behind a row, a push in batches, done, and a refusal
+ * with AH's own link and the rest as text. Everything draws as plain elements
+ * (`ah-stubs.tsx`).
  */
+import { type GroceryAisle, groceryKey } from '@gather/core/groceries'
 import type { AhRequest, AhResponse } from '@gather/core/grocery-ah'
-import { en as coreEn } from '@gather/core/messages'
-import type { ReactNode } from 'react'
 import { act } from 'react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { en } from '../../i18n/messages/en'
+import { nl } from '../../i18n/messages/nl'
 import { mount, settle, until } from '../../testing/dom'
+import {
+  disabled,
+  find,
+  handed,
+  phone,
+  press,
+  resetPhone,
+  searchAnswer,
+} from './ah-stubs'
 
-const words = coreEn.tasks.grocery.ah
+const words = en.tasks.grocery.ah
 const state = vi.hoisted(() => ({
   stored: null as null | Record<string, unknown>,
   auth: { type: 'success', url: 'appie://login-exit?code=c-1' } as {
@@ -22,146 +33,76 @@ const state = vi.hoisted(() => ({
   },
   answer: (_request: AhRequest): AhResponse => ({ status: 200, body: {} }),
   requests: [] as AhRequest[],
-  shared: [] as string[],
-  opened: [] as string[],
-  confirm: null as null | (() => void),
+  authOpened: [] as string[],
   authPending: null as null | Promise<{ type: string; url?: string }>,
   reports: [] as unknown[][],
+  online: true,
+  products: [] as Record<string, unknown>[] | undefined,
+  writes: [] as unknown[][],
+  lastPush: [] as unknown[][],
 }))
 
 vi.mock('@clerk/expo', () => ({ useAuth: () => ({ userId: 'user_1' }) }))
-vi.mock('react-native', async () => {
-  const React = await import('react')
-  type Props = Record<string, unknown> & { children?: ReactNode }
-  return {
-    View: ({ children }: Props) => React.createElement('div', null, children),
-    Text: ({ children, testID, onPress }: Props) =>
-      React.createElement(
-        'p',
-        { 'data-testid': testID, onClick: onPress },
-        children,
-      ),
-    StyleSheet: { create: <T,>(s: T) => s },
-    Linking: { openURL: (url: string) => state.opened.push(url) },
-    Share: {
-      share: (content: { message: string }) => {
-        state.shared.push(content.message)
-        return Promise.resolve()
-      },
-    },
-  }
-})
-vi.mock('../../components/NativeSheet', async () => {
-  const React = await import('react')
-  return {
-    NativeSheet: (props: { title: string; children: ReactNode }) =>
-      React.createElement(
-        'section',
-        { 'data-testid': 'sheet' },
-        React.createElement('h1', null, props.title),
-        props.children,
-      ),
-  }
-})
-vi.mock('../../ui/button', async () => {
-  const React = await import('react')
-  return {
-    Button: (props: {
-      testID?: string
-      label: string
-      onPress: () => void
-      disabled?: boolean
-      busy?: boolean
-    }) =>
-      React.createElement(
-        'button',
-        {
-          type: 'button',
-          'data-testid': props.testID,
-          disabled: props.disabled || props.busy,
-          onClick: props.onPress,
-        },
-        props.label,
-      ),
-  }
-})
-vi.mock('../../ui/field', async () => {
-  const React = await import('react')
-  return {
-    Field: (props: { testID: string; onChangeText: (t: string) => void }) =>
-      React.createElement('input', {
-        'data-testid': props.testID,
-        onInput: (e: { currentTarget: HTMLInputElement }) =>
-          props.onChangeText(e.currentTarget.value),
-      }),
-  }
-})
-vi.mock('../../ui/inset-list', async () => {
-  const React = await import('react')
-  type Props = {
-    testID?: string
-    title?: string
-    subtitle?: string
-    trailing?: ReactNode
-    onPress?: () => void
-    children?: ReactNode
-  }
-  return {
-    InsetList: ({ children }: Props) => React.createElement('ul', null, children),
-    InsetRow: (props: Props) =>
-      React.createElement(
-        'li',
-        { 'data-testid': props.testID, onClick: props.onPress },
-        props.title,
-        props.subtitle ? ` — ${props.subtitle}` : null,
-        props.trailing,
-      ),
-  }
-})
-vi.mock('../../theme/tokens', () => ({
-  SPACE: [0, 4, 8, 12, 16],
-  TYPE: {},
-  useTokens: () => ({}),
+vi.mock('react-native', async () => (await import('./ah-stubs')).reactNativeStub())
+vi.mock('expo-image', () => ({ Image: () => null }))
+vi.mock('../../components/NativeSheet', async () =>
+  (await import('./ah-stubs')).nativeSheetStub(),
+)
+vi.mock('../../components/SearchField', async () =>
+  (await import('./ah-stubs')).searchFieldStub(),
+)
+vi.mock('../../ui/button', async () => (await import('./ah-stubs')).buttonStub())
+vi.mock('../../ui/field', async () => (await import('./ah-stubs')).fieldStub())
+vi.mock('../../ui/inset-list', async () =>
+  (await import('./ah-stubs')).insetListStub(),
+)
+vi.mock('../../ui/module-tile', async () =>
+  (await import('./ah-stubs')).tileStub(),
+)
+vi.mock('../../ui/undo-toast', async () =>
+  (await import('./ah-stubs')).toastStub(),
+)
+vi.mock('../../theme/tokens', async () =>
+  (await import('./ah-stubs')).tokensStub(),
+)
+vi.mock('../../theme/icons', async () => (await import('./ah-stubs')).iconsStub())
+vi.mock('../../feedback/haptics', async () =>
+  (await import('./ah-stubs')).hapticsStub(),
+)
+vi.mock('../../i18n', async () => (await import('./ah-stubs')).i18nStub())
+vi.mock('../../group/GroupProvider', async () =>
+  (await import('./ah-stubs')).groupStub(),
+)
+vi.mock('../../convex/api', () => ({
+  api: { groceryRetailerProducts: { get: 'get', set: 'set', remove: 'remove' } },
 }))
-vi.mock('../../theme/icons', () => ({
-  UI_ICONS: new Proxy({}, { get: () => () => null }),
+vi.mock('../../convex/queries', () => ({
+  useQuery: (_name: string, args: unknown) =>
+    args === 'skip' ? undefined : state.products,
 }))
-vi.mock('../../feedback/haptics', () => ({
-  haptics: new Proxy({}, { get: () => () => {} }),
-}))
-vi.mock('../../feedback/confirmDestructive', () => ({
-  confirmDestructive: (options: { onConfirm: () => void }) => {
-    state.confirm = options.onConfirm
+vi.mock('convex/react', () => ({
+  useConvexConnectionState: () => ({ isWebSocketConnected: state.online }),
+  useMutation: (name: string) => async (args: unknown) => {
+    state.writes.push([name, args])
   },
+}))
+vi.mock('./ah-last-push', () => ({
+  writeAhLastPush: (...args: unknown[]) => state.lastPush.push(args),
 }))
 vi.mock('../../observability/native-presentation', () => ({
   openAuthSessionAsync: async (url: string, redirect: string) => {
-    state.opened.push(`${url} → ${redirect}`)
+    state.authOpened.push(`${url} → ${redirect}`)
     return state.authPending ?? state.auth
   },
 }))
 vi.mock('../../observability/report', () => ({
   reportAhLogin: (...args: unknown[]) => state.reports.push(args),
 }))
-vi.mock('../../i18n', async () => {
-  const { fmt, plural } = await import('@gather/core/i18n')
-  return {
-    fmt,
-    plural,
-    useI18n: () => ({
-      t: { tasks: coreEn.tasks, common: coreEn.common, actions: { done: 'Done' } },
-      locale: 'en',
-    }),
-  }
-})
 vi.mock('./ah-session-store', () => ({
   loadAhSession: async (userId: string) =>
     state.stored?.userId === userId ? state.stored : null,
   saveAhSession: async (session: Record<string, unknown>) => {
     state.stored = session
-  },
-  clearAhSession: async () => {
-    state.stored = null
   },
   ahInstallationId: async () => 'install-1',
 }))
@@ -173,7 +114,7 @@ vi.mock('./ah-transport', () => ({
   },
 }))
 
-import { NaarAhSheet } from './naar-ah-sheet'
+import { type NaarAhItem, NaarAhSheet } from './naar-ah-sheet'
 
 const LINKED = {
   userId: 'user_1',
@@ -186,43 +127,68 @@ const TOKEN: AhResponse = {
   status: 200,
   body: { access_token: 'access-2', refresh_token: 'refresh-2', expires_in: 604800 },
 }
+const item = (
+  title: string,
+  aisle: GroceryAisle = 'other',
+  more: Partial<NaarAhItem> = {},
+): NaarAhItem => ({ id: title, title, aisle, ...more })
 const items = (count: number) =>
-  Array.from({ length: count }, (_, index) => ({ title: `item ${index}` }))
+  Array.from({ length: count }, (_, index) => item(`item ${index}`))
+const product = (name: string, productId: number, title: string) => ({
+  name: groceryKey(name),
+  productId,
+  title,
+  unitSize: '1 l',
+  chosenBy: 'Sanne',
+})
 
+const pushed = vi.fn()
+const closed = vi.fn()
+const open = (list: readonly NaarAhItem[]) =>
+  mount(
+    <NaarAhSheet
+      listId="list-1"
+      items={list}
+      onPushed={pushed}
+      onClose={closed}
+    />,
+  )
 type View = ReturnType<typeof mount>
-const find = (view: View, id: string) =>
-  view.container.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
-const press = (view: View, id: string) =>
-  act(() => {
-    const target = find(view, id)
-    if (!target) throw new Error(`no ${id}`)
-    target.click()
-  })
+/** From "not linked" to the explainer with AH's login. */
+const toLogin = async (view: View) => {
+  await until(() => find(view, 'ah-link') !== null)
+  press(view, 'ah-link')
+}
 const patches = () =>
   state.requests.filter((request) => request.method === 'PATCH')
 
 beforeEach(() => {
+  resetPhone()
+  pushed.mockClear()
+  closed.mockClear()
   state.stored = null
   state.auth = { type: 'success', url: 'appie://login-exit?code=c-1' }
   state.answer = (request) =>
     request.url.endsWith('/auth/token') ? TOKEN : { status: 200, body: {} }
   state.requests = []
-  state.shared = []
-  state.opened = []
-  state.confirm = null
+  state.authOpened = []
   state.authPending = null
   state.reports = []
+  state.online = true
+  state.products = []
+  state.writes = []
+  state.lastPush = []
 })
 
 describe('NaarAhSheet', () => {
   test('not linked: logs in through the appie callback, then confirms', async () => {
-    const view = mount(<NaarAhSheet items={items(3)} onClose={() => {}} />)
-    await until(() => find(view, 'ah-login') !== null)
+    const view = open(items(3))
+    await toLogin(view)
     expect(view.container.textContent).toContain(words.notAh)
     press(view, 'ah-login')
     await until(() => find(view, 'ah-push') !== null)
 
-    expect(state.opened[0]).toBe(
+    expect(state.authOpened[0]).toBe(
       'https://mock.test/secure/oauth/authorize?client_id=appie&redirect_uri=appie%3A%2F%2Flogin-exit&response_type=code → appie://login-exit',
     )
     expect(JSON.parse(state.requests[0]?.body ?? '')).toEqual({
@@ -240,8 +206,8 @@ describe('NaarAhSheet', () => {
 
   test('a cancelled login stores nothing, and points at the paste route', async () => {
     state.auth = { type: 'cancel' }
-    const view = mount(<NaarAhSheet items={items(1)} onClose={() => {}} />)
-    await until(() => find(view, 'ah-login') !== null)
+    const view = open(items(1))
+    await toLogin(view)
     press(view, 'ah-login')
     await settle()
     expect(state.stored).toBeNull()
@@ -296,8 +262,8 @@ describe('NaarAhSheet', () => {
   ) => {
     if (auth) state.auth = auth
     state.answer = answer
-    const view = mount(<NaarAhSheet items={items(1)} onClose={() => {}} />)
-    await until(() => find(view, 'ah-login') !== null)
+    const view = open(items(1))
+    await toLogin(view)
     press(view, 'ah-login')
     await until(() => state.reports.length > 0)
     await settle()
@@ -309,8 +275,8 @@ describe('NaarAhSheet', () => {
   })
 
   test('the pasted link logs in too', async () => {
-    const view = mount(<NaarAhSheet items={items(1)} onClose={() => {}} />)
-    await until(() => find(view, 'ah-login-trouble') !== null)
+    const view = open(items(1))
+    await toLogin(view)
     press(view, 'ah-login-trouble')
     const input = find(view, 'ah-paste-field') as HTMLInputElement
     act(() => {
@@ -318,7 +284,7 @@ describe('NaarAhSheet', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
     expect(view.container.textContent).toContain(words.pasteInvalid)
-    expect((find(view, 'ah-paste-submit') as HTMLButtonElement).disabled).toBe(true)
+    expect(disabled(view, 'ah-paste-submit')).toBe(true)
     act(() => {
       input.value = 'appie://login-exit?code=pasted'
       input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -330,12 +296,12 @@ describe('NaarAhSheet', () => {
   })
 
   test('the paste route shares the login link for a computer', async () => {
-    const view = mount(<NaarAhSheet items={items(1)} onClose={() => {}} />)
-    await until(() => find(view, 'ah-login-trouble') !== null)
+    const view = open(items(1))
+    await toLogin(view)
     press(view, 'ah-login-trouble')
     expect(view.container.textContent).toContain(words.pasteStep1)
     press(view, 'ah-paste-share')
-    expect(state.shared).toEqual([
+    expect(handed.shared).toEqual([
       'https://mock.test/secure/oauth/authorize?client_id=appie&redirect_uri=appie%3A%2F%2Flogin-exit&response_type=code',
     ])
     view.unmount()
@@ -343,8 +309,8 @@ describe('NaarAhSheet', () => {
 
   test('an expired pasted code says so', async () => {
     state.answer = () => ({ status: 400, body: {} })
-    const view = mount(<NaarAhSheet items={items(1)} onClose={() => {}} />)
-    await until(() => find(view, 'ah-login-trouble') !== null)
+    const view = open(items(1))
+    await toLogin(view)
     press(view, 'ah-login-trouble')
     const input = find(view, 'ah-paste-field') as HTMLInputElement
     act(() => {
@@ -361,7 +327,7 @@ describe('NaarAhSheet', () => {
 
   test('linked: pushes every item in batches of 25, as text', async () => {
     state.stored = LINKED
-    const view = mount(<NaarAhSheet items={items(30)} onClose={() => {}} />)
+    const view = open(items(30))
     await until(() => find(view, 'ah-push') !== null)
     press(view, 'ah-push')
     await until(() => find(view, 'ah-done') !== null)
@@ -383,7 +349,7 @@ describe('NaarAhSheet', () => {
     state.stored = LINKED
     state.answer = (request) =>
       request.url.endsWith('/refresh') ? TOKEN : { status: 401, body: {} }
-    const view = mount(<NaarAhSheet items={items(2)} onClose={() => {}} />)
+    const view = open(items(2))
     await until(() => find(view, 'ah-push') !== null)
     press(view, 'ah-push')
     await until(() => find(view, 'ah-failed') !== null)
@@ -395,21 +361,22 @@ describe('NaarAhSheet', () => {
     view.unmount()
   })
 
-  test('a 5xx part way says how many went, and shares the rest as text', async () => {
+  test('a 5xx part way says how many went, and copies the rest as text', async () => {
     state.stored = LINKED
     let calls = 0
     state.answer = () => {
       calls += 1
       return calls === 1 ? { status: 200, body: {} } : { status: 503, body: null }
     }
-    const view = mount(<NaarAhSheet items={items(27)} onClose={() => {}} />)
+    const view = open(items(27))
     await until(() => find(view, 'ah-push') !== null)
     press(view, 'ah-push')
     await until(() => find(view, 'ah-failed') !== null)
     expect(find(view, 'ah-partial')?.textContent).toBe('25 of 27 are on My list.')
     expect(find(view, 'ah-relogin')).toBeNull()
     press(view, 'ah-copy')
-    expect(state.shared).toEqual(['item 25\nitem 26'])
+    expect(handed.copied).toEqual(['item 25\nitem 26'])
+    expect(find(view, 'toast')?.textContent).toBe('2 items copied')
     expect(state.stored).not.toBeNull()
     view.unmount()
   })
@@ -421,7 +388,7 @@ describe('NaarAhSheet', () => {
       calls += 1
       return calls === 2 ? { status: 503, body: null } : { status: 200, body: {} }
     }
-    const view = mount(<NaarAhSheet items={items(27)} onClose={() => {}} />)
+    const view = open(items(27))
     await until(() => find(view, 'ah-push') !== null)
     press(view, 'ah-push')
     await until(() => find(view, 'ah-retry') !== null)
@@ -447,7 +414,7 @@ describe('NaarAhSheet', () => {
             release = resolve
           }) as unknown as AhResponse)
         : TOKEN
-    const view = mount(<NaarAhSheet items={items(30)} onClose={() => {}} />)
+    const view = open(items(30))
     await until(() => find(view, 'ah-push') !== null)
     press(view, 'ah-push')
     await until(() => patches().length === 1)
@@ -471,7 +438,7 @@ describe('NaarAhSheet', () => {
       patched += 1
       return patched === 2 ? { status: 401, body: {} } : { status: 200, body: {} }
     }
-    const view = mount(<NaarAhSheet items={items(27)} onClose={() => {}} />)
+    const view = open(items(27))
     await until(() => find(view, 'ah-push') !== null)
     press(view, 'ah-push')
     await until(() => find(view, 'ah-relogin') !== null)
@@ -490,8 +457,8 @@ describe('NaarAhSheet', () => {
     state.authPending = new Promise((resolve) => {
       finish = resolve
     })
-    const view = mount(<NaarAhSheet items={items(1)} onClose={() => {}} />)
-    await until(() => find(view, 'ah-login') !== null)
+    const view = open(items(1))
+    await toLogin(view)
     press(view, 'ah-login')
     view.unmount()
     await act(async () =>
@@ -504,21 +471,265 @@ describe('NaarAhSheet', () => {
 
   test('nothing unchecked: nothing to send', async () => {
     state.stored = LINKED
-    const view = mount(<NaarAhSheet items={[]} onClose={() => {}} />)
+    const view = open([])
     await until(() => find(view, 'ah-nothing') !== null)
-    expect((find(view, 'ah-push') as HTMLButtonElement).disabled).toBe(true)
+    expect(disabled(view, 'ah-push')).toBe(true)
     view.unmount()
   })
 
-  test('Unlink asks first, then forgets the login', async () => {
+  test('the review shows each item with its product or as text, by aisle', async () => {
     state.stored = LINKED
-    const view = mount(<NaarAhSheet items={items(1)} onClose={() => {}} />)
-    await until(() => find(view, 'ah-unlink') !== null)
-    press(view, 'ah-unlink')
-    expect(state.stored).not.toBeNull()
-    await act(async () => state.confirm?.())
-    await until(() => find(view, 'ah-login') !== null)
-    expect(state.stored).toBeNull()
+    state.products = [product('melk', 11, 'AH Halfvolle melk')]
+    const view = open([
+      item('appels', 'produce', { quantity: 6 }),
+      item('melk', 'dairy', { quantity: 2, unit: 'pak' }),
+      item('gehakt', 'meat_fish', { quantity: 500, unit: 'g' }),
+    ])
+    await until(() => find(view, 'ah-review') !== null)
+    expect(find(view, 'ah-summary')?.textContent).toBe(
+      '3 items to My list · 1 with a product · 2 as text',
+    )
+    expect(find(view, 'ah-item-melk')?.textContent).toContain(
+      'AH Halfvolle melk · 1 l',
+    )
+    expect(find(view, 'ah-item-melk')?.getAttribute('aria-label')).toBe(
+      'melk, quantity 2, AH Halfvolle melk · 1 l',
+    )
+    expect(find(view, 'ah-item-appels')?.textContent).toContain('As text · Choose product')
+    expect(find(view, 'ah-item-appels')?.textContent).toContain('6×')
+    const text = view.container.textContent ?? ''
+    expect(text.indexOf(en.tasks.grocery.aisles.produce)).toBeLessThan(
+      text.indexOf(en.tasks.grocery.aisles.dairy),
+    )
+
+    press(view, 'ah-push')
+    await until(() => find(view, 'ah-done') !== null)
+    expect(JSON.parse(patches()[0]?.body ?? '').items).toMatchObject([
+      { description: 'appels', quantity: 6 },
+      { description: 'melk', quantity: 2, productId: 11 },
+      { description: '500 g gehakt', quantity: 1 },
+    ])
+    view.unmount()
+  })
+
+  test('until the products are known, nothing goes', async () => {
+    state.stored = LINKED
+    state.products = undefined
+    const view = open(items(2))
+    await until(() => find(view, 'ah-push') !== null)
+    expect(disabled(view, 'ah-push')).toBe(true)
+    expect(find(view, 'ah-summary')).toBeNull()
+    view.unmount()
+  })
+
+  test('a row opens the picker in the same sheet, and the choice is the Group’s', async () => {
+    state.stored = LINKED
+    state.answer = (request) =>
+      request.url.endsWith('/anonymous')
+        ? { status: 200, body: { access_token: 'anon' } }
+        : searchAnswer([
+            { webshopId: 11, title: 'AH Halfvolle melk', salesUnitSize: '1 l' },
+          ])
+    const view = open([item('melk', 'dairy')])
+    await until(() => find(view, 'ah-item-melk') !== null)
+    press(view, 'ah-item-melk')
+    expect(view.container.querySelector('h1')?.textContent).toBe('melk')
+    await until(() => find(view, 'ah-product-11') !== null)
+    press(view, 'ah-picker-choose')
+    await until(() => find(view, 'ah-review') !== null)
+    expect(state.writes).toEqual([
+      [
+        'set',
+        {
+          groupSlug: 'thuis',
+          retailer: 'albert-heijn',
+          itemTitle: 'melk',
+          productId: 11,
+          title: 'AH Halfvolle melk',
+          unitSize: '1 l',
+        },
+      ],
+    ])
+    press(view, 'ah-item-melk')
+    press(view, 'ah-back')
+    expect(find(view, 'ah-review')).not.toBeNull()
+    view.unmount()
+  })
+
+  test('while it sends, Cancel is off and the button counts the batches', async () => {
+    state.stored = LINKED
+    const releases: ((answer: AhResponse) => void)[] = []
+    state.answer = () =>
+      new Promise<AhResponse>((resolve) => {
+        releases.push(resolve)
+      }) as unknown as AhResponse
+    const view = open(items(30))
+    await until(() => find(view, 'ah-push') !== null)
+    press(view, 'ah-push')
+    await until(() => releases.length === 1)
+    expect(find(view, 'ah-push')?.textContent).toBe('Sending… 0 of 30')
+    expect(disabled(view, 'ah-push')).toBe(true)
+    expect(disabled(view, 'sheet-close')).toBe(true)
+    await act(async () => releases[0]?.({ status: 200, body: {} }))
+    await until(() => releases.length === 2)
+    expect(find(view, 'ah-push')?.textContent).toBe('Sending… 25 of 30')
+    await act(async () => releases[1]?.({ status: 200, body: {} }))
+    await until(() => find(view, 'ah-done') !== null)
+    view.unmount()
+  })
+
+  test('done: a smaller sheet, the AH app, and this phone’s last push', async () => {
+    state.stored = LINKED
+    const view = open(items(3))
+    await until(() => find(view, 'ah-push') !== null)
+    const height = () => Number(find(view, 'sheet')?.dataset.height)
+    expect(height()).toBe(0.92)
+    press(view, 'ah-push')
+    await until(() => find(view, 'ah-done') !== null)
+    expect(height()).toBeLessThan(0.6)
+    expect(view.container.textContent).toContain(words.doneBody)
+    expect(state.lastPush).toEqual([
+      ['list-1', { at: expect.any(Number), count: 3 }],
+    ])
+    expect(pushed).toHaveBeenCalledWith({ at: expect.any(Number), count: 3 })
+    press(view, 'ah-open-app')
+    expect(handed.opened).toEqual(['https://www.ah.nl/mijnlijst'])
+    press(view, 'ah-done-close')
+    expect(closed).toHaveBeenCalledOnce()
+    view.unmount()
+  })
+
+  test('refused: AH’s own link for the products, text for the rest', async () => {
+    state.stored = LINKED
+    state.products = [
+      product('melk', 11, 'AH Halfvolle melk'),
+      product('kaas', 12, 'AH Jong belegen'),
+    ]
+    state.answer = () => ({ status: 503, body: null })
+    const view = open([
+      item('melk', 'dairy', { quantity: 2 }),
+      item('kaas', 'dairy'),
+      item('appels', 'produce', { quantity: 6 }),
+    ])
+    await until(() => find(view, 'ah-push') !== null)
+    press(view, 'ah-push')
+    await until(() => find(view, 'ah-failed') !== null)
+    expect(view.container.textContent).toContain(words.failBody)
+    expect(find(view, 'ah-partial')).toBeNull()
+    expect(find(view, 'ah-open-1')?.textContent).toContain(
+      'Open 2 products in the AH app',
+    )
+    press(view, 'ah-open-1')
+    expect(handed.opened).toEqual([
+      'https://www.ah.nl/mijnlijst/add-multiple?p=11:2&p=12:1',
+    ])
+    expect(find(view, 'ah-copy')?.textContent).toContain('Copy 1 item as text')
+    press(view, 'ah-copy')
+    expect(handed.copied).toEqual(['6 appels'])
+    expect(state.lastPush).toEqual([])
+    view.unmount()
+  })
+
+  test('more than 25 products: one link per part', async () => {
+    state.stored = LINKED
+    state.products = Array.from({ length: 26 }, (_, index) =>
+      product(`item ${index}`, 100 + index, `Product ${index}`),
+    )
+    state.answer = () => ({ status: 503, body: null })
+    const view = open(items(26))
+    await until(() => find(view, 'ah-push') !== null)
+    press(view, 'ah-push')
+    await until(() => find(view, 'ah-failed') !== null)
+    expect(find(view, 'ah-open-1')?.textContent).toContain('Open part 1 of 2')
+    expect(find(view, 'ah-open-2')?.textContent).toContain('Open part 2 of 2')
+    press(view, 'ah-open-2')
+    expect(handed.opened).toEqual([
+      'https://www.ah.nl/mijnlijst/add-multiple?p=125:1',
+    ])
+    // Everything has a product, so the text is the whole list.
+    expect(find(view, 'ah-copy')?.textContent).toContain('Copy 26 items as text')
+    view.unmount()
+  })
+
+  test('not linked: the link and the text work without a login', async () => {
+    state.products = [product('melk', 11, 'AH Halfvolle melk')]
+    const view = open([item('melk', 'dairy'), item('appels', 'produce')])
+    await until(() => find(view, 'ah-unlinked') !== null)
+    expect(view.container.textContent).toContain(
+      'Then all 2 items go to My list at once, including those without a product.',
+    )
+    expect(view.container.textContent).toContain(words.notAh)
+    press(view, 'ah-open-1')
+    press(view, 'ah-copy')
+    expect(handed.opened).toEqual([
+      'https://www.ah.nl/mijnlijst/add-multiple?p=11:1',
+    ])
+    expect(handed.copied).toEqual(['appels'])
+    expect(state.requests).toEqual([])
+    press(view, 'ah-link')
+    press(view, 'ah-back')
+    expect(find(view, 'ah-unlinked')).not.toBeNull()
+    view.unmount()
+  })
+
+  test('offline: nothing can be sent, the text can still be copied', async () => {
+    state.stored = LINKED
+    state.online = false
+    state.products = [product('melk', 11, 'AH Halfvolle melk')]
+    const view = open([item('melk', 'dairy'), item('appels', 'produce')])
+    await until(() => find(view, 'ah-push') !== null)
+    expect(find(view, 'ah-push')?.textContent).toBe(words.offline)
+    expect(disabled(view, 'ah-push')).toBe(true)
+    expect(find(view, 'ah-open-1')).toBeNull()
+    press(view, 'ah-copy')
+    expect(handed.copied).toEqual(['melk\nappels'])
+    view.unmount()
+  })
+
+  test('a small phone gives the short pages more of its screen', async () => {
+    phone.height = 667
+    const view = open(items(1))
+    await until(() => find(view, 'ah-unlinked') !== null)
+    const height = Number(find(view, 'sheet')?.dataset.height)
+    expect(height * 667).toBeCloseTo(595)
+    view.unmount()
+  })
+
+  test('the largest text: every page is tall, so nothing is cut off', async () => {
+    phone.fontScale = 3
+    const view = open(items(1))
+    await until(() => find(view, 'ah-unlinked') !== null)
+    expect(find(view, 'sheet')?.dataset.height).toBe('0.92')
+    view.unmount()
+  })
+
+  test('the largest text: the button ends the list instead of covering it', async () => {
+    state.stored = LINKED
+    const pinned = async () => {
+      const view = open(items(3))
+      await until(() => find(view, 'ah-push') !== null)
+      const inside = find(view, 'ah-review')?.contains(find(view, 'ah-push'))
+      view.unmount()
+      return !inside
+    }
+    expect(await pinned()).toBe(true)
+    phone.fontScale = 3
+    expect(await pinned()).toBe(false)
+  })
+
+  test('in Dutch', async () => {
+    phone.locale = 'nl'
+    state.stored = LINKED
+    const view = open(items(3))
+    await until(() => find(view, 'ah-push') !== null)
+    expect(view.container.querySelector('h1')?.textContent).toBe('Naar AH')
+    expect(find(view, 'ah-push')?.textContent).toBe('Zet 3 op Mijn lijst')
+    expect(find(view, 'ah-summary')?.textContent).toBe(
+      '3 items naar Mijn lijst · 0 met product · 3 als tekst',
+    )
+    press(view, 'ah-push')
+    await until(() => find(view, 'ah-done') !== null)
+    expect(view.container.textContent).toContain(nl.tasks.grocery.ah.doneBody)
     view.unmount()
   })
 })

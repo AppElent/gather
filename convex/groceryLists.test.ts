@@ -313,6 +313,103 @@ describe('aisle order', () => {
   })
 })
 
+describe('the store a list is for', () => {
+  const retailers = async (as: Awaited<ReturnType<typeof seed>>['as']) =>
+    Object.fromEntries(
+      (await as.query(api.taskLists.list, { groupSlug: SLUG })).map((list) => [
+        list.name,
+        list.retailer,
+      ]),
+    )
+
+  test('is none until a Member sets it, and can be cleared', async () => {
+    const { as, ah, market } = await seed()
+    expect(await retailers(as)).toEqual({
+      'Albert Heijn': null,
+      'Markt zaterdag': null,
+      Klusjes: null,
+    })
+    for (const listId of [ah, market])
+      await as.mutation(api.taskLists.setRetailer, {
+        groupSlug: SLUG,
+        listId,
+        retailer: 'albert-heijn',
+      })
+    expect(await retailers(as)).toMatchObject({
+      'Albert Heijn': 'albert-heijn',
+      'Markt zaterdag': 'albert-heijn',
+    })
+    await as.mutation(api.taskLists.setRetailer, {
+      groupSlug: SLUG,
+      listId: market,
+      retailer: null,
+    })
+    expect((await retailers(as))['Markt zaterdag']).toBeNull()
+  })
+
+  test('refused on other lists, linked lists and other Groups', async () => {
+    const { t, groupId, chores, market } = await seed()
+    const linked = await t.run((ctx) =>
+      ctx.db.insert('taskLists', {
+        groupId,
+        name: 'Todoist',
+        provider: 'todoist',
+        order: 3,
+        kind: 'groceries',
+      }),
+    )
+    const set = (
+      listId: typeof market,
+      groupSlug = SLUG,
+      who: typeof alice = alice,
+    ) =>
+      t.withIdentity(who).mutation(api.taskLists.setRetailer, {
+        groupSlug,
+        listId,
+        retailer: 'albert-heijn',
+      })
+    await expect(set(chores)).rejects.toThrow('not-grocery-list')
+    await expect(set(linked)).rejects.toThrow('tasks:')
+
+    await t.run(async (ctx) => {
+      const bobId = await ctx.db.insert('users', {
+        clerkId: bob.subject,
+        name: bob.name,
+        email: bob.email,
+      })
+      const other = await seedGroup(ctx, { name: 'other', slug: 'other' })
+      await seedMember(ctx, other, bobId, 'admin')
+    })
+    await expect(set(market, 'other', bob)).rejects.toThrow('List not found')
+    await expect(set(market, SLUG, bob)).rejects.toThrow()
+    const stored = await t.run(async (ctx) =>
+      (await ctx.db.query('taskLists').collect()).filter(
+        (list) => list.retailer !== undefined,
+      ),
+    )
+    expect(stored).toEqual([])
+  })
+
+  test('a new grocery list can be made with one, another list cannot', async () => {
+    const { as } = await seed()
+    const create = (name: string, kind: 'groceries' | 'plain') =>
+      as.mutation(api.taskLists.create, {
+        groupSlug: SLUG,
+        name,
+        provider: 'local',
+        kind,
+        retailer: 'albert-heijn',
+        idempotencyKey: crypto.randomUUID(),
+      })
+    await create('AH', 'groceries')
+    expect((await retailers(as)).AH).toBe('albert-heijn')
+    await expect(create('Filmavond', 'plain')).rejects.toThrow(
+      'not-grocery-list',
+    )
+    expect(await retailers(as)).not.toHaveProperty('Filmavond')
+  })
+})
+
 describe('moving an item between grocery lists', () => {
   test('keeps its amount, unit and aisle', async () => {
     const { t, as, userId, ah, market } = await seed()

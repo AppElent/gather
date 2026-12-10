@@ -13,10 +13,15 @@
  */
 
 import { formatGroceryAmount, type GroceryUnitWords } from './amount'
-import type { GroceryUnit } from './parse'
+import { groceryKeyWords } from './normalise'
+import { type GroceryUnit, parseGroceryLine } from './parse'
 
 export const AH_API_BASE = 'https://api.ah.nl'
 export const AH_LOGIN_BASE = 'https://login.ah.nl'
+/** Opens the AH app on products to add, without a Gather login (route A). */
+export const AH_ADD_MULTIPLE_URL = 'https://www.ah.nl/mijnlijst/add-multiple'
+/** The AH app's own page of Mijn lijst: what "Open the AH app" opens. */
+export const AH_LIST_URL = 'https://www.ah.nl/mijnlijst'
 /** The AH app's own client id and redirect: the login only knows those. */
 export const AH_CLIENT_ID = 'appie'
 export const AH_REDIRECT_URI = 'appie://login-exit'
@@ -156,10 +161,16 @@ export interface AhListItem {
   title: string
   quantity?: number
   unit?: GroceryUnit
+  /** The AH product the Group chose for this name (`webshopId`), if any. */
+  productId?: number
 }
 
-/** One line on Mijn lijst, in the write shape (free text: no `productId`). */
+/**
+ * One line on Mijn lijst, in the write shape. Without a `productId` it is free
+ * text, and AH shows the description as typed.
+ */
 export interface AhShoppingItem {
+  productId?: number
   description: string
   quantity: number
   type: 'SHOPPABLE'
@@ -181,21 +192,29 @@ const COUNTED_UNITS: ReadonlySet<GroceryUnit | undefined> = new Set([
 ] as (GroceryUnit | undefined)[])
 
 /**
- * The item as AH takes it (the design's Push rules). A count goes in as AH's
- * quantity, rounded up to whole ones; a weight, volume or spoon goes in as one,
- * with the amount kept in the text ("500 g gehakt"), so nothing typed is lost.
- * AH merges by text: pushing the list again sets the same quantities.
+ * How many of it AH is asked for: a count rounded up to whole ones, and one
+ * for a weight, volume or spoon.
+ */
+export function ahQuantity(item: AhListItem): number {
+  if (!COUNTED_UNITS.has(item.unit)) return 1
+  return Math.max(1, Math.ceil(item.quantity ?? 1))
+}
+
+/**
+ * The item as AH takes it (the design's Push rules). An item with a product is
+ * its title and that product. One sent as text keeps a weight, volume or spoon
+ * in the text ("500 g gehakt"), so nothing typed is lost. AH merges by text:
+ * pushing the list again sets the same quantities.
  */
 export function ahShoppingItem(item: AhListItem): AhShoppingItem {
   const title = item.title.trim()
-  const counted = COUNTED_UNITS.has(item.unit)
-  const quantity = counted ? Math.max(1, Math.ceil(item.quantity ?? 1)) : 1
-  const description = counted
-    ? title
-    : `${formatAmountNumber(item.quantity ?? 1)} ${item.unit} ${title}`
+  const asTyped = item.productId !== undefined || COUNTED_UNITS.has(item.unit)
   return {
-    description,
-    quantity,
+    ...(item.productId !== undefined ? { productId: item.productId } : {}),
+    description: asTyped
+      ? title
+      : `${formatAmountNumber(item.quantity ?? 1)} ${item.unit} ${title}`,
+    quantity: ahQuantity(item),
     type: 'SHOPPABLE',
     originCode: 'PRD',
     strikeThrough: false,
@@ -213,6 +232,27 @@ export function ahBatches<T>(items: readonly T[], size = AH_BATCH_SIZE): T[][] {
   for (let start = 0; start < items.length; start += size)
     batches.push(items.slice(start, start + size))
   return batches
+}
+
+/**
+ * Route A: the links that put the items with a product on Mijn lijst through
+ * the AH app itself, `AH_BATCH_SIZE` products per link, because AH silently
+ * drops what comes after. Two items with the same product are one line with
+ * both amounts. Items without a product are left out: a link takes no text.
+ */
+export function ahProductLinks(items: readonly AhListItem[]): string[] {
+  const quantities = new Map<number, number>()
+  for (const item of items) {
+    if (item.productId === undefined) continue
+    quantities.set(
+      item.productId,
+      (quantities.get(item.productId) ?? 0) + ahQuantity(item),
+    )
+  }
+  return ahBatches([...quantities]).map(
+    (part) =>
+      `${AH_ADD_MULTIPLE_URL}?${part.map(([id, count]) => `p=${id}:${count}`).join('&')}`,
+  )
 }
 
 export function ahListPatchRequest(
@@ -383,4 +423,240 @@ export async function exchangeAhCode(
   return session
     ? { kind: 'ok', session }
     : { kind: 'unreadable', status: response.status }
+}
+
+// ---------- Product search ----------
+
+/** How many hits AH is asked for, and how many the picker shows. */
+export const AH_SEARCH_SIZE = 30
+export const AH_PICKER_SIZE = 5
+
+/** An AH product as the picker shows it. Price and Bonus are never stored. */
+export interface AhProduct {
+  productId: number
+  title: string
+  /** AH's `salesUnitSize` ("1 l", "500 g"); empty when AH sends none. */
+  unitSize: string
+  /** What it costs now, in cents, or null when AH sends no price. */
+  priceCents: number | null
+  bonus: boolean
+  imageUrl: string | null
+}
+
+/** A token without an account: searching works on a phone that is not linked. */
+export function ahAnonymousRequest(
+  installationId: string,
+  hosts: AhHosts = AH_HOSTS,
+): AhRequest {
+  return {
+    method: 'POST',
+    url: `${hosts.api}/mobile-auth/v1/auth/token/anonymous`,
+    headers: ahHeaders(installationId),
+    body: JSON.stringify({ clientId: AH_CLIENT_ID }),
+  }
+}
+
+export function ahSearchRequest(
+  query: string,
+  accessToken: string,
+  installationId: string,
+  hosts: AhHosts = AH_HOSTS,
+): AhRequest {
+  const params = new URLSearchParams({
+    query: query.trim(),
+    sortOn: 'RELEVANCE',
+    page: '0',
+    size: String(AH_SEARCH_SIZE),
+  })
+  return {
+    method: 'GET',
+    url: `${hosts.api}/mobile-services/product/search/v2?${params.toString()}`,
+    headers: ahHeaders(installationId, accessToken),
+  }
+}
+
+const record = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' ? (value as Record<string, unknown>) : null
+const positive = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+
+/** Wide enough for the picker's thumb on a 3x screen. */
+const THUMB_PIXELS = 132
+
+/** The smallest image that is sharp in the thumb, over https only. */
+function readImageUrl(images: unknown): string | null {
+  if (!Array.isArray(images)) return null
+  const usable = images
+    .map(record)
+    .filter(
+      (image) =>
+        typeof image?.url === 'string' && image.url.startsWith('https://'),
+    )
+    .map((image) => ({
+      url: image?.url as string,
+      width: positive(image?.width) ? image.width : 0,
+    }))
+    .sort((a, b) => a.width - b.width)
+  const sharp = usable.find((image) => image.width >= THUMB_PIXELS)
+  return (sharp ?? usable.at(-1))?.url ?? null
+}
+
+/**
+ * The products in a search answer, in AH's order, or null when the answer is
+ * not one: AH changing its shape is a failure, not "nothing found". A product
+ * without an id or a title is skipped.
+ */
+export function readAhProducts(
+  body: unknown,
+): { products: AhProduct[]; total: number } | null {
+  const answer = record(body)
+  if (!answer || !Array.isArray(answer.products)) return null
+  const products: AhProduct[] = []
+  for (const entry of answer.products) {
+    const product = record(entry)
+    if (!product || !positive(product.webshopId)) continue
+    const title = typeof product.title === 'string' ? product.title.trim() : ''
+    if (!title) continue
+    const price = positive(product.currentPrice)
+      ? product.currentPrice
+      : product.priceBeforeBonus
+    products.push({
+      productId: product.webshopId,
+      title,
+      unitSize:
+        typeof product.salesUnitSize === 'string'
+          ? product.salesUnitSize.trim()
+          : '',
+      priceCents: positive(price) ? Math.round(price * 100) : null,
+      bonus: product.isBonus === true,
+      imageUrl: readImageUrl(product.images),
+    })
+  }
+  const total = record(answer.page)?.totalElements
+  return {
+    products,
+    total: positive(total) ? Math.max(total, products.length) : products.length,
+  }
+}
+
+/** Weights in grams and volumes in millilitres, so "1 kg" matches "1000 g". */
+const BASE_UNITS: Partial<Record<GroceryUnit, [string, number]>> = {
+  g: ['g', 1],
+  kg: ['g', 1000],
+  ml: ['ml', 1],
+  cl: ['ml', 10],
+  dl: ['ml', 100],
+  l: ['ml', 1000],
+}
+
+/**
+ * How well a pack fits the item's own amount: 2 for the same weight or volume,
+ * 1 for the same sort of unit, 0 otherwise or when the item names none.
+ */
+function sizeMatch(
+  unitSize: string,
+  item: Pick<AhListItem, 'quantity' | 'unit'>,
+): number {
+  const wanted = item.unit && BASE_UNITS[item.unit]
+  if (!wanted) return 0
+  const size = parseGroceryLine(`${unitSize} x`)
+  const found = size.unit && BASE_UNITS[size.unit]
+  if (!found || found[0] !== wanted[0]) return 0
+  const same =
+    (size.quantity ?? 1) * found[1] === (item.quantity ?? 1) * wanted[1]
+  return same ? 2 : 1
+}
+
+/**
+ * AH's hits, best first: the most words of the query in the title, then the
+ * pack that fits the item's amount, then the title with the fewest other
+ * words, then AH's own order.
+ */
+export function rankAhProducts(
+  products: readonly AhProduct[],
+  query: string,
+  item: Pick<AhListItem, 'quantity' | 'unit'> = {},
+): AhProduct[] {
+  const asked = new Set(groceryKeyWords(query))
+  return products
+    .map((product, index) => {
+      const words = groceryKeyWords(product.title)
+      const matched = [...asked].filter((word) => words.includes(word)).length
+      return {
+        product,
+        index,
+        matched,
+        size: sizeMatch(product.unitSize, item),
+        extra: words.length - matched,
+      }
+    })
+    .sort(
+      (a, b) =>
+        b.matched - a.matched ||
+        b.size - a.size ||
+        a.extra - b.extra ||
+        a.index - b.index,
+    )
+    .map((entry) => entry.product)
+}
+
+export type AhSearchResult =
+  /** The best `AH_PICKER_SIZE`, and how many AH has in all. */
+  | { kind: 'ok'; products: AhProduct[]; total: number }
+  | { kind: 'offline' }
+  /** AH answered, but not with products. */
+  | { kind: 'failed' }
+
+/** Where the anonymous token lives between searches: memory, never storage. */
+export interface AhSearchToken {
+  current: string | null
+}
+
+export interface AhSearchOptions {
+  query: string
+  /** The item's amount, to put the pack that fits it first. */
+  item?: Pick<AhListItem, 'quantity' | 'unit'>
+  token: AhSearchToken
+  installationId: string
+  transport: AhTransport
+  hosts?: AhHosts
+}
+
+/**
+ * The products for a name, with an anonymous token: made when there is none,
+ * and made once more when AH refuses the one it has.
+ */
+export async function searchAhProducts(
+  options: AhSearchOptions,
+): Promise<AhSearchResult> {
+  const { query, item, token, installationId, transport } = options
+  const hosts = options.hosts ?? AH_HOSTS
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!token.current) {
+      const answer = await transport(ahAnonymousRequest(installationId, hosts))
+      if (answer.status === 'offline') return { kind: 'offline' }
+      const access = isOk(answer) ? record(answer.body)?.access_token : null
+      if (typeof access !== 'string' || !access) return { kind: 'failed' }
+      token.current = access
+    }
+    const response = await transport(
+      ahSearchRequest(query, token.current, installationId, hosts),
+    )
+    if (response.status === 'offline') return { kind: 'offline' }
+    if (isAuthFailure(response)) {
+      token.current = null
+      continue
+    }
+    const found = isOk(response) ? readAhProducts(response.body) : null
+    if (!found) return { kind: 'failed' }
+    return {
+      kind: 'ok',
+      products: rankAhProducts(found.products, query, item).slice(
+        0,
+        AH_PICKER_SIZE,
+      ),
+      total: found.total,
+    }
+  }
+  return { kind: 'failed' }
 }

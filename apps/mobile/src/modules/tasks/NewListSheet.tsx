@@ -17,6 +17,10 @@
  * draft that the next New list opens on (APP-622, `ui/sheet-drafts.ts`).
  */
 import {
+  type GroceryRetailer,
+  retailerForListName,
+} from '@gather/core/groceries'
+import {
   iconChoices,
   TASK_LIST_KINDS,
   TASK_LIST_TEMPLATES,
@@ -29,6 +33,8 @@ import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 
 import { NativeSheet } from '../../components/NativeSheet'
+import { NAAR_AH_OFFERED } from '../../features/ah/ah-list'
+import { StoreMenuRow } from '../../features/ah/store-menu-row'
 import { haptics } from '../../feedback/haptics'
 import { useI18n } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
@@ -51,6 +57,8 @@ interface NewListDraft {
   kind: TaskListKind
   color: TaskListColor | null
   icon: TaskListIcon | null
+  /** The store picked; absent while it still follows the name. */
+  retailer?: GroceryRetailer | null
   idempotencyKey: string
 }
 
@@ -77,19 +85,26 @@ export function NewListSheet({
   // until somebody picks one after choosing it.
   const [color, setColor] = useState<TaskListColor | null>(kept?.color ?? null)
   const [icon, setIcon] = useState<TaskListIcon | null>(kept?.icon ?? null)
+  // Undefined follows the name: a list called "AH" is for Albert Heijn until
+  // the Member says otherwise (APP-1185).
+  const [pickedStore, setPickedStore] = useState(kept?.retailer)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   // One key per sheet: a retry after a dropped connection is the same list.
   // A kept draft keeps its key, so it can never make the list twice.
   const [idempotencyKey] = useState(() => kept?.idempotencyKey ?? randomUUID())
   draft.track(
-    { name, kind, color, icon, idempotencyKey },
+    { name, kind, color, icon, retailer: pickedStore, idempotencyKey },
     { holding: busy },
   )
 
   const template = TASK_LIST_TEMPLATES[kind]
   const kindCopy = t.tasks.kinds[kind]
   const face = { icon: icon ?? template.icon, color: color ?? template.color }
+
+  const hasStore = NAAR_AH_OFFERED && kind === 'groceries'
+  const store =
+    pickedStore === undefined ? retailerForListName(name) : pickedStore
 
   const chooseKind = (next: TaskListKind) => {
     if (next !== kind) haptics.selectionChanged()
@@ -112,6 +127,7 @@ export function NewListSheet({
           name: t.tasks.starterSections[section],
           tasks: items.map((key) => t.tasks.starters[key]),
         })),
+        ...(hasStore && store ? { retailer: store } : {}),
         idempotencyKey,
       })
       haptics.itemSaved()
@@ -187,6 +203,26 @@ export function NewListSheet({
             {kindCopy.startsWith}
           </Text>
         </View>
+
+        {hasStore ? (
+          <View style={styles.group}>
+            <InsetList>
+              <StoreMenuRow
+                testID="new-list-store"
+                value={store}
+                onChange={(next) => {
+                  haptics.selectionChanged()
+                  setPickedStore(next)
+                }}
+              />
+            </InsetList>
+            {store ? (
+              <Text style={[styles.footnote, { color: tokens.muted }]}>
+                {t.tasks.grocery.ah.storeFooter}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
 
         <View style={[styles.faceCard, { backgroundColor: tokens.surface }]}>
           <View style={styles.faceRow}>

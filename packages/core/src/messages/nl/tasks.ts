@@ -660,8 +660,21 @@ export const tasks = {
     ah: {
       push: 'Naar AH',
       pushLabel: 'Zet de lijst op Mijn lijst in de AH-app',
-      linked: 'AH-account gekoppeld',
+      linked: 'Gekoppeld',
       linkedSince: 'Op deze telefoon sinds {date}',
+      linkedHere: 'Gekoppeld · deze telefoon',
+      lastPush: {
+        one: 'Op Mijn lijst gezet · {when} · {count} item',
+        other: 'Op Mijn lijst gezet · {when} · {count} items',
+      },
+      store: 'Winkel',
+      storeNone: 'Geen',
+      storeFooter: 'Met Winkel Albert Heijn krijgt de lijst de knop Naar AH.',
+      account: 'Jouw AH-account',
+      link: 'Koppel je AH-account',
+      linkSub: 'Zet lijsten op Mijn lijst in de AH-app',
+      accountFooter:
+        'Alleen voor jou en alleen op deze telefoon. Niemand anders in {group} ziet je AH-account.',
       explainTitle: 'Boodschappen naar Mijn lijst',
       explainBody:
         'Log in bij Albert Heijn. Daarna zet één tik je lijst op Mijn lijst in de AH-app, en laadt de handscanner hem na je Bonuskaart.',
@@ -692,10 +705,14 @@ export const tasks = {
       pasteInvalid: 'Deze link is niet van AH of is verlopen. Log opnieuw in.',
       pasteSubmit: 'Koppel',
       pushSubmit: { one: 'Zet {count} op Mijn lijst', other: 'Zet {count} op Mijn lijst' },
-      pushSummary: {
-        one: '{count} item naar Mijn lijst, als tekst',
-        other: '{count} items naar Mijn lijst, als tekst',
+      reviewSummary: {
+        one: '{count} item naar Mijn lijst · {products} met product · {texts} als tekst',
+        other:
+          '{count} items naar Mijn lijst · {products} met product · {texts} als tekst',
       },
+      asText: 'Als tekst',
+      pickProduct: 'Kies product',
+      rowLabel: '{name}, aantal {quantity}, {product}',
       pushFoot:
         'Geen functie van Albert Heijn; kan ophouden te werken. Afgevinkte items gaan niet mee.',
       pushing: 'Bezig met sturen…',
@@ -706,22 +723,63 @@ export const tasks = {
       },
       doneBody:
         'Scan in de winkel je Bonuskaart; de handscanner laadt Mijn lijst. Wat er al op Mijn lijst stond, is gebleven.',
+      openApp: 'Open de AH-app',
       failTitle: 'AH nam de lijst niet aan.',
       failBody:
         'Dit is geen functie van Albert Heijn, en AH heeft iets veranderd of is even niet bereikbaar. Je lijst in Gather is niet veranderd.',
       partial: '{done} van {count} staan op Mijn lijst.',
       fallbackTitle: 'Zo krijg je hem toch op Mijn lijst',
+      openProducts: {
+        one: 'Open {count} product in de AH-app',
+        other: 'Open {count} producten in de AH-app',
+      },
+      openProductsSub: 'Via een AH-link, zonder inloggen in Gather',
+      openPart: 'Open deel {part} van {parts}',
       copyText: {
-        one: 'Deel {count} item als tekst',
-        other: 'Deel {count} items als tekst',
+        one: 'Kopieer {count} item als tekst',
+        other: 'Kopieer {count} items als tekst',
+      },
+      copied: {
+        one: '{count} item gekopieerd',
+        other: '{count} items gekopieerd',
       },
       retryTitle: 'Of probeer het nog eens',
       relogin: 'Opnieuw inloggen bij AH',
       reloginSub: 'AH vroeg om opnieuw in te loggen',
+      unlinkedTitle: 'Koppel eerst je AH-account',
+      unlinkedBody: {
+        one: 'Dan gaat {count} item in één keer naar Mijn lijst, ook zonder product.',
+        other:
+          'Dan gaan alle {count} items in één keer naar Mijn lijst, ook die zonder product.',
+      },
+      withoutLink: 'Of zonder koppeling',
+      pickerTitle: 'AH-producten',
+      pickerCount: '{shown} van {total}',
+      sendAsText: 'Als tekst sturen',
+      sendAsTextSub: '"{name}" komt als tekst op Mijn lijst',
+      choose: 'Kies dit product',
+      pickerFoot:
+        'Prijzen en Bonus zijn van nu en kunnen in je winkel anders zijn. Je keuze geldt voor {name} in heel {group}.',
+      bonus: 'Bonus',
+      noResults: 'Geen AH-product voor "{query}"',
+      noResultsSub: 'Controleer de spelling of zoek op een kortere naam.',
+      offline: 'Geen verbinding',
+      offlineSub:
+        'Zoeken kan weer als je online bent. Tot dan gaat {name} als tekst mee.',
+      searchFailed: 'AH-producten zoeken lukt nu niet',
+      searchFailedSub:
+        'AH gaf geen antwoord dat Gather kan lezen. Tot dan gaat {name} als tekst mee.',
+      clearQuery: 'Wissen',
+      itemProduct: 'AH-product',
+      itemProductNone: 'Nog niet gekozen',
+      itemProductBy: '{product} · gekozen door {name}',
+      itemProductFoot:
+        'Naar AH stuurt {quantity} × {title}. Gewicht of volume wordt 1 × het product.',
+      unlinkProduct: 'Niet meer koppelen',
       unlink: 'Ontkoppelen',
       unlinkTitle: 'AH-account ontkoppelen?',
       unlinkBody:
-        'Gather vergeet je AH-login op deze telefoon. Mijn lijst in de AH-app blijft.',
+        'Gather vergeet je AH-login op deze telefoon. Mijn lijst in de AH-app en je gekozen producten blijven.',
       nothing: 'Niets om te sturen',
       nothingSub: 'Alle items zijn afgevinkt. Voeg iets toe of zet een item terug.',
     },

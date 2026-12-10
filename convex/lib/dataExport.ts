@@ -176,6 +176,7 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   // Who completed a repeating task and when (APP-303); names, never ids.
   taskCompletions: { scope: 'group', index: 'by_group' },
   groceryCategoryOverrides: { scope: 'group', index: 'by_group_and_name' },
+  groceryRetailerProducts: { scope: 'group', index: 'by_group_retailer_name' },
   // Derived: title and body again, for the search index.
   notes: { scope: 'group', index: 'by_group', omit: ['searchText'] },
   // A note's photos (APP-349). Private to the Group, so no file address

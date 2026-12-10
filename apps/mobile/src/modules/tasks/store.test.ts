@@ -74,6 +74,7 @@ function listRow(id: string, provider: 'local' | 'notion' | 'todoist') {
     aisleOrder: null,
     suggestionsOff: false,
     hiddenSuggestionCount: 0,
+    retailer: null,
     writable: provider === 'local',
     capabilities: {
       write: provider !== 'notion',
@@ -491,6 +492,7 @@ describe('what the writes send', () => {
     aisleOrder: null,
     suggestionsOff: false,
     hiddenSuggestionCount: 0,
+    retailer: null,
     display: { due: true, priority: false, labels: true },
     order: 0,
     sync: 'live',

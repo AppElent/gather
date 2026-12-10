@@ -18,7 +18,10 @@ import {
   recogniseGroceryTitle,
   requireWritableGroceryList,
 } from './lib/groceryCategories'
-import { groceryAisleValidator } from './lib/groceryFields'
+import {
+  groceryAisleValidator,
+  groceryRetailerValidator,
+} from './lib/groceryFields'
 import { requireGroupBySlug, requireInGroup } from './lib/groupAccess'
 import { deleteTaskList } from './lib/groupCascade'
 import { createOnce, IDEMPOTENCY_KEY_REQUIRED, idempotencyKeyValidator } from './lib/idempotency'
@@ -95,6 +98,8 @@ export const list = query({
         // APP-313: a grocery list's own aisle order, or null for the default
         // walking order. Read through `aisleOrder` (`@gather/core/groceries`).
         aisleOrder: l.aisleOrder ?? null,
+        // APP-1185: the store a grocery list is for, or null for none.
+        retailer: l.retailer ?? null,
         // APP-311: whether the list's "Maybe needed" strip is switched off.
         suggestionsOff: l.suggestionsOff ?? false,
         // APP-568: how many names a Member hid from its suggestions, for the
@@ -141,6 +146,8 @@ export const create = mutation({
     icon: v.optional(taskListIconValidator),
     color: v.optional(taskListColorValidator),
     starterTasks: v.optional(v.array(v.string())),
+    // APP-1185: the store a new grocery list is for; refused on other lists.
+    retailer: v.optional(groceryRetailerValidator),
     // APP-313: sent by phones whose Groceries Module opens the list by id, so a
     // second store list does not re-point `groups.groceryListId`. Absent
     // (installed phones, the web, MCP), a new groceries list is the Group's
@@ -160,6 +167,12 @@ export const create = mutation({
     const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
     const groupId = group._id
 
+    if (
+      args.retailer &&
+      (args.kind !== 'groceries' || args.provider !== 'local')
+    ) {
+      throw new ConvexError(taskRefusal('not-grocery-list'))
+    }
     if (args.starterTasks && args.starterSections) {
       throw new ConvexError('Send starter tasks or starter sections, not both')
     }
@@ -219,6 +232,7 @@ export const create = mutation({
           ...(args.kind ? { kind: args.kind } : {}),
           ...(args.icon ? { icon: args.icon } : {}),
           ...(args.color ? { color: args.color } : {}),
+          ...(args.retailer ? { retailer: args.retailer } : {}),
           ...(starterSections.length > 0
             ? {
                 sections: starterSections.map(({ id, name }) => ({ id, name })),
@@ -386,6 +400,30 @@ export const setAisleOrder = mutation({
           ? undefined
           : aisleOrder(args.order),
     })
+    return null
+  },
+})
+
+/**
+ * The store a grocery list is for ("Winkel", APP-1185), or null for none. An
+ * Albert Heijn list offers "Naar AH" on the phone; nothing else reads it.
+ */
+export const setRetailer = mutation({
+  args: {
+    listId: v.id('taskLists'),
+    groupSlug: v.string(),
+    retailer: v.union(groceryRetailerValidator, v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { group, doc: list } = await requireInGroup(
+      ctx,
+      args.groupSlug,
+      args.listId,
+      'List not found',
+    )
+    requireWritableGroceryList(group, list)
+    await ctx.db.patch(args.listId, { retailer: args.retailer ?? undefined })
     return null
   },
 })

@@ -5,6 +5,7 @@
  */
 import type { TaskProviderId } from './domain'
 import type { GroceryAisle, GroceryUnit } from './groceries'
+import { type GroceryRetailer, isGroceryRetailer } from './groceries/retailer'
 import type { ExternalEntry } from './linkedLists'
 import {
   bySmartOrder,
@@ -84,6 +85,11 @@ export interface TaskList {
    * Null is the default walking order, and what an older server sends.
    */
   aisleOrder: readonly GroceryAisle[] | null
+  /**
+   * The store a grocery list is for (APP-1185). Null for none, from an older
+   * server, and for a store this build does not know.
+   */
+  retailer: GroceryRetailer | null
   /**
    * Whether a Member switched its "Maybe needed" suggestions off (APP-311).
    * False from an older server.
@@ -199,6 +205,7 @@ export interface ListRow {
   grocery?: boolean
   checkedClearedAt?: number | null
   aisleOrder?: readonly GroceryAisle[] | null
+  retailer?: string | null
   suggestionsOff?: boolean
   hiddenSuggestionCount?: number
   sections?: TaskSection[]
@@ -307,6 +314,7 @@ export function listView(
     grocery: list.grocery ?? false,
     checkedClearedAt: list.checkedClearedAt ?? null,
     aisleOrder: list.aisleOrder ?? null,
+    retailer: isGroceryRetailer(list.retailer) ? list.retailer : null,
     suggestionsOff: list.suggestionsOff ?? false,
     hiddenSuggestionCount: list.hiddenSuggestionCount ?? 0,
     sections: list.sections ?? [],

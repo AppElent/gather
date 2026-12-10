@@ -45,6 +45,8 @@ import { LegacyScrollView as ScrollView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useEdgeScroll } from '../../arrange/edgeScroll'
+import { readAhLastPush } from '../../features/ah/ah-last-push'
+import { isAhList, NAAR_AH_OFFERED } from '../../features/ah/ah-list'
 import { NaarAhSheet } from '../../features/ah/naar-ah-sheet'
 import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { haptics } from '../../feedback/haptics'
@@ -59,6 +61,7 @@ import { moduleTile } from '../../ui/module-tile'
 import { washScreenOptions } from '../../ui/screen-header'
 import { useUndoToast } from '../../ui/undo-toast'
 import { WashHeader } from '../../ui/wash-header'
+import { moduleHref } from '../moduleDestination'
 import { AddTask } from './AddTaskComposer'
 import { Chip, priorityColor } from './components'
 import { AddGrocery, GROCERY_BAR_HEIGHT } from './GroceryComposer'
@@ -138,6 +141,7 @@ export function TaskList({
   const [editingSections, setEditingSections] = useState(false)
   const [showingHidden, setShowingHidden] = useState(false)
   const [naarAh, setNaarAh] = useState(false)
+  const [lastPush, setLastPush] = useState(() => readAhLastPush(listId))
   const [reordering, setReordering] = useState(false)
   // A drop the server refused puts Reorder mode back to the list's saved
   // order, which a remount reads, and says so (APP-534). Without it the mode
@@ -193,6 +197,7 @@ export function TaskList({
   // A grocery row carries its amount at the end (APP-309), and the list is in
   // aisle sections with Checked and Recent (APP-310).
   const grocery = list.grocery
+  const forAh = isAhList(list)
   // As the Checked section counts them: one row per name (APP-311).
   const clearable = grocery
     ? checkedOncePerName(
@@ -249,6 +254,8 @@ export function TaskList({
     if (action === 'suggestions') toggleSuggestions()
     if (action === 'hidden-suggestions') setShowingHidden(true)
     if (action === 'naar-ah') setNaarAh(true)
+    if (action === 'recent')
+      router.push(moduleHref('/all/groceries/recent', { listId: list.id }))
     menuExtras.find((extra) => extra.id === action)?.onPress()
   }
 
@@ -390,12 +397,22 @@ export function TaskList({
                   // Naar AH (APP-1092): every grocery list, first. iOS only:
                   // Android hands appie:// to the AH app, so the login never
                   // comes back to Gather there.
-                  ...(grocery && Platform.OS === 'ios'
+                  ...(grocery && NAAR_AH_OFFERED
                     ? [
                         {
                           id: 'naar-ah',
                           title: t.tasks.grocery.ah.push,
                           image: 'arrow.up.right' as const,
+                        },
+                      ]
+                    : []),
+                  // Recent gives its place in the action row to Naar AH.
+                  ...(forAh && list.writable
+                    ? [
+                        {
+                          id: 'recent',
+                          title: t.tasks.grocery.recent.title,
+                          image: 'clock' as const,
                         },
                       ]
                     : []),
@@ -681,6 +698,8 @@ export function TaskList({
                   onItemAction={(task, action) =>
                     taskSheets.onAction(task, action)
                   }
+                  onNaarAh={forAh ? () => setNaarAh(true) : undefined}
+                  lastPush={lastPush}
                 />
               ) : (
                 <>
@@ -765,17 +784,21 @@ export function TaskList({
       ) : null}
       {naarAh && grocery ? (
         <NaarAhSheet
+          listId={list.id}
           // What is on the shopping list now, in the list's aisle order.
           items={aisleSections(
             rows.filter((task) => onShoppingList(task, today)),
             list.aisleOrder,
           ).flatMap((section) =>
             section.tasks.map((task) => ({
+              id: task.id,
+              aisle: section.aisle,
               title: task.title,
               quantity: task.quantity,
               unit: task.unit,
             })),
           )}
+          onPushed={setLastPush}
           onClose={() => setNaarAh(false)}
         />
       ) : null}

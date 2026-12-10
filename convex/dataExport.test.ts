@@ -201,6 +201,7 @@ async function household(t: Harness): Promise<Household> {
       name: 'Errands',
       provider: 'local',
       order: 1,
+      retailer: 'albert-heijn',
     })
     await ctx.db.insert('taskLists', {
       groupId: household,
@@ -215,6 +216,16 @@ async function household(t: Harness): Promise<Household> {
       name: 'melk',
       aisle: 'drinks',
       updatedBy: alice,
+      updatedAt: 0,
+    })
+    await ctx.db.insert('groceryRetailerProducts', {
+      groupId: household,
+      retailer: 'albert-heijn',
+      name: 'melk',
+      productId: 1525,
+      title: 'AH Halfvolle melk',
+      unitSize: '1 l',
+      updatedBy: bob,
       updatedAt: 0,
     })
     // More than a page across two lists, so the compound cursor has to work.
@@ -701,6 +712,22 @@ describe('what the file contains', () => {
     ])
     expect(groupOf(data, 'allotment').notes.map((n) => n.title)).toEqual([
       'Seeds',
+    ])
+  })
+
+  test('the store of a grocery list, and its chosen products', async () => {
+    const t = testConvex()
+    const { data } = await exported(t)
+    const household = groupOf(data, 'household')
+    const errands = household.taskLists.find((list) => list.name === 'Errands')
+    expect(errands?.retailer).toBe('albert-heijn')
+    expect(household.groceryRetailerProducts).toEqual([
+      expect.objectContaining({
+        name: 'melk',
+        productId: 1525,
+        title: 'AH Halfvolle melk',
+        updatedBy: 'Bob',
+      }),
     ])
   })
 

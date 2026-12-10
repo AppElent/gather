@@ -13,6 +13,7 @@ import {
   setStoreForTests,
   writeEntry,
 } from '../convex/lastKnown'
+import { readAhLastPush, writeAhLastPush } from '../features/ah/ah-last-push'
 import {
   readOpenCard,
   recordOpenCard,
@@ -219,6 +220,13 @@ test('leaving forgets the AH login Naar AH kept on this phone (APP-1092)', () =>
   const before = ah.forgotten
   leave('useForgetAccount')
   expect(ah.forgotten).toBe(before + 1)
+})
+
+test('leaving forgets when Naar AH last sent a list (APP-1185)', () => {
+  writeAhLastPush('list-1', { at: 1, count: 3 })
+  expect(readAhLastPush('list-1')).not.toBeNull()
+  leave('useForgetAccount')
+  expect(readAhLastPush('list-1')).toBeNull()
 })
 
 test('useSignOut ends the Clerk session once, after the clears', () => {

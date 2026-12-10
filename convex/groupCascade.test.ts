@@ -125,6 +125,16 @@ async function fillWithRows(
         createdBy: userId,
       })
     }
+    await ctx.db.insert('groceryRetailerProducts', {
+      groupId,
+      retailer: 'albert-heijn',
+      name: 'melk',
+      productId: 1525,
+      title: 'AH Halfvolle melk',
+      unitSize: '1 l',
+      updatedBy: userId,
+      updatedAt: 0,
+    })
     const photoId = await ctx.storage.store(new Blob(['photo']))
     await ctx.db.patch(babyId, { photoId })
     return { listId, babyId, calendarId, photoId }
@@ -176,6 +186,7 @@ describe('a Group of many rows', () => {
     expect(await settle(t)).toBeGreaterThanOrEqual(6)
 
     expect(await counts(t)).toEqual(everyTable(1))
+    expect(await count(t, 'groceryRetailerProducts')).toBe(1)
     const left = await t.run(async (ctx) => ({
       photo: await ctx.storage.getUrl(photoId),
       memberships: (await ctx.db.query('memberships').collect()).map(
