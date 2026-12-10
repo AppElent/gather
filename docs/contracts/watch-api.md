@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing what a paired Apple Watch may call, its key, or the /watch/v1 routes.
-version: 1.5.0
+version: 1.5.1
 status: current
 ---
 
@@ -59,10 +59,11 @@ for one Member in one Group (APP-653).
   a card's Catalog logo from its own bundle, found by `catalogKey`
   (APP-1194): `plugins/with-watch-logos.js` converts the 96 px files of
   `packages/core/assets/retailer-logos/` to PNG into it at prebuild, since
-  watchOS does not decode WebP. It shows the store, the `cardName` and what
-  a tap does, never the holder. A wipe empties the App Group,
-  so every widget shows "not paired"; it reads `modules`' copy as the sign of
-  a pairing.
+  watchOS does not decode WebP. The watch app's card list draws the same
+  files, read from the extension it embeds (APP-1273). The widget shows the
+  store, the `cardName` and what a tap does, never the holder. A wipe empties
+  the App Group, so every widget shows "not paired"; it reads `modules`' copy
+  as the sign of a pairing.
 - **Connected apps cannot pair**, list or revoke watches.
 - **Nothing else is reachable.** Reads and writes name no Group and no person;
   a task of another Group and one that does not exist are one answer

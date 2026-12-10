@@ -168,7 +168,8 @@ final class BarcodeDecodeTests: XCTestCase {
   }
 }
 
-/// Finding a card's logo among the ones the widget ships (APP-1194). The
+/// Finding a card's logo among the ones the widget ships (APP-1194), also from
+/// the watch app that embeds the widget (APP-1273). The
 /// plugin writes them (`plugins/with-watch-logos.test.ts`); that they decode
 /// on watchOS is checked on a watch simulator (the PR's evidence).
 final class RetailerLogoTests: XCTestCase {
@@ -202,5 +203,25 @@ final class RetailerLogoTests: XCTestCase {
     XCTAssertNil(RetailerLogo.resourceName("../albert-heijn"))
     XCTAssertNil(RetailerLogo.resourceName("Albert-Heijn"))
     XCTAssertNil(RetailerLogo.resourceName(""))
+  }
+
+  func testTheWatchAppFindsALogoInTheWidgetExtensionItEmbeds() throws {
+    let app = folder.appendingPathComponent("watch.app")
+    let widgets = app.appendingPathComponent("PlugIns/\(RetailerLogo.widgetExtension)")
+    try FileManager.default.createDirectory(at: widgets, withIntermediateDirectories: true)
+    let logo = widgets.appendingPathComponent("albert-heijn-96.png")
+    FileManager.default.createFile(atPath: logo.path, contents: Data())
+
+    let bundle = try XCTUnwrap(Bundle(url: app))
+    let url = try XCTUnwrap(RetailerLogo.url(for: "albert-heijn", embeddedIn: bundle))
+    XCTAssertEqual(url.resolvingSymlinksInPath().path, logo.resolvingSymlinksInPath().path)
+    XCTAssertNil(RetailerLogo.url(for: "ziengs", embeddedIn: bundle))
+    XCTAssertNil(RetailerLogo.url(for: nil, embeddedIn: bundle))
+  }
+
+  func testAnAppWithoutTheWidgetExtensionFindsNoLogo() throws {
+    // `folder` holds the logo itself, but embeds no extension.
+    let bundle = try XCTUnwrap(Bundle(url: folder))
+    XCTAssertNil(RetailerLogo.url(for: "albert-heijn", embeddedIn: bundle))
   }
 }
