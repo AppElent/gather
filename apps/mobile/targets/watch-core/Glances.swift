@@ -198,9 +198,13 @@ public enum WidgetLink: Equatable, Sendable {
 
   case module(String)
   case card(String)
+  /// Energy's second page, today's usage (APP-1316); `.module("energy")` opens
+  /// its prices.
+  case energyUsage
 
   public var url: URL {
     switch self {
+    case .energyUsage: return URL(string: "\(Self.scheme)://module/energy/usage")!
     case .module(let id): return URL(string: "\(Self.scheme)://module/\(Self.safe(id))")!
     case .card(let id): return URL(string: "\(Self.scheme)://card/\(Self.safe(id))")!
     }
@@ -211,7 +215,7 @@ public enum WidgetLink: Equatable, Sendable {
     let id = url.pathComponents.dropFirst().first ?? ""
     guard !id.isEmpty, id == Self.safe(id) else { return nil }
     switch host {
-    case "module": self = .module(id)
+    case "module": self = Array(url.pathComponents.dropFirst()) == ["energy", "usage"] ? .energyUsage : .module(id)
     case "card": self = .card(id)
     default: return nil
     }

@@ -42,19 +42,64 @@ public struct EnergyAnswer: Codable, Equatable, Sendable {
     }
   }
 
+  /// Today's usage and costs so far (APP-1316), the phone's day.
+  public struct Usage: Codable, Equatable, Sendable {
+    public struct Hour: Codable, Equatable, Sendable {
+      public let start: Double
+      /// Nil for an hour without data.
+      public let consumptionKwh: Double?
+      /// Nil without solar, or without data.
+      public let solarKwh: Double?
+    }
+
+    /// What the address measures besides its grid import.
+    public struct Channels: Codable, Equatable, Sendable {
+      public let solar: Bool
+      public let battery: Bool
+      public let gridExport: Bool
+      public let gas: Bool
+    }
+
+    /// The Amsterdam day, `YYYY-MM-DD`.
+    public let day: String
+    /// False with typed meter readings alone, which have no hours.
+    public let hasHourly: Bool
+    /// The end of the last hour with data; nil while today has none.
+    public let throughHour: Double?
+    public let channels: Channels
+    public let consumptionKwh: Double
+    public let importKwh: Double
+    public let exportKwh: Double
+    /// The day's total, fixed costs and gas included; nil unless `costStatus`
+    /// is `ok`.
+    public let costCents: Double?
+    /// `ok`, `noData`, `noContract` or `noPrices`.
+    public let costStatus: String
+    /// Every hour of the day, 23 or 25 of them when the clock changes.
+    public let hours: [Hour]
+    /// The label of the source that measures the import, and its last sync.
+    public let source: String?
+    public let updatedAt: Double?
+  }
+
   public let version: Int
   /// False while the Group has no address.
   public let address: Bool
   public let basis: String?
   public let today: Day?
   public let tomorrow: Day?
+  /// Nil without an electricity meter, and in a copy from before APP-1316.
+  public let usage: Usage?
 
-  public init(version: Int = 1, address: Bool, basis: String? = nil, today: Day?, tomorrow: Day?) {
+  public init(
+    version: Int = 1, address: Bool, basis: String? = nil, today: Day?, tomorrow: Day?, usage: Usage? = nil
+  ) {
     self.version = version
     self.address = address
     self.basis = basis
     self.today = today
     self.tomorrow = tomorrow
+    self.usage = usage
   }
 }
 
