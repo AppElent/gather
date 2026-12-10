@@ -13,6 +13,7 @@ import {
   lstatSync,
   mkdtempSync,
   renameSync,
+  rmSync,
   statSync,
   symlinkSync,
   unlinkSync,
@@ -108,7 +109,15 @@ export async function prepareEnvFile(root, apply = applyWithoutDeployment) {
     if (before && Object.keys(readEnvValues(text)).length === 0)
       unlinkSync(join(root, ENV_FILE))
     else if (text !== before) await writeProjectText(root, ENV_FILE, text)
-    await apply(root)
+    try {
+      await apply(root)
+    } catch (error) {
+      // Back to the original, but a cloud deployment name never returns.
+      const restored = dropped.length ? text : before
+      if (restored) await writeProjectText(root, ENV_FILE, restored)
+      else rmSync(join(root, ENV_FILE), { force: true })
+      throw error
+    }
     text = await readProjectText(root, ENV_FILE)
   }
   for (const [name, value] of Object.entries(selectors))
