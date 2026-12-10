@@ -13,13 +13,15 @@ import type { MutationCtx } from '../../_generated/server'
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
 
-/** The last two and a half months, and the same weeks a year earlier. */
-const STRETCHES = [
-  { fromDaysAgo: 375, toDaysAgo: 335 },
-  { fromDaysAgo: 75, toDaysAgo: 0 },
-] as const
+/**
+ * A year and ten days, so the last days have the same days a year earlier to
+ * compare with. One run without a gap: Usage counts everything between a
+ * channel's first and last hour as measured (`measuredSpan`), so a month
+ * without hours in between would drop its typed readings and show nothing.
+ */
+const DAYS = 375
 
-/** Hours one step writes, for every channel: 500 rows. */
+/** Hours one step writes, for every channel: at most 500 rows. */
 export const LOCAL_ENERGY_HOURS_PER_STEP = 125
 
 export type LocalEnergyKind = 'gridImport' | 'gridExport' | 'solar' | 'gas'
@@ -28,8 +30,10 @@ const KINDS: LocalEnergyKind[] = ['gridImport', 'gridExport', 'solar', 'gas']
 /**
  * Refuses everywhere but on a backend running on this machine.
  *
- * Convex sets `CONVEX_CLOUD_URL` itself, on every deployment, and it cannot be
- * overridden there: a cloud deployment has an https `.convex.cloud` address.
+ * Convex sets `CONVEX_CLOUD_URL` itself, on every deployment: a cloud one has
+ * an https `.convex.cloud` address. A deployment admin can override it, for a
+ * custom domain. The check stays safe: a custom domain is no loopback address
+ * either, and an admin who sets one on purpose can already write any data.
  * `ENABLE_SAMPLE_DATA` would not do, since shared dev and previews set it.
  * A missing or unreadable address refuses too.
  */
@@ -47,16 +51,26 @@ export function requireLocalBackend() {
   }
 }
 
-/** The hours to write, oldest first, up to the last whole hour before `now`. */
-export function localEnergyHours(now: number): number[] {
+/**
+ * A channel's hours to write, oldest first, up to the last whole hour before
+ * `now`. Solar starts at the first typed reading instead of `DAYS` ago: the
+ * typed readings have export but no solar, and a month with only those counts
+ * as less than nothing used, which the year chart shows as no bar.
+ */
+export function localEnergyHours(
+  kind: LocalEnergyKind,
+  now: number,
+  firstReadingAt: number,
+): number[] {
   const end = Math.floor(now / HOUR_MS) * HOUR_MS
-  return STRETCHES.flatMap(({ fromDaysAgo, toDaysAgo }) => {
-    const from = end - fromDaysAgo * DAY_MS
-    return Array.from(
-      { length: (fromDaysAgo - toDaysAgo) * 24 },
-      (_, index) => from + index * HOUR_MS,
-    )
-  })
+  const from =
+    kind === 'solar'
+      ? Math.floor(firstReadingAt / HOUR_MS) * HOUR_MS
+      : end - DAYS * DAY_MS
+  return Array.from(
+    { length: (end - from) / HOUR_MS },
+    (_, index) => from + index * HOUR_MS,
+  )
 }
 
 /** A plausible amount: evening use, sun at midday, some days busier. */
@@ -130,20 +144,29 @@ export async function writeLocalEnergyHours(
     .query('energyChannels')
     .withIndex('by_source', (q) => q.eq('sourceId', sourceId))
     .collect()
-  const hours = localEnergyHours(now).slice(
-    offset,
-    offset + LOCAL_ENERGY_HOURS_PER_STEP,
-  )
+  // The seed inserts each meter's readings oldest first.
+  const firstReading = await ctx.db
+    .query('energyReadings')
+    .withIndex('by_group', (q) => q.eq('groupId', source.groupId))
+    .first()
+  if (!firstReading) throw new Error('The Sample household has no readings')
+  let rows = 0
   for (const channel of channels) {
+    const kind = channel.kind as LocalEnergyKind
+    const hours = localEnergyHours(kind, now, firstReading.at).slice(
+      offset,
+      offset + LOCAL_ENERGY_HOURS_PER_STEP,
+    )
+    rows += hours.length
     for (const hourStart of hours) {
       await ctx.db.insert('energyIntervals', {
         groupId: channel.groupId,
         channelId: channel._id,
         hourStart,
-        amount: localEnergyAmount(channel.kind as LocalEnergyKind, hourStart),
+        amount: localEnergyAmount(kind, hourStart),
         estimated: false,
       })
     }
   }
-  return channels.length * hours.length
+  return rows
 }
