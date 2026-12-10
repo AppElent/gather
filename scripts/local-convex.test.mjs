@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import {
   existsSync,
   lstatSync,
@@ -7,6 +8,7 @@ import {
   readlinkSync,
   realpathSync,
   rmdirSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -180,6 +182,27 @@ describe('prepareStateDir', () => {
       expect(readFileSync(join(root, dir, 'local', 'data'), 'utf8')).toBe(
         'rows',
       )
+  })
+
+  it('keeps every earlier original when `.convex` is a folder again', () => {
+    const names = ['.convex.local', '.convex.local.2', '.convex.local.3']
+    const data = (dir) => readFileSync(join(root, dir, 'data'), 'utf8')
+    for (const [run, name] of names.entries()) {
+      if (run) unlinkSync(link())
+      mkdirSync(link())
+      writeFileSync(join(link(), 'data'), `rows ${run}`)
+      expect(prepareStateDir(root, otherDisk())).toBe('linked')
+      expect(lstatSync(link()).isSymbolicLink()).toBe(true)
+      expect(data('.convex')).toBe(`rows ${run}`)
+      expect(data(name)).toBe(`rows ${run}`)
+    }
+    expect(names.map(data)).toEqual(['rows 0', 'rows 1', 'rows 2'])
+    // Exits with an error, and so throws, when git ignores none of them.
+    const ignored = execFileSync('git', ['check-ignore', ...names], {
+      cwd: import.meta.dirname,
+      encoding: 'utf8',
+    })
+    expect(ignored.trim().split('\n')).toEqual(names)
   })
 
   it('does nothing when both are on one disk', () => {

@@ -138,6 +138,14 @@ function existing(stat, path) {
   }
 }
 
+/** The first free name for a state folder to keep; a kept one is never reused. */
+function freeKeptPath(path) {
+  for (let number = 1; ; number++) {
+    const kept = `${path}.local${number === 1 ? '' : `.${number}`}`
+    if (!existing(lstatSync, kept)) return kept
+  }
+}
+
 /**
  * Put the backend's state on the disk of the temporary folder. The CLI unpacks
  * there and renames into the state folder, which fails with EXDEV when the
@@ -156,8 +164,9 @@ export function prepareStateDir(
 
   const target = mkdtempSync(join(temporary, 'gather-convex-'))
   if (entry?.isDirectory()) {
+    const kept = freeKeptPath(path)
     cpSync(path, target, { recursive: true })
-    renameSync(path, `${path}.local`) // ignored by git; nothing is deleted
+    renameSync(path, kept) // ignored by git; nothing is deleted
   }
   symlinkSync(target, path)
   return 'linked'
