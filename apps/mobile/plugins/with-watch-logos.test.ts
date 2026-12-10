@@ -56,3 +56,12 @@ test('is registered after the watch core', () => {
   const plugins = appJson.expo.plugins.filter((plugin): plugin is string => typeof plugin === 'string')
   expect(plugins.indexOf('./plugins/with-watch-logos')).toBeGreaterThan(plugins.indexOf('./plugins/with-watch-core'))
 })
+
+test('the watch app looks for the logos in the widget extension by its target name', () => {
+  const { name } = require('../targets/watch-widgets/expo-target.config.js')({
+    name: 'Gather',
+    ios: { bundleIdentifier: 'com.appelent.gather' },
+  }) as { name: string }
+  const swift = fs.readFileSync(path.join(import.meta.dirname, '../targets/watch-core/RetailerLogo.swift'), 'utf8')
+  expect(swift).toContain(`widgetExtension = "${name}.appex"`)
+})
