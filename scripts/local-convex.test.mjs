@@ -17,9 +17,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   isLoopbackUrl,
   localSelectors,
+  ownBackendUrl,
   prepareEnvFile,
+  preparePhoneEnvFile,
   prepareStateDir,
   seed,
+  startPhone,
 } from './local-convex.mjs'
 
 const HEADER =
@@ -239,5 +242,175 @@ describe('seed', () => {
     writeFileSync(envFile, LOCAL)
     const request = answer({ status: 'error', errorData: 'only local' })
     await expect(seed(root, request)).rejects.toThrow('only local')
+  })
+})
+
+describe('ownBackendUrl', () => {
+  const URL_LOCAL = 'http://127.0.0.1:3210'
+  const backend = (config) => {
+    const dir = join(root, '.convex', 'local', 'default')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'config.json'), config)
+  }
+  const answer = (status) =>
+    vi.fn(async () => new Response(null, { status }))
+
+  it("names the address that accepts this worktree's key", async () => {
+    writeFileSync(envFile, CLERK + LOCAL)
+    backend('{"adminKey":"own-key"}')
+    const request = answer(200)
+    expect(await ownBackendUrl(root, request)).toBe(URL_LOCAL)
+    const [url, { headers }] = request.mock.calls[0]
+    expect(String(url)).toBe(`${URL_LOCAL}/api/check_admin_key`)
+    expect(headers.authorization).toBe('Convex own-key')
+  })
+
+  it.each([
+    ['no file', undefined],
+    ['no deployment', CLERK],
+    ['shared dev', CLERK + CLOUD],
+    ['shared dev beside a local address', `${LOCAL}CONVEX_URL=https://a.convex.cloud\n`],
+  ])('refuses %s without a request', async (_name, text) => {
+    if (text) writeFileSync(envFile, text)
+    backend('{"adminKey":"own-key"}')
+    const request = answer(200)
+    await expect(ownBackendUrl(root, request)).rejects.toThrow(
+      'names no local backend',
+    )
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['no state folder', undefined],
+    ['no key', '{}'],
+    ['a broken file', '{"adminKey":"own-key"'],
+  ])('refuses a worktree with %s, without its key', async (_name, config) => {
+    writeFileSync(envFile, LOCAL)
+    if (config) backend(config)
+    const request = answer(200)
+    const error = await ownBackendUrl(root, request).catch((e) => e)
+    expect(error.message).toContain('holds no backend of this worktree')
+    expect(error.message).not.toContain('own-key')
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('refuses a backend that does not answer', async () => {
+    writeFileSync(envFile, LOCAL)
+    backend('{"adminKey":"own-key"}')
+    const request = vi.fn(async () => {
+      throw new TypeError('fetch failed')
+    })
+    await expect(ownBackendUrl(root, request)).rejects.toThrow(
+      `No backend answers on ${URL_LOCAL}`,
+    )
+  })
+
+  it("refuses another worktree's backend on the same address", async () => {
+    writeFileSync(envFile, LOCAL)
+    backend('{"adminKey":"own-key"}')
+    await expect(ownBackendUrl(root, answer(401))).rejects.toThrow(
+      "is not this worktree's backend",
+    )
+  })
+})
+
+describe('preparePhoneEnvFile', () => {
+  const PHONE_CLERK = 'EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_x\n'
+  const OTHER = 'EXPO_PUBLIC_TEST_USER_EMAIL=someone@example.invalid\n'
+  const PHONE_CLOUD = 'EXPO_PUBLIC_CONVEX_URL=https://some-cloud-1.convex.cloud\n'
+  const PHONE_LOCAL = 'EXPO_PUBLIC_CONVEX_URL=http://127.0.0.1:3211\n'
+  const url = 'http://127.0.0.1:3211'
+  let phoneFile
+  beforeEach(() => {
+    mkdirSync(join(root, 'apps', 'mobile'), { recursive: true })
+    phoneFile = join(root, 'apps', 'mobile', '.env.local')
+  })
+  const readPhone = () => readFileSync(phoneFile, 'utf8')
+
+  it('fills a worktree without a file', async () => {
+    const apply = vi.fn(async () =>
+      writeFileSync(phoneFile, HEADER + PHONE_CLERK + OTHER),
+    )
+    const result = await preparePhoneEnvFile(root, url, apply)
+    expect(apply).toHaveBeenCalledWith(root, 'apps/mobile/.env.local')
+    expect(result).toEqual({ filled: true, dropped: [] })
+    expect(readPhone()).toBe(HEADER + PHONE_CLERK + OTHER + PHONE_LOCAL)
+    expect(existsSync(envFile)).toBe(false)
+  })
+
+  it.each([
+    ['a cloud address', PHONE_CLOUD],
+    ['an earlier local port', 'EXPO_PUBLIC_CONVEX_URL=http://127.0.0.1:3210\n'],
+  ])('replaces %s and keeps the other values', async (_name, address) => {
+    writeFileSync(phoneFile, HEADER + PHONE_CLERK + address + OTHER)
+    const apply = vi.fn()
+    const result = await preparePhoneEnvFile(root, url, apply)
+    expect(apply).not.toHaveBeenCalled()
+    expect(result).toEqual({
+      filled: false,
+      dropped: ['EXPO_PUBLIC_CONVEX_URL'],
+    })
+    expect(readPhone()).toBe(HEADER + PHONE_CLERK + OTHER + PHONE_LOCAL)
+  })
+
+  it('changes nothing the second time', async () => {
+    writeFileSync(phoneFile, HEADER + PHONE_CLERK + PHONE_LOCAL)
+    expect(await preparePhoneEnvFile(root, url, vi.fn())).toEqual({
+      filled: false,
+      dropped: [],
+    })
+    expect(readPhone()).toBe(HEADER + PHONE_CLERK + PHONE_LOCAL)
+  })
+
+  it('never puts a cloud address back when Infisical fails', async () => {
+    writeFileSync(phoneFile, OTHER + PHONE_CLOUD)
+    const failure = new Error('Infisical login expired')
+    await expect(
+      preparePhoneEnvFile(root, url, async () => {
+        throw failure
+      }),
+    ).rejects.toBe(failure)
+    expect(readPhone()).toBe(OTHER)
+  })
+
+  it.each(['.env', '.env.development', '.env.development.local'])(
+    'refuses a deployment in %s, which Expo also reads',
+    async (name) => {
+      writeFileSync(phoneFile, HEADER + PHONE_CLERK)
+      writeFileSync(join(root, 'apps', 'mobile', name), PHONE_CLOUD)
+      await expect(preparePhoneEnvFile(root, url, vi.fn())).rejects.toThrow(
+        `apps/mobile/${name} selects a Convex deployment`,
+      )
+      expect(readPhone()).toBe(HEADER + PHONE_CLERK)
+    },
+  )
+})
+
+describe('startPhone', () => {
+  const url = 'http://127.0.0.1:3210'
+  const simulator = (failing = []) =>
+    vi.fn((_node, [, command]) => ({
+      status: failing.includes(command) ? 1 : 0,
+    }))
+  const commands = (spawn) => spawn.mock.calls.map(([, args]) => args[1])
+
+  it('reuses a Metro that already serves the local backend', () => {
+    const spawn = simulator()
+    startPhone(root, url, spawn)
+    expect(commands(spawn)).toEqual(['backend', 'up'])
+  })
+
+  it('stops a Metro on another address first, and passes the local one', () => {
+    const spawn = simulator(['backend'])
+    startPhone(root, url, spawn)
+    expect(commands(spawn)).toEqual(['backend', 'down', 'up'])
+    for (const [, , { env }] of spawn.mock.calls)
+      expect(env.EXPO_PUBLIC_CONVEX_URL).toBe(url)
+  })
+
+  it('fails when the app did not start', () => {
+    expect(() => startPhone(root, url, simulator(['up']))).toThrow(
+      'did not start',
+    )
   })
 })

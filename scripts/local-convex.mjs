@@ -4,14 +4,18 @@
  *
  *   node scripts/local-convex.mjs prepare   env file and backend state folder
  *   node scripts/local-convex.mjs seed      Sample household with hourly energy
+ *   node scripts/local-convex.mjs phone     phone app on the iOS simulator
  *
- * The Convex commands between the two are typed separately, so the
- * convex-local guard sees each one. Prints variable names, never values.
+ * The Convex commands after `prepare` are typed separately, so the
+ * convex-local guard sees each one. Prints variable names and the local
+ * address, never other values.
  */
+import { spawnSync } from 'node:child_process'
 import {
   cpSync,
   lstatSync,
   mkdtempSync,
+  readFileSync,
   renameSync,
   rmSync,
   statSync,
@@ -19,7 +23,7 @@ import {
   unlinkSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runEnvCli } from './lib/env/cli.mjs'
 import { loadEnvironmentManifest } from './lib/env/manifest.mjs'
@@ -33,9 +37,13 @@ import {
 import { DEPLOYMENT_ENV_NAMES } from './lib/workspace/provider.mjs'
 
 const ENV_FILE = '.env.local'
+const PHONE_ENV_FILE = 'apps/mobile/.env.local'
 const STATE_DIR = '.convex'
-/** Without it the web app does not start, so a file that lacks it is not filled. */
-const FILLED_NAME = 'VITE_CLERK_PUBLISHABLE_KEY'
+/** Without it an app does not start, so a file that lacks it is not filled. */
+const FILLED_NAMES = {
+  [ENV_FILE]: 'VITE_CLERK_PUBLISHABLE_KEY',
+  [PHONE_ENV_FILE]: 'EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY',
+}
 
 /** Whether a URL is a Convex backend on this machine. */
 export function isLoopbackUrl(value) {
@@ -64,7 +72,7 @@ export function localSelectors(values) {
  * Write the local values from Infisical, without any name that selects a
  * Convex deployment, so the file never names shared dev, not even briefly.
  */
-async function applyWithoutDeployment(root) {
+async function applyWithoutDeployment(root, file) {
   const manifest = await loadEnvironmentManifest(root)
   const { exitCode } = await runEnvCli(
     ['apply', 'local', '--only', 'file', '--yes'],
@@ -78,53 +86,67 @@ async function applyWithoutDeployment(root) {
             .filter(
               ({ destination, name }) =>
                 destination.kind === 'file' &&
-                destination.path === ENV_FILE &&
+                destination.path === file &&
                 !DEPLOYMENT_ENV_NAMES.has(name),
             ),
       },
     },
   )
   if (exitCode !== 0)
-    throw new Error(`Could not write ${ENV_FILE}; see the findings above`)
+    throw new Error(`Could not write ${file}; see the findings above`)
 }
 
-/** Fill the env file and keep only deployment names that are local. */
-export async function prepareEnvFile(root, apply = applyWithoutDeployment) {
-  // The guard refuses a cloud deployment here too, and this file is a person's.
-  const base = await readProjectText(root, '.env')
-  if (removeEnvNames(base, DEPLOYMENT_ENV_NAMES) !== base)
-    throw new Error('.env selects a Convex deployment; remove that name first')
+/** Refuse a deployment in a person's own env file; it is not ours to edit. */
+async function refuseDeployment(root, file) {
+  const text = await readProjectText(root, file)
+  if (removeEnvNames(text, DEPLOYMENT_ENV_NAMES) !== text)
+    throw new Error(
+      `${file} selects a Convex deployment; remove that name first`,
+    )
+}
 
-  const before = await readProjectText(root, ENV_FILE)
+/** Fill `file` when needed and make `selectors` its only deployment names. */
+async function fillEnvFile(root, file, selectors, apply) {
+  const before = await readProjectText(root, file)
   const values = readEnvValues(before)
-  const selectors = localSelectors(values)
   const dropped = Object.keys(values).filter(
-    (name) => DEPLOYMENT_ENV_NAMES.has(name) && !(name in selectors),
+    (name) =>
+      DEPLOYMENT_ENV_NAMES.has(name) && values[name] !== selectors[name],
   )
   let text = removeEnvNames(before, DEPLOYMENT_ENV_NAMES)
-  const filled = !values[FILLED_NAME]
+  const filled = !values[FILLED_NAMES[file]]
   if (filled) {
     // `env apply` refuses a file it did not write. One that the Convex CLI
     // made holds only deployment names, so it can go and come back below.
     if (before && Object.keys(readEnvValues(text)).length === 0)
-      unlinkSync(join(root, ENV_FILE))
-    else if (text !== before) await writeProjectText(root, ENV_FILE, text)
+      unlinkSync(join(root, file))
+    else if (text !== before) await writeProjectText(root, file, text)
     try {
-      await apply(root)
+      await apply(root, file)
     } catch (error) {
       // Back to the original, but a cloud deployment name never returns.
       const restored = dropped.length ? text : before
-      if (restored) await writeProjectText(root, ENV_FILE, restored)
-      else rmSync(join(root, ENV_FILE), { force: true })
+      if (restored) await writeProjectText(root, file, restored)
+      else rmSync(join(root, file), { force: true })
       throw error
     }
-    text = await readProjectText(root, ENV_FILE)
+    text = await readProjectText(root, file)
   }
   for (const [name, value] of Object.entries(selectors))
     text = setEnvName(text, name, value)
-  if (text !== (await readProjectText(root, ENV_FILE)))
-    await writeProjectText(root, ENV_FILE, text)
-  return { filled, dropped, kept: Object.keys(selectors) }
+  if (text !== (await readProjectText(root, file)))
+    await writeProjectText(root, file, text)
+  return { filled, dropped }
+}
+
+/** Fill the env file and keep only deployment names that are local. */
+export async function prepareEnvFile(root, apply = applyWithoutDeployment) {
+  await refuseDeployment(root, '.env') // the Convex guard refuses it too
+  const selectors = localSelectors(
+    readEnvValues(await readProjectText(root, ENV_FILE)),
+  )
+  const result = await fillEnvFile(root, ENV_FILE, selectors, apply)
+  return { ...result, kept: Object.keys(selectors) }
 }
 
 const deviceOf = (path) => statSync(path).dev
@@ -194,6 +216,81 @@ export async function seed(root, request = fetch) {
   return result.value
 }
 
+/**
+ * The address of this worktree's running backend. Every anonymous backend has
+ * the same name and takes the first free port, so a stale address can reach
+ * another worktree's; only this one accepts the key in its state folder.
+ */
+export async function ownBackendUrl(root, request = fetch) {
+  const steps =
+    'follow "A local backend in a worktree" in docs/runbooks/verification.md'
+  const { VITE_CONVEX_URL: url } = localSelectors(
+    readEnvValues(await readProjectText(root, ENV_FILE)),
+  )
+  if (!url) throw new Error(`${ENV_FILE} names no local backend; ${steps}`)
+
+  let adminKey
+  try {
+    const config = join(root, STATE_DIR, 'local', 'default', 'config.json')
+    adminKey = JSON.parse(readFileSync(config, 'utf8')).adminKey
+  } catch {
+    // Reported below; a parse error would quote the file, which holds the key.
+  }
+  if (!adminKey)
+    throw new Error(`${STATE_DIR} holds no backend of this worktree; ${steps}`)
+
+  let response
+  try {
+    response = await request(new URL('/api/check_admin_key', url), {
+      headers: { authorization: `Convex ${adminKey}` },
+      signal: AbortSignal.timeout(5000),
+    })
+  } catch {
+    throw new Error(`No backend answers on ${url}; ${steps}`)
+  }
+  if (!response.ok)
+    throw new Error(
+      `${url} is not this worktree's backend (${response.status}); ${steps}`,
+    )
+  return new URL(url).origin
+}
+
+/** Point the phone's env file at `url`; its other values stay. */
+export async function preparePhoneEnvFile(
+  root,
+  url,
+  apply = applyWithoutDeployment,
+) {
+  // The other env files Expo reads in development.
+  for (const name of ['.env', '.env.development', '.env.development.local'])
+    await refuseDeployment(root, join(dirname(PHONE_ENV_FILE), name))
+  return await fillEnvFile(
+    root,
+    PHONE_ENV_FILE,
+    { EXPO_PUBLIC_CONVEX_URL: url },
+    apply,
+  )
+}
+
+/**
+ * Start the app with the synced simulator script. A Metro that already runs
+ * may still serve another address, and `up` would reuse it, so it goes first.
+ */
+export function startPhone(root, url, spawn = spawnSync) {
+  const runMobile = (command, stdio = 'inherit') =>
+    spawn(process.execPath, ['scripts/run-mobile.mjs', command], {
+      cwd: root,
+      stdio,
+      // A variable that is already set wins over every env file.
+      env: { ...process.env, EXPO_PUBLIC_CONVEX_URL: url },
+    }).status === 0
+  if (!runMobile('backend', 'ignore')) runMobile('down')
+  if (!runMobile('up'))
+    throw new Error(
+      'The phone app did not start; `node scripts/run-mobile.mjs down` releases the simulator',
+    )
+}
+
 async function main([command], root = process.cwd()) {
   if (command === 'prepare') {
     const { filled, dropped, kept } = await prepareEnvFile(root)
@@ -206,7 +303,14 @@ async function main([command], root = process.cwd()) {
     console.log(
       `Sample household ready (/${groupSlug}); hourly energy follows within a minute.`,
     )
-  } else throw new Error('Use: local-convex.mjs prepare | seed')
+  } else if (command === 'phone') {
+    const url = await ownBackendUrl(root)
+    const { filled, dropped } = await preparePhoneEnvFile(root, url)
+    console.log(`${PHONE_ENV_FILE}: ${filled ? 'written' : 'already filled'}`)
+    if (dropped.length) console.log(`Replaced: ${dropped.join(', ')}`)
+    console.log(`EXPO_PUBLIC_CONVEX_URL: ${url}`)
+    startPhone(root, url)
+  } else throw new Error('Use: local-convex.mjs prepare | seed | phone')
 }
 
 if (

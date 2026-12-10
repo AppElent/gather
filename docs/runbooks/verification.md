@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running gather's checks, starting the web app, running it on a local Convex backend in a worktree, or verifying a web change.
-version: 2.1.0
+version: 2.2.0
 ---
 
 # Verify gather
@@ -120,7 +120,10 @@ pipes, `&&`, quotes and other flags.
 Stop both background commands when you are done. `pnpm env:apply local` puts the
 shared dev deployment back in `.env.local`: stop the backend, then start again
 at step 1. The Convex CLI regenerates `convex/_generated`; commit that only with
-a change in `convex/`. The phone app does not use this route.
+a change in `convex/`.
+
+The phone app runs on this backend too, on the iOS simulator:
+[the simulator app on a local backend](mobile-verification.md#the-simulator-app-on-a-local-backend).
 
 ### When a runtime pass is needed
 
