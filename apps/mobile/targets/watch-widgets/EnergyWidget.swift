@@ -1,3 +1,4 @@
+import RelevanceKit
 import SwiftUI
 import WidgetKit
 
@@ -8,11 +9,6 @@ import WidgetKit
 struct EnergyEntry: TimelineEntry {
   let date: Date
   let glance: EnergyGlance
-
-  var relevance: TimelineEntryRelevance? {
-    if case .price(let moment) = glance { return TimelineEntryRelevance(score: Float(moment.relevance)) }
-    return TimelineEntryRelevance(score: 0)
-  }
 }
 
 struct EnergyProvider: TimelineProvider {
@@ -30,10 +26,29 @@ struct EnergyProvider: TimelineProvider {
     Task { completion(Timeline(entries: await entries(from: Date()), policy: .never)) }
   }
 
+  /// The Smart Stack's clues. watchOS reads these and ignores a timeline
+  /// entry's `TimelineEntryRelevance` score, which is for iPhone and iPad.
+  func relevance() async -> WidgetRelevance<Void> {
+    let paired = await SharedCopies.isPaired()
+    let intervals = EnergyGlance.relevantIntervals(from: Date(), answer: await sharedCopy()?.value, paired: paired)
+    return WidgetRelevance(intervals.map { WidgetRelevanceAttribute(context: Self.clue($0)) })
+  }
+
+  private static func clue(_ interval: DateInterval) -> RelevantContext {
+    if #available(watchOS 26, *) {
+      // `.scheduled` ranks highest of the date kinds.
+      return .date(interval: interval, kind: .scheduled)
+    }
+    return .date(from: interval.start, to: interval.end)
+  }
+
+  private func sharedCopy() async -> (value: EnergyAnswer, fetchedAt: Date)? {
+    await SharedCopies.answer(SharedSnapshot.energy, versions: SharedSnapshot.energyVersions, as: EnergyAnswer.self)
+  }
+
   private func entries(from now: Date) async -> [EnergyEntry] {
     let paired = await SharedCopies.isPaired()
-    let copy = await SharedCopies.answer(
-      SharedSnapshot.energy, versions: SharedSnapshot.energyVersions, as: EnergyAnswer.self)
+    let copy = await sharedCopy()
     return EnergyGlance.timeline(from: now, answer: copy?.value).map { date in
       EnergyEntry(
         date: date, glance: EnergyGlance.at(date, answer: copy?.value, fetchedAt: copy?.fetchedAt, paired: paired))
@@ -43,7 +58,7 @@ struct EnergyProvider: TimelineProvider {
 
 struct EnergyWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "energy", provider: EnergyProvider()) { entry in
+    StaticConfiguration(kind: EnergyGlance.widgetKind, provider: EnergyProvider()) { entry in
       // Opens the watch app's Energy screen (APP-1192).
       EnergyView(glance: entry.glance)
         .widgetURL(WidgetLink.module(SharedSnapshot.energy).url)
@@ -256,6 +271,6 @@ enum EnergySample {
     let block = DateInterval(start: hour.addingTimeInterval(3 * 3600), duration: 3 * 3600)
     return EnergyMoment(
       hourStart: hour, price: 0.29, judgement: .expensive, bars: bars, low: 0.17, high: 0.33, block: block,
-      blockPrice: 0.18, inline: .cheapestAt(block.start), relevance: 0.2)
+      blockPrice: 0.18, inline: .cheapestAt(block.start))
   }
 }
