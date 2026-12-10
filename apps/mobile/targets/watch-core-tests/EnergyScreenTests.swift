@@ -149,6 +149,31 @@ final class EnergyScreenTests: XCTestCase {
     XCTAssertEqual(now.block?.block.interval.start, at(27))
   }
 
+  // MARK: Scale (APP-1445)
+
+  /// 30.6 against 39.2 ct is 22% cheaper, and looks it, today and tomorrow.
+  func testBarsStandOnZeroInProportionToTheirPrice() throws {
+    let copy = try copy(today: { $0 == 3 ? 0.306 : $0 == 4 ? 0.196 : 0.392 })
+    let now = try XCTUnwrap(prices(EnergyScreen.at(at(11.3), copy: copy)))
+    let frames = now.today.bars.map { now.today.frame($0, in: 46) }
+    XCTAssertEqual(now.today.zero(in: 46), 46)
+    XCTAssertEqual(frames[0].height, 46, accuracy: 0.0001)
+    XCTAssertEqual(frames[3].height / frames[0].height, 0.78, accuracy: 0.005)
+    XCTAssertEqual(frames[4].height, 23, accuracy: 0.0001)
+    for frame in frames { XCTAssertEqual(frame.top + frame.height, 46, accuracy: 0.0001) }
+
+    let tomorrow = try XCTUnwrap(now.tomorrow)
+    XCTAssertEqual(tomorrow.frame(tomorrow.bars[3], in: 46).height, 46 * 0.05 / 0.25, accuracy: 0.0001)
+    XCTAssertEqual(tomorrow.frame(tomorrow.bars[0], in: 46).height, 46, accuracy: 0.0001)
+  }
+
+  func testADayOfZeroPricesShowsTheSmallestBars() throws {
+    let today = try XCTUnwrap(prices(EnergyScreen.at(at(11.3), copy: try copy(today: { _ in 0 })))).today
+    let frame = today.frame(today.bars[0], in: 46)
+    XCTAssertEqual(frame.top, 44)
+    XCTAssertEqual(frame.height, 2)
+  }
+
   // MARK: Negative prices
 
   func testANegativePriceSaysUntilWhenAndHangsUnderZero() throws {
@@ -159,6 +184,14 @@ final class EnergyScreenTests: XCTestCase {
     XCTAssertEqual(now.basis, .market)
     XCTAssertTrue(now.today.hasNegative)
     XCTAssertEqual(now.today.low, -0.04)
+    // 24 ct over 48 points: 40 above the zero line, 8 below it.
+    XCTAssertEqual(now.today.zero(in: 48), 40, accuracy: 0.0001)
+    let above = now.today.frame(now.today.bars[0], in: 48)
+    XCTAssertEqual(above.top, 0, accuracy: 0.0001)
+    XCTAssertEqual(above.height, 40, accuracy: 0.0001)
+    let below = now.today.frame(now.today.bars[11], in: 48)
+    XCTAssertEqual(below.top, 40, accuracy: 0.0001)
+    XCTAssertEqual(below.height, 8, accuracy: 0.0001)
   }
 
   func testADayBelowZeroThroughoutScalesFromZero() throws {
@@ -167,6 +200,10 @@ final class EnergyScreenTests: XCTestCase {
     // Bars hang from zero, so zero bounds the scale and no bar outgrows the chart.
     XCTAssertEqual(today.high, 0)
     XCTAssertEqual(today.low, -0.1)
+    XCTAssertEqual(today.zero(in: 46), 0)
+    XCTAssertEqual(today.frame(today.bars[0], in: 46).top, 0)
+    XCTAssertEqual(today.frame(today.bars[0], in: 46).height, 46, accuracy: 0.0001)
+    XCTAssertEqual(today.frame(today.bars[12], in: 46).height, 23, accuracy: 0.0001)
   }
 
   // MARK: Axis

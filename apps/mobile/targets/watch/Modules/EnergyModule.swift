@@ -186,8 +186,8 @@ private struct BlockLine: View {
 }
 
 /// A day's hours as bars, 00 to 24: past hours dimmed, the cheapest block
-/// filled ink, the hour now an ink outline with a mark under it. Prices below
-/// zero hang under a zero line.
+/// filled ink, the hour now an ink outline with a mark under it. Bars scale
+/// from zero; prices below it hang under a zero line.
 private struct EnergyChart: View {
   let chart: EnergyDayChart
   let label: String
@@ -202,10 +202,10 @@ private struct EnergyChart: View {
         ZStack(alignment: .topLeading) {
           if chart.hasNegative {
             Rectangle().fill(Theme.muted.opacity(0.6)).frame(width: space.size.width, height: 1)
-              .offset(y: zero)
+              .offset(y: chart.zero(in: height))
           }
           ForEach(Array(chart.bars.enumerated()), id: \.offset) { index, bar in
-            let (top, barHeight) = geometry(bar.price)
+            let (top, barHeight) = chart.frame(bar, in: height)
             BarShape(bar: bar)
               .frame(width: width, height: barHeight)
               .offset(x: CGFloat(index) * (width + gap), y: top)
@@ -227,26 +227,6 @@ private struct EnergyChart: View {
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(label))
-  }
-
-  /// The zero line's distance from the top, with negative prices.
-  private var zero: CGFloat {
-    let span = max(chart.high - chart.low, 0.0001)
-    return height * max(chart.high, 0) / span
-  }
-
-  /// A bar's top and height. Without negative prices the bars scale from the
-  /// day's cheapest to its dearest hour, so the differences show.
-  private func geometry(_ price: Double) -> (CGFloat, CGFloat) {
-    if chart.hasNegative {
-      let span = max(chart.high - chart.low, 0.0001)
-      let size = max(2, height * abs(price) / span)
-      return price >= 0 ? (zero - size, size) : (zero, size)
-    }
-    let floor = chart.bars.map(\.price).min() ?? 0
-    let span = max(chart.high - floor, 0.0001)
-    let size = height * (0.15 + 0.85 * (price - floor) / span)
-    return (height - size, size)
   }
 }
 
