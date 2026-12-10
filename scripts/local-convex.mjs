@@ -2,7 +2,7 @@
  * Runs a worktree on its own local Convex backend, never on shared dev
  * (docs/runbooks/verification.md, "A local backend in a worktree").
  *
- *   node scripts/local-convex.mjs prepare   env file and backend state folder
+ *   node scripts/local-convex.mjs prepare   env file, backend state and ports
  *   node scripts/local-convex.mjs seed      Sample household with hourly energy
  *   node scripts/local-convex.mjs phone     phone app on the iOS simulator
  *
@@ -21,7 +21,9 @@ import {
   statSync,
   symlinkSync,
   unlinkSync,
+  writeFileSync,
 } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -39,6 +41,8 @@ import { DEPLOYMENT_ENV_NAMES } from './lib/workspace/provider.mjs'
 const ENV_FILE = '.env.local'
 const PHONE_ENV_FILE = 'apps/mobile/.env.local'
 const STATE_DIR = '.convex'
+const BACKEND_CONFIG = join(STATE_DIR, 'local', 'default', 'config.json')
+const FIRST_PORT = 3210 // where the Convex CLI starts looking too
 /** Without it an app does not start, so a file that lacks it is not filled. */
 const FILLED_NAMES = {
   [ENV_FILE]: 'VITE_CLERK_PUBLISHABLE_KEY',
@@ -194,26 +198,85 @@ export function prepareStateDir(
   return 'linked'
 }
 
-/** Call `seed:seedLocal` on the backend the env file names, if it is local. */
-export async function seed(root, request = fetch) {
-  const url = readEnvValues(
-    await readProjectText(root, ENV_FILE),
-  ).VITE_CONVEX_URL
-  if (!isLoopbackUrl(url))
-    throw new Error(
-      `VITE_CONVEX_URL in ${ENV_FILE} is not a local backend; run \`pnpm local:prepare\` and start \`convex dev\` first`,
-    )
-  const response = await request(new URL('/api/mutation', url), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ path: 'seed:seedLocal', args: {}, format: 'json' }),
+/**
+ * What the Convex CLI saved about this worktree's backend, or null. The file
+ * holds the admin key and instance secret, so no error may quote it.
+ */
+function readBackendConfig(root) {
+  try {
+    return JSON.parse(readFileSync(join(root, BACKEND_CONFIG), 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+/** Ask the backend on `url` whether `adminKey` is its own. */
+const checkAdminKey = (url, adminKey, request) =>
+  request(new URL('/api/check_admin_key', url), {
+    headers: { authorization: `Convex ${adminKey}` },
+    signal: AbortSignal.timeout(5000),
   })
-  const result = await response.json()
-  if (result.status !== 'success')
-    throw new Error(
-      `Seed failed: ${result.errorData ?? result.errorMessage ?? response.status}`,
-    )
-  return result.value
+
+const canListen = (port, host) =>
+  new Promise((done) => {
+    const server = createServer()
+    // Any other error, such as no IPv6 here, says nothing about the port.
+    server.once('error', ({ code }) => done(code !== 'EADDRINUSE'))
+    server.listen({ port, host }, () => server.close(() => done(true)))
+  })
+
+/** Whether nothing listens on `port`, on this machine only or on all addresses. */
+export async function isPortFree(port) {
+  for (const host of ['127.0.0.1', '0.0.0.0', '::'])
+    if (!(await canListen(port, host))) return false
+  return true
+}
+
+/**
+ * Give this worktree's stopped backend two free ports when something else has
+ * its saved one. `convex dev` insists on the saved port: it takes another
+ * worktree's backend there for this one, or saves one port for both addresses.
+ * Only the ports change; the data and the keys stay.
+ */
+export async function prepareBackendPorts(
+  root,
+  { request = fetch, isFree = isPortFree } = {},
+) {
+  const config = readBackendConfig(root)
+  if (!config?.ports || !config.adminKey) return 'no backend yet'
+  const { cloud, site } = config.ports
+  if (await isFree(cloud)) {
+    if (cloud !== site) return 'kept'
+  } else {
+    try {
+      const url = `http://127.0.0.1:${cloud}`
+      if ((await checkAdminKey(url, config.adminKey, request)).ok)
+        return 'kept, this backend is running'
+    } catch (error) {
+      // Maybe this backend, too busy to answer: a second one on the same data
+      // would damage it.
+      if (error.name === 'TimeoutError')
+        throw new Error(
+          `Port ${cloud} is taken but does not answer; run \`pnpm local:prepare\` again`,
+        )
+    }
+  }
+
+  const ports = []
+  for (let port = FIRST_PORT; ports.length < 2; port++)
+    if (await isFree(port)) ports.push(port)
+  const path = join(root, BACKEND_CONFIG)
+  const next = `${path}.next`
+  writeFileSync(
+    next,
+    JSON.stringify({
+      ...config,
+      ports: { ...config.ports, cloud: ports[0], site: ports[1] },
+    }),
+    { mode: statSync(path).mode },
+  )
+  renameSync(next, path)
+  return `moved from ${cloud} to ${ports[0]}`
 }
 
 /**
@@ -229,22 +292,13 @@ export async function ownBackendUrl(root, request = fetch) {
   )
   if (!url) throw new Error(`${ENV_FILE} names no local backend; ${steps}`)
 
-  let adminKey
-  try {
-    const config = join(root, STATE_DIR, 'local', 'default', 'config.json')
-    adminKey = JSON.parse(readFileSync(config, 'utf8')).adminKey
-  } catch {
-    // Reported below; a parse error would quote the file, which holds the key.
-  }
+  const adminKey = readBackendConfig(root)?.adminKey
   if (!adminKey)
     throw new Error(`${STATE_DIR} holds no backend of this worktree; ${steps}`)
 
   let response
   try {
-    response = await request(new URL('/api/check_admin_key', url), {
-      headers: { authorization: `Convex ${adminKey}` },
-      signal: AbortSignal.timeout(5000),
-    })
+    response = await checkAdminKey(url, adminKey, request)
   } catch {
     throw new Error(`No backend answers on ${url}; ${steps}`)
   }
@@ -253,6 +307,22 @@ export async function ownBackendUrl(root, request = fetch) {
       `${url} is not this worktree's backend (${response.status}); ${steps}`,
     )
   return new URL(url).origin
+}
+
+/** Call `seed:seedLocal` on this worktree's own running backend. */
+export async function seed(root, request = fetch) {
+  const url = await ownBackendUrl(root, request)
+  const response = await request(new URL('/api/mutation', url), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: 'seed:seedLocal', args: {}, format: 'json' }),
+  })
+  const result = await response.json()
+  if (result.status !== 'success')
+    throw new Error(
+      `Seed failed: ${result.errorData ?? result.errorMessage ?? response.status}`,
+    )
+  return result.value
 }
 
 /** Point the phone's env file at `url`; its other values stay. */
@@ -298,6 +368,7 @@ async function main([command], root = process.cwd()) {
     if (dropped.length) console.log(`Removed: ${dropped.join(', ')}`)
     if (kept.length) console.log(`Kept, local: ${kept.join(', ')}`)
     console.log(`${STATE_DIR} on the temporary disk: ${prepareStateDir(root)}`)
+    console.log(`Backend port: ${await prepareBackendPorts(root)}`)
   } else if (command === 'seed') {
     const { groupSlug } = await seed(root)
     console.log(
