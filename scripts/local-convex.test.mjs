@@ -8,16 +8,20 @@ import {
   readlinkSync,
   realpathSync,
   rmdirSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   isLoopbackUrl,
+  isPortFree,
   localSelectors,
   ownBackendUrl,
+  prepareBackendPorts,
   prepareEnvFile,
   preparePhoneEnvFile,
   prepareStateDir,
@@ -40,6 +44,15 @@ beforeEach(() => {
   envFile = join(root, '.env.local')
 })
 const read = () => readFileSync(envFile, 'utf8')
+const configFile = () =>
+  join(root, '.convex', 'local', 'default', 'config.json')
+const backend = (config) => {
+  mkdirSync(join(root, '.convex', 'local', 'default'), { recursive: true })
+  writeFileSync(configFile(), config)
+}
+const refused = async () => {
+  throw new TypeError('fetch failed')
+}
 
 describe('prepareEnvFile', () => {
   it('drops the cloud deployment the worktree hook wrote and keeps the rest', async () => {
@@ -217,15 +230,47 @@ describe('prepareStateDir', () => {
 })
 
 describe('seed', () => {
-  const answer = (body) => vi.fn(async () => ({ json: async () => body }))
-
-  it('calls the local backend and returns what it made', async () => {
-    writeFileSync(envFile, LOCAL)
-    const request = answer({ status: 'success', value: { groupSlug: 'home' } })
-    expect(await seed(root, request)).toEqual({ groupSlug: 'home' })
-    expect(String(request.mock.calls[0][0])).toBe(
-      'http://127.0.0.1:3210/api/mutation',
+  const paths = (request) =>
+    request.mock.calls.map(([url]) => new URL(url).pathname)
+  /** A backend that accepts only `key` and answers a mutation with `body`. */
+  const server = (key, body) =>
+    vi.fn(async (url, { headers }) =>
+      new URL(url).pathname === '/api/check_admin_key'
+        ? new Response(null, {
+            status: headers.authorization === `Convex ${key}` ? 200 : 401,
+          })
+        : Response.json(body),
     )
+
+  beforeEach(() => {
+    writeFileSync(envFile, LOCAL)
+    backend('{"adminKey":"own-key"}')
+  })
+
+  it("seeds this worktree's own backend and returns what it made", async () => {
+    const request = server('own-key', {
+      status: 'success',
+      value: { groupSlug: 'home' },
+    })
+    expect(await seed(root, request)).toEqual({ groupSlug: 'home' })
+    const [url, { method, body }] = request.mock.calls.at(-1)
+    expect(String(url)).toBe('http://127.0.0.1:3210/api/mutation')
+    expect(method).toBe('POST')
+    expect(JSON.parse(body).path).toBe('seed:seedLocal')
+  })
+
+  it("sends no seed to another worktree's backend", async () => {
+    const request = server('other-key', { status: 'success', value: {} })
+    await expect(seed(root, request)).rejects.toThrow(
+      "is not this worktree's backend",
+    )
+    expect(paths(request)).toEqual(['/api/check_admin_key'])
+  })
+
+  it('sends no seed when no backend answers', async () => {
+    const request = vi.fn(refused)
+    await expect(seed(root, request)).rejects.toThrow('No backend answers')
+    expect(paths(request)).toEqual(['/api/check_admin_key'])
   })
 
   it.each([
@@ -233,25 +278,103 @@ describe('seed', () => {
     ['no backend', CLERK],
   ])('sends nothing to %s', async (_name, text) => {
     writeFileSync(envFile, text)
-    const request = answer({})
-    await expect(seed(root, request)).rejects.toThrow('not a local backend')
+    const request = server('own-key', {})
+    await expect(seed(root, request)).rejects.toThrow('names no local backend')
     expect(request).not.toHaveBeenCalled()
   })
 
   it('passes on why the backend refused', async () => {
-    writeFileSync(envFile, LOCAL)
-    const request = answer({ status: 'error', errorData: 'only local' })
+    const request = server('own-key', {
+      status: 'error',
+      errorData: 'only local',
+    })
     await expect(seed(root, request)).rejects.toThrow('only local')
+  })
+})
+
+describe('prepareBackendPorts', () => {
+  const CONFIG = {
+    ports: { cloud: 3210, site: 3211 },
+    backendVersion: 'precompiled-2026-12-01-abc',
+    adminKey: 'own-key',
+    instanceSecret: 'own-secret',
+    deploymentName: 'anonymous-agent',
+  }
+  const saved = () => JSON.parse(readFileSync(configFile(), 'utf8'))
+  const answer = (status) => async () => new Response(null, { status })
+  const taken =
+    (...ports) =>
+    async (port) =>
+      !ports.includes(port)
+
+  it.each([
+    ['refuses the key', answer(403)],
+    ['speaks no HTTP', refused],
+  ])('moves both ports when the server on the port %s', async (_name, request) => {
+    backend(JSON.stringify(CONFIG))
+    const { mode } = statSync(configFile())
+    const result = await prepareBackendPorts(root, {
+      request,
+      isFree: taken(3210, 3211, 3213),
+    })
+    expect(result).toBe('moved from 3210 to 3212')
+    expect(saved()).toEqual({ ...CONFIG, ports: { cloud: 3212, site: 3214 } })
+    expect(statSync(configFile()).mode).toBe(mode)
+  })
+
+  it('splits one port the CLI saved for both addresses', async () => {
+    backend(JSON.stringify({ ...CONFIG, ports: { cloud: 3211, site: 3211 } }))
+    await prepareBackendPorts(root, {
+      request: vi.fn(),
+      isFree: taken(3210),
+    })
+    expect(saved().ports).toEqual({ cloud: 3211, site: 3212 })
+  })
+
+  it.each([
+    ['its port is free', { request: vi.fn(), isFree: taken() }, 'kept'],
+    [
+      'it runs itself',
+      { request: answer(200), isFree: taken(3210, 3211) },
+      'kept, this backend is running',
+    ],
+  ])('changes nothing when %s', async (_name, options, result) => {
+    backend(JSON.stringify(CONFIG))
+    expect(await prepareBackendPorts(root, options)).toBe(result)
+    expect(saved()).toEqual(CONFIG)
+  })
+
+  it('stops when the server may be this backend, too busy to answer', async () => {
+    backend(JSON.stringify(CONFIG))
+    const request = async () => {
+      throw new DOMException('timed out', 'TimeoutError')
+    }
+    await expect(
+      prepareBackendPorts(root, { request, isFree: taken(3210) }),
+    ).rejects.toThrow('Port 3210 is taken but does not answer')
+    expect(saved()).toEqual(CONFIG)
+  })
+
+  it.each([
+    ['no state', undefined],
+    ['a broken file', '{"adminKey":"own-key"'],
+  ])('leaves a worktree with %s to the CLI', async (_name, config) => {
+    if (config) backend(config)
+    expect(await prepareBackendPorts(root)).toBe('no backend yet')
+  })
+
+  it.each(['127.0.0.1', '0.0.0.0'])('sees a server on %s', async (host) => {
+    const server = createServer()
+    await new Promise((done) => server.listen(0, host, done))
+    const { port } = server.address()
+    expect(await isPortFree(port)).toBe(false)
+    await new Promise((done) => server.close(done))
+    expect(await isPortFree(port)).toBe(true)
   })
 })
 
 describe('ownBackendUrl', () => {
   const URL_LOCAL = 'http://127.0.0.1:3210'
-  const backend = (config) => {
-    const dir = join(root, '.convex', 'local', 'default')
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'config.json'), config)
-  }
   const answer = (status) =>
     vi.fn(async () => new Response(null, { status }))
 
@@ -297,10 +420,7 @@ describe('ownBackendUrl', () => {
   it('refuses a backend that does not answer', async () => {
     writeFileSync(envFile, LOCAL)
     backend('{"adminKey":"own-key"}')
-    const request = vi.fn(async () => {
-      throw new TypeError('fetch failed')
-    })
-    await expect(ownBackendUrl(root, request)).rejects.toThrow(
+    await expect(ownBackendUrl(root, refused)).rejects.toThrow(
       `No backend answers on ${URL_LOCAL}`,
     )
   })

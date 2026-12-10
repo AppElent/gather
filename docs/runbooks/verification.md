@@ -75,7 +75,9 @@ pipes, `&&`, quotes and other flags.
    It fills `.env.local` from Infisical and removes every name that selects a
    cloud deployment. When the worktree is on another disk than the temporary
    folder (`~/Developer/.worktrees` is its own volume), it links `.convex` to a
-   folder there; without that link the first start fails with `EXDEV`.
+   folder there; without that link the first start fails with `EXDEV`. It also
+   moves a stopped backend off a port that something else took
+   ([below](#when-another-worktree-has-the-port)).
 2. Start the backend in the background and leave it running:
 
    ```sh
@@ -110,6 +112,9 @@ pipes, `&&`, quotes and other flags.
    pnpm local:seed
    ```
 
+   It seeds only this worktree's own backend, and stops when another one or
+   none answers on the address in `.env.local`.
+
 5. Start the web app in the background, open the address it prints, and sign in
    with "Dev: log in as test user":
 
@@ -124,6 +129,23 @@ a change in `convex/`.
 
 The phone app runs on this backend too, on the iOS simulator:
 [the simulator app on a local backend](mobile-verification.md#the-simulator-app-on-a-local-backend).
+
+#### When another worktree has the port
+
+Every worktree's backend has the same name and takes the first free port, so
+after a stop another worktree's backend can have your earlier one. `pnpm
+local:seed` then says that the address "is not this worktree's backend", and
+`convex dev` says "A local backend is still running on port …" or "Local
+backend did not start on port …". Leave the other backend running:
+
+1. Run `pnpm local:prepare`. It gives your backend two free ports and prints
+   `Backend port: moved from … to …`. The data and the keys stay. Do not open
+   `.convex/local/default/config.json` for this: it holds the admin key and the
+   instance secret.
+2. Start the backend again (step 2 above). It writes the new address to
+   `.env.local` and keeps the variables of step 3.
+3. Start `pnpm dev` again, and `pnpm local:phone` when you use it; both still
+   have the earlier address.
 
 ### When a runtime pass is needed
 
