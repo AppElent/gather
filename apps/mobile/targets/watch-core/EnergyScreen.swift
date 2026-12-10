@@ -46,6 +46,20 @@ public struct EnergyDayChart: Equatable, Sendable {
   public var high: Double { max(0, bars.map(\.price).max() ?? 0) }
   public var hasNegative: Bool { bars.contains { $0.price < 0 } }
 
+  /// The zero line's distance from the top of a chart of `height` points: its
+  /// foot, unless a price is negative.
+  public func zero(in height: Double) -> Double {
+    high > low ? height * high / (high - low) : height
+  }
+
+  /// A bar's top and height in a chart of `height` points: it stands on the
+  /// zero line, or hangs under it with a negative price.
+  public func frame(_ bar: Bar, in height: Double) -> (top: Double, height: Double) {
+    let size = EnergyBarScale.size(bar.price, span: high - low, in: height)
+    let zero = zero(in: height)
+    return (bar.price < 0 ? zero : zero - size, size)
+  }
+
   /// An hour the axis names, under the bar that starts at it.
   public struct AxisLabel: Equatable, Sendable {
     /// 0, 6, 12 or 18 on the watch's clock.

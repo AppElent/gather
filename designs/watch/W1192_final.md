@@ -52,8 +52,9 @@ One scrolling screen, moved with the Digital Crown. No tabs or segments.
    it. Ink only.
 2. **Today's chart.** 24 bars, 00 to 24, axis labels 00, 06, 12, 18. Past hours
    dimmed (`#2A2E2C`), the cheapest block filled ink, the current hour an ink
-   outline with a short ink mark under it, the rest `#4A514E`. Bars scale over
-   the 24 hours shown. The current hour keeps its outline inside the filled
+   outline with a short ink mark under it, the rest `#4A514E`. Bars scale
+   from zero to the highest of the hours shown, so half the price is half the
+   height, as on the phone, with a 2 pt minimum (APP-1445). The current hour keeps its outline inside the filled
    block.
 3. **Cheapest block.** Title "Goedkoopst vandaag", then "14:00–17:00" and its
    average price "19 ct". During the block the title is "Nu het goedkoopst,

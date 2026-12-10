@@ -133,15 +133,26 @@ public struct EnergyMoment: Equatable, Sendable {
   public var cents: Int { Self.cents(price) }
   /// The block's price in whole cents.
   public var blockCents: Int? { blockPrice.map(Self.cents) }
-  /// The lowest and highest of the bars shown: their heights compare across
-  /// all eight, also when they run into tomorrow.
-  public var barRange: ClosedRange<Double> {
-    let prices = bars.map(\.price)
-    let low = prices.min() ?? price
-    return low...max(prices.max() ?? price, low)
+  /// A bar's height in a chart of `height` points, from zero to the dearest of
+  /// the bars shown, also when they run into tomorrow. A price at or below
+  /// zero keeps the smallest bar, as on the phone (`energyPriceHeights`).
+  public func barHeight(_ bar: Bar, in height: Double) -> Double {
+    EnergyBarScale.size(max(0, bar.price), span: bars.map(\.price).max() ?? 0, in: height)
   }
 
   static func cents(_ euro: Double) -> Int { Int((euro * 100).rounded()) }
+}
+
+/// Price bars scale from zero, so half the price is half the height (APP-1445).
+enum EnergyBarScale {
+  /// The smallest bar, in points, so every hour has one to see.
+  static let minimum = 2.0
+
+  /// The size of a bar for `price` where `span` euro fills `height` points.
+  static func size(_ price: Double, span: Double, in height: Double) -> Double {
+    guard span > 0 else { return minimum }
+    return max(minimum, height * abs(price) / span)
+  }
 }
 
 public enum EnergyGlance: Equatable, Sendable {

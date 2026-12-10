@@ -158,7 +158,7 @@ struct EnergyRectangular: View {
         // Larger text keeps "Now", the price and the judgement, and drops the bars.
         if !typeSize.isAccessibilitySize {
           Spacer(minLength: 0)
-          EnergyBars(bars: moment.bars, range: moment.barRange)
+          EnergyBars(moment: moment)
         }
       }
       if let line = EnergyText.cheapest(moment) {
@@ -171,23 +171,22 @@ struct EnergyRectangular: View {
   }
 }
 
-/// Eight hours from now, scaled over those eight: the cheapest block filled
-/// ink, the rest dark grey, the hour now an ink outline (filled inside the
-/// block) with a tick under it, and a gap at midnight. On a tinted face the
-/// shapes still tell them apart.
+/// Eight hours from now, scaled from zero to the dearest of those eight: the
+/// cheapest block filled ink, the rest dark grey, the hour now an ink outline
+/// (filled inside the block) with a tick under it, and a gap at midnight. On a
+/// tinted face the shapes still tell them apart.
 struct EnergyBars: View {
-  let bars: [EnergyMoment.Bar]
-  let range: ClosedRange<Double>
+  let moment: EnergyMoment
 
   static let height: CGFloat = 24
   static let width: CGFloat = 7
 
   var body: some View {
     HStack(alignment: .top, spacing: 3) {
-      ForEach(bars, id: \.start) { bar in
+      ForEach(moment.bars, id: \.start) { bar in
         VStack(spacing: 2) {
           shape(bar)
-            .frame(width: Self.width, height: height(bar))
+            .frame(width: Self.width, height: moment.barHeight(bar, in: Self.height))
             .frame(height: Self.height, alignment: .bottom)
           RoundedRectangle(cornerRadius: 1)
             .fill(bar.current ? WidgetTheme.ink : .clear)
@@ -209,14 +208,6 @@ struct EnergyBars: View {
     } else {
       shape.fill(WidgetTheme.track)
     }
-  }
-
-  /// From 6 pt at the lowest of the eight to the full height at the highest.
-  private func height(_ bar: EnergyMoment.Bar) -> CGFloat {
-    let floor: CGFloat = 6
-    let span = range.upperBound - range.lowerBound
-    guard span > 0 else { return Self.height / 2 }
-    return floor + (Self.height - floor) * CGFloat((bar.price - range.lowerBound) / span)
   }
 }
 

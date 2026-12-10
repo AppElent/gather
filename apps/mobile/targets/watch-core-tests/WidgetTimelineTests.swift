@@ -109,23 +109,58 @@ final class WidgetTimelineTests: XCTestCase {
     XCTAssertEqual(during.bars.map(\.current), [true] + Array(repeating: false, count: 7))
   }
 
-  /// APP-1315: the bars scale over the eight shown, also when they run into
-  /// tomorrow, and the first of tomorrow's hours starts a new day.
+  /// APP-1445: the bars scale from zero to the dearest of the eight shown, also
+  /// when they run into tomorrow. APP-1315: the first of tomorrow's hours starts a new day.
   func testBarsScaleOverTheHoursShownAcrossMidnight() throws {
     let evening = try XCTUnwrap(moment(EnergyGlance.at(at(20), answer: try answer(), fetchedAt: nil, paired: true)))
     XCTAssertEqual(evening.bars.map(\.price), [0.2, 0.2, 0.2, 0.2, 0.25, 0.25, 0.25, 0.05])
-    XCTAssertEqual(evening.barRange, 0.05...0.25)
+    assertHeights(evening, [19.2, 19.2, 19.2, 19.2, 24, 24, 24, 4.8])
     // The gauge still spans today.
     XCTAssertEqual(evening.low, 0.1)
     XCTAssertEqual(evening.high, 0.4)
     XCTAssertEqual(evening.bars.map(\.newDay), [false, false, false, false, true, false, false, false])
 
     let morning = try XCTUnwrap(moment(EnergyGlance.at(at(10.5), answer: try answer(), fetchedAt: nil, paired: true)))
-    XCTAssertEqual(morning.barRange, 0.1...0.2)
+    assertHeights(morning, [24, 24, 24, 12, 12, 12, 24, 24])
     XCTAssertEqual(morning.bars.map(\.newDay), Array(repeating: false, count: 8))
     // Tomorrow's first hour as the hour now is no gap: nothing is before it.
     let midnight = try XCTUnwrap(moment(EnergyGlance.at(at(24), answer: try answer(), fetchedAt: nil, paired: true)))
     XCTAssertEqual(midnight.bars.map(\.newDay), Array(repeating: false, count: 8))
+  }
+
+  /// The widget's bar heights on its 24 pt chart.
+  private func assertHeights(
+    _ moment: EnergyMoment, _ expected: [Double], file: StaticString = #filePath, line: UInt = #line
+  ) {
+    let heights = moment.bars.map { moment.barHeight($0, in: 24) }
+    XCTAssertEqual(heights.count, expected.count, file: file, line: line)
+    for (height, value) in zip(heights, expected) {
+      XCTAssertEqual(height, value, accuracy: 0.0001, file: file, line: line)
+    }
+  }
+
+  private func moment(prices: [Double]) -> EnergyMoment {
+    let bars = prices.enumerated().map { index, price in
+      EnergyMoment.Bar(start: at(Double(index)), price: price, cheapest: false, current: index == 0)
+    }
+    return EnergyMoment(
+      hourStart: at(0), price: prices[0], judgement: .average, bars: bars, low: prices.min()!, high: prices.max()!,
+      block: nil, inline: .none, relevance: 0.2)
+  }
+
+  /// APP-1445: 30.6 against 39.2 ct is 22% cheaper, and looks it.
+  func testANearlyFlatDayLooksNearlyFlat() {
+    let flat = moment(prices: [0.392, 0.306, 0.35, 0.35, 0.35, 0.35, 0.35, 0.196])
+    XCTAssertEqual(flat.barHeight(flat.bars[1], in: 24) / flat.barHeight(flat.bars[0], in: 24), 0.78, accuracy: 0.005)
+    XCTAssertEqual(flat.barHeight(flat.bars[7], in: 24), 12, accuracy: 0.0001)
+    assertHeights(moment(prices: Array(repeating: 0.3, count: 8)), Array(repeating: 24, count: 8))
+  }
+
+  /// APP-1445: a price at or below zero keeps the smallest bar and leaves the
+  /// others on their scale from zero.
+  func testPricesAtOrBelowZeroKeepTheSmallestBar() {
+    assertHeights(moment(prices: [0.2, 0.1, 0, -0.04, -0.4, 0.001, 0.1, 0.2]), [24, 12, 2, 2, 2, 2, 12, 24])
+    assertHeights(moment(prices: [-0.1, -0.05, 0, -0.2, -0.1, -0.1, -0.1, -0.1]), Array(repeating: 2, count: 8))
   }
 
   /// APP-1315: the block's price is the rounded mean of its hours: today's
