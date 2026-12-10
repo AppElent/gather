@@ -122,6 +122,6 @@ EN. Reuse the widget's strings where they match ("Nog geen prijzen",
 
 ## Leftover
 
-- A day overview (APP-1316) can later sit under this screen as a section or a
-  page.
+- The day overview (APP-1316) is the second vertical page under this screen:
+  [`W1316_final.md`](W1316_final.md).
 - Energy usage, cost or solar on the watch stays in APP-1187.
