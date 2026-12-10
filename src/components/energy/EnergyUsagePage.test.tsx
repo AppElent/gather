@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { renderInGroup } from '../app/testing'
 import { EnergyUsagePage } from './EnergyUsagePage'
 import type { EnergyPeriod } from './energyShared'
+import { calloutShift } from './energyUsageCharts'
 import { CHANNELS, day, daysPeriod, monthPeriod, NO_HOUR_PRICE } from './testing'
 
 /**
@@ -17,6 +18,8 @@ const state = vi.hoisted(() => ({
   days: {} as Record<string, unknown>,
   weeks: {} as Record<string, unknown>,
   months: {} as Record<string, unknown>,
+  /** Every query still on its way. */
+  loading: false,
 }))
 
 vi.mock('convex/react', () => ({
@@ -24,16 +27,18 @@ vi.mock('convex/react', () => ({
     name: string,
     args: { day?: string; week?: string; month?: string },
   ) =>
-    name === 'energyUsage:day'
-      ? (state.days[args.day ?? ''] ?? null)
-      : name === 'energyUsage:week'
-        ? (state.weeks[args.week ?? ''] ?? null)
-        : (state.months[args.month ?? ''] ?? null),
+    state.loading
+      ? undefined
+      : name === 'energyUsage:day'
+        ? (state.days[args.day ?? ''] ?? null)
+        : name === 'energyUsage:week'
+          ? (state.weeks[args.week ?? ''] ?? null)
+          : (state.months[args.month ?? ''] ?? null),
   useQueries: (queries: Record<string, { args: { month: string } }>) =>
     Object.fromEntries(
       Object.entries(queries).map(([key, entry]) => [
         key,
-        state.months[entry.args.month] ?? null,
+        state.loading ? undefined : (state.months[entry.args.month] ?? null),
       ]),
     ),
 }))
@@ -135,6 +140,7 @@ function manualDay(): EnergyPeriod {
 const slider = (name: RegExp | string) => screen.getByRole('slider', { name })
 
 beforeEach(() => {
+  state.loading = false
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-20T18:55:00Z'))
   state.days = { [TODAY]: hourlyDay() }
@@ -243,6 +249,12 @@ describe('EnergyUsagePage', () => {
     // A second click on the same bar lets go.
     fireEvent.click(bars[12] as HTMLElement)
     expect(chart).not.toHaveAttribute('aria-valuenow')
+
+    // So does a click beside the chart.
+    fireEvent.click(bars[12] as HTMLElement)
+    expect(chart).toHaveAttribute('aria-valuenow', '12')
+    fireEvent.click(document.body)
+    expect(chart).not.toHaveAttribute('aria-valuenow')
   })
 
   test('€ shows what each hour cost, and is off without prices', () => {
@@ -298,6 +310,29 @@ describe('EnergyUsagePage', () => {
     )
     expect(screen.queryByRole('slider')).not.toBeInTheDocument()
     expect(screen.queryByText('0.0')).not.toBeInTheDocument()
+  })
+
+  test('a year without data says why instead of drawing an empty chart', () => {
+    for (const month of Object.keys(state.months)) {
+      const base = monthPeriod(month, TODAY)
+      state.months[month] = {
+        ...base,
+        totals: {
+          ...base.totals,
+          consumptionKwh: 0,
+          daysWithData: 0,
+          cost: null,
+          costStatus: 'noData',
+        },
+      }
+    }
+    renderInGroup(<EnergyUsagePage />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Year' }))
+    expect(screen.getByTestId('energy-usage-empty')).toHaveTextContent(
+      'No data for 2026',
+    )
+    expect(screen.getByText('—')).toBeInTheDocument()
+    expect(screen.queryByRole('figure')).not.toBeInTheDocument()
   })
 
   test('a site with only typed readings has no hour chart', () => {
@@ -358,5 +393,55 @@ describe('EnergyUsagePage', () => {
     expect(
       screen.getByRole('figure', { name: /^Costs per month, 2026 next to 2025/ }),
     ).toBeInTheDocument()
+  })
+
+  test('the first load has the shape of the period', () => {
+    state.loading = true
+    renderInGroup(<EnergyUsagePage initialRange="week" />)
+    const loading = screen.getByTestId('energy-usage-loading')
+    expect(loading.querySelectorAll('[data-skeleton-bar]')).toHaveLength(7)
+    expect(within(loading).getByRole('status')).toHaveTextContent('Loading…')
+  })
+
+  test('a switch keeps the period before it until the new one is in', () => {
+    const { rerender } = renderInGroup(<EnergyUsagePage />)
+    state.loading = true
+    for (const name of ['Week', 'Year']) {
+      fireEvent.click(screen.getByRole('tab', { name }))
+      expect(screen.getByTestId('energy-usage-hours')).toBeInTheDocument()
+      expect(screen.queryByTestId('energy-usage-loading')).not.toBeInTheDocument()
+    }
+    fireEvent.click(screen.getByRole('tab', { name: 'Week' }))
+    state.loading = false
+    rerender(<EnergyUsagePage />)
+    expect(screen.queryByTestId('energy-usage-hours')).not.toBeInTheDocument()
+    expect(screen.getByTestId('energy-usage-days')).toBeInTheDocument()
+  })
+
+  test('a running week is compared up to a weekday, a month up to a date', () => {
+    renderInGroup(<EnergyUsagePage initialRange="week" />)
+    expect(
+      screen.getByRole('region', { name: 'Compared, up to Friday' }),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Month' }))
+    expect(
+      screen.getByRole('region', { name: 'Compared, 1 to 20' }),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('calloutShift', () => {
+  test('keeps the callout inside the chart at both ends', () => {
+    // 330 px chart, 300 px callout over the second of seven bars.
+    expect(330 * (1.5 / 7) - 150 + calloutShift(330, 300, 1.5 / 7)).toBe(0)
+    expect(330 * (6.5 / 7) + 150 + calloutShift(330, 300, 6.5 / 7)).toBeCloseTo(330)
+  })
+
+  test('leaves a callout that fits centred on its bar', () => {
+    expect(calloutShift(600, 120, 0.5)).toBe(0)
+  })
+
+  test('starts at the left edge when the callout fills the chart', () => {
+    expect(240 * 0.5 - 120 + calloutShift(240, 240, 0.5)).toBe(0)
   })
 })

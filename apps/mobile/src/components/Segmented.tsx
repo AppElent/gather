@@ -80,6 +80,7 @@ export function Segmented<Value extends string>({
             ]}
           >
             <Text
+              {...(option.label.includes(' ') ? null : ONE_WORD)}
               style={[
                 styles.label,
                 compact && styles.compactLabel,
@@ -94,6 +95,13 @@ export function Segmented<Value extends string>({
     </View>
   )
 }
+
+/** One word has nowhere to wrap: it shrinks to fit instead of breaking ("Maan-d"). */
+const ONE_WORD = {
+  numberOfLines: 1,
+  adjustsFontSizeToFit: true,
+  minimumFontScale: 0.6,
+} as const
 
 /** (44 − 32) / 2: a compact segment is 32 pt tall; this meets `SIZE.hitMin`. */
 const COMPACT_HIT_SLOP = { top: 6, bottom: 6 }

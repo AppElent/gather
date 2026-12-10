@@ -20,13 +20,29 @@ import {
   usageCompareWidths,
   usageFirstFocus,
 } from '@gather/core/energy-present'
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { useI18n } from '../../lib/i18n'
 import { FUTURE_BAR, HatchFill, MISSING_BAR } from './energyShared'
 
 const FUTURE_SHARE = 0.28
 const MISSING_SHARE = 0.5
 const DIMMED = 0.32
+
+/**
+ * How far a callout centred on `centre` (0–1 of the chart) must move to stay
+ * inside a chart of `chart` px.
+ */
+export function calloutShift(chart: number, width: number, centre: number) {
+  const left = centre * chart - width / 2
+  const room = Math.max(0, chart - width)
+  return Math.min(Math.max(left, 0), room) - left
+}
 
 /**
  * The bars of one period. `selected` is the pinned bar, held by the page so
@@ -70,8 +86,23 @@ export function UsageChart({
   useEffect(() => {
     onShown?.(isShown)
   }, [isShown, onShown])
+  // A click beside the chart closes a pinned callout. Capture runs before the
+  // click's own handler, so a bar of another chart still gets its selection.
+  const root = useRef<HTMLDivElement>(null)
+  const isPinned = selected !== null
+  useEffect(() => {
+    if (!isPinned) return
+    const close = (event: MouseEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target))
+        onSelect(null)
+    }
+    document.addEventListener('click', close, true)
+    return () => document.removeEventListener('click', close, true)
+  }, [isPinned, onSelect])
   const last = slots.length - 1
   const gap = bars.length > 26 ? 2 : 3
+  // A label for every bar sits under its bar; fewer spread over the axis.
+  const perBar = ticks.length === slots.length
   const maxAbove = Math.max(0, ...bars.map((bar) => bar.lower + bar.upper))
   const maxBelow = Math.max(0, ...bars.map((bar) => bar.below))
   const scale = Math.min(
@@ -127,14 +158,28 @@ export function UsageChart({
     select(next)
   }
 
-  // Where the callout sits: over its bar, kept inside the chart at the ends.
+  // The callout sits over its bar, and shifts to stay inside the chart when
+  // its text is wider than the room beside the bar; the line stays on the bar.
   const centre = shown !== null ? ((shown + 0.5) / slots.length) * 100 : 0
-  const align =
-    centre < 18 ? 'left-0' : centre > 82 ? 'right-0' : '-translate-x-1/2'
+  const calloutRef = useRef<HTMLDivElement>(null)
+  const [shift, setShift] = useState(0)
+  const calloutText = callout ? `${callout.value} ${callout.period}` : null
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the text sets the measured width.
+  useLayoutEffect(() => {
+    const measureShift = () => {
+      const chart = root.current?.clientWidth ?? 0
+      const width = calloutRef.current?.offsetWidth ?? 0
+      setShift(calloutShift(chart, width, centre / 100))
+    }
+    measureShift()
+    window.addEventListener('resize', measureShift)
+    return () => window.removeEventListener('resize', measureShift)
+  }, [calloutText, centre])
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: a chart has no native slider element; the role carries the keyboard model.
     <div
+      ref={root}
       data-testid={testId}
       role="slider"
       tabIndex={0}
@@ -160,12 +205,14 @@ export function UsageChart({
         <div
           aria-hidden="true"
           data-testid={testId ? `${testId}-callout` : undefined}
-          className={`pointer-events-none absolute bottom-full z-10 mb-1 grid max-w-[90%] rounded-[12px] bg-[var(--surface-2)] px-2.5 py-1.5 text-left ${align}`}
-          style={
-            align === '-translate-x-1/2' ? { left: `${centre}%` } : undefined
-          }
+          ref={calloutRef}
+          className="pointer-events-none absolute bottom-full z-10 mb-1 grid w-max max-w-full rounded-[12px] bg-[var(--surface-2)] px-2.5 py-1.5 text-left"
+          style={{
+            left: `${centre}%`,
+            transform: `translateX(calc(-50% + ${shift}px))`,
+          }}
         >
-          <span className="text-sm font-semibold tabular-nums whitespace-nowrap">
+          <span className="text-sm font-semibold tabular-nums">
             {callout.value}
           </span>
           <span className="text-xs text-[var(--muted)] whitespace-nowrap">
@@ -251,9 +298,15 @@ export function UsageChart({
       <div
         aria-hidden="true"
         className="mt-1 flex justify-between text-xs text-[var(--muted)] tabular-nums"
+        style={perBar ? { gap } : undefined}
       >
         {ticks.map((tick, index) => (
-          <span key={`${tick}-${index}`}>{tick}</span>
+          <span
+            key={`${tick}-${index}`}
+            className={perBar ? 'min-w-0 flex-1 text-center' : undefined}
+          >
+            {tick}
+          </span>
         ))}
       </div>
     </div>
@@ -278,28 +331,27 @@ export function CompareCard({
   return (
     <section aria-label={title} className="shell-card m-0 grid gap-2">
       <h3 className="m-0 text-base font-semibold">{title}</h3>
-      <ul className="m-0 grid list-none gap-2 p-0">
+      <ul className="m-0 grid list-none grid-cols-[minmax(0,118px)_minmax(48px,1fr)_auto] gap-x-2.5 gap-y-2.5 p-0">
         {rows.map((row, index) => (
-          <li key={row.key} className="grid gap-1">
-            <span className="flex items-baseline gap-2 text-sm">
-              <span className="min-w-0 flex-1">
-                {row.label}
-                {row.sub ? (
-                  <span className="text-[var(--muted)]"> · {row.sub}</span>
-                ) : null}
-              </span>
-              <span className="tabular-nums">
-                {usageCompareValue(row, words, locale)}
-              </span>
+          <li
+            key={row.key}
+            className="col-span-3 grid grid-cols-subgrid items-center text-sm"
+          >
+            <span className="min-w-0 leading-tight">
+              {row.label}
+              {row.sub ? (
+                <span className="block text-xs text-[var(--muted)]">
+                  {row.sub}
+                </span>
+              ) : null}
             </span>
             <span
               aria-hidden="true"
-              className="block h-2 overflow-hidden rounded-full bg-[var(--surface-2)]"
-            >
-              <span
-                className={`block h-2 rounded-full ${row.key === 'current' ? 'bg-[var(--ink)]' : 'bg-[var(--muted)]'}`}
-                style={{ width: `${Math.round((widths[index] ?? 0) * 100)}%` }}
-              />
+              className={`block h-3.5 rounded-[4px] ${row.key === 'current' ? 'bg-[var(--ink)]' : 'bg-[var(--muted)]'}`}
+              style={{ width: `${Math.round((widths[index] ?? 0) * 100)}%` }}
+            />
+            <span className="text-right font-semibold tabular-nums">
+              {usageCompareValue(row, words, locale)}
             </span>
           </li>
         ))}

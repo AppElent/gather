@@ -31,5 +31,10 @@ apps/mobile/.expo-*.log
 /.appelent/env-state.json
 /.appelent/env.lock/
 
+# Local Convex backend state; a link in a worktree (scripts/local-convex.mjs)
+.convex
+.convex.local
+.convex.local.*
+
 # Agent screenshots; pnpm worktrees moves them to ~/Developer/.screenshots
 .screenshots/

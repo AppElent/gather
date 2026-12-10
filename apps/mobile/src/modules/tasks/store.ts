@@ -13,6 +13,7 @@
 import { todayIn } from '@gather/core/civil-date'
 import {
   type GroceryAisle,
+  type GroceryRetailer,
   type GroceryUnit,
   groceryAddFields,
 } from '@gather/core/groceries'
@@ -590,6 +591,7 @@ export function useTaskActions() {
   const clearChecked = useMutation(api.taskLists.clearCheckedUndoable)
   const restoreCheckedCleared = useMutation(api.taskLists.restoreCheckedCleared)
   const setAisleOrder = useMutation(api.taskLists.setAisleOrder)
+  const setRetailer = useMutation(api.taskLists.setRetailer)
   const putBack = useMutation(api.tasks.putBack)
   const putBackChecked = useMutation(api.tasks.putBackChecked)
   const removePutBack = useMutation(api.tasks.removePutBack)
@@ -926,6 +928,8 @@ export function useTaskActions() {
       color: TaskListColor
       /** The template's items in their sections, in the Group's words. */
       starterSections: { name: string; tasks: string[] }[]
+      /** The store a grocery list is for (APP-1185). */
+      retailer?: GroceryRetailer
       idempotencyKey: string
     }) =>
       // This build opens a grocery list by id (APP-313), so a new one leaves
@@ -1026,6 +1030,13 @@ export function useTaskActions() {
         listId: listId as Id<'taskLists'>,
         groupSlug,
         order: order ? [...order] : null,
+      }),
+    /** The store a grocery list is for (APP-1185); null for none. */
+    setRetailer: (listId: string, retailer: GroceryRetailer | null) =>
+      setRetailer({
+        listId: listId as Id<'taskLists'>,
+        groupSlug,
+        retailer,
       }),
     /** A Recent item back onto a grocery list, with its amount and aisle. */
     putBack: (taskId: string, listId: string) =>

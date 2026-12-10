@@ -283,6 +283,16 @@ test('stepping through the chart selects an hour, says its value and ticks once 
   expect(energyState.haptics).toEqual(['selectionChanged', 'selectionChanged'])
   // The other bars dim; the selected one keeps its look.
   expect(chart.querySelectorAll('[data-opacity="0.32"]').length).toBeGreaterThan(20)
+  // A tap on the chart is the chart's own; one beside it closes the label.
+  chart.querySelector<HTMLElement>('[data-opacity]')?.click()
+  await settle()
+  expect(byTestId('energy-usage-hours-callout')).not.toBeNull()
+  byTestId('energy-usage-total')?.click()
+  await settle()
+  expect(byTestId('energy-usage-hours-callout')).toBeNull()
+  key('ArrowRight')
+  await settle()
+  expect(byTestId('energy-usage-hours-callout')).not.toBeNull()
   // Switching the period closes the label.
   button(en.energy.usage.week)?.click()
   await settle()
@@ -359,6 +369,16 @@ test('a period without data says why and links to the sources', async () => {
   view.unmount()
 })
 
+test('a year without data says why instead of drawing an empty chart', async () => {
+  energyState.queries['energyUsage:month'] = () => null
+  const view = mount(createElement(EnergyUsageScreen, { initialRange: 'year' }))
+  await settle()
+  expect(byTestId('energy-usage-total-value')?.textContent).toBe('—')
+  expect(byTestId('energy-usage-empty')?.textContent).toContain('No data for 2026')
+  expect(byTestId('energy-usage-year')).toBeNull()
+  view.unmount()
+})
+
 test('gas has its own card when the site measures it', async () => {
   energyState.queries['energyUsage:week'] = (args: { week: string }) => {
     const period = usagePeriod({
@@ -405,6 +425,40 @@ test('the stepper names yesterday', () => {
   )
   expect(byTestId('energy-usage-period-sub')?.textContent).toBe(
     en.energy.usage.yesterday,
+  )
+  view.unmount()
+})
+
+test('the first load has the shape of the period', () => {
+  energyState.queries = {}
+  const view = mount(createElement(EnergyUsageScreen, { initialRange: 'week' }))
+  expect(
+    document.querySelectorAll('[data-testid="energy-usage-loading-bar"]').length,
+  ).toBe(7)
+  view.unmount()
+})
+
+test('a switch keeps the period before it until the new one is in', async () => {
+  energyState.queries['energyUsage:week'] = undefined
+  const view = mount(createElement(EnergyUsageScreen))
+  button(en.energy.usage.week)?.click()
+  await settle()
+  expect(byTestId('energy-usage-hours')).not.toBeNull()
+  expect(byTestId('energy-usage-loading')).toBeNull()
+  button(en.energy.usage.month)?.click()
+  await settle()
+  expect(byTestId('energy-usage-hours')).toBeNull()
+  expect(byTestId('energy-usage-days')).not.toBeNull()
+  view.unmount()
+})
+
+test('a running week is compared up to a weekday', () => {
+  vi.setSystemTime(NOW + 2 * 24 * 3_600_000)
+  energyState.queries['energyUsage:week'] = (args: { week: string }) =>
+    usagePeriod({ days: energyWeekDays(args.week), lastDay: '2026-11-25' })
+  const view = mount(createElement(EnergyUsageScreen, { initialRange: 'week' }))
+  expect(byTestId('energy-usage-compare')?.textContent).toContain(
+    'Compared, up to Wednesday',
   )
   view.unmount()
 })

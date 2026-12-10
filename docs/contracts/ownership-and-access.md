@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing who owns, sees, writes to, or is refused Group content, or how the Current Group is chosen.
-version: 2.2.0
+version: 2.3.0
 status: current
 ---
 
@@ -48,6 +48,11 @@ defined in the [glossary](../../GLOSSARY.md).
   like a signed-in person, held to the Group it was paired with and to that
   Membership, and refused with the same `groups:` kinds
   ([watch API](watch-api.md)).
+- **The store product for a grocery name is Group content; the store login is
+  not** (APP-1185). Any Member reads and changes `groceryRetailerProducts`, one
+  row per name for every list of the Group, and sets `taskLists.retailer`. The
+  Albert Heijn login behind Naar AH is one person's, on one phone: it never
+  reaches Convex, and no other Member sees that it exists.
 - **Provenance is permission-checked on read and safe to dangle.** A copied
   or planned recipe keeps what it needs to render when the recipe it points at
   is gone or out of reach.

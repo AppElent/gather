@@ -338,6 +338,7 @@ export const energy = {
     compareTitle: 'Vergeleken',
     compareUntilHour: 'Vergeleken, t/m {hour}',
     compareUntilDay: 'Vergeleken, 1 t/m {day}',
+    compareUntilWeekday: 'Vergeleken, t/m {weekday}',
     comparePreviousWeekday: 'Vorige {weekday}',
     compareYearEarlier: 'Een jaar eerder',
     compareLess: '{percent}% minder dan {what}',

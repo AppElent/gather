@@ -1,3 +1,4 @@
+import RelevanceKit
 import SwiftUI
 import WidgetKit
 
@@ -8,11 +9,6 @@ import WidgetKit
 struct EnergyEntry: TimelineEntry {
   let date: Date
   let glance: EnergyGlance
-
-  var relevance: TimelineEntryRelevance? {
-    if case .price(let moment) = glance { return TimelineEntryRelevance(score: Float(moment.relevance)) }
-    return TimelineEntryRelevance(score: 0)
-  }
 }
 
 struct EnergyProvider: TimelineProvider {
@@ -30,10 +26,29 @@ struct EnergyProvider: TimelineProvider {
     Task { completion(Timeline(entries: await entries(from: Date()), policy: .never)) }
   }
 
+  /// The Smart Stack's clues. watchOS reads these and ignores a timeline
+  /// entry's `TimelineEntryRelevance` score, which is for iPhone and iPad.
+  func relevance() async -> WidgetRelevance<Void> {
+    let paired = await SharedCopies.isPaired()
+    let intervals = EnergyGlance.relevantIntervals(from: Date(), answer: await sharedCopy()?.value, paired: paired)
+    return WidgetRelevance(intervals.map { WidgetRelevanceAttribute(context: Self.clue($0)) })
+  }
+
+  private static func clue(_ interval: DateInterval) -> RelevantContext {
+    if #available(watchOS 26, *) {
+      // `.scheduled` ranks highest of the date kinds.
+      return .date(interval: interval, kind: .scheduled)
+    }
+    return .date(from: interval.start, to: interval.end)
+  }
+
+  private func sharedCopy() async -> (value: EnergyAnswer, fetchedAt: Date)? {
+    await SharedCopies.answer(SharedSnapshot.energy, versions: SharedSnapshot.energyVersions, as: EnergyAnswer.self)
+  }
+
   private func entries(from now: Date) async -> [EnergyEntry] {
     let paired = await SharedCopies.isPaired()
-    let copy = await SharedCopies.answer(
-      SharedSnapshot.energy, versions: SharedSnapshot.energyVersions, as: EnergyAnswer.self)
+    let copy = await sharedCopy()
     return EnergyGlance.timeline(from: now, answer: copy?.value).map { date in
       EnergyEntry(
         date: date, glance: EnergyGlance.at(date, answer: copy?.value, fetchedAt: copy?.fetchedAt, paired: paired))
@@ -43,7 +58,7 @@ struct EnergyProvider: TimelineProvider {
 
 struct EnergyWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "energy", provider: EnergyProvider()) { entry in
+    StaticConfiguration(kind: EnergyGlance.widgetKind, provider: EnergyProvider()) { entry in
       // Opens the watch app's Energy screen (APP-1192).
       EnergyView(glance: entry.glance)
         .widgetURL(WidgetLink.module(SharedSnapshot.energy).url)
@@ -158,7 +173,7 @@ struct EnergyRectangular: View {
         // Larger text keeps "Now", the price and the judgement, and drops the bars.
         if !typeSize.isAccessibilitySize {
           Spacer(minLength: 0)
-          EnergyBars(bars: moment.bars, range: moment.barRange)
+          EnergyBars(moment: moment)
         }
       }
       if let line = EnergyText.cheapest(moment) {
@@ -171,23 +186,22 @@ struct EnergyRectangular: View {
   }
 }
 
-/// Eight hours from now, scaled over those eight: the cheapest block filled
-/// ink, the rest dark grey, the hour now an ink outline (filled inside the
-/// block) with a tick under it, and a gap at midnight. On a tinted face the
-/// shapes still tell them apart.
+/// Eight hours from now, scaled from zero to the dearest of those eight: the
+/// cheapest block filled ink, the rest dark grey, the hour now an ink outline
+/// (filled inside the block) with a tick under it, and a gap at midnight. On a
+/// tinted face the shapes still tell them apart.
 struct EnergyBars: View {
-  let bars: [EnergyMoment.Bar]
-  let range: ClosedRange<Double>
+  let moment: EnergyMoment
 
   static let height: CGFloat = 24
   static let width: CGFloat = 7
 
   var body: some View {
     HStack(alignment: .top, spacing: 3) {
-      ForEach(bars, id: \.start) { bar in
+      ForEach(moment.bars, id: \.start) { bar in
         VStack(spacing: 2) {
           shape(bar)
-            .frame(width: Self.width, height: height(bar))
+            .frame(width: Self.width, height: moment.barHeight(bar, in: Self.height))
             .frame(height: Self.height, alignment: .bottom)
           RoundedRectangle(cornerRadius: 1)
             .fill(bar.current ? WidgetTheme.ink : .clear)
@@ -209,14 +223,6 @@ struct EnergyBars: View {
     } else {
       shape.fill(WidgetTheme.track)
     }
-  }
-
-  /// From 6 pt at the lowest of the eight to the full height at the highest.
-  private func height(_ bar: EnergyMoment.Bar) -> CGFloat {
-    let floor: CGFloat = 6
-    let span = range.upperBound - range.lowerBound
-    guard span > 0 else { return Self.height / 2 }
-    return floor + (Self.height - floor) * CGFloat((bar.price - range.lowerBound) / span)
   }
 }
 
@@ -265,6 +271,6 @@ enum EnergySample {
     let block = DateInterval(start: hour.addingTimeInterval(3 * 3600), duration: 3 * 3600)
     return EnergyMoment(
       hourStart: hour, price: 0.29, judgement: .expensive, bars: bars, low: 0.17, high: 0.33, block: block,
-      blockPrice: 0.18, inline: .cheapestAt(block.start), relevance: 0.2)
+      blockPrice: 0.18, inline: .cheapestAt(block.start))
   }
 }

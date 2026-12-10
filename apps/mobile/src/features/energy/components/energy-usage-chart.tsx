@@ -42,6 +42,7 @@ export function EnergyUsageChart({
   ticks,
   selected,
   onSelect,
+  onCalloutHeight,
   testID,
 }: {
   slots: readonly UsageSlot[]
@@ -50,10 +51,12 @@ export function EnergyUsageChart({
   downHeight: number
   /** The answer in words, for VoiceOver. */
   label: string
-  /** The axis under the bars, evenly spread. */
+  /** The axis: one label per bar, or fewer spread evenly. */
   ticks: readonly string[]
   selected: number | null
   onSelect: (index: number | null) => void
+  /** The open label's height, for the card's header. */
+  onCalloutHeight: (height: number) => void
   testID?: string
 }) {
   const tokens = useTokens()
@@ -92,6 +95,7 @@ export function EnergyUsageChart({
       count={slots.length}
       selected={selected}
       onSelect={onSelect}
+      onCalloutHeight={onCalloutHeight}
       firstFocus={usageFirstFocus(slots)}
       label={label}
       hint={hint}
@@ -102,51 +106,44 @@ export function EnergyUsageChart({
       <View style={[styles.row, styles.up, { height: upHeight, gap }]}>
         {bars.map((bar, index) => {
           const dim = selected !== null && selected !== index ? DIMMED : 1
-          if (bar.state === 'future' || bar.state === 'missing') {
-            return (
+          const open = bar.state === 'future' || bar.state === 'missing'
+          const running = bar.state === 'running'
+          // The outline sits inside a column: a border on the flex item itself
+          // would make it wider than its neighbours and the bars below it.
+          return (
+            <View key={bar.key} style={styles.flex}>
               <View
-                key={bar.key}
                 style={[
                   styles.bar,
                   styles.barUp,
                   {
                     opacity: dim,
-                    height: aboveHeight(index),
-                    borderWidth: bar.state === 'future' ? 1 : StyleSheet.hairlineWidth,
+                    height: running
+                      ? Math.max(4, aboveHeight(index))
+                      : aboveHeight(index),
+                  },
+                  open && {
+                    borderWidth:
+                      bar.state === 'future' ? 1 : StyleSheet.hairlineWidth,
                     borderStyle: bar.state === 'future' ? 'dashed' : 'dotted',
                     borderColor: tokens.hairStrong,
                   },
+                  running && {
+                    borderWidth: 2,
+                    borderStyle: 'solid',
+                    borderColor: tokens.ink,
+                  },
                 ]}
-              />
-            )
-          }
-          const running = bar.state === 'running'
-          return (
-            <View
-              key={bar.key}
-              style={[
-                styles.bar,
-                styles.barUp,
-                styles.stack,
-                {
-                  opacity: dim,
-                  height: running
-                    ? Math.max(4, aboveHeight(index))
-                    : aboveHeight(index),
-                },
-                running && {
-                  borderWidth: 2,
-                  borderStyle: 'solid',
-                  borderColor: tokens.ink,
-                },
-              ]}
-            >
-              {!running && bar.upper > 0 ? (
-                <View style={{ height: px(bar.upper), backgroundColor: solar }} />
-              ) : null}
-              {!running && bar.lower > 0 ? (
-                <View style={[styles.flex, { backgroundColor: tokens.ink }]} />
-              ) : null}
+              >
+                {bar.state === 'past' && bar.upper > 0 ? (
+                  <View
+                    style={{ height: px(bar.upper), backgroundColor: solar }}
+                  />
+                ) : null}
+                {bar.state === 'past' && bar.lower > 0 ? (
+                  <View style={[styles.flex, { backgroundColor: tokens.ink }]} />
+                ) : null}
+              </View>
             </View>
           )
         })}
@@ -158,6 +155,7 @@ export function EnergyUsageChart({
             <View
               key={bar.key}
               style={[
+                styles.flex,
                 styles.bar,
                 styles.barDown,
                 {
@@ -166,12 +164,15 @@ export function EnergyUsageChart({
                 },
               ]}
             >
-              {bar.below > 0 ? <EnergyHatch id={`hatch-${bar.key}`} /> : null}
+              {bar.below > 0 ? <EnergyHatch /> : null}
             </View>
           ))}
         </View>
       ) : null}
-      <EnergyChartTicks ticks={ticks} />
+      <EnergyChartTicks
+        ticks={ticks}
+        gap={ticks.length === slots.length ? gap : undefined}
+      />
     </EnergyChartTouch>
   )
 }
@@ -179,8 +180,7 @@ export function EnergyUsageChart({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row' },
   up: { alignItems: 'flex-end' },
-  bar: { flex: 1, overflow: 'hidden' },
-  stack: { flexDirection: 'column' },
+  bar: { overflow: 'hidden' },
   flex: { flex: 1 },
   barUp: { borderTopLeftRadius: 3, borderTopRightRadius: 3 },
   barDown: { borderBottomLeftRadius: 3, borderBottomRightRadius: 3 },

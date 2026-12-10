@@ -492,6 +492,16 @@ const GROUP_CONTENT: {
         .withIndex('by_group_and_name', (q) => q.eq('groupId', groupId)),
     ),
 
+  groceryRetailerProducts: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'groceryRetailerProducts',
+      ctx.db
+        .query('groceryRetailerProducts')
+        .withIndex('by_group_retailer_name', (q) => q.eq('groupId', groupId)),
+    ),
+
   groceryAiGroupUsage: (ctx, groupId, page) =>
     drain(
       ctx,

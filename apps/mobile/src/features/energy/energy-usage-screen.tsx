@@ -60,11 +60,23 @@ import {
 } from '@gather/core/energy-present'
 import type { FunctionReturnType } from 'convex/server'
 import { Stack, useRouter } from 'expo-router'
-import { type ReactNode, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { Segmented } from '../../components/Segmented'
 import { api } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
@@ -74,6 +86,7 @@ import { moduleHref } from '../../modules/moduleDestination'
 import { RADIUS, SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { InsetList, InsetRow } from '../../ui/inset-list'
 import { EnergyChargeCard } from './components/energy-charge-card'
+import { EnergyChartDismiss } from './components/energy-chart-touch'
 import { EnergyCompareCard } from './components/energy-compare-card'
 import { EnergyDayBars } from './components/energy-day-bars'
 import { type EnergyFact, EnergyFactGrid } from './components/energy-fact-grid'
@@ -84,6 +97,7 @@ import {
 import { EnergyPeriodStepper } from './components/energy-period-stepper'
 import { EnergyTotalCard } from './components/energy-total-card'
 import { EnergyUsageChart } from './components/energy-usage-chart'
+import { EnergyUsageSkeleton } from './components/energy-usage-skeleton'
 import { EnergyYearChart } from './components/energy-year-chart'
 import { dayTicks, HOUR_TICKS } from './energy-chart-text'
 import { useEnergyYear } from './use-energy-year'
@@ -96,6 +110,21 @@ type Words = ReturnType<typeof useI18n>['t']['energy']
 
 /** One selected bar per screen: touching another chart moves it there. */
 type Selection = { chart: 'usage' | 'gas'; index: number } | null
+
+/** The unit switch at the default text size. */
+const UNIT_WIDTH = 124
+
+/** A chart card's header at rest. */
+const HEAD_HEIGHT = 36
+
+/**
+ * The room a bar's label has besides the header: the gap under the header, the
+ * card's top padding and the gap to the card above.
+ */
+const LABEL_ROOM = SPACE[2] + 14 + SPACE[4]
+
+/** Under this many points at the default text size the day is "Wo 9 dec". */
+const SHORT_DATE_WIDTH = 320
 
 /** The same day `amount` months on, at most the month's last day and today. */
 function shiftMonths(day: string, amount: number, today: string): string {
@@ -162,6 +191,11 @@ export function EnergyUsageScreen({
   })
   const [unit, setUnit] = useState<EnergyUsageUnit>(initialUnit)
   const [selection, setSelection] = useState<Selection>(null)
+  const held: Held = useRef(null)
+  // The width in points at the default text size: a small phone with larger
+  // text has too little of it for the full date.
+  const { width, fontScale } = useWindowDimensions()
+  const shortDate = width / fontScale < SHORT_DATE_WIDTH
   const year = Number(anchor.slice(0, 4))
 
   const go = (next: string) => {
@@ -186,6 +220,7 @@ export function EnergyUsageScreen({
             today,
             words,
             locale,
+            shortDate,
           ),
           ...(range === 'day'
             ? {
@@ -241,53 +276,66 @@ export function EnergyUsageScreen({
           { paddingBottom: insets.bottom + 24 },
         ]}
       >
-        <Segmented<EnergyUsageRange>
-          options={[
-            { value: 'day', label: words.usage.day },
-            { value: 'week', label: words.usage.week },
-            { value: 'month', label: words.usage.month },
-            { value: 'year', label: words.usage.year },
-          ]}
-          value={range}
-          onChange={(next) => {
-            setSelection(null)
-            setRange(next)
-          }}
-        />
-        <EnergyPeriodStepper testID="energy-usage-period" {...stepper} />
-        {range === 'year' ? (
-          <YearView year={year} today={today} unit={unit} onUnit={chooseUnit} />
-        ) : (
-          <PeriodView
-            kind={range}
-            period={usagePeriodOf(range, anchor)}
-            today={today}
-            unit={unit}
-            onUnit={chooseUnit}
-            selection={selection}
-            onSelection={setSelection}
+        <EnergyChartDismiss
+          active={selection !== null}
+          onDismiss={() => setSelection(null)}
+          style={styles.view}
+        >
+          <Segmented<EnergyUsageRange>
+            options={[
+              { value: 'day', label: words.usage.day },
+              { value: 'week', label: words.usage.week },
+              { value: 'month', label: words.usage.month },
+              { value: 'year', label: words.usage.year },
+            ]}
+            value={range}
+            onChange={(next) => {
+              setSelection(null)
+              setRange(next)
+            }}
           />
-        )}
-        <InsetList>
-          <InsetRow
-            testID="energy-usage-costs"
-            title={words.usage.costsRow}
-            subtitle={
-              range === 'year'
-                ? words.usage.costsRowYearSub
-                : words.usage.costsRowSub
-            }
-            chevron
-            onPress={() =>
-              router.push(
-                moduleHref(
-                  '/all/energy/costs',
-                  costsMonth ? { month: costsMonth } : undefined,
-                ),
-              )
-            }
-          />
-        </InsetList>
+          <EnergyPeriodStepper testID="energy-usage-period" {...stepper} />
+          {range === 'year' ? (
+            <YearView
+              held={held}
+              year={year}
+              today={today}
+              unit={unit}
+              onUnit={chooseUnit}
+            />
+          ) : (
+            <PeriodView
+              held={held}
+              kind={range}
+              period={usagePeriodOf(range, anchor)}
+              today={today}
+              unit={unit}
+              onUnit={chooseUnit}
+              selection={selection}
+              onSelection={setSelection}
+            />
+          )}
+          <InsetList>
+            <InsetRow
+              testID="energy-usage-costs"
+              title={words.usage.costsRow}
+              subtitle={
+                range === 'year'
+                  ? words.usage.costsRowYearSub
+                  : words.usage.costsRowSub
+              }
+              chevron
+              onPress={() =>
+                router.push(
+                  moduleHref(
+                    '/all/energy/costs',
+                    costsMonth ? { month: costsMonth } : undefined,
+                  ),
+                )
+              }
+            />
+          </InsetList>
+        </EnergyChartDismiss>
       </ScrollView>
     </>
   )
@@ -358,15 +406,49 @@ function periodArgs(kind: UsagePeriodKind, period: string) {
       : { month: period }
 }
 
-function PeriodView({
-  kind,
-  period,
-  today,
-  unit,
-  onUnit,
-  selection,
-  onSelection,
+/** The last view that had its data, and the Group it belongs to. */
+type Held = RefObject<{ groupSlug: string; view: ReactNode } | null>
+
+/**
+ * `view` once its data is in. Until then the view before it stays, inert, so
+ * a switch of period never blanks the screen; the first load, and another
+ * Group's, show a skeleton with the period's number of `bars`.
+ */
+function HeldView({
+  held,
+  view,
+  bars,
 }: {
+  held: Held
+  view: ReactNode | null
+  bars: number
+}) {
+  const { t } = useI18n()
+  const { group } = useGroup()
+  useEffect(() => {
+    if (view !== null) held.current = { groupSlug: group.slug, view }
+  })
+  const before =
+    held.current?.groupSlug === group.slug ? held.current.view : null
+  const loading = view === null
+  return (
+    <View
+      accessibilityState={{ busy: loading }}
+      pointerEvents={loading ? 'none' : 'auto'}
+      style={styles.view}
+    >
+      {view ?? before ?? (
+        <EnergyUsageSkeleton
+          testID="energy-usage-loading"
+          bars={bars}
+          label={t.actions.loading}
+        />
+      )}
+    </View>
+  )
+}
+
+interface PeriodViewProps {
   kind: UsagePeriodKind
   period: string
   today: string
@@ -374,12 +456,14 @@ function PeriodView({
   onUnit: (unit: EnergyUsageUnit) => void
   selection: Selection
   onSelection: (selection: Selection) => void
-}) {
+}
+
+/** Reads the period and the two it is compared with. */
+function PeriodView({ held, ...view }: PeriodViewProps & { held: Held }) {
   const tokens = useTokens('home')
-  const router = useRouter()
   const { t, locale } = useI18n()
   const { group } = useGroup()
-  const words = t.energy
+  const { kind, period, today } = view
   // Day, week and month answer the same shape.
   const query = (
     kind === 'day'
@@ -394,21 +478,55 @@ function PeriodView({
       today: string
       day: string
     }
-  const plan = usageComparePlan(kind, period, today, words, locale)
+  const plan = usageComparePlan(kind, period, today, t.energy, locale)
   const answer = useQuery(query, read(period))
   const previous = useQuery(query, read(plan[1]?.period ?? period))
   const yearEarlier = useQuery(query, read(plan[2]?.period ?? period))
+  const ready =
+    answer !== undefined && previous !== undefined && yearEarlier !== undefined
+  return (
+    <HeldView
+      held={held}
+      bars={kind === 'day' ? 24 : usagePeriodDays(kind, period).length}
+      view={
+        !ready ? null : answer === null ? (
+          <Text style={[TYPE.body, { color: tokens.muted }]}>
+            {t.energy.refusals.notFound}
+          </Text>
+        ) : (
+          <PeriodAnswer
+            {...view}
+            answer={answer}
+            previous={previous}
+            yearEarlier={yearEarlier}
+          />
+        )
+      }
+    />
+  )
+}
 
-  if (answer === undefined) {
-    return <LoadingSkeleton rows={4} label={t.actions.loading} />
-  }
-  if (answer === null) {
-    return (
-      <Text style={[TYPE.body, { color: tokens.muted }]}>
-        {words.refusals.notFound}
-      </Text>
-    )
-  }
+function PeriodAnswer({
+  kind,
+  period,
+  today,
+  unit,
+  onUnit,
+  selection,
+  onSelection,
+  answer,
+  previous,
+  yearEarlier,
+}: PeriodViewProps & {
+  answer: Period
+  previous: Period | null
+  yearEarlier: Period | null
+}) {
+  const tokens = useTokens('home')
+  const { t, locale } = useI18n()
+  const words = t.energy
+  const plan = usageComparePlan(kind, period, today, words, locale)
+  const [calloutHeight, setCalloutHeight] = useState(0)
 
   const now = Date.now()
   const days = usagePeriodDays(kind, period)
@@ -431,7 +549,7 @@ function PeriodView({
   const caption =
     kind === 'day'
       ? fmt(period === today ? words.usage.todayCaption : words.usage.dayCaption, {
-          date: formatEnergyDate(period, locale, 'dayMonth'),
+          date: capitalise(formatEnergyDate(period, locale, 'weekdayDayMonth')),
         })
       : kind === 'week'
         ? fmt(words.usage.weekCaption, { n: energyWeekNumber(period) })
@@ -453,30 +571,10 @@ function PeriodView({
           value="—"
           notes={[words.usage.emptyTotal]}
         />
-        <View
-          testID="energy-usage-empty"
-          style={[styles.card, { backgroundColor: tokens.surface }]}
-        >
-          <Text
-            accessibilityRole="header"
-            style={[TYPE.bodyStrong, { color: tokens.ink }]}
-          >
-            {fmt(words.usage.emptyTitle, { period: periodName })}
-          </Text>
-          <Text style={[TYPE.subhead, { color: tokens.ink }]}>
-            {usageEmptyReason(answer.dataSince, days, words, locale)}
-          </Text>
-          <Pressable
-            testID="energy-usage-empty-sources"
-            accessibilityRole="link"
-            onPress={() => router.push(moduleHref('/all/energy/sources'))}
-            style={styles.link}
-          >
-            <Text style={[TYPE.bodyStrong, { color: tokens.ink }]}>
-              {words.usage.emptySources}
-            </Text>
-          </Pressable>
-        </View>
+        <EmptyCard
+          period={periodName}
+          reason={usageEmptyReason(answer.dataSince, days, words, locale)}
+        />
       </>
     )
   }
@@ -634,25 +732,15 @@ function PeriodView({
       />
       {kind !== 'day' || withHours ? (
         <View style={[styles.card, { backgroundColor: tokens.surface }]}>
-          <ChartHead title={chartTitle} hidden={usageSelected !== null}>
-            <View style={styles.unit}>
-              <Segmented<EnergyUsageUnit>
-                compact
-                options={[
-                  { value: 'kwh', label: words.usage.kwh },
-                  {
-                    value: 'euro',
-                    label: '€',
-                    accessibilityLabel: euroAvailable
-                      ? words.usage.euro
-                      : `${words.usage.euro}, ${words.usage.costNotAvailable}`,
-                    disabled: !euroAvailable,
-                  },
-                ]}
-                value={measure}
-                onChange={onUnit}
-              />
-            </View>
+          <ChartHead
+            title={chartTitle}
+            covering={usageSelected !== null ? calloutHeight : null}
+          >
+            <UnitSwitch
+              value={measure}
+              onChange={onUnit}
+              euroAvailable={euroAvailable}
+            />
           </ChartHead>
           <EnergyUsageChart
             testID={kind === 'day' ? 'energy-usage-hours' : 'energy-usage-days'}
@@ -664,6 +752,7 @@ function PeriodView({
             ticks={ticks}
             selected={usageSelected}
             onSelect={select('usage')}
+            onCalloutHeight={setCalloutHeight}
           />
           <UsageLegend
             kind={kind}
@@ -687,7 +776,7 @@ function PeriodView({
       {current !== null ? (
         <EnergyCompareCard
           testID="energy-usage-compare"
-          title={usageCompareTitle(cut, words)}
+          title={usageCompareTitle(cut, kind, today, words, locale)}
           rows={rows}
         />
       ) : null}
@@ -704,7 +793,10 @@ function PeriodView({
           testID="energy-usage-gas-card"
           style={[styles.card, { backgroundColor: tokens.surface }]}
         >
-          <ChartHead title={gasTitle} hidden={gasSelected !== null}>
+          <ChartHead
+            title={gasTitle}
+            covering={gasSelected !== null ? calloutHeight : null}
+          >
             <Text style={[TYPE.footnote, { color: tokens.muted }]}>
               {words.units.m3}
             </Text>
@@ -719,6 +811,7 @@ function PeriodView({
             ticks={ticks}
             selected={gasSelected}
             onSelect={select('gas')}
+            onCalloutHeight={setCalloutHeight}
           />
           <Text style={[TYPE.subhead, { color: tokens.ink }]}>{gasTotal}</Text>
         </View>
@@ -727,6 +820,73 @@ function PeriodView({
         <EnergyFactGrid facts={periodFacts(answer, locale, words)} />
       ) : null}
     </>
+  )
+}
+
+/** No data in this period: why, and the way to the sources. */
+function EmptyCard({ period, reason }: { period: string; reason: string }) {
+  const tokens = useTokens('home')
+  const router = useRouter()
+  const { t } = useI18n()
+  const words = t.energy
+  return (
+    <View
+      testID="energy-usage-empty"
+      style={[styles.card, { backgroundColor: tokens.surface }]}
+    >
+      <Text
+        accessibilityRole="header"
+        style={[TYPE.bodyStrong, { color: tokens.ink }]}
+      >
+        {fmt(words.usage.emptyTitle, { period })}
+      </Text>
+      <Text style={[TYPE.subhead, { color: tokens.ink }]}>{reason}</Text>
+      <Pressable
+        testID="energy-usage-empty-sources"
+        accessibilityRole="link"
+        onPress={() => router.push(moduleHref('/all/energy/sources'))}
+        style={styles.link}
+      >
+        <Text style={[TYPE.bodyStrong, { color: tokens.ink }]}>
+          {words.usage.emptySources}
+        </Text>
+      </Pressable>
+    </View>
+  )
+}
+
+/** kWh / € in a chart's head; it grows with the text so "kWh" never breaks. */
+function UnitSwitch({
+  value,
+  onChange,
+  euroAvailable,
+}: {
+  value: EnergyUsageUnit
+  onChange: (unit: EnergyUsageUnit) => void
+  euroAvailable: boolean
+}) {
+  const { t } = useI18n()
+  const usage = t.energy.usage
+  const { fontScale } = useWindowDimensions()
+  return (
+    <View style={{ width: UNIT_WIDTH * Math.max(1, Math.min(fontScale, 1.5)) }}>
+      <Segmented<EnergyUsageUnit>
+        compact
+        options={[
+          { value: 'kwh', label: usage.kwh },
+          {
+            value: 'euro',
+            label: '€',
+            accessibilityLabel: euroAvailable
+              ? usage.euro
+              : `${usage.euro}, ${usage.costNotAvailable}`,
+            disabled: !euroAvailable,
+          },
+        ]}
+        value={value}
+        onChange={onChange}
+      />
+    </View>
   )
 }
 
@@ -802,22 +962,33 @@ function UsageLegend({
   return <EnergyChartLegend items={items} />
 }
 
-function YearView({
-  year,
-  today,
-  unit,
-  onUnit,
-}: {
+interface YearAnswerProps {
   year: number
-  today: string
   unit: EnergyUsageUnit
   onUnit: (unit: EnergyUsageUnit) => void
-}) {
+  series: ReturnType<typeof useEnergyYear>
+}
+
+function YearView({
+  held,
+  today,
+  ...view
+}: Omit<YearAnswerProps, 'series'> & { held: Held; today: string }) {
+  const { group } = useGroup()
+  const series = useEnergyYear(group.slug, view.year, today)
+  return (
+    <HeldView
+      held={held}
+      bars={12}
+      view={series.loading ? null : <YearAnswer {...view} series={series} />}
+    />
+  )
+}
+
+function YearAnswer({ year, unit, onUnit, series }: YearAnswerProps) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
-  const { group } = useGroup()
   const words = t.energy
-  const series = useEnergyYear(group.slug, year, today)
   const values = unit === 'kwh' ? series.kwh : series.cents
   const figure = (value: number) =>
     unit === 'kwh'
@@ -855,7 +1026,7 @@ function YearView({
         })
       : String(year)
   const notes: string[] = []
-  if (known.length === 0 && !series.loading) notes.push(words.usage.chartEmpty)
+  if (known.length === 0) notes.push(words.usage.chartEmpty)
   const comparison = compared
     ? yearComparisonNote(compared.percent, year - 1, words)
     : null
@@ -879,6 +1050,33 @@ function YearView({
         last: figure(compared.previous),
       })
     : `${fmt(words.usage.perMonth, { year, previous: year - 1 })}. ${words.usage.yearNoCompare}`
+
+  // Neither year has anything to draw: say why instead of an empty chart.
+  const figures = [series.kwh, series.cents].flatMap((each) => [
+    ...each.previous,
+    ...each.current,
+  ])
+  if (figures.every((value) => value === null)) {
+    return (
+      <>
+        <EnergyTotalCard
+          testID="energy-usage-total"
+          caption={String(year)}
+          value="—"
+          notes={[words.usage.emptyTotal]}
+        />
+        <EmptyCard
+          period={String(year)}
+          reason={usageEmptyReason(
+            series.dataSince,
+            [`${year}-12-31`],
+            words,
+            locale,
+          )}
+        />
+      </>
+    )
+  }
 
   const gas = series.gas.current
   const showGas = gas.some((each) => each !== null && each > 0)
@@ -906,21 +1104,7 @@ function YearView({
         <ChartHead
           title={fmt(words.usage.perMonth, { year, previous: year - 1 })}
         >
-          <View style={styles.unit}>
-            <Segmented<EnergyUsageUnit>
-              compact
-              options={[
-                { value: 'kwh', label: words.usage.kwh },
-                {
-                  value: 'euro',
-                  label: '€',
-                  accessibilityLabel: words.usage.euro,
-                },
-              ]}
-              value={unit}
-              onChange={onUnit}
-            />
-          </View>
+          <UnitSwitch value={unit} onChange={onUnit} euroAvailable />
         </ChartHead>
         <EnergyYearChart
           testID="energy-usage-year"
@@ -1016,20 +1200,30 @@ function YearView({
 
 /**
  * A chart card's header: its title and, at the right, the unit or the kWh / €
- * switch. A selected bar's label covers it, so it fades out.
+ * switch. A selected bar's label covers it, so it fades out; a label taller
+ * than the header (larger text) makes it grow, so it stays off the card above.
  */
 function ChartHead({
   title,
-  hidden = false,
+  covering = null,
   children,
 }: {
   title: string
-  hidden?: boolean
+  /** The height of the label over it; null without one. */
+  covering?: number | null
   children?: ReactNode
 }) {
   const tokens = useTokens('home')
   return (
-    <View style={[styles.head, hidden && styles.hidden]}>
+    <View
+      style={[
+        styles.head,
+        covering !== null && [
+          styles.hidden,
+          { minHeight: Math.max(HEAD_HEIGHT, covering - LABEL_ROOM) },
+        ],
+      ]}
+    >
       <Text
         accessibilityRole="header"
         style={[TYPE.bodyStrong, styles.flex, { color: tokens.ink }]}
@@ -1066,7 +1260,8 @@ function ValueRow({
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: SPACE[4], paddingTop: SPACE[3], gap: SPACE[4] },
+  content: { paddingHorizontal: SPACE[4], paddingTop: SPACE[3] },
+  view: { gap: SPACE[4] },
   card: {
     borderRadius: RADIUS.card,
     paddingHorizontal: SPACE[4],
@@ -1078,10 +1273,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE[2],
-    minHeight: 36,
+    minHeight: HEAD_HEIGHT,
   },
   hidden: { opacity: 0 },
   flex: { flex: 1 },
-  unit: { width: 104 },
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
 })

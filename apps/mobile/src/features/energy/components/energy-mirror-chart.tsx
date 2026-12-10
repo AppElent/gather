@@ -105,14 +105,30 @@ export function energySolarColour(tokens: ReturnType<typeof useTokens>) {
   return tokens.scheme === 'dark' ? home.fill : home.text
 }
 
-export function EnergyChartTicks({ ticks }: { ticks: readonly string[] }) {
+/**
+ * The axis under a chart. `gap` is set when there is a label for every bar:
+ * each then sits under its bar; without it fewer labels spread evenly.
+ */
+export function EnergyChartTicks({
+  ticks,
+  gap,
+}: {
+  ticks: readonly string[]
+  gap?: number
+}) {
   const tokens = useTokens()
+  const perBar = gap !== undefined
   return (
-    <View style={styles.ticks}>
-      {ticks.map((tick) => (
+    <View style={[styles.ticks, perBar && { gap }]}>
+      {ticks.map((tick, index) => (
         <Text
-          key={tick}
-          style={[TYPE.footnote, TABULAR, { color: tokens.muted }]}
+          key={`${tick}-${index}`}
+          style={[
+            TYPE.footnote,
+            TABULAR,
+            perBar && styles.tickPerBar,
+            { color: tokens.muted },
+          ]}
         >
           {tick}
         </Text>
@@ -155,7 +171,7 @@ export function EnergyChartLegend({
             ]}
           >
             {item.kind === 'hatch' ? (
-              <EnergyHatch id={`legend-${item.label}`} />
+              <EnergyHatch />
             ) : null}
           </View>
           <Text style={[TYPE.footnote, { color: tokens.muted }]}>
@@ -174,6 +190,7 @@ const styles = StyleSheet.create({
   barUp: { borderTopLeftRadius: 3, borderTopRightRadius: 3 },
   barDown: { borderBottomLeftRadius: 3, borderBottomRightRadius: 3 },
   baseline: { height: 1 },
+  tickPerBar: { flex: 1, textAlign: 'center' },
   ticks: {
     flexDirection: 'row',
     justifyContent: 'space-between',

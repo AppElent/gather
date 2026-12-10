@@ -74,6 +74,8 @@ final class WidgetSnapshotsTests: XCTestCase {
   func testLinksRoundTripAndRefuseOtherInput() {
     XCTAssertEqual(WidgetLink(WidgetLink.card("k57abc_1").url), .card("k57abc_1"))
     XCTAssertEqual(WidgetLink(WidgetLink.module("groceries").url), .module("groceries"))
+    XCTAssertEqual(WidgetLink(WidgetLink.module("energy").url), .module("energy"))
+    XCTAssertEqual(WidgetLink(WidgetLink.energyUsage.url), .energyUsage)
     XCTAssertNil(WidgetLink(URL(string: "gather-watch://card/..%2Fx")!))
     XCTAssertNil(WidgetLink(URL(string: "gather-watch://other/x")!))
     XCTAssertNil(WidgetLink(URL(string: "https://card/x")!))

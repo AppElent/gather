@@ -14,6 +14,7 @@ import { amsterdamDayHours } from '@gather/core/energy'
 import {
   createElement,
   forwardRef,
+  type MouseEvent,
   type ReactNode,
   useImperativeHandle,
   useRef,
@@ -115,8 +116,18 @@ function common(props: Props) {
 
 // The mocked components live at module level, so React keeps their state.
 
+/** A tap goes to the innermost view that takes the responder, as on a phone. */
+function responder(props: Props) {
+  const takes = props.onStartShouldSetResponder as (() => boolean) | undefined
+  if (!takes) return undefined
+  return (event: MouseEvent<HTMLElement>) => {
+    if ((event.target as HTMLElement).closest('button') || !takes()) return
+    event.stopPropagation()
+    ;(props.onResponderRelease as (() => void) | undefined)?.()
+  }
+}
 const View = ({ children, ...props }: Props) =>
-  createElement('div', common(props), children)
+  createElement('div', { ...common(props), onClick: responder(props) }, children)
 const Text = ({ children, ...props }: Props) =>
   createElement('span', common(props), children)
 const Pressable = ({ children, onPress, disabled, ...props }: Props) =>
@@ -467,6 +478,7 @@ export const svgMock = () => ({
   Pattern: Nothing,
   Rect: Nothing,
   Line: Nothing,
+  Path: Nothing,
   Polygon: Nothing,
   Polyline: Nothing,
 })

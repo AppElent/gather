@@ -51,18 +51,14 @@ final class WidgetTimelineTests: XCTestCase {
     XCTAssertEqual(now.block, DateInterval(start: at(13), end: at(16)))
     XCTAssertEqual(now.low, 0.1)
     XCTAssertEqual(now.high, 0.4)
-    XCTAssertEqual(now.relevance, 0.2)
     // Eight bars from now: 10–17, the block's three filled, the first outlined.
     XCTAssertEqual(now.bars.map(\.start), (10..<18).map { at(Double($0)) })
     XCTAssertEqual(now.bars.map(\.cheapest), [false, false, false, true, true, true, false, false])
     XCTAssertEqual(now.bars.map(\.current), [true] + Array(repeating: false, count: 7))
   }
 
-  func testTheHourBeforeAndDuringTheBlockAreRelevant() throws {
-    let before = try XCTUnwrap(moment(EnergyGlance.at(at(12.2), answer: try answer(), fetchedAt: nil, paired: true)))
+  func testDuringTheCheapestBlock() throws {
     let during = try XCTUnwrap(moment(EnergyGlance.at(at(14), answer: try answer(), fetchedAt: nil, paired: true)))
-    XCTAssertEqual(before.relevance, 1)
-    XCTAssertEqual(during.relevance, 1)
     XCTAssertEqual(during.inline, .cheapUntil(at(16)))
     XCTAssertEqual(during.judgement, .cheap)
   }
@@ -109,23 +105,58 @@ final class WidgetTimelineTests: XCTestCase {
     XCTAssertEqual(during.bars.map(\.current), [true] + Array(repeating: false, count: 7))
   }
 
-  /// APP-1315: the bars scale over the eight shown, also when they run into
-  /// tomorrow, and the first of tomorrow's hours starts a new day.
+  /// APP-1445: the bars scale from zero to the dearest of the eight shown, also
+  /// when they run into tomorrow. APP-1315: the first of tomorrow's hours starts a new day.
   func testBarsScaleOverTheHoursShownAcrossMidnight() throws {
     let evening = try XCTUnwrap(moment(EnergyGlance.at(at(20), answer: try answer(), fetchedAt: nil, paired: true)))
     XCTAssertEqual(evening.bars.map(\.price), [0.2, 0.2, 0.2, 0.2, 0.25, 0.25, 0.25, 0.05])
-    XCTAssertEqual(evening.barRange, 0.05...0.25)
+    assertHeights(evening, [19.2, 19.2, 19.2, 19.2, 24, 24, 24, 4.8])
     // The gauge still spans today.
     XCTAssertEqual(evening.low, 0.1)
     XCTAssertEqual(evening.high, 0.4)
     XCTAssertEqual(evening.bars.map(\.newDay), [false, false, false, false, true, false, false, false])
 
     let morning = try XCTUnwrap(moment(EnergyGlance.at(at(10.5), answer: try answer(), fetchedAt: nil, paired: true)))
-    XCTAssertEqual(morning.barRange, 0.1...0.2)
+    assertHeights(morning, [24, 24, 24, 12, 12, 12, 24, 24])
     XCTAssertEqual(morning.bars.map(\.newDay), Array(repeating: false, count: 8))
     // Tomorrow's first hour as the hour now is no gap: nothing is before it.
     let midnight = try XCTUnwrap(moment(EnergyGlance.at(at(24), answer: try answer(), fetchedAt: nil, paired: true)))
     XCTAssertEqual(midnight.bars.map(\.newDay), Array(repeating: false, count: 8))
+  }
+
+  /// The widget's bar heights on its 24 pt chart.
+  private func assertHeights(
+    _ moment: EnergyMoment, _ expected: [Double], file: StaticString = #filePath, line: UInt = #line
+  ) {
+    let heights = moment.bars.map { moment.barHeight($0, in: 24) }
+    XCTAssertEqual(heights.count, expected.count, file: file, line: line)
+    for (height, value) in zip(heights, expected) {
+      XCTAssertEqual(height, value, accuracy: 0.0001, file: file, line: line)
+    }
+  }
+
+  private func moment(prices: [Double]) -> EnergyMoment {
+    let bars = prices.enumerated().map { index, price in
+      EnergyMoment.Bar(start: at(Double(index)), price: price, cheapest: false, current: index == 0)
+    }
+    return EnergyMoment(
+      hourStart: at(0), price: prices[0], judgement: .average, bars: bars, low: prices.min()!, high: prices.max()!,
+      block: nil, inline: .none)
+  }
+
+  /// APP-1445: 30.6 against 39.2 ct is 22% cheaper, and looks it.
+  func testANearlyFlatDayLooksNearlyFlat() {
+    let flat = moment(prices: [0.392, 0.306, 0.35, 0.35, 0.35, 0.35, 0.35, 0.196])
+    XCTAssertEqual(flat.barHeight(flat.bars[1], in: 24) / flat.barHeight(flat.bars[0], in: 24), 0.78, accuracy: 0.005)
+    XCTAssertEqual(flat.barHeight(flat.bars[7], in: 24), 12, accuracy: 0.0001)
+    assertHeights(moment(prices: Array(repeating: 0.3, count: 8)), Array(repeating: 24, count: 8))
+  }
+
+  /// APP-1445: a price at or below zero keeps the smallest bar and leaves the
+  /// others on their scale from zero.
+  func testPricesAtOrBelowZeroKeepTheSmallestBar() {
+    assertHeights(moment(prices: [0.2, 0.1, 0, -0.04, -0.4, 0.001, 0.1, 0.2]), [24, 12, 2, 2, 2, 2, 12, 24])
+    assertHeights(moment(prices: [-0.1, -0.05, 0, -0.2, -0.1, -0.1, -0.1, -0.1]), Array(repeating: 2, count: 8))
   }
 
   /// APP-1315: the block's price is the rounded mean of its hours: today's
@@ -163,6 +194,37 @@ final class WidgetTimelineTests: XCTestCase {
     XCTAssertEqual(dates.last, at(48))
     XCTAssertEqual(dates.count, 1 + 37 + 1)
     XCTAssertEqual(EnergyGlance.timeline(from: at(10.5), answer: nil), [at(10.5)])
+  }
+
+  /// APP-1450: the Smart Stack's clues run from an hour before each block to its end.
+  func testTheSmartStackCluesCoverEachBlockAndTheHourBefore() throws {
+    let today = DateInterval(start: at(12), end: at(16))
+    let tomorrow = DateInterval(start: at(26), end: at(30))
+    func clues(_ hour: Double, _ answer: EnergyAnswer) -> [DateInterval] {
+      EnergyGlance.relevantIntervals(from: at(hour), answer: answer, paired: true)
+    }
+    XCTAssertEqual(clues(10.5, try answer()), [today, tomorrow])
+    // Under way it keeps its whole interval; at its end it goes.
+    XCTAssertEqual(clues(15.99, try answer()), [today, tomorrow])
+    XCTAssertEqual(clues(16, try answer()), [tomorrow])
+    XCTAssertEqual(clues(30, try answer()), [])
+    // Only today known.
+    XCTAssertEqual(clues(10.5, try answer(tomorrow: false)), [today])
+    XCTAssertEqual(clues(16, try answer(tomorrow: false)), [])
+  }
+
+  func testNoSmartStackClues() throws {
+    func clues(_ answer: EnergyAnswer?, paired: Bool = true) -> [DateInterval] {
+      EnergyGlance.relevantIntervals(from: at(10), answer: answer, paired: paired)
+    }
+    let known = try answer()
+    XCTAssertEqual(clues(known, paired: false), [])
+    XCTAssertEqual(clues(nil), [])
+    XCTAssertEqual(clues(EnergyAnswer(address: false, today: known.today, tomorrow: known.tomorrow)), [])
+    XCTAssertEqual(clues(EnergyAnswer(address: true, today: nil, tomorrow: nil)), [])
+    // Prices, but no cheapest block.
+    let flat = EnergyAnswer.Day(day: "2026-11-23", average: 0.2, cheapest: nil, hours: known.today?.hours ?? [])
+    XCTAssertEqual(clues(EnergyAnswer(address: true, today: flat, tomorrow: nil)), [])
   }
 
   // MARK: Today, next appointment, dinner, tasks

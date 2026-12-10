@@ -6,8 +6,9 @@
  * A tap selects the bar under the finger; a horizontal drag follows the
  * finger; each new bar gives one selection tick. A vertical swipe goes to the
  * ScrollView (`failOffsetY`). The label stays after release and closes on a
- * second tap on the same bar; the screen clears it when the period or unit
- * changes. The whole column is the hit area.
+ * second tap on the same bar; the screen clears it on a tap beside the chart
+ * (`EnergyChartDismiss`) and when the period or unit changes. The whole column
+ * is the hit area.
  *
  * For VoiceOver the chart is one adjustable element: its summary is the
  * label, swiping up or down steps through the bars, and the selected bar's
@@ -18,9 +19,11 @@ import { type ReactNode, useRef, useState } from 'react'
 import {
   type AccessibilityActionEvent,
   type LayoutChangeEvent,
+  type StyleProp,
   StyleSheet,
   Text,
   View,
+  type ViewStyle,
 } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 
@@ -40,6 +43,7 @@ export function EnergyChartTouch({
   spoken,
   callout,
   lineEnd,
+  onCalloutHeight,
   children,
   testID,
 }: {
@@ -57,6 +61,8 @@ export function EnergyChartTouch({
   callout: { value: string; period: string } | null
   /** Where the line from the label ends, from the plot's top, for a bar. */
   lineEnd: (index: number) => number
+  /** The label's measured height, so the card's header can make room for it. */
+  onCalloutHeight?: (height: number) => void
   children: ReactNode
   testID?: string
 }) {
@@ -128,6 +134,8 @@ export function EnergyChartTouch({
       <GestureDetector gesture={gesture}>
         <View
           collapsable={false}
+          // Keeps a tap on the chart from reaching EnergyChartDismiss.
+          onStartShouldSetResponder={() => true}
           onLayout={(event: LayoutChangeEvent) =>
             setWidth(event.nativeEvent.layout.width)
           }
@@ -157,9 +165,10 @@ export function EnergyChartTouch({
             pointerEvents="none"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
-            onLayout={(event: LayoutChangeEvent) =>
+            onLayout={(event: LayoutChangeEvent) => {
               setCalloutWidth(event.nativeEvent.layout.width)
-            }
+              onCalloutHeight?.(event.nativeEvent.layout.height)
+            }}
             style={[
               styles.callout,
               { left, backgroundColor: tokens.surface2 },
@@ -174,6 +183,34 @@ export function EnergyChartTouch({
           </View>
         </>
       ) : null}
+    </View>
+  )
+}
+
+/**
+ * Around a screen's cards: a tap beside the chart closes the open label. A
+ * button, a row or a chart inside takes its own tap, and a scroll takes the
+ * touch over, so neither of those closes it here.
+ */
+export function EnergyChartDismiss({
+  active,
+  onDismiss,
+  style,
+  children,
+}: {
+  active: boolean
+  onDismiss: () => void
+  style?: StyleProp<ViewStyle>
+  children: ReactNode
+}) {
+  return (
+    <View
+      testID="energy-chart-dismiss"
+      onStartShouldSetResponder={() => active}
+      onResponderRelease={onDismiss}
+      style={style}
+    >
+      {children}
     </View>
   )
 }

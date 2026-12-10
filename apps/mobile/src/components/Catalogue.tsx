@@ -63,9 +63,12 @@ export function CatalogueStrip() {
 
 const styles = StyleSheet.create({
   stripWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  // A long name at the largest text size is wider than a small phone: the chip
+  // and its label shrink to the row, so the name wraps inside the screen.
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
     gap: 6,
     paddingVertical: 6,
     paddingLeft: 6,
@@ -80,5 +83,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipLabel: { ...TYPE.footnoteStrong },
+  chipLabel: { ...TYPE.footnoteStrong, flexShrink: 1 },
 })

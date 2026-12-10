@@ -13,20 +13,34 @@
  * The accent here is ink, not a tint (ADR-0017): the front door belongs to no
  * Module, and a teal Sign in would be claiming you had already arrived
  * somewhere.
+ *
+ * The buttons stay at the bottom while the words scroll behind them. At the
+ * accessibility text sizes they would fill the screen and leave no room for the
+ * words, so there they scroll along, after the catalogue (APP-1466).
  */
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { CatalogueStrip } from '../../src/components/Catalogue'
 import { WelcomeActions } from '../../src/components/WelcomeActions'
 import { useI18n } from '../../src/i18n'
 import { TYPE, useTokens } from '../../src/theme/tokens'
+import { isAccessibilityTextSize } from '../../src/ui/text-scale'
 import { useHideSplash } from '../../src/useHideSplash'
 
 export default function Welcome() {
   const tokens = useTokens()
   const { t } = useI18n()
   const onLayout = useHideSplash()
+  const actionsScroll = isAccessibilityTextSize(
+    useWindowDimensions().fontScale,
+  )
 
   return (
     <SafeAreaView
@@ -60,11 +74,15 @@ export default function Welcome() {
           </Text>
           <CatalogueStrip />
         </View>
+
+        {actionsScroll ? <WelcomeActions /> : null}
       </ScrollView>
 
-      <View style={styles.actions}>
-        <WelcomeActions />
-      </View>
+      {actionsScroll ? null : (
+        <View style={styles.actions}>
+          <WelcomeActions />
+        </View>
+      )}
     </SafeAreaView>
   )
 }

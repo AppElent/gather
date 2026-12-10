@@ -1,7 +1,7 @@
 ---
 type: runbook
-description: Read when running gather's checks, starting the web app, or verifying a web change.
-version: 2.0.1
+description: Read when running gather's checks, starting the web app, running it on a local Convex backend in a worktree, or verifying a web change.
+version: 2.2.0
 ---
 
 # Verify gather
@@ -52,9 +52,101 @@ commit and report the pre-existing failures with evidence.
 
 `pnpm dev:watch` runs Vite with continuous Convex sync; `pnpm dev:all` pushes
 once. Confirm which Convex deployment `.env.local` points at before runtime
-writes: every worktree shares the dev deployment named in Infisical `dev`. Test
+writes: the worktree hook and `pnpm env:apply local` name the dev deployment from
+Infisical `dev` there, which every worktree shares. An agent uses
+[a local backend](#a-local-backend-in-a-worktree) instead. Test
 login needs a `pk_test_…` Clerk key and `VITE_TEST_USER_*` (local only);
 Settings → Sample data (dev, and previews while `enable-sample-data` is `true` in
 Infisical `staging`) loads the Sample household around the signed-in account.
+
+### A local backend in a worktree
+
+Runs the web app on an anonymous Convex backend of the worktree's own, without
+touching shared dev. Type each command on its own: the
+[Convex guard](../../.claude/hooks/convex-local-guard.mjs) asks for a prompt on
+pipes, `&&`, quotes and other flags.
+
+1. Prepare the worktree, with or without the files the worktree hook writes:
+
+   ```sh
+   pnpm local:prepare
+   ```
+
+   It fills `.env.local` from Infisical and removes every name that selects a
+   cloud deployment. When the worktree is on another disk than the temporary
+   folder (`~/Developer/.worktrees` is its own volume), it links `.convex` to a
+   folder there; without that link the first start fails with `EXDEV`. It also
+   moves a stopped backend off a port that something else took
+   ([below](#when-another-worktree-has-the-port)).
+2. Start the backend in the background and leave it running:
+
+   ```sh
+   CONVEX_AGENT_MODE=anonymous npx convex dev
+   ```
+
+   It serves `http://127.0.0.1:3210`, or the next free port, and writes that
+   address to `.env.local`. On a new backend the first push stops because
+   `CLERK_JWT_ISSUER_DOMAIN` is not set; step 3 fixes that.
+3. Once step 2 printed its address, set the three variables. `env set` needs the
+   running backend, and a backend keeps them. None is secret: the issuer is the
+   Clerk development instance.
+
+   ```sh
+   CONVEX_AGENT_MODE=anonymous npx convex env set CLERK_JWT_ISSUER_DOMAIN https://calm-cricket-82.clerk.accounts.dev
+   ```
+
+   ```sh
+   CONVEX_AGENT_MODE=anonymous npx convex env set MCP_RESOURCE_URLS none
+   ```
+
+   ```sh
+   CONVEX_AGENT_MODE=anonymous npx convex env set ENABLE_SAMPLE_DATA true
+   ```
+
+   The running `convex dev` pushes again by itself and prints
+   `Convex functions ready!`. Wait for that line.
+4. Load the [Sample household](../contracts/seed-data.md) for the test user,
+   with hourly energy. Run it again for a fresh one:
+
+   ```sh
+   pnpm local:seed
+   ```
+
+   It seeds only this worktree's own backend, and stops when another one or
+   none answers on the address in `.env.local`.
+
+5. Start the web app in the background, open the address it prints, and sign in
+   with "Dev: log in as test user":
+
+   ```sh
+   pnpm dev
+   ```
+
+Stop both background commands when you are done. `pnpm env:apply local` puts the
+shared dev deployment back in `.env.local`: stop the backend, then start again
+at step 1. The Convex CLI regenerates `convex/_generated`; commit that only with
+a change in `convex/`.
+
+The phone app runs on this backend too, on the iOS simulator:
+[the simulator app on a local backend](mobile-verification.md#the-simulator-app-on-a-local-backend).
+
+#### When another worktree has the port
+
+Every worktree's backend has the same name and takes the first free port, so
+after a stop another worktree's backend can have your earlier one. `pnpm
+local:seed` then says that the address "is not this worktree's backend", and
+`convex dev` says "A local backend is still running on port …" or "Local
+backend did not start on port …". Leave the other backend running:
+
+1. Run `pnpm local:prepare`. It gives your backend two free ports and prints
+   `Backend port: moved from … to …`. The data and the keys stay. Do not open
+   `.convex/local/default/config.json` for this: it holds the admin key and the
+   instance secret.
+2. Start the backend again (step 2 above). It writes the new address to
+   `.env.local` and keeps the variables of step 3.
+3. Start `pnpm dev` again, and `pnpm local:phone` when you use it; both still
+   have the earlier address.
+
+### When a runtime pass is needed
 
 Documentation-only changes need the checks and a link check, not a runtime pass.

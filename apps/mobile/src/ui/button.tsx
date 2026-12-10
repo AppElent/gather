@@ -2,7 +2,9 @@
  * The app's button: the weights of action a screen needs, from the front door
  * to Account and the Group forms. Reach for this before writing another.
  *
- * Every variant is a pill (`RADIUS.pill`).
+ * Every variant is a pill. A label that wraps is centred and keeps the corners
+ * of a one-line button (`cornerRadius`): a full pill grows rounder with each
+ * line, until its curve cuts through the first letters.
  *
  * `primary` is filled with `tokens.accent` and labelled in `tokens.onAccent`.
  * On a Module's screen it takes that Module's `group`, so its primary button
@@ -27,11 +29,24 @@ import {
   type StyleProp,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type ViewStyle,
 } from 'react-native'
 
-import { type ModuleGroup, RADIUS, TYPE, useTokens } from '../theme/tokens'
+import { type ModuleGroup, TYPE, useTokens } from '../theme/tokens'
+
+const PADDING_VERTICAL = 15
+const GHOST_PADDING_VERTICAL = 11
+
+/**
+ * Half the height of a one-line button, border included, so one line is a pill
+ * and more lines are a rounded rectangle with the same corners.
+ */
+function cornerRadius(fontScale: number, paddingVertical: number): number {
+  const line = TYPE.bodyStrong.lineHeight * fontScale
+  return Math.ceil(line / 2 + paddingVertical + 1)
+}
 
 interface ButtonProps {
   label: string
@@ -63,6 +78,9 @@ export function Button({
   labelColor,
 }: ButtonProps) {
   const tokens = useTokens(group)
+  const { fontScale } = useWindowDimensions()
+  const paddingVertical =
+    variant === 'ghost' ? GHOST_PADDING_VERTICAL : PADDING_VERTICAL
   const inert = disabled || busy
 
   const surface =
@@ -95,7 +113,10 @@ export function Button({
       accessibilityState={{ disabled: inert, busy }}
       style={({ pressed }) => [
         styles.base,
-        variant === 'ghost' && styles.ghost,
+        {
+          paddingVertical,
+          borderRadius: cornerRadius(fontScale, paddingVertical),
+        },
         surface,
         pressed && !inert && styles.pressed,
         inert && styles.inert,
@@ -113,14 +134,11 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: RADIUS.pill,
-    paddingVertical: 15,
     paddingHorizontal: 18,
     alignItems: 'center',
   },
-  ghost: { paddingVertical: 11 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  label: { ...TYPE.bodyStrong },
+  label: { ...TYPE.bodyStrong, flexShrink: 1, textAlign: 'center' },
   pressed: { opacity: 0.82 },
   inert: { opacity: 0.5 },
 })

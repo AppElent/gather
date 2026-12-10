@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing Group deletion, account deletion, or any table a Group owns.
-version: 3.8.0
+version: 3.9.0
 status: current
 ---
 
@@ -169,8 +169,12 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   Names that look like more than a product (an email address, a URL, a run of
   four or more digits, more than six words) are never sent or cached. A
   Group's aisle corrections (`groceryCategoryOverrides`) are in the cascade
-  with its other content, and so are its Staples (`groceryStaples`, APP-314)
-  and the Pantry rows they were copied from (`pantryEntries`).
+  with its other content, and so are its Staples (`groceryStaples`, APP-314),
+  the Pantry rows they were copied from (`pantryEntries`), and the store
+  products it chose for its grocery names (`groceryRetailerProducts`,
+  APP-1185). Deleting a grocery list keeps those products: they belong to the
+  name, for every list of the Group. The AH login never reaches Convex; the
+  phone forgets it when the person signs out or deletes their account.
 - **Account deletion is Convex first, Clerk second**, in scheduled steps, one
   Group per step (`convex/accounts.ts`, `convex/cascade.ts`).
 - **A solo Group dies with the person; a shared Group they only leave.** What

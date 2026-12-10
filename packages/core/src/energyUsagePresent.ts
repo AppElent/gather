@@ -713,9 +713,17 @@ export function usageWeekRange(week: string, locale: string): string {
   return `${shortDay(days[0] as string, locale)} – ${shortDay(days[6] as string, locale)}`
 }
 
+/** "Week 50", or "Week 50, 2025" with its ISO year. */
+function usageWeekName(week: string, words: EnergyWords, withYear = false): string {
+  const name = fmt(words.usage.weekNumber, { n: energyWeekNumber(week) })
+  return withYear ? `${name}, ${week.slice(0, 4)}` : name
+}
+
 /**
  * The stepper's title and its line under it: the day with Vandaag or
  * Gisteren, the week's dates with its number, the month with Lopende maand.
+ * A day or week of another year names that year there. `short` is for a small
+ * screen with larger text: "Wo 9 dec".
  */
 export function usagePeriodTitle(
   kind: UsagePeriodKind,
@@ -723,26 +731,40 @@ export function usagePeriodTitle(
   today: string,
   words: EnergyWords,
   locale: string,
+  short = false,
 ): { label: string; sub: string | null } {
   const usage = words.usage
   if (kind === 'day') {
     return {
-      label: capitalise(formatEnergyDate(period, locale, 'weekdayDayMonth')),
+      label: capitalise(
+        formatEnergyDate(
+          period,
+          locale,
+          short ? 'weekdayDayMonthShort' : 'weekdayDayMonth',
+        ),
+      ),
       sub:
         period === today
           ? usage.today
           : period === addDays(today, -1)
             ? usage.yesterday
-            : null,
+            : period.slice(0, 4) === today.slice(0, 4)
+              ? null
+              : period.slice(0, 4),
     }
   }
   if (kind === 'week') {
-    const n = energyWeekNumber(period)
+    const thisWeek = energyWeekOf(today)
     return {
       label: usageWeekRange(period, locale),
-      sub: fmt(period === energyWeekOf(today) ? usage.weekRunning : usage.weekNumber, {
-        n,
-      }),
+      sub:
+        period === thisWeek
+          ? fmt(usage.weekRunning, { n: energyWeekNumber(period) })
+          : usageWeekName(
+              period,
+              words,
+              period.slice(0, 4) !== thisWeek.slice(0, 4),
+            ),
     }
   }
   return {
@@ -803,7 +825,7 @@ export function usageComparePlan(
         key: 'yearEarlier',
         period: earlier,
         label: usage.compareYearEarlier,
-        sub: `${usageWeekday(earlier, locale)} ${formatEnergyDate(earlier, locale, 'dayMonthYear')}`,
+        sub: `${usageWeekday(earlier, locale)} ${formatEnergyDate(earlier, locale, 'dayMonthShortYear')}`,
         what: lowerFirst(usage.compareYearEarlier),
       },
     ]
@@ -811,14 +833,14 @@ export function usageComparePlan(
   if (kind === 'week') {
     const previous = addEnergyWeeks(period, -1)
     const earlier = energyWeekYearEarlier(period)
-    const label = (week: string, withYear: boolean) => {
-      const name = fmt(usage.weekNumber, { n: energyWeekNumber(week) })
-      return withYear ? `${name}, ${week.slice(0, 4)}` : name
-    }
     return [
-      { key: 'current', period, label: label(period, false) },
-      { key: 'previous', period: previous, label: label(previous, false) },
-      { key: 'yearEarlier', period: earlier, label: label(earlier, true) },
+      { key: 'current', period, label: usageWeekName(period, words) },
+      { key: 'previous', period: previous, label: usageWeekName(previous, words) },
+      {
+        key: 'yearEarlier',
+        period: earlier,
+        label: usageWeekName(earlier, words, true),
+      },
     ].map((row) => ({
       ...row,
       key: row.key as UsageCompareRow['key'],
@@ -836,15 +858,28 @@ export function usageComparePlan(
   })
 }
 
-/** Vergeleken's title: cut at the running hour or day, else plain. */
-export function usageCompareTitle(cut: UsageCut, words: EnergyWords): string {
+/**
+ * Vergeleken's title: cut at the running hour or day, else plain. A week is
+ * cut at a weekday ("t/m donderdag"): "1 t/m 4" would read as dates.
+ */
+export function usageCompareTitle(
+  cut: UsageCut,
+  kind: UsagePeriodKind,
+  today: string,
+  words: EnergyWords,
+  locale: string,
+): string {
   if (cut.hours !== null) {
     return fmt(words.usage.compareUntilHour, {
       hour: `${String(cut.hours).padStart(2, '0')}:00`,
     })
   }
   if (cut.days !== null) {
-    return fmt(words.usage.compareUntilDay, { day: cut.days })
+    return kind === 'week'
+      ? fmt(words.usage.compareUntilWeekday, {
+          weekday: usageWeekday(today, locale),
+        })
+      : fmt(words.usage.compareUntilDay, { day: cut.days })
   }
   return words.usage.compareTitle
 }

@@ -285,8 +285,13 @@ describe('periods', () => {
     const say = (kind: 'day' | 'week' | 'month', period: string) =>
       usagePeriodTitle(kind, period, DAY, nl.energy, 'nl')
     expect(say('day', DAY)).toEqual({ label: 'Woensdag 9 december', sub: 'Vandaag' })
+    // A small screen with larger text.
+    expect(usagePeriodTitle('day', DAY, DAY, nl.energy, 'nl', true).label).toBe('Wo 9 dec')
     expect(say('day', '2026-12-08').sub).toBe('Gisteren')
     expect(say('day', '2026-12-01').sub).toBeNull()
+    // Another year is named: "Dinsdag 9 december" alone could be any year.
+    expect(say('day', '2025-12-09')).toEqual({ label: 'Dinsdag 9 december', sub: '2025' })
+    expect(say('week', '2025-W50').sub).toBe('Week 50, 2025')
     expect(say('week', '2026-W49')).toEqual({ label: '30 nov – 6 dec', sub: 'Week 49' })
     expect(say('week', '2026-W50').sub).toBe('Week 50, lopend')
     expect(say('month', '2026-12')).toEqual({ label: 'December 2026', sub: 'Lopende maand' })
@@ -297,14 +302,23 @@ describe('periods', () => {
     expect(plan.map((row) => row.period)).toEqual([DAY, '2026-12-02', '2025-12-10'])
     expect(plan[1]?.label).toBe('Vorige woensdag')
     expect(plan[1]?.what).toBe('vorige woensdag')
-    expect(plan[2]?.sub).toBe('woensdag 10 december 2025')
+    expect(plan[2]?.sub).toBe('woensdag 10 dec 2025')
     const weeks = usageComparePlan('week', '2026-W50', DAY, nl.energy, 'nl')
     expect(weeks.map((row) => row.label)).toEqual(['Week 50', 'Week 49', 'Week 50, 2025'])
     const months = usageComparePlan('month', '2026-12', DAY, en.energy, 'en')
     expect(months.map((row) => row.period)).toEqual(['2026-12', '2026-11', '2025-12'])
-    expect(usageCompareTitle({ hours: 19, days: null }, nl.energy)).toBe('Vergeleken, t/m 19:00')
-    expect(usageCompareTitle({ hours: null, days: 9 }, nl.energy)).toBe('Vergeleken, 1 t/m 9')
-    expect(usageCompareTitle({ hours: null, days: null }, nl.energy)).toBe('Vergeleken')
+    expect(usageCompareTitle({ hours: 19, days: null }, 'day', DAY, nl.energy, 'nl')).toBe('Vergeleken, t/m 19:00')
+    expect(usageCompareTitle({ hours: null, days: 9 }, 'month', DAY, nl.energy, 'nl')).toBe(
+      'Vergeleken, 1 t/m 9',
+    )
+    // A week is cut at a weekday, not at "1 t/m 3".
+    expect(usageCompareTitle({ hours: null, days: 3 }, 'week', DAY, nl.energy, 'nl')).toBe(
+      'Vergeleken, t/m woensdag',
+    )
+    expect(usageCompareTitle({ hours: null, days: 3 }, 'week', DAY, en.energy, 'en')).toBe(
+      'Compared, up to Wednesday',
+    )
+    expect(usageCompareTitle({ hours: null, days: null }, 'week', DAY, nl.energy, 'nl')).toBe('Vergeleken')
   })
 
   test('an empty period says why', () => {

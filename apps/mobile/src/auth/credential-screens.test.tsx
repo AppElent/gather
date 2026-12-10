@@ -58,6 +58,7 @@ vi.mock('react-native', async () => {
     Pressable,
     TextInput,
     StyleSheet: { create: <T,>(styles: T) => styles },
+    useWindowDimensions: () => ({ fontScale: 1 }),
     Platform: { OS: 'ios' },
   }
 })

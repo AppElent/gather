@@ -79,16 +79,13 @@ struct CardsScreen: View {
   }
 }
 
-/// A row: the Catalog's brand colour as the logo tile, the store, the holder.
+/// A row: the card's logo tile, the store, the holder.
 struct CardRow: View {
   let card: LoyaltyCard
 
   var body: some View {
     HStack(spacing: 8) {
-      RoundedRectangle(cornerRadius: 9)
-        .fill(card.brandRGB.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? Theme.teal)
-        .frame(width: 28, height: 28)
-        .accessibilityHidden(true)
+      CardTile(card: card)
       VStack(alignment: .leading, spacing: 0) {
         Text(card.storeName).lineLimit(1)
         if let holder = card.holder, !holder.isEmpty {
@@ -97,6 +94,30 @@ struct CardRow: View {
       }
     }
     .frame(minHeight: Theme.minTarget)
+  }
+}
+
+/// The card's Catalog logo (APP-1273), from the widget extension this app
+/// embeds. A card without one keeps its brand colour. Decorative: the row
+/// reads the store's name.
+struct CardTile: View {
+  let card: LoyaltyCard
+
+  var body: some View {
+    tile
+      .frame(width: 28, height: 28)
+      .clipShape(RoundedRectangle(cornerRadius: 9))
+      .accessibilityHidden(true)
+  }
+
+  @ViewBuilder private var tile: some View {
+    if let url = RetailerLogo.url(for: card.catalogKey, embeddedIn: .main),
+      let logo = UIImage(contentsOfFile: url.path)
+    {
+      Image(uiImage: logo).resizable().scaledToFill()
+    } else {
+      card.brandRGB.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? Theme.teal
+    }
   }
 }
 

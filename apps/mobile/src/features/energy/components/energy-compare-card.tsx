@@ -43,18 +43,15 @@ export function EnergyCompareCard({
       <Text style={[TYPE.bodyStrong, { color: tokens.ink }]}>{title}</Text>
       {rows.map((row, index) => (
         <View key={row.key} style={styles.row}>
-          <View style={styles.head}>
-            <Text style={[TYPE.subhead, styles.flex, { color: tokens.ink }]}>
-              {row.label}
-              {row.sub ? (
-                <Text style={{ color: tokens.muted }}>{` · ${row.sub}`}</Text>
-              ) : null}
-            </Text>
-            <Text style={[TYPE.subhead, TABULAR, { color: tokens.ink }]}>
-              {usageCompareValue(row, words, locale)}
-            </Text>
+          <View style={styles.label}>
+            <Text style={[TYPE.subhead, { color: tokens.ink }]}>{row.label}</Text>
+            {row.sub ? (
+              <Text style={[TYPE.footnote, { color: tokens.muted }]}>
+                {row.sub}
+              </Text>
+            ) : null}
           </View>
-          <View style={[styles.track, { backgroundColor: tokens.surface2 }]}>
+          <View style={styles.track}>
             <View
               style={[
                 styles.fill,
@@ -66,6 +63,11 @@ export function EnergyCompareCard({
               ]}
             />
           </View>
+          <Text
+            style={[TYPE.subhead, TABULAR, styles.value, { color: tokens.ink }]}
+          >
+            {usageCompareValue(row, words, locale)}
+          </Text>
         </View>
       ))}
       {sentence ? (
@@ -83,9 +85,10 @@ const styles = StyleSheet.create({
     paddingBottom: SPACE[3],
     gap: SPACE[2],
   },
-  row: { gap: SPACE[1] },
-  head: { flexDirection: 'row', alignItems: 'baseline', gap: SPACE[2] },
-  flex: { flex: 1 },
-  track: { height: 8, borderRadius: 4, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4 },
+  // Fixed shares, so the three bars share one start and one scale.
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  label: { width: '34%' },
+  track: { flex: 1 },
+  fill: { height: 14, borderRadius: 4 },
+  value: { width: '27%', fontWeight: '600', textAlign: 'right' },
 })
