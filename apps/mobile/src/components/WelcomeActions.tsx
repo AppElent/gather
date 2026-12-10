@@ -73,12 +73,15 @@ const styles = StyleSheet.create({
   wrap: { gap: 10 },
   dev: { marginTop: 6, gap: 4 },
   rule: { height: StyleSheet.hairlineWidth, marginBottom: 6 },
+  // Large text does not fit on one line: the button drops below the badge, and
+  // shrinks to the width of the row so its label wraps inside the screen.
   devRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  devButton: { paddingHorizontal: 10 },
+  devButton: { paddingHorizontal: 10, flexShrink: 1 },
   badge: {
     borderWidth: 1,
     borderRadius: RADIUS.pill,
