@@ -64,6 +64,46 @@ describe('prepareEnvFile', () => {
     expect(read()).toBe(HEADER + CLERK + LOCAL)
   })
 
+  describe('when Infisical fails', () => {
+    const OTHER = 'OTHER=mine\n'
+    const COMMENT = '# Deployment used by `npx convex dev`\n'
+    const failure = new Error('Infisical login expired')
+
+    it.each([
+      ['only local names', COMMENT + LOCAL, COMMENT + LOCAL],
+      ['local and other names', OTHER + LOCAL, OTHER + LOCAL],
+      ['only cloud names', COMMENT + CLOUD, COMMENT],
+      ['cloud and other names', OTHER + CLOUD, OTHER],
+      [
+        'one cloud name among local ones',
+        `${OTHER}${LOCAL}CONVEX_URL=https://some-cloud-1.convex.cloud\n`,
+        OTHER,
+      ],
+    ])('puts back a file with %s', async (_name, before, after) => {
+      writeFileSync(envFile, before)
+      await expect(
+        prepareEnvFile(root, async () => {
+          throw failure
+        }),
+      ).rejects.toBe(failure)
+      expect(read()).toBe(after)
+    })
+
+    it.each([
+      ['no file', undefined],
+      ['a file with nothing but cloud names', CLOUD],
+    ])('leaves no file behind after %s', async (_name, before) => {
+      if (before) writeFileSync(envFile, before)
+      await expect(
+        prepareEnvFile(root, async () => {
+          writeFileSync(envFile, HEADER + CLERK)
+          throw failure
+        }),
+      ).rejects.toBe(failure)
+      expect(existsSync(envFile)).toBe(false)
+    })
+  })
+
   it('changes nothing the second time', async () => {
     writeFileSync(envFile, HEADER + CLERK + LOCAL)
     await prepareEnvFile(root, vi.fn())
