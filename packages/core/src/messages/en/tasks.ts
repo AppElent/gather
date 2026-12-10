@@ -797,8 +797,21 @@ export const tasks = {
     ah: {
       push: 'To AH',
       pushLabel: 'Put the list on My list in the AH app',
-      linked: 'AH account linked',
+      linked: 'Linked',
       linkedSince: 'On this phone since {date}',
+      linkedHere: 'Linked · this phone',
+      lastPush: {
+        one: 'Put on My list · {when} · {count} item',
+        other: 'Put on My list · {when} · {count} items',
+      },
+      store: 'Store',
+      storeNone: 'None',
+      storeFooter: 'With store Albert Heijn the list gets the To AH button.',
+      account: 'Your AH account',
+      link: 'Link your AH account',
+      linkSub: 'Put lists on My list in the AH app',
+      accountFooter:
+        'Only for you and only on this phone. Nobody else in {group} sees your AH account.',
       explainTitle: 'Groceries to My list',
       explainBody:
         'Log in to Albert Heijn. After that, one tap puts your list on My list in the AH app, and the hand scanner loads it after your Bonus card.',
@@ -829,10 +842,14 @@ export const tasks = {
       pasteInvalid: 'This link is not from AH or has expired. Log in again.',
       pasteSubmit: 'Link',
       pushSubmit: { one: 'Put {count} on My list', other: 'Put {count} on My list' },
-      pushSummary: {
-        one: '{count} item to My list, as text',
-        other: '{count} items to My list, as text',
+      reviewSummary: {
+        one: '{count} item to My list · {products} with a product · {texts} as text',
+        other:
+          '{count} items to My list · {products} with a product · {texts} as text',
       },
+      asText: 'As text',
+      pickProduct: 'Choose product',
+      rowLabel: '{name}, quantity {quantity}, {product}',
       pushFoot:
         'Not an Albert Heijn feature; it can stop working. Checked items are not sent.',
       pushing: 'Sending…',
@@ -843,22 +860,63 @@ export const tasks = {
       },
       doneBody:
         'In the store, scan your Bonus card; the hand scanner loads My list. What was already on My list is still there.',
+      openApp: 'Open the AH app',
       failTitle: 'AH did not accept the list.',
       failBody:
         'This is not an Albert Heijn feature, and AH changed something or cannot be reached right now. Your list in Gather has not changed.',
       partial: '{done} of {count} are on My list.',
       fallbackTitle: 'Get it on My list anyway',
+      openProducts: {
+        one: 'Open {count} product in the AH app',
+        other: 'Open {count} products in the AH app',
+      },
+      openProductsSub: 'Through an AH link, without logging in to Gather',
+      openPart: 'Open part {part} of {parts}',
       copyText: {
-        one: 'Share {count} item as text',
-        other: 'Share {count} items as text',
+        one: 'Copy {count} item as text',
+        other: 'Copy {count} items as text',
+      },
+      copied: {
+        one: '{count} item copied',
+        other: '{count} items copied',
       },
       retryTitle: 'Or try again',
       relogin: 'Log in to AH again',
       reloginSub: 'AH asked you to log in again',
+      unlinkedTitle: 'Link your AH account first',
+      unlinkedBody: {
+        one: 'Then {count} item goes to My list at once, even without a product.',
+        other:
+          'Then all {count} items go to My list at once, including those without a product.',
+      },
+      withoutLink: 'Or without linking',
+      pickerTitle: 'AH products',
+      pickerCount: '{shown} of {total}',
+      sendAsText: 'Send as text',
+      sendAsTextSub: '"{name}" goes on My list as text',
+      choose: 'Choose this product',
+      pickerFoot:
+        'Prices and Bonus are current and may differ in your store. Your choice applies to {name} across {group}.',
+      bonus: 'Bonus',
+      noResults: 'No AH product for "{query}"',
+      noResultsSub: 'Check the spelling or search for a shorter name.',
+      offline: 'No connection',
+      offlineSub:
+        'Search works again when you are online. Until then {name} is sent as text.',
+      searchFailed: 'Cannot search AH products right now',
+      searchFailedSub:
+        'AH gave no answer Gather can read. Until then {name} is sent as text.',
+      clearQuery: 'Clear',
+      itemProduct: 'AH product',
+      itemProductNone: 'Not chosen yet',
+      itemProductBy: '{product} · chosen by {name}',
+      itemProductFoot:
+        'To AH sends {quantity} × {title}. A weight or volume becomes 1 × the product.',
+      unlinkProduct: 'Stop linking',
       unlink: 'Unlink',
       unlinkTitle: 'Unlink AH account?',
       unlinkBody:
-        'Gather forgets your AH login on this phone. My list in the AH app stays.',
+        'Gather forgets your AH login on this phone. My list in the AH app and your chosen products stay.',
       nothing: 'Nothing to send',
       nothingSub: 'Every item is checked. Add something or put an item back.',
     },

@@ -9,13 +9,22 @@
  *
  * The action row starts shopping mode (APP-315), and opens In stock
  * (APP-314) and Recent; Shop and Recent only on a list Gather can write to.
+ * A list for Albert Heijn has Naar AH there instead of Recent, which is then
+ * in the ⋯ menu, and under the row when this phone last sent it (APP-1185).
  * Under it, the "Maybe needed" strip (APP-311). Under Checked, the repeating
  * items that wait for their next date: Coming back later (APP-987).
  */
 import { useRouter } from 'expo-router'
 import { type ReactNode, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 
+import { type AhLastPush, ahPushWhen } from '../../features/ah/ah-last-push'
 import { haptics } from '../../feedback/haptics'
 import { fmt, plural, useI18n } from '../../i18n'
 import type { Glyph } from '../../theme/glyph'
@@ -39,6 +48,9 @@ import {
 import { useTaskActions } from './store'
 import type { Task, TaskList } from './types'
 
+/** The narrowest phone whose action row fits Shop's icon beside Naar AH. */
+const THREE_PILLS_WIDTH = 390
+
 export function GroceryListBody({
   list,
   tasks,
@@ -49,6 +61,8 @@ export function GroceryListBody({
   onUndoable,
   onOpen,
   onItemAction,
+  onNaarAh,
+  lastPush = null,
 }: {
   list: TaskList
   tasks: readonly Task[]
@@ -72,6 +86,10 @@ export function GroceryListBody({
   onOpen: (task: Task) => void
   /** A waiting item's Move to list and Delete, as the list's sheets do them. */
   onItemAction: (task: Task, action: WaitingRowAction) => void
+  /** Opens Naar AH, on a list for Albert Heijn only. */
+  onNaarAh?: () => void
+  /** When this phone last put the list on Mijn lijst. */
+  lastPush?: AhLastPush | null
 }) {
   const tokens = useTokens('kitchen')
   const { t, locale } = useI18n()
@@ -92,7 +110,18 @@ export function GroceryListBody({
     ),
   )
   const sections = aisleSections(open, list.aisleOrder)
+  // Three pills on one row: on a small phone Shop is down to its word.
+  const { width } = useWindowDimensions()
+  const slim = onNaarAh !== undefined && width < THREE_PILLS_WIDTH
   const waiting = waitingItems(tasks, today)
+
+  const when = lastPush
+    ? ahPushWhen(lastPush.at, Date.now(), locale, g.suggestions.ago)
+    : ''
+  const lastPushLine = plural(locale, lastPush?.count ?? 0, {
+    one: fmt(g.ah.lastPush.one, { when }),
+    other: fmt(g.ah.lastPush.other, { when }),
+  })
 
   // Each checked item comes back as an open copy, so what was bought stays
   // in the history the suggestions learn from (APP-427); its checked row
@@ -133,28 +162,42 @@ export function GroceryListBody({
             style={({ pressed }) => [
               styles.pill,
               styles.shop,
+              onNaarAh ? styles.narrow : null,
               { backgroundColor: tokens.accent, opacity: pressed ? 0.85 : 1 },
             ]}
           >
-            <UI_ICONS.Cart
-              size={18}
-              color={tokens.onAccent}
-              strokeWidth={2.2}
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-            />
+            {slim ? null : (
+              <UI_ICONS.Cart
+                size={18}
+                color={tokens.onAccent}
+                strokeWidth={2.2}
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+              />
+            )}
             <Text style={[styles.shopLabel, { color: tokens.onAccent }]}>
               {g.shopping.start}
             </Text>
           </Pressable>
         ) : null}
+        {onNaarAh ? (
+          <ActionPill
+            testID="grocery-naar-ah"
+            glyph={UI_ICONS.ArrowUpRight}
+            label={g.ah.push}
+            accessibilityLabel={g.ah.pushLabel}
+            narrow
+            onPress={onNaarAh}
+          />
+        ) : null}
         <ActionPill
           testID="grocery-in-stock"
+          narrow={onNaarAh !== undefined}
           glyph={UI_ICONS.House}
           label={t.kitchen.inStock.title}
           onPress={() => router.push(moduleHref('/all/groceries/in-stock'))}
         />
-        {list.writable ? (
+        {list.writable && !onNaarAh ? (
           <ActionPill
             testID="grocery-recent"
             glyph={UI_ICONS.Clock}
@@ -167,6 +210,21 @@ export function GroceryListBody({
           />
         ) : null}
       </View>
+
+      {onNaarAh && lastPush ? (
+        <View testID="grocery-last-push" style={styles.lastPush}>
+          <UI_ICONS.Check
+            size={14}
+            color={tokens.muted}
+            strokeWidth={2.4}
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          />
+          <Text style={[styles.lastPushText, { color: tokens.muted }]}>
+            {lastPushLine}
+          </Text>
+        </View>
+      ) : null}
 
       <SuggestionStrip list={list} onUndoable={onUndoable} />
 
@@ -237,11 +295,16 @@ function ActionPill({
   testID,
   glyph: Icon,
   label,
+  accessibilityLabel = label,
+  narrow = false,
   onPress,
 }: {
   testID: string
   glyph: Glyph
   label: string
+  accessibilityLabel?: string
+  /** Less air beside the word, where the row has a third pill to fit. */
+  narrow?: boolean
   onPress: () => void
 }) {
   const tokens = useTokens('kitchen')
@@ -249,10 +312,11 @@ function ActionPill({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       style={({ pressed }) => [
         styles.pill,
+        narrow ? styles.narrow : null,
         {
           backgroundColor: pressed ? tokens.surface2 : tokens.surface,
           borderColor: tokens.hair,
@@ -282,7 +346,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+  narrow: { paddingHorizontal: SPACE[3] },
   pillLabel: { ...TYPE.body },
+  lastPush: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: SPACE[1],
+  },
+  lastPushText: { ...TYPE.footnote, flexShrink: 1 },
   /** Shopping mode's pill: the Kitchen primary, filling the row's rest. */
   shop: { flexGrow: 1, justifyContent: 'center', borderWidth: 0, gap: SPACE[2] },
   shopLabel: { ...TYPE.bodyStrong },

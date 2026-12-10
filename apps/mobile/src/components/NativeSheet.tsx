@@ -42,6 +42,11 @@ export interface NativeSheetProps {
    * choices take effect as they are made (Grocery lists, APP-313).
    */
   doneBar?: boolean
+  /**
+   * A write that must not be interrupted is running (Naar AH's push): Cancel
+   * is off and the sheet cannot be dragged away.
+   */
+  locked?: boolean
 }
 
 export interface SheetConfirm {
@@ -72,6 +77,7 @@ export function NativeSheet({
   confirm,
   cancelBar = false,
   doneBar = false,
+  locked = false,
 }: NativeSheetProps) {
   const ref = useRef<BottomSheetModal>(null)
   const closed = useRef(false)
@@ -108,7 +114,7 @@ export function NativeSheet({
   return (
     <BottomSheetModal
       ref={ref}
-      enablePanDownToClose
+      enablePanDownToClose={!locked}
       enableDynamicSizing={maxHeight === undefined}
       snapPoints={maxHeight ? [`${Math.round(maxHeight * 100)}%`] : undefined}
       onDismiss={handleDismiss}
@@ -124,7 +130,12 @@ export function NativeSheet({
         {doneBar ? (
           <DoneBar title={title} onDone={dismiss} />
         ) : confirm || cancelBar ? (
-          <FormBar title={title} confirm={confirm} onCancel={dismiss} />
+          <FormBar
+            title={title}
+            confirm={confirm}
+            onCancel={dismiss}
+            locked={locked}
+          />
         ) : (
         <View style={styles.heading}>
           {leading}
@@ -198,40 +209,54 @@ function DoneBar({ title, onDone }: { title: string; onDone: () => void }) {
   )
 }
 
+/** Where the Cancel and title bar stops growing with the text size. */
+const CANCEL_BAR_MAX_SCALE = 1.5
+
 function FormBar({
   title,
   confirm,
   onCancel,
+  locked,
 }: {
   title: string
   confirm?: SheetConfirm
   onCancel: () => void
+  locked: boolean
 }) {
   const tokens = useTokens()
   const accent = useTokens(confirm?.group)
   const { t } = useI18n()
   const inert = confirm?.disabled || confirm?.busy
+  // Cancel at the largest text sizes would leave the title one letter.
+  const maxScale = confirm ? undefined : CANCEL_BAR_MAX_SCALE
   return (
     <View style={styles.bar}>
       <Pressable
         testID="sheet-cancel"
         accessibilityRole="button"
         accessibilityLabel={t.common.actions.cancel}
+        accessibilityState={{ disabled: locked }}
+        disabled={locked}
         onPress={onCancel}
         hitSlop={8}
         style={({ pressed }) => [
           styles.barButton,
           { backgroundColor: tokens.surface2 },
+          locked && styles.disabled,
           pressed && styles.pressed,
         ]}
       >
-        <Text style={[styles.barLabel, { color: tokens.ink }]}>
+        <Text
+          maxFontSizeMultiplier={maxScale}
+          style={[styles.barLabel, { color: tokens.ink }]}
+        >
           {t.common.actions.cancel}
         </Text>
       </Pressable>
       <Text
         accessibilityRole="header"
         numberOfLines={1}
+        maxFontSizeMultiplier={maxScale}
         style={[
           styles.barTitle,
           confirm ? styles.barTitleShared : styles.barTitleOpen,

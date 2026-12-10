@@ -22,6 +22,7 @@
 import type { ModuleIconName } from '@gather/core/modules'
 import ArrowDownUp from 'lucide-react-native/icons/arrow-down-up'
 import ArrowUp from 'lucide-react-native/icons/arrow-up'
+import ArrowUpRight from 'lucide-react-native/icons/arrow-up-right'
 import Baby from 'lucide-react-native/icons/baby'
 import Beer from 'lucide-react-native/icons/beer'
 import BookOpen from 'lucide-react-native/icons/book-open'
@@ -40,6 +41,7 @@ import CircleEllipsis from 'lucide-react-native/icons/circle-ellipsis'
 import CircleMinus from 'lucide-react-native/icons/circle-minus'
 import CirclePlus from 'lucide-react-native/icons/circle-plus'
 import Clock from 'lucide-react-native/icons/clock'
+import Copy from 'lucide-react-native/icons/copy'
 import CreditCard from 'lucide-react-native/icons/credit-card'
 import Download from 'lucide-react-native/icons/download'
 import Ellipsis from 'lucide-react-native/icons/ellipsis'
@@ -63,6 +65,7 @@ import Maximize2 from 'lucide-react-native/icons/maximize-2'
 import Minimize2 from 'lucide-react-native/icons/minimize-2'
 import Minus from 'lucide-react-native/icons/minus'
 import NotebookPen from 'lucide-react-native/icons/notebook-pen'
+import Package from 'lucide-react-native/icons/package'
 import Pencil from 'lucide-react-native/icons/pencil'
 import Pin from 'lucide-react-native/icons/pin'
 import Plus from 'lucide-react-native/icons/plus'
@@ -78,6 +81,7 @@ import Sparkles from 'lucide-react-native/icons/sparkles'
 import Store from 'lucide-react-native/icons/store'
 import Sun from 'lucide-react-native/icons/sun'
 import Target from 'lucide-react-native/icons/target'
+import TextLines from 'lucide-react-native/icons/text'
 import Trash2 from 'lucide-react-native/icons/trash-2'
 import TriangleAlert from 'lucide-react-native/icons/triangle-alert'
 import User from 'lucide-react-native/icons/user'
@@ -239,6 +243,14 @@ export const UI_ICONS = {
   Sliders: glyph(SlidersHorizontal, 'slider.horizontal.3'),
   /** A slimme actie: Plan mijn week and its proposals (APP-319). */
   Spark: glyph(Sparkles, 'sparkles'),
+  /** Naar AH: a grocery list to the AH app (APP-1185). */
+  ArrowUpRight: glyph(ArrowUpRight, 'arrow.up.right'),
+  /** A store's product, where there is no picture of it. */
+  Package: glyph(Package, 'shippingbox'),
+  /** A grocery item that goes to a store as plain text. */
+  TextLines: glyph(TextLines, 'text.alignleft'),
+  /** Onto the clipboard. */
+  Copy: glyph(Copy, 'doc.on.doc'),
   /** Ask again for one thing: a new proposal for one day (APP-319). */
   Regenerate: glyph(RotateCw, 'arrow.clockwise'),
 } satisfies Record<string, Glyph>

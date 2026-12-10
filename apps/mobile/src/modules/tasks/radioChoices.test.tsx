@@ -164,6 +164,7 @@ vi.mock('../../theme/tokens', () => ({
 vi.mock('../../ui/inset-list', () => ({
   InsetList: ({ children }: { children: ReactNode }) =>
     createElement('div', null, children),
+  InsetRow: () => null,
   useInsetSeparator: () => ({}),
 }))
 vi.mock('../../ui/module-tile', () => ({

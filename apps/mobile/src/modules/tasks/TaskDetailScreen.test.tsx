@@ -66,6 +66,14 @@ vi.mock('../../theme/tokens', () => ({
 vi.mock('../../ui/card', () => ({
   Card: ({ children }: { children: ReactNode }) => children,
 }))
+vi.mock('../../features/ah/ah-item-row', () => ({ AhItemRow: () => null }))
+vi.mock('../../features/ah/ah-product-picker', () => ({
+  AhProductSheet: () => null,
+}))
+vi.mock('../../features/ah/ah-products', () => ({
+  ahProductLine: () => '',
+  useAhProducts: () => ({ loaded: true, productOf: () => null }),
+}))
 vi.mock('./assignee', () => ({ AssigneeRow: () => null }))
 vi.mock('./components', () => ({
   Checkbox: () => null,
