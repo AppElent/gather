@@ -208,8 +208,9 @@ the same, with `energyShared.tsx` for the card shapes.
 
 ## Data
 
-- **Week:** new query `energyUsage.week({ groupSlug, week: 'YYYY-Www', today })`
-  returning the same `periodValidator` as `month` (7 days). Shared week
+- **Week:** new query `energyUsage.week({ groupSlug, week: 'YYYY-Www', month,
+  today })` returning the same `periodValidator` as `month` (the week's days in
+  that month; a week over two months is asked for twice). Shared week
   helpers in `packages/core` (ISO week of a civil date, its Monday–Sunday).
 - **Comparisons:** a query (`energyUsage.compare`) or fields on each period
   result with three totals: this period, previous, same period last year, each

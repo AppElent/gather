@@ -13,23 +13,24 @@ import {
   type UsageHourRow,
   usageBars,
   usageCallout,
+  usageChartLabel,
   usageComparePlan,
   usageCompareSentence,
-  usageCompareTitle,
   usageCompareWidths,
-  usageCutKwh,
-  usageCutOf,
   usageDaySentence,
   usageDaySlots,
   usageEmptyReason,
+  usageEuroSplit,
   usageEuroTotals,
+  usageEuroTurns,
   usageFirstFocus,
   usageHourSentence,
   usageHourSlots,
   usageMissingHours,
-  usageMissingNote,
+  usageMissingNotes,
   usagePeriodOf,
   usagePeriodTitle,
+  usageUnpricedNote,
 } from './energyUsagePresent'
 import { en } from './messages/en'
 import { nl } from './messages/nl'
@@ -145,6 +146,60 @@ describe('the stacked bar', () => {
     const bars = usageBars(slots, 'euro')
     expect(bars[0]).toMatchObject({ lower: 1, below: 0.5 })
     expect(slots[0]?.exportCents).toBe(4)
+    expect(usageEuroTurns(slots)).toBe(false)
+  })
+
+  test('export that costs money is a cost, import that is paid for is not', () => {
+    // 20 cents of import, and 10 cents charged for sending power back.
+    const slots = usageHourSlots(
+      DAY,
+      [
+        hour(0, { importCents: 20, exportCents: 10, exportKwh: 1 }),
+        hour(1, { importCents: -10, exportCents: 0 }),
+      ],
+      at(2),
+    )
+    const bars = usageBars(slots, 'euro')
+    expect(bars[0]?.lower).toBeCloseTo(2 / 3)
+    expect(bars[0]?.upper).toBeCloseTo(1 / 3)
+    expect(bars[0]?.below).toBe(0)
+    expect(bars[1]).toMatchObject({ lower: 0, upper: 0, below: 0 })
+    expect(bars[1]?.belowGrid).toBeCloseTo(1 / 3)
+    expect(usageEuroTurns(slots)).toBe(true)
+    expect(usageEuroTotals(slots.slice(0, 1))).toEqual({ importCents: 20, exportCents: -10 })
+    const say = (index: number) =>
+      usageCallout(slots[index] as never, 'euro', en.energy, 'en').value
+    expect(say(0)).toBe('€0.20 from the grid · €0.10 for export')
+    expect(say(1)).toBe('€0.10 received for grid power')
+    expect(usageEuroSplit({ importCents: 20, exportCents: -10 }, en.energy, 'en')).toBe(
+      '€0.20 from the grid, €0.10 paid for export.',
+    )
+    expect(usageEuroSplit({ importCents: 20, exportCents: 5 }, en.energy, 'en')).toBe(
+      '€0.20 from the grid, €0.05 back for export.',
+    )
+  })
+
+  test('a measured hour without a price is a gap in euro, and is counted', () => {
+    const slots = usageHourSlots(
+      DAY,
+      [
+        hour(0),
+        hour(1, { importCents: null, exportCents: null }),
+        hour(2, { exportKwh: 1, exportCents: null }),
+      ],
+      at(3),
+    )
+    expect(usageBars(slots, 'kwh')[1]?.state).toBe('past')
+    expect(usageBars(slots, 'euro').slice(0, 3).map((bar) => bar.state)).toEqual([
+      'past',
+      'missing',
+      'missing',
+    ])
+    expect(usageUnpricedNote(slots, en.energy)).toBe(
+      'Hours without a price: 2. The total leaves them out.',
+    )
+    expect(usageUnpricedNote(slots.slice(0, 1), en.energy)).toBeNull()
+    expect(usageEuroTotals(slots)).toEqual({ importCents: 8, exportCents: 0 })
   })
 
   test('days take their cost before net metering, only when it is complete', () => {
@@ -156,6 +211,7 @@ describe('the stacked bar', () => {
         day('2026-12-10', { hasData: false }),
       ],
       '2026-12-09',
+      true,
     )
     expect(slots.map((slot) => slot.state)).toEqual(['past', 'past', 'running', 'future'])
     expect(slots[0]).toMatchObject({ importCents: 250, exportCents: 20, selfKwh: 2 })
@@ -190,8 +246,16 @@ describe('the callout', () => {
     )
   })
 
+  test('a running hour with nothing in yet is not 0 kWh', () => {
+    const slots = usageHourSlots(DAY, [hour(18), hour(19, { hasData: false })], at(19) + 1)
+    const callout = usageCallout(slots[19] as never, 'kwh', en.energy, 'en')
+    expect(slots[19]?.state).toBe('running')
+    expect(callout.value).toBe('Not known yet')
+    expect(callout.period).not.toContain('so far')
+  })
+
   test('in euro and for gas', () => {
-    const [slot] = usageDaySlots([day('2026-12-08')], '2026-12-09')
+    const [slot] = usageDaySlots([day('2026-12-08')], '2026-12-09', true)
     expect(usageCallout(slot as never, 'euro', en.energy, 'en').value).toBe(
       '€2.50 from the grid · €0.20 earned',
     )
@@ -231,9 +295,30 @@ describe('what a chart says', () => {
         day('2026-12-09', { consumptionKwh: 3 }),
       ],
       '2026-12-09',
+      true,
     )
     expect(usageDaySentence(slots, 'kwh', true, en.energy, 'en')).toBe(
       'Monday, December 7 was the busiest day: 12.0 kWh. Tuesday, December 8 the quietest: 9.0 kWh.',
+    )
+  })
+
+  test('a chart without a bar that stands out still says its total', () => {
+    const days = ['2026-12-07', '2026-12-08'].map((date) => day(date, { exportKwh: 1 }))
+    const slots = usageDaySlots(days, DAY, true)
+    const sentence = usageDaySentence(slots, 'kwh', true, en.energy, 'en')
+    expect(sentence).toBe('')
+    expect(usageChartLabel('Per day', slots, 'kwh', sentence, en.energy, 'en')).toBe(
+      'Per day: 20.0 kWh used, 4.0 kWh solar, 2.0 kWh returned.',
+    )
+    const euro = usageDaySentence(slots, 'euro', true, en.energy, 'en')
+    expect(euro).toBe('')
+    expect(usageChartLabel('Cost per day', slots, 'euro', euro, en.energy, 'en')).toBe(
+      'Cost per day: €5.00 from the grid, €0.40 earned.',
+    )
+    const hours = usageHourSlots(DAY, [hour(0), hour(1)], at(2))
+    expect(usageHourSentence(hours, 'euro', true, en.energy, 'en')).toBe('')
+    expect(usageChartLabel('Per hour', [], 'kwh', 'No usage.', en.energy, 'en')).toBe(
+      'Per hour. No usage.',
     )
   })
 
@@ -245,22 +330,6 @@ describe('what a chart says', () => {
 })
 
 describe('Vergeleken', () => {
-  test('a running day compares the same hours, a running month the same days', () => {
-    expect(usageCutOf([DAY], DAY, at(19) + 55 * 60_000)).toEqual({ hours: 19, days: null })
-    expect(usageCutOf(['2026-12-08'], DAY, at(19))).toEqual({ hours: null, days: null })
-    expect(
-      usageCutOf(['2026-12-01', '2026-12-02', DAY, '2026-12-10'], DAY, 0),
-    ).toEqual({ hours: null, days: 3 })
-    const period = {
-      hasHourly: true,
-      hours: [hour(0), hour(1), hour(2, { consumptionKwh: 5 })],
-      days: [day(DAY)],
-    }
-    expect(usageCutKwh(period, { hours: 2, days: null })).toBeCloseTo(0.6)
-    expect(usageCutKwh(period, { hours: null, days: null })).toBe(10)
-    expect(usageCutKwh({ ...period, hours: [], days: [] }, { hours: null, days: null })).toBeNull()
-  })
-
   test('says the differences in one sentence, leaving out what has no figure', () => {
     const rows: UsageCompareRow[] = [
       { key: 'current', label: 'Vandaag', sub: '', what: 'vandaag', kwh: 9 },
@@ -307,18 +376,6 @@ describe('periods', () => {
     expect(weeks.map((row) => row.label)).toEqual(['Week 50', 'Week 49', 'Week 50, 2025'])
     const months = usageComparePlan('month', '2026-12', DAY, en.energy, 'en')
     expect(months.map((row) => row.period)).toEqual(['2026-12', '2026-11', '2025-12'])
-    expect(usageCompareTitle({ hours: 19, days: null }, 'day', DAY, nl.energy, 'nl')).toBe('Vergeleken, t/m 19:00')
-    expect(usageCompareTitle({ hours: null, days: 9 }, 'month', DAY, nl.energy, 'nl')).toBe(
-      'Vergeleken, 1 t/m 9',
-    )
-    // A week is cut at a weekday, not at "1 t/m 3".
-    expect(usageCompareTitle({ hours: null, days: 3 }, 'week', DAY, nl.energy, 'nl')).toBe(
-      'Vergeleken, t/m woensdag',
-    )
-    expect(usageCompareTitle({ hours: null, days: 3 }, 'week', DAY, en.energy, 'en')).toBe(
-      'Compared, up to Wednesday',
-    )
-    expect(usageCompareTitle({ hours: null, days: null }, 'week', DAY, nl.energy, 'nl')).toBe('Vergeleken')
   })
 
   test('an empty period says why', () => {
@@ -334,14 +391,64 @@ describe('periods', () => {
 
   test('a partial period names what is missing, and euro adds up the priced slots', () => {
     const slots = usageHourSlots(DAY, [hour(0), hour(3)], at(6) + 1)
-    expect(usageMissingNote(slots, en.energy, 'en')).toBe(
+    expect(usageMissingNotes(slots, en.energy, 'en')).toEqual([
       '01:00 to 03:00 is missing: the source sent no data. The total leaves those hours out.',
-    )
+      'Data up to 04:00; the hours after it are not in yet.',
+    ])
     const days = usageDaySlots(
       [day('2026-12-01'), day('2026-12-02', { hasData: false }), day('2026-12-03')],
       DAY,
+      true,
     )
-    expect(usageMissingNote(days, en.energy, 'en')).toMatch(/^Days without data: 1;/)
+    expect(usageMissingNotes(days, en.energy, 'en')).toEqual([
+      expect.stringMatching(/^Days without data: 1;/),
+    ])
     expect(usageEuroTotals(slots)).toEqual({ importCents: 16, exportCents: 0 })
+  })
+
+  test('two gaps apart are counted, never named as one stretch', () => {
+    const slots = usageHourSlots(DAY, [hour(0), hour(2), hour(4)], at(5) + 1)
+    expect(usageMissingNotes(slots, en.energy, 'en')).toEqual([
+      expect.stringMatching(/^Hours without data: 2;/),
+    ])
+  })
+
+  test('a meter that stopped is said at once and is a gap once nothing can follow', () => {
+    const morning = Array.from({ length: 12 }, (_, index) => hour(index))
+    const states = (slots: ReturnType<typeof usageHourSlots>) =>
+      slots.slice(11, 19).map((slot) => slot.state)
+    // Half past six: the hours from 12:00 may still come from a late source.
+    const evening = usageHourSlots(DAY, morning, at(18) + 30 * 60_000)
+    expect(states(evening)).toEqual([
+      'past',
+      'future',
+      'future',
+      'future',
+      'future',
+      'future',
+      'future',
+      'running',
+    ])
+    expect(usageMissingNotes(evening, en.energy, 'en')).toEqual([
+      'Data up to 12:00; the hours after it are not in yet.',
+    ])
+    // One hour on its way is how a source works, not something to say.
+    const oneLate = usageHourSlots(DAY, morning, at(13) + 60_000)
+    expect(usageMissingNotes(oneLate, en.energy, 'en')).toEqual([])
+    const later = usageHourSlots(DAY, morning, at(22))
+    expect(later[12]?.state).toBe('missing')
+    // Seen the next day, every hour after it is a gap.
+    const tomorrow = usageHourSlots(DAY, morning, at(23) + 12 * 3_600_000)
+    expect(usageMissingNotes(tomorrow, en.energy, 'en')).toEqual([
+      '12:00 to 24:00 is missing: the source sent no data. The total leaves those hours out.',
+    ])
+  })
+
+  test('days after the last one wait for a typed reading, not for a source', () => {
+    const rows = [day('2026-12-07'), day('2026-12-08', { hasData: false }), day(DAY, { hasData: false })]
+    const states = (hasHourly: boolean) =>
+      usageDaySlots(rows, DAY, hasHourly).map((slot) => slot.state)
+    expect(states(false)).toEqual(['past', 'future', 'running'])
+    expect(states(true)).toEqual(['past', 'missing', 'running'])
   })
 })

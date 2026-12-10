@@ -24,9 +24,11 @@ import {
   addEnergyMonths,
   energyMonthDays,
   energyMonthOf,
+  energyPeriodRequests,
   energyWeekDays,
   energyWeekNumber,
   energyWeekOf,
+  joinEnergyPeriods,
 } from '@gather/core/energy'
 import {
   capitalise,
@@ -36,24 +38,27 @@ import {
   formatEnergyNumber,
   monthName,
   signedDifference,
-  type UsageCompareRow,
   type UsagePeriodKind,
   type UsageSlot,
+  usageChartLabel,
+  usageChartTotal,
+  usageCompare,
   usageComparePlan,
-  usageCompareTitle,
-  usageCutKwh,
-  usageCutOf,
   usageDaySentence,
   usageDaySlots,
   usageEmptyReason,
+  usageEuroSplit,
   usageEuroTotals,
+  usageEuroTurns,
   usageHasFigure,
   usageHourSentence,
   usageHourSlots,
-  usageMissingNote,
+  usageMissingNotes,
   usagePeriodDays,
   usagePeriodOf,
   usagePeriodTitle,
+  usageSlotState,
+  usageUnpricedNote,
   usageWeekday,
   usageWeekdayShort,
   yearComparisonNote,
@@ -282,6 +287,7 @@ export function EnergyUsageScreen({
           style={styles.view}
         >
           <Segmented<EnergyUsageRange>
+            shrinkToFit
             options={[
               { value: 'day', label: words.usage.day },
               { value: 'week', label: words.usage.week },
@@ -398,12 +404,31 @@ function electricityCents(period: Period): number | null {
     : null
 }
 
-function periodArgs(kind: UsagePeriodKind, period: string) {
-  return kind === 'day'
-    ? { day: period }
-    : kind === 'week'
-      ? { week: period }
-      : { month: period }
+/** One period as a whole: a week over two months is asked for per month. */
+function useUsagePeriod(
+  kind: UsagePeriodKind,
+  period: string,
+  groupSlug: string,
+  today: string,
+): Period | null | undefined {
+  // Day, week and month answer the same shape.
+  const query = (
+    kind === 'day'
+      ? api.energyUsage.day
+      : kind === 'week'
+        ? api.energyUsage.week
+        : api.energyUsage.month
+  ) as typeof api.energyUsage.day
+  const [first, second] = energyPeriodRequests(kind, period)
+  const args = (request: Record<string, string>) =>
+    ({ groupSlug, today, ...request }) as {
+      groupSlug: string
+      today: string
+      day: string
+    }
+  const start = useQuery(query, args(first))
+  const rest = useQuery(query, second ? args(second) : 'skip')
+  return joinEnergyPeriods(second ? [start, rest] : [start])
 }
 
 /** The last view that had its data, and the Group it belongs to. */
@@ -464,24 +489,20 @@ function PeriodView({ held, ...view }: PeriodViewProps & { held: Held }) {
   const { t, locale } = useI18n()
   const { group } = useGroup()
   const { kind, period, today } = view
-  // Day, week and month answer the same shape.
-  const query = (
-    kind === 'day'
-      ? api.energyUsage.day
-      : kind === 'week'
-        ? api.energyUsage.week
-        : api.energyUsage.month
-  ) as typeof api.energyUsage.day
-  const read = (each: string) =>
-    ({ groupSlug: group.slug, today, ...periodArgs(kind, each) }) as {
-      groupSlug: string
-      today: string
-      day: string
-    }
   const plan = usageComparePlan(kind, period, today, t.energy, locale)
-  const answer = useQuery(query, read(period))
-  const previous = useQuery(query, read(plan[1]?.period ?? period))
-  const yearEarlier = useQuery(query, read(plan[2]?.period ?? period))
+  const answer = useUsagePeriod(kind, period, group.slug, today)
+  const previous = useUsagePeriod(
+    kind,
+    plan[1]?.period ?? period,
+    group.slug,
+    today,
+  )
+  const yearEarlier = useUsagePeriod(
+    kind,
+    plan[2]?.period ?? period,
+    group.slug,
+    today,
+  )
   const ready =
     answer !== undefined && previous !== undefined && yearEarlier !== undefined
   return (
@@ -538,7 +559,7 @@ function PeriodAnswer({
       ? withHours
         ? usageHourSlots(period, answer.hours, now)
         : []
-      : usageDaySlots(answer.days, today)
+      : usageDaySlots(answer.days, today, answer.hasHourly)
   const running = days.includes(today)
   const periodName =
     kind === 'day'
@@ -586,14 +607,16 @@ function PeriodAnswer({
   const selfKwh = Math.max(0, totals.consumptionKwh - totals.importKwh)
   const kwhText = (value: number) => formatEnergyNumber(value, locale, 1)
 
-  // Vergeleken: each period cut at the same point as this one.
-  const cut = usageCutOf(days, today, now)
-  const answers = [answer, previous, yearEarlier]
-  const rows: UsageCompareRow[] = plan.map((row, index) => {
-    const each = answers[index]
-    return { ...row, kwh: each ? usageCutKwh(each, cut) : null }
+  const compared = usageCompare({
+    kind,
+    plan,
+    periods: [answer, previous, yearEarlier],
+    today,
+    now,
+    words,
+    locale,
   })
-  const current = rows[0]?.kwh ?? null
+  const current = compared?.rows[0]?.kwh ?? null
 
   // The total card.
   const notes: string[] = []
@@ -608,13 +631,10 @@ function PeriodAnswer({
       2,
     )
     valueUnit = words.usage.euroTotal
-    notes.push(
-      fmt(words.usage.euroSplit, {
-        import: formatEnergyEuro(euro.importCents, locale),
-        export: formatEnergyEuro(euro.exportCents, locale),
-      }),
-    )
+    notes.push(usageEuroSplit(euro, words, locale))
     if (answer.netMeteringChoice) notes.push(words.usage.euroBeforeNetting)
+    const unpriced = usageUnpricedNote(slots, words)
+    if (unpriced) notes.push(unpriced)
   } else {
     const cents = electricityCents(answer)
     const average = kwhText(totals.consumptionKwh / totals.daysWithData)
@@ -655,7 +675,7 @@ function PeriodAnswer({
           }),
         )
       }
-      const before = rows[1]?.kwh ?? null
+      const before = compared?.rows[1]?.kwh ?? null
       if (current !== null && before !== null && Math.abs(current - before) >= 0.05) {
         parts.push(
           fmt(
@@ -673,8 +693,7 @@ function PeriodAnswer({
     }
   }
   if (totals.estimated) notes.push(words.usage.estimatedNote)
-  const missing = usageMissingNote(slots, words, locale)
-  if (missing) notes.push(missing)
+  notes.push(...usageMissingNotes(slots, words, locale))
 
   const usageSelected = selection?.chart === 'usage' ? selection.index : null
   const gasSelected = selection?.chart === 'gas' ? selection.index : null
@@ -699,18 +718,30 @@ function PeriodAnswer({
       : kind === 'week'
         ? slots.map((slot) => usageWeekdayShort(slot.day, locale))
         : dayTicks(slots.length)
-  // Without a slot that stands out, the title is the answer.
-  const sentence =
-    [
-      kind === 'day'
-        ? usageHourSentence(slots, measure, period === today, words, locale)
-        : usageDaySentence(slots, measure, kind === 'week', words, locale),
-      measure === 'euro' && answer.netMeteringChoice
-        ? words.usage.euroBeforeNetting
-        : '',
-    ]
-      .filter(Boolean)
-      .join(' ') || `${chartTitle}.`
+  const standsOut =
+    kind === 'day'
+      ? usageHourSentence(slots, measure, period === today, words, locale)
+      : usageDaySentence(slots, measure, kind === 'week', words, locale)
+  const aside =
+    measure === 'euro'
+      ? [
+          ...(usageEuroTurns(slots) ? [words.usage.euroTurns] : []),
+          ...(answer.netMeteringChoice ? [words.usage.euroBeforeNetting] : []),
+        ]
+      : []
+  // Without a slot that stands out, the total is the answer.
+  const sentence = [
+    standsOut || usageChartTotal(slots, measure, words, locale),
+    ...aside,
+  ].join(' ')
+  const chartLabel = usageChartLabel(
+    chartTitle,
+    slots,
+    measure,
+    [standsOut, ...aside].filter(Boolean).join(' '),
+    words,
+    locale,
+  )
 
   const showGas =
     answer.channels.gas && slots.some((slot) => slot.gasM3 !== null)
@@ -748,7 +779,7 @@ function PeriodAnswer({
             measure={measure}
             upHeight={kind === 'week' ? 110 : 100}
             downHeight={kind === 'day' ? 40 : 36}
-            label={sentence}
+            label={chartLabel}
             ticks={ticks}
             selected={usageSelected}
             onSelect={select('usage')}
@@ -773,12 +804,8 @@ function PeriodAnswer({
           </Text>
         </View>
       )}
-      {current !== null ? (
-        <EnergyCompareCard
-          testID="energy-usage-compare"
-          title={usageCompareTitle(cut, kind, today, words, locale)}
-          rows={rows}
-        />
+      {compared ? (
+        <EnergyCompareCard testID="energy-usage-compare" {...compared} />
       ) : null}
       {withHours && answer.channels.batterySoc ? (
         <EnergyChargeCard
@@ -872,6 +899,7 @@ function UnitSwitch({
     <View style={{ width: UNIT_WIDTH * Math.max(1, Math.min(fontScale, 1.5)) }}>
       <Segmented<EnergyUsageUnit>
         compact
+        shrinkToFit
         options={[
           { value: 'kwh', label: usage.kwh },
           {
@@ -907,16 +935,22 @@ function UsageLegend({
   const { t } = useI18n()
   const usage = t.energy.usage
   const has = (state: UsageSlot['state']) =>
-    slots.some((slot) => slot.state === state)
+    slots.some((slot) => usageSlotState(slot, measure) === state)
   const estimated = slots.some((slot) => slot.estimated)
   const exported = withExport || slots.some((slot) => slot.exportKwh > 0)
   type Item = Parameters<typeof EnergyChartLegend>[0]['items'][number]
   const items: Item[] = []
   if (measure === 'euro') {
-    items.push({ label: usage.legendGridCost, kind: 'fill', colour: tokens.ink })
+    // With amounts on both sides of the line a colour is not a cost or a gain.
+    const turns = usageEuroTurns(slots)
+    items.push({
+      label: turns ? usage.legendFromGrid : usage.legendGridCost,
+      kind: 'fill',
+      colour: tokens.ink,
+    })
     if (exported) {
       items.push({
-        label: usage.legendExportEarned,
+        label: turns ? usage.legendExported : usage.legendExportEarned,
         kind: 'hatch',
         colour: tokens.ink,
       })
@@ -1079,7 +1113,7 @@ function YearAnswer({ year, unit, onUnit, series }: YearAnswerProps) {
   }
 
   const gas = series.gas.current
-  const showGas = gas.some((each) => each !== null && each > 0)
+  const showGas = gas.some((each) => each !== null)
   const gasTotal = fmt(
     series.runningIndex !== null ? words.usage.gasSoFar : words.usage.gasTotal,
     {

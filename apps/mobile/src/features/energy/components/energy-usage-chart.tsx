@@ -4,8 +4,9 @@
  * baseline one bar per slot, from the grid in `ink` at the bottom and from
  * solar and battery on top in the Home group's `text` (light) or `fill`
  * (dark). Below it only what went back to the grid, hatched. In euro the
- * bar above is what the grid import cost, below it what export earned. Gas
- * is one `ink` bar.
+ * bar above is what the grid import cost, below it what export earned; export
+ * that cost money is hatched above the line, import that was paid for `ink`
+ * below it. Gas is one `ink` bar.
  *
  * Above and below share one scale. The running slot is a 2 pt `ink`
  * outline, a slot still to come a dashed `hairStrong` outline at 28%, a slot
@@ -67,7 +68,10 @@ export function EnergyUsageChart({
   const gap = bars.length > 26 ? 2 : 3
   // One scale for both sides: the taller side fills its own room.
   const maxAbove = Math.max(0, ...bars.map((bar) => bar.lower + bar.upper))
-  const maxBelow = Math.max(0, ...bars.map((bar) => bar.below))
+  const maxBelow = Math.max(
+    0,
+    ...bars.map((bar) => bar.below + bar.belowGrid),
+  )
   const scale = Math.min(
     maxAbove > 0 ? upHeight / maxAbove : Number.POSITIVE_INFINITY,
     maxBelow > 0 ? downHeight / maxBelow : Number.POSITIVE_INFINITY,
@@ -137,8 +141,14 @@ export function EnergyUsageChart({
               >
                 {bar.state === 'past' && bar.upper > 0 ? (
                   <View
-                    style={{ height: px(bar.upper), backgroundColor: solar }}
-                  />
+                    style={[
+                      styles.bar,
+                      { height: px(bar.upper) },
+                      measure === 'euro' ? null : { backgroundColor: solar },
+                    ]}
+                  >
+                    {measure === 'euro' ? <EnergyHatch /> : null}
+                  </View>
                 ) : null}
                 {bar.state === 'past' && bar.lower > 0 ? (
                   <View style={[styles.flex, { backgroundColor: tokens.ink }]} />
@@ -160,11 +170,23 @@ export function EnergyUsageChart({
                 styles.barDown,
                 {
                   opacity: selected !== null && selected !== index ? DIMMED : 1,
-                  height: px(bar.below),
+                  height: px(bar.below) + px(bar.belowGrid),
                 },
               ]}
             >
-              {bar.below > 0 ? <EnergyHatch /> : null}
+              {bar.below > 0 ? (
+                <View style={{ height: px(bar.below) }}>
+                  <EnergyHatch />
+                </View>
+              ) : null}
+              {bar.belowGrid > 0 ? (
+                <View
+                  style={{
+                    height: px(bar.belowGrid),
+                    backgroundColor: tokens.ink,
+                  }}
+                />
+              ) : null}
             </View>
           ))}
         </View>

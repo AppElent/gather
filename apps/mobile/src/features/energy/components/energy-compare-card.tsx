@@ -22,10 +22,13 @@ import { RADIUS, SPACE, TABULAR, TYPE, useTokens } from '../../../theme/tokens'
 export function EnergyCompareCard({
   title,
   rows,
+  note = null,
   testID,
 }: {
   title: string
   rows: readonly UsageCompareRow[]
+  /** What the comparison leaves out, when a period has gaps. */
+  note?: string | null
   testID?: string
 }) {
   const tokens = useTokens()
@@ -37,7 +40,12 @@ export function EnergyCompareCard({
     <View
       testID={testID}
       accessible
-      accessibilityLabel={usageCompareLabel(title, rows, sentence, words, locale)}
+      accessibilityLabel={[
+        usageCompareLabel(title, rows, sentence, words, locale),
+        note,
+      ]
+        .filter(Boolean)
+        .join(' ')}
       style={[styles.card, { backgroundColor: tokens.surface }]}
     >
       <Text style={[TYPE.bodyStrong, { color: tokens.ink }]}>{title}</Text>
@@ -72,6 +80,9 @@ export function EnergyCompareCard({
       ))}
       {sentence ? (
         <Text style={[TYPE.subhead, { color: tokens.ink }]}>{sentence}</Text>
+      ) : null}
+      {note ? (
+        <Text style={[TYPE.footnote, { color: tokens.muted }]}>{note}</Text>
       ) : null}
     </View>
   )

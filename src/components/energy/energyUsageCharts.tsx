@@ -4,7 +4,8 @@
  *
  * The chart is one `role="slider"` element whose label is the answer in
  * words and whose value is the selected bar in words. Hover shows a bar's
- * callout and leaving hides it unless a click pinned it; a tap pins it. With
+ * callout and leaving hides it unless a click pinned it; a tap pins it, a
+ * second one closes it. With
  * the keyboard, focus lands on the running bar (or the last with data),
  * ← → step, Home / End go to the ends and Esc closes. The bars and the
  * visible callout are hidden from screen readers: the slider says the same.
@@ -99,12 +100,31 @@ export function UsageChart({
     document.addEventListener('click', close, true)
     return () => document.removeEventListener('click', close, true)
   }, [isPinned, onSelect])
+  // Esc also closes a callout that only hovering opened, wherever focus is.
+  const isHovered = hover !== null
+  useEffect(() => {
+    if (!isHovered) return
+    const close = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setHover(null)
+    }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [isHovered])
+  // A click on the pinned bar closes it, also while the pointer is still on it.
+  const toggle = (index: number) => {
+    const closes = selected === index
+    if (closes) setHover(null)
+    select(closes ? null : index)
+  }
   const last = slots.length - 1
   const gap = bars.length > 26 ? 2 : 3
   // A label for every bar sits under its bar; fewer spread over the axis.
   const perBar = ticks.length === slots.length
   const maxAbove = Math.max(0, ...bars.map((bar) => bar.lower + bar.upper))
-  const maxBelow = Math.max(0, ...bars.map((bar) => bar.below))
+  const maxBelow = Math.max(
+    0,
+    ...bars.map((bar) => bar.below + bar.belowGrid),
+  )
   const scale = Math.min(
     maxAbove > 0 ? upHeight / maxAbove : Number.POSITIVE_INFINITY,
     maxBelow > 0 ? downHeight / maxBelow : Number.POSITIVE_INFINITY,
@@ -250,7 +270,7 @@ export function UsageChart({
               data-bar={bar.state}
               data-opacity={dim}
               onPointerEnter={() => setHover(index)}
-              onClick={() => select(selected === index ? null : index)}
+              onClick={() => toggle(index)}
               className="flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-end"
               style={{ opacity: dim }}
             >
@@ -260,9 +280,11 @@ export function UsageChart({
               >
                 {bar.state === 'past' && bar.upper > 0 ? (
                   <span
-                    className="block shrink-0 bg-[var(--energy-solar)]"
+                    className={`block shrink-0 overflow-hidden ${measure === 'euro' ? '' : 'bg-[var(--energy-solar)]'}`}
                     style={{ height: px(bar.upper) }}
-                  />
+                  >
+                    {measure === 'euro' ? <HatchFill /> : null}
+                  </span>
                 ) : null}
                 {bar.state === 'past' && bar.lower > 0 ? (
                   <span className="block flex-1 bg-[var(--ink)]" />
@@ -281,15 +303,22 @@ export function UsageChart({
             <span
               key={bar.key}
               onPointerEnter={() => setHover(index)}
-              onClick={() => select(selected === index ? null : index)}
+              onClick={() => toggle(index)}
               className="flex h-full min-w-0 flex-1 cursor-pointer flex-col"
               style={{ opacity: shown !== null && shown !== index ? DIMMED : 1 }}
             >
-              <span
-                className="block overflow-hidden rounded-b-[3px]"
-                style={{ height: px(bar.below) }}
-              >
-                {bar.below > 0 ? <HatchFill /> : null}
+              <span className="block overflow-hidden rounded-b-[3px]">
+                {bar.below > 0 ? (
+                  <span className="block" style={{ height: px(bar.below) }}>
+                    <HatchFill />
+                  </span>
+                ) : null}
+                {bar.belowGrid > 0 ? (
+                  <span
+                    className="block bg-[var(--ink)]"
+                    style={{ height: px(bar.belowGrid) }}
+                  />
+                ) : null}
               </span>
             </span>
           ))}
@@ -320,9 +349,12 @@ export function UsageChart({
 export function CompareCard({
   title,
   rows,
+  note = null,
 }: {
   title: string
   rows: readonly UsageCompareRow[]
+  /** What the comparison leaves out, when a period has gaps. */
+  note?: string | null
 }) {
   const { messages, locale } = useI18n()
   const words = messages.energy
@@ -357,6 +389,9 @@ export function CompareCard({
         ))}
       </ul>
       {sentence ? <p className="m-0 text-sm">{sentence}</p> : null}
+      {note ? (
+        <p className="m-0 text-xs text-[var(--muted)]">{note}</p>
+      ) : null}
     </section>
   )
 }

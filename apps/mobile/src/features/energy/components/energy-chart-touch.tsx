@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
   callout: {
     position: 'absolute',
     bottom: '100%',
-    maxWidth: '78%',
+    maxWidth: '100%',
     borderRadius: 12,
     paddingVertical: 6,
     paddingHorizontal: 10,

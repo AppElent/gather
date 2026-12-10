@@ -36,6 +36,7 @@ export function Segmented<Value extends string>({
   value,
   onChange,
   compact = false,
+  shrinkToFit = false,
 }: {
   options: readonly SegmentedOption<Value>[]
   value: Value
@@ -45,6 +46,11 @@ export function Segmented<Value extends string>({
    * a smaller label, and the options not chosen in the muted ink.
    */
   compact?: boolean
+  /**
+   * Each label is one word and shrinks to fit at a large text size instead of
+   * breaking inside it ("Maan-d"), for a row of four (Verbruik, APP-1313).
+   */
+  shrinkToFit?: boolean
 }) {
   const tokens = useTokens()
 
@@ -80,7 +86,7 @@ export function Segmented<Value extends string>({
             ]}
           >
             <Text
-              {...(option.label.includes(' ') ? null : ONE_WORD)}
+              {...(shrinkToFit ? ONE_WORD : null)}
               style={[
                 styles.label,
                 compact && styles.compactLabel,
@@ -96,7 +102,6 @@ export function Segmented<Value extends string>({
   )
 }
 
-/** One word has nowhere to wrap: it shrinks to fit instead of breaking ("Maan-d"). */
 const ONE_WORD = {
   numberOfLines: 1,
   adjustsFontSizeToFit: true,

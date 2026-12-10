@@ -22,6 +22,28 @@ const state = vi.hoisted(() => ({
   loading: false,
 }))
 
+/** As the server: only the week's days in the month asked for. */
+function weekPart(args: { week?: string; month?: string }) {
+  const week = state.weeks[args.week ?? ''] as EnergyPeriod | undefined
+  if (!week) return null
+  const inMonth = week.days.filter((row) => row.day.startsWith(`${args.month}-`))
+  const withData = inMonth.filter((row) => row.hasData)
+  const sum = (pick: (row: (typeof inMonth)[number]) => number) =>
+    withData.reduce((total, row) => total + pick(row), 0)
+  return {
+    ...week,
+    days: inMonth,
+    totals: {
+      ...week.totals,
+      importKwh: sum((row) => row.importKwh),
+      consumptionKwh: sum((row) => row.consumptionKwh),
+      daysWithData: withData.length,
+      firstDay: withData[0]?.day ?? null,
+      lastDay: withData.at(-1)?.day ?? null,
+    },
+  }
+}
+
 vi.mock('convex/react', () => ({
   useQuery: (
     name: string,
@@ -32,7 +54,7 @@ vi.mock('convex/react', () => ({
       : name === 'energyUsage:day'
         ? (state.days[args.day ?? ''] ?? null)
         : name === 'energyUsage:week'
-          ? (state.weeks[args.week ?? ''] ?? null)
+          ? weekPart(args)
           : (state.months[args.month ?? ''] ?? null),
   useQueries: (queries: Record<string, { args: { month: string } }>) =>
     Object.fromEntries(
@@ -250,7 +272,25 @@ describe('EnergyUsagePage', () => {
     fireEvent.click(bars[12] as HTMLElement)
     expect(chart).not.toHaveAttribute('aria-valuenow')
 
-    // So does a click beside the chart.
+    // Also while the pointer is still on it.
+    fireEvent.pointerEnter(bars[12] as HTMLElement)
+    fireEvent.click(bars[12] as HTMLElement)
+    fireEvent.click(bars[12] as HTMLElement)
+    expect(
+      screen.queryByTestId('energy-usage-hours-callout'),
+    ).not.toBeInTheDocument()
+
+    // Esc closes a callout that only hovering opened.
+    fireEvent.pointerEnter(bars[5] as HTMLElement)
+    expect(
+      screen.getByTestId('energy-usage-hours-callout'),
+    ).toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(
+      screen.queryByTestId('energy-usage-hours-callout'),
+    ).not.toBeInTheDocument()
+
+    // A click beside the chart lets go too.
     fireEvent.click(bars[12] as HTMLElement)
     expect(chart).toHaveAttribute('aria-valuenow', '12')
     fireEvent.click(document.body)
@@ -269,7 +309,30 @@ describe('EnergyUsagePage', () => {
     expect(
       screen.getByRole('region', { name: 'Cost per hour' }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/€2\.00 from the grid/)).toBeInTheDocument()
+    expect(
+      screen.getByText('€2.00 from the grid, €0.00 back for export.'),
+    ).toBeInTheDocument()
+    // Every hour costs the same, so the chart's name is the total.
+    expect(slider(/^Cost per hour: €2\.00 from the grid\./)).toBeInTheDocument()
+  })
+
+  test('€ says when sending power back cost money, and which hours lack a price', () => {
+    const period = hourlyDay({ priced: true })
+    const hours = period.hours
+    Object.assign(hours[12] as object, { exportKwh: 1, exportCents: 50 })
+    Object.assign(hours[13] as object, { importCents: null, exportCents: null })
+    state.days[TODAY] = period
+    renderInGroup(<EnergyUsagePage />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Euro' }))
+    expect(
+      screen.getByText('€1.90 from the grid, €0.50 paid for export.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Hours without a price: 1. The total leaves them out.'),
+    ).toBeInTheDocument()
+    const bars = slider(/^Cost per hour/).querySelectorAll('[data-bar]')
+    expect(bars[13]).toHaveAttribute('data-bar', 'missing')
+    expect(screen.getByText(/Above the line is what you pay/)).toBeInTheDocument()
   })
 
   test('a week per day, with Vergeleken, carried over from the day', () => {
@@ -285,6 +348,28 @@ describe('EnergyUsagePage', () => {
     expect(screen.getByRole('button', { name: 'Next week' })).toBeEnabled()
     fireEvent.click(screen.getByRole('tab', { name: 'Day' }))
     expect(screen.getByText('Friday, November 13')).toBeInTheDocument()
+  })
+
+  test('a week over two months draws seven days and adds both parts up', () => {
+    state.weeks['2026-W44'] = daysPeriod(energyWeekDays('2026-W44'), TODAY)
+    renderInGroup(<EnergyUsagePage initialRange="week" initialWeek="2026-W44" />)
+    expect(
+      screen.getByTestId('energy-usage-days').querySelectorAll('[data-bar]'),
+    ).toHaveLength(7)
+    expect(screen.getByText('70.0')).toBeInTheDocument()
+  })
+
+  test('a gap in the week before is compared over the same days, and says so', () => {
+    const before = state.weeks['2026-W46'] as EnergyPeriod
+    for (const row of before.days.slice(0, 2)) row.hasData = false
+    renderInGroup(<EnergyUsagePage initialRange="week" />)
+    const compare = screen.getByRole('region', { name: 'Compared, up to Friday' })
+    // Wednesday to Friday: 3 × 10 against 3 × 12.
+    expect(within(compare).getByText('30.0 kWh')).toBeInTheDocument()
+    expect(within(compare).getByText('36.0 kWh')).toBeInTheDocument()
+    expect(
+      within(compare).getByText('Counts only the days every period has data for.'),
+    ).toBeInTheDocument()
   })
 
   test('opens on the week the link names', () => {
