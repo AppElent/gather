@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing what a paired Apple Watch may call, its key, or the /watch/v1 routes.
-version: 1.5.1
+version: 1.6.0
 status: current
 ---
 
@@ -80,7 +80,7 @@ and carry `version`.
 | `GET /watch/v1/groceries` | The watch's grocery list by aisle, and what is in the basket. The watch's own list when it has one, else the Group's; `list: null` when Gather keeps none itself. Every item carries its `aisle`, and `aisleOrder` lists every aisle in the list's order, so an item put back from the basket offline returns to its place (APP-655) |
 | `GET /watch/v1/today` | The Group's day: events (the Member's calendar filters apply) with their calendar's name, due and overdue tasks, meals, tomorrow's first event |
 | `GET /watch/v1/cards` | The Group's own loyalty cards, each with `barcode`, and `cardName`: the programme's name for a Catalog card ("Bonuskaart", APP-1194), from `@gather/core/retailer-card-names` by `catalogKey`, else `null` (a custom store, a gone Catalog entry, a retailer without one). It never names the card holder |
-| `GET /watch/v1/energy` | The electricity prices of the Group's address (APP-1102): `address` (false, with everything else null, when the Group has none), `basis` (`allIn` with a dynamic contract, `market` without one: excl. VAT and taxes), and `today` and `tomorrow` as Amsterdam days. Each day is `{ day, average, cheapest: { start, end } \| null, hours: [{ start, price, judgement }] }`, times in milliseconds, prices in euro per kWh, `judgement` one of `cheap`, `average`, `expensive` (`judgeEnergyPrice`), `cheapest` the cheapest three hours in a row. A day without every hour is `null`, so `tomorrow` is `null` until its prices are published |
+| `GET /watch/v1/energy` | The electricity prices of the Group's address (APP-1102): `address` (false, with everything else null, when the Group has none), `basis` (`allIn` with a dynamic contract, `market` without one: excl. VAT and taxes), and `today` and `tomorrow` as Amsterdam days. Each day is `{ day, average, cheapest: { start, end } \| null, hours: [{ start, price, judgement }] }`, times in milliseconds, prices in euro per kWh, `judgement` one of `cheap`, `average`, `expensive` (`judgeEnergyPrice`), `cheapest` the cheapest three hours in a row. A day without every hour is `null`, so `tomorrow` is `null` until its prices are published. `usage` is today's usage and cost so far (APP-1316), from the same computation as the phone's day (`convex/lib/energyDay.ts`), and `null` without an electricity meter: `{ day, hasHourly, throughHour, channels: { solar, battery, gridExport, gas }, consumptionKwh, importKwh, exportKwh, costCents, costStatus, hours: [{ start, consumptionKwh, solarKwh }], source, updatedAt }`. `throughHour` is the end of the last hour with data, `costCents` is `null` unless `costStatus` is `ok`, an hour without data has `null` amounts, and `hours` is empty with typed meter readings alone. `source` and `updatedAt` are the label and last sync of the source that measures the import |
 | `POST /watch/v1/changes` | `{ changes: [...] }`, 1 to 50, at most 64 KB. `{ results: [...] }` in the same order |
 
 `barcode` is linear `{ sbs, bhs, bbs, quietLeft, quietRight }`, a matrix
@@ -95,7 +95,7 @@ The watch draws the code in whole device pixels with its quiet zone
 (`targets/watch-core/LoyaltyCards.swift`), and shows the number alone when
 it has no code or the code does not fit at one pixel a module. It keeps the
 last `cards` answer as its offline copy: no photos, nothing to edit. A field
-added to an answer (such as `cardName`) keeps its Module's version: the watch
+added to an answer (such as `cardName` or `usage`) keeps its Module's version: the watch
 decodes it as optional, so an older server's answer and an older copy still
 read. The version moves only when a shape breaks older watches.
 
@@ -141,8 +141,9 @@ A caller without a valid key is not counted: it costs one indexed read.
   writes alike.
 - The same change sent twice leaves one row.
 - `energy` answers only the key's own Group's address: another Group's
-  prices, a revoked key and no key are refused or answer nothing
+  prices and usage, a revoked key and no key are refused or answer nothing
   (`convex/watch.test.ts`).
+- `energy` never carries an energy source's secret, URL or error.
 - Every `BARCODE_FORMATS` entry encodes; `convex/watch.test.ts` covers all of
   this.
 - Every format, drawn at a 40 mm watch's pixels, decodes with Vision

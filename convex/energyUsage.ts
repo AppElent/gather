@@ -12,17 +12,16 @@
  */
 import { isIsoDate } from '@gather/core/civil-date'
 import {
-  amsterdamDayOf,
   energyContractOn,
   energyMonthDays,
   isEnergyMonth,
-  netMeteringOn,
   netMeteringPossibleIn,
 } from '@gather/core/energy'
 import { energyRefusal } from '@gather/core/refusals'
 import { ConvexError, v } from 'convex/values'
 import { query } from './_generated/server'
 import { energyContractKindValidator } from './lib/energy'
+import { computeEnergyDay } from './lib/energyDay'
 import {
   channelsPresent,
   computeEnergyRange,
@@ -36,7 +35,6 @@ import {
   hasHourlySource,
   primarySiteOf,
   siteChannels,
-  siteContracts,
   sumCosts,
 } from './lib/energyUsage'
 import { requireGroupBySlug } from './lib/groupAccess'
@@ -212,40 +210,18 @@ export const day = query({
     }
     const site = await primarySiteOf(ctx, group._id)
     if (!site) return null
-    const channels = await siteChannels(ctx, site._id)
-    const hourly = hasHourlySource(channels)
-    const contract =
-      energyContractOn(await siteContracts(ctx, site._id), args.day) ?? null
-    // Net metering is settled over the month, which holds the day too: read
-    // instead of it, so a day never reads more than a month does.
-    const netted =
-      args.day <= args.today &&
-      contract !== null &&
-      netMeteringOn(contract, args.day)
-    const range = await computeEnergyRange(
-      ctx,
-      site,
-      channels,
-      netted
-        ? energyMonthDays(args.day.slice(0, 7)).filter(
-            (each) => each <= args.today,
-          )
-        : [args.day],
-      { hourly },
-    )
-    range.days = range.days.filter((each) => each.day === args.day)
-    range.hours = range.hours.filter(
-      ({ hourStart }) => amsterdamDayOf(hourStart) === args.day,
-    )
+    const computed = await computeEnergyDay(ctx, site, args.day, args.today)
+    const { contract, hasHourly } = computed
+    let { days, hours } = computed
     // A day still to come has nothing in it, as in `month`.
     if (args.day > args.today) {
-      range.days = [emptyDay(args.day)]
-      range.hours = range.hours.map(({ hourStart }) => emptyHour(hourStart))
+      days = [emptyDay(args.day)]
+      hours = hours.map(({ hourStart }) => emptyHour(hourStart))
     }
     return {
       siteName: site.name,
-      hasHourly: hourly,
-      channels: channelsPresent(channels),
+      hasHourly,
+      channels: computed.channels,
       contract: contract && {
         kind: contract.kind,
         supplierName: contract.supplierName,
@@ -255,9 +231,9 @@ export const day = query({
       netMeteringChoice: Boolean(
         contract?.netMetering && netMeteringPossibleIn(args.day.slice(0, 7)),
       ),
-      days: range.days,
-      hours: hourly ? range.hours : [],
-      totals: totalsOf(range.days),
+      days,
+      hours,
+      totals: totalsOf(days),
     }
   },
 })

@@ -23,6 +23,28 @@
         }
       }
     },
+    "%@ kWh": {
+      "comment": "Energy usage: an amount of electricity; %@ is the number with one decimal.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kWh"
+          }
+        }
+      }
+    },
+    "%@ · updated %@": {
+      "comment": "Energy usage footer: the source that measures, such as \"Home Assistant\", and when it last synced.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · bijgewerkt %2$@"
+          }
+        }
+      }
+    },
     "%@, check off": {
       "comment": "VoiceOver, an open grocery item; %@ is its name and amount.",
       "localizations": {
@@ -385,6 +407,28 @@
         }
       }
     },
+    "Check Sources in Energy.": {
+      "comment": "Energy usage: the source is behind. Sources is a screen in Energy on the phone.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kijk bij Bronnen in Energie."
+          }
+        }
+      }
+    },
+    "Choose a contract in Energy.": {
+      "comment": "Energy usage: no cost, because the address has no contract.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een contract in Energie."
+          }
+        }
+      }
+    },
     "Choose a price source in Energy.": {
       "comment": "Energy, empty: an address but no price source or no prices for today.",
       "localizations": {
@@ -440,6 +484,28 @@
         }
       }
     },
+    "Electricity cost": {
+      "comment": "Energy usage: today's cost so far, without a gas meter.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stroom kostte"
+          }
+        }
+      }
+    },
+    "Energy cost": {
+      "comment": "Energy usage: today's cost so far, gas included.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Energie kostte"
+          }
+        }
+      }
+    },
     "Everything is in your basket": {
       "comment": "Groceries, nothing left open on the list.",
       "localizations": {
@@ -458,6 +524,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Duur"
+          }
+        }
+      }
+    },
+    "From the grid": {
+      "comment": "Energy usage: electricity bought today.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Van het net"
           }
         }
       }
@@ -499,6 +576,17 @@
         }
       }
     },
+    "Highest at %@, %@ kWh.": {
+      "comment": "Energy usage, VoiceOver: the hour with the highest usage and its amount.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het hoogst om %1$@, %2$@ kWh."
+          }
+        }
+      }
+    },
     "In your basket · %lld": {
       "comment": "Groceries, the header above checked items; %lld is how many.",
       "localizations": {
@@ -517,6 +605,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inclusief btw en energiebelasting · bijgewerkt %@"
+          }
+        }
+      }
+    },
+    "Last copy: %@. Gather couldn't update it.": {
+      "comment": "Energy usage, out of date; %@ is when the copy was fetched (\"Sun 6 Dec, 22:10\").",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laatste kopie: %@. Gather kon het niet bijwerken."
           }
         }
       }
@@ -576,6 +675,17 @@
         }
       }
     },
+    "Loading usage": {
+      "comment": "Energy usage, VoiceOver: the first sync, before there is a copy.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbruik laden"
+          }
+        }
+      }
+    },
     "Lunch": {
       "comment": "A meal's slot on Today.",
       "localizations": {
@@ -605,6 +715,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marktprijs, zonder btw en belasting"
+          }
+        }
+      }
+    },
+    "Meter readings alone give no usage per hour. Connect Home Assistant in Energy.": {
+      "comment": "Energy usage: the address has typed meter readings only.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Met alleen meterstanden is er geen verbruik per uur. Koppel Home Assistant in Energie."
           }
         }
       }
@@ -653,6 +774,39 @@
         }
       }
     },
+    "No hours yet today": {
+      "comment": "Energy usage, just after midnight: no hour has data yet.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog geen uren vandaag"
+          }
+        }
+      }
+    },
+    "No new hours since %@": {
+      "comment": "Energy usage: the source is behind; %@ is the end of the last hour with data.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen nieuwe uren sinds %@"
+          }
+        }
+      }
+    },
+    "No new hours since %@.": {
+      "comment": "Energy usage, VoiceOver: the chart while the source is behind.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen nieuwe uren sinds %@."
+          }
+        }
+      }
+    },
     "No prices yet": {
       "comment": "Energy, empty: no address, no price source or no prices for today. Also its start-list summary.",
       "localizations": {
@@ -660,6 +814,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nog geen prijzen"
+          }
+        }
+      }
+    },
+    "No usage per hour": {
+      "comment": "Energy usage: the address has typed meter readings only.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen verbruik per uur"
+          }
+        }
+      }
+    },
+    "No usage yet today.": {
+      "comment": "Energy usage, VoiceOver: the chart while no hour has data.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog geen verbruik vandaag."
+          }
+        }
+      }
+    },
+    "Not available yet": {
+      "comment": "Energy usage: no cost, because prices are missing.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog niet beschikbaar"
           }
         }
       }
@@ -903,6 +1090,50 @@
         }
       }
     },
+    "Returned": {
+      "comment": "Energy usage: electricity delivered back to the grid today.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teruggeleverd"
+          }
+        }
+      }
+    },
+    "Solar and battery": {
+      "comment": "Energy usage: electricity used today without buying it.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zon en batterij"
+          }
+        }
+      }
+    },
+    "Solar highest at %@, %@ kWh.": {
+      "comment": "Energy usage, VoiceOver: the hour with the most solar and its amount.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zon het hoogst om %1$@, %2$@ kWh."
+          }
+        }
+      }
+    },
+    "The first hour appears shortly after %@.": {
+      "comment": "Energy usage, just after midnight; %@ is the end of the day's first hour (\"01:00\").",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het eerste uur verschijnt kort na %@."
+          }
+        }
+      }
+    },
     "This watch is unlinked": {
       "comment": "Key revoked: after unpairing, signing out or leaving the Group. The local copy was wiped.",
       "localizations": {
@@ -915,12 +1146,23 @@
       }
     },
     "Today": {
-      "comment": "Start-list row: the Today Module.",
+      "comment": "Start-list row: the Today Module. Also Energy usage's heading while today has no hours yet.",
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Vandaag"
+          }
+        }
+      }
+    },
+    "Today until %@": {
+      "comment": "Energy usage: the heading; %@ is the end of the last hour with data (\"11:00\").",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vandaag tot %@"
           }
         }
       }
@@ -976,6 +1218,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Opnieuw"
+          }
+        }
+      }
+    },
+    "Usage out of date": {
+      "comment": "Energy usage: the copy is of an earlier day.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbruik verouderd"
+          }
+        }
+      }
+    },
+    "Usage per hour today, until %@.": {
+      "comment": "Energy usage, VoiceOver: the chart, first sentence; %@ is the end of the last hour with data.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbruik per uur vandaag, tot %@."
           }
         }
       }

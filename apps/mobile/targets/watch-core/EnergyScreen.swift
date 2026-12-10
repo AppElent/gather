@@ -60,23 +60,28 @@ public struct EnergyDayChart: Equatable, Sendable {
     return (bar.price < 0 ? zero : zero - size, size)
   }
 
-  /// An hour the axis names, under the bar that starts at it.
-  public struct AxisLabel: Equatable, Sendable {
-    /// 0, 6, 12 or 18 on the watch's clock.
-    public let hour: Int
-    /// The bar it sits under.
-    public let index: Int
+  /// The axis under the bars (`EnergyAxisLabel.under`).
+  public func axis(in timeZone: TimeZone = .current) -> [EnergyAxisLabel] {
+    EnergyAxisLabel.under(bars.map(\.start), in: timeZone)
   }
+}
+
+/// An hour a day chart's axis names, under the bar that starts at it.
+public struct EnergyAxisLabel: Equatable, Sendable {
+  /// 0, 6, 12 or 18 on the watch's clock.
+  public let hour: Int
+  /// The bar it sits under.
+  public let index: Int
 
   /// 00, 06, 12 and 18 under the bars that start then on the watch's clock,
   /// the clock the screen writes every other time in, so away from Amsterdam
   /// the axis and the written hours agree. A clock-change day has 23 or 25
   /// bars, so an hour is not a bar's index.
-  public func axis(in timeZone: TimeZone = .current) -> [AxisLabel] {
+  static func under(_ starts: [Date], in timeZone: TimeZone) -> [EnergyAxisLabel] {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = timeZone
     return [0, 6, 12, 18].compactMap { hour in
-      bars.firstIndex { calendar.component(.hour, from: $0.start) == hour }.map { AxisLabel(hour: hour, index: $0) }
+      starts.firstIndex { calendar.component(.hour, from: $0) == hour }.map { EnergyAxisLabel(hour: hour, index: $0) }
     }
   }
 }
