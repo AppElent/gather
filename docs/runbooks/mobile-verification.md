@@ -74,7 +74,7 @@ above are Android's. On an iOS simulator (macOS with Xcode), build the dev
 client from `apps/mobile`:
 
 ```
-pnpm devbuild:ios [--device [<name|udid>]] [--no-bundler]
+pnpm devbuild:ios [--device [<name|udid>]] [--port <port>] [--no-bundler] [--configuration <c>]
 ```
 
 The script is the toolkit's
@@ -90,8 +90,9 @@ Metro on port 8092 (`runMobile.port`).
   another thread's, so agents pass their own simulator:
   `--device "$(node scripts/run-mobile.mjs udid)"` (the UDID from the repository
   root, after `run-mobile.mjs up` claimed it).
-- A bare `--device` takes the one paired iPhone; `--device <name|udid>` takes a
-  simulator or an iPhone.
+- A bare `--device` takes the paired iPhone (or iPad) when exactly one is
+  available; with more, it stops and asks for `--device <name|udid>`, which
+  takes a simulator or a paired device by name or UDID.
 - `--no-bundler` skips Metro; the script then passes no `--port`.
 
 Never build with plain `expo run:ios`: with the watch and widget targets,
