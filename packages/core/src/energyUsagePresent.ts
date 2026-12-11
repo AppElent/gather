@@ -105,6 +105,8 @@ export interface UsageDayRow {
   importKwh: number
   exportKwh: number
   consumptionKwh: number
+  /** Solar was not measured: `consumptionKwh` is grid import alone (APP-1439). */
+  solarUnmeasured?: boolean
   gasM3: number | null
   costWithoutNet: { importCents: number; exportCents: number } | null
   costStatus: string

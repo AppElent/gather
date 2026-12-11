@@ -201,6 +201,45 @@ test('Year compares the completed months with the year before', () => {
   view.unmount()
 })
 
+test('a month solar did not measure says its usage is grid import alone (APP-1439)', async () => {
+  energyState.queries['energyUsage:month'] = (args: { month: string }) =>
+    usagePeriod({
+      days: energyMonthDays(args.month),
+      lastDay: '2026-11-22',
+      solarUnmeasured: true,
+    })
+  const view = mount(createElement(EnergyUsageScreen))
+  button(en.energy.usage.month)?.click()
+  await settle()
+  expect(byTestId('energy-usage-total')?.textContent).toContain(
+    en.energy.usage.solarUnmeasuredNote,
+  )
+  view.unmount()
+})
+
+test('Year draws a month of grid import alone, says so and leaves it out of the comparison (APP-1439)', () => {
+  const base = energyState.queries['energyUsage:month'] as (args: {
+    month: string
+  }) => ReturnType<typeof usagePeriod>
+  energyState.queries['energyUsage:month'] = (args: { month: string }) =>
+    args.month === '2026-01'
+      ? usagePeriod({
+          days: energyMonthDays(args.month),
+          lastDay: '2026-01-31',
+          solarUnmeasured: true,
+        })
+      : base(args)
+  const view = mount(createElement(EnergyUsageScreen, { initialRange: 'year' }))
+  const chart = byTestId('energy-usage-year')
+  expect(chart?.getAttribute('aria-label')).toContain('February to October')
+  expect(byTestId('energy-usage-total')?.textContent).toContain(
+    en.energy.usage.solarUnmeasuredNote,
+  )
+  // January still counts in the year's total: 10 kWh a day up to 22 November.
+  expect(byTestId('energy-usage-total-value')?.textContent).toBe('3,260')
+  view.unmount()
+})
+
 test('the costs row opens Costs on the month in view', () => {
   const view = mount(createElement(EnergyUsageScreen))
   byTestId('energy-usage-costs')?.click()

@@ -226,6 +226,20 @@ export function highestUsageSlot<T>(
   return distinctPeakOf(items, kwh, 0.005)
 }
 
+/**
+ * Month figures as `compareYears` takes them: a month with a day solar did
+ * not measure has grid import alone, so it is left out like one without
+ * figures, while the chart still draws its bar (APP-1439).
+ */
+export function comparableMonths(
+  figures: readonly (number | null)[],
+  solarUnmeasured: readonly boolean[],
+): (number | null)[] {
+  return figures.map((figure, index) =>
+    solarUnmeasured[index] ? null : figure,
+  )
+}
+
 /** Twelve month pairs: last year muted, this year ink, the running one outlined. */
 export function yearPairHeights(
   previous: readonly (number | null)[],
@@ -252,7 +266,8 @@ export function yearPairHeights(
 /**
  * This year against last year over the months both have and that are over:
  * the running month and any month without figures on either side are left
- * out, so the comparison is like for like.
+ * out, so the comparison is like for like. Pass a month whose usage is grid
+ * import alone as null too (`comparableMonths`).
  */
 export function compareYears(
   previous: readonly (number | null)[],

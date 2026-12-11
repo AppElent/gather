@@ -11,6 +11,7 @@ import {
 } from '@gather/core/energy'
 import {
   capitalise,
+  comparableMonths,
   compareYears,
   formatEnergyDate,
   formatEnergyEuro,
@@ -778,6 +779,7 @@ function PeriodAnswer({
     }
   }
   if (totals.estimated) notes.push(copy.estimatedNote)
+  if (totals.solarUnmeasured && !euro) notes.push(copy.solarUnmeasuredNote)
   notes.push(...usageMissingNotes(slots, words, locale))
 
   const usageSelected = selection?.chart === 'usage' ? selection.index : null
@@ -1037,7 +1039,22 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
       ? Number(thisMonth.slice(5, 7)) - 1
       : null
   const pairs = yearPairHeights(previous, current, runningIndex)
-  const compared = compareYears(previous, current, runningIndex)
+  // Grid import alone is no usage to compare; its cost still is (APP-1439).
+  const comparable = (
+    figures: (number | null)[],
+    periods: readonly (EnergyPeriod | null | undefined)[],
+  ) =>
+    unit === 'kwh'
+      ? comparableMonths(
+          figures,
+          periods.map((each) => each?.totals.solarUnmeasured === true),
+        )
+      : figures
+  const compared = compareYears(
+    comparable(previous, years.previous),
+    comparable(current, years.current),
+    runningIndex,
+  )
   const figure = (value: number) =>
     unit === 'kwh'
       ? formatEnergyNumber(value, locale, 0)
@@ -1051,6 +1068,9 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
   const lastIndex = withData[withData.length - 1]
   const total = current.reduce<number>((sum, value) => sum + (value ?? 0), 0)
   const estimated = years.current.some((each) => each?.totals.estimated)
+  const solarUnmeasured =
+    unit === 'kwh' &&
+    years.current.some((each) => each?.totals.solarUnmeasured)
   const name = (index: number) => monthName(year, index, locale)
   const title = fmt(copy.perMonth, { year, previous: year - 1 })
 
@@ -1138,6 +1158,7 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
           notes={[
             ...(comparison ? [comparison] : []),
             ...(estimated ? [copy.estimatedNote] : []),
+            ...(solarUnmeasured ? [copy.solarUnmeasuredNote] : []),
           ]}
         />
       }

@@ -32,6 +32,7 @@ import {
 } from '@gather/core/energy'
 import {
   capitalise,
+  comparableMonths,
   compareYears,
   formatEnergyDate,
   formatEnergyEuro,
@@ -693,6 +694,9 @@ function PeriodAnswer({
     }
   }
   if (totals.estimated) notes.push(words.usage.estimatedNote)
+  if (totals.solarUnmeasured && !euro) {
+    notes.push(words.usage.solarUnmeasuredNote)
+  }
   notes.push(...usageMissingNotes(slots, words, locale))
 
   const usageSelected = selection?.chart === 'usage' ? selection.index : null
@@ -1039,9 +1043,12 @@ function YearAnswer({ year, unit, onUnit, series }: YearAnswerProps) {
     )
   const lastIndex = known[known.length - 1]?.index ?? null
   const total = known.reduce((sum, each) => sum + each.value, 0)
+  // Grid import alone is no usage to compare; its cost still is (APP-1439).
+  const comparable = (figures: (number | null)[], unmeasured: boolean[]) =>
+    unit === 'kwh' ? comparableMonths(figures, unmeasured) : figures
   const compared = compareYears(
-    values.previous,
-    values.current,
+    comparable(values.previous, series.solarUnmeasured.previous),
+    comparable(values.current, series.solarUnmeasured.current),
     series.runningIndex,
   )
   const name = (index: number) => monthName(year, index, locale)
@@ -1065,6 +1072,9 @@ function YearAnswer({ year, unit, onUnit, series }: YearAnswerProps) {
     ? yearComparisonNote(compared.percent, year - 1, words)
     : null
   if (comparison) notes.push(comparison)
+  if (unit === 'kwh' && series.solarUnmeasured.current.some(Boolean)) {
+    notes.push(words.usage.solarUnmeasuredNote)
+  }
 
   const yearLine = compared
     ? fmt(words.usage.yearLine, {

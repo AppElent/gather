@@ -1180,6 +1180,200 @@ describe('Verbruik charts (APP-1313)', () => {
   })
 })
 
+describe('solar from before its first hour (APP-1439)', () => {
+  /** A Home Assistant source on the site, with a solar channel and hours. */
+  async function addHourly(
+    t: Awaited<ReturnType<typeof seedEnergyGroups>>['t'],
+    homeId: Id<'groups'>,
+    aliceId: Id<'users'>,
+    siteId: Id<'energySites'>,
+  ) {
+    const sourceId = await t.run((ctx) =>
+      ctx.db.insert('energySources', {
+        groupId: homeId,
+        siteId,
+        kind: 'homeAssistant',
+        label: 'Home Assistant',
+        status: 'ok',
+        connectedByUserId: aliceId,
+      }),
+    )
+    const channel = (kind: Doc<'energyChannels'>['kind']) =>
+      t.run((ctx) =>
+        ctx.db.insert('energyChannels', {
+          groupId: homeId,
+          siteId,
+          sourceId,
+          kind,
+          unit: 'kWh',
+        }),
+      )
+    const hours = (
+      channelId: Id<'energyChannels'>,
+      starts: readonly number[],
+      amount: number,
+    ) =>
+      t.run(async (ctx) => {
+        for (const hourStart of starts) {
+          await ctx.db.insert('energyIntervals', {
+            groupId: homeId,
+            channelId,
+            hourStart,
+            amount,
+            estimated: false,
+          })
+        }
+      })
+    return { channel, hours }
+  }
+
+  const noonOf = (day: string) => amsterdamDayHours(day)[12] as number
+
+  /**
+   * Typed readings on 1 and 11 November: 10 kWh from the grid and 20 kWh
+   * sent back each whole day, a summer's day for a roof without a solar
+   * figure yet. With `solarFrom`, a solar channel whose first hour is noon
+   * on that day.
+   */
+  async function seedTypedBeforeSolar(solarFrom: string | null) {
+    const seeded = await seedEnergyGroups()
+    const { t, homeId, aliceId } = seeded
+    const siteId = await t.run(async (ctx) => {
+      const siteId = await insertSite(ctx, homeId, aliceId)
+      const meters = await insertManualMeters(ctx, homeId, siteId, aliceId)
+      const read = (day: string, values: [number, number, number]) =>
+        Promise.all(
+          [meters.importT1, meters.importT2, meters.exportId].map(
+            (channelId, index) =>
+              insertReading(ctx, homeId, channelId, day, values[index] as number),
+          ),
+        )
+      await read('2026-11-01', [1000, 2000, 500])
+      await read('2026-11-11', [1040, 2060, 700])
+      await insertContract(ctx, homeId, siteId, FIXED_TERMS)
+      return siteId
+    })
+    if (solarFrom) {
+      const { channel, hours } = await addHourly(t, homeId, aliceId, siteId)
+      await hours(await channel('solar'), [noonOf(solarFrom)], 3)
+    }
+    return seeded
+  }
+
+  test('a day of typed readings before it shows its grid import, never a negative figure', async () => {
+    const { t } = await seedTypedBeforeSolar('2026-11-15')
+    const month = await t.withIdentity(bob).query(api.energyUsage.month, NOVEMBER)
+    const tenth = month?.days.find((day) => day.day === '2026-11-10')
+    // Import − export would be 10 − 20 = −10.
+    expect(tenth).toMatchObject({ solarUnmeasured: true, exportKwh: 20 })
+    expect(tenth?.consumptionKwh).toBeCloseTo(10)
+    // The day solar starts has no export of its own here, so it is no such
+    // day: its 3 kWh of solar count as used.
+    const fifteenth = month?.days.find((day) => day.day === '2026-11-15')
+    expect(fifteenth).toMatchObject({ solarUnmeasured: false, consumptionKwh: 3 })
+    // The month adds up those days (100 kWh from the grid), and says so.
+    expect(month?.totals.solarUnmeasured).toBe(true)
+    expect(month?.totals.consumptionKwh).toBeCloseTo(103)
+  })
+
+  test('costs stay as they are, as without solar', async () => {
+    const before = await seedTypedBeforeSolar('2026-11-15')
+    const without = await seedTypedBeforeSolar(null)
+    const read = (seeded: typeof before) =>
+      seeded.t.withIdentity(bob).query(api.energyUsage.month, NOVEMBER)
+    const [a, b] = [await read(before), await read(without)]
+    expect(a?.totals.cost).toEqual(b?.totals.cost)
+    expect(a?.totals.costWithoutNet).toEqual(b?.totals.costWithoutNet)
+    // Without solar, usage was the grid import already, and nothing is marked.
+    expect(b?.totals.solarUnmeasured).toBe(false)
+    expect(b?.totals.consumptionKwh).toBeCloseTo(100)
+  })
+
+  /**
+   * Hourly import of 0.5 kWh each hour from 1 to 20 November, 3 kWh sent back
+   * at noon, and solar of 4 kWh at noon from `solarFrom` on.
+   */
+  async function seedHourlyBeforeSolar(solarFrom: string) {
+    const seeded = await seedEnergyGroups()
+    const { t, homeId, aliceId } = seeded
+    const siteId = await t.run(async (ctx) => {
+      const siteId = await insertSite(ctx, homeId, aliceId)
+      await insertContract(ctx, homeId, siteId, FIXED_TERMS)
+      return siteId
+    })
+    const { channel, hours } = await addHourly(t, homeId, aliceId, siteId)
+    const days = Array.from({ length: 20 }, (_, index) =>
+      addDays('2026-11-01', index),
+    )
+    await hours(await channel('gridImport'), days.flatMap(amsterdamDayHours), 0.5)
+    await hours(await channel('gridExport'), days.map(noonOf), 3)
+    await hours(
+      await channel('solar'),
+      days.filter((day) => day >= solarFrom).map(noonOf),
+      4,
+    )
+    return seeded
+  }
+
+  test('an hourly day before it shows its grid import, and so do its hours', async () => {
+    const { t } = await seedHourlyBeforeSolar('2026-11-12')
+    const day = await t
+      .withIdentity(bob)
+      .query(api.energyUsage.day, { ...HOME, day: '2026-11-10', today: '2026-11-20' })
+    expect(day?.days[0]).toMatchObject({
+      solarUnmeasured: true,
+      importKwh: 12,
+      exportKwh: 3,
+      consumptionKwh: 12,
+    })
+    expect(day?.totals).toMatchObject({ solarUnmeasured: true, consumptionKwh: 12 })
+    // Noon sent 3 back: 0.5 − 3 would be −2.5.
+    expect(day?.hours[12]?.consumptionKwh).toBe(0.5)
+    const hours = day?.hours.reduce((total, hour) => total + hour.consumptionKwh, 0)
+    expect(hours).toBeCloseTo(12)
+  })
+
+  test('a month in which solar starts halfway marks only the days before it', async () => {
+    const { t } = await seedHourlyBeforeSolar('2026-11-10')
+    const month = await t.withIdentity(bob).query(api.energyUsage.month, NOVEMBER)
+    const of = (day: string) => month?.days.find((each) => each.day === day)
+    expect(of('2026-11-09')).toMatchObject({ solarUnmeasured: true, consumptionKwh: 12 })
+    // From the first solar hour on: 12 − 3 + 4.
+    expect(of('2026-11-10')).toMatchObject({ solarUnmeasured: false, consumptionKwh: 13 })
+    expect(of('2026-11-20')).toMatchObject({ solarUnmeasured: false, consumptionKwh: 13 })
+    expect(month?.totals.solarUnmeasured).toBe(true)
+    expect(month?.totals.consumptionKwh).toBeCloseTo(9 * 12 + 11 * 13)
+  })
+
+  test('an hour at night without a solar row, or a gap in solar, is still measured', async () => {
+    const { t, homeId } = await seedHourlyBeforeSolar('2026-11-01')
+    // No solar row on the 15th at all: a gap inside the measured period.
+    await t.run(async (ctx) => {
+      const rows = await ctx.db.query('energyIntervals').collect()
+      for (const row of rows) {
+        const channel = await ctx.db.get(row.channelId)
+        if (
+          row.groupId === homeId &&
+          channel?.kind === 'solar' &&
+          row.hourStart === noonOf('2026-11-15')
+        ) {
+          await ctx.db.delete(row._id)
+        }
+      }
+    })
+    const day = await t
+      .withIdentity(bob)
+      .query(api.energyUsage.day, { ...HOME, day: '2026-11-10', today: '2026-11-20' })
+    expect(day?.days[0]).toMatchObject({ solarUnmeasured: false, consumptionKwh: 13 })
+    expect(day?.hours[2]).toMatchObject({ solarKwh: null, consumptionKwh: 0.5 })
+    expect(day?.hours[12]?.consumptionKwh).toBe(0.5 - 3 + 4)
+    const gap = await t
+      .withIdentity(bob)
+      .query(api.energyUsage.day, { ...HOME, day: '2026-11-15', today: '2026-11-20' })
+    expect(gap?.days[0]).toMatchObject({ solarUnmeasured: false, consumptionKwh: 9 })
+  })
+})
+
 describe('who may read usage', () => {
   test('nothing while the Group has no address', async () => {
     const { t } = await seedEnergyGroups()

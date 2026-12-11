@@ -328,6 +328,28 @@ describe('a week and a month', () => {
     expect(result?.note).toBe(en.energy.usage.compareSharedDays)
   })
 
+  test('a period with a day solar did not measure is left out, as one without data (APP-1439)', () => {
+    const gridOnly = (period: UsageComparePeriod, day: number): UsageComparePeriod => ({
+      ...period,
+      days: period.days.map((each, index) =>
+        index + 1 === day ? { ...each, solarUnmeasured: true } : each,
+      ),
+    })
+    const result = compare('week', '2026-W48', [
+      days('week', '2026-W48', 5),
+      gridOnly(days('week', '2026-W47', 2), 3),
+      days('week', '2025-W48', 4),
+    ])
+    expect(kwh(result)).toEqual([35, null, 28])
+    expect(
+      compare('week', '2026-W48', [
+        gridOnly(days('week', '2026-W48', 5), 1),
+        days('week', '2026-W47', 5),
+        null,
+      ]),
+    ).toBeNull()
+  })
+
   test('nothing to compare without data in this period', () => {
     expect(
       compare('week', '2026-W48', [
