@@ -191,6 +191,29 @@ describe('a day', () => {
     expect(result?.note).toBe(en.energy.usage.compareSharedHours)
   })
 
+  // At the same use an hour, 23 or 25 hours next to 24 is no saving and no rise.
+  test.each([
+    ['the clock-change day', '2026-03-29', '2026-03-22', [23, null, 23]],
+    ['the clock-change day', '2026-10-25', '2026-10-18', [25, null, 25]],
+    ['the day a week after it', '2026-04-05', '2026-03-29', [24, null, 24]],
+    ['the day a week after it', '2026-11-01', '2026-10-25', [24, null, 24]],
+  ])('%s, %s, is compared whole only with a day as long', (_, day, before, expected) => {
+    const length = (each: string) => amsterdamDayHours(each).length
+    const yearAgo = usageComparePlan('day', day, '2026-11-20', en.energy, 'en')[2]?.period ?? ''
+    const typed = (each: string) => typedDay(each, length(each))
+    expect(length(yearAgo)).toBe(expected[2])
+    for (const current of [hours(day, 1), typed(day)]) {
+      const result = compare('day', day, [current, typed(before), typed(yearAgo)], {
+        today: '2026-11-20',
+      })
+      expect(kwh(result)).toEqual(expected)
+    }
+    const result = compare('day', day, [typed(day), hours(before, 1), null], {
+      today: '2026-11-20',
+    })
+    expect(kwh(result)).toEqual([expected[0], null, null])
+  })
+
   test('a day with typed readings only is never compared with part of a day', () => {
     const result = compare('day', DAY, [
       typedDay(DAY, 14),

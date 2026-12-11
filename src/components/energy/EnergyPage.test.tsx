@@ -287,9 +287,10 @@ describe('EnergyPage', () => {
       hours: Array.from({ length: 24 }, (_, index) => ({
         hourStart: start + index * 3_600_000,
         hasData: index < 20,
-        usageMeasured: index < 20,
+        usageMeasured: index < 19,
         importKwh: index === 18 ? 2 : 0.5,
-        consumptionKwh: index === 18 ? 2 : 0.5,
+        // At 19:00 only the sun reported: that is no use.
+        consumptionKwh: index === 18 ? 2 : index === 19 ? 3 : 0.5,
         batteryChargeKwh: null,
         batteryDischargeKwh: null,
         exportKwh: 0,

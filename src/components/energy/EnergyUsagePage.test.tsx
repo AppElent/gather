@@ -408,6 +408,7 @@ describe('EnergyUsagePage', () => {
         ? hour
         : { ...hour, usageMeasured: false, importKwh: 0, consumptionKwh: 0 },
     )
+    stopped.days = [day(TODAY, { importKwh: 3.6, consumptionKwh: 3.6, gasM3: 2.4 })]
     state.days = { [TODAY]: stopped, '2026-11-13': hourlyDay() }
     renderInGroup(<EnergyUsagePage />)
     expect(
@@ -447,6 +448,7 @@ describe('EnergyUsagePage', () => {
       const base = monthPeriod(month, TODAY)
       state.months[month] = {
         ...base,
+        days: base.days.map(({ day: date }) => day(date, { hasData: false })),
         totals: {
           ...base.totals,
           consumptionKwh: 0,
@@ -503,6 +505,17 @@ describe('EnergyUsagePage', () => {
     renderInGroup(<EnergyUsagePage initialRange="year" initialYear={2025} />)
     expect(screen.getByRole('button', { name: 'Next year' })).toBeEnabled()
     expect(screen.getByText('Per month, 2025 and 2024')).toBeInTheDocument()
+  })
+
+  test('a month with only gas is no month of 0 kWh in a year', () => {
+    for (const row of (state.months['2025-02'] as EnergyPeriod).days) {
+      Object.assign(row, { usageMeasured: false, importKwh: 0, consumptionKwh: 0, gasM3: 2 })
+    }
+    renderInGroup(<EnergyUsagePage initialRange="year" />)
+    // Without February, in both years: 310 + 310 against 372 + 372.
+    expect(
+      screen.getByRole('figure', { name: /620 kWh, last year 744 kWh/ }),
+    ).toBeInTheDocument()
   })
 
   test('a year next to the year before, over the same completed months', () => {

@@ -465,10 +465,10 @@ describe('periods', () => {
     expect(usageMissingNotes(slots, en.energy, 'en')).toEqual([
       'Data up to 12:00; the hours after it are not in yet.',
     ])
-    expect(usageTotals({ days: [day(DAY)], hours: rows })?.usedKwh).toBeCloseTo(3.6)
+    expect(usageTotals({ days: [day(DAY, { usageMeasured: false })] })).toBeNull()
     expect(
-      usageTotals({ days: [day(DAY, { usageMeasured: false })], hours: rows }),
-    ).toBeNull()
+      usageTotals({ days: [day('2026-12-08'), day(DAY, { usageMeasured: false })] }),
+    ).toMatchObject({ usedKwh: 10, days: 1 })
     expect(usageDaySlots([day('2026-12-08', { usageMeasured: false })], DAY, true)[0]).toMatchObject(
       { state: 'missing', gasM3: 2 },
     )

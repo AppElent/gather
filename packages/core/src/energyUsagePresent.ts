@@ -138,26 +138,20 @@ export interface UsageTotals {
 }
 
 /**
- * The period's totals, without what other meters reported while the grid's
- * was not read: those days, and on a day with hours those hours. Null when
- * the use is known nowhere.
+ * The period's totals over the days its use is known; null when that is none
+ * of them. Each day's own use already leaves out what other meters reported
+ * while the grid's was not read (`convex/lib/energyUsage.ts`).
  */
 export function usageTotals(period: {
-  days: readonly UsageDayRow[]
-  hours: readonly UsageHourRow[]
+  days: readonly Pick<
+    UsageDayRow,
+    'hasData' | 'usageMeasured' | 'importKwh' | 'exportKwh' | 'consumptionKwh'
+  >[]
 }): UsageTotals | null {
   const days = period.days.filter(usageMeasured)
   if (!days.length) return null
-  const hours = period.hours.filter(usageMeasured)
-  // Typed readings fill hours no source measured: the day itself has those.
-  const byHour =
-    hours.length > 0 &&
-    !days.some((day) => day.estimated) &&
-    period.hours.some((hour) => hour.hasData && !usageMeasured(hour))
-  const rows: readonly { importKwh: number; exportKwh: number; consumptionKwh: number }[] =
-    byHour ? hours : days
-  const sum = (pick: (row: (typeof rows)[number]) => number) =>
-    rows.reduce((total, row) => total + pick(row), 0)
+  const sum = (pick: (row: (typeof days)[number]) => number) =>
+    days.reduce((total, row) => total + pick(row), 0)
   const usedKwh = sum((row) => row.consumptionKwh)
   const gridKwh = sum((row) => row.importKwh)
   return {

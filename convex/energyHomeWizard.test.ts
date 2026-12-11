@@ -3,7 +3,9 @@ import { readEnergyRefusal } from '@gather/core/refusals'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { alice, bob, carol } from '../test/convexHarness'
 import {
+  FIXED_TERMS,
   HOME,
+  insertContract,
   insertManualMeters,
   insertSite,
   OTHER,
@@ -338,5 +340,107 @@ describe('ingestLocal', () => {
       )
     })
     expect(manual).toEqual([])
+  })
+})
+
+describe('hours of 0 kWh in energyUsage (APP-1313)', () => {
+  /** 10 November 2026 and the days around it, by the hour on the clock. */
+  const at = (hour: number, minutes = 0, day = 10) =>
+    Date.UTC(2026, 10, day, hour - 1, minutes)
+  type Admin = Awaited<ReturnType<typeof setup>>['admin']
+
+  const pairAt = async (time: number, counters: Record<string, number>) => {
+    vi.setSystemTime(time)
+    const { admin, siteId, t, homeId } = await setup()
+    await t.run((ctx) => insertContract(ctx, homeId, siteId, FIXED_TERMS))
+    await admin.mutation(api.energyHomeWizard.pair, {
+      ...HOME,
+      devices: [{ ...p1(), counters }],
+    })
+    return admin
+  }
+  const readAt = async (
+    admin: Admin,
+    time: number,
+    counters: Record<string, number>,
+  ) => {
+    vi.setSystemTime(time)
+    await admin.mutation(api.energyHomeWizard.ingestLocal, {
+      ...HOME,
+      devices: [{ serial: P1, ip: '192.168.1.42', counters }],
+    })
+  }
+  const dayOf = async (admin: Admin, day = '2026-11-10') => {
+    const read = await admin.query(api.energyUsage.day, {
+      ...HOME,
+      day,
+      today: '2026-11-20',
+    })
+    return {
+      hours: read?.hours ?? [],
+      day: read?.days[0],
+      known: (read?.hours ?? []).flatMap((hour, index) =>
+        hour.usageMeasured ? [index] : [],
+      ),
+    }
+  }
+  const from = (first: number, until: number) =>
+    Array.from({ length: until - first }, (_, index) => first + index)
+
+  test('a sunny afternoon read a few times a day has no gap', async () => {
+    const admin = await pairAt(at(8), { energy_import_kwh: 1000, energy_export_kwh: 10 })
+    await readAt(admin, at(10), { energy_import_kwh: 1001, energy_export_kwh: 10 })
+    await readAt(admin, at(17), { energy_import_kwh: 1001, energy_export_kwh: 17 })
+    await readAt(admin, at(22), { energy_import_kwh: 1003.5, energy_export_kwh: 17 })
+    const evening = await dayOf(admin)
+    expect(evening.known).toEqual(from(8, 22))
+    expect(evening.hours[13]).toMatchObject({
+      consumptionKwh: 0,
+      exportKwh: 1,
+      importCents: 0,
+    })
+    expect(evening.day).toMatchObject({ usageMeasured: true, exportKwh: 7 })
+    // The evening before the next read, an estimate, fills its own hours.
+    await readAt(admin, at(9, 0, 11), { energy_import_kwh: 1005, energy_export_kwh: 17 })
+    expect((await dayOf(admin)).known).toEqual(from(8, 24))
+  })
+
+  test('both tariffs: hours that were read stay 0 after a night without reads', async () => {
+    const admin = await pairAt(at(8), { energy_import_t1_kwh: 1000, energy_import_t2_kwh: 2000 })
+    const t1 = (hour: number) =>
+      1000 + Math.min(hour, 11) - 8 + Math.max(0, hour - 17) * 0.5
+    for (const hour of from(9, 23)) {
+      await readAt(admin, at(hour), {
+        energy_import_t1_kwh: t1(hour),
+        energy_import_t2_kwh: 2000,
+      })
+    }
+    await readAt(admin, at(22, 30), { energy_import_t1_kwh: t1(22), energy_import_t2_kwh: 2000 })
+    expect((await dayOf(admin)).known).toEqual(from(8, 22))
+    await readAt(admin, at(7, 30, 11), {
+      energy_import_t1_kwh: t1(22) + 0.2,
+      energy_import_t2_kwh: 2003,
+    })
+    expect((await dayOf(admin)).known).toEqual(from(8, 24))
+  })
+
+  test('the hour still running is 0 so far while the same meter counts export', async () => {
+    const admin = await pairAt(at(11), { energy_import_kwh: 1000, energy_export_kwh: 10 })
+    await readAt(admin, at(12, 30), { energy_import_kwh: 1000, energy_export_kwh: 11.5 })
+    expect((await dayOf(admin)).known).toEqual([11, 12])
+  })
+
+  test('after more than a week away the hours before the last week are a gap', async () => {
+    const admin = await pairAt(at(8), { energy_import_kwh: 1000, energy_export_kwh: 10 })
+    await readAt(admin, at(10), { energy_import_kwh: 1001, energy_export_kwh: 10 })
+    await readAt(admin, at(12), { energy_import_kwh: 1001, energy_export_kwh: 12 })
+    // Nine days later: the last week by the hour, all before it in its first.
+    await readAt(admin, at(12, 0, 19), { energy_import_kwh: 1091, energy_export_kwh: 12 })
+    expect((await dayOf(admin)).known).toEqual(from(8, 12))
+    expect(await dayOf(admin, '2026-11-11')).toMatchObject({
+      known: [],
+      day: { usageMeasured: false },
+    })
+    expect((await dayOf(admin, '2026-11-12')).known).toEqual(from(12, 24))
   })
 })

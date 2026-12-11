@@ -10,6 +10,7 @@ import {
   energyMonthOf,
   energyYearMonths,
 } from '@gather/core/energy'
+import { type UsageDayRow, usageTotals } from '@gather/core/energy-present'
 import { useMemo } from 'react'
 
 import { api } from '../../convex/api'
@@ -18,8 +19,8 @@ import { useQueries } from '../../convex/queries'
 type MonthAnswer = {
   /** The first day with data, on a month without any. */
   dataSince: string | null
+  days: UsageDayRow[]
   totals: {
-    consumptionKwh: number
     gasM3: number
     daysWithData: number
     costStatus: 'ok' | 'noData' | 'noContract' | 'noPrices'
@@ -29,7 +30,7 @@ type MonthAnswer = {
 } | null
 
 export interface EnergyYearSeries {
-  /** Each month's kWh; null for a month without usage. */
+  /** Each month's kWh; null for a month its use is not known in. */
   kwh: { previous: (number | null)[]; current: (number | null)[] }
   /**
    * Each month's cents, with net metering where the month had it; a month
@@ -72,27 +73,24 @@ export function useEnergyYear(
   >
 
   return useMemo(() => {
-    const read = (
-      list: readonly string[],
-      pick: (totals: NonNullable<MonthAnswer>['totals']) => number | null,
-    ) =>
+    type Pick = (
+      totals: NonNullable<MonthAnswer>['totals'],
+      days: NonNullable<MonthAnswer>['days'],
+    ) => number | null
+    const read = (list: readonly string[], pick: Pick) =>
       list.map((month) => {
         const answer = answers[month]
         if (!answer || answer instanceof Error) return null
-        return pick(answer.totals)
+        return pick(answer.totals, answer.days)
       })
     const previous = energyYearMonths(year - 1)
     const current = energyYearMonths(year)
-    const series = (
-      pick: (totals: NonNullable<MonthAnswer>['totals']) => number | null,
-    ) => ({ previous: read(previous, pick), current: read(current, pick) })
+    const series = (pick: Pick) => ({ previous: read(previous, pick), current: read(current, pick) })
     const thisMonth = energyMonthOf(today)
     const running = current.indexOf(thisMonth)
     const last = answers[current[current.length - 1] ?? '']
     return {
-      kwh: series((totals) =>
-        totals.daysWithData === 0 ? null : totals.consumptionKwh,
-      ),
+      kwh: series((_totals, days) => usageTotals({ days })?.usedKwh ?? null),
       // A month with only fixed costs gets its bar too (APP-741).
       cents: series(
         (totals) =>

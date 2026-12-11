@@ -5,7 +5,7 @@
  * compare the same thing.
  */
 import { energyHourLabel } from './energyPricePresent'
-import { amsterdamDayOf } from './energyUsage'
+import { amsterdamDayHours, amsterdamDayOf } from './energyUsage'
 import {
   type UsageComparePlan,
   type UsageCompareRow,
@@ -59,9 +59,23 @@ const missesHours = (period: UsageComparePeriod) => {
   return count > 0 && count < period.hours.length
 }
 
-/** The parts of a week or month, or of a day as one whole. */
-function dayParts(kind: UsagePeriodKind, period: UsageComparePeriod): Parts {
-  const partial = kind === 'day' && missesHours(period)
+/** How many hours the clock gives a day: 23 or 25 when it changes. */
+const dayLength = (period: UsageComparePeriod) =>
+  period.days[0] ? amsterdamDayHours(period.days[0].day).length : 0
+
+/**
+ * The parts of a week or month, or of a day as one whole: then it counts only
+ * next to a `current` day that is as long, so an hour the clock skipped or
+ * repeated never reads as a saving.
+ */
+function dayParts(
+  kind: UsagePeriodKind,
+  period: UsageComparePeriod,
+  current: UsageComparePeriod,
+): Parts {
+  const partial =
+    kind === 'day' &&
+    (missesHours(period) || dayLength(period) !== dayLength(current))
   return new Map(
     period.days.map((day, index) => [
       index,
@@ -86,8 +100,8 @@ function hourParts(period: UsageComparePeriod): Parts {
 /**
  * Whether a day that is over is compared by the hour: an hour is missing in
  * one of the days, or the clock changed on one. A day with typed readings only
- * has no hours, so it gets no figure then; when this day is such a day, whole
- * days are all there is to compare.
+ * has no hours, so it gets no figure then; when this day is such a day, or no
+ * other day has hours, whole days are all there is to compare.
  */
 function unequalHours(
   current: UsageComparePeriod,
@@ -120,7 +134,8 @@ function runningEnd(
  * - A running period counts up to now: a day to the hour on the clock, a week
  *   or month to today.
  * - Only an hour or day that every compared period has data for counts. So
- *   the hour a clock change skips or repeats counts in none.
+ *   the hour a clock change skips or repeats counts in none, and whole days
+ *   are compared only when they are equally long.
  * - A period that would leave less than half of them has no figure instead,
  *   and takes nothing away.
  * - A month that is over and has no gap is compared whole, also with a
@@ -156,7 +171,7 @@ export function usageCompare({
   const until = runsTo ?? Number.POSITIVE_INFINITY
   const byHour = kind === 'day' && (runsTo !== null || unequalHours(currentPeriod, periods))
   const parts = periods.map((period) =>
-    period ? (byHour ? hourParts(period) : dayParts(kind, period)) : null,
+    period ? (byHour ? hourParts(period) : dayParts(kind, period, currentPeriod)) : null,
   )
   const current = parts[0] as Parts
   const sharedWith = (keys: readonly number[], each: Parts) =>

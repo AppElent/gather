@@ -201,6 +201,35 @@ test('Year compares the completed months with the year before', () => {
   view.unmount()
 })
 
+test('a month with only gas is no month of 0 kWh in a year', async () => {
+  const month = energyState.queries['energyUsage:month'] as (args: {
+    month: string
+  }) => ReturnType<typeof hourlyDay> | null
+  const label = async () => {
+    const view = mount(createElement(EnergyUsageScreen, { initialRange: 'year' }))
+    await settle()
+    const said = byTestId('energy-usage-year')?.getAttribute('aria-label') ?? ''
+    view.unmount()
+    return [...said.matchAll(/([\d,]+) kWh/g)].map((each) =>
+      Number(each[1]?.replace(',', '')),
+    )
+  }
+  const [current = 0, previous = 0] = await label()
+  energyState.queries['energyUsage:month'] = (args: { month: string }) => {
+    const answer = month(args)
+    if (args.month === '2025-02') {
+      for (const row of answer?.days ?? []) {
+        Object.assign(row as object, { usageMeasured: false, importKwh: 0, consumptionKwh: 0 })
+      }
+    }
+    return answer
+  }
+  const [without = 0, before = 0] = await label()
+  // February is left out of both years, so this year drops as well.
+  expect(before).toBeLessThan(previous)
+  expect(without).toBeLessThan(current)
+})
+
 test('the costs row opens Costs on the month in view', () => {
   const view = mount(createElement(EnergyUsageScreen))
   byTestId('energy-usage-costs')?.click()
@@ -437,6 +466,7 @@ test('a grid meter that stopped is not 0 kWh while the battery reports', () => {
   for (const hour of hours.slice(5)) {
     Object.assign(hour, { usageMeasured: false, importKwh: 0, consumptionKwh: 0 })
   }
+  Object.assign(day.days[0] as object, { importKwh: 2, consumptionKwh: 2 })
   energyState.queries['energyUsage:day'] = day
   const view = mount(createElement(EnergyUsageScreen))
   const total = byTestId('energy-usage-total')?.textContent
