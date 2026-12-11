@@ -97,7 +97,6 @@ function emptyDay(day: string): EnergyDay {
   return {
     day,
     hasData: false,
-    usageMeasured: false,
     estimated: false,
     importKwh: 0,
     exportKwh: 0,
@@ -116,7 +115,6 @@ function emptyHour(hourStart: number): EnergyHour {
   return {
     hourStart,
     hasData: false,
-    usageMeasured: false,
     importKwh: 0,
     exportKwh: 0,
     solarKwh: null,

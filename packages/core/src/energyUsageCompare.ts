@@ -12,7 +12,6 @@ import {
   type UsageDayRow,
   type UsageHourRow,
   type UsagePeriodKind,
-  usageMeasured,
   usagePeriodDays,
   usageWeekday,
 } from './energyUsagePresent'
@@ -38,8 +37,8 @@ export interface UsageComparison {
 
 /**
  * One period's use by clock hour (a day) or by day number from 0. `counts` is
- * false for a part that cannot be compared: its use is not known, or the
- * clock had that hour twice.
+ * false for a part that cannot be compared: it has no data, or the clock had
+ * that hour twice.
  */
 type Parts = Map<number, { kwh: number; counts: boolean }>
 
@@ -50,8 +49,21 @@ type Parts = Map<number, { kwh: number; counts: boolean }>
 const clockHour = (at: number) =>
   Number(energyHourLabel(at, amsterdamDayOf(at), 'nl').slice(0, 2)) % 24
 
+/**
+ * The hours that make up a day's total; none when they do not add up to it.
+ * Typed readings then count for the rest: the sun has hours but the grid has
+ * not, say, and those hours alone would read as a day of less use.
+ */
+function wholeHours({ hours, days }: UsageComparePeriod) {
+  const sum = hours.reduce(
+    (total, hour) => total + (hour.hasData ? hour.consumptionKwh : 0),
+    0,
+  )
+  return Math.abs(sum - (days[0]?.consumptionKwh ?? 0)) < 0.01 ? hours : []
+}
+
 const measuredHours = (period: UsageComparePeriod) =>
-  period.hours.filter(usageMeasured).length
+  wholeHours(period).filter((hour) => hour.hasData).length
 
 /** A day with hours, but not all of them: its total is not a whole day's. */
 const missesHours = (period: UsageComparePeriod) => {
@@ -79,19 +91,19 @@ function dayParts(
   return new Map(
     period.days.map((day, index) => [
       index,
-      { kwh: day.consumptionKwh, counts: usageMeasured(day) && !partial },
+      { kwh: day.consumptionKwh, counts: day.hasData && !partial },
     ]),
   )
 }
 
 function hourParts(period: UsageComparePeriod): Parts {
   const parts: Parts = new Map()
-  for (const hour of period.hours) {
+  for (const hour of wholeHours(period)) {
     const key = clockHour(hour.hourStart)
     // The hour the clock goes back comes twice, and no other day has that.
     parts.set(key, {
       kwh: Math.max(0, hour.consumptionKwh),
-      counts: usageMeasured(hour) && !parts.has(key),
+      counts: hour.hasData && !parts.has(key),
     })
   }
   return parts

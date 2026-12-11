@@ -404,9 +404,7 @@ async function watchUsageDay(
     hours: hours.map((hour) => ({
       start: hour.hourStart,
       // Never below zero, as the phone's chart draws it.
-      consumptionKwh: hour.usageMeasured
-        ? Math.max(0, hour.consumptionKwh)
-        : null,
+      consumptionKwh: hour.hasData ? Math.max(0, hour.consumptionKwh) : null,
       solarKwh: hour.solarKwh,
     })),
     source: source?.label ?? null,

@@ -837,12 +837,6 @@ async function seedTwoSources(
   day: string,
   first: HourlyChannel[],
   second: { kind: 'enelogic' | 'homeWizard'; channels: HourlyChannel[] },
-  /** Typed meters, read 0 five days before `day` and `value` at `until`. */
-  typed: {
-    kind: 'gridImport' | 'solar' | 'gas'
-    value: number
-    until: number
-  }[] = [],
 ) {
   const seeded = await seedEnergyGroups()
   const { t, homeId, aliceId } = seeded
@@ -883,49 +877,11 @@ async function seedTwoSources(
     }
     await add('homeAssistant', first)
     await add(second.kind, second.channels)
-    if (typed.length) {
-      const sourceId = await ctx.db.insert('energySources', {
-        groupId: homeId,
-        siteId,
-        kind: 'manual',
-        label: 'manual',
-        status: 'ok',
-        connectedByUserId: aliceId,
-      })
-      for (const { kind, value, until } of typed) {
-        const channelId = await ctx.db.insert('energyChannels', {
-          groupId: homeId,
-          siteId,
-          sourceId,
-          kind,
-          unit: kind === 'gas' ? 'm3' : 'kWh',
-        })
-        for (const [at, read] of [
-          [amsterdamDayStart(addDays(day, -5)), 0],
-          [until, value],
-        ] as const) {
-          await ctx.db.insert('energyReadings', {
-            groupId: homeId,
-            channelId,
-            at,
-            value: read,
-          })
-        }
-      }
-    }
     await insertContract(ctx, homeId, siteId, FIXED_TERMS)
   })
   const read = await t
     .withIdentity(bob)
     .query(api.energyUsage.day, { ...HOME, day, today: '2026-11-20' })
-  const month = await t
-    .withIdentity(bob)
-    .query(api.energyUsage.month, { ...HOME, month: day.slice(0, 7), today: '2026-11-20' })
-  // A day reads the same in its month as on its own.
-  expect(month?.days.find((each) => each.day === day)).toMatchObject({
-    consumptionKwh: expect.closeTo(read?.days[0]?.consumptionKwh ?? Number.NaN),
-    usageMeasured: read?.days[0]?.usageMeasured,
-  })
   return read
 }
 
@@ -1102,120 +1058,6 @@ describe('Verbruik charts (APP-1313)', () => {
     const hours = day?.hours ?? []
     const sum = hours.reduce((total, hour) => total + (hour.importCents ?? 0), 0)
     expect(Math.abs(sum - (day?.days[0]?.costWithoutNet?.importCents ?? 0))).toBeLessThanOrEqual(12)
-  })
-
-  test('only the grid meter makes the use known, not the battery or the sun', async () => {
-    const day = await seedTwoSources(
-      '2026-11-10',
-      [
-        { kind: 'gridImport', hours: range(0, 12), amount: 0.5 },
-        { kind: 'solar', hours: range(8, 16), amount: 1 },
-        { kind: 'batterySoc', hours: ALL_DAY, amount: 50 },
-      ],
-      { kind: 'enelogic', channels: [] },
-    )
-    const measured = day?.hours.map((hour) => hour.usageMeasured)
-    expect(measured).toEqual(ALL_DAY.map((index) => index < 12))
-    expect(day?.hours[20]?.hasData).toBe(true)
-    expect(day?.days[0]?.usageMeasured).toBe(true)
-  })
-
-  // 0.5 kWh an hour from the grid until 12:00, when its meter stops; the sun
-  // and the battery go on. Only what they did before 12:00 says what was used.
-  const noon = amsterdamDayHours('2026-11-10')[12] as number
-  const evening = amsterdamDayStart('2026-11-15')
-  test.each([
-    ['sun', { kind: 'solar', hours: range(8, 17), amount: 1 }, [], 10],
-    [
-      'sun, and typed gas',
-      { kind: 'solar', hours: range(8, 17), amount: 1 },
-      [{ kind: 'gas', value: 20, until: evening }],
-      10,
-    ],
-    [
-      'a battery that charges, and typed gas',
-      { kind: 'batteryCharge', hours: range(12, 21), amount: 1 },
-      [{ kind: 'gas', value: 20, until: evening }],
-      6,
-    ],
-    // 24 kWh a day: the 12 of the hours before the meter stopped.
-    [
-      'typed sun',
-      { kind: 'batterySoc', hours: ALL_DAY, amount: 50 },
-      [{ kind: 'solar', value: 240, until: evening }],
-      18,
-    ],
-  ] as const)('a day the grid meter stopped counts the use until then: %s', async (_, other, typed, used) => {
-    const day = await seedTwoSources(
-      '2026-11-10',
-      [
-        { kind: 'gridImport', hours: range(0, 12), amount: 0.5 },
-        // With a solar channel the battery counts too, also without sun.
-        { kind: 'solar', hours: [], amount: 0 },
-        { ...other, hours: [...other.hours] },
-      ],
-      { kind: 'enelogic', channels: [] },
-      [...typed],
-    )
-    expect(day?.days[0]?.consumptionKwh).toBeCloseTo(used)
-    expect(day?.totals.consumptionKwh).toBeCloseTo(used)
-    // As its hours have it, but for typed sun, which has no hours.
-    if (other.kind !== 'batterySoc') {
-      const hours = day?.hours.filter((hour) => hour.usageMeasured) ?? []
-      expect(hours.reduce((sum, hour) => sum + hour.consumptionKwh, 0)).toBeCloseTo(used)
-    }
-  })
-
-  test('typed grid readings make the sun count as far as they go', async () => {
-    const sun = { kind: 'solar', hours: range(8, 17), amount: 1 } as const
-    // 5.5 days of 24 kWh, until 12:00 on the day itself.
-    const day = await seedTwoSources(
-      '2026-11-10',
-      [{ ...sun, hours: [...sun.hours] }],
-      { kind: 'enelogic', channels: [] },
-      [{ kind: 'gridImport', value: 132, until: noon }],
-    )
-    expect(day?.days[0]).toMatchObject({ usageMeasured: true, solarKwh: 9 })
-    expect(day?.days[0]?.consumptionKwh).toBeCloseTo(12 + 4)
-  })
-
-  test('typed gas before the first grid meter is no use of 0 kWh', async () => {
-    const day = await seedTwoSources(
-      '2026-11-10',
-      [{ kind: 'gridImport', hours: [], amount: 0 }],
-      { kind: 'enelogic', channels: [] },
-      [{ kind: 'gas', value: 20, until: evening }],
-    )
-    expect(day?.days[0]).toMatchObject({ hasData: true, usageMeasured: false })
-    expect(day?.days[0]?.gasM3).toBeCloseTo(2)
-  })
-
-  test('without a grid meter a battery level alone is no use either', async () => {
-    const day = await seedTwoSources(
-      '2026-11-10',
-      [
-        { kind: 'solar', hours: range(8, 12), amount: 1 },
-        { kind: 'batterySoc', hours: ALL_DAY, amount: 50 },
-      ],
-      { kind: 'enelogic', channels: [] },
-    )
-    expect(
-      day?.hours.flatMap((hour, index) => (hour.usageMeasured ? [index] : [])),
-    ).toEqual(range(8, 12))
-    expect(day?.days[0]).toMatchObject({ usageMeasured: true, consumptionKwh: 4 })
-  })
-
-  test('a day with only a battery level has no known use', async () => {
-    const day = await seedTwoSources(
-      '2026-11-10',
-      [
-        { kind: 'gridImport', hours: [], amount: 0 },
-        { kind: 'solar', hours: range(8, 16), amount: 1 },
-      ],
-      { kind: 'enelogic', channels: [] },
-    )
-    expect(day?.days[0]).toMatchObject({ hasData: true, usageMeasured: false })
-    expect(day?.hours.some((hour) => hour.usageMeasured)).toBe(false)
   })
 
   test('an hour without a contract has no cost, never zero', async () => {

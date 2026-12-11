@@ -27,7 +27,6 @@ export function day(date: string, overrides: Partial<Day> = {}): Day {
   return {
     day: date,
     hasData: true,
-    usageMeasured: overrides.hasData ?? true,
     estimated: false,
     importKwh: 10,
     exportKwh: 2,
@@ -193,7 +192,6 @@ export function batteryDay(): EnergyPeriod {
     hours: amsterdamDayHours('2026-11-20').map((hourStart, index) => ({
       hourStart,
       hasData: index < 19,
-      usageMeasured: index < 19,
       importKwh: 0.3,
       exportKwh: 0,
       solarKwh: index < 19 ? (index === 12 ? 0.95 : 0.1) : null,

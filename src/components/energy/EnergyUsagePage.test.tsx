@@ -123,7 +123,6 @@ function hourlyDay({
     hours: Array.from({ length: 24 }, (_, index) => ({
       hourStart: DAY_START + index * 3_600_000,
       hasData: index < 20,
-      usageMeasured: index < 20,
       importKwh: index === 18 ? 2 : 0.3,
       consumptionKwh: index === 18 ? 2 : 0.3,
       batteryChargeKwh: null,
@@ -362,10 +361,7 @@ describe('EnergyUsagePage', () => {
 
   test('a gap in the week before is compared over the same days, and says so', () => {
     const before = state.weeks['2026-W46'] as EnergyPeriod
-    for (const row of before.days.slice(0, 2)) {
-      row.hasData = false
-      row.usageMeasured = false
-    }
+    for (const row of before.days.slice(0, 2)) row.hasData = false
     renderInGroup(<EnergyUsagePage initialRange="week" />)
     const compare = screen.getByRole('region', { name: 'Compared, up to Friday' })
     // Wednesday to Friday: 3 × 10 against 3 × 12.
@@ -391,7 +387,7 @@ describe('EnergyUsagePage', () => {
     }
     renderInGroup(<EnergyUsagePage />)
     expect(screen.getByText('—')).toBeInTheDocument()
-    expect(screen.getAllByText('No usage in this period yet.').length).toBeGreaterThan(0)
+    expect(screen.getByText('No usage in this period yet.')).toBeInTheDocument()
     const empty = screen.getByTestId('energy-usage-empty')
     expect(within(empty).getByRole('link')).toHaveAttribute(
       'href',
@@ -401,54 +397,11 @@ describe('EnergyUsagePage', () => {
     expect(screen.queryByText('0.0')).not.toBeInTheDocument()
   })
 
-  test('a grid meter that stopped is not 0 kWh while the battery reports', () => {
-    const stopped = hourlyDay({ gas: true })
-    stopped.hours = stopped.hours.map((hour, index) =>
-      index < 12
-        ? hour
-        : { ...hour, usageMeasured: false, importKwh: 0, consumptionKwh: 0 },
-    )
-    stopped.days = [day(TODAY, { importKwh: 3.6, consumptionKwh: 3.6, gasM3: 2.4 })]
-    state.days = { [TODAY]: stopped, '2026-11-13': hourlyDay() }
-    renderInGroup(<EnergyUsagePage />)
-    expect(
-      screen.getByText('Data up to 12:00; the hours after it are not in yet.'),
-    ).toBeInTheDocument()
-    // The total counts the same hours as the chart: 12 of 0.3 kWh.
-    expect(screen.getByRole('region', { name: /so far/i })).toHaveTextContent('3.6')
-    const bars = (id: string) =>
-      [...screen.getByTestId(id).querySelectorAll('[data-bar]')].map((bar) =>
-        bar.getAttribute('data-bar'),
-      )
-    expect(bars('energy-usage-hours')[14]).toBe('future')
-    // Gas has its own meter, which did report.
-    expect(bars('energy-usage-gas')[14]).toBe('past')
-  })
-
-  test('a day only the battery reported has no usage, never 0 kWh', () => {
-    const only = hourlyDay()
-    only.days = [day(TODAY, { usageMeasured: false, importKwh: 0, consumptionKwh: 0 })]
-    only.hours = only.hours.map((hour) => ({
-      ...hour,
-      usageMeasured: false,
-      importKwh: 0,
-      consumptionKwh: 0,
-    }))
-    state.days = { [TODAY]: only }
-    renderInGroup(<EnergyUsagePage />)
-    expect(screen.getAllByText('No usage in this period yet.').length).toBeGreaterThan(0)
-    expect(screen.queryByText(/^0\.0/)).not.toBeInTheDocument()
-    expect(
-      screen.getByRole('figure', { name: /Battery charge level/ }),
-    ).toBeInTheDocument()
-  })
-
   test('a year without data says why instead of drawing an empty chart', () => {
     for (const month of Object.keys(state.months)) {
       const base = monthPeriod(month, TODAY)
       state.months[month] = {
         ...base,
-        days: base.days.map(({ day: date }) => day(date, { hasData: false })),
         totals: {
           ...base.totals,
           consumptionKwh: 0,
@@ -505,17 +458,6 @@ describe('EnergyUsagePage', () => {
     renderInGroup(<EnergyUsagePage initialRange="year" initialYear={2025} />)
     expect(screen.getByRole('button', { name: 'Next year' })).toBeEnabled()
     expect(screen.getByText('Per month, 2025 and 2024')).toBeInTheDocument()
-  })
-
-  test('a month with only gas is no month of 0 kWh in a year', () => {
-    for (const row of (state.months['2025-02'] as EnergyPeriod).days) {
-      Object.assign(row, { usageMeasured: false, importKwh: 0, consumptionKwh: 0, gasM3: 2 })
-    }
-    renderInGroup(<EnergyUsagePage initialRange="year" />)
-    // Without February, in both years: 310 + 310 against 372 + 372.
-    expect(
-      screen.getByRole('figure', { name: /620 kWh, last year 744 kWh/ }),
-    ).toBeInTheDocument()
   })
 
   test('a year next to the year before, over the same completed months', () => {

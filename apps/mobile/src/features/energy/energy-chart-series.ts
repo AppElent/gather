@@ -5,13 +5,11 @@
  * without a figure has `null`, never zero (designs/energy, section 11).
  */
 import { amsterdamDayHours } from '@gather/core/energy'
-import { type MirrorSlot, usageMeasured } from '@gather/core/energy-present'
+import type { MirrorSlot } from '@gather/core/energy-present'
 
 export interface EnergyHourRow {
   hourStart: number
   hasData: boolean
-  /** Absent from a server older than APP-1313. */
-  usageMeasured?: boolean
   importKwh: number
   exportKwh: number
   solarKwh: number | null
@@ -22,8 +20,6 @@ export interface EnergyHourRow {
 export interface EnergyDayRow {
   day: string
   hasData: boolean
-  /** Absent from a server older than APP-1313. */
-  usageMeasured?: boolean
   estimated: boolean
   importKwh: number
   exportKwh: number
@@ -47,12 +43,13 @@ export function hourSlots(
   return amsterdamDayHours(day).map((hourStart) => {
     const hour = byStart.get(hourStart)
     const future = hourStart > now
+    const known = !future && hour?.hasData
     return {
       key: String(hourStart),
       hourStart,
       future,
-      up: !future && hour && usageMeasured(hour) ? hourUsageKwh(hour) : null,
-      down: !future && hour?.hasData && withSolar ? hour.solarKwh : null,
+      up: known && hour ? hourUsageKwh(hour) : null,
+      down: known && hour && withSolar ? hour.solarKwh : null,
     }
   })
 }
@@ -67,7 +64,7 @@ export function daySlots(
     key: day.day,
     day: day.day,
     future: day.day > today,
-    up: usageMeasured(day) ? day.consumptionKwh : null,
+    up: day.hasData ? day.consumptionKwh : null,
     down: day.hasData && withSolar ? day.solarKwh : null,
   }))
 }

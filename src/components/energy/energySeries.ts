@@ -5,7 +5,6 @@ import {
   highestUsageSlot,
   mirrorHeights,
   peakOf,
-  usageMeasured,
 } from '@gather/core/energy-present'
 import { fmt, type Messages } from '../../lib/i18n'
 import type { EnergyPeriod } from './energyShared'
@@ -34,15 +33,14 @@ export function hourSeries(
   const slots = mirrorHeights(
     hours.map((hour) => ({
       key: String(hour.hourStart),
-      up: usageMeasured(hour) ? hourUsageKwh(hour, hasSolar) : null,
+      up: hour.hasData ? hourUsageKwh(hour, hasSolar) : null,
       down: hour.hasData && hasSolar ? hour.solarKwh : null,
       future: !hour.hasData && hour.hourStart > now,
     })),
   )
   const withData = hours.filter((hour) => hour.hasData)
-  const known = hours.filter(usageMeasured)
-  const used = peakOf(known, (hour) => hourUsageKwh(hour, hasSolar))
-  const peak = highestUsageSlot(known, (hour) => hourUsageKwh(hour, hasSolar))
+  const used = peakOf(withData, (hour) => hourUsageKwh(hour, hasSolar))
+  const peak = highestUsageSlot(withData, (hour) => hourUsageKwh(hour, hasSolar))
   const solarPeak = hasSolar
     ? highestUsageSlot(withData, (hour) => hour.solarKwh)
     : null
@@ -78,15 +76,14 @@ export function daySeries(
   const slots = mirrorHeights(
     period.days.map((day) => ({
       key: day.day,
-      up: usageMeasured(day) ? day.consumptionKwh : null,
+      up: day.hasData ? day.consumptionKwh : null,
       down: day.hasData && hasSolar ? day.solarKwh : null,
       future: day.day > today,
     })),
   )
   const withData = period.days.filter((day) => day.hasData)
-  const known = period.days.filter(usageMeasured)
-  const used = peakOf(known, (day) => day.consumptionKwh)
-  const peak = highestUsageSlot(known, (day) => day.consumptionKwh)
+  const used = peakOf(withData, (day) => day.consumptionKwh)
+  const peak = highestUsageSlot(withData, (day) => day.consumptionKwh)
   const solarPeak = hasSolar
     ? highestUsageSlot(withData, (day) => day.solarKwh)
     : null

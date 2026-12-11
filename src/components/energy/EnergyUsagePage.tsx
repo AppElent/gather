@@ -37,7 +37,6 @@ import {
   usagePeriodOf,
   usagePeriodTitle,
   usageSlotState,
-  usageTotals,
   usageUnpricedNote,
   usageWeekday,
   usageWeekdayShort,
@@ -494,22 +493,21 @@ function UnitSwitch({
 function periodFacts(period: EnergyPeriod, words: Words, locale: string) {
   const copy = words.usage
   const totals = period.totals
-  const used = usageTotals(period)
   const kwh = (value: number) =>
     `${formatEnergyNumber(value, locale)} ${words.units.kWh}`
   const costLabel = period.channels.gas ? copy.factCostWithGas : copy.factCost
   return [
-    { label: copy.factFromGrid, value: used ? kwh(used.gridKwh) : '—' },
+    { label: copy.factFromGrid, value: kwh(totals.importKwh) },
     ...(period.channels.solar || period.channels.battery
       ? [
           {
             label: copy.factFromSolar,
-            value: used ? kwh(used.selfKwh) : '—',
+            value: kwh(Math.max(0, totals.consumptionKwh - totals.importKwh)),
           },
         ]
       : []),
     ...(period.channels.gridExport
-      ? [{ label: copy.factExported, value: used ? kwh(used.exportKwh) : '—' }]
+      ? [{ label: copy.factExported, value: kwh(totals.exportKwh) }]
       : []),
     {
       // The total holds gas too once the site has a gas meter.
@@ -692,7 +690,7 @@ function PeriodAnswer({
   const euroAvailable = usageHasFigure(slots, 'euro')
   const measure: Unit = unit === 'euro' && euroAvailable ? 'euro' : 'kwh'
   const withSolar = answer.channels.solar || answer.channels.battery
-  const used = usageTotals(answer)
+  const selfKwh = Math.max(0, totals.consumptionKwh - totals.importKwh)
   const kwhText = (value: number) => formatEnergyNumber(value, locale, 1)
 
   const compared = usageCompare({
@@ -710,8 +708,8 @@ function PeriodAnswer({
   const notes: string[] = []
   const quietNotes: string[] = []
   const euro = measure === 'euro' ? usageEuroTotals(slots) : null
-  let value = used ? kwhText(used.usedKwh) : '—'
-  let valueUnit: string | undefined = used ? copy.used : undefined
+  let value = kwhText(totals.consumptionKwh)
+  let valueUnit = copy.used
   if (euro) {
     value = formatEnergyNumber(
       (euro.importCents - euro.exportCents) / 100,
@@ -723,10 +721,9 @@ function PeriodAnswer({
     if (answer.netMeteringChoice) notes.push(copy.euroBeforeNetting)
     const unpriced = usageUnpricedNote(slots, words)
     if (unpriced) notes.push(unpriced)
-  } else if (!used) notes.push(copy.emptyTotal)
-  else {
+  } else {
     const cents = electricityCents(answer)
-    const average = kwhText(used.usedKwh / used.days)
+    const average = kwhText(totals.consumptionKwh / totals.daysWithData)
     if (kind === 'week') {
       notes.push(
         cents === null
@@ -738,7 +735,8 @@ function PeriodAnswer({
       )
     }
     if (kind === 'month') {
-      const before = previous ? usageTotals(previous) : null
+      const before =
+        previous && previous.totals.daysWithData > 0 ? previous.totals : null
       notes.push(
         before
           ? fmt(copy.noteMonthPrevious, {
@@ -746,13 +744,13 @@ function PeriodAnswer({
               previous: capitalise(
                 formatEnergyDate(addEnergyMonths(period, -1), locale, 'month'),
               ),
-              previousKwh: kwhText(before.usedKwh / before.days),
+              previousKwh: kwhText(before.consumptionKwh / before.daysWithData),
             })
           : fmt(copy.noteMonthAverage, { kwh: average }),
       )
     }
-    if (kind !== 'month' && withSolar && used.selfKwh > 0) {
-      notes.push(fmt(copy.noteDaySolar, { kwh: kwhText(used.selfKwh) }))
+    if (kind !== 'month' && withSolar && selfKwh > 0) {
+      notes.push(fmt(copy.noteDaySolar, { kwh: kwhText(selfKwh) }))
     }
     if (kind === 'day') {
       const parts: string[] = []

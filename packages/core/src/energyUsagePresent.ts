@@ -60,7 +60,7 @@ export interface UsageSlot {
   /** The day (`YYYY-MM-DD`) of a day slot, or the day an hour is in. */
   day: string
   state: UsageSlotState
-  /** Whether its use was measured: a running slot may have nothing in yet. */
+  /** Whether anything was measured: a running slot may have nothing in yet. */
   hasData: boolean
   /** What came from the grid. */
   gridKwh: number
@@ -88,8 +88,6 @@ export interface UsageSlot {
 export interface UsageHourRow {
   hourStart: number
   hasData: boolean
-  /** Absent from a server older than APP-1313. */
-  usageMeasured?: boolean
   importKwh: number
   exportKwh: number
   consumptionKwh: number
@@ -103,8 +101,6 @@ export interface UsageHourRow {
 export interface UsageDayRow {
   day: string
   hasData: boolean
-  /** Absent from a server older than APP-1313. */
-  usageMeasured?: boolean
   estimated: boolean
   importKwh: number
   exportKwh: number
@@ -112,55 +108,6 @@ export interface UsageDayRow {
   gasM3: number | null
   costWithoutNet: { importCents: number; exportCents: number } | null
   costStatus: string
-}
-
-/**
- * Whether the home's use in an hour or day is known. `hasData` alone is not
- * enough: a battery or the sun that keeps reporting after the grid meter
- * stopped would read as 0 kWh used.
- */
-export function usageMeasured(row: {
-  hasData: boolean
-  usageMeasured?: boolean
-}): boolean {
-  return row.usageMeasured ?? row.hasData
-}
-
-/** What a period used, over the days its use is known. */
-export interface UsageTotals {
-  usedKwh: number
-  gridKwh: number
-  /** From solar and battery. */
-  selfKwh: number
-  exportKwh: number
-  /** How many days count. */
-  days: number
-}
-
-/**
- * The period's totals over the days its use is known; null when that is none
- * of them. Each day's own use already leaves out what other meters reported
- * while the grid's was not read (`convex/lib/energyUsage.ts`).
- */
-export function usageTotals(period: {
-  days: readonly Pick<
-    UsageDayRow,
-    'hasData' | 'usageMeasured' | 'importKwh' | 'exportKwh' | 'consumptionKwh'
-  >[]
-}): UsageTotals | null {
-  const days = period.days.filter(usageMeasured)
-  if (!days.length) return null
-  const sum = (pick: (row: (typeof days)[number]) => number) =>
-    days.reduce((total, row) => total + pick(row), 0)
-  const usedKwh = sum((row) => row.consumptionKwh)
-  const gridKwh = sum((row) => row.importKwh)
-  return {
-    usedKwh,
-    gridKwh,
-    selfKwh: Math.max(0, usedKwh - gridKwh),
-    exportKwh: sum((row) => row.exportKwh),
-    days: days.length,
-  }
 }
 
 function split(row: {
@@ -193,26 +140,22 @@ export function usageHourSlots(
   const starts = amsterdamDayHours(day)
   const lastData = Math.max(
     -1,
-    ...starts.map((start, index) => {
-      const hour = byStart.get(start)
-      return hour && usageMeasured(hour) ? index : -1
-    }),
+    ...starts.map((start, index) => (byStart.get(start)?.hasData ? index : -1)),
   )
   const lateUntil = (starts[lastData + 1] ?? 0) + HOUR_MS + LATE_MS
   return starts.map((hourStart, index) => {
     const hour = byStart.get(hourStart)
-    const measured = hour !== undefined && usageMeasured(hour)
     const state: UsageSlotState =
       hourStart > now
         ? 'future'
         : now < hourStart + HOUR_MS
           ? 'running'
-          : measured
+          : hour?.hasData
             ? 'past'
             : index > lastData && now < lateUntil
               ? 'future'
               : 'missing'
-    const known = state !== 'future' && measured
+    const known = state !== 'future' && hour?.hasData === true
     return {
       key: String(hourStart),
       hourStart,
@@ -228,8 +171,7 @@ export function usageHourSlots(
           ? earnedCents(hour.exportCents)
           : null,
       importEurPerKwh: hour?.importEurPerKwh ?? null,
-      // Its own meter: also in an hour the use is not known.
-      gasM3: hourStart > now ? null : (hour?.gasM3 ?? null),
+      gasM3: known ? (hour?.gasM3 ?? null) : null,
       estimated: false,
     }
   })
@@ -248,7 +190,7 @@ export function usageDaySlots(
 ): UsageSlot[] {
   const running = days.some((row) => row.day === today)
   const lastData = days.reduce(
-    (last, row, index) => (usageMeasured(row) ? index : last),
+    (last, row, index) => (row.hasData ? index : last),
     -1,
   )
   return days.map((row, index) => {
@@ -257,12 +199,12 @@ export function usageDaySlots(
         ? 'future'
         : row.day === today
           ? 'running'
-          : usageMeasured(row)
+          : row.hasData
             ? 'past'
             : running && !hasHourly && index > lastData
               ? 'future'
               : 'missing'
-    const known = state !== 'future' && usageMeasured(row)
+    const known = state !== 'future' && row.hasData
     const cost =
       known && row.costStatus === 'ok' ? row.costWithoutNet : null
     return {
@@ -275,7 +217,7 @@ export function usageDaySlots(
       importCents: cost ? cost.importCents : null,
       exportCents: cost ? earnedCents(cost.exportCents) : null,
       importEurPerKwh: null,
-      gasM3: row.day > today ? null : row.gasM3,
+      gasM3: known ? row.gasM3 : null,
       estimated: known && row.estimated,
     }
   })
@@ -288,8 +230,8 @@ export function usageSlotKnown(slot: UsageSlot): boolean {
 
 /** Whether a slot has its figure for `measure`: its price, its gas. */
 function slotHasFigure(slot: UsageSlot, measure: UsageMeasure): boolean {
-  if (measure === 'gas') return slot.gasM3 !== null
   if (!usageSlotKnown(slot)) return false
+  if (measure === 'gas') return slot.gasM3 !== null
   if (measure === 'euro') return slotPriced(slot)
   return true
 }
@@ -304,17 +246,14 @@ function slotPriced(slot: UsageSlot): boolean {
 
 /**
  * How a slot is drawn for `measure`: one that is over without this figure (an
- * hour without a price, or without gas) is a gap here too. Gas has its own
- * meter, so it can be there when the use is not.
+ * hour without a price, or without gas) is a gap here too.
  */
 export function usageSlotState(
   slot: UsageSlot,
   measure: UsageMeasure,
 ): UsageSlotState {
-  const known = slotHasFigure(slot, measure)
-  if (slot.state === 'past' && !known) return 'missing'
-  return measure === 'gas' && known && slot.state !== 'running'
-    ? 'past'
+  return slot.state === 'past' && !slotHasFigure(slot, measure)
+    ? 'missing'
     : slot.state
 }
 
@@ -512,9 +451,6 @@ export function usageCallout(
   locale: string,
 ): { value: string; period: string; spoken: string } {
   const usage = words.usage
-  // A euro slot without a price keeps its own state: it says that, not "no data".
-  const state = measure === 'gas' ? usageSlotState(slot, measure) : slot.state
-  const known = measure === 'gas' ? slot.gasM3 !== null : slot.hasData
   const isHour = slot.hourStart !== null
   const when = isHour
     ? usageHourRange(slot.hourStart as number, slot.day, locale)
@@ -532,12 +468,12 @@ export function usageCallout(
       }),
     )
   }
-  if (state === 'running' && known) extras.push(usage.calloutSoFar)
+  if (slot.state === 'running' && slot.hasData) extras.push(usage.calloutSoFar)
   const period = [when, ...extras].join(' · ')
   let value: string
-  if (state === 'future' || (state === 'running' && !known)) {
+  if (slot.state === 'future' || (slot.state === 'running' && !slot.hasData)) {
     value = usage.calloutNotYet
-  } else if (state === 'missing') value = usage.calloutNoData
+  } else if (slot.state === 'missing') value = usage.calloutNoData
   else if (measure === 'gas') {
     value =
       slot.gasM3 === null

@@ -98,7 +98,7 @@ function hourlyDay({
   return usagePeriod({
     days: [day],
     lastDay: day,
-    kwhPerDay: 6,
+    kwhPerDay: hours.reduce((total, hour) => total + hour.consumptionKwh, 0),
     hasHourly: true,
     channels: { battery: true, batterySoc: true, ...channels },
     hours,
@@ -158,7 +158,7 @@ test('Day from an hourly source draws the hours, the battery and the facts', () 
   expect(byTestId('energy-usage-soc')).not.toBeNull()
   expect(byTestId('energy-usage-no-hours')).toBeNull()
   expect(byTestId('energy-fact-grid')).not.toBeNull()
-  expect(byTestId('energy-usage-total-value')?.textContent).toBe('6.0')
+  expect(byTestId('energy-usage-total-value')?.textContent).toBe('6.3')
   view.unmount()
 })
 
@@ -199,35 +199,6 @@ test('Year compares the completed months with the year before', () => {
   expect(byTestId('energy-usage-year-rows')).not.toBeNull()
   expect(byTestId('energy-usage-period-next')?.hasAttribute('disabled')).toBe(true)
   view.unmount()
-})
-
-test('a month with only gas is no month of 0 kWh in a year', async () => {
-  const month = energyState.queries['energyUsage:month'] as (args: {
-    month: string
-  }) => ReturnType<typeof hourlyDay> | null
-  const label = async () => {
-    const view = mount(createElement(EnergyUsageScreen, { initialRange: 'year' }))
-    await settle()
-    const said = byTestId('energy-usage-year')?.getAttribute('aria-label') ?? ''
-    view.unmount()
-    return [...said.matchAll(/([\d,]+) kWh/g)].map((each) =>
-      Number(each[1]?.replace(',', '')),
-    )
-  }
-  const [current = 0, previous = 0] = await label()
-  energyState.queries['energyUsage:month'] = (args: { month: string }) => {
-    const answer = month(args)
-    if (args.month === '2025-02') {
-      for (const row of answer?.days ?? []) {
-        Object.assign(row as object, { usageMeasured: false, importKwh: 0, consumptionKwh: 0 })
-      }
-    }
-    return answer
-  }
-  const [without = 0, before = 0] = await label()
-  // February is left out of both years, so this year drops as well.
-  expect(before).toBeLessThan(previous)
-  expect(without).toBeLessThan(current)
 })
 
 test('the costs row opens Costs on the month in view', () => {
@@ -457,37 +428,6 @@ test('a day with a gap in the hours says what is missing', () => {
   expect(
     byTestId('energy-usage-hours')?.querySelectorAll('[data-border-style="dotted"]').length,
   ).toBe(2)
-  view.unmount()
-})
-
-test('a grid meter that stopped is not 0 kWh while the battery reports', () => {
-  const day = hourlyDay()
-  const hours = day.hours as Record<string, unknown>[]
-  for (const hour of hours.slice(5)) {
-    Object.assign(hour, { usageMeasured: false, importKwh: 0, consumptionKwh: 0 })
-  }
-  Object.assign(day.days[0] as object, { importKwh: 2, consumptionKwh: 2 })
-  energyState.queries['energyUsage:day'] = day
-  const view = mount(createElement(EnergyUsageScreen))
-  const total = byTestId('energy-usage-total')?.textContent
-  // Five hours of 0.4 kWh, as the chart has them.
-  expect(total).toContain('2.0')
-  expect(total).toMatch(/Data up to 05:00|05:00 to 13:00 is missing/)
-  view.unmount()
-})
-
-test('a day only the battery reported has no usage, never 0 kWh', () => {
-  const day = hourlyDay()
-  for (const row of [...day.hours, ...day.days] as Record<string, unknown>[]) {
-    Object.assign(row, { usageMeasured: false, importKwh: 0, consumptionKwh: 0 })
-  }
-  energyState.queries['energyUsage:day'] = day
-  const view = mount(createElement(EnergyUsageScreen))
-  const total = byTestId('energy-usage-total')?.textContent
-  expect(total).toContain('—')
-  expect(total).not.toContain(en.energy.usage.used)
-  expect(total).toContain(en.energy.usage.emptyTotal)
-  expect(byTestId('energy-usage-compare')).toBeNull()
   view.unmount()
 })
 

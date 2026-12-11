@@ -38,8 +38,7 @@ const MONTH_MS = 31 * DAY_MS + HOUR_MS
  * and the 1,505 left, far more than a household types. `day` and `week`
  * (its days in one month) read their month or themselves, never both and never
  * two months; looking up where the data starts for an empty one reads one row
- * per channel more, 330. A HomeWizard import channel, of which a home has one or
- * two, reads up to the week of hours after the period (168). A realistic site, seven channels and one price feed,
+ * per channel more, 330. A realistic site, seven channels and one price feed,
  * scans about 9,000.
  *
  * Payback reads one `energySolar.paybackMonth` per past month (APP-921,

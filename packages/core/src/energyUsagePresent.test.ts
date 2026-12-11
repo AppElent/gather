@@ -30,7 +30,6 @@ import {
   usageMissingNotes,
   usagePeriodOf,
   usagePeriodTitle,
-  usageTotals,
   usageUnpricedNote,
 } from './energyUsagePresent'
 import { en } from './messages/en'
@@ -447,31 +446,6 @@ describe('periods', () => {
     expect(usageMissingNotes(tomorrow, en.energy, 'en')).toEqual([
       '12:00 to 24:00 is missing: the source sent no data. The total leaves those hours out.',
     ])
-  })
-
-  test('a battery or gas meter that goes on does not make the use 0 kWh', () => {
-    const rows = Array.from({ length: 18 }, (_, index) =>
-      index < 12
-        ? hour(index, { gasM3: 0.1 })
-        : hour(index, { usageMeasured: false, importKwh: 0, consumptionKwh: 0, gasM3: 0.2 }),
-    )
-    const slots = usageHourSlots(DAY, rows, at(18) + 30 * 60_000)
-    const said = (measure: 'kwh' | 'gas') =>
-      usageCallout(slots[14] as (typeof slots)[number], measure, en.energy, 'en').value
-    expect(slots[14]?.state).toBe('future')
-    expect(said('kwh')).toBe('Not known yet')
-    expect(said('gas')).toBe('0.20 m³')
-    expect(usageBars(slots, 'gas')[14]).toMatchObject({ state: 'past', lower: 1 })
-    expect(usageMissingNotes(slots, en.energy, 'en')).toEqual([
-      'Data up to 12:00; the hours after it are not in yet.',
-    ])
-    expect(usageTotals({ days: [day(DAY, { usageMeasured: false })] })).toBeNull()
-    expect(
-      usageTotals({ days: [day('2026-12-08'), day(DAY, { usageMeasured: false })] }),
-    ).toMatchObject({ usedKwh: 10, days: 1 })
-    expect(usageDaySlots([day('2026-12-08', { usageMeasured: false })], DAY, true)[0]).toMatchObject(
-      { state: 'missing', gasM3: 2 },
-    )
   })
 
   test('days after the last one wait for a typed reading, not for a source', () => {

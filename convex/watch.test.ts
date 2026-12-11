@@ -1137,24 +1137,6 @@ describe("energy: today's usage (APP-1316)", () => {
     expect(usage.importKwh).toBe(phone?.totals.importKwh)
   })
 
-  test('counts no use in hours only the sun reported', async () => {
-    const { t, a, home } = await setup()
-    const siteId = await site(t, home, a)
-    await seedSource(t, home, siteId, a, {
-      gridImport: [0.3, 0.3],
-      solar: [0, 0, 0.5, 0.5],
-    })
-    const { key } = await pair(t)
-    const usage = (await energyOf(t, key)).usage!
-    expect(usage.consumptionKwh).toBeCloseTo(0.6)
-    expect(usage.hours[1]?.consumptionKwh).toBeCloseTo(0.3)
-    expect(usage.hours[2]).toEqual({
-      start: start(2),
-      consumptionKwh: null,
-      solarKwh: 0.5,
-    })
-  })
-
   test('never sends the secret, URL or error of the source', async () => {
     const { t, a, home } = await setup()
     const siteId = await site(t, home, a)

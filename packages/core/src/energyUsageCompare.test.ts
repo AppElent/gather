@@ -223,17 +223,27 @@ describe('a day', () => {
     expect(kwh(result)).toEqual([14, null, 12])
   })
 
-  test('hours only another meter reported count in none', () => {
-    const current = hours(DAY, 1)
-    const stopped = {
-      ...current,
-      hours: current.hours.map((hour, index) =>
-        index < 12 ? hour : { ...hour, consumptionKwh: 0, usageMeasured: false },
-      ),
-    }
-    const result = compare('day', DAY, [stopped, hours('2026-12-02', 1), null], { now })
-    expect(result?.title).toBe('Compared, up to 12:00')
-    expect(kwh(result)).toEqual([12, 12, null])
+  // As on the Sample household: solar by the hour, the grid from readings.
+  test('hours that are only part of a day typed readings fill are no hours to compare', () => {
+    const solarOnly = (each: string) => ({
+      ...hours(each, 0.4),
+      days: [row(each, 14)],
+    })
+    const changed = compare(
+      'day',
+      '2026-03-29',
+      [hours('2026-03-29', 1), hours('2026-03-22', 1), solarOnly('2025-03-30')],
+      { today: '2026-11-20' },
+    )
+    expect(kwh(changed)).toEqual([23, 23, null])
+    // Whole days are still equal things.
+    const whole = compare(
+      'day',
+      DAY,
+      [hours(DAY, 1), hours('2026-12-02', 1), solarOnly('2025-12-10')],
+      { today: '2026-12-20' },
+    )
+    expect(kwh(whole)).toEqual([24, 24, 14])
   })
 
   test('two days that share no hours never cost the card', () => {
