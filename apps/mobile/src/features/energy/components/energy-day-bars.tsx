@@ -11,6 +11,9 @@ import { StyleSheet, View } from 'react-native'
 import { useTokens } from '../../../theme/tokens'
 import { EnergyChartTicks } from './energy-mirror-chart'
 
+/** Between two bars, and between their labels when every bar has one. */
+const GAP = 2
+
 /** iOS draws no dashed border on one side only. */
 const DASHES = Array.from({ length: 40 }, (_, index) => index)
 
@@ -89,14 +92,17 @@ export function EnergyDayBars({
             </View>
           ) : null}
         </View>
-        <EnergyChartTicks ticks={ticks} />
+        <EnergyChartTicks
+          ticks={ticks}
+          gap={ticks.length === bars.length ? GAP : undefined}
+        />
       </View>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
+  row: { flexDirection: 'row', alignItems: 'flex-end', gap: GAP },
   average: {
     position: 'absolute',
     left: 0,

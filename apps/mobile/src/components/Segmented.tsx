@@ -27,6 +27,8 @@ export interface SegmentedOption<Value extends string> {
   label: string
   /** Spoken instead of the label, where the label alone is not a sentence. */
   accessibilityLabel?: string
+  /** Shown but not choosable, at reduced opacity (Verbruik's € without prices). */
+  disabled?: boolean
 }
 
 export function Segmented<Value extends string>({
@@ -34,6 +36,7 @@ export function Segmented<Value extends string>({
   value,
   onChange,
   compact = false,
+  shrinkToFit = false,
 }: {
   options: readonly SegmentedOption<Value>[]
   value: Value
@@ -43,6 +46,11 @@ export function Segmented<Value extends string>({
    * a smaller label, and the options not chosen in the muted ink.
    */
   compact?: boolean
+  /**
+   * Each label is one word and shrinks to fit at a large text size instead of
+   * breaking inside it ("Maan-d"), for a row of four (Verbruik, APP-1313).
+   */
+  shrinkToFit?: boolean
 }) {
   const tokens = useTokens()
 
@@ -60,7 +68,8 @@ export function Segmented<Value extends string>({
           <Pressable
             key={option.value}
             accessibilityRole="button"
-            accessibilityState={{ selected: isOn }}
+            accessibilityState={{ selected: isOn, disabled: option.disabled }}
+            disabled={option.disabled}
             accessibilityLabel={option.accessibilityLabel ?? option.label}
             // A compact segment is 32 pt: reach the 44 pt minimum vertically.
             hitSlop={compact ? COMPACT_HIT_SLOP : undefined}
@@ -73,9 +82,11 @@ export function Segmented<Value extends string>({
               compact && styles.compactOption,
               { backgroundColor: isOn ? tokens.surface : 'transparent' },
               pressed && styles.pressed,
+              option.disabled && styles.disabled,
             ]}
           >
             <Text
+              {...(shrinkToFit ? ONE_WORD : null)}
               style={[
                 styles.label,
                 compact && styles.compactLabel,
@@ -90,6 +101,12 @@ export function Segmented<Value extends string>({
     </View>
   )
 }
+
+const ONE_WORD = {
+  numberOfLines: 1,
+  adjustsFontSizeToFit: true,
+  minimumFontScale: 0.6,
+} as const
 
 /** (44 − 32) / 2: a compact segment is 32 pt tall; this meets `SIZE.hitMin`. */
 const COMPACT_HIT_SLOP = { top: 6, bottom: 6 }
@@ -118,4 +135,5 @@ const styles = StyleSheet.create({
   compactOption: { minHeight: 32, paddingVertical: 0 },
   compactLabel: { ...TYPE.subhead, fontWeight: '600' },
   pressed: { opacity: 0.75 },
+  disabled: { opacity: 0.35 },
 })

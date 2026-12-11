@@ -13,6 +13,7 @@ import { type MirrorSlot, mirrorHeights } from '@gather/core/energy-present'
 import { StyleSheet, Text, View } from 'react-native'
 
 import { SPACE, TABULAR, TYPE, useTokens } from '../../../theme/tokens'
+import { EnergyHatch } from './energy-hatch'
 
 /** The 4 pt outline of a slot still to come. */
 const FUTURE_HEIGHT = 4
@@ -104,14 +105,30 @@ export function energySolarColour(tokens: ReturnType<typeof useTokens>) {
   return tokens.scheme === 'dark' ? home.fill : home.text
 }
 
-export function EnergyChartTicks({ ticks }: { ticks: readonly string[] }) {
+/**
+ * The axis under a chart. `gap` is set when there is a label for every bar:
+ * each then sits under its bar; without it fewer labels spread evenly.
+ */
+export function EnergyChartTicks({
+  ticks,
+  gap,
+}: {
+  ticks: readonly string[]
+  gap?: number
+}) {
   const tokens = useTokens()
+  const perBar = gap !== undefined
   return (
-    <View style={styles.ticks}>
-      {ticks.map((tick) => (
+    <View style={[styles.ticks, perBar && { gap }]}>
+      {ticks.map((tick, index) => (
         <Text
-          key={tick}
-          style={[TYPE.footnote, TABULAR, { color: tokens.muted }]}
+          key={`${tick}-${index}`}
+          style={[
+            TYPE.footnote,
+            TABULAR,
+            perBar && styles.tickPerBar,
+            { color: tokens.muted },
+          ]}
         >
           {tick}
         </Text>
@@ -126,7 +143,8 @@ export function EnergyChartLegend({
 }: {
   items: readonly {
     label: string
-    kind: 'fill' | 'dashed' | 'outline'
+    /** `hatch` is Verbruik's "teruggeleverd" (APP-1313); its colour is unused. */
+    kind: 'fill' | 'dashed' | 'dotted' | 'outline' | 'hatch'
     colour: string
   }[]
 }) {
@@ -140,13 +158,22 @@ export function EnergyChartLegend({
               styles.swatch,
               item.kind === 'fill'
                 ? { backgroundColor: item.colour }
-                : {
-                    borderWidth: item.kind === 'outline' ? 1.5 : 1,
-                    borderStyle: item.kind === 'dashed' ? 'dashed' : 'solid',
-                    borderColor: item.colour,
-                  },
+                : item.kind === 'hatch'
+                  ? styles.hatch
+                  : {
+                      borderWidth: item.kind === 'outline' ? 1.5 : 1,
+                      borderStyle:
+                        item.kind === 'dashed' || item.kind === 'dotted'
+                          ? item.kind
+                          : 'solid',
+                      borderColor: item.colour,
+                    },
             ]}
-          />
+          >
+            {item.kind === 'hatch' ? (
+              <EnergyHatch />
+            ) : null}
+          </View>
           <Text style={[TYPE.footnote, { color: tokens.muted }]}>
             {item.label}
           </Text>
@@ -163,6 +190,7 @@ const styles = StyleSheet.create({
   barUp: { borderTopLeftRadius: 3, borderTopRightRadius: 3 },
   barDown: { borderBottomLeftRadius: 3, borderBottomRightRadius: 3 },
   baseline: { height: 1 },
+  tickPerBar: { flex: 1, textAlign: 'center' },
   ticks: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -171,4 +199,5 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: SPACE[4], rowGap: SPACE[1] },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 10, height: 10, borderRadius: 3 },
+  hatch: { overflow: 'hidden' },
 })

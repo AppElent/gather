@@ -3,7 +3,13 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { renderInGroup } from '../app/testing'
 import { EnergyPage } from './EnergyPage'
-import { batteryDay, monthPeriod, priceView, solarMonth } from './testing'
+import {
+  batteryDay,
+  monthPeriod,
+  NO_HOUR_PRICE,
+  priceView,
+  solarMonth,
+} from './testing'
 
 /**
  * The empty Energy Module offers one step, adding an address, and the form
@@ -288,6 +294,7 @@ describe('EnergyPage', () => {
         exportKwh: 0,
         solarKwh: null,
         socPercent: null,
+        ...NO_HOUR_PRICE,
       })),
     })
     ;(state.day as { days: unknown[] }).days = [

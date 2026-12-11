@@ -17,7 +17,7 @@ import { Link } from '@tanstack/react-router'
 import { useQueries } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { useErrorMessage } from '../../lib/errorMessage'
 import { fmt, type Messages, useI18n } from '../../lib/i18n'
@@ -165,17 +165,27 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  size = 'regular',
 }: {
   label: string
-  options: readonly { value: T; label: string }[]
+  options: readonly {
+    value: T
+    label: string
+    /** The name a screen reader says, when the label is a symbol. */
+    ariaLabel?: string
+    disabled?: boolean
+  }[]
   value: T
   onChange: (value: T) => void
+  /** The small control in a card's header. */
+  size?: 'regular' | 'small'
 }) {
+  const small = size === 'small'
   return (
     <div
       role="tablist"
       aria-label={label}
-      className="grid min-h-10 gap-0.5 rounded-full bg-[var(--surface-2)] p-0.5"
+      className={`grid gap-0.5 rounded-full bg-[var(--surface-2)] p-0.5 ${small ? 'min-h-8' : 'min-h-10'}`}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       {options.map((option) => {
@@ -186,8 +196,10 @@ export function Segmented<T extends string>({
             type="button"
             role="tab"
             aria-selected={selected}
+            aria-label={option.ariaLabel}
+            disabled={option.disabled}
             onClick={() => onChange(option.value)}
-            className={`min-h-9 rounded-full px-2 text-sm ${
+            className={`rounded-full px-2 disabled:opacity-35 ${small ? 'min-h-7 text-xs' : 'min-h-9 text-sm'} ${
               selected
                 ? 'bg-[var(--surface)] font-semibold text-[var(--ink)] shadow-sm'
                 : 'text-[var(--muted)]'
@@ -209,8 +221,11 @@ export function PeriodStepper({
   onPrevious,
   onNext,
   canNext,
+  sub,
 }: {
   label: string
+  /** A second line under the period: "Gisteren", "Lopende week". */
+  sub?: string | null
   previousLabel: string
   nextLabel: string
   onPrevious: () => void
@@ -233,9 +248,12 @@ export function PeriodStepper({
       </button>
       <span
         aria-live="polite"
-        className="inline-flex min-h-9 min-w-0 items-center rounded-full bg-[var(--surface-2)] px-4 text-sm font-semibold"
+        className="inline-flex min-h-9 min-w-0 flex-col items-center justify-center rounded-full bg-[var(--surface-2)] px-4 py-1 text-sm font-semibold"
       >
         {label}
+        {sub ? (
+          <span className="text-xs font-normal text-[var(--muted)]">{sub}</span>
+        ) : null}
       </span>
       <button
         type="button"
@@ -404,18 +422,61 @@ export function Facts({
 export const FUTURE_BAR =
   'border border-dashed border-[var(--muted)] opacity-50'
 
-function Legend({
+/** What went back to the grid: Home `text` lines on the Home wash, filling its box. */
+export function HatchFill() {
+  const id = useId()
+  return (
+    <svg aria-hidden="true" className="block h-full w-full">
+      <defs>
+        <pattern
+          id={id}
+          width="4"
+          height="4"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
+          <rect width="4" height="4" style={{ fill: 'var(--home-wash)' }} />
+          <line
+            x1="0"
+            y1="0"
+            x2="0"
+            y2="4"
+            strokeWidth="1.5"
+            style={{ stroke: 'var(--home-text)' }}
+          />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill={`url(#${id})`} />
+    </svg>
+  )
+}
+/** A past slot without data: a finer dotted outline. */
+export const MISSING_BAR = 'border border-dotted border-[var(--hair-strong)]'
+
+export type LegendSwatch =
+  | 'ink'
+  | 'solar'
+  | 'muted'
+  | 'future'
+  | 'outline'
+  | 'idle'
+  | 'hatch'
+  | 'missing'
+
+export function Legend({
   items,
 }: {
-  items: readonly { label: string; swatch: 'ink' | 'solar' | 'muted' | 'future' | 'outline' | 'idle' }[]
+  items: readonly { label: string; swatch: LegendSwatch }[]
 }) {
-  const swatch = {
+  const swatch: Record<LegendSwatch, string> = {
     ink: 'bg-[var(--ink)]',
     solar: 'bg-[var(--energy-solar)]',
     muted: 'bg-[var(--muted)]',
     future: FUTURE_BAR,
     outline: 'border-2 border-[var(--ink)]',
     idle: 'bg-[var(--surface-2)] border border-[var(--hair)]',
+    hatch: 'overflow-hidden',
+    missing: MISSING_BAR,
   }
   return (
     <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs text-[var(--muted)]">
@@ -424,7 +485,9 @@ function Legend({
           <span
             aria-hidden="true"
             className={`inline-block h-2.5 w-2.5 rounded-[3px] ${swatch[item.swatch]}`}
-          />
+          >
+            {item.swatch === 'hatch' ? <HatchFill /> : null}
+          </span>
           {item.label}
         </li>
       ))}

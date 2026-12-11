@@ -13,7 +13,14 @@
  * the sum of its days to the cent. Tariffs go in as euros excl. VAT, as on the
  * contract (`designs/energy/APP-491-data-model.md`).
  */
-import { addDays, daysInMonth, isIsoDate, parseIsoDate } from './civilDate'
+import {
+  addDays,
+  daysBetween,
+  daysInMonth,
+  isIsoDate,
+  mondayStart,
+  parseIsoDate,
+} from './civilDate'
 import { parseDecimal } from './decimal'
 import { roundCents } from './finance/money'
 
@@ -101,6 +108,66 @@ export function amsterdamDayHours(day: string): number[] {
   const hours: number[] = []
   for (let at = start; at < end; at += HOUR_MS) hours.push(at)
   return hours
+}
+
+// -- Weeks (APP-1313) ------------------------------------------------------------
+
+/** The Monday of ISO week 1 of `year`: the week that holds 4 January. */
+function weekOneMonday(year: number): string {
+  return mondayStart(`${year}-01-04`)
+}
+
+/**
+ * The ISO week (`YYYY-Www`, Monday to Sunday) that holds `day`. Its Thursday
+ * decides the year, so 29 December 2025 is in 2026-W01.
+ */
+export function energyWeekOf(day: string): string {
+  const monday = mondayStart(day)
+  const year = Number(addDays(monday, 3).slice(0, 4))
+  const week = daysBetween(weekOneMonday(year), monday) / 7 + 1
+  return `${year}-W${String(week).padStart(2, '0')}`
+}
+
+/** The week's number: 49 for `2026-W49`. */
+export function energyWeekNumber(week: string): number {
+  return Number(week.slice(6))
+}
+
+/** How many ISO weeks a year has: 52, or 53 when 28 December is in week 53. */
+function isoWeeksIn(year: number): number {
+  return energyWeekNumber(energyWeekOf(`${year}-12-28`))
+}
+
+/** `YYYY-Www`: an ISO week that exists. */
+export function isEnergyWeek(value: string): boolean {
+  const match = /^(\d{4})-W(\d{2})$/.exec(value)
+  if (!match) return false
+  const week = Number(match[2])
+  return week >= 1 && week <= isoWeeksIn(Number(match[1]))
+}
+
+/** The seven days of an ISO week, Monday first. */
+export function energyWeekDays(week: string): string[] {
+  const monday = addDays(
+    weekOneMonday(Number(week.slice(0, 4))),
+    (energyWeekNumber(week) - 1) * 7,
+  )
+  return Array.from({ length: 7 }, (_, index) => addDays(monday, index))
+}
+
+/** The week `amount` weeks from `week` (negative goes back). */
+export function addEnergyWeeks(week: string, amount: number): string {
+  return energyWeekOf(addDays(energyWeekDays(week)[0] as string, amount * 7))
+}
+
+/**
+ * The same week a year earlier: the same number in the year before, or that
+ * year's last week when it has no week 53.
+ */
+export function energyWeekYearEarlier(week: string): string {
+  const year = Number(week.slice(0, 4)) - 1
+  const number = Math.min(energyWeekNumber(week), isoWeeksIn(year))
+  return `${year}-W${String(number).padStart(2, '0')}`
 }
 
 /**

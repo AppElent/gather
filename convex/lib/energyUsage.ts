@@ -29,6 +29,7 @@ import {
   energyContractOn,
   energyDayCost,
   energyDayFixedCost,
+  energyExportFee,
   energyExportTerms,
   energyHourImportPrice,
   energyNetMetering,
@@ -96,6 +97,17 @@ export const energyHourValidator = v.object({
   consumptionKwh: v.number(),
   /** Average state of charge in that hour, in percent. */
   socPercent: v.union(v.number(), v.null()),
+  /** Gas that hour, only from an hourly gas channel (APP-1313). */
+  gasM3: v.union(v.number(), v.null()),
+  /**
+   * What the hour's grid import cost and its export earned (negative), at
+   * that hour's price and the day's contract, before net metering; null
+   * without a contract or a price (APP-1313).
+   */
+  importCents: v.union(v.number(), v.null()),
+  exportCents: v.union(v.number(), v.null()),
+  /** What a kWh from the grid cost that hour, all-in. */
+  importEurPerKwh: v.union(v.number(), v.null()),
 })
 export type EnergyHour = typeof energyHourValidator.type
 
@@ -911,6 +923,12 @@ export async function computeEnergyRange(
       batteryDischargeKwh: bucket.discharge,
       consumptionKwh: consumption(bucket, hasSolar),
       socPercent: bucket.socCount ? bucket.socSum / bucket.socCount : null,
+      gasM3: bucket.gas,
+      ...hourCost(
+        bucket,
+        energyContractOn(contracts, amsterdamDayOf(hourStart)),
+        prices.electricity(hourStart, hourStart + HOUR_MS),
+      ),
     }),
   )
 
@@ -958,6 +976,36 @@ export async function computeEnergyRange(
     : []
 
   return { days: result, hours, contracts, solarDays, exportCents, assetKwh }
+}
+
+/**
+ * The first day a site has any figure for: its first hour from an hourly
+ * channel or its first typed reading, whichever is earlier. Null without
+ * either. Reads one row per channel; for an empty period's note (APP-1313).
+ */
+export async function firstDataDay(
+  ctx: QueryCtx,
+  channels: readonly ChannelWithSource[],
+): Promise<string | null> {
+  const hourly = await firstHourOf(
+    ctx,
+    channels.filter((each) => !each.manual),
+  )
+  const readings = await Promise.all(
+    channels
+      .filter((each) => each.manual)
+      .map(({ channel }) =>
+        ctx.db
+          .query('energyReadings')
+          .withIndex('by_channel_at', (q) => q.eq('channelId', channel._id))
+          .first(),
+      ),
+  )
+  const starts = [
+    ...(hourly === null ? [] : [hourly]),
+    ...readings.flatMap((reading) => (reading ? [reading.at] : [])),
+  ]
+  return starts.length ? amsterdamDayOf(Math.min(...starts)) : null
 }
 
 /** The first hour any of `channels` has a figure for. */
@@ -1038,6 +1086,53 @@ function solarHours(
       ),
     }
   })
+}
+
+/**
+ * What one hour cost at its own price (APP-1313): import at the contract's
+ * all-in price for that hour's tariff, export at what a kWh sent back earns,
+ * both before net metering, which only a month settles. Null without a
+ * contract or, for a dynamic one, without the hour's price.
+ */
+function hourCost(
+  bucket: Bucket,
+  contract: Doc<'energyContracts'> | undefined,
+  price: EnergyElectricityPrice,
+): {
+  importCents: number | null
+  exportCents: number | null
+  importEurPerKwh: number | null
+} {
+  const terms = contract as EnergyContractTerms | undefined
+  const t1 = energyHourImportPrice(terms, price, 't1')
+  const t2 = energyHourImportPrice(terms, price, 't2')
+  const tariff = hourTariff(bucket) ?? 't2'
+  const importEurPerKwh = tariff === 't1' ? t1 : t2
+  if (!terms || !bucket.hasData || t1 === null || t2 === null) {
+    return { importCents: null, exportCents: null, importEurPerKwh }
+  }
+  const importEur =
+    bucket.importKwh.t1 * t1 + (bucket.importKwh.t2 + bucket.importKwh.single) * t2
+  const exportKwh = sum(bucket.exportKwh)
+  let exportEurPerKwh: number | null
+  if (terms.kind === 'fixed') {
+    exportEurPerKwh = terms.fixedTariffs?.export ?? null
+  } else {
+    exportEurPerKwh =
+      price.marketEurPerKwh === null
+        ? null
+        : price.marketEurPerKwh + energyExportFee(terms)
+  }
+  return {
+    importCents: Math.round(importEur * 100),
+    exportCents:
+      exportKwh === 0
+        ? 0
+        : exportEurPerKwh === null
+          ? null
+          : -Math.round(exportKwh * exportEurPerKwh * 100),
+    importEurPerKwh,
+  }
 }
 
 function hourTariff({ importKwh, exportKwh }: Bucket): 't1' | 't2' | null {

@@ -47,7 +47,9 @@ export function formatEnergyEuro(
 export type EnergyDateStyle =
   | 'dayMonth'
   | 'dayMonthYear'
+  | 'dayMonthShortYear'
   | 'weekdayDayMonth'
+  | 'weekdayDayMonthShort'
   | 'month'
   | 'monthYear'
   | 'monthShort'
@@ -56,7 +58,9 @@ export type EnergyDateStyle =
 const DATE_STYLES: Record<EnergyDateStyle, Intl.DateTimeFormatOptions> = {
   dayMonth: { day: 'numeric', month: 'long' },
   dayMonthYear: { day: 'numeric', month: 'long', year: 'numeric' },
+  dayMonthShortYear: { day: 'numeric', month: 'short', year: 'numeric' },
   weekdayDayMonth: { weekday: 'long', day: 'numeric', month: 'long' },
+  weekdayDayMonthShort: { weekday: 'short', day: 'numeric', month: 'short' },
   month: { month: 'long' },
   monthYear: { month: 'long', year: 'numeric' },
   monthShort: { month: 'short' },
@@ -658,6 +662,10 @@ export * from './energyPricePresent'
 
 // -- Solar and battery (APP-496) ----------------------------------------------------
 export * from './energySolarPresent'
+
+// Verbruik's charts (APP-1313).
+export * from './energyUsageCompare'
+export * from './energyUsagePresent'
 
 /** What removing an address deletes, as `energy.removal` counts it (APP-579). */
 export interface EnergyRemoval {

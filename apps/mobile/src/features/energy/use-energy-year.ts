@@ -16,8 +16,11 @@ import { api } from '../../convex/api'
 import { useQueries } from '../../convex/queries'
 
 type MonthAnswer = {
+  /** The first day with data, on a month without any. */
+  dataSince: string | null
   totals: {
     consumptionKwh: number
+    gasM3: number
     daysWithData: number
     costStatus: 'ok' | 'noData' | 'noContract' | 'noPrices'
     cost: { totalCents: number } | null
@@ -35,8 +38,12 @@ export interface EnergyYearSeries {
   cents: { previous: (number | null)[]; current: (number | null)[] }
   /** The same, always without net metering. */
   centsWithoutNet: { previous: (number | null)[]; current: (number | null)[] }
+  /** Each month's gas in m³; null for a month without usage (APP-1313). */
+  gas: { previous: (number | null)[]; current: (number | null)[] }
   /** The running month's index this year, or null for a year that is over. */
   runningIndex: number | null
+  /** The first day with data, for a year without any. */
+  dataSince: string | null
   loading: boolean
 }
 
@@ -81,6 +88,7 @@ export function useEnergyYear(
     ) => ({ previous: read(previous, pick), current: read(current, pick) })
     const thisMonth = energyMonthOf(today)
     const running = current.indexOf(thisMonth)
+    const last = answers[current[current.length - 1] ?? '']
     return {
       kwh: series((totals) =>
         totals.daysWithData === 0 ? null : totals.consumptionKwh,
@@ -98,7 +106,11 @@ export function useEnergyYear(
             cost: totals.costWithoutNet,
           })?.cents ?? null,
       ),
+      gas: series((totals) =>
+        totals.daysWithData === 0 ? null : totals.gasM3,
+      ),
       runningIndex: running >= 0 ? running : null,
+      dataSince: last && !(last instanceof Error) ? last.dataSince : null,
       loading: months.some((month) => answers[month] === undefined),
     }
   }, [answers, months, year, today])
