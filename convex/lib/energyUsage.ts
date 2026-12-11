@@ -281,15 +281,15 @@ function addTo(
 }
 
 /**
- * Whether a bucket holds an amount: a battery's state of charge alone is a
- * level, not use. What a site without a grid meter has a figure from.
+ * Whether a bucket holds an amount of electricity: what a site without a grid
+ * meter has a use from. A battery's state of charge alone is a level, not
+ * use, and gas is no electricity: a month with gas alone has no use, not 0.
  */
 function hasAmount(bucket: Bucket) {
   return (
     bucket.exportMeasured ||
     bucket.importMeasured ||
     bucket.solar !== null ||
-    bucket.gas !== null ||
     bucket.charge !== null ||
     bucket.discharge !== null
   )

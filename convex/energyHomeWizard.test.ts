@@ -490,4 +490,53 @@ describe('hours of 0 kWh in energyUsage (APP-1313)', () => {
     })
     expect(month?.totals.consumptionKwh).toBeCloseTo(91)
   })
+
+  test('after more than a week away, the sun from Home Assistant still counts (APP-1513)', async () => {
+    vi.setSystemTime(at(8))
+    const { admin, siteId, t, homeId, aliceId } = await setup()
+    await t.run((ctx) => insertContract(ctx, homeId, siteId, FIXED_TERMS))
+    await admin.mutation(api.energyHomeWizard.pair, {
+      ...HOME,
+      devices: [{ ...p1(), counters: { energy_import_kwh: 1000, energy_export_kwh: 10 } }],
+    })
+    // 1 kWh of sun at 12:00 every day, from 10 to 19 November.
+    await t.run(async (ctx) => {
+      const sourceId = await ctx.db.insert('energySources', {
+        groupId: homeId,
+        siteId,
+        kind: 'homeAssistant',
+        label: 'Home Assistant',
+        status: 'ok',
+        connectedByUserId: aliceId,
+      })
+      const channelId = await ctx.db.insert('energyChannels', {
+        groupId: homeId,
+        siteId,
+        sourceId,
+        kind: 'solar',
+        unit: 'kWh',
+      })
+      for (let day = 10; day <= 19; day++) {
+        await ctx.db.insert('energyIntervals', {
+          groupId: homeId,
+          channelId,
+          hourStart: at(12, 0, day),
+          amount: 1,
+          estimated: false,
+        })
+      }
+    })
+    await readAt(admin, at(10), { energy_import_kwh: 1001, energy_export_kwh: 10 })
+    await readAt(admin, at(12), { energy_import_kwh: 1001, energy_export_kwh: 10 })
+    await readAt(admin, at(12, 0, 19), { energy_import_kwh: 1091, energy_export_kwh: 10 })
+    const month = await admin.query(api.energyUsage.month, {
+      ...HOME,
+      month: '2026-11',
+      today: '2026-11-20',
+    })
+    // All 91 kWh from the grid, and the sun of the nine days the late read
+    // covers. 19 November's sun came after the last read: it waits for the next.
+    expect(month?.totals.consumptionKwh).toBeCloseTo(91 + 9)
+    expect(month?.days.every((each) => each.consumptionKwh >= 0)).toBe(true)
+  })
 })

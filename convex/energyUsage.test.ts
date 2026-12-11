@@ -1205,6 +1205,23 @@ describe('Verbruik charts (APP-1313)', () => {
     expect(day?.days[0]).toMatchObject({ usageMeasured: true, consumptionKwh: 4 })
   })
 
+  test('a site with only typed gas has no electricity use, not 0 kWh (APP-1513)', async () => {
+    const evening = amsterdamDayStart('2026-11-15')
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [],
+      { kind: 'enelogic', channels: [] },
+      [{ kind: 'gas', value: 20, until: evening }],
+    )
+    expect(day?.days[0]).toMatchObject({
+      hasData: true,
+      usageMeasured: false,
+      usageCounted: false,
+      consumptionKwh: 0,
+    })
+    expect(day?.totals.usageDays).toBe(0)
+  })
+
   test('a day with only a battery level has no known use', async () => {
     const day = await seedTwoSources(
       '2026-11-10',
