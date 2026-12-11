@@ -3,8 +3,8 @@
   "repository": "AppElent/developer-home",
   "scope": "project",
   "ref": "main",
-  "commit": "2196b705d6c143fcecbdc4035e8416f1a509ff15",
-  "manifestHash": "17d4fc73ddc3d45758daf084fa0144d7a8c10b74ca7bf6c325f73491acbae1c7",
+  "commit": "cc20be2402512041c438377cc2fc730f3ed05936",
+  "manifestHash": "e8182fdc3bc057d6a5915374418e6c871abf196b0e65369ed97f37a635984472",
   "files": {
     "docs/adr/.template.md": {
       "sha256": "f28b286102fb1a00512455a06896e5da3c47d67a14b0ee6c08fa84258af24adf",
@@ -218,8 +218,8 @@
       "version": "4.2.0"
     },
     "docs/standards/mobile-baseline.md": {
-      "sha256": "24f5f50c33557dc3cf4f962fed9fd7a7afc20aa348e4d8ea53536d45d2dfe0b4",
-      "version": "3.5.0"
+      "sha256": "644d0c75d4df509f55df20fbbd7a928f063ded911077a345a917bbc312c21807",
+      "version": "4.0.0"
     },
     "docs/standards/mobile-baseline/examples/ota-guard.ts": {
       "sha256": "bbf4132ebc2c69d4830380aafe203eac9eab3afa182c9ef0f772f50a59636093"
@@ -328,7 +328,7 @@
       "sha256": "9347b3602296c5d9d31b7fab503e2ef696886f2f3de4c9899d44b459e8add087"
     },
     "scripts/lib/baseline.mjs": {
-      "sha256": "7cec35c5e2f4d7d7bdbb532f4ae659c20e67c567776ab6d85a011907aa8f3889"
+      "sha256": "b76e174f1e993e7f249a6b52ed3189a85b33abbacf570a692f151fd610ab08a3"
     },
     "scripts/lib/env/cli.mjs": {
       "sha256": "dd5ec4d93594a7c01eb27a3bac810eefd1f3b5407913001173377d34cd70692a"
@@ -438,11 +438,11 @@
       "sha256": "020c8639671797312414aaf19d781774b0a5df33ad44a2e64c44228586b8d71d"
     },
     "docs/standards/mobile-baseline/templates/publish-update.mjs": {
-      "sha256": "d8ba1a0d7020fa611de1c417a8ad6103a1217f26fdf93836af0812f8f50ce414"
+      "sha256": "8799204e2d6b21697f3639bdfe66e943de0550a56ada4321736c80fb6e7a07f5"
     },
     "docs/standards/mobile-distribution.md": {
-      "sha256": "be80aaba34d2f57e31f58c3d41f61a573c91fd063c74ced324327c80272aec2b",
-      "version": "2.8.0"
+      "sha256": "bd5adc8e0b1cda0992d1016f5271c093f38cb41860beaa5ac800708bde0e3ac0",
+      "version": "3.0.0"
     },
     "docs/standards/baseline/templates/biome.fragment.json": {
       "sha256": "b9dd169a93273be50cad537983871ab1a066698002887ce803b94b165c096951"

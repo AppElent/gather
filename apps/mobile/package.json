@@ -12,7 +12,6 @@
     "devbuild:ios": "node scripts/devbuild-ios.mjs",
     "devbuild:android:eas": "eas build --platform android --profile development",
     "devbuild:ios:eas": "eas build --platform ios --profile development",
-    "deploy:preview": "eas build --platform ios --profile preview --auto-submit",
     "deploy:prod": "eas build --platform ios --profile production",
     "build:preview:android": "eas build --platform android --profile preview-internal",
     "typecheck": "tsc --noEmit",
