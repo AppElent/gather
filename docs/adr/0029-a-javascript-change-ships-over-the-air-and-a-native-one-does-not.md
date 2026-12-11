@@ -1,7 +1,7 @@
 ---
 type: decision
 description: Read before changing how a phone change ships: over the air or by build.
-version: 1.0.0
+version: 1.0.1
 status: accepted
 date: 2026-08-25
 ---
@@ -11,10 +11,9 @@ date: 2026-08-25
 ## Decision
 
 `apps/mobile` carries `expo-updates` with the `fingerprint` runtime-version
-policy, and each base EAS build profile (`development`, `preview`,
-`production`) declares a channel named after itself. `preview-internal` extends
-`preview` and inherits its `preview` channel on purpose, so the internal ad hoc
-builds receive preview updates. A JavaScript-only change is published to a
+policy, and each EAS build profile declares its channel: `development` and
+`production` one named after themselves, and `preview-internal`, the Preview
+variant's ad hoc build, the `preview` channel. A JavaScript-only change is published to a
 channel and applied silently on the next launch; a change to the native surface
 produces a different fingerprint and is therefore never offered to a build that
 could not run it. The app gains no update UI and no source file imports
@@ -58,10 +57,10 @@ The `--environment` pairing is enforced by only ever publishing through the
 `update:preview` / `update:prod` scripts in `apps/mobile/package.json`, which
 carry both flags.
 
-`preview-internal` extends `preview` rather than replacing it, so the
-store-distribution profile that feeds TestFlight keeps its behaviour. It
-declares no channel of its own: it shares `preview`, and one `preview` publish
-reaches both the TestFlight and the ad hoc builds.
+There is no store-distribution `preview` profile (APP-1381, mobile
+distribution 3.0): one `preview` publish reaches the ad hoc `preview-internal`
+builds, and TestFlight takes the `production` build, so its testers follow the
+`production` channel.
 
 ## Reopen when
 

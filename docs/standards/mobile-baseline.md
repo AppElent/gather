@@ -2,7 +2,7 @@
 type: standard
 kind: platform
 description: Read when setting up or changing an Expo Router app, its native configuration, or its EAS build profiles.
-version: 3.5.0
+version: 4.0.0
 applies_to: [mobile]
 ---
 
@@ -36,7 +36,7 @@ Expo apps share one stack while preserving native identity and release boundarie
 
 ### EAS profiles
 
-- The starter `eas.json`: development enables a development client and internal distribution, preview is the store-distribution profile on the `preview` channel, `preview-internal` extends it as the internal (ad hoc) build, and production uses remote version ownership. Review them before the first EAS build, add profile-specific environment and channel mappings explicitly, and keep existing release profiles intact.
+- The starter `eas.json`: development enables a development client and internal distribution, `preview-internal` is the internal (ad hoc) build on the `preview` channel, and production uses remote version ownership. There is no store-distribution preview profile: TestFlight takes the production build ([mobile distribution](mobile-distribution.md)). Review them before the first EAS build, add profile-specific environment and channel mappings explicitly, and keep existing release profiles intact.
 - Builds on phones, TestFlight, over-the-air updates, runtime fingerprints, and CI builds: [mobile distribution](mobile-distribution.md).
 
 ## Implementation
