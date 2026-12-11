@@ -20,6 +20,8 @@ interface Totals {
   consumptionKwh: number
   estimated: boolean
   daysWithData: number
+  /** Absent from a server older than APP-1513. */
+  usageDays?: number
   firstDay: string | null
   lastDay: string | null
   cost: EnergyCost | null
@@ -64,6 +66,10 @@ export function mergeEnergyPeriods<T extends PeriodPart>(first: T, second: T): T
     consumptionKwh: a.consumptionKwh + b.consumptionKwh,
     estimated: a.estimated || b.estimated,
     daysWithData: a.daysWithData + b.daysWithData,
+    usageDays:
+      a.usageDays === undefined || b.usageDays === undefined
+        ? undefined
+        : a.usageDays + b.usageDays,
     firstDay: a.firstDay ?? b.firstDay,
     lastDay: b.lastDay ?? a.lastDay,
     cost: addCosts(a.cost, b.cost),

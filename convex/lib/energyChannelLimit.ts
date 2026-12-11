@@ -41,6 +41,15 @@ const MONTH_MS = 31 * DAY_MS + HOUR_MS
  * per channel more, 330. A realistic site, seven channels and one price feed,
  * scans about 9,000.
  *
+ * Whether the other meters count while the grid meter is silent (`gridUsage`,
+ * APP-1513) reads the row on either side of the range for each of the 90
+ * import channels (three tariffs), 180 rows and as many index ranges, out of
+ * the 1,505 left. A HomeWizard import channel reads up to 168 later rows or
+ * its latest reading (`homeWizardZeroHours`): at most 2,704 for its 8 meters
+ * with two tariffs each. HomeWizard measures the import only where no other
+ * source does, so that sum and Home Assistant's 22,350 for the import's
+ * channels do not meet in a month.
+ *
  * Payback reads one `energySolar.paybackMonth` per past month (APP-921,
  * APP-962). None of them reads the Home Assistant source the hourly sync
  * patches (`siteChannels`) or a channel's newest hour (`measuredSpan`), so an

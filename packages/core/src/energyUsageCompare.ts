@@ -12,6 +12,7 @@ import {
   type UsageDayRow,
   type UsageHourRow,
   type UsagePeriodKind,
+  usageMeasured,
   usagePeriodDays,
   usageWeekday,
 } from './energyUsagePresent'
@@ -56,14 +57,14 @@ const clockHour = (at: number) =>
  */
 function wholeHours({ hours, days }: UsageComparePeriod) {
   const sum = hours.reduce(
-    (total, hour) => total + (hour.hasData ? hour.consumptionKwh : 0),
+    (total, hour) => total + (usageMeasured(hour) ? hour.consumptionKwh : 0),
     0,
   )
   return Math.abs(sum - (days[0]?.consumptionKwh ?? 0)) < 0.01 ? hours : []
 }
 
 const measuredHours = (period: UsageComparePeriod) =>
-  wholeHours(period).filter((hour) => hour.hasData).length
+  wholeHours(period).filter(usageMeasured).length
 
 /** A day with hours, but not all of them: its total is not a whole day's. */
 const missesHours = (period: UsageComparePeriod) => {
@@ -91,7 +92,7 @@ function dayParts(
   return new Map(
     period.days.map((day, index) => [
       index,
-      { kwh: day.consumptionKwh, counts: day.hasData && !partial },
+      { kwh: day.consumptionKwh, counts: usageMeasured(day) && !partial },
     ]),
   )
 }
@@ -103,7 +104,7 @@ function hourParts(period: UsageComparePeriod): Parts {
     // The hour the clock goes back comes twice, and no other day has that.
     parts.set(key, {
       kwh: Math.max(0, hour.consumptionKwh),
-      counts: hour.hasData && !parts.has(key),
+      counts: usageMeasured(hour) && !parts.has(key),
     })
   }
   return parts

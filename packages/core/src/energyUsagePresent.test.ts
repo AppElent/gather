@@ -28,8 +28,11 @@ import {
   usageHourSlots,
   usageMissingHours,
   usageMissingNotes,
+  usagePeriodKwh,
   usagePeriodOf,
   usagePeriodTitle,
+  usageSlotState,
+  usageSplitDay,
   usageUnpricedNote,
 } from './energyUsagePresent'
 import { en } from './messages/en'
@@ -326,6 +329,89 @@ describe('what a chart says', () => {
     const slots = usageHourSlots(DAY, [hour(0), hour(4)], at(6))
     expect(usageMissingHours(slots, 'nl')).toEqual({ from: '01:00', to: '04:00' })
     expect(usageMissingHours(usageHourSlots(DAY, [], at(6)), 'nl')).toBeNull()
+  })
+})
+
+describe('a silent grid meter (APP-1513)', () => {
+  // 04:00 and 05:00 came in with 06:00's row: in the total, without a figure.
+  // From 07:00 the meter is silent, and only gas goes on.
+  const caughtUp = { usageMeasured: false, usageCounted: true, importKwh: 0, consumptionKwh: 0.4 }
+  const silent = {
+    usageMeasured: false,
+    usageCounted: false,
+    importKwh: 0,
+    consumptionKwh: 0,
+    importCents: null,
+    gasM3: 0.1,
+  }
+  const slots = usageHourSlots(
+    DAY,
+    [
+      ...[0, 1, 2, 3].map((index) => hour(index)),
+      hour(4, caughtUp),
+      hour(5, caughtUp),
+      hour(6),
+      ...[7, 8, 9].map((index) => hour(index, silent)),
+    ],
+    at(20) + 30 * 60_000,
+  )
+
+  test('an hour without its use is a gap in kWh, and still shows its gas', () => {
+    expect(slots[4]).toMatchObject({
+      state: 'missing',
+      hasData: true,
+      usageKnown: false,
+      inTotal: true,
+      gridKwh: 0,
+      selfKwh: 0,
+    })
+    expect(slots[7]).toMatchObject({ state: 'missing', inTotal: false, gasM3: 0.1 })
+    expect(usageSlotState(slots[7] as (typeof slots)[number], 'kwh')).toBe('missing')
+    expect(usageSlotState(slots[7] as (typeof slots)[number], 'gas')).toBe('past')
+    expect(usageBars(slots, 'kwh')[4]).toMatchObject({ lower: 0, upper: 0 })
+    expect(usageCallout(slots[4] as (typeof slots)[number], 'kwh', en.energy, 'en').value).toBe(
+      en.energy.usage.calloutNoData,
+    )
+  })
+
+  test('says which hours the total leaves out and which it counts', () => {
+    expect(usageMissingNotes(slots, en.energy, 'en')).toEqual([
+      '07:00 to 20:00 is missing: the source sent no data. The total leaves those hours out.',
+      '04:00 to 06:00 has no figure per hour. The total does count those hours.',
+    ])
+    // A day without a total says nothing about what it counts.
+    expect(usageMissingNotes(slots, en.energy, 'en', { counted: false })).toHaveLength(1)
+  })
+
+  test('a day sent partly with another has no total, but its week does', () => {
+    const split = day('2026-12-07', { usageMeasured: false, usageCounted: true, consumptionKwh: 7 })
+    expect(usageSplitDay(split)).toBe(true)
+    const totals = { consumptionKwh: 7, daysWithData: 1, usageDays: 1 }
+    expect(usagePeriodKwh('day', { days: [split], totals })).toBeNull()
+    expect(usagePeriodKwh('week', { days: [split], totals })).toBe(7)
+    const days = usageDaySlots([day('2026-12-06'), split], DAY, true)
+    expect(usageMissingNotes(days, en.energy, 'en')).toEqual([
+      'Days without a figure of their own: 1; the source sent their use later, in one go. The total does count them.',
+    ])
+  })
+
+  test('a week the grid meter was silent all of has no total', () => {
+    const quiet = day('2026-12-07', { usageMeasured: false, usageCounted: false, consumptionKwh: 0 })
+    expect(
+      usagePeriodKwh('week', {
+        days: [quiet],
+        totals: { consumptionKwh: 0, daysWithData: 1, usageDays: 0 },
+      }),
+    ).toBeNull()
+  })
+
+  test('a server older than APP-1513 is read as it was: data is use', () => {
+    const old = day('2026-12-07')
+    expect(usageSplitDay(old)).toBe(false)
+    expect(
+      usagePeriodKwh('week', { days: [old], totals: { consumptionKwh: 10, daysWithData: 1 } }),
+    ).toBe(10)
+    expect(usageHourSlots(DAY, [hour(0)], at(2))[0]).toMatchObject({ usageKnown: true, state: 'past' })
   })
 })
 

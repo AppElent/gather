@@ -62,6 +62,12 @@ const totalsValidator = v.object({
   consumptionKwh: v.number(),
   estimated: v.boolean(),
   daysWithData: v.number(),
+  /**
+   * Days whose use adds to `consumptionKwh` (APP-1513): those with a grid
+   * import row, or covered by a later one. Fewer than `daysWithData` while
+   * the grid meter is silent. Older clients read `daysWithData`.
+   */
+  usageDays: v.number(),
   firstDay: v.union(v.string(), v.null()),
   lastDay: v.union(v.string(), v.null()),
   cost: v.union(energyCostValidator, v.null()),
@@ -97,6 +103,8 @@ function emptyDay(day: string): EnergyDay {
   return {
     day,
     hasData: false,
+    usageMeasured: false,
+    usageCounted: false,
     estimated: false,
     importKwh: 0,
     exportKwh: 0,
@@ -115,6 +123,8 @@ function emptyHour(hourStart: number): EnergyHour {
   return {
     hourStart,
     hasData: false,
+    usageMeasured: false,
+    usageCounted: false,
     importKwh: 0,
     exportKwh: 0,
     solarKwh: null,
@@ -156,6 +166,7 @@ function totalsOf(days: EnergyDay[]) {
     ),
     estimated: withData.some((day) => day.estimated),
     daysWithData: withData.length,
+    usageDays: days.filter((day) => day.usageCounted).length,
     firstDay: withData[0]?.day ?? null,
     lastDay: withData[withData.length - 1]?.day ?? null,
     // Unless `costStatus` is `ok`, only the fixed costs of the elapsed days.

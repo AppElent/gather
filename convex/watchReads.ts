@@ -381,13 +381,17 @@ async function watchUsageDay(
   )
   const total = days[0]
   if (!channels.gridImport || !total) return null
+  // Part of today's use came in with another day's row (APP-1513): the day
+  // has no total of its own, so the page is left out.
+  if (total.usageCounted && !total.usageMeasured) return null
   const source = await importSourceOf(ctx, site)
-  const last = hours.filter((hour) => hour.hasData).at(-1)
+  // Hours after the grid meter went silent have no use yet.
+  const last = hours.filter((hour) => hour.usageMeasured).at(-1)
   return {
     day,
     /** False: typed meter readings only, which have no hours. */
     hasHourly,
-    /** The end of the last hour with data; null while today has none. */
+    /** The end of the last hour with its use; null while today has none. */
     throughHour: last ? last.hourStart + HOUR_MS : null,
     channels: {
       solar: channels.solar,
@@ -404,7 +408,9 @@ async function watchUsageDay(
     hours: hours.map((hour) => ({
       start: hour.hourStart,
       // Never below zero, as the phone's chart draws it.
-      consumptionKwh: hour.hasData ? Math.max(0, hour.consumptionKwh) : null,
+      consumptionKwh: hour.usageMeasured
+        ? Math.max(0, hour.consumptionKwh)
+        : null,
       solarKwh: hour.solarKwh,
     })),
     source: source?.label ?? null,

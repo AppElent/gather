@@ -398,6 +398,14 @@ export const energy = {
     missingHoursApart:
       'Hours without data: {count}; {source} sent nothing for them. The total leaves them out.',
     dataUntil: 'Data up to {hour}; the hours after it are not in yet.',
+    missingHoursCounted:
+      '{from} to {to} has no figure per hour. The total does count those hours.',
+    missingHoursApartCounted:
+      'Hours without a figure of their own: {count}. The total does count them.',
+    missingDaysCounted:
+      'Days without a figure of their own: {count}; {source} sent their use later, in one go. The total does count them.',
+    splitDay:
+      'No total for this day: {source} sent part of its use together with another day. The week and month totals do count it.',
     sourceGeneric: 'the source',
     emptyTotal: 'No usage in this period yet.',
     emptyTitle: 'No data for {period}',

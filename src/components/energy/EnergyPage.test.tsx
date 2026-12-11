@@ -287,6 +287,8 @@ describe('EnergyPage', () => {
       hours: Array.from({ length: 24 }, (_, index) => ({
         hourStart: start + index * 3_600_000,
         hasData: index < 20,
+      usageMeasured: index < 20,
+      usageCounted: index < 20,
         importKwh: index === 18 ? 2 : 0.5,
         consumptionKwh: index === 18 ? 2 : 0.5,
         batteryChargeKwh: null,

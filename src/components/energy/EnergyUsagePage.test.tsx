@@ -123,6 +123,8 @@ function hourlyDay({
     hours: Array.from({ length: 24 }, (_, index) => ({
       hourStart: DAY_START + index * 3_600_000,
       hasData: index < 20,
+      usageMeasured: index < 20,
+      usageCounted: index < 20,
       importKwh: index === 18 ? 2 : 0.3,
       consumptionKwh: index === 18 ? 2 : 0.3,
       batteryChargeKwh: null,
@@ -359,9 +361,44 @@ describe('EnergyUsagePage', () => {
     expect(screen.getByText('70.0')).toBeInTheDocument()
   })
 
+  test('hours the grid meter caught up count in the total, and say so (APP-1513)', () => {
+    const period = hourlyDay()
+    for (const index of [2, 3]) {
+      Object.assign(period.hours[index] as object, { usageMeasured: false })
+    }
+    state.days[TODAY] = period
+    renderInGroup(<EnergyUsagePage />)
+    expect(
+      screen.getByText('02:00 to 04:00 has no figure per hour. The total does count those hours.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('10.0')).toBeInTheDocument()
+  })
+
+  test('a day sent partly with another day has no total of its own (APP-1513)', () => {
+    const period = hourlyDay()
+    Object.assign(period.days[0] as object, { usageMeasured: false })
+    for (const index of [20, 21, 22, 23]) {
+      Object.assign(period.hours[index] as object, { usageCounted: true })
+    }
+    state.days[TODAY] = period
+    renderInGroup(<EnergyUsagePage />)
+    expect(
+      screen.getByText(
+        'No total for this day: the source sent part of its use together with another day. The week and month totals do count it.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/The total does count/)).not.toBeInTheDocument()
+    expect(screen.queryByText('10.0')).not.toBeInTheDocument()
+    expect(screen.getAllByText('—').length).toBeGreaterThan(0)
+  })
+
   test('a gap in the week before is compared over the same days, and says so', () => {
     const before = state.weeks['2026-W46'] as EnergyPeriod
-    for (const row of before.days.slice(0, 2)) row.hasData = false
+    for (const row of before.days.slice(0, 2)) {
+      row.hasData = false
+      row.usageMeasured = false
+      row.usageCounted = false
+    }
     renderInGroup(<EnergyUsagePage initialRange="week" />)
     const compare = screen.getByRole('region', { name: 'Compared, up to Friday' })
     // Wednesday to Friday: 3 × 10 against 3 × 12.
@@ -383,7 +420,7 @@ describe('EnergyUsagePage', () => {
       ...base,
       dataSince: '2026-12-01',
       days: [day(TODAY, { hasData: false })],
-      totals: { ...base.totals, consumptionKwh: 0, daysWithData: 0 },
+      totals: { ...base.totals, consumptionKwh: 0, daysWithData: 0, usageDays: 0 },
     }
     renderInGroup(<EnergyUsagePage />)
     expect(screen.getByText('—')).toBeInTheDocument()
@@ -406,6 +443,7 @@ describe('EnergyUsagePage', () => {
           ...base.totals,
           consumptionKwh: 0,
           daysWithData: 0,
+          usageDays: 0,
           cost: null,
           costStatus: 'noData',
         },

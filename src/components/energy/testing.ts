@@ -24,9 +24,12 @@ export function cost(totalCents: number, parts: Partial<Cost> = {}): Cost {
 }
 
 export function day(date: string, overrides: Partial<Day> = {}): Day {
+  const hasData = overrides.hasData ?? true
   return {
     day: date,
-    hasData: true,
+    hasData,
+    usageMeasured: hasData,
+    usageCounted: hasData,
     estimated: false,
     importKwh: 10,
     exportKwh: 2,
@@ -118,6 +121,7 @@ export function daysPeriod(
       consumptionKwh: sum((each) => each.consumptionKwh),
       estimated: past.some((each) => each.estimated),
       daysWithData: past.length,
+      usageDays: past.filter((each) => each.usageCounted).length,
       firstDay: past[0]?.day ?? null,
       lastDay: past[past.length - 1]?.day ?? null,
       cost: costSum((each) => each.cost),
@@ -192,6 +196,8 @@ export function batteryDay(): EnergyPeriod {
     hours: amsterdamDayHours('2026-11-20').map((hourStart, index) => ({
       hourStart,
       hasData: index < 19,
+      usageMeasured: index < 19,
+      usageCounted: index < 19,
       importKwh: 0.3,
       exportKwh: 0,
       solarKwh: index < 19 ? (index === 12 ? 0.95 : 0.1) : null,
