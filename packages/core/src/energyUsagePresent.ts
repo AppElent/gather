@@ -240,7 +240,11 @@ export function usageHourSlots(
             : index > lastData && now < lateUntil
               ? 'future'
               : 'missing'
-    const known = state !== 'future' && hour?.hasData === true
+    // What a meter reported in an hour that has begun stands, also in an hour
+    // still waiting for the grid's import: its gas and its prices are drawn.
+    // A HomeWizard hour of 0 kWh from the grid has use without any row.
+    const known =
+      hourStart <= now && (hour?.hasData === true || used(hour))
     const usageKnown = known && used(hour)
     return {
       key: String(hourStart),
@@ -290,7 +294,7 @@ export function usageDaySlots(
             : running && !hasHourly && index > lastData
               ? 'future'
               : 'missing'
-    const known = state !== 'future' && row.hasData
+    const known = row.day <= today && (row.hasData || usageMeasured(row))
     const usageKnown = known && usageMeasured(row)
     const cost =
       known && row.costStatus === 'ok' ? row.costWithoutNet : null
@@ -324,7 +328,7 @@ export function usageSlotKnown(slot: UsageSlot): boolean {
  */
 function slotHasFigure(slot: UsageSlot, measure: UsageMeasure): boolean {
   if (measure === 'kwh') return usageSlotKnown(slot)
-  if (!slot.hasData || slot.state === 'future') return false
+  if (!slot.hasData) return false
   if (measure === 'gas') return slot.gasM3 !== null
   return slotPriced(slot)
 }
@@ -347,8 +351,12 @@ export function usageSlotState(
 ): UsageSlotState {
   const figure = slotHasFigure(slot, measure)
   if (slot.state === 'past' && !figure) return 'missing'
-  // Gas measured while the grid meter was silent.
-  if (slot.state === 'missing' && figure) return 'past'
+  // Gas or a price while the grid meter was silent, or while an hour that
+  // is over still waits for the grid's import: only a slot that has begun
+  // has a figure.
+  if ((slot.state === 'missing' || slot.state === 'future') && figure) {
+    return 'past'
+  }
   return slot.state
 }
 

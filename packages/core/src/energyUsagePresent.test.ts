@@ -405,6 +405,54 @@ describe('a silent grid meter (APP-1513)', () => {
     ).toBeNull()
   })
 
+  test('a HomeWizard hour of 0 kWh from the grid, without any row, is no gap', () => {
+    // No meter stored a row for 03:00: the server knows its import was 0.
+    const zero = {
+      hasData: false,
+      usageMeasured: true,
+      usageCounted: true,
+      importKwh: 0,
+      consumptionKwh: 0,
+      importCents: 0,
+      exportCents: null,
+    }
+    const hours = usageHourSlots(
+      DAY,
+      [0, 1, 2, 4].map((index) => hour(index)).concat(hour(3, zero)),
+      at(6),
+    )
+    expect(hours[3]).toMatchObject({ state: 'past', usageKnown: true, gridKwh: 0 })
+    expect(usageSlotState(hours[3] as (typeof hours)[number], 'kwh')).toBe('past')
+    expect(usageSlotState(hours[3] as (typeof hours)[number], 'euro')).toBe('past')
+    expect(usageMissingNotes(hours, en.energy, 'en')).toEqual([])
+  })
+
+  test('an hour over that waits for the grid keeps its gas and its prices', () => {
+    // 06:00 is over; its export and gas are in, its import not yet.
+    const waiting = {
+      usageMeasured: false,
+      usageCounted: false,
+      importKwh: 0,
+      exportKwh: 0.5,
+      consumptionKwh: 0,
+      importCents: 0,
+      exportCents: -6,
+      gasM3: 0.2,
+    }
+    const hours = usageHourSlots(
+      DAY,
+      [0, 1, 2, 3, 4, 5].map((index) => hour(index)).concat(hour(6, waiting)),
+      at(7) + 30 * 60_000,
+    )
+    const slot = hours[6] as (typeof hours)[number]
+    expect(slot).toMatchObject({ state: 'future', hasData: true, gasM3: 0.2 })
+    expect(usageSlotState(slot, 'kwh')).toBe('future')
+    expect(usageSlotState(slot, 'gas')).toBe('past')
+    expect(usageSlotState(slot, 'euro')).toBe('past')
+    expect(usageEuroTotals(hours)).toEqual({ importCents: 6 * 8, exportCents: 6 })
+    expect(usageMissingNotes(hours, en.energy, 'en')).toEqual([])
+  })
+
   test('a server older than APP-1513 is read as it was: data is use', () => {
     const old = day('2026-12-07')
     expect(usageSplitDay(old)).toBe(false)

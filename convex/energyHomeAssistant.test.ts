@@ -2306,14 +2306,16 @@ describe('other meters while the grid meter is silent (APP-1513)', () => {
       month: '2026-11',
       today: '2026-11-20',
     })
-    const week = await seeded.as.query(api.energyUsage.week, {
-      ...HOME,
-      week: '2026-W47',
-      month: '2026-11',
-      today: '2026-11-20',
-    })
+    const weekOf = (week: string) =>
+      seeded.as.query(api.energyUsage.week, {
+        ...HOME,
+        week,
+        month: '2026-11',
+        today: '2026-11-20',
+      })
+    const week = await weekOf('2026-W47')
     const dayOf = (day: string) => month?.days.find((each) => each.day === day)
-    return { read, month, week, dayOf }
+    return { read, month, week, weekOf, dayOf }
   }
 
   // 14 to 19 November whole, and 20 November up to 10:00.
@@ -2359,6 +2361,30 @@ describe('other meters while the grid meter is silent (APP-1513)', () => {
       usageMeasured: false,
       usageCounted: true,
     })
+  }, 60_000)
+
+  test('a gap from Sunday into Monday counts each hour once, in the week of its catch-up row', async () => {
+    // Sunday 15 November 12:00 to Monday 06:00: the sun of Sunday afternoon
+    // goes with the import of those hours, in Monday's row.
+    const { read, month, week, weekOf, dayOf } = await home(
+      (hour) => hour >= at('2026-11-15', 12) && hour < at('2026-11-16', 6),
+    )
+    expect((await read('2026-11-15'))?.days[0]).toMatchObject({
+      usageMeasured: false,
+      usageCounted: true,
+    })
+    // Sunday keeps 00:00 to 12:00; Monday adds Sunday's 12 hours to its own.
+    expect(dayOf('2026-11-15')?.consumptionKwh).toBeCloseTo(6)
+    expect(dayOf('2026-11-16')?.consumptionKwh).toBeCloseTo(12 + 6)
+    const previous = await weekOf('2026-W46')
+    // Saturday whole and Sunday up to 12:00: no sun without its import.
+    expect(previous?.totals.consumptionKwh).toBeCloseTo(12 + 6)
+    // Monday's week reads Sunday too, for the hours its first row holds.
+    expect(week?.totals.consumptionKwh).toBeCloseTo(4 * 12 + 5 + 6)
+    expect((previous?.totals.consumptionKwh ?? 0) + (week?.totals.consumptionKwh ?? 0)).toBeCloseTo(
+      MONTH_KWH,
+    )
+    expect(month?.totals.consumptionKwh).toBeCloseTo(MONTH_KWH)
   }, 60_000)
 
   test('a meter that stays away leaves the sun out, and no day reads 0', async () => {

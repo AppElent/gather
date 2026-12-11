@@ -39,6 +39,7 @@ import {
   energyDayValidator,
   energyHourValidator,
   firstDataDay,
+  gridGapStart,
   hasHourlySource,
   primarySiteOf,
   siteChannels,
@@ -204,9 +205,17 @@ async function daysPeriod(
     const contract = energyContractOn(contracts, day)
     return contract !== undefined && netMeteringOn(contract, day)
   })
+  // A gap of the grid meter that runs into the period from earlier in the
+  // month is read from its start: its row's day takes the missed hours' use.
+  const gapStart =
+    netted || !days[0] ? null : await gridGapStart(ctx, channels, days[0])
   const read = netted
     ? energyMonthDays(month).filter((day) => day <= today)
-    : days
+    : gapStart === null
+      ? days
+      : energyMonthDays(month).filter(
+          (day) => day >= gapStart && day <= (days[days.length - 1] as string),
+        )
   const range = await computeEnergyRange(ctx, site, channels, read)
   const inPeriod = new Set(days)
   const measured = range.days.filter((day) => inPeriod.has(day.day))
