@@ -53,7 +53,7 @@ Linear (workspace `appelent`, team AppElent, key `APP`, project Gather, label `a
 
 - `ready-for-agent`: the issue has sharp, testable acceptance criteria and a blast radius, so an agent can pick it up.
 - `ready-for-human`: Eric must do or decide something. Add a comment saying what, where, and roughly how long.
-- The moment you start a T3 thread for an issue, post a Linear comment `T3 thread: <title> (<thread id>), started by <hub, grok, or claude-code>` and move the issue to In Progress. An issue with such a comment is taken; do not start a second thread for it.
+- The moment you start a T3 thread for an issue, post a Linear comment `T3 thread: <title> (<thread id>), started by <hub, grok, or claude-code>` and move the issue to In Progress. Such a comment holds the issue while a thread it names is unsettled or has an open PR, while a workflow run it names is open, or when you cannot tell; do not start a second thread for it then. Once every thread it names is settled with no open PR, the issue is free. See the runbook's [Thread lock](https://github.com/AppElent/developer-home/blob/main/RUNBOOK.md#thread-lock).
 
 Work in a worktree from `origin/main` on a branch `<type>/app-123-short-slug` (type: feat, fix, refactor, chore, docs, or test). Put `Fixes APP-123` in the PR description. End in a PR with tests (and a PR preview where the repo has one).
 
