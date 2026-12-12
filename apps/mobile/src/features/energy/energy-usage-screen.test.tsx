@@ -431,6 +431,32 @@ test('a day with a gap in the hours says what is missing', () => {
   view.unmount()
 })
 
+test('hours the grid meter caught up count in the total, and say so (APP-1513)', () => {
+  const day = hourlyDay()
+  for (const index of [2, 3]) {
+    Object.assign((day.hours as object[])[index] as object, { usageMeasured: false })
+  }
+  energyState.queries['energyUsage:day'] = day
+  const view = mount(createElement(EnergyUsageScreen))
+  expect(byTestId('energy-usage-total')?.textContent).toContain(
+    '02:00 to 04:00 has no figure per hour. The total does count those hours.',
+  )
+  expect(byTestId('energy-usage-total-value')?.textContent).not.toBe('—')
+  view.unmount()
+})
+
+test('a day sent partly with another day has no total of its own (APP-1513)', () => {
+  const day = hourlyDay()
+  Object.assign((day.days as object[])[0] as object, { usageMeasured: false, usageCounted: true })
+  energyState.queries['energyUsage:day'] = day
+  const view = mount(createElement(EnergyUsageScreen))
+  expect(byTestId('energy-usage-total-value')?.textContent).toBe('—')
+  expect(byTestId('energy-usage-total')?.textContent).toContain(
+    'No total for this day: the source sent part of its use together with another day.',
+  )
+  view.unmount()
+})
+
 test('the stepper names yesterday', () => {
   const view = mount(
     createElement(EnergyUsageScreen, { initialDay: addDays(TODAY, -1) }),

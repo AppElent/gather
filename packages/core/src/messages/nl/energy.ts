@@ -374,6 +374,14 @@ export const energy = {
     missingHoursApart:
       'Uren zonder data: {count}; {source} gaf er niets voor. Het totaal is zonder die uren.',
     dataUntil: 'Data tot {hour}; de uren daarna zijn nog niet binnen.',
+    missingHoursCounted:
+      'Van {from} tot {to} is er geen cijfer per uur. Het totaal telt die uren wel mee.',
+    missingHoursApartCounted:
+      'Uren zonder eigen cijfer: {count}. Het totaal telt ze wel mee.',
+    missingDaysCounted:
+      'Dagen zonder eigen cijfer: {count}; {source} gaf hun verbruik later in één keer door. Het totaal telt ze wel mee.',
+    splitDay:
+      'Geen totaal voor deze dag: {source} gaf een deel van het verbruik door met een andere dag. De totalen van week en maand tellen het wel mee.',
     sourceGeneric: 'de bron',
     emptyTotal: 'Nog geen verbruik in deze periode.',
     emptyTitle: 'Geen data voor {period}',

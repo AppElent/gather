@@ -10,6 +10,7 @@ import {
   formatEnergyDate,
   formatEnergyNumber,
   type mirrorHeights,
+  usageDaysOf,
   type yearPairHeights,
 } from '@gather/core/energy-present'
 import { readEnergyRefusal } from '@gather/core/refusals'
@@ -713,7 +714,8 @@ export function monthFigure(
 ): number | null {
   if (!period) return null
   if (unit === 'kwh') {
-    return period.totals.daysWithData === 0 ? null : period.totals.consumptionKwh
+    // Days the grid meter left unknown do not count (APP-1513).
+    return usageDaysOf(period.totals) === 0 ? null : period.totals.consumptionKwh
   }
   // A month with only fixed costs gets its bar too (APP-741).
   const cost = withoutNet ? period.totals.costWithoutNet : period.totals.cost

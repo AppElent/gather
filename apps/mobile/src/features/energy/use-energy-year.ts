@@ -10,6 +10,7 @@ import {
   energyMonthOf,
   energyYearMonths,
 } from '@gather/core/energy'
+import { usageDaysOf } from '@gather/core/energy-present'
 import { useMemo } from 'react'
 
 import { api } from '../../convex/api'
@@ -22,6 +23,8 @@ type MonthAnswer = {
     consumptionKwh: number
     gasM3: number
     daysWithData: number
+    /** Days whose use counts; absent from a server older than APP-1513. */
+    usageDays?: number
     costStatus: 'ok' | 'noData' | 'noContract' | 'noPrices'
     cost: { totalCents: number } | null
     costWithoutNet: { totalCents: number } | null
@@ -91,7 +94,7 @@ export function useEnergyYear(
     const last = answers[current[current.length - 1] ?? '']
     return {
       kwh: series((totals) =>
-        totals.daysWithData === 0 ? null : totals.consumptionKwh,
+        usageDaysOf(totals) === 0 ? null : totals.consumptionKwh,
       ),
       // A month with only fixed costs gets its bar too (APP-741).
       cents: series(

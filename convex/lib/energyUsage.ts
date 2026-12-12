@@ -34,7 +34,9 @@ import {
   energyHourImportPrice,
   energyNetMetering,
   energySolarDay,
+  HOMEWIZARD_SPREAD_HOURS,
   netMeteringOn,
+  parseHomeWizardRef,
   primaryEnergySite,
   spreadReadingsOverDays,
 } from '@gather/core/energy'
@@ -65,7 +67,20 @@ export type EnergyCostStatus = 'ok' | 'noData' | 'noContract' | 'noPrices'
 
 export const energyDayValidator = v.object({
   day: v.string(),
+  /** Whether any meter reported, gas or a battery's charge level included. */
   hasData: v.boolean(),
+  /**
+   * Whether the day has a figure of its own for what the home used (APP-1513):
+   * its grid import is known for some of its hours, and no gap over midnight
+   * touches it. `hasData` is also true when only the sun, a battery or gas
+   * reported, which says nothing about the use.
+   */
+  usageMeasured: v.boolean(),
+  /**
+   * Whether `consumptionKwh` counts in a week's or month's total: also a day
+   * a gap over midnight touches, whose use another day's catch-up row holds.
+   */
+  usageCounted: v.boolean(),
   estimated: v.boolean(),
   importKwh: v.number(),
   exportKwh: v.number(),
@@ -73,6 +88,14 @@ export const energyDayValidator = v.object({
   gasM3: v.union(v.number(), v.null()),
   batteryChargeKwh: v.union(v.number(), v.null()),
   batteryDischargeKwh: v.union(v.number(), v.null()),
+  /**
+   * What the day adds to a total: the hours whose import is known, from a row
+   * of their own, a later catch-up row or typed readings. What the sun or a
+   * battery reported after the grid meter's last row, or before its first,
+   * is left out: no row holds that import. Missed hours whose catch-up row is
+   * on a later day of the month count on that day instead (`gridUsage`). 0
+   * when `usageCounted` is false.
+   */
   consumptionKwh: v.number(),
   /**
    * With net metering when the day's contract has it, else as below. Only the
@@ -88,6 +111,13 @@ export type EnergyDay = typeof energyDayValidator.type
 export const energyHourValidator = v.object({
   hourStart: v.number(),
   hasData: v.boolean(),
+  /** Whether the hour's grid import has a row of its own (APP-1513). */
+  usageMeasured: v.boolean(),
+  /**
+   * Whether the hour counts in its day's total: also an hour a later catch-up
+   * row or typed readings hold the import of, which has no figure of its own.
+   */
+  usageCounted: v.boolean(),
   importKwh: v.number(),
   exportKwh: v.number(),
   solarKwh: v.union(v.number(), v.null()),
@@ -250,6 +280,31 @@ function addTo(
       bucket.socCount += 1
       break
   }
+}
+
+/**
+ * Whether a bucket holds an amount of electricity: what a site without a grid
+ * meter has a use from. A battery's state of charge alone is a level, not
+ * use, and gas is no electricity: a month with gas alone has no use, not 0.
+ */
+function hasAmount(bucket: Bucket) {
+  return (
+    bucket.exportMeasured ||
+    bucket.importMeasured ||
+    bucket.solar !== null ||
+    bucket.charge !== null ||
+    bucket.discharge !== null
+  )
+}
+
+/** Whether a meter other than the grid's import counted in it, gas aside. */
+function hasOtherMeter(bucket: Bucket) {
+  return (
+    bucket.exportMeasured ||
+    bucket.solar !== null ||
+    bucket.charge !== null ||
+    bucket.discharge !== null
+  )
 }
 
 function sum(tariffs: EnergyByTariff) {
@@ -644,21 +699,26 @@ export async function computeEnergyRange(
           !manual &&
           (channel.retiredAt === undefined || channel.retiredAt > start),
       )
-      .map(async ({ channel }) => ({
-        channel,
-        // An hour while it was switched off is left out (APP-1009).
-        intervals: (
-          await ctx.db
-            .query('energyIntervals')
-            .withIndex('by_channel_hour', (q) =>
-              q
-                .eq('channelId', channel._id)
-                .gte('hourStart', start)
-                .lt('hourStart', end),
-            )
-            .collect()
-        ).filter((each) => !channelOffAt(channel, each.hourStart)),
-      })),
+      .map(async ({ channel }) => {
+        const rows = await ctx.db
+          .query('energyIntervals')
+          .withIndex('by_channel_hour', (q) =>
+            q
+              .eq('channelId', channel._id)
+              .gte('hourStart', start)
+              .lt('hourStart', end),
+          )
+          .collect()
+        return {
+          channel,
+          // An hour while it was switched off is left out (APP-1009).
+          intervals: rows.filter((each) => !channelOffAt(channel, each.hourStart)),
+          /** Hours it has a row for that is left out, being switched off. */
+          off: rows.flatMap((each) =>
+            channelOffAt(channel, each.hourStart) ? [each.hourStart] : [],
+          ),
+        }
+      }),
   )
   const spans: ({ channel: Doc<'energyChannels'> } & Span)[] = []
   if (channels.some((each) => each.manual)) {
@@ -679,6 +739,15 @@ export async function computeEnergyRange(
     kind: Doc<'energyChannels'>['kind']
     whole: Span[]
   })[] = []
+  // What typed readings added to each day, over which part of it (APP-1513).
+  const typedParts: {
+    day: string
+    channel: Doc<'energyChannels'>
+    amount: number
+    span: Span
+    /** Where hours count instead. */
+    whole: Span[]
+  }[] = []
   for (const { channel, manual } of channels) {
     if (!manual || channel.kind === 'batterySoc') continue
     const [before, inside, after] = await Promise.all([
@@ -744,11 +813,20 @@ export async function computeEnergyRange(
         const day = days[dayIndex] as string
         const bucket = dayBuckets.get(day)
         if (amount === null || !bucket) continue
-        const share = shareWithin(whole, {
+        const span = {
           from: Math.max(reading.at, amsterdamDayStart(day)),
           to: Math.min(next.at, amsterdamDayStart(addDays(day, 1))),
+        }
+        const share = shareWithin(whole, span)
+        if (share >= 1) continue
+        addTo(bucket, channel, amount * (1 - share), true)
+        typedParts.push({
+          day,
+          channel,
+          amount: amount * (1 - share),
+          span,
+          whole,
         })
-        if (share < 1) addTo(bucket, channel, amount * (1 - share), true)
       }
     }
   }
@@ -821,13 +899,28 @@ export async function computeEnergyRange(
     (each) => !each.manual && each.channel.kind === 'gridImport',
   )
 
+  const zeroHours = await homeWizardZeroHours(ctx, hourly, start, end)
+  const usage = await gridUsage(ctx, {
+    channels,
+    hourly,
+    typedParts,
+    zeroHours,
+    hourBuckets,
+    hasSolar,
+    start,
+    end,
+  })
+
   // Electricity alone, without gas, for what the roof sent back (APP-920).
   const electricity: (EnergyCost | null)[] = []
   const result: EnergyDay[] = days.map((day) => {
     const bucket = dayBuckets.get(day) ?? emptyBucket()
+    const used = usage.day(day, bucket)
     const base = {
       day,
       hasData: bucket.hasData,
+      usageMeasured: used.measured,
+      usageCounted: used.counted,
       estimated: bucket.estimated,
       importKwh: sum(bucket.importKwh),
       exportKwh: sum(bucket.exportKwh),
@@ -835,7 +928,7 @@ export async function computeEnergyRange(
       gasM3: bucket.gas,
       batteryChargeKwh: bucket.charge,
       batteryDischargeKwh: bucket.discharge,
-      consumptionKwh: consumption(bucket, hasSolar),
+      consumptionKwh: used.kwh,
     }
     const contract = energyContractOn(contracts, day)
     // Fixed costs run on every day of a contract, also one without usage or
@@ -916,6 +1009,7 @@ export async function computeEnergyRange(
     ([hourStart, bucket]) => ({
       hourStart,
       hasData: bucket.hasData,
+      ...usage.hour(hourStart, bucket),
       importKwh: sum(bucket.importKwh),
       exportKwh: sum(bucket.exportKwh),
       solarKwh: bucket.solar,
@@ -926,6 +1020,7 @@ export async function computeEnergyRange(
       gasM3: bucket.gas,
       ...hourCost(
         bucket,
+        zeroHours.has(hourStart),
         energyContractOn(contracts, amsterdamDayOf(hourStart)),
         prices.electricity(hourStart, hourStart + HOUR_MS),
       ),
@@ -976,6 +1071,419 @@ export async function computeEnergyRange(
     : []
 
   return { days: result, hours, contracts, solarDays, exportCents, assetKwh }
+}
+
+type ChannelHours = {
+  channel: Doc<'energyChannels'>
+  intervals: readonly Doc<'energyIntervals'>[]
+  /** Hours it has a row for that is left out, being switched off. */
+  off?: readonly number[]
+}
+
+/** How an hour counts in what the home used; see `gridUsage`. */
+type HourUse = 'measured' | 'typed' | 'caughtUp' | 'pending'
+
+/**
+ * How each hour of [start, end) counts in what the home used (APP-1513). Use
+ * is import − export + solar ± battery, so it is known only where the grid's
+ * import is:
+ *
+ * - measured: the hour has an import row, or is a HomeWizard hour of 0 kWh.
+ * - typed: typed readings of the import cover it.
+ * - caughtUp: no row, but one comes later. Home Assistant, Enelogic and
+ *   HomeWizard put the import and export of every hour they missed in the
+ *   next one they have, so that row holds this hour's import and what the
+ *   other meters reported in it counts. The hour has no figure of its own.
+ * - pending: no row can hold its import: after the grid meter's last row,
+ *   before its first, or while its channel was switched off. What the other
+ *   meters reported then is left out. When the meter comes back, the hours
+ *   before its catch-up row count again.
+ *
+ * Every grid import channel decides together: both tariffs, a second source,
+ * a retired one. A day a gap over midnight touches (missed hours on one day,
+ * their catch-up row on another) still adds to a week's or month's total, but
+ * has no figure of its own: the row cannot be split
+ * (`designs/energy/usage_final.md`, "Partial"). The missed hours' use then
+ * counts on the catch-up row's day, within a month, so a week over the gap
+ * gets all of it or none.
+ *
+ * Reads two rows per hourly import channel, on either side of the range. Each
+ * stays the same once it is there, so a past month is not run again with
+ * every new hour (APP-921).
+ */
+async function gridUsage(
+  ctx: QueryCtx,
+  {
+    channels,
+    hourly,
+    typedParts,
+    zeroHours,
+    hourBuckets,
+    hasSolar,
+    start,
+    end,
+  }: {
+    channels: readonly ChannelWithSource[]
+    hourly: readonly ChannelHours[]
+    typedParts: readonly {
+      day: string
+      channel: Doc<'energyChannels'>
+      amount: number
+      span: Span
+      whole: readonly Span[]
+    }[]
+    zeroHours: ReadonlySet<number>
+    hourBuckets: ReadonlyMap<number, Bucket>
+    hasSolar: boolean
+    start: number
+    end: number
+  },
+) {
+  const hasGrid = channels.some((each) => each.channel.kind === 'gridImport')
+  const around = await Promise.all(
+    channels
+      .filter(({ manual, channel }) => !manual && channel.kind === 'gridImport')
+      .map(({ channel }) =>
+        Promise.all([
+          ctx.db
+            .query('energyIntervals')
+            .withIndex('by_channel_hour', (q) =>
+              q.eq('channelId', channel._id).lt('hourStart', start),
+            )
+            .order('desc')
+            .first(),
+          ctx.db
+            .query('energyIntervals')
+            .withIndex('by_channel_hour', (q) =>
+              q.eq('channelId', channel._id).gte('hourStart', end),
+            )
+            .first(),
+        ]),
+      ),
+  )
+  // Every hour an import row is stored for, also one left out while its
+  // channel was switched off: that is no gap a later row catches up.
+  const rows = new Set<number>(zeroHours)
+  const off = new Set<number>()
+  for (const { channel, intervals, off: offHours = [] } of hourly) {
+    if (channel.kind !== 'gridImport') continue
+    for (const { hourStart } of intervals) rows.add(hourStart)
+    for (const at of offHours) {
+      rows.add(at)
+      off.add(at)
+    }
+  }
+  let before: number | null = null
+  let after: number | null = null
+  for (const [earlier, later] of around) {
+    if (earlier) before = Math.max(before ?? earlier.hourStart, earlier.hourStart)
+    if (later) after = Math.min(after ?? later.hourStart, later.hourStart)
+  }
+
+  const typedImport = typedParts.filter(
+    ({ channel }) => channel.kind === 'gridImport',
+  )
+  const typedCovers = (at: number) => {
+    const hour = { from: at, to: at + HOUR_MS }
+    return typedImport.some(
+      ({ span, whole }) =>
+        span.from < hour.to && hour.from < span.to && shareWithin(whole, hour) < 1,
+    )
+  }
+  const hours: number[] = []
+  for (let at = start; at < end; at += HOUR_MS) hours.push(at)
+  const previous = new Map<number, number | null>()
+  let last = before
+  for (const at of hours) {
+    previous.set(at, last)
+    if (rows.has(at)) last = at
+  }
+  const use = new Map<number, HourUse>()
+  // The hour of the row that catches up each caught-up hour.
+  const catchUpOf = new Map<number, number>()
+  let next = after
+  for (const at of [...hours].reverse()) {
+    if (hourBuckets.get(at)?.importMeasured || zeroHours.has(at)) {
+      use.set(at, 'measured')
+    } else if (typedCovers(at)) use.set(at, 'typed')
+    else if (!off.has(at) && previous.get(at) !== null && next !== null) {
+      use.set(at, 'caughtUp')
+      catchUpOf.set(at, next)
+    } else use.set(at, 'pending')
+    if (rows.has(at)) next = at
+  }
+
+  const firstDay = amsterdamDayOf(start)
+  const lastDay = amsterdamDayOf(end - HOUR_MS)
+
+  // A missed hour's use counts on the day of the row that catches it up, in
+  // the same month: that row holds its import, so what the other meters
+  // reported then goes with it. A week then never has the sun of a missed
+  // hour without its import, or that import without the sun (a gap from
+  // Sunday into Monday). Over the end of a month it stays on its own day, as
+  // the month query reads one month (`energyChannelLimit.ts`).
+  const movedTo = (at: number): string | null => {
+    const row = catchUpOf.get(at)
+    if (row === undefined) return null
+    const from = amsterdamDayOf(at)
+    const to = amsterdamDayOf(row)
+    return from !== to && from.slice(0, 7) === to.slice(0, 7) ? to : null
+  }
+  /** What each day gains (or loses) from use moved to another day. */
+  const moved = new Map<string, number>()
+  const shift = (day: string, kwh: number) =>
+    moved.set(day, (moved.get(day) ?? 0) + kwh)
+  /** The hours of each day whose use moved, and to which day. */
+  const movedOut = new Map<string, { to: string; spans: Span[] }>()
+  for (const at of catchUpOf.keys()) {
+    const to = movedTo(at)
+    if (to === null) continue
+    const from = amsterdamDayOf(at)
+    const hour = hourBuckets.get(at)
+    const kwh = hour ? consumption(hour, hasSolar) : 0
+    shift(from, -kwh)
+    shift(to, kwh)
+    const out = movedOut.get(from) ?? { to, spans: [] }
+    out.spans.push({ from: at, to: at + HOUR_MS })
+    movedOut.set(from, out)
+  }
+  // Typed readings of the other meters spread over those hours go along.
+  for (const [from, { to, spans }] of movedOut) {
+    const typed = emptyBucket()
+    for (const part of typedParts) {
+      if (part.day !== from || part.span.to <= part.span.from) continue
+      const share = shareWithin(spans, part.span)
+      if (share > 0) addTo(typed, part.channel, part.amount * share, true)
+    }
+    const kwh = consumption(typed, hasSolar)
+    shift(from, -kwh)
+    shift(to, kwh)
+  }
+  /** Whether a caught-up hour's use is in this range's total. */
+  const inRange = (at: number) => {
+    const to = movedTo(at)
+    return to === null || (to >= firstDay && to <= lastDay)
+  }
+
+  // The days a gap over midnight touches: from its first missed hour's day
+  // to the day of the row that catches it up.
+  const split = new Set<string>()
+  const sorted = [
+    ...(before === null ? [] : [before]),
+    ...[...rows].sort((a, b) => a - b),
+    ...(after === null ? [] : [after]),
+  ]
+  for (const [index, row] of sorted.entries()) {
+    const catchUp = sorted[index + 1]
+    if (catchUp === undefined || catchUp - row <= HOUR_MS) continue
+    const from = amsterdamDayOf(row + HOUR_MS)
+    const to = amsterdamDayOf(catchUp)
+    if (from === to) continue
+    for (
+      let day = from < firstDay ? firstDay : from;
+      day <= to && day <= lastDay;
+      day = addDays(day, 1)
+    ) {
+      split.add(day)
+    }
+  }
+
+  return {
+    hour(at: number, bucket: Bucket) {
+      if (!hasGrid) {
+        const known = hasAmount(bucket)
+        return { usageMeasured: known, usageCounted: known }
+      }
+      const each = use.get(at) ?? 'pending'
+      return {
+        usageMeasured: each === 'measured',
+        usageCounted: each !== 'pending',
+      }
+    },
+    day(day: string, bucket: Bucket) {
+      if (!hasGrid) {
+        const known = hasAmount(bucket)
+        return {
+          measured: known,
+          counted: known,
+          kwh: known ? consumption(bucket, hasSolar) : 0,
+        }
+      }
+      let measured = false
+      let counted = false
+      let pendingKwh = 0
+      const pending: Span[] = []
+      for (const at of amsterdamDayHours(day)) {
+        const hour = hourBuckets.get(at)
+        const each = use.get(at) ?? 'pending'
+        if (each === 'pending') {
+          pending.push({ from: at, to: at + HOUR_MS })
+          if (hour) pendingKwh += consumption(hour, hasSolar)
+        } else if (each === 'caughtUp') {
+          // A day all inside a gap counts only what its other meters add,
+          // and only when the row that catches it up is in the range.
+          if (hour && hasOtherMeter(hour) && inRange(at)) counted = true
+        } else {
+          measured = true
+          counted = true
+        }
+      }
+      // What typed readings of the other meters spread over pending hours.
+      const typedPending = emptyBucket()
+      for (const part of typedParts) {
+        if (part.day !== day || part.span.to <= part.span.from) continue
+        const share = shareWithin(pending, part.span)
+        if (share > 0) addTo(typedPending, part.channel, part.amount * share, true)
+      }
+      const kwh =
+        consumption(bucket, hasSolar) -
+        pendingKwh -
+        consumption(typedPending, hasSolar) +
+        (moved.get(day) ?? 0)
+      return {
+        measured: measured && !split.has(day),
+        counted,
+        kwh: counted ? kwh : 0,
+      }
+    },
+  }
+}
+
+/**
+ * The day a gap of the grid meter that runs into `day` started on, when it
+ * did before `day`: the day after its last import row before `day` (APP-1513).
+ * A week reads from there, so the use of the missed hours goes with the row
+ * that catches them up (`gridUsage`). Null without such a gap. Reads one row
+ * per hourly import channel; it stays the same once there (APP-921).
+ */
+export async function gridGapStart(
+  ctx: QueryCtx,
+  channels: readonly ChannelWithSource[],
+  day: string,
+): Promise<string | null> {
+  const at = amsterdamDayStart(day)
+  const lasts = await Promise.all(
+    channels
+      .filter(({ manual, channel }) => !manual && channel.kind === 'gridImport')
+      .map(({ channel }) =>
+        ctx.db
+          .query('energyIntervals')
+          .withIndex('by_channel_hour', (q) =>
+            q.eq('channelId', channel._id).lt('hourStart', at),
+          )
+          .order('desc')
+          .first(),
+      ),
+  )
+  const last = Math.max(
+    -Infinity,
+    ...lasts.flatMap((row) => (row ? [row.hourStart] : [])),
+  )
+  if (!Number.isFinite(last) || last + HOUR_MS >= at) return null
+  return amsterdamDayOf(last + HOUR_MS)
+}
+
+/** The serial of the HomeWizard meter a channel is from; null for another source. */
+const homeWizardSerial = (channel: Doc<'energyChannels'>) =>
+  (channel.externalRef && parseHomeWizardRef(channel.externalRef)?.serial) ||
+  null
+
+/**
+ * The hours in [start, end) without a grid import row that are a real 0: a
+ * HomeWizard meter stores no hour of 0 kWh (`homeWizardHours`), while the
+ * other sources do. Such an hour is 0 when the meter was read after it and
+ * found the same counter:
+ *
+ * - The same meter counted export in it.
+ * - A row comes later. A read fills every hour since the one before it, so an
+ *   hour that stayed empty was read already. Only a read after more than
+ *   `HOMEWIZARD_SPREAD_HOURS` fills just the last of them: the hours before
+ *   that many estimated rows in a row are unknown.
+ * - No row comes later, and the last read was after it.
+ *
+ * Reads at most that many hours, or one reading, per HomeWizard channel.
+ */
+async function homeWizardZeroHours(
+  ctx: QueryCtx,
+  hourly: readonly ChannelHours[],
+  start: number,
+  end: number,
+): Promise<Set<number>> {
+  const grid = hourly.filter(
+    ({ channel }) =>
+      channel.kind === 'gridImport' && homeWizardSerial(channel) !== null,
+  )
+  const read = await Promise.all(
+    grid.map(async ({ channel, intervals }) => {
+      const later = () =>
+        ctx.db
+          .query('energyIntervals')
+          .withIndex('by_channel_hour', (q) =>
+            q.eq('channelId', channel._id).gte('hourStart', end),
+          )
+      const first = await later().first()
+      // Its latest reading moves with every read: only when nothing else says
+      // whether the last hours were read.
+      const reading = first
+        ? null
+        : await ctx.db
+            .query('energyReadings')
+            .withIndex('by_channel_at', (q) => q.eq('channelId', channel._id))
+            .order('desc')
+            .first()
+      const after = first?.estimated
+        ? await later().take(HOMEWIZARD_SPREAD_HOURS)
+        : first
+          ? [first]
+          : []
+      const exported = new Set(
+        hourly
+          .filter(
+            (each) =>
+              each.channel.kind === 'gridExport' &&
+              each.channel.sourceId === channel.sourceId &&
+              homeWizardSerial(each.channel) === homeWizardSerial(channel),
+          )
+          .flatMap((each) => each.intervals.map(({ hourStart }) => hourStart)),
+      )
+      const rows = new Map(
+        [...intervals, ...after].map((each) => [each.hourStart, each]),
+      )
+      const zero = new Set<number>()
+      let next: number | null = null
+      // How many estimated rows follow each other from `next` on.
+      let estimated = 0
+      const step = (at: number) => {
+        const row = rows.get(at)
+        if (row) {
+          estimated = row.estimated
+            ? (next === at + HOUR_MS ? estimated : 0) + 1
+            : 0
+          next = at
+        } else if (
+          exported.has(at) ||
+          (at >= channel._creationTime &&
+            (next === null
+              ? at + HOUR_MS <= (reading?.at ?? 0)
+              : estimated < HOMEWIZARD_SPREAD_HOURS))
+        ) {
+          zero.add(at)
+        }
+      }
+      for (const { hourStart } of [...after].reverse()) step(hourStart)
+      for (let at = end - HOUR_MS; at >= start; at -= HOUR_MS) step(at)
+      return { channel, rows, zero }
+    }),
+  )
+  const hours = new Set<number>()
+  for (let at = start; at < end; at += HOUR_MS) {
+    // Both tariffs of a split meter, without one that was switched off.
+    const on = read.filter(({ channel }) => !channelOffAt(channel, at))
+    if (on.length && on.every(({ rows, zero }) => rows.has(at) || zero.has(at))) {
+      hours.add(at)
+    }
+  }
+  return hours
 }
 
 /**
@@ -1096,6 +1604,8 @@ function solarHours(
  */
 function hourCost(
   bucket: Bucket,
+  /** Nothing from the grid, also without a row that says so. */
+  zero: boolean,
   contract: Doc<'energyContracts'> | undefined,
   price: EnergyElectricityPrice,
 ): {
@@ -1108,7 +1618,7 @@ function hourCost(
   const t2 = energyHourImportPrice(terms, price, 't2')
   const tariff = hourTariff(bucket) ?? 't2'
   const importEurPerKwh = tariff === 't1' ? t1 : t2
-  if (!terms || !bucket.hasData || t1 === null || t2 === null) {
+  if (!terms || !(bucket.hasData || zero) || t1 === null || t2 === null) {
     return { importCents: null, exportCents: null, importEurPerKwh }
   }
   const importEur =
