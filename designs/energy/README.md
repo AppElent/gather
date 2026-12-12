@@ -44,6 +44,7 @@ progress fill is `ink`; no traffic-light colours.
 | `Solar-Charts.dc.html` | Solar and battery with solar per hour and state of charge | APP-496 |
 | `Costs-Charts.dc.html` | Costs per month with the 2026 vs 2025 month chart | APP-494 |
 | `usage_round1.html`, screenshots in `usage_round1/`, `usage_final.html`, screenshots in `usage_final/`, companion [`usage_final.md`](usage_final.md) | Verbruik with Dag, Week, Maand and Jaar: bars stacked by where the power came from, kWh / € per period, the Vergeleken card, gas, touch. Approved 9 Dec 2026 (local HTML study, not on the canvas); supersedes the Verbruik part of §11 | APP-1313 |
+| [Final study](supplier_final.html) · [companion](supplier_final.md) · [round 1](supplier_round1.html) ([light](supplier_round1/light.png), [dark](supplier_round1/dark.png)) | Supplier picker on Contract, three price bases in the chart menu and the supplier link on Price source. Approved in round 1. Extends §§3, 4 and 6 | APP-1443 |
 | `chart-callout_round1.html`, screenshots in `chart-callout_round1/`, `chart-callout_final.html`, screenshots in `chart-callout_final/`, companion [`chart-callout_final.md`](chart-callout_final.md) | Touch a bar chart: the bar's value in a label with a haptic tick, on every chart, phone and web. Approved 9 Dec 2026 (local HTML study, not on the canvas; round 1 also as [a Claude Artifact](https://claude.ai/artifact/8w5FEpcNstpmyY5AtvF9Ur)) | APP-1314 |
 | `canvas.json` | Positions, titles, sticky notes (brief and rationale) | |
 
