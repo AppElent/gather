@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Noodpakket · Gather · APP-1625</title>
+<style>
+*{box-sizing:border-box}
+:root{--g:#f2f3f1;--s:#fff;--i:#1a1f1d;--m:#5e6764;--h:#dfe2de;--w:#fbebc6;--a:#f2b233;--d:#a4372c;color-scheme:light}
+.dark{--g:#0f1110;--s:#1b1e1d;--i:#f1f3f1;--m:#a0a8a4;--h:#2e3331;--w:#2e2611;--a:#d99b2b;--d:#f0917f;color-scheme:dark}
+html body{padding:0;margin:0;background:var(--g);color:var(--i);font:17px/1.32 system-ui;overflow-wrap:anywhere}
+main,aside{max-width:410px;margin:auto;padding:0 16px 24px}
+aside{padding-top:12px;border-top:1px solid var(--h);font-size:14px;color:var(--m)}
+button,input,select{font:inherit;color:inherit;background:transparent;border:0;min-height:44px;max-width:100%;cursor:pointer;padding:7px 10px;border-radius:12px}
+button:active{background:var(--h)}button:disabled{opacity:.65}
+:focus-visible{outline:3px solid var(--i);outline-offset:-3px}
+nav,header,.line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+nav{justify-content:space-between;padding:10px 0}
+nav button{background:var(--s);border-radius:24px;padding:8px 14px;font-weight:550;font-size:.9em}
+header{margin:0 -16px 20px;padding:0 16px 21px;background:var(--w);display:block}
+h1,h2,strong,.qty{font-family:ui-rounded,'SF Pro Rounded',system-ui;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+h1{font-size:1.9em;line-height:1.13;margin:12px 0 6px}
+h2{font-size:1.16em;margin:24px 4px 9px}
+small,p,.note{display:block;color:var(--m);font-size:.87em;margin:4px 0}
+p{margin:10px 5px 16px}
+section{background:var(--s);border-radius:22px;overflow:hidden;margin:8px 0 14px}
+.row{width:100%;display:flex;align-items:center;gap:8px;min-height:58px;text-align:left;padding:13px 15px;border-radius:0}
+.row+.row,label+label{border-top:1px solid var(--h)}
+.row>span:first-child{flex:1;min-width:0}
+.row:after{content:'';width:7px;height:7px;border:solid var(--m);border-width:2px 2px 0 0;transform:rotate(45deg);margin-right:3px;flex:none}
+.qty{font-size:1.08em;white-space:nowrap;margin-right:5px}
+.primary,.secondary{width:100%;font-weight:650;border-radius:28px;min-height:50px;margin:6px 0;background:var(--a);color:#2b1f06}
+.secondary{background:var(--s);color:var(--i)}
+.warn{color:var(--d)}
+label{display:block;padding:12px 16px;font-size:.9em;font-weight:600}
+input,select{display:block;border:1px solid var(--m);width:100%;margin-top:5px;font-weight:400;font-size:1.1em;background:var(--s)}
+.big{font-size:23px}.big .row{flex-wrap:wrap}.big .row>span:first-child{flex-basis:100%}
+.hero{font:700 2.45em/1.1 ui-rounded,system-ui;letter-spacing:-.04em;margin:8px 0}
+svg{vertical-align:middle}
+.skel{height:74px;border-bottom:1px solid var(--h);padding:18px}
+.skel:before,.skel:after{content:'';display:block;background:var(--h);height:12px;width:55%;border-radius:6px;margin-bottom:10px}.skel:after{width:78%}
+.web{max-width:1000px}.web header{background:none}.web .cols{display:grid;grid-template-columns:1fr 1fr;gap:32px}
+@media(max-width:680px){.web .cols{display:block}}
+@media(max-width:350px){.row{padding:12px}.qty{font-size:.95em}nav button{padding:7px 11px}}
+</style>
+<main id="app" tabindex="-1"></main><aside id="tools"></aside>
+<script>
+let changes={},lots=[{q:6,d:'2026-12-18',k:0},{q:6,d:'2027-04-04',k:0}],idx=0,custom=[],notify=false,otherKey='',destination='',draft={},dirty=false
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const $=s=>document.querySelector(s), root=document.documentElement
+let en=false, dark=matchMedia('(prefers-color-scheme:dark)').matches, big=false, state='home', ordered=false, lead=7, target=12, date='2027-10-20'
+const t=(n,e)=>en?e:n, action=(s,title,cls='primary')=>'<button class="'+cls+'" data-to="'+s+'">'+title+'</button>'
+const row=(s,name,sub='',qty='')=>'<button class="row" data-to="'+s+'"><span>'+name+(sub?'<small>'+sub+'</small>':'')+'</span>'+(qty?'<span class="qty">'+qty+'</span>':'')+'</button>'
+const list=(...rows)=>'<section>'+rows.join('')+'</section>', h=x=>'<h2>'+x+'</h2>', p=x=>'<p>'+x+'</p>', warn=x=>'<span class="warn">'+x+'</span>'
+const field=(key,label,value,type='text')=>'<label>'+label+'<input id="'+key+'" type="'+type+'" value="'+value+'"></label>'
+const pick=(key,label,a)=>'<label>'+label+'<select id="'+key+'">'+a.map(x=>'<option>'+x+'</option>').join('')+'</select></label>'
+const fmt=(d,n=0)=>{let x=new Date(d+'T12:00Z');x.setUTCDate(x.getUTCDate()-n);return x.toLocaleDateString(en?'en-GB':'nl-NL',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})}
+const num=x=>Number(x.toFixed(3)).toLocaleString(en?'en-GB':'nl-NL')
+const icon='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4v11l-9 4-9-4zM3 7l9 4 9-4M12 11v11M7.5 5l9 4v5"/></svg>'
+function render(s){
+state=s;root.lang=en?'en':'nl';root.className=dark?'dark':''
+let total=lots.reduce((a,b)=>a+b.q,0), gap=Math.max(0,target-total), lot=lots[idx],left=lot.q
+let kit=t('Noodpakket','Emergency kit'),plan=t('Controleren','Review dates'),food=t('Bonen','Beans'),loc=t('Trapkast','Hall cupboard'),tht=t('THT','Best before'),tgt=t('TGT','Use by'),save=t('Bewaar','Save'),back=t('Terug','Back'),settings=t('Instellingen','Settings'),missing=t('Nog nodig','Missing'),now=t('12 dec 2026','12 Dec 2026')
+let head=(title,parent='home',caption='')=>'<header><nav>'+action(parent,'‹ '+back,'')+action('settings',settings,'')+'</nav><h1>'+title+'</h1>'+caption+'</header>'
+let home='<header><nav>'+action('all','‹ '+t('Alles','All'),'')+action('settings',settings,'')+'</nav><h1>'+kit+'</h1>'+t('Thuis','Home')+' · '+now+'</header>'
+let types=[tht,tgt,t('Onbekend','Unknown'),t('Niet van toepassing','Not applicable')]
+let place=(l)=>esc(l.place??(l===lots[1]?t('Berging','Garage'):loc))
+let batch=(l,full=false)=>row('lot'+lots.indexOf(l),(full?'Water · ':'')+(place(l)||'Water'),types[l.k]+(l.d?' '+fmt(l.d)+'<br>'+t('Controle','Review')+' '+fmt(l.d,lead):''),num(l.q)+' L')
+let sorted=lots.filter(l=>l.q>0).sort((a,b)=>(a.d||'z').localeCompare(b.d||'z'))
+let undated=sorted.filter(l=>l.k===2).map(l=>batch(l,true)).join('')
+let stock=h(t('Voorraad','Stock'))+list(row('water','Water',gap?missing+' · '+num(gap)+' L':t('Doel bereikt','Target met'),num(total)+' / '+num(target)+' L'),row('food',food,missing+' · '+t('2 blikken','2 cans'),'2 / 4'),row('radio',t('Noodradio','Radio'),t('Geen houdbaarheidsdatum','No expiry date'),'1 / 1'),row('rice',t('Rijst','Rice'),t('Datum ontbreekt','Date missing'),'1 / 1 kg'),...custom.map((x,i)=>row('custom'+i,esc(x.name),missing+' · '+num(x.q)+' '+esc(x.unit),'0 / '+num(x.q))))+action('new',t('Artikel toevoegen','Add item'),'secondary')
+let due=h(plan)+list(row('dates',t('Eerst controleren','Review first'),warn(t('Bonen · Datum voorbij','Beans · Date passed'))+(sorted.some(l=>l.d&&l.d<='2026-12-19')?t('<br>Water · Binnen 7 dagen','<br>Water · Within 7 days'):'')),row('rice',t('Datum ontbreekt','Date missing'),t('Rijst · Keukenkast','Rice · Kitchen cabinet'),'1 kg'),undated)
+let dates=list(...[{d:'2026-12-10',food:true},...sorted.filter(l=>l.d)].sort((a,b)=>a.d.localeCompare(b.d)).map(l=>l.food?row('food',food,warn(t('Datum voorbij','Date passed'))+' · '+tht+' '+fmt('2026-12-10'),t('2 blikken','2 cans')):batch(l,true)))
+let water=head('Water','home',t('Op voorraad','On hand')+'<div class="hero">'+num(total)+' L</div>'+t('Doel','Target')+' '+num(target)+' L · '+missing+' '+num(gap)+' L')+
+(gap&&!ordered?action('confirm',t('Naar Boodschappen','Add to Groceries')):'')+(ordered&&gap?p(esc(destination)+' · '+t('Water staat op de lijst. De voorraad blijft gelijk.','Water is on the list. Stock is unchanged.')):'')+
+h(t('Partijen','Batches'))+list(...sorted.map(l=>batch(l)))+action('replace',t('Voorraad aanvullen','Replenish stock'))+action('target',t('Doel wijzigen','Edit target'),'secondary')
+let editor=(title,parent,fields,go,label=save)=>'<header><nav>'+action(parent,t('Annuleer','Cancel'),'')+action(go,label,'')+'</nav><h1>'+title+'</h1></header>'+list(fields)+'<div role="alert" class="warn" id="error"></div>'
+let amount=(n,u='L')=>field('amount',t('Hoeveelheid','Amount')+' · '+u,n)
+let examples={food:[2,0,'2026-12-10'],radio:[1,3,''],rice:[1,2,'']};let detail=(key,name,unit)=>{let [q,k,d]=changes[key]||examples[key];return head(name)+list(row('editOther',num(q)+' '+unit,types[k]+(d?' '+fmt(d):'')+(d&&d<'2026-12-12'?' · '+warn(t('Datum voorbij','Date passed')):'')))+action('editOther',t('Partij wijzigen','Edit batch'),'secondary')}
+let screens={
+refresh:home+p(t('Bijwerken…','Refreshing…'))+due+stock,
+shortage:home+h(missing)+list(row('food',food,t('2 van 4 blikken','2 of 4 cans'),t('2 nodig','Need 2'))),
+
+menu:head('Water','water')+list(row('take',t('Uit noodpakket halen','Move out of kit')),row('edit',t('Partij wijzigen','Edit batch'))),
+discard:head(t('Wijzigingen weggooien?','Discard changes?'), 'resume')+action('resume',t('Verder bewerken','Keep editing'))+action('discardNow',t('Gooi weg','Discard'),'secondary'),
+editOther:editor(t('Partij wijzigen','Edit batch'),otherKey||'home',amount(otherKey==='food'?2:1,otherKey==='food'?t('blikken','cans'):otherKey==='rice'?'kg':t('stuk','item'))+pick('kind',t('Soort datum','Date type'),types)+field('date',t('Datum','Date'),otherKey==='food'?'2026-12-10':'','date'),'demo'),
+
+home:home+due+stock,all:head(t('Alles','All'))+h(t('Huis','Home'))+list(row('home',icon+'　'+kit,t('Voorraad en controledatums','Stock and review dates'))),
+dates:head(plan)+p(t('Per partij, op volgorde van controledatum.','Each batch, in review order.'))+dates+h(t('Zonder datum','Without a date'))+list(row('rice',t('Rijst','Rice'),t('Datum ontbreekt','Date missing'),'1 kg'),undated),
+water,batch:head(place(lot)||'Water','water','Water · '+num(left)+' L · '+types[lot.k]+(lot.d?' '+fmt(lot.d):''))+(lot.d?h(t('Controle vanaf','Review from')+' '+fmt(lot.d,lead)):'')+(lot.d&&lot.d<'2026-12-12'?p(warn(t('Datum voorbij','Date passed'))):action('take',t('Uit noodpakket halen','Move out of kit')))+action('edit',t('Partij wijzigen','Edit batch'),'secondary'),
+take:editor(t('Voor dagelijks gebruik','For everyday use'),'batch',amount(Math.min(left,2)),'move',t('Uit noodpakket halen','Move out of kit'))+p(t('Water. Alleen de reserve verandert.','Water. Only the reserve changes.')),
+confirm:head(t('Op de lijst zetten?','Add to list?'),'water')+list(pick('dest',t('Boodschappenlijst','Grocery list'),[t('Weekboodschappen','Weekly shop'),t('Weekend','Weekend')]))+h('Water · '+num(gap)+' L')+p(t('Je telt dit pas mee als je de voorraad aanvult.','Count this only when you replenish the kit.'))+action('order',t('Op lijst zetten','Add to list'))+action('water',t('Annuleer','Cancel'),'secondary'),
+replace:editor(t('Water aanvullen','Replenish water'),'water',amount(gap||2)+field('place',t('Plek (optioneel)','Location (optional)'),loc)+pick('kind',t('Soort datum','Date type'),types)+field('date',t('Datum op etiket','Label date'),date,'date'),'add'),
+target:editor(t('Doel voor water','Water target'),'water',field('amount',t('Doel','Target')+' · L',target),'goal'),
+food:detail('food',food,t('blikken','cans')),
+rice:detail('rice',t('Rijst','Rice'),'kg'),
+radio:detail('radio',t('Noodradio','Radio'),t('stuk','item')),
+edit:editor(t('Partij wijzigen','Edit batch'),'water',amount(num(left))+field('place',t('Plek','Location'),place(lot))+pick('kind',t('Soort datum','Date type'),types)+field('date',t('Datum','Date'),lot.d,'date'),'correct'),
+empty:home+h(t('Wat wil je op voorraad houden?','What do you want to keep?'))+p(t('Kies zelf hoeveel je nodig hebt.','Choose your own targets.'))+list(row('target','Water',t('Doel instellen','Set target')),row('new',t('Eten','Food'),t('Kies een artikel','Choose an item')))+action('new',t('Eigen artikel','Custom item')),
+new:editor(t('Nieuw artikel','New item'),'home',field('name',t('Naam','Name'),'')+field('amount',t('Doel','Target'),'')+pick('unit',t('Eenheid','Unit'),[t('stuk','item'),'L','kg',t('blik','can')]),'create'),
+settings:editor(t('Herinneringen','Reminders'),'home',field('amount',t('Dagen vóór de datum','Days before label date'),lead)+pick('push',t('Meldingen voor mij','Notify me'),[t('Uit','Off'),t('Aan','On')]),'prefs')+p(t('De termijn geldt voor iedereen thuis. Meldingen kies je zelf.','Everyone shares the lead time. Notifications are personal.'))+action('denied',t('Meldingsrechten','Notification permissions'),'secondary'),
+denied:head(t('Meldingen staan uit','Notifications are off'),'settings')+p(t('Sta meldingen toe in je telefooninstellingen. Je kunt de datums hier blijven bekijken.','Allow notifications in phone settings. You can still review dates here.'))+action('dates',plan),
+conflict:head(t('Water is gewijzigd','Water changed'),'water')+p(t('Sam heeft al 1 L uit de trapkast gehaald. Er is nu 5 L. Je wilde 2 L uitnemen. Er is niets extra afgeboekt.','Sam already took 1 L. There are 5 L left. You wanted 2 L. Nothing else was deducted.'))+action('review',t('Bekijk 5 L en pas aan','Review 5 L and edit'))+action('water',t('Annuleer','Cancel'),'secondary'),
+loading:home+list('<div class="skel"></div>'.repeat(3)),error:home+h(t('Laden lukt niet','Couldn’t load stock'))+action('home',t('Probeer opnieuw','Try again')),
+offline:home+p(t('Offline · Laatst bijgewerkt om 09.12.','Offline · Last updated at 09:12.'))+stock,
+web:head(kit,'all',t('Thuis · Huishouden','Home · Household'))+'<div class="cols"><div>'+stock+'</div><div>'+h(plan)+dates+'</div></div>',
+large:home+list(row('rice',t('Zilvervliesrijst in hersluitbare voorraadpot','Wholegrain rice in resealable storage jar'),t('Keukenkast boven de afzuigkap · Datum ontbreekt','Cabinet above the extractor hood · Date missing'),'1 / 2 kg'))+stock}
+custom.forEach((x,i)=>screens['custom'+i]=head(esc(x.name),'home',missing+' · '+num(x.q)+' '+esc(x.unit))+p(t('Nog geen voorraad','No stock yet')))
+$('#app').className=(s==='web'?'web ':'')+(big||s==='large'?'big':'')
+$('#app').innerHTML=screens[s]||screens.home
+if(s==='edit')$('#kind').selectedIndex=lot.k
+if(s==='editOther'){let [q,k,d]=changes[otherKey]||examples[otherKey]||examples.rice;$('#kind').selectedIndex=k;$('#amount').value=q;$('#date').value=d}
+if(s==='settings')$('#push').selectedIndex=Number(notify)
+if($('#kind'))$('#date').disabled=$('#kind').selectedIndex>1
+$('#tools').innerHTML='APP-1625 · '+t('Studie 1','Study 1')+'<div class="line">'+action('lang',en?'NL':'EN','')+action('theme',dark?'☀︎ Licht':'☾ Dark','')+action('size','Aa','')+action('reset','Reset','')+'</div>'+pick('scene',t('Voorbeeld','Example'),Object.keys(screens).concat(['invalid','failed','pending','keyboard']))
+$('#scene').value=s
+$('#scene').onchange=e=>{dirty=false;if(e.target.value==='confirm')lots[0].q=4;show(e.target.value)}
+}
+let exitTo
+function show(s){
+if(['invalid','failed','pending','keyboard'].includes(s)){
+ render('replace')
+ $('#amount').value=s==='invalid'?'0':'2'
+ dirty=true
+ if(s==='failed')$('#error').textContent=t('Opslaan lukt niet. Je invoer staat er nog. Probeer opnieuw.','Save failed. Your draft is here. Try again.')
+ if(s==='invalid')$('#error').textContent=t('Vul meer dan 0 L in.','Enter more than 0 L.')
+ if(s==='pending'){let b=$('[data-to=add]');b.disabled=true;b.textContent=t('Opslaan…','Saving…')}
+ if(s==='keyboard')$('#app').insertAdjacentHTML('beforeend','<section style="text-align:center;line-height:2;font-size:1.35em">1　　 2　　 3<br>4　　 5　　 6<br>7　　 8　　 9<br>,　　 0　　 ⌫</section>')
+ return
+}
+if(s==='conflict'){idx=0;lots[0].q=5}
+
+if(s.startsWith('lot')){idx=Number(s.slice(3));s='batch'}
+if(['rice','radio','food'].includes(s))otherKey=s
+render(s);window.scrollTo(0,0)
+}
+function remember(){return Object.fromEntries([...document.querySelectorAll('main input,main select')].map(e=>[e.id,e.tagName==='SELECT'?e.selectedIndex:e.value]))}
+function restore(v){for(let [id,x] of Object.entries(v))if($('#'+id))$('#'+id)[typeof x==='number'?'selectedIndex':'value']=x;if($('#kind'))$('#date').disabled=$('#kind').selectedIndex>1}
+$('#app').oninput=()=>{dirty=true;if($('#kind'))$('#date').disabled=$('#kind').selectedIndex>1}
+document.addEventListener('click',e=>{
+let b=e.target.closest('button');if(!b)return
+let s=b.dataset.to
+if(['theme','lang','size'].includes(s)){let v=remember();if(s==='theme')dark=!dark;if(s==='lang')en=!en;if(s==='size')big=!big;render(state);restore(v);return}
+if(s==='reset'){location.reload();return}
+if(s==='resume'){render(draft.state);restore(draft.v);dirty=true;return}
+if(s==='discardNow'){dirty=false;show(exitTo);return}
+if(['add','move','correct','goal','prefs','create','demo'].includes(s)){
+ let raw=$('#amount').value.trim().replace(',','.'),q=Number(raw),k=$('#kind')?.selectedIndex,d=k<2?$('#date').value:''
+ let error=x=>$('#error').textContent=x
+ if(!/^\d+(\.\d{1,3})?$/.test(raw)||q>99999||(!q&&!['correct','prefs'].includes(s)))return error(t('Controleer de hoeveelheid. Gebruik maximaal drie decimalen.','Check the amount. Use up to three decimals.'))
+ if(k<2&&!d)return error(t('Vul de datum in of kies Onbekend.','Enter a date or select Unknown.'))
+ if(s==='move'){if(lots[idx].d&&lots[idx].d<'2026-12-12')return error(t('Datum voorbij','Date passed'));if(q>lots[idx].q)return error(t('Er is maar ','Only ')+num(lots[idx].q)+' L');lots[idx].q-=q}
+ if(s==='add'||s==='correct'){let l={q,d,k,place:$('#place').value};if(s==='add')lots.push(l);else lots[idx]=l}
+ if(s==='demo'){changes[otherKey]=[q,k,d];dirty=false;show(otherKey||'home');return}
+ if(s==='goal')target=q
+ if(s==='prefs'){if(!Number.isInteger(q)||q>365)return error(t('Kies 0 tot 365 hele dagen.','Choose 0 to 365 whole days.'));lead=q;notify=$('#push').selectedIndex===1}
+ if(s==='create'){let name=$('#name').value.trim();if(!name)return error(t('Vul een naam in.','Enter a name.'));custom.push({name,q,unit:$('#unit').value})}
+ dirty=false;show(['prefs','create','demo'].includes(s)?'home':'water');return
+}
+if(s==='order'){destination=$('#dest').value;ordered=true;dirty=false;s='water'}
+if(s==='review'){idx=0;s='take'}
+if(dirty){draft={state,v:remember()};exitTo=s;dirty=false;s='discard'}
+show(s)
+})
+render('home')
+</script>
+</html>
