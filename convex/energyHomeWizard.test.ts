@@ -3,7 +3,9 @@ import { readEnergyRefusal } from '@gather/core/refusals'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { alice, bob, carol } from '../test/convexHarness'
 import {
+  FIXED_TERMS,
   HOME,
+  insertContract,
   insertManualMeters,
   insertSite,
   OTHER,
@@ -339,4 +341,44 @@ describe('ingestLocal', () => {
     })
     expect(manual).toEqual([])
   })
+})
+
+// HomeWizard stores no hour of 0 kWh, and a read after hours away is an
+// estimate: neither may turn an afternoon on the sun into a gap (APP-1313).
+test('a sunny afternoon read a few times a day has no gap in energyUsage.day', async () => {
+  const at = (hour: number) => Date.UTC(2026, 10, 10, hour - 1)
+  vi.setSystemTime(at(8))
+  const { admin, siteId, t, homeId } = await setup()
+  await t.run((ctx) => insertContract(ctx, homeId, siteId, FIXED_TERMS))
+  const counters = (energy_import_kwh: number, energy_export_kwh: number) => ({
+    energy_import_kwh,
+    energy_export_kwh,
+  })
+  await admin.mutation(api.energyHomeWizard.pair, {
+    ...HOME,
+    devices: [{ ...p1(), counters: counters(1000, 10) }],
+  })
+  for (const [hour, imported, exported] of [
+    [10, 1001, 10],
+    [17, 1001, 17],
+    [22, 1003.5, 17],
+  ] as const) {
+    vi.setSystemTime(at(hour))
+    await admin.mutation(api.energyHomeWizard.ingestLocal, {
+      ...HOME,
+      devices: [
+        { serial: P1, ip: '192.168.1.42', counters: counters(imported, exported) },
+      ],
+    })
+  }
+  const read = await admin.query(api.energyUsage.day, {
+    ...HOME,
+    day: '2026-11-10',
+    today: '2026-11-20',
+  })
+  const known = (read?.hours ?? []).flatMap((hour, index) =>
+    hour.hasData ? [index] : [],
+  )
+  expect(known).toEqual(Array.from({ length: 14 }, (_, index) => index + 8))
+  expect(read?.hours[13]).toMatchObject({ exportKwh: 1, importCents: 0 })
 })

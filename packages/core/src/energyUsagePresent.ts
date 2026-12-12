@@ -8,7 +8,8 @@
  * at the bottom, from solar and battery on top. Below it only what went back
  * to the grid. Nothing is counted twice. In euro the bar above is what the
  * grid import cost at that slot's price, below it what export earned, both
- * before net metering.
+ * before net metering. Where a price turns (export that costs money, import
+ * that is paid for), the amount is drawn on the other side of the line.
  */
 import { addDays } from './civilDate'
 import {
@@ -23,7 +24,6 @@ import {
   addEnergyMonths,
   addEnergyWeeks,
   amsterdamDayHours,
-  amsterdamDayStart,
   energyMonthDays,
   energyMonthOf,
   energyWeekDays,
@@ -39,6 +39,11 @@ type EnergyWords = Messages['energy']
 const HOUR_MS = 3_600_000
 /** kWh that read as 0,00 on screen. */
 const TINY_KWH = 0.005
+/**
+ * How long after an hour ends its figure can still be on its way: Enelogic is
+ * read every six hours, Home Assistant every hour (`convex/crons.ts`).
+ */
+const LATE_MS = 7 * HOUR_MS
 
 export type UsageUnit = 'kwh' | 'euro'
 
@@ -55,17 +60,23 @@ export interface UsageSlot {
   /** The day (`YYYY-MM-DD`) of a day slot, or the day an hour is in. */
   day: string
   state: UsageSlotState
-  /** Whether it has a figure; a running slot may not have one yet. */
-  measured: boolean
+  /** Whether anything was measured: a running slot may have nothing in yet. */
+  hasData: boolean
   /** What came from the grid. */
   gridKwh: number
   /** What came from solar and battery: the rest of what the home used. */
   selfKwh: number
   /** What went back to the grid. */
   exportKwh: number
-  /** What the grid import cost, before net metering; null without a price. */
+  /**
+   * What the grid import cost, before net metering: negative when the price
+   * was. Null without a price.
+   */
   importCents: number | null
-  /** What export earned, as a positive amount; null without a price. */
+  /**
+   * What export earned: negative when sending power back cost money (a
+   * charge, a negative price). Null without a price.
+   */
   exportCents: number | null
   /** The hour's all-in import price, for the callout. */
   importEurPerKwh: number | null
@@ -111,10 +122,14 @@ function split(row: {
   }
 }
 
+/** The server's export cents (negative is earned) as what export earned. */
+const earnedCents = (exportCents: number) => -exportCents || 0
+
 /**
  * Every hour of `day`: the hours after `now` still to come, the one holding
- * it running. Today, the hours after the last one with data are not in yet
- * (a source syncs once an hour), so they read as still to come, not as a gap.
+ * it running. The hours after the last one with data are not in yet while a
+ * source can still send the first of them, so they read as still to come;
+ * after that they are one gap.
  */
 export function usageHourSlots(
   day: string,
@@ -123,12 +138,11 @@ export function usageHourSlots(
 ): UsageSlot[] {
   const byStart = new Map(hours.map((hour) => [hour.hourStart, hour]))
   const starts = amsterdamDayHours(day)
-  const isToday =
-    now >= (starts[0] ?? 0) && now < (starts[starts.length - 1] ?? 0) + HOUR_MS
   const lastData = Math.max(
     -1,
     ...starts.map((start, index) => (byStart.get(start)?.hasData ? index : -1)),
   )
+  const lateUntil = (starts[lastData + 1] ?? 0) + HOUR_MS + LATE_MS
   return starts.map((hourStart, index) => {
     const hour = byStart.get(hourStart)
     const state: UsageSlotState =
@@ -138,7 +152,7 @@ export function usageHourSlots(
           ? 'running'
           : hour?.hasData
             ? 'past'
-            : isToday && index > lastData
+            : index > lastData && now < lateUntil
               ? 'future'
               : 'missing'
     const known = state !== 'future' && hour?.hasData === true
@@ -147,13 +161,15 @@ export function usageHourSlots(
       hourStart,
       day,
       state,
-      measured: known,
+      hasData: known,
       ...(known && hour
         ? split(hour)
         : { gridKwh: 0, selfKwh: 0, exportKwh: 0 }),
       importCents: known ? (hour?.importCents ?? null) : null,
       exportCents:
-        known && hour?.exportCents != null ? Math.abs(hour.exportCents) : null,
+        known && hour?.exportCents != null
+          ? earnedCents(hour.exportCents)
+          : null,
       importEurPerKwh: hour?.importEurPerKwh ?? null,
       gasM3: known ? (hour?.gasM3 ?? null) : null,
       estimated: false,
@@ -163,12 +179,14 @@ export function usageHourSlots(
 
 /**
  * Every day of a week or month: after `today` still to come, `today`
- * running. In a running period the days after the last one with data are
- * not in yet (a reading still to be typed), so they are not a gap.
+ * running. With typed readings only (no `hasHourly` source), a running
+ * period's days after the last one with data wait for the next reading, so
+ * they are not a gap.
  */
 export function usageDaySlots(
   days: readonly UsageDayRow[],
   today: string,
+  hasHourly: boolean,
 ): UsageSlot[] {
   const running = days.some((row) => row.day === today)
   const lastData = days.reduce(
@@ -183,7 +201,7 @@ export function usageDaySlots(
           ? 'running'
           : row.hasData
             ? 'past'
-            : running && index > lastData
+            : running && !hasHourly && index > lastData
               ? 'future'
               : 'missing'
     const known = state !== 'future' && row.hasData
@@ -194,10 +212,10 @@ export function usageDaySlots(
       hourStart: null,
       day: row.day,
       state,
-      measured: known,
+      hasData: known,
       ...(known ? split(row) : { gridKwh: 0, selfKwh: 0, exportKwh: 0 }),
       importCents: cost ? cost.importCents : null,
-      exportCents: cost ? Math.abs(cost.exportCents) : null,
+      exportCents: cost ? earnedCents(cost.exportCents) : null,
       importEurPerKwh: null,
       gasM3: known ? row.gasM3 : null,
       estimated: known && row.estimated,
@@ -207,7 +225,36 @@ export function usageDaySlots(
 
 /** Whether a slot has a figure to draw: measured, or measured so far. */
 export function usageSlotKnown(slot: UsageSlot): boolean {
-  return slot.state === 'past' || slot.state === 'running'
+  return slot.hasData && (slot.state === 'past' || slot.state === 'running')
+}
+
+/** Whether a slot has its figure for `measure`: its price, its gas. */
+function slotHasFigure(slot: UsageSlot, measure: UsageMeasure): boolean {
+  if (!usageSlotKnown(slot)) return false
+  if (measure === 'gas') return slot.gasM3 !== null
+  if (measure === 'euro') return slotPriced(slot)
+  return true
+}
+
+/** Both sides priced: an export without a price would leave a total short. */
+export function slotPriced(slot: UsageSlot): boolean {
+  return (
+    slot.importCents !== null &&
+    (slot.exportCents !== null || slot.exportKwh < TINY_KWH)
+  )
+}
+
+/**
+ * How a slot is drawn for `measure`: one that is over without this figure (an
+ * hour without a price, or without gas) is a gap here too.
+ */
+export function usageSlotState(
+  slot: UsageSlot,
+  measure: UsageMeasure,
+): UsageSlotState {
+  return slot.state === 'past' && !slotHasFigure(slot, measure)
+    ? 'missing'
+    : slot.state
 }
 
 /** One bar of the stacked chart, from 0 to 1 on one shared scale. */
@@ -216,25 +263,40 @@ export interface UsageBar {
   state: UsageSlotState
   /** The bottom part above the line: the grid, its cost, or gas. */
   lower: number
-  /** The top part above the line: solar and battery. */
+  /**
+   * The top part above the line: solar and battery. In euro, what sending
+   * power back cost.
+   */
   upper: number
-  /** Below the line: what went back. */
+  /** Below the line: what went back. In euro, what it earned. */
   below: number
+  /** Further below, only in euro: what the grid import was paid for. */
+  belowGrid: number
 }
 
 /** What a chart draws: the stacked kWh, the euro split, or gas. */
 export type UsageMeasure = UsageUnit | 'gas'
 
 function partsOf(slot: UsageSlot, measure: UsageMeasure) {
-  if (measure === 'gas') return { lower: slot.gasM3 ?? 0, upper: 0, below: 0 }
+  if (measure === 'gas') {
+    return { lower: slot.gasM3 ?? 0, upper: 0, below: 0, belowGrid: 0 }
+  }
   if (measure === 'euro') {
+    const paid = slot.importCents ?? 0
+    const earned = slot.exportCents ?? 0
     return {
-      lower: Math.max(0, slot.importCents ?? 0),
-      upper: 0,
-      below: Math.max(0, slot.exportCents ?? 0),
+      lower: Math.max(0, paid),
+      upper: Math.max(0, -earned),
+      below: Math.max(0, earned),
+      belowGrid: Math.max(0, -paid),
     }
   }
-  return { lower: slot.gridKwh, upper: slot.selfKwh, below: slot.exportKwh }
+  return {
+    lower: slot.gridKwh,
+    upper: slot.selfKwh,
+    below: slot.exportKwh,
+    belowGrid: 0,
+  }
 }
 
 /**
@@ -247,12 +309,12 @@ export function usageBars(
   measure: UsageMeasure,
 ): UsageBar[] {
   const parts = slots.map((slot) =>
-    usageSlotKnown(slot) ? partsOf(slot, measure) : null,
+    slotHasFigure(slot, measure) ? partsOf(slot, measure) : null,
   )
   const max = Math.max(
     0,
     ...parts.flatMap((part) =>
-      part ? [part.lower + part.upper, part.below] : [],
+      part ? [part.lower + part.upper, part.below + part.belowGrid] : [],
     ),
   )
   return slots.map((slot, index) => {
@@ -260,10 +322,11 @@ export function usageBars(
     const scale = (value: number) => (max > 0 ? value / max : 0)
     return {
       key: slot.key,
-      state: slot.state,
+      state: usageSlotState(slot, measure),
       lower: part ? scale(part.lower) : 0,
       upper: part ? scale(part.upper) : 0,
       below: part ? scale(part.below) : 0,
+      belowGrid: part ? scale(part.belowGrid) : 0,
     }
   })
 }
@@ -273,12 +336,20 @@ export function usageHasFigure(
   slots: readonly UsageSlot[],
   measure: UsageMeasure,
 ): boolean {
-  return slots.some((slot) => {
-    if (!usageSlotKnown(slot)) return false
-    if (measure === 'gas') return slot.gasM3 !== null
-    if (measure === 'euro') return slot.importCents !== null
-    return true
-  })
+  return slots.some((slot) => slotHasFigure(slot, measure))
+}
+
+/**
+ * Whether the euro chart has an amount on the other side of its line: export
+ * that cost money, or import that was paid for. The legend then names what
+ * the colours are, and a line says what each side means.
+ */
+export function usageEuroTurns(slots: readonly UsageSlot[]): boolean {
+  return slots.some(
+    (slot) =>
+      slotHasFigure(slot, 'euro') &&
+      ((slot.importCents ?? 0) < 0 || (slot.exportCents ?? 0) < 0),
+  )
 }
 
 // -- Words -------------------------------------------------------------------------
@@ -326,6 +397,49 @@ export function usageWeekdayShort(day: string, locale: string): string {
 const kwhText = (value: number, locale: string, decimals = 2) =>
   formatEnergyNumber(value, locale, decimals)
 
+/** "€0.30 from the grid", "€0.04 earned"; each says so when it turned. */
+function euroParts(
+  importCents: number,
+  earned: number,
+  usage: EnergyWords['usage'],
+  locale: string,
+): string[] {
+  const say = (template: string, cents: number) =>
+    fmt(template, { cost: formatEnergyEuro(Math.abs(cents), locale) })
+  return [
+    say(
+      importCents < 0 ? usage.calloutGridPaid : usage.calloutGridCost,
+      importCents,
+    ),
+    ...(Math.abs(earned) >= 1
+      ? [say(earned < 0 ? usage.calloutExportCost : usage.calloutEarned, earned)]
+      : []),
+  ]
+}
+
+/** "12.4 kWh used", "3.1 kWh solar", "2.0 kWh returned"; only what there is. */
+function kwhParts(
+  amounts: { used: number; self: number; exported: number },
+  usage: EnergyWords['usage'],
+  locale: string,
+  decimals: number,
+): string[] {
+  return [
+    fmt(usage.calloutUsed, { kwh: kwhText(amounts.used, locale, decimals) }),
+    ...(amounts.self >= TINY_KWH
+      ? [fmt(usage.calloutSolar, { kwh: kwhText(amounts.self, locale, decimals) })]
+      : []),
+    ...(amounts.exported >= TINY_KWH
+      ? [
+          fmt(usage.calloutReturned, {
+            kwh: kwhText(amounts.exported, locale, decimals),
+          }),
+        ]
+      : []),
+  ]
+}
+
+
 /** The bar a keyboard or VoiceOver lands on first: the running one, or the last with a figure. */
 export function usageFirstFocus(slots: readonly UsageSlot[]): number {
   const running = slots.findIndex((slot) => slot.state === 'running')
@@ -337,9 +451,56 @@ export function usageFirstFocus(slots: readonly UsageSlot[]): number {
 }
 
 /**
+ * A chart's name for a screen reader: its title, the total with its split,
+ * and the sentence under it. Also right when no slot stands out and there is
+ * no such sentence.
+ */
+export function usageChartLabel(
+  title: string,
+  slots: readonly UsageSlot[],
+  measure: UsageUnit,
+  sentence: string,
+  words: EnergyWords,
+  locale: string,
+): string {
+  const total = usageChartTotal(slots, measure, words, locale)
+  return [total ? `${title}: ${total}` : `${title}.`, sentence]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/** "12.4 kWh used, 3.1 kWh solar." over the slots with a figure; or empty. */
+export function usageChartTotal(
+  slots: readonly UsageSlot[],
+  measure: UsageUnit,
+  words: EnergyWords,
+  locale: string,
+): string {
+  const usage = words.usage
+  const euro = measure === 'euro' ? usageEuroTotals(slots) : null
+  const known = slots.filter(usageSlotKnown)
+  if (measure === 'euro' ? !euro : !known.length) return ''
+  const total = (pick: (slot: UsageSlot) => number) =>
+    known.reduce((sum, slot) => sum + pick(slot), 0)
+  const parts = euro
+    ? euroParts(euro.importCents, euro.exportCents, usage, locale)
+    : kwhParts(
+        {
+          used: total((slot) => slot.gridKwh + slot.selfKwh),
+          self: total((slot) => slot.selfKwh),
+          exported: total((slot) => slot.exportKwh),
+        },
+        usage,
+        locale,
+        1,
+      )
+  return `${parts.join(', ')}.`
+}
+
+/**
  * What the hour chart says: the peak (so far, today) and when the roof sent
- * power back. In euro: the most expensive hour. Empty when every hour used
- * the same and nothing went back.
+ * power back. In euro: the most expensive hour. Empty when no hour stands out
+ * and nothing went back.
  */
 export function usageHourSentence(
   slots: readonly UsageSlot[],
@@ -357,7 +518,9 @@ export function usageHourSentence(
           hour: usageHourRange(costliest.item.hourStart as number, costliest.item.day, locale),
           cost: formatEnergyEuro(costliest.value, locale),
         })
-      : usage.chartEmpty
+      : usageHasFigure(slots, 'euro')
+        ? ''
+        : usage.chartEmpty
   }
   if (!known.some((slot) => slot.gridKwh + slot.selfKwh > 0)) {
     return usage.chartEmpty
@@ -400,8 +563,8 @@ export function usageHourSentence(
 
 /**
  * What a chart of days says: the busiest day, and in a week the quietest
- * too; empty when no day stands out. The running day is still filling, so it counts only when no day is
- * over yet. In euro: the day that cost most.
+ * too; empty when no day stands out. The running day is still filling, so it
+ * counts only when no day is over yet. In euro: the day that cost most.
  */
 export function usageDaySentence(
   slots: readonly UsageSlot[],
@@ -411,7 +574,9 @@ export function usageDaySentence(
   locale: string,
 ): string {
   const usage = words.usage
-  const over = slots.filter((slot) => slot.state === 'past')
+  const over = slots.filter(
+    (slot) => slot.state === 'past' && usageSlotKnown(slot),
+  )
   const pool = over.length ? over : slots.filter(usageSlotKnown)
   const name = (slot: UsageSlot) =>
     capitalise(formatEnergyDate(slot.day, locale, 'weekdayDayMonth'))
@@ -422,7 +587,9 @@ export function usageDaySentence(
           day: name(costliest.item),
           cost: formatEnergyEuro(costliest.value, locale),
         })
-      : usage.chartEmpty
+      : usageHasFigure(slots, 'euro')
+        ? ''
+        : usage.chartEmpty
   }
   const used = (slot: UsageSlot) => slot.gridKwh + slot.selfKwh
   const busiest = distinctPeakOf(pool, used, TINY_KWH)
@@ -451,84 +618,55 @@ export function usageDaySentence(
   return parts.join(' ')
 }
 
+const lastIndex = (slots: readonly UsageSlot[], state: UsageSlotState) =>
+  slots.map((slot) => slot.state).lastIndexOf(state)
+
 /** The first and last hour without data in a day so far, for the partial note. */
 export function usageMissingHours(
   slots: readonly UsageSlot[],
   locale: string,
 ): { from: string; to: string } | null {
-  const missing = slots.filter((slot) => slot.state === 'missing')
-  const first = missing[0]
-  const last = missing[missing.length - 1]
-  if (!first || !last || first.hourStart === null || last.hourStart === null) {
+  const first = slots.findIndex((slot) => slot.state === 'missing')
+  const last = lastIndex(slots, 'missing')
+  const from = slots[first]
+  const to = slots[last]
+  if (!from || !to || from.hourStart === null || to.hourStart === null) {
     return null
   }
   // Only a gap between data: a day without any figure is empty, not partial.
   if (!slots.some((slot) => slot.state === 'past')) return null
-  return {
-    from: energyHourLabel(first.hourStart, first.day, locale),
-    to: energyHourLabel(last.hourStart + HOUR_MS, last.day, locale),
+  // Two gaps with data in between are not one stretch.
+  if (slots.slice(first, last).some((slot) => slot.state !== 'missing')) {
+    return null
   }
+  return {
+    from: energyHourLabel(from.hourStart, from.day, locale),
+    to: energyHourLabel(to.hourStart + HOUR_MS, to.day, locale),
+  }
+}
+
+/**
+ * Up to which hour a day's data is in, when more than the last finished hour
+ * is still on its way (a source syncs within the hour after one ends).
+ */
+function usageLateFrom(
+  slots: readonly UsageSlot[],
+  locale: string,
+): string | null {
+  const last = lastIndex(slots, 'past')
+  const measured = slots[last]
+  if (!measured || measured.hourStart === null) return null
+  const running = slots.findIndex((slot) => slot.state === 'running')
+  const over = running >= 0 ? running : slots.length
+  const late = slots
+    .slice(last + 1, over)
+    .filter((slot) => slot.state === 'future').length
+  return late > 1
+    ? energyHourLabel(measured.hourStart + HOUR_MS, measured.day, locale)
+    : null
 }
 
 // -- Vergeleken ------------------------------------------------------------------
-
-/** Where a running period is cut so each period compares the same part. */
-export interface UsageCut {
-  /** The hours from the day's start to count; null for whole days. */
-  hours: number | null
-  /** The days from the period's start to count; null for all of them. */
-  days: number | null
-}
-
-/**
- * The cut of a running period: a day up to the running hour, a week or
- * month up to today. A period that is over is whole. `days` are the
- * period's days in order; a day period has one.
- */
-export function usageCutOf(
-  days: readonly string[],
-  today: string,
-  now: number,
-): UsageCut {
-  const first = days[0]
-  const last = days[days.length - 1]
-  if (!first || !last || today > last || today < first) {
-    return { hours: null, days: null }
-  }
-  if (days.length === 1) {
-    return {
-      hours: Math.max(0, Math.floor((now - amsterdamDayStart(today)) / HOUR_MS)),
-      days: null,
-    }
-  }
-  return { hours: null, days: days.indexOf(today) + 1 }
-}
-
-/**
- * What the home used in the part `cut` keeps: hours from the day's start, or
- * days from the period's start. Null when nothing in it has a figure, so a
- * period without data never compares as zero.
- */
-export function usageCutKwh(
-  period: {
-    hasHourly: boolean
-    hours: readonly UsageHourRow[]
-    days: readonly UsageDayRow[]
-  },
-  cut: UsageCut,
-): number | null {
-  if (cut.hours !== null && period.hasHourly && period.hours.length) {
-    const hours = period.hours.slice(0, cut.hours).filter((hour) => hour.hasData)
-    return hours.length
-      ? hours.reduce((total, hour) => total + Math.max(0, hour.consumptionKwh), 0)
-      : null
-  }
-  const days = (cut.days === null ? period.days : period.days.slice(0, cut.days))
-    .filter((day) => day.hasData)
-  return days.length
-    ? days.reduce((total, day) => total + day.consumptionKwh, 0)
-    : null
-}
 
 export interface UsageCompareRow {
   key: 'current' | 'previous' | 'yearEarlier'
@@ -647,9 +785,17 @@ export function usageWeekRange(week: string, locale: string): string {
   return `${shortDay(days[0] as string, locale)} – ${shortDay(days[6] as string, locale)}`
 }
 
+/** "Week 50", or "Week 50, 2025" with its ISO year. */
+function usageWeekName(week: string, words: EnergyWords, withYear = false): string {
+  const name = fmt(words.usage.weekNumber, { n: energyWeekNumber(week) })
+  return withYear ? `${name}, ${week.slice(0, 4)}` : name
+}
+
 /**
  * The stepper's title and its line under it: the day with Vandaag or
  * Gisteren, the week's dates with its number, the month with Lopende maand.
+ * A day or week of another year names that year there. `short` is for a small
+ * screen with larger text: "Wo 9 dec".
  */
 export function usagePeriodTitle(
   kind: UsagePeriodKind,
@@ -657,26 +803,40 @@ export function usagePeriodTitle(
   today: string,
   words: EnergyWords,
   locale: string,
+  short = false,
 ): { label: string; sub: string | null } {
   const usage = words.usage
   if (kind === 'day') {
     return {
-      label: capitalise(formatEnergyDate(period, locale, 'weekdayDayMonth')),
+      label: capitalise(
+        formatEnergyDate(
+          period,
+          locale,
+          short ? 'weekdayDayMonthShort' : 'weekdayDayMonth',
+        ),
+      ),
       sub:
         period === today
           ? usage.today
           : period === addDays(today, -1)
             ? usage.yesterday
-            : null,
+            : period.slice(0, 4) === today.slice(0, 4)
+              ? null
+              : period.slice(0, 4),
     }
   }
   if (kind === 'week') {
-    const n = energyWeekNumber(period)
+    const thisWeek = energyWeekOf(today)
     return {
       label: usageWeekRange(period, locale),
-      sub: fmt(period === energyWeekOf(today) ? usage.weekRunning : usage.weekNumber, {
-        n,
-      }),
+      sub:
+        period === thisWeek
+          ? fmt(usage.weekRunning, { n: energyWeekNumber(period) })
+          : usageWeekName(
+              period,
+              words,
+              period.slice(0, 4) !== thisWeek.slice(0, 4),
+            ),
     }
   }
   return {
@@ -737,7 +897,7 @@ export function usageComparePlan(
         key: 'yearEarlier',
         period: earlier,
         label: usage.compareYearEarlier,
-        sub: `${usageWeekday(earlier, locale)} ${formatEnergyDate(earlier, locale, 'dayMonthYear')}`,
+        sub: `${usageWeekday(earlier, locale)} ${formatEnergyDate(earlier, locale, 'dayMonthShortYear')}`,
         what: lowerFirst(usage.compareYearEarlier),
       },
     ]
@@ -745,14 +905,14 @@ export function usageComparePlan(
   if (kind === 'week') {
     const previous = addEnergyWeeks(period, -1)
     const earlier = energyWeekYearEarlier(period)
-    const label = (week: string, withYear: boolean) => {
-      const name = fmt(usage.weekNumber, { n: energyWeekNumber(week) })
-      return withYear ? `${name}, ${week.slice(0, 4)}` : name
-    }
     return [
-      { key: 'current', period, label: label(period, false) },
-      { key: 'previous', period: previous, label: label(previous, false) },
-      { key: 'yearEarlier', period: earlier, label: label(earlier, true) },
+      { key: 'current', period, label: usageWeekName(period, words) },
+      { key: 'previous', period: previous, label: usageWeekName(previous, words) },
+      {
+        key: 'yearEarlier',
+        period: earlier,
+        label: usageWeekName(earlier, words, true),
+      },
     ].map((row) => ({
       ...row,
       key: row.key as UsageCompareRow['key'],
@@ -768,19 +928,6 @@ export function usageComparePlan(
     const name = formatEnergyDate(row.period, locale, 'monthYear')
     return { ...row, label: capitalise(name), sub: '', what: name }
   })
-}
-
-/** Vergeleken's title: cut at the running hour or day, else plain. */
-export function usageCompareTitle(cut: UsageCut, words: EnergyWords): string {
-  if (cut.hours !== null) {
-    return fmt(words.usage.compareUntilHour, {
-      hour: `${String(cut.hours).padStart(2, '0')}:00`,
-    })
-  }
-  if (cut.days !== null) {
-    return fmt(words.usage.compareUntilDay, { day: cut.days })
-  }
-  return words.usage.compareTitle
 }
 
 /**
@@ -805,38 +952,79 @@ export function usageEmptyReason(
 }
 
 /**
- * The note on a period with holes: the hours from the first to the last
- * one missing, or how many days are; null when nothing is missing.
+ * The notes on a period with holes: the hours from the first to the last one
+ * missing (or how many, when they are apart), how many days are, and up to
+ * which hour the data is in. Empty when nothing is missing.
  */
-export function usageMissingNote(
+export function usageMissingNotes(
   slots: readonly UsageSlot[],
   words: EnergyWords,
   locale: string,
-): string | null {
+): string[] {
   const usage = words.usage
-  if (slots[0]?.hourStart != null) {
-    const gap = usageMissingHours(slots, locale)
-    return gap
-      ? fmt(usage.missingHours, { ...gap, source: usage.sourceGeneric })
-      : null
-  }
-  if (!slots.some((slot) => slot.state === 'past')) return null
+  if (!slots.some((slot) => slot.state === 'past')) return []
   const count = slots.filter((slot) => slot.state === 'missing').length
-  return count > 0
-    ? fmt(usage.missingDays, { count, source: usage.sourceGeneric })
-    : null
+  const source = usage.sourceGeneric
+  if (slots[0]?.hourStart == null) {
+    return count > 0 ? [fmt(usage.missingDays, { count, source })] : []
+  }
+  const gap = usageMissingHours(slots, locale)
+  const until = usageLateFrom(slots, locale)
+  return [
+    ...(gap
+      ? [fmt(usage.missingHours, { ...gap, source })]
+      : count > 0
+        ? [fmt(usage.missingHoursApart, { count, source })]
+        : []),
+    ...(until ? [fmt(usage.dataUntil, { hour: until })] : []),
+  ]
 }
 
-/** What the grid import cost and export earned over the slots, before netting. */
+/** How many measured hours or days have no price, for the euro total; or null. */
+export function usageUnpricedNote(
+  slots: readonly UsageSlot[],
+  words: EnergyWords,
+): string | null {
+  const count = slots.filter(
+    (slot) => usageSlotKnown(slot) && !slotHasFigure(slot, 'euro'),
+  ).length
+  if (count === 0) return null
+  return fmt(
+    slots[0]?.hourStart != null
+      ? words.usage.unpricedHours
+      : words.usage.unpricedDays,
+    { count },
+  )
+}
+
+/**
+ * What the grid import cost and export earned over the slots with a price,
+ * before netting. `exportCents` is negative when sending back cost money.
+ */
 export function usageEuroTotals(
   slots: readonly UsageSlot[],
 ): { importCents: number; exportCents: number } | null {
-  const priced = slots.filter(
-    (slot) => usageSlotKnown(slot) && slot.importCents !== null,
-  )
+  const priced = slots.filter((slot) => slotHasFigure(slot, 'euro'))
   if (!priced.length) return null
   return {
     importCents: priced.reduce((total, slot) => total + (slot.importCents ?? 0), 0),
     exportCents: priced.reduce((total, slot) => total + (slot.exportCents ?? 0), 0),
   }
+}
+
+/** "€3.10 from the grid, €0.40 back for export." under the euro total. */
+export function usageEuroSplit(
+  totals: { importCents: number; exportCents: number },
+  words: EnergyWords,
+  locale: string,
+): string {
+  return fmt(
+    totals.exportCents < 0
+      ? words.usage.euroSplitCharged
+      : words.usage.euroSplit,
+    {
+      import: formatEnergyEuro(totals.importCents, locale),
+      export: formatEnergyEuro(Math.abs(totals.exportCents), locale),
+    },
+  )
 }

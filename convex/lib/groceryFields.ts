@@ -8,6 +8,9 @@ export const groceryAisleValidator = literals(GROCERY_AISLES)
 /** One of the fixed units a grocery item's amount is in (APP-309). */
 export const groceryUnitValidator = literals(GROCERY_UNITS)
 
+/** A store a grocery list can be for (APP-1185): Albert Heijn, for now. */
+export const groceryRetailerValidator = v.literal('albert-heijn')
+
 /** A grocery item's whole amount; null is a part it does not have. */
 export const groceryAmountValidator = v.object({
   quantity: v.union(v.number(), v.null()),

@@ -44,6 +44,7 @@ import {
 import {
   groceryAisleValidator,
   groceryCacheSourceValidator,
+  groceryRetailerValidator,
   groceryUnitValidator,
 } from './lib/groceryFields'
 import { groupRoleValidator } from './lib/groupAccess'
@@ -284,6 +285,11 @@ export default defineSchema({
      */
     aisleOrder: v.optional(v.array(groceryAisleValidator)),
     /**
+     * The store a grocery list is for ("Winkel", APP-1185); absent is none.
+     * Only on a grocery list: `taskLists.setRetailer` refuses it elsewhere.
+     */
+    retailer: v.optional(groceryRetailerValidator),
+    /**
      * A Member switched the "Maybe needed" suggestions off for this grocery
      * list (APP-311). Absent is on.
      */
@@ -442,6 +448,25 @@ export default defineSchema({
   })
     .index('by_group_and_name', ['groupId', 'name'])
     .index('by_name_and_aisle', ['name', 'aisle']),
+
+  /**
+   * The store's product a Group chose for a grocery name, so the choice is
+   * made once for every list (APP-1185). `name` is the `groceryKey` of the
+   * item's title; at most one row per Group, retailer and name. Price, Bonus
+   * and picture are not kept: they go stale.
+   */
+  groceryRetailerProducts: defineTable({
+    groupId: v.id('groups'),
+    name: v.string(),
+    retailer: groceryRetailerValidator,
+    /** Albert Heijn's `webshopId`. */
+    productId: v.number(),
+    /** As they read when the product was chosen. */
+    title: v.string(),
+    unitSize: v.string(),
+    updatedBy: v.id('users'),
+    updatedAt: v.number(),
+  }).index('by_group_retailer_name', ['groupId', 'retailer', 'name']),
 
   /**
    * The shared answer for a grocery name the bundled dictionary does not

@@ -103,6 +103,8 @@ struct ErrorScreen: View {
 struct StartList: View {
   @EnvironmentObject private var store: WatchStore
   @AppStorage("watch.lastModule") private var lastModule = ""
+  /// The page Energy opens on; its widgets each name theirs (APP-1316).
+  @AppStorage(EnergyPage.key) private var energyPage = EnergyPage.prices
   @State private var path: [String] = []
   @State private var restored = false
 
@@ -149,11 +151,20 @@ struct StartList: View {
       path = ["cards", Self.cardPrefix + id]
     case .module(let id):
       guard !store.modules.isEmpty else { return }
-      // A Module the server no longer lists, or this build lacks, opens the list.
-      path = store.modules.contains { $0.id == id } ? [id] : []
+      if id == SharedSnapshot.energy { energyPage = .prices }
+      open(id)
+    case .energyUsage:
+      guard !store.modules.isEmpty else { return }
+      energyPage = .usage
+      open(SharedSnapshot.energy)
     }
     store.link = nil
     restored = true
+  }
+
+  /// A Module the server no longer lists, or this build lacks, opens the list.
+  private func open(_ id: String) {
+    path = store.modules.contains { $0.id == id } ? [id] : []
   }
 
   /// A card opened from its widget: `card:<id>` on the path, after the list.

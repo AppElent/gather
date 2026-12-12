@@ -1,6 +1,9 @@
-import { ConvexError } from 'convex/values'
+import { ConvexError, v } from 'convex/values'
+import { internal } from './_generated/api'
+import type { MutationCtx } from './_generated/server'
 import { internalMutation, mutation } from './_generated/server'
 import { rejectConnectedApps } from './lib/connectedApps'
+import { writePauseMs } from './lib/energyWritePace'
 import {
   applyRetailerCatalog,
   applySample,
@@ -8,6 +11,12 @@ import {
   ensureSeedUser,
   resetSample,
 } from './lib/seed/apply'
+import {
+  addLocalEnergySource,
+  LOCAL_ENERGY_HOURS_PER_STEP,
+  requireLocalBackend,
+  writeLocalEnergyHours,
+} from './lib/seed/localEnergyHours'
 import { requireCurrentUser } from './lib/sharing'
 
 /**
@@ -19,7 +28,8 @@ import { requireCurrentUser } from './lib/sharing'
  *   the seed always wins.
  * - **Sample household** (`seedPreview`, `loadSampleData`) — fake content for
  *   dev and preview only. Wiped and recreated on every run so its dates stay
- *   anchored to now.
+ *   anchored to now. `seedLocal` adds hourly energy to it, on a backend
+ *   running on this machine only.
  *
  * Fixtures and the logic live under `lib/seed/`; this file is only the
  * callable surface, because anything exporting a function under `convex/`
@@ -70,18 +80,75 @@ export const seedRetailerCatalog = internalMutation({
  */
 export const seedPreview = internalMutation({
   args: {},
+  handler: async (ctx) => await seedForTestUser(ctx, Date.now()),
+})
+
+async function seedForTestUser(ctx: MutationCtx, now: number) {
+  const tastingCatalog = await applyTastingCatalog(ctx)
+  const retailerCatalog = await applyRetailerCatalog(ctx)
+  const reset = await resetSample(ctx)
+  const ownerId = await ensureSeedUser(
+    ctx,
+    PREVIEW_TEST_USER.clerkId,
+    PREVIEW_TEST_USER.name,
+    PREVIEW_TEST_USER.email,
+  )
+  const sample = await applySample(ctx, ownerId, now)
+  return { tastingCatalog, retailerCatalog, reset, sample }
+}
+
+/**
+ * The Sample household around the shared test user, with hourly energy, for a
+ * runtime check on a local backend (APP-1395). Public, because the agent guard
+ * keeps `convex run` off and `pnpm local:seed` calls it over HTTP; it refuses
+ * on every deployment that is not this machine's own (`requireLocalBackend`).
+ */
+export const seedLocal = mutation({
+  args: {},
+  returns: v.object({ groupSlug: v.string() }),
   handler: async (ctx) => {
-    const tastingCatalog = await applyTastingCatalog(ctx)
-    const retailerCatalog = await applyRetailerCatalog(ctx)
-    const reset = await resetSample(ctx)
-    const ownerId = await ensureSeedUser(
+    // Stays on this machine, so no connected app either (ADR-0046).
+    await rejectConnectedApps(ctx)
+    requireLocalBackend()
+    const now = Date.now()
+    const { sample } = await seedForTestUser(ctx, now)
+    const sourceId = await addLocalEnergySource(ctx, sample.groupId, now)
+    await ctx.scheduler.runAfter(0, internal.seed.fillLocalEnergyHours, {
+      sourceId,
+      now,
+      offset: 0,
+    })
+    const group = await ctx.db.get(sample.groupId)
+    return { groupSlug: group?.slug ?? '' }
+  },
+})
+
+/**
+ * A step of `seedLocal`'s hours. Each step schedules the next after a pause:
+ * all at once, they hit "Too many writes per second".
+ */
+export const fillLocalEnergyHours = internalMutation({
+  args: {
+    sourceId: v.id('energySources'),
+    now: v.number(),
+    offset: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    requireLocalBackend()
+    const rows = await writeLocalEnergyHours(
       ctx,
-      PREVIEW_TEST_USER.clerkId,
-      PREVIEW_TEST_USER.name,
-      PREVIEW_TEST_USER.email,
+      args.sourceId,
+      args.now,
+      args.offset,
     )
-    const sample = await applySample(ctx, ownerId, Date.now())
-    return { tastingCatalog, retailerCatalog, reset, sample }
+    if (rows === 0) return null
+    await ctx.scheduler.runAfter(
+      writePauseMs(rows),
+      internal.seed.fillLocalEnergyHours,
+      { ...args, offset: args.offset + LOCAL_ENERGY_HOURS_PER_STEP },
+    )
+    return null
   },
 })
 

@@ -1,7 +1,7 @@
 ---
 type: runbook
-description: Read when building, running, or verifying the phone app on a device or emulator, including a Release build on the simulator, the Apple Watch app, store screenshots, a Drop and the quick-actions entry points.
-version: 1.6.0
+description: Read when building, running, or verifying the phone app on a device or emulator, including the simulator app on a local Convex backend, a Release build on the simulator, the Apple Watch app, store screenshots, a Drop and the quick-actions entry points.
+version: 1.8.0
 ---
 
 # Mobile verification
@@ -71,21 +71,68 @@ agent-device close
 The UI is Dutch by default on a Dutch device, so a `text` selector matches
 `Recepten`, not `Recipes`; add `testID` on screens you test often. The facts
 above are Android's. On an iOS simulator (macOS with Xcode), build the dev
-client once, from `apps/mobile`:
+client from `apps/mobile`:
 
 ```
-pnpm devbuild:ios [--device <name|udid>] [--no-bundler]
+pnpm devbuild:ios [--device [<name|udid>]] [--port <port>] [--no-bundler] [--configuration <c>]
 ```
 
-It prebuilds a missing `ios/`, builds the `GatherDev` scheme into the default
-DerivedData, and installs and opens `GatherDev.app` (`pnpm ios` runs the same
-script). Plain `expo run:ios` builds and then fails with `ENOENT …
-widgets.app/Info.plist`: with the watch and widget targets, `@expo/cli` picks
-the app to install from the last product in the build log (APP-1304). Then use
+The script is the toolkit's
+[`devbuild-ios.mjs` template](../standards/mobile-baseline/templates/devbuild-ios.mjs),
+copied unchanged ([mobile baseline](../standards/mobile-baseline.md#local-ios-builds));
+`pnpm ios` runs the same script. Change it in developer-home, not here. It runs
+`expo prebuild --platform ios` every time, builds the `GatherDev` scheme into the
+default DerivedData, and installs and opens the phone app, `GatherDev.app`, with
+Metro on port 8092 (`runMobile.port`).
+
+- Without `--device` it takes the first booted iPhone simulator, else the first
+  available one, whatever its name. On a Mac with more threads that can be
+  another thread's, so agents pass their own simulator:
+  `--device "$(node scripts/run-mobile.mjs udid)"` (the UDID from the repository
+  root, after `run-mobile.mjs up` claimed it).
+- A bare `--device` takes the paired iPhone (or iPad) when exactly one is
+  available; with more, it stops and asks for `--device <name|udid>`, which
+  takes a simulator or a paired device by name or UDID.
+- `--no-bundler` skips Metro; the script then passes no `--port`.
+
+Never build with plain `expo run:ios`: with the watch and widget targets,
+`@expo/cli` picks the app to install from the last product in the build log and
+fails with `ENOENT … widgets.app/Info.plist` (APP-1304). Then use
 `node scripts/run-mobile.mjs up` and `… ad <args>` ([mobile run](../standards/mobile-run.md);
-Metro on port 8092, same bundle id `com.appelent.gather.dev`); `up` finds that build, and `down` releases the simulator. A local build is the Dev variant
+same bundle id `com.appelent.gather.dev`); `up` finds that build, and `down` releases the simulator. A local build is the Dev variant
 ([ADR 0045](../adr/0045-each-build-variant-installs-beside-the-others.md)), so
 it installs beside Gather Preview instead of replacing it.
+
+## The simulator app on a local backend
+
+A worktree's `apps/mobile/.env.local` names the shared dev deployment, where an
+agent may not write. For a run that writes data, put the iOS simulator app on
+the worktree's own backend (APP-1459). Start that backend and seed it first:
+[a local backend in a worktree](verification.md#a-local-backend-in-a-worktree),
+steps 1 to 4. Then, from the repository root:
+
+```sh
+pnpm local:phone
+```
+
+- It sets `EXPO_PUBLIC_CONVEX_URL` in `apps/mobile/.env.local` to that
+  backend's address, fills the file from Infisical when it has no Clerk key, and
+  keeps the other values. Then it runs `run-mobile.mjs up`, after a `down` when
+  no Metro of this worktree serves that address yet.
+- It stops before it claims a simulator when the root `.env.local` names no
+  local backend, when nothing answers there, or when the answer comes from
+  another worktree's backend.
+- Run it again when the backend came back on another port.
+- Continue with `node scripts/run-mobile.mjs signin`, `… ad` and `… backend`
+  ([mobile run](../standards/mobile-run.md)).
+- Stop with `node scripts/run-mobile.mjs down`, then stop the backend.
+- Back to shared dev: `node scripts/run-mobile.mjs down`, then
+  `pnpm env:apply local --only file`, which rewrites the root file too. Until
+  then `run-mobile.mjs up` stays on the local address.
+
+A release never gets the local address. Git ignores the file, so an EAS cloud
+build does not upload it; `pnpm builds build` (developer-home) and
+`eas update --environment` run with `EXPO_NO_DOTENV=1`, so they do not read it.
 
 ## A Release build on the iOS simulator
 

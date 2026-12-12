@@ -2,17 +2,22 @@ import { describe, expect, test, vi } from 'vitest'
 import {
   type AhRequest,
   type AhResponse,
+  type AhSearchToken,
   type AhSession,
   ahAuthorizeUrl,
   ahBatches,
   ahCopyText,
   ahHeaders,
   ahListPatchRequest,
+  ahProductLinks,
   ahShoppingItem,
   exchangeAhCode,
   parseAhCallback,
   pushToAh,
+  rankAhProducts,
+  readAhProducts,
   readAhToken,
+  searchAhProducts,
 } from './ah'
 import type { GroceryUnitWords } from './amount'
 import { GROCERY_UNITS } from './parse'
@@ -165,6 +170,63 @@ describe('ahShoppingItem', () => {
     expect(out.description).toBe(description)
     expect(out.quantity).toBe(quantity)
     expect(out).not.toHaveProperty('productId')
+  })
+})
+
+describe('an item with a product', () => {
+  test.each([
+    [{ title: ' melk ', quantity: 2, unit: 'pak' as const }, 'melk', 2],
+    [{ title: 'eieren', quantity: 1.2 }, 'eieren', 2],
+    // A weight is one of the chosen pack, under the item's own name.
+    [{ title: 'gehakt', quantity: 500, unit: 'g' as const }, 'gehakt', 1],
+  ])('%j → %s × %d, with its product id', (item, description, quantity) => {
+    expect(ahShoppingItem({ ...item, productId: 1525 })).toEqual({
+      productId: 1525,
+      description,
+      quantity,
+      type: 'SHOPPABLE',
+      originCode: 'PRD',
+      strikeThrough: false,
+    })
+  })
+})
+
+describe('ahProductLinks', () => {
+  const withProducts = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      title: `item ${index}`,
+      productId: index + 1,
+    }))
+
+  test('one link with every product and its quantity, text left out', () => {
+    expect(
+      ahProductLinks([
+        { title: 'melk', quantity: 2, unit: 'pak', productId: 1525 },
+        { title: 'luiers' },
+        { title: 'gehakt', quantity: 500, unit: 'g', productId: 77 },
+      ]),
+    ).toEqual([
+      'https://www.ah.nl/mijnlijst/add-multiple?p=1525:2&p=77:1',
+    ])
+  })
+
+  test('25 products per link', () => {
+    const links = ahProductLinks(withProducts(51))
+    expect(links.map((link) => link.match(/p=/g)?.length)).toEqual([25, 25, 1])
+    expect(links[1]).toMatch(/\?p=26:1&/)
+  })
+
+  test('two items with one product are one line with both amounts', () => {
+    expect(
+      ahProductLinks([
+        { title: 'melk', quantity: 2, productId: 5 },
+        { title: 'halfvolle melk', productId: 5 },
+      ]),
+    ).toEqual(['https://www.ah.nl/mijnlijst/add-multiple?p=5:3'])
+  })
+
+  test('no link without products', () => {
+    expect(ahProductLinks([{ title: 'melk' }])).toEqual([])
   })
 })
 
@@ -332,5 +394,197 @@ describe('pushToAh', () => {
       kind: 'done',
       sent: 1,
     })
+  })
+})
+
+const product = (
+  productId: number,
+  title: string,
+  unitSize = '',
+  over: Record<string, unknown> = {},
+) => ({
+  productId,
+  title,
+  unitSize,
+  priceCents: null,
+  bonus: false,
+  imageUrl: null,
+  ...over,
+})
+
+describe('readAhProducts', () => {
+  test('reads id, title, size, price, Bonus and the smallest sharp image', () => {
+    expect(
+      readAhProducts({
+        products: [
+          {
+            webshopId: 1525,
+            title: ' AH Halfvolle melk ',
+            salesUnitSize: '1 l',
+            priceBeforeBonus: 1.29,
+            currentPrice: 1.09,
+            isBonus: true,
+            images: [
+              { url: 'https://static.ah.nl/800.jpg', width: 800 },
+              { url: 'https://static.ah.nl/48.jpg', width: 48 },
+              { url: 'https://static.ah.nl/200.jpg', width: 200 },
+            ],
+          },
+          { webshopId: 2, title: 'Fles', priceBeforeBonus: 2 },
+        ],
+        page: { totalElements: 30 },
+      }),
+    ).toEqual({
+      products: [
+        {
+          productId: 1525,
+          title: 'AH Halfvolle melk',
+          unitSize: '1 l',
+          priceCents: 109,
+          bonus: true,
+          imageUrl: 'https://static.ah.nl/200.jpg',
+        },
+        product(2, 'Fles', '', { priceCents: 200 }),
+      ],
+      total: 30,
+    })
+  })
+
+  test('skips a product without an id or title, and an image not over https', () => {
+    expect(
+      readAhProducts({
+        products: [
+          null,
+          { title: 'geen id' },
+          { webshopId: 3, title: ' ' },
+          {
+            webshopId: 4,
+            title: 'Brood',
+            images: [{ url: 'http://static.ah.nl/200.jpg', width: 200 }],
+          },
+        ],
+      }),
+    ).toEqual({ products: [product(4, 'Brood')], total: 1 })
+  })
+
+  test.each([null, '<html>', {}, { products: {} }])(
+    '%j is no search answer',
+    (body) => {
+      expect(readAhProducts(body)).toBeNull()
+    },
+  )
+})
+
+describe('rankAhProducts', () => {
+  const ids = (list: { productId: number }[]) => list.map((p) => p.productId)
+
+  test('the title that says the most of the name comes first', () => {
+    expect(
+      ids(
+        rankAhProducts(
+          [
+            product(1, 'AH Yoghurt'),
+            product(2, 'Fage Total Griekse yoghurt 5%'),
+            product(3, 'AH Griekse yoghurt'),
+          ],
+          'griekse yoghurt',
+        ),
+      ),
+    ).toEqual([3, 2, 1])
+  })
+
+  test('then the pack that fits the amount, whatever unit AH writes', () => {
+    expect(
+      ids(
+        rankAhProducts(
+          [
+            product(1, 'AH Rundergehakt', 'per stuk'),
+            product(2, 'AH Rundergehakt', '300 g'),
+            product(3, 'AH Rundergehakt', '0,5 kg'),
+          ],
+          'rundergehakt',
+          { quantity: 500, unit: 'g' },
+        ),
+      ),
+    ).toEqual([3, 2, 1])
+  })
+
+  test("otherwise AH's own order stays", () => {
+    expect(
+      ids(rankAhProducts([product(9, 'Melk'), product(2, 'Melk')], 'melk')),
+    ).toEqual([9, 2])
+  })
+})
+
+describe('searchAhProducts', () => {
+  const anonymous: AhResponse = { status: 200, body: { access_token: 'anon-1' } }
+  const found = (count: number): AhResponse => ({
+    status: 200,
+    body: {
+      products: Array.from({ length: count }, (_, index) => ({
+        webshopId: index + 1,
+        title: 'Melk',
+      })),
+      page: { totalElements: 40 },
+    },
+  })
+  const search = (
+    ah: ReturnType<typeof mockAh>,
+    token: AhSearchToken = { current: null },
+  ) =>
+    searchAhProducts({
+      query: ' halfvolle melk ',
+      token,
+      installationId: 'install-1',
+      transport: ah.transport,
+    })
+
+  test('searches with an anonymous token and gives the best five', async () => {
+    const ah = mockAh([anonymous, found(30)])
+    const token: AhSearchToken = { current: null }
+    const result = await search(ah, token)
+    expect(result).toMatchObject({ kind: 'ok', total: 40 })
+    expect(result.kind === 'ok' && result.products).toHaveLength(5)
+    expect(ah.seen[0]?.url).toBe(
+      'https://api.ah.nl/mobile-auth/v1/auth/token/anonymous',
+    )
+    expect(JSON.parse(ah.seen[0]?.body ?? '')).toEqual({ clientId: 'appie' })
+    const url = new URL(ah.seen[1]?.url ?? '')
+    expect(url.pathname).toBe('/mobile-services/product/search/v2')
+    expect(url.searchParams.get('query')).toBe('halfvolle melk')
+    expect(url.searchParams.get('size')).toBe('30')
+    expect(ah.seen[1]?.headers.Authorization).toBe('Bearer anon-1')
+    expect(token.current).toBe('anon-1')
+  })
+
+  test('keeps the token for the next search', async () => {
+    const ah = mockAh([found(1)])
+    await search(ah, { current: 'anon-0' })
+    expect(ah.seen[0]?.headers.Authorization).toBe('Bearer anon-0')
+  })
+
+  test('a refused token is made again, once', async () => {
+    const refused: AhResponse = { status: 401, body: {} }
+    await expect(
+      search(mockAh([refused, anonymous, found(1)]), { current: 'old' }),
+    ).resolves.toMatchObject({ kind: 'ok' })
+    await expect(
+      search(mockAh([refused, anonymous, refused]), { current: 'old' }),
+    ).resolves.toEqual({ kind: 'failed' })
+  })
+
+  test('says offline apart from an answer it cannot read', async () => {
+    await expect(search(mockAh([{ status: 'offline' }]))).resolves.toEqual({
+      kind: 'offline',
+    })
+    await expect(
+      search(mockAh([anonymous, { status: 'offline' }])),
+    ).resolves.toEqual({ kind: 'offline' })
+    await expect(
+      search(mockAh([{ status: 503, body: null }])),
+    ).resolves.toEqual({ kind: 'failed' })
+    await expect(
+      search(mockAh([anonymous, { status: 200, body: '<html>' }])),
+    ).resolves.toEqual({ kind: 'failed' })
   })
 })

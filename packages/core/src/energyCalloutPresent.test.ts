@@ -298,7 +298,7 @@ describe('Verbruik', () => {
       costStatus: 'ok',
     }
     const values = (measure: 'euro' | 'gas') =>
-      energyUsageValues(usageDaySlots([row], DAY), measure, en.energy, 'en')
+      energyUsageValues(usageDaySlots([row], DAY, true), measure, en.energy, 'en')
     expect(values('euro').at(0)?.value).toBe('€2.50 from the grid · €0.20 earned')
     expect(values('gas').at(0)?.value).toBe('2.00 m³')
     expect(values('gas').slot).toBe('day')

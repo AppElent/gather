@@ -47,6 +47,8 @@ export const PREFERENCE_KEYS = {
   watchInstallId: 'gather:watch:install-id',
   /** The account that pressed Ontkoppelen on this phone (APP-658). */
   watchOptedOut: 'gather:watch:opted-out',
+  /** When this phone last put each list on Mijn lijst at AH (APP-1185). */
+  ahLastPush: 'gather:ah:last-push',
 } as const
 
 /**

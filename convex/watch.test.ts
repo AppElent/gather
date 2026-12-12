@@ -11,8 +11,14 @@ import {
   seedMember,
   testConvex,
 } from '../test/convexHarness'
+import {
+  DYNAMIC_TERMS,
+  FIXED_TERMS,
+  insertContract,
+  insertManualMeters,
+} from '../test/energyUsageFixture'
 import { api, internal } from './_generated/api'
-import type { Id } from './_generated/dataModel'
+import type { Doc, Id } from './_generated/dataModel'
 import { MCP_WRITE_SCOPE } from './lib/connectedApps'
 import { completionDay } from './lib/taskRepeat'
 import { watchBarcode } from './lib/watchBarcodes'
@@ -876,6 +882,24 @@ interface EnergyAnswer {
     hours: { start: number; price: number; judgement: string }[]
   } | null
   tomorrow: EnergyAnswer['today']
+  usage: {
+    day: string
+    hasHourly: boolean
+    throughHour: number | null
+    channels: Record<'solar' | 'battery' | 'gridExport' | 'gas', boolean>
+    consumptionKwh: number
+    importKwh: number
+    exportKwh: number
+    costCents: number | null
+    costStatus: string
+    hours: {
+      start: number
+      consumptionKwh: number | null
+      solarKwh: number | null
+    }[]
+    source: string | null
+    updatedAt: number | null
+  } | null
 }
 
 const energyOf = async (t: Harness, key: string) => {
@@ -943,6 +967,7 @@ describe('energy (APP-1102)', () => {
       basis: null,
       today: null,
       tomorrow: null,
+      usage: null,
     })
     await site(t, home, a)
     expect(await energyOf(t, key)).toEqual({
@@ -951,6 +976,7 @@ describe('energy (APP-1102)', () => {
       basis: null,
       today: null,
       tomorrow: null,
+      usage: null,
     })
     expect(await (await get(t, 'modules', key)).json()).toMatchObject({
       modules: expect.arrayContaining([{ id: 'energy', version: 1, address: true }]),
@@ -994,6 +1020,240 @@ describe('energy (APP-1102)', () => {
     await t.withIdentity(alice).mutation(api.watch.revoke, { deviceId })
     await expectRefused(await get(t, 'energy', key), 401, 'groups:not-signed-in')
     await expectRefused(await get(t, 'energy'), 401, 'groups:not-signed-in')
+  })
+})
+
+describe("energy: today's usage (APP-1316)", () => {
+  const HOUR = 3_600_000
+  const start = (hour: number) => amsterdamDayStart(ENERGY_DAY) + hour * HOUR
+  const SYNCED = ENERGY_NOW - 26 * 60_000
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: ENERGY_NOW, toFake: ['Date'] })
+  })
+
+  /**
+   * A source with one hourly channel per kind given. Each `hourly` value is
+   * that hour's kWh (gas: m³), from midnight.
+   */
+  async function seedSource(
+    t: Harness,
+    groupId: Id<'groups'>,
+    siteId: Id<'energySites'>,
+    userId: Id<'users'>,
+    hourly: Partial<Record<Doc<'energyChannels'>['kind'], number[]>>,
+    source: Partial<Doc<'energySources'>> = {},
+  ) {
+    return await t.run(async (ctx) => {
+      const sourceId = await ctx.db.insert('energySources', {
+        groupId,
+        siteId,
+        kind: 'homeAssistant',
+        label: 'Home Assistant',
+        baseUrl: 'https://ha.example.test',
+        secret: 'ha-refresh-token-0123456789',
+        status: 'ok',
+        lastError: 'ha-last-error',
+        lastSyncedAt: SYNCED,
+        connectedByUserId: userId,
+        ...source,
+      })
+      for (const [kind, amounts] of Object.entries(hourly)) {
+        const channelId = await ctx.db.insert('energyChannels', {
+          groupId,
+          siteId,
+          sourceId,
+          kind: kind as Doc<'energyChannels'>['kind'],
+          unit: kind === 'gas' ? 'm3' : 'kWh',
+        })
+        for (const [hour, amount] of amounts.entries())
+          await ctx.db.insert('energyIntervals', {
+            groupId,
+            channelId,
+            hourStart: start(hour),
+            amount,
+            estimated: false,
+          })
+      }
+      return sourceId
+    })
+  }
+
+  const contract = (
+    t: Harness,
+    groupId: Id<'groups'>,
+    siteId: Id<'energySites'>,
+    terms: Parameters<typeof insertContract>[3],
+  ) => t.run((ctx) => insertContract(ctx, groupId, siteId, terms))
+
+  test("answers today's hours, totals and source, the same as the phone's day", async () => {
+    const { t, a, home } = await setup()
+    const siteId = await site(t, home, a)
+    await contract(t, home, siteId, FIXED_TERMS)
+    await seedSource(t, home, siteId, a, {
+      gridImport: [0.3, 0.2, 0.2, 0.2, 0.2, 0.3, 0.5, 0.7, 0.5, 0],
+      gridExport: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.4],
+      solar: [0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0.9],
+    })
+    const { key } = await pair(t)
+
+    const usage = (await energyOf(t, key)).usage!
+
+    expect(usage).toMatchObject({
+      day: ENERGY_DAY,
+      hasHourly: true,
+      throughHour: start(10),
+      channels: { solar: true, battery: false, gridExport: true, gas: false },
+      costStatus: 'ok',
+      source: 'Home Assistant',
+      updatedAt: SYNCED,
+    })
+    expect(usage.importKwh).toBeCloseTo(3.1)
+    expect(usage.exportKwh).toBeCloseTo(0.4)
+    expect(usage.consumptionKwh).toBeCloseTo(3.7)
+    expect(usage.hours).toHaveLength(24)
+    expect(usage.hours[7]).toEqual({
+      start: start(7),
+      consumptionKwh: 0.7,
+      solarKwh: 0,
+    })
+    expect(usage.hours[9]?.consumptionKwh).toBeCloseTo(0.5)
+    expect(usage.hours[9]?.solarKwh).toBe(0.9)
+    // An hour still to come has no figure, never a zero.
+    expect(usage.hours[10]).toEqual({
+      start: start(10),
+      consumptionKwh: null,
+      solarKwh: null,
+    })
+
+    const phone = await t.withIdentity(alice).query(api.energyUsage.day, {
+      groupSlug: 'home-653',
+      day: ENERGY_DAY,
+      today: ENERGY_DAY,
+    })
+    expect(phone?.totals.cost?.totalCents).toBeTypeOf('number')
+    expect(usage.costCents).toBe(phone?.totals.cost?.totalCents)
+    expect(usage.consumptionKwh).toBe(phone?.totals.consumptionKwh)
+    expect(usage.importKwh).toBe(phone?.totals.importKwh)
+  })
+
+  test('never sends the secret, URL or error of the source', async () => {
+    const { t, a, home } = await setup()
+    const siteId = await site(t, home, a)
+    await seedSource(t, home, siteId, a, { gridImport: [0.3] })
+    const { key } = await pair(t)
+    const body = await (await get(t, 'energy', key)).text()
+    expect(body).toContain('Home Assistant')
+    for (const hidden of ['ha-refresh-token', 'ha.example.test', 'ha-last-error'])
+      expect(body).not.toContain(hidden)
+  })
+
+  test('is null without an electricity meter', async () => {
+    const { t, a, home } = await setup()
+    const siteId = await site(t, home, a)
+    await seedSource(t, home, siteId, a, { gas: [0.1], solar: [0] })
+    const { key } = await pair(t)
+    expect((await energyOf(t, key)).usage).toBeNull()
+  })
+
+  test('has every hour but no figure yet just after midnight', async () => {
+    vi.setSystemTime(start(0) + 20 * 60_000)
+    const { t, a, home } = await setup()
+    const siteId = await site(t, home, a)
+    await contract(t, home, siteId, FIXED_TERMS)
+    await seedSource(t, home, siteId, a, { gridImport: [] })
+    const { key } = await pair(t)
+    const usage = (await energyOf(t, key)).usage!
+    expect(usage).toMatchObject({
+      day: ENERGY_DAY,
+      hasHourly: true,
+      throughHour: null,
+      // The contract's fixed costs alone are no cost of today.
+      costCents: null,
+      costStatus: 'noData',
+      source: 'Home Assistant',
+    })
+    expect(usage.hours).toHaveLength(24)
+    expect(usage.hours.every((hour) => hour.consumptionKwh === null)).toBe(true)
+  })
+
+  test('says why the cost is missing: no contract, or no prices', async () => {
+    const { t, a, home } = await setup()
+    const siteId = await site(t, home, a)
+    await seedSource(t, home, siteId, a, { gridImport: [0.3, 0.2] })
+    const { key } = await pair(t)
+    expect((await energyOf(t, key)).usage).toMatchObject({
+      costCents: null,
+      costStatus: 'noContract',
+    })
+    await contract(t, home, siteId, DYNAMIC_TERMS)
+    expect((await energyOf(t, key)).usage).toMatchObject({
+      costCents: null,
+      costStatus: 'noPrices',
+    })
+  })
+
+  test('has no hours with typed meter readings alone', async () => {
+    const { t, a, home } = await setup()
+    const siteId = await site(t, home, a)
+    await t.run((ctx) => insertManualMeters(ctx, home, siteId, a))
+    const { key } = await pair(t)
+    expect((await energyOf(t, key)).usage).toMatchObject({
+      hasHourly: false,
+      throughHour: null,
+      hours: [],
+      updatedAt: null,
+    })
+  })
+
+  test('names the source that measured the newest hour', async () => {
+    const { t, a, home } = await setup()
+    const siteId = await site(t, home, a)
+    // Enelogic came first, yet only has the history.
+    await seedSource(
+      t, home, siteId, a,
+      { gridImport: [0.1, 0.1] },
+      { kind: 'enelogic', label: 'Enelogic', lastSyncedAt: SYNCED - HOUR },
+    )
+    await seedSource(t, home, siteId, a, { gridImport: [0.1, 0.1, 0.4] })
+    const { key } = await pair(t)
+    expect((await energyOf(t, key)).usage).toMatchObject({
+      source: 'Home Assistant',
+      updatedAt: SYNCED,
+      throughHour: start(3),
+    })
+  })
+
+  test('has 23 hours on the day the clock goes forward', async () => {
+    vi.setSystemTime(Date.parse('2027-03-28T09:30:00Z'))
+    const { t, a, home } = await setup()
+    const siteId = await site(t, home, a)
+    await seedSource(t, home, siteId, a, { gridImport: [] })
+    const { key } = await pair(t)
+    const usage = (await energyOf(t, key)).usage!
+    expect(usage.day).toBe('2027-03-28')
+    expect(usage.hours).toHaveLength(23)
+  })
+
+  test("never reaches another Group's usage", async () => {
+    const { t, a, b, home, shed } = await setup()
+    await seedSource(t, home, await site(t, home, a), a, { gridImport: [0.3] })
+    await seedSource(
+      t, shed, await site(t, shed, b), b,
+      { gridImport: [9.9] },
+      { label: 'Schuurmeter' },
+    )
+    const alices = (await energyOf(t, (await pair(t)).key)).usage
+    expect(alices).toMatchObject({ source: 'Home Assistant', importKwh: 0.3 })
+    const bobs = await pair(t, {
+      as: bob,
+      groupSlug: 'shed-653',
+      installId: 'watch-install-2',
+    })
+    expect((await energyOf(t, bobs.key)).usage).toMatchObject({
+      source: 'Schuurmeter',
+      importKwh: 9.9,
+    })
   })
 })
 

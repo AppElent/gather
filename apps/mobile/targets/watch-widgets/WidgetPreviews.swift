@@ -265,7 +265,7 @@
       let block = DateInterval(start: hour.addingTimeInterval(3 * 3600), duration: 3 * 3600)
       return EnergyMoment(
         hourStart: hour, price: 0.29, judgement: .expensive, bars: bars, low: 0.16, high: 0.38, block: block,
-        blockPrice: 0.17, inline: .cheapestAt(block.start), relevance: 0.2)
+        blockPrice: 0.17, inline: .cheapestAt(block.start))
     }
 
     /// Inside the cheapest block, running past midnight: the hour now is filled
@@ -281,7 +281,7 @@
       let block = DateInterval(start: hour.addingTimeInterval(-3600), duration: 3 * 3600)
       return EnergyMoment(
         hourStart: hour, price: 0.18, judgement: .cheap, bars: bars, low: 0.16, high: 0.38, block: block,
-        blockPrice: 0.18, inline: .cheapUntil(block.end), relevance: 1)
+        blockPrice: 0.18, inline: .cheapUntil(block.end))
     }
 
     static let card = LoyaltyCard(

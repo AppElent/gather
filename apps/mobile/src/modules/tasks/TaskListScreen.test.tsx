@@ -28,6 +28,12 @@ const state = vi.hoisted(() => ({
   aisles: [] as unknown[][],
   refuse: false,
   hiddenSuggestionCount: 0,
+  retailer: null as 'albert-heijn' | null,
+  pushed: [] as unknown[],
+  body: null as {
+    onNaarAh?: () => void
+    lastPush?: { at: number; count: number } | null
+  } | null,
   row: null as ((task: Record<string, unknown>) => ReactNode) | null,
 }))
 
@@ -108,7 +114,10 @@ vi.mock('expo-router', () => ({
     Screen: ({ options }: { options: { headerRight: () => ReactNode } }) =>
       options.headerRight(),
   },
-  useRouter: () => ({ push: () => {}, back: () => {} }),
+  useRouter: () => ({
+    push: (href: unknown) => state.pushed.push(href),
+    back: () => {},
+  }),
 }))
 vi.mock('expo-router/react-navigation', () => ({
   useHeaderHeight: () => 100,
@@ -181,8 +190,13 @@ vi.mock('./GroceryFields', () => ({
 }))
 vi.mock('./GroceryListBody', () => ({
   // Keeps the row the screen hands it, so a test can read a row's props.
-  GroceryListBody: ({ row }: { row: (task: Record<string, unknown>) => ReactNode }) => {
-    state.row = row
+  GroceryListBody: (
+    props: { row: (task: Record<string, unknown>) => ReactNode } & NonNullable<
+      typeof state.body
+    >,
+  ) => {
+    state.row = props.row
+    state.body = props
     return null
   },
 }))
@@ -210,14 +224,24 @@ vi.mock('./TaskRow', () => ({ TaskRow: stub }))
 vi.mock('../../features/ah/naar-ah-sheet', async () => {
   const React = await import('react')
   return {
-    NaarAhSheet: (props: { items: Array<{ title: string }> }) =>
+    NaarAhSheet: (props: {
+      items: Array<{ title: string }>
+      onPushed: (push: { at: number; count: number }) => void
+    }) =>
       React.createElement(
-        'div',
-        { 'data-testid': 'naar-ah-sheet' },
+        'button',
+        {
+          type: 'button',
+          'data-testid': 'naar-ah-sheet',
+          onClick: () => props.onPushed({ at: 5, count: 2 }),
+        },
         props.items.map((i) => i.title).join(','),
       ),
   }
 })
+vi.mock('../../features/ah/ah-last-push', () => ({
+  readAhLastPush: () => null,
+}))
 vi.mock('./GroceryComposer', () => ({
   AddGrocery: stub,
   GROCERY_BAR_HEIGHT: 68,
@@ -248,6 +272,7 @@ vi.mock('./store', () => ({
       aisleOrder: ['produce', 'bakery', 'drinks'],
       suggestionsOff: false,
       hiddenSuggestionCount: state.hiddenSuggestionCount,
+      retailer: state.retailer,
       sections: [],
     },
     tasks: state.tasks,
@@ -285,6 +310,9 @@ beforeEach(() => {
   state.aisles = []
   state.refuse = false
   state.hiddenSuggestionCount = 0
+  state.retailer = null
+  state.pushed = []
+  state.body = null
 })
 
 const openReorder = () => {
@@ -377,6 +405,38 @@ test('the ⋯ menu sends the open items to AH, in aisle order (APP-1092)', async
   expect(
     view.container.querySelector('[data-testid="naar-ah-sheet"]')?.textContent,
   ).toBe('Appels,Cola')
+  view.unmount()
+})
+
+test('a list for Albert Heijn has Naar AH in its row and Recent in the ⋯ menu (APP-1185)', async () => {
+  const none = mount(<TaskList listId="groceries" moduleId="groceries" />)
+  expect(state.body?.onNaarAh).toBeUndefined()
+  expect(none.container.querySelector('[data-testid="menu-recent"]')).toBeNull()
+  none.unmount()
+
+  state.retailer = 'albert-heijn'
+  const view = mount(<TaskList listId="groceries" moduleId="groceries" />)
+  const menu = [
+    ...view.container.querySelectorAll<HTMLElement>('[data-testid^="menu-"]'),
+  ].map((entry) => entry.dataset.testid)
+  expect(menu.slice(0, 2)).toEqual(['menu-naar-ah', 'menu-recent'])
+  act(() =>
+    view.container
+      .querySelector<HTMLElement>('[data-testid="menu-recent"]')
+      ?.click(),
+  )
+  expect(state.pushed).toEqual([
+    { pathname: '/all/groceries/recent', params: { listId: 'groceries' } },
+  ])
+
+  expect(state.body?.lastPush).toBeNull()
+  act(() => state.body?.onNaarAh?.())
+  act(() =>
+    view.container
+      .querySelector<HTMLElement>('[data-testid="naar-ah-sheet"]')
+      ?.click(),
+  )
+  expect(state.body?.lastPush).toEqual({ at: 5, count: 2 })
   view.unmount()
 })
 

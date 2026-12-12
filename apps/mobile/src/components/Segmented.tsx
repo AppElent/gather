@@ -36,6 +36,7 @@ export function Segmented<Value extends string>({
   value,
   onChange,
   compact = false,
+  shrinkToFit = false,
 }: {
   options: readonly SegmentedOption<Value>[]
   value: Value
@@ -45,6 +46,11 @@ export function Segmented<Value extends string>({
    * a smaller label, and the options not chosen in the muted ink.
    */
   compact?: boolean
+  /**
+   * Each label is one word and shrinks to fit at a large text size instead of
+   * breaking inside it ("Maan-d"), for a row of four (Verbruik, APP-1313).
+   */
+  shrinkToFit?: boolean
 }) {
   const tokens = useTokens()
 
@@ -80,6 +86,7 @@ export function Segmented<Value extends string>({
             ]}
           >
             <Text
+              {...(shrinkToFit ? ONE_WORD : null)}
               style={[
                 styles.label,
                 compact && styles.compactLabel,
@@ -94,6 +101,12 @@ export function Segmented<Value extends string>({
     </View>
   )
 }
+
+const ONE_WORD = {
+  numberOfLines: 1,
+  adjustsFontSizeToFit: true,
+  minimumFontScale: 0.6,
+} as const
 
 /** (44 − 32) / 2: a compact segment is 32 pt tall; this meets `SIZE.hitMin`. */
 const COMPACT_HIT_SLOP = { top: 6, bottom: 6 }

@@ -119,6 +119,9 @@ primary is disabled with `Geen verbinding` and 8's copy row stays available).
   unit is a count (`stuks`, `pak`, `fles`, `pot`, `zak`, `tros`, `bos`, `blik`
   or no unit), else `1` (weights, volumes, spoons); `productId` when the Group
   has a row for `groceryKey(title)`; `type: 'SHOPPABLE'`, `strikeThrough: false`.
+- As text, an amount that is not a count stays in the text ("500 g gehakt",
+  quantity 1), so nothing typed is lost (APP-1092). With a product, AH gets
+  the title and 1 × the product (APP-1185).
 - AH merges by description; pushing again sets the same quantities, so a
   second push does not double them. Items already on Mijn lijst stay there.
 - Batches of 25 (`PATCH /mobile-services/shoppinglist/v2/items`), in aisle
@@ -242,4 +245,19 @@ keer, {product or Als tekst}`; the picker's radios are a radio group.
   land on Mijn lijst or in the basket; does the handscanner in his store show
   Mijn lijst after the Bonuskaart scan.
 - Whether `memberName` is available from an AH endpoint; without it, 11 reads
-  `Gekoppeld` and 5 omits the name.
+  `Gekoppeld` and 5 omits the name. Built without it (APP-1185).
+
+## As built (APP-1185)
+
+- iOS only, like the first slice: Android shows no Winkel row, no Naar AH and
+  no AH product (APP-1191).
+- A grocery list without a Winkel keeps Naar AH in its ⋯ menu and opens the
+  same review sheet. Its items have no `AH-product` row of their own.
+- A picker state the study does not have: AH answers, but not with products.
+  Copy `searchFailed` and `searchFailedSub`, with `Opnieuw proberen`.
+- Thumbs are the app's 46 pt `thumb` token.
+- Not linked: the not-an-AH-feature line is at the bottom of screen 9 too.
+- At the accessibility text sizes the button and its footnote end the scrolling
+  page instead of staying pinned: pinned they left the items no room.
+- Done and Not linked open at a height in points, so on an iPhone SE they take
+  more of the screen and nothing is hidden behind the buttons.

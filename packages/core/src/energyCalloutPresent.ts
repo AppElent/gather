@@ -17,6 +17,7 @@ import { cheapestEnergyBlock } from './energyPrices'
 import type { EnergyBatteryMode } from './energySolar'
 import { amsterdamDayOf } from './energyUsage'
 import {
+  slotPriced,
   type UsageMeasure,
   type UsageSlot,
   type UsageSlotState,
@@ -450,7 +451,7 @@ export function usageCallout(
   const usage = words.usage
   const isHour = slot.hourStart !== null
   const notYet =
-    slot.state === 'future' || (slot.state === 'running' && !slot.measured)
+    slot.state === 'future' || (slot.state === 'running' && !slot.hasData)
   const price =
     isHour &&
     measure !== 'gas' &&
@@ -491,12 +492,13 @@ function usageParts(
       : kwh(usage.calloutGas, slot.gasM3)
   }
   if (measure === 'euro') {
-    if (slot.importCents === null) return strong(usage.costNotAvailable)
+    if (!slotPriced(slot)) return strong(usage.costNotAvailable)
+    const cost = slot.importCents ?? 0
     const earned = slot.exportCents ?? 0
     return joined([
-      withUnit(usage.calloutGridCost, formatEnergyEuro(slot.importCents, locale)),
-      ...(earned >= 1
-        ? [withUnit(usage.calloutEarned, formatEnergyEuro(earned, locale))]
+      withUnit(cost < 0 ? usage.calloutGridPaid : usage.calloutGridCost, formatEnergyEuro(Math.abs(cost), locale)),
+      ...(Math.abs(earned) >= 1
+        ? [withUnit(earned < 0 ? usage.calloutExportCost : usage.calloutEarned, formatEnergyEuro(Math.abs(earned), locale))]
         : []),
     ])
   }

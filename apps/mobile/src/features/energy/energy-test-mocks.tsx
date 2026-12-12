@@ -491,6 +491,7 @@ export const svgMock = () => ({
   Pattern: Nothing,
   Rect: Nothing,
   Line: Nothing,
+  Path: Nothing,
   Polygon: Nothing,
   Polyline: Nothing,
 })

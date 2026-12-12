@@ -91,6 +91,7 @@ vi.mock('react-native', async () => {
     Text: dom('span'),
     ScrollView: dom('div'),
     ActivityIndicator: () => null,
+    useWindowDimensions: () => ({ fontScale: 1 }),
     Pressable,
     TextInput,
     FlatList,

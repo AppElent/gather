@@ -29,6 +29,7 @@ import { useCallback } from 'react'
 
 import { api } from '../convex/api'
 import { clearLastKnown } from '../convex/lastKnown'
+import { forgetAhPushes } from '../features/ah/ah-last-push'
 import { clearAhSession } from '../features/ah/ah-session-store'
 import { forgetOpenCard } from '../features/loyalty-cards/card/open-card-store'
 import {
@@ -54,6 +55,8 @@ export function useForgetAccount(): () => void {
     forgetHeldNotes()
     // The AH login for Naar AH (APP-1092): it is this account's alone.
     void clearAhSession()
+    // And when it last put a list on Mijn lijst (APP-1185).
+    forgetAhPushes()
     // The watch wipes its key and copies; its key ends with the session.
     forgetWatchOnThisPhone()
     const registration = moveRegistrationToRelease()

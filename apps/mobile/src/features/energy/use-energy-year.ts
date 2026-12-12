@@ -16,6 +16,8 @@ import { api } from '../../convex/api'
 import { useQueries } from '../../convex/queries'
 
 type MonthAnswer = {
+  /** The first day with data, on a month without any. */
+  dataSince: string | null
   totals: {
     consumptionKwh: number
     gasM3: number
@@ -40,6 +42,8 @@ export interface EnergyYearSeries {
   gas: { previous: (number | null)[]; current: (number | null)[] }
   /** The running month's index this year, or null for a year that is over. */
   runningIndex: number | null
+  /** The first day with data, for a year without any. */
+  dataSince: string | null
   loading: boolean
 }
 
@@ -84,6 +88,7 @@ export function useEnergyYear(
     ) => ({ previous: read(previous, pick), current: read(current, pick) })
     const thisMonth = energyMonthOf(today)
     const running = current.indexOf(thisMonth)
+    const last = answers[current[current.length - 1] ?? '']
     return {
       kwh: series((totals) =>
         totals.daysWithData === 0 ? null : totals.consumptionKwh,
@@ -105,6 +110,7 @@ export function useEnergyYear(
         totals.daysWithData === 0 ? null : totals.gasM3,
       ),
       runningIndex: running >= 0 ? running : null,
+      dataSince: last && !(last instanceof Error) ? last.dataSince : null,
       loading: months.some((month) => answers[month] === undefined),
     }
   }, [answers, months, year, today])

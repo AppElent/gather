@@ -69,9 +69,12 @@ on that artboard as the record.
   consecutive hours are filled ink, the rest `#4A514E`, as on the phone's
   Prices chart (`energyPriceChart`). The current hour has a 3 pt ink tick
   under its bar, always: an ink outline outside the cheapest block, filled
-  (and still ticked) inside it, so one bar always reads as "now". Bar heights
-  scale to the lowest and highest of the eight bars shown, also when they run
-  into tomorrow; a 4 pt extra gap marks midnight. Third line: before the block
+  (and still ticked) inside it, so one bar always reads as "now". Bars scale
+  from zero to the highest of the eight bars shown, also when they run into
+  tomorrow, so half the price is half the height, as on the phone; a zero or
+  negative price keeps a 2 pt bar (APP-1445, Eric, 10 Dec 2026; the artboard
+  still draws the earlier lowest-to-highest scale). A 4 pt extra gap marks
+  midnight. Third line: before the block
   "Goedkoopst {start} · {price} ct", during it "Goedkoop tot {end} · {price}
   ct" (the cheapest block of today, or of tomorrow once today's has passed);
   {price} is the rounded mean of the block's three hours from the snapshot.

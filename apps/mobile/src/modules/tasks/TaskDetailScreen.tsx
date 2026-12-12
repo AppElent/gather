@@ -15,6 +15,7 @@
  * permanent today (`apps/mobile/DESIGN_SYSTEM.md`).
  */
 import { localIsoDate } from '@gather/core/civil-date'
+import { ahQuantity } from '@gather/core/grocery-ah'
 import { hasLinkAndPrice } from '@gather/core/task-lists'
 import { describeRepeat } from '@gather/core/task-repeat'
 import { Stack, useRouter } from 'expo-router'
@@ -34,6 +35,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { api, type Id } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
+import { AhItemRow } from '../../features/ah/ah-item-row'
+import { isAhList } from '../../features/ah/ah-list'
+import { AhProductSheet } from '../../features/ah/ah-product-picker'
+import { ahProductLine, useAhProducts } from '../../features/ah/ah-products'
 import { useGroup } from '../../group/GroupProvider'
 import { fmt, useI18n } from '../../i18n'
 import { useRecordRecent } from '../../search/recentRecordsStore'
@@ -83,6 +88,12 @@ export function TaskDetail({
 
   const task = state.task
   const list = state.lists.find((each) => each.id === task?.listId)
+
+  // What Naar AH sends for this item, on a list for Albert Heijn (APP-1185).
+  const ahTitle = task && list && isAhList(list) ? task.title : null
+  const [pickingProduct, setPickingProduct] = useState(false)
+  const ahProducts = useAhProducts(ahTitle === null ? [] : [ahTitle])
+  const ahProduct = ahTitle === null ? null : ahProducts.productOf(ahTitle)
 
   useRecordRecent(
     task
@@ -348,7 +359,7 @@ export function TaskDetail({
             value={list?.name ?? ''}
             disabled={Boolean(task.linked) && (!writable || task.done)}
             onPress={() => open('move')}
-            last={!task.linked}
+            last={!task.linked && ahTitle === null}
           />
           {task.linked && list ? (
             <PropertyRow
@@ -369,7 +380,27 @@ export function TaskDetail({
               last
             />
           ) : null}
+          {ahTitle === null ? null : (
+            <AhItemRow
+              product={ahProduct}
+              loaded={ahProducts.loaded}
+              onPress={() => setPickingProduct(true)}
+            />
+          )}
         </Card>
+        {ahProduct ? (
+          <Text style={[styles.hint, { color: tokens.muted }]}>
+            {fmt(t.tasks.grocery.ah.itemProductFoot, {
+              quantity: ahQuantity({
+                title: task.title,
+                quantity: task.quantity,
+                unit: task.unit,
+                productId: ahProduct.productId,
+              }),
+              title: ahProductLine(ahProduct),
+            })}
+          </Text>
+        ) : null}
         {list && !canRepeat ? (
           <Text style={[styles.hint, { color: tokens.muted }]}>
             {fmt(repeatWords.linked, {
@@ -444,6 +475,17 @@ export function TaskDetail({
       </ScrollView>
 
       {taskSheets.sheets}
+      {pickingProduct && ahTitle !== null ? (
+        <AhProductSheet
+          item={{
+            title: ahTitle,
+            quantity: task.quantity,
+            unit: task.unit,
+          }}
+          current={ahProducts.loaded ? ahProduct : undefined}
+          onClose={() => setPickingProduct(false)}
+        />
+      ) : null}
     </>
   )
 }

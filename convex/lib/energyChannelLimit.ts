@@ -35,8 +35,10 @@ const MONTH_MS = 31 * DAY_MS + HOUR_MS
  * and solar's first hours one each, 120 more. A document is some 200 bytes,
  * so this is about 6 of the 16 MiB allowed. The rest (typed readings,
  * contracts, the manual source, solar assets, the Group) has no hard bound
- * and the 1,505 left, far more than a household types. `day` reads its month
- * or itself, never both. A realistic site, seven channels and one price feed,
+ * and the 1,505 left, far more than a household types. `day` and `week`
+ * (its days in one month) read their month or themselves, never both and never
+ * two months; looking up where the data starts for an empty one reads one row
+ * per channel more, 330. A realistic site, seven channels and one price feed,
  * scans about 9,000.
  *
  * Payback reads one `energySolar.paybackMonth` per past month (APP-921,

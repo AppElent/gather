@@ -755,6 +755,16 @@ describe('mergeDuplicateUsers', () => {
           createdBy: dupe,
           assigneeIds: [keep, dupe],
         }),
+        product: await ctx.db.insert('groceryRetailerProducts', {
+          groupId,
+          retailer: 'albert-heijn',
+          name: 'melk',
+          productId: 1525,
+          title: 'AH Halfvolle melk',
+          unitSize: '1 l',
+          updatedBy: dupe,
+          updatedAt: 0,
+        }),
       }
       await ctx.db.insert('aiUsage', { userId: keep, day: '2026-09-01', count: 2 })
       await ctx.db.insert('aiUsage', { userId: dupe, day: '2026-09-01', count: 3 })
@@ -765,7 +775,8 @@ describe('mergeDuplicateUsers', () => {
   }
 
   test('repoints references the app reads, in columns and inside values', async () => {
-    const { t, keep, dupe, note, cost, event } = await withDuplicate()
+    const { t, keep, dupe, note, cost, event, product } =
+      await withDuplicate()
 
     await t.mutation(internal.maintenance.mergeDuplicateUsers, { apply: true })
 
@@ -774,6 +785,7 @@ describe('mergeDuplicateUsers', () => {
       note: await ctx.db.get(note),
       cost: await ctx.db.get(cost),
       event: await ctx.db.get(event),
+      product: await ctx.db.get(product),
       memberships: await ctx.db.query('memberships').collect(),
     }))
     expect(after.dupe).toBeNull()
@@ -783,6 +795,7 @@ describe('mergeDuplicateUsers', () => {
       split: [{ userId: keep, percent: 100 }],
     })
     expect(after.event?.createdBy).toBe(keep)
+    expect(after.product?.updatedBy).toBe(keep)
     expect(after.event?.assigneeIds).toEqual([keep])
     expect(after.memberships.map((m) => m.userId)).toEqual([keep])
   })

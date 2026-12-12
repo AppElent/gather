@@ -4,7 +4,8 @@ import SwiftUI
 // now, today's hours as bars, the cheapest block and tomorrow once known. It
 // reads the App Group copy the electricity widget reads, which the shell
 // refreshes from `GET /watch/v1/energy` on every sync. Ink only, no
-// traffic-light colours: meaning is carried by shape and words.
+// traffic-light colours: meaning is carried by shape and words. With an
+// electricity meter a second page holds today's usage (`EnergyUsageView.swift`).
 
 struct EnergyModule: WatchModule {
   let id = SharedSnapshot.energy
@@ -30,32 +31,61 @@ struct EnergyModule: WatchModule {
 }
 
 /// The colours only Energy uses, from its artboards.
-private enum EnergyTheme {
-  /// Hours before now.
+enum EnergyTheme {
+  /// Hours before now, and on the usage chart the hours to come.
   static let past = Color(red: 0x2A / 255, green: 0x2E / 255, blue: 0x2C / 255)
   /// Every other hour outside the cheapest block.
   static let bar = Color(red: 0x4A / 255, green: 0x51 / 255, blue: 0x4E / 255)
+  /// The line between usage and solar.
+  static let line = Color(red: 0x5E / 255, green: 0x67 / 255, blue: 0x64 / 255)
   /// The bolt on the empty and stale states.
   static let bolt = Color(red: 0xF2 / 255, green: 0xC0 / 255, blue: 0x60 / 255)
+}
+
+/// Energy's two vertical pages (APP-1316). The page last viewed is kept, so
+/// Power opens on it; a widget's link sets it first (`StartList.follow`).
+enum EnergyPage: String {
+  case prices, usage
+
+  static let key = "watch.energyPage"
 }
 
 struct EnergyScreenView: View {
   let module: EnergyModule
   @EnvironmentObject private var store: WatchStore
+  @AppStorage(EnergyPage.key) private var page = EnergyPage.prices
   @State private var loading = false
   @State private var tried = false
 
   var body: some View {
-    // The hour moves on without the network: the copy holds today and tomorrow.
-    TimelineView(.everyMinute) { context in
-      content(at: context.date)
+    // One container for every state, so the fetch runs once per visit.
+    ZStack {
+      if let copy = store.energy {
+        if copy.answer.usage != nil {
+          // watchOS draws the page indicator, and the Crown goes on to the
+          // next page past the end of one.
+          TabView(selection: $page) {
+            prices(copy).tag(EnergyPage.prices)
+            EnergyUsageView(copy: copy, retry: retry).tag(EnergyPage.usage)
+          }
+          .tabViewStyle(.verticalPage)
+        } else {
+          prices(copy)
+        }
+      } else if loading || !tried {
+        if page == .usage { EnergyUsageSkeleton() } else { EnergySkeleton() }
+      } else {
+        // No copy at all and no answer: as the shell's error screen.
+        ErrorScreen().navigationTitle(module.name)
+      }
     }
     .task { await load() }
   }
 
-  @ViewBuilder private func content(at now: Date) -> some View {
-    if let copy = store.energy {
-      switch EnergyScreen.at(now, copy: copy) {
+  private func prices(_ copy: EnergyCopy) -> some View {
+    // The hour moves on without the network: the copy holds today and tomorrow.
+    TimelineView(.everyMinute) { context in
+      switch EnergyScreen.at(context.date, copy: copy) {
       case .noAddress:
         EnergyMessage(title: String(localized: "No prices yet"), hint: String(localized: "Add an address in Energy on your iPhone."))
       case .noPrices:
@@ -64,19 +94,19 @@ struct EnergyScreenView: View {
         EnergyMessage(
           title: String(localized: "Prices out of date"),
           hint: String(localized: "Last copy: \(EnergyWords.copyDate(fetchedAt)). Gather couldn't update them."),
-          retry: loading ? nil : { Task { await load() } })
+          retry: retry)
       case .prices(let prices):
         EnergyPricesView(prices: prices)
       }
-    } else if loading || !tried {
-      EnergySkeleton()
-    } else {
-      // No copy at all and no answer: as the shell's error screen.
-      ErrorScreen().navigationTitle(module.name)
     }
   }
 
-  /// Fetches the prices; the copy stays on screen meanwhile.
+  /// Nil while a fetch runs.
+  private var retry: (() -> Void)? {
+    loading ? nil : { Task { await load() } }
+  }
+
+  /// Fetches the answer; the copy stays on screen meanwhile.
   private func load() async {
     loading = true
     _ = try? await store.fetch(module)
@@ -186,8 +216,8 @@ private struct BlockLine: View {
 }
 
 /// A day's hours as bars, 00 to 24: past hours dimmed, the cheapest block
-/// filled ink, the hour now an ink outline with a mark under it. Prices below
-/// zero hang under a zero line.
+/// filled ink, the hour now an ink outline with a mark under it. Bars scale
+/// from zero; prices below it hang under a zero line.
 private struct EnergyChart: View {
   let chart: EnergyDayChart
   let label: String
@@ -202,10 +232,10 @@ private struct EnergyChart: View {
         ZStack(alignment: .topLeading) {
           if chart.hasNegative {
             Rectangle().fill(Theme.muted.opacity(0.6)).frame(width: space.size.width, height: 1)
-              .offset(y: zero)
+              .offset(y: chart.zero(in: height))
           }
           ForEach(Array(chart.bars.enumerated()), id: \.offset) { index, bar in
-            let (top, barHeight) = geometry(bar.price)
+            let (top, barHeight) = chart.frame(bar, in: height)
             BarShape(bar: bar)
               .frame(width: width, height: barHeight)
               .offset(x: CGFloat(index) * (width + gap), y: top)
@@ -227,26 +257,6 @@ private struct EnergyChart: View {
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(label))
-  }
-
-  /// The zero line's distance from the top, with negative prices.
-  private var zero: CGFloat {
-    let span = max(chart.high - chart.low, 0.0001)
-    return height * max(chart.high, 0) / span
-  }
-
-  /// A bar's top and height. Without negative prices the bars scale from the
-  /// day's cheapest to its dearest hour, so the differences show.
-  private func geometry(_ price: Double) -> (CGFloat, CGFloat) {
-    if chart.hasNegative {
-      let span = max(chart.high - chart.low, 0.0001)
-      let size = max(2, height * abs(price) / span)
-      return price >= 0 ? (zero - size, size) : (zero, size)
-    }
-    let floor = chart.bars.map(\.price).min() ?? 0
-    let span = max(chart.high - floor, 0.0001)
-    let size = height * (0.15 + 0.85 * (price - floor) / span)
-    return (height - size, size)
   }
 }
 
@@ -271,14 +281,14 @@ private struct BarShape: View {
 }
 
 /// 00, 06, 12 and 18 under the bars that start then, also on a 23- or 25-hour day.
-private struct EnergyAxis: View {
-  let labels: [EnergyDayChart.AxisLabel]
+struct EnergyAxis: View {
+  let labels: [EnergyAxisLabel]
   let count: Int
   let gap: CGFloat
 
   var body: some View {
     GeometryReader { space in
-      // A bar and its gap, as `EnergyChart` places them.
+      // A bar and its gap, as both charts place them.
       let step = (space.size.width + gap) / CGFloat(max(count, 1))
       ForEach(labels, id: \.hour) { label in
         Text(String(format: "%02d", label.hour))
@@ -294,8 +304,8 @@ private struct EnergyAxis: View {
 
 // MARK: - States
 
-/// No prices, or out of date: the bolt, what is wrong, and what helps.
-private struct EnergyMessage: View {
+/// Nothing to draw, or out of date: the bolt, what is wrong, and what helps.
+struct EnergyMessage: View {
   let title: String
   let hint: String
   var retry: (() -> Void)?

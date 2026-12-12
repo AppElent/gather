@@ -30,6 +30,15 @@ import {
 /** How far the callout may reach into the card's padding beside the plot. */
 const EDGE = 4
 const DIMMED = 0.32
+/**
+ * How far a callout centred on `centre` (0–1 of the chart) must move to stay
+ * inside a chart of `chart` px.
+ */
+export function calloutShift(chart: number, width: number, centre: number) {
+  const left = centre * chart - width / 2
+  const room = Math.max(0, chart - width)
+  return Math.min(Math.max(left, 0), room) - left
+}
 
 const ChartHeadContext = createContext<(covered: boolean) => void>(() => {})
 
@@ -86,7 +95,7 @@ export function ChartSlider({
 }) {
   const [pinned, setPinned] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
-  const [calloutWidth, setCalloutWidth] = useState(0)
+  const [shift, setShift] = useState(0)
   const chart = useRef<HTMLDivElement>(null)
   const calloutBox = useRef<HTMLDivElement>(null)
   // A click focuses the chart too; only keyboard focus picks the first bar.
@@ -108,20 +117,48 @@ export function ChartSlider({
     return () => setCovered(false)
   }, [isShown, setCovered])
 
-  // The text decides the width, and the width where the callout stops.
+  // Keep the label inside the card as its text or the plot width changes.
   useLayoutEffect(() => {
-    setCalloutWidth(calloutBox.current?.offsetWidth ?? 0)
-  })
+    const plot = chart.current
+    const box = calloutBox.current
+    if (!plot || !box || shown === null) return
+    const measure = () => {
+      const width = plot.clientWidth
+      const centre = ((width + gap) * (shown + 0.5)) / count - gap / 2
+      const room = width + 2 * EDGE
+      setShift(calloutShift(room, box.offsetWidth, (centre + EDGE) / room))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(plot)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [shown, count, gap])
+
+  const isHovered = hover !== null
+  useEffect(() => {
+    if (!isHovered) return
+    const close = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setHover(null)
+    }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [isHovered])
 
   const isPinned = selected !== null
   useEffect(() => {
     if (!isPinned) return
-    // Not `click`: iOS gives none for plain text, and a scroll ends in no `pointerup`.
-    const onPointerUp = (event: PointerEvent) => {
+    // iOS may skip click on plain text. Keyboard activation emits only click.
+    const onPointerUp = (event: MouseEvent) => {
       if (!chart.current?.contains(event.target as Node)) setPinned(null)
     }
     document.addEventListener('pointerup', onPointerUp)
-    return () => document.removeEventListener('pointerup', onPointerUp)
+    document.addEventListener('click', onPointerUp, true)
+    return () => {
+      document.removeEventListener('pointerup', onPointerUp)
+      document.removeEventListener('click', onPointerUp, true)
+    }
   }, [isPinned])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -211,7 +248,8 @@ export function ChartSlider({
             data-testid={testId ? `${testId}-callout` : undefined}
             className="pointer-events-none absolute bottom-full z-10 grid w-max max-w-[calc(100%+8px)] rounded-[12px] bg-[var(--surface-2)] px-2.5 py-1.5 text-left text-[var(--ink)] tabular-nums"
             style={{
-              left: `clamp(${-EDGE}px, ${centre} - ${calloutWidth / 2}px, 100% - ${calloutWidth - EDGE}px)`,
+              left: `calc${centre}`,
+              transform: `translateX(calc(-50% + ${shift}px))`,
             }}
           >
             <span className="font-rounded text-[17px] font-bold leading-[21px]">
@@ -250,7 +288,10 @@ export function ChartSlider({
               // A finger has no hover; its tap pins the bar.
               if (event.pointerType !== 'touch') setHover(index)
             }}
-            onClick={() => setPinned(selected === index ? null : index)}
+            onClick={() => {
+              if (selected === index) setHover(null)
+              setPinned(selected === index ? null : index)
+            }}
             className="min-w-0 flex-1 cursor-pointer"
           />
         ))}

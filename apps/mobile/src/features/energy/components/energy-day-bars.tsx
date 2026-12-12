@@ -109,7 +109,7 @@ export function EnergyDayBars({
           </View>
         ) : null}
       </View>
-      <EnergyChartTicks ticks={ticks} />
+      <EnergyChartTicks ticks={ticks} gap={ticks.length === bars.length ? GAP : undefined} />
     </EnergyChartTouch>
   )
 }

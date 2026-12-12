@@ -35,6 +35,7 @@ import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { internalQuery, type QueryCtx } from './_generated/server'
 import { clockOnDate, occurrencesIn } from './lib/calendar'
+import { computeEnergyDay, importSourceOf } from './lib/energyDay'
 import { priceDay } from './lib/energyPriceDay'
 import { priceFeedOf } from './lib/energyPriceRows'
 import { primarySiteOf } from './lib/energyUsage'
@@ -359,11 +360,64 @@ function watchPriceDay(day: NonNullable<Awaited<ReturnType<typeof priceDay>>>) {
   }
 }
 
+const HOUR_MS = 3_600_000
+
+/**
+ * Today's usage and costs so far as the watch's second Energy page draws them
+ * (APP-1316): the phone's day (`lib/energyDay.ts`), hour by hour. Null without
+ * an electricity meter, and then the watch has no such page. Of the source
+ * only its label and last sync leave the server.
+ */
+async function watchUsageDay(
+  ctx: QueryCtx,
+  site: Doc<'energySites'>,
+  day: string,
+) {
+  const { channels, hasHourly, days, hours } = await computeEnergyDay(
+    ctx,
+    site,
+    day,
+    day,
+  )
+  const total = days[0]
+  if (!channels.gridImport || !total) return null
+  const source = await importSourceOf(ctx, site)
+  const last = hours.filter((hour) => hour.hasData).at(-1)
+  return {
+    day,
+    /** False: typed meter readings only, which have no hours. */
+    hasHourly,
+    /** The end of the last hour with data; null while today has none. */
+    throughHour: last ? last.hourStart + HOUR_MS : null,
+    channels: {
+      solar: channels.solar,
+      battery: channels.battery,
+      gridExport: channels.gridExport,
+      gas: channels.gas,
+    },
+    consumptionKwh: total.consumptionKwh,
+    importKwh: total.importKwh,
+    exportKwh: total.exportKwh,
+    costCents:
+      total.costStatus === 'ok' ? (total.cost?.totalCents ?? null) : null,
+    costStatus: total.costStatus,
+    hours: hours.map((hour) => ({
+      start: hour.hourStart,
+      // Never below zero, as the phone's chart draws it.
+      consumptionKwh: hour.hasData ? Math.max(0, hour.consumptionKwh) : null,
+      solarKwh: hour.solarKwh,
+    })),
+    source: source?.label ?? null,
+    updatedAt: source?.lastSyncedAt ?? null,
+  }
+}
+
 /**
  * The address's electricity prices per hour today and tomorrow, as Prices
  * shows them (`lib/energyPriceDay.ts`): all-in with a dynamic contract, else
  * the market price. A day that is not complete is null; `address` is false
  * while the Group has none. Days are Amsterdam days, as every price is.
+ * `usage` is today's usage so far.
  */
 export const energy = internalQuery({
   args: dayArgs,
@@ -380,6 +434,7 @@ export const energy = internalQuery({
           basis: null,
           today: null,
           tomorrow: null,
+          usage: null,
         },
       }
     const [feed, contracts] = await Promise.all([
@@ -390,9 +445,10 @@ export const energy = internalQuery({
         .collect(),
     ])
     const day = amsterdamDayOf(now)
-    const [today, tomorrow] = await Promise.all([
+    const [today, tomorrow, usage] = await Promise.all([
       priceDay(ctx, feed, contracts, day),
       priceDay(ctx, feed, contracts, addDays(day, 1)),
+      watchUsageDay(ctx, site, day),
     ])
     return {
       ok: true as const,
@@ -403,6 +459,7 @@ export const energy = internalQuery({
         basis: today?.basis ?? tomorrow?.basis ?? null,
         today: today ? watchPriceDay(today) : null,
         tomorrow: tomorrow ? watchPriceDay(tomorrow) : null,
+        usage,
       },
     }
   },
