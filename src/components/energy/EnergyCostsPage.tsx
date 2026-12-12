@@ -8,6 +8,8 @@ import {
 } from '@gather/core/energy'
 import {
   compareYears,
+  energyAmountValues,
+  energyYearPairValues,
   formatEnergyDate,
   formatEnergyEuro,
   formatEnergyNumber,
@@ -24,6 +26,7 @@ import { fmt, type Messages, plural, useI18n } from '../../lib/i18n'
 import { linkTo } from '../../lib/links'
 import { Breadcrumbs } from '../app/Breadcrumbs'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
+import { barOpacity, ChartSlider } from './energyChartSlider'
 import { dayTicks } from './energySeries'
 import {
   ChartFigure,
@@ -31,6 +34,7 @@ import {
   type EnergyCostTotals,
   type EnergyPeriod,
   energyTrail,
+  FUTURE_BAR,
   monthFigure,
   monthTitle,
   NavRow,
@@ -339,43 +343,63 @@ function PerDayChart({
       : fmt(copy.perDayPlain, { month: monthWord })
   const sentence = !hasAny || peak ? label : null
   const height = 80
+  const barHeight = (day: EnergyPeriod['days'][number]) => {
+    // designs/energy §11: a 4 pt dashed stub, never a bar
+    if (day.day > today) return 4
+    const value = dayCost(day)
+    return value !== null && value > 0 && max > 0
+      ? Math.max(2, Math.round((value / max) * height))
+      : 0
+  }
   return (
     <ChartFigure title={copy.perDay} label={label} sentence={sentence}>
-      <div aria-hidden="true" className="grid">
-        <div className="flex items-end gap-[2px]" style={{ height }}>
-          {period.days.map((day) => {
-            const future = day.day > today
-            const value = dayCost(day)
-            const bar = !future && value !== null && value > 0 && max > 0
-            return (
-              <span
-                key={day.day}
-                data-bar={future ? 'future' : bar ? 'cost' : 'empty'}
-                className={`min-w-0 flex-1 rounded-t-[2px] ${
-                  future
-                    ? 'border border-dashed border-[var(--muted)] opacity-50'
-                    : bar
-                      ? 'bg-[var(--ink)]'
-                      : ''
-                }`}
-                style={{
-                  height: future
-                    ? '4px' // designs/energy §11: a 4 pt dashed stub, never a bar
-                    : bar
-                      ? `${Math.max(2, Math.round(((value as number) / max) * height))}px`
-                      : 0,
-                }}
-              />
-            )
-          })}
-        </div>
-        <div className="h-px bg-[var(--hair)]" />
-        <div className="mt-1 flex justify-between text-xs text-[var(--muted)] tabular-nums">
-          {dayTicks(period.days.length).map((tick) => (
-            <span key={tick}>{tick}</span>
-          ))}
-        </div>
-      </div>
+      <ChartSlider
+        key={`${period.days[0]?.day}-${method}`}
+        testId="energy-costs-days"
+        values={energyAmountValues(
+          { slot: 'day', days: period.days.map((day) => day.day), today },
+          period.days.map(dayCost),
+          'euro',
+          messages.energy,
+          locale,
+        )}
+        label={label}
+        gap={2}
+        lineEnd={(index) => {
+          const day = period.days[index]
+          return day ? height - barHeight(day) : height
+        }}
+      >
+        {(shown) => (
+          <>
+            <div className="flex items-end gap-[2px]" style={{ height }}>
+              {period.days.map((day, index) => {
+                const future = day.day > today
+                const bar = !future && barHeight(day) > 0
+                return (
+                  <span
+                    key={day.day}
+                    data-bar={future ? 'future' : bar ? 'cost' : 'empty'}
+                    className={`min-w-0 flex-1 rounded-t-[2px] ${
+                      future ? FUTURE_BAR : bar ? 'bg-[var(--ink)]' : ''
+                    }`}
+                    style={{
+                      opacity: barOpacity(shown, index),
+                      height: barHeight(day),
+                    }}
+                  />
+                )
+              })}
+            </div>
+            <div className="h-px bg-[var(--hair)]" />
+            <div className="mt-1 flex justify-between text-xs text-[var(--muted)] tabular-nums">
+              {dayTicks(period.days.length).map((tick) => (
+                <span key={tick}>{tick}</span>
+              ))}
+            </div>
+          </>
+        )}
+      </ChartSlider>
     </ChartFigure>
   )
 }
@@ -444,7 +468,16 @@ function PerMonthChart({
       legend={yearLegend(messages, year, runningIndex !== null)}
     >
       <YearPairBars
+        key={`${year}-${method}`}
+        testId="energy-costs-year"
         pairs={pairs}
+        values={energyYearPairValues(
+          { year, previous, current, runningIndex },
+          'euro',
+          messages.energy,
+          locale,
+        )}
+        label={label}
         height={100}
         labels={Array.from({ length: 12 }, (_, index) =>
           monthName(year, index, locale, 'monthShort'),

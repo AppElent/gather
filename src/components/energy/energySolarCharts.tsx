@@ -7,8 +7,10 @@ import {
   energyPaybackMonths,
 } from '@gather/core/energy'
 import {
+  type EnergyChartValues,
   type EnergySolarBar,
   energyBatteryStrip,
+  energyChargeValues,
   energySocNow,
   formatEnergyDate,
 } from '@gather/core/energy-present'
@@ -17,6 +19,7 @@ import type { FunctionReturnType } from 'convex/server'
 import { useMemo } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { fmt, useI18n } from '../../lib/i18n'
+import { barOpacity, ChartSlider } from './energyChartSlider'
 import { HOUR_TICKS } from './energySeries'
 import { ChartFigure, type EnergyPeriod, FUTURE_BAR } from './energyShared'
 
@@ -40,6 +43,10 @@ const STRIP = {
   future: FUTURE_BAR,
   unknown: '',
 }
+/** The plot's height in px, which is also one per percent. */
+const PLOT = 100
+/** The line and its area step back less than a bar: they are one shape. */
+const LINE_DIMMED = 0.45
 
 /**
  * The battery's state of charge through a day, a line over a light area, with
@@ -78,6 +85,9 @@ export function ChargeChart({
   const line = points.map((point) => `${point.x},${point.y}`).join(' ')
   const date = formatEnergyDate(period.days[0]?.day ?? '', locale, 'dayMonth')
   const percent = energySocNow(period.hours)
+  const percents = period.hours.map((hour) => hour.socPercent)
+  const yOf = (index: number) =>
+    PLOT - Math.min(100, Math.max(0, percents[index] ?? 0))
   const label = [
     fmt(copy.socLabel, {
       date,
@@ -113,51 +123,85 @@ export function ChargeChart({
           : undefined
       }
     >
-      <div aria-hidden="true" className="flex gap-2">
-        <div className="flex h-[100px] w-7 shrink-0 flex-col justify-between text-right text-xs leading-none text-[var(--muted)] tabular-nums">
+      <div className="flex gap-2">
+        <div
+          aria-hidden="true"
+          className="flex h-[100px] w-7 shrink-0 flex-col justify-between text-right text-xs leading-none text-[var(--muted)] tabular-nums"
+        >
           <span>100</span>
           <span>50</span>
           <span>0</span>
         </div>
-        <div className="grid min-w-0 flex-1 gap-1">
-          <svg
-            viewBox="0 0 240 100"
-            preserveAspectRatio="none"
-            className="block h-[100px] w-full"
+        <div className="min-w-0 flex-1">
+          <ChartSlider
+            testId="energy-soc-chart"
+            values={energyChargeValues(
+              { slot: 'hour', hours: period.hours.map((hour) => hour.hourStart), now },
+              percents,
+              strip?.cells.map((cell) => cell.mode) ?? [],
+              messages.energy,
+              locale,
+            )}
+            label={label}
+            gap={0}
+            lineEnd={(index) => (percents[index] == null ? PLOT : yOf(index))}
           >
-            <line x1="0" y1="1" x2="240" y2="1" stroke="var(--hair)" vectorEffect="non-scaling-stroke" />
-            <line x1="0" y1="50" x2="240" y2="50" stroke="var(--hair)" vectorEffect="non-scaling-stroke" />
-            <line x1="0" y1="99" x2="240" y2="99" stroke="var(--muted)" vectorEffect="non-scaling-stroke" />
-            <polygon
-              points={`${first.x},100 ${line} ${last.x},100`}
-              fill="var(--home-wash)"
-            />
-            <polyline
-              points={line}
-              fill="none"
-              stroke="var(--ink)"
-              strokeWidth="2.5"
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              vectorEffect="non-scaling-stroke"
-            />
-          </svg>
-          {strip ? (
-            <div className="flex gap-0.5">
-              {strip.cells.map((cell) => (
-                <span
-                  key={cell.key}
-                  data-mode={cell.mode}
-                  className={`box-border h-2 min-w-0 flex-1 rounded-[2px] ${STRIP[cell.mode]}`}
-                />
-              ))}
-            </div>
-          ) : null}
-          <div className="flex justify-between text-xs text-[var(--muted)] tabular-nums">
-            {HOUR_TICKS.map((tick) => (
-              <span key={tick}>{tick}</span>
-            ))}
-          </div>
+            {(shown) => (
+              <div className="grid gap-1">
+                <svg
+                  viewBox="0 0 240 100"
+                  preserveAspectRatio="none"
+                  className="block h-[100px] w-full"
+                >
+                  <line x1="0" y1="1" x2="240" y2="1" stroke="var(--hair)" vectorEffect="non-scaling-stroke" />
+                  <line x1="0" y1="50" x2="240" y2="50" stroke="var(--hair)" vectorEffect="non-scaling-stroke" />
+                  <line x1="0" y1="99" x2="240" y2="99" stroke="var(--muted)" vectorEffect="non-scaling-stroke" />
+                  <polygon
+                    points={`${first.x},100 ${line} ${last.x},100`}
+                    fill="var(--home-wash)"
+                    opacity={shown === null ? undefined : LINE_DIMMED}
+                  />
+                  <polyline
+                    points={line}
+                    fill="none"
+                    stroke="var(--ink)"
+                    opacity={shown === null ? undefined : LINE_DIMMED}
+                    strokeWidth="2.5"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                </svg>
+                {strip ? (
+                  <div className="flex gap-0.5">
+                    {strip.cells.map((cell, index) => (
+                      <span
+                        key={cell.key}
+                        data-mode={cell.mode}
+                        className={`box-border h-2 min-w-0 flex-1 rounded-[2px] ${STRIP[cell.mode]}`}
+                        style={{ opacity: barOpacity(shown, index) }}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+                <div className="flex justify-between text-xs text-[var(--muted)] tabular-nums">
+                  {HOUR_TICKS.map((tick) => (
+                    <span key={tick}>{tick}</span>
+                  ))}
+                </div>
+                {shown !== null && percents[shown] != null ? (
+                  <span
+                    data-testid="energy-soc-dot"
+                    className="absolute box-border h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--surface)] bg-[var(--ink)]"
+                    style={{
+                      left: `${((shown + 0.5) / count) * 100}%`,
+                      top: yOf(shown),
+                    }}
+                  />
+                ) : null}
+              </div>
+            )}
+          </ChartSlider>
         </div>
       </div>
     </ChartFigure>
@@ -182,47 +226,72 @@ export function SocBar({ percent }: { percent: number }) {
 /** Bars in solar's colour on one scale, with an average as a dashed line when given. */
 export function SolarBars({
   bars,
+  values,
+  label,
   height,
   ticks,
   average,
+  testId,
 }: {
   bars: readonly EnergySolarBar[]
+  values: EnergyChartValues
+  label: string
   height: number
   ticks: readonly string[]
   average?: number
+  testId?: string
 }) {
+  const gap = bars.length > 25 ? 2 : 3
   const top = Math.max(average ?? 0, ...bars.map((bar) => bar.height), 0)
   const scale = (value: number) =>
     top > 0 ? Math.round((value / top) * height) : 0
+  const barHeight = (bar: EnergySolarBar) =>
+    bar.future ? 4 : scale(bar.height)
   return (
-    <div aria-hidden="true" className="grid">
-      <div
-        className={`relative flex items-end ${bars.length > 25 ? 'gap-[2px]' : 'gap-[3px]'}`}
-        style={{ height }}
-      >
-        {bars.map((bar) => (
-          <span
-            key={bar.key}
-            data-bar={bar.future ? 'future' : 'up'}
-            className={`min-w-0 flex-1 rounded-t-[3px] ${bar.future ? FUTURE_BAR : 'bg-[var(--energy-solar)]'}`}
-            style={{ height: bar.future ? 4 : scale(bar.height) }}
-          />
-        ))}
-        {average !== undefined ? (
-          <span
-            data-average=""
-            className="absolute inset-x-0 border-t-[1.5px] border-dashed border-[var(--ink)] outline outline-1 outline-[var(--surface)]"
-            style={{ bottom: scale(average) }}
-          />
-        ) : null}
-      </div>
-      <div className="h-px bg-[var(--hair)]" />
-      <div className="mt-1 flex justify-between text-xs text-[var(--muted)] tabular-nums">
-        {ticks.map((tick) => (
-          <span key={tick}>{tick}</span>
-        ))}
-      </div>
-    </div>
+    <ChartSlider
+      testId={testId}
+      values={values}
+      label={label}
+      gap={gap}
+      lineEnd={(index) => {
+        const bar = bars[index]
+        return bar ? height - barHeight(bar) : height
+      }}
+    >
+      {(shown) => (
+        <>
+          <div
+            className="relative flex items-end"
+            style={{ height, gap }}
+          >
+            {bars.map((bar, index) => (
+              <span
+                key={bar.key}
+                data-bar={bar.future ? 'future' : 'up'}
+                className={`min-w-0 flex-1 rounded-t-[3px] ${bar.future ? FUTURE_BAR : 'bg-[var(--energy-solar)]'}`}
+                style={{
+                  opacity: barOpacity(shown, index),
+                  height: barHeight(bar),
+                }}
+              />
+            ))}
+            {average !== undefined ? (
+              <span
+                data-average=""
+                className="absolute inset-x-0 border-t-[1.5px] border-dashed border-[var(--ink)] outline outline-1 outline-[var(--surface)]"
+                style={{ bottom: scale(average) }}
+              />
+            ) : null}
+          </div>
+          <div className="h-px bg-[var(--hair)]" />
+          <div className="mt-1 flex justify-between text-xs text-[var(--muted)] tabular-nums">
+            {ticks.map((tick) => (
+              <span key={tick}>{tick}</span>
+            ))}
+          </div>
+        </>
+      )}
+    </ChartSlider>
   )
 }
 

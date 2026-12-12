@@ -17,11 +17,18 @@ import {
   energyState,
   resetEnergyState,
   solarMonth,
+  tapChart,
   typeInto,
   usagePeriod,
 } from './energy-test-mocks'
 
 vi.mock('react-native', async () => (await import('./energy-test-mocks')).reactNativeMock())
+vi.mock('react-native-gesture-handler', async () =>
+  (await import('./energy-test-mocks')).gestureHandlerMock(),
+)
+vi.mock('react-native-reanimated', async () =>
+  (await import('./energy-test-mocks')).reanimatedMock(),
+)
 vi.mock('react-native-svg', async () => (await import('./energy-test-mocks')).svgMock())
 vi.mock('react-native-safe-area-context', async () =>
   (await import('./energy-test-mocks')).safeAreaMock(),
@@ -124,6 +131,17 @@ test('today: self-use, the peak hour, the battery and its strip', () => {
   expect(cells[2]?.getAttribute('data-testid')).toBe('energy-strip-charging')
   expect(cells[8]?.getAttribute('data-testid')).toBe('energy-strip-discharging')
   expect(cells[20]?.getAttribute('data-border-style')).toBe('dashed')
+  view.unmount()
+})
+
+test('touching a solar bar shows what the roof made, and a month bar its percentage', async () => {
+  const view = open()
+  tapChart('energy-solar-hours', 115)
+  expect(byTestId('energy-solar-hours-callout')?.textContent).toBe('0.95 kWh11:00–12:00')
+  await click('segment-month')
+  expect(document.querySelector('[data-testid$="-callout"]')).toBeNull()
+  tapChart('energy-solar-days', 4)
+  expect(byTestId('energy-solar-days-callout')?.textContent).toContain('November 1')
   view.unmount()
 })
 

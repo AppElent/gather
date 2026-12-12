@@ -17,10 +17,17 @@ import {
   byTestId,
   energyState,
   resetEnergyState,
+  tapChart,
   usagePeriod,
 } from './energy-test-mocks'
 
 vi.mock('react-native', async () => (await import('./energy-test-mocks')).reactNativeMock())
+vi.mock('react-native-gesture-handler', async () =>
+  (await import('./energy-test-mocks')).gestureHandlerMock(),
+)
+vi.mock('react-native-reanimated', async () =>
+  (await import('./energy-test-mocks')).reanimatedMock(),
+)
 vi.mock('react-native-svg', async () => (await import('./energy-test-mocks')).svgMock())
 vi.mock('react-native-safe-area-context', async () =>
   (await import('./energy-test-mocks')).safeAreaMock(),
@@ -208,6 +215,32 @@ test('the year chart links to Usage in euro', () => {
       params: { range: 'year', unit: 'euro', year: '2026', month: '2026-11' },
     },
   ])
+  view.unmount()
+})
+
+test('touching a day or a month says what it cost, and the method switch closes it', async () => {
+  answerMonth(
+    '2026-10',
+    usagePeriod({
+      days: energyMonthDays('2026-10'),
+      lastDay: '2026-10-31',
+      netMeteringChoice: true,
+      cost: 4210,
+      costWithoutNet: 5000,
+      dayCost: () => 136,
+    }),
+  )
+  const view = mount(createElement(EnergyCostsScreen, { initialMonth: '2026-10' }))
+  tapChart('energy-costs-days', 4)
+  expect(byTestId('energy-costs-days-callout')?.textContent).toContain('€1.36')
+  expect(byTestId('energy-costs-days-callout')?.textContent).toContain('October 1')
+  button(en.energy.costs.withoutNet)?.click()
+  await settle()
+  expect(byTestId('energy-costs-days-callout')).toBeNull()
+  // October is the tenth of the twelve pairs.
+  tapChart('energy-costs-year', 190)
+  expect(byTestId('energy-costs-year-callout')?.textContent).toContain('October')
+  expect(byTestId('energy-costs-year-callout')?.textContent).toContain('€50.00')
   view.unmount()
 })
 

@@ -107,6 +107,26 @@ describe('EnergyCostsPage', () => {
     expect(screen.getByText('40.0 kWh, netted against usage')).toBeInTheDocument()
   })
 
+  test('pointing at a day or a month says its costs (APP-1314)', () => {
+    renderInGroup(<EnergyCostsPage />)
+    const days = screen.getByTestId('energy-costs-days')
+    fireEvent.click(days.querySelector('[data-column="4"]') as HTMLElement)
+    const callout = screen.getByTestId('energy-costs-days-callout')
+    expect(callout).toHaveTextContent('€3.00')
+    expect(callout).toHaveTextContent('November 5')
+    const year = screen.getByTestId('energy-costs-year')
+    fireEvent.pointerEnter(
+      year.querySelector('[data-column="9"]') as HTMLElement,
+    )
+    expect(screen.getByTestId('energy-costs-year-callout')).toHaveTextContent(
+      '€93.00',
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Previous month' }))
+    expect(
+      screen.queryByTestId('energy-costs-days-callout'),
+    ).not.toBeInTheDocument()
+  })
+
   test('the Year link opens the year being viewed', () => {
     state.months['2025-12'] = monthPeriod('2025-12', '2026-11-20')
     renderInGroup(<EnergyCostsPage />)

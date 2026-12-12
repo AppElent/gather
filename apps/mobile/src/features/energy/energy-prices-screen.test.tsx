@@ -1,13 +1,28 @@
 // @vitest-environment jsdom
 /** Prices per hour, today and tomorrow (APP-493). */
-import { createElement } from 'react'
+import { act, createElement } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { mount, settle } from '../../testing/dom'
 import { EnergyPricesScreen } from './energy-prices-screen'
-import { byTestId, energyState, priceView, resetEnergyState } from './energy-test-mocks'
+import {
+  blurScreen,
+  byTestId,
+  dragChart,
+  energyState,
+  priceView,
+  resetEnergyState,
+  tapChart,
+  touchBeside,
+} from './energy-test-mocks'
 
 vi.mock('react-native', async () => (await import('./energy-test-mocks')).reactNativeMock())
+vi.mock('react-native-gesture-handler', async () =>
+  (await import('./energy-test-mocks')).gestureHandlerMock(),
+)
+vi.mock('react-native-reanimated', async () =>
+  (await import('./energy-test-mocks')).reanimatedMock(),
+)
 vi.mock('react-native-svg', async () => (await import('./energy-test-mocks')).svgMock())
 vi.mock('react-native-safe-area-context', async () =>
   (await import('./energy-test-mocks')).safeAreaMock(),
@@ -89,6 +104,72 @@ test('tomorrow has its own chart and no build-up', async () => {
   await settle()
   expect(label('energy-prices-chart')).toMatch(/^Price per hour tomorrow\. Cheapest 12:00 to 15:00/)
   expect(byTestId('energy-price-build-up')).toBeNull()
+  view.unmount()
+})
+
+const callout = () => byTestId('energy-prices-chart-callout')?.textContent ?? null
+
+test('touching a price bar shows its price and hour with one tick, and stays (APP-1314)', () => {
+  const view = mount(createElement(EnergyPricesScreen))
+  expect(callout()).toBeNull()
+  tapChart('energy-prices-chart', 135)
+  expect(callout()).toBe('€0.40 per kWh13:00–14:00 · now')
+  expect(energyState.haptics).toEqual(['selectionChanged'])
+  // Every other bar steps back.
+  expect(
+    byTestId('energy-prices-chart')?.querySelectorAll('[data-opacity="0.32"]').length,
+  ).toBe(23)
+  // A second tap on the same bar closes it, without a tick.
+  tapChart('energy-prices-chart', 132)
+  expect(callout()).toBeNull()
+  expect(energyState.haptics).toEqual(['selectionChanged'])
+  view.unmount()
+})
+
+test('a drag follows the finger with one tick per new bar (APP-1314)', () => {
+  const view = mount(createElement(EnergyPricesScreen))
+  // Two points on bar 2, two on bar 3, bar 4, then past the chart's end twice.
+  dragChart('energy-prices-chart', [22, 27, 32, 37, 45, 400, 500])
+  expect(energyState.haptics).toEqual(Array(4).fill('selectionChanged'))
+  expect(callout()).toContain('23:00–24:00')
+  view.unmount()
+})
+
+test('a tap beside the chart, the other day and leaving close the label; a scroll does not', async () => {
+  const view = mount(createElement(EnergyPricesScreen))
+  const select = () => {
+    tapChart('energy-prices-chart', 25)
+    expect(callout()).not.toBeNull()
+  }
+  select()
+  touchBeside('energy-prices-facts', 60)
+  expect(callout()).not.toBeNull()
+  touchBeside('energy-prices-facts')
+  expect(callout()).toBeNull()
+  select()
+  blurScreen()
+  expect(callout()).toBeNull()
+  select()
+  byTestId('segment-tomorrow')?.click()
+  await settle()
+  expect(callout()).toBeNull()
+  view.unmount()
+})
+
+test('VoiceOver steps through the bars and reads each price (APP-1314)', () => {
+  const view = mount(createElement(EnergyPricesScreen))
+  const chart = byTestId('energy-prices-chart') as HTMLElement
+  expect(chart.getAttribute('role')).toBe('adjustable')
+  const key = (name: string) =>
+    act(() => {
+      chart.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
+    })
+  key('ArrowRight')
+  expect(chart.getAttribute('aria-valuetext')).toBe('13:00–14:00 · now, €0.40 per kWh')
+  key('ArrowRight')
+  expect(chart.getAttribute('aria-valuetext')).toBe('14:00–15:00, €0.30 per kWh')
+  // The summary stays the label.
+  expect(chart.getAttribute('aria-label')).toMatch(/^Price per hour today\./)
   view.unmount()
 })
 

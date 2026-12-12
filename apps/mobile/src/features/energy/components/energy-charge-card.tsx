@@ -6,6 +6,7 @@
 import {
   type EnergySolarChartHour,
   energyBatteryStrip,
+  energyChargeValues,
   energySocNow,
   formatEnergyDate,
 } from '@gather/core/energy-present'
@@ -14,6 +15,8 @@ import { StyleSheet, Text, View } from 'react-native'
 import { fmt, useI18n } from '../../../i18n'
 import { RADIUS, SPACE, TABULAR, TYPE, useTokens } from '../../../theme/tokens'
 import { HOUR_TICKS } from '../energy-chart-text'
+import { EnergyChartHead } from './energy-chart-head'
+import type { EnergyChartSelection } from './energy-chart-selection'
 import { EnergyChartLegend, energySolarColour } from './energy-mirror-chart'
 import { EnergySocChart } from './energy-soc-chart'
 
@@ -22,11 +25,13 @@ export function EnergyChargeCard({
   today,
   hours,
   now,
+  selection,
 }: {
   day: string
   today: string
   hours: readonly EnergySolarChartHour[]
   now: number
+  selection: EnergyChartSelection
 }) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
@@ -51,7 +56,7 @@ export function EnergyChargeCard({
       testID="energy-usage-soc"
       style={[styles.card, { backgroundColor: tokens.surface }]}
     >
-      <View style={styles.head}>
+      <EnergyChartHead selection={selection}>
         <Text style={[TYPE.subhead, styles.flex, { color: tokens.muted }]}>
           {words.usage.socTitle}
         </Text>
@@ -60,10 +65,18 @@ export function EnergyChargeCard({
             {fmt(words.usage.socNow, { percent: Math.round(percent) })}
           </Text>
         ) : null}
-      </View>
+      </EnergyChartHead>
       <EnergySocChart
         testID="energy-soc-chart"
         percents={percents}
+        values={energyChargeValues(
+          { slot: 'hour', hours: hours.map((hour) => hour.hourStart), now },
+          percents,
+          strip?.cells.map((cell) => cell.mode) ?? [],
+          words,
+          locale,
+        )}
+        selection={selection}
         strip={strip?.cells}
         label={label}
         ticks={HOUR_TICKS}
@@ -103,6 +116,5 @@ const styles = StyleSheet.create({
     paddingBottom: SPACE[3],
     gap: SPACE[2],
   },
-  head: { flexDirection: 'row', alignItems: 'baseline', gap: SPACE[2] },
   flex: { flex: 1 },
 })

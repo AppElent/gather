@@ -12,11 +12,13 @@
  */
 import { amsterdamDayHours } from '@gather/core/energy'
 import {
+  act,
   createElement,
   forwardRef,
-  type MouseEvent,
   type ReactNode,
+  useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
 } from 'react'
 
@@ -113,21 +115,27 @@ function common(props: Props) {
   }
 }
 
-
 // The mocked components live at module level, so React keeps their state.
 
-/** A tap goes to the innermost view that takes the responder, as on a phone. */
-function responder(props: Props) {
-  const takes = props.onStartShouldSetResponder as (() => boolean) | undefined
-  if (!takes) return undefined
-  return (event: MouseEvent<HTMLElement>) => {
-    if ((event.target as HTMLElement).closest('button') || !takes()) return
-    event.stopPropagation()
-    ;(props.onResponderRelease as (() => void) | undefined)?.()
-  }
+/** Every laid out view is this wide, so a 24-hour chart has 10 pt a column. */
+const LAYOUT = { x: 0, y: 0, width: 240, height: 51 }
+type Laid = (event: { nativeEvent: { layout: typeof LAYOUT } }) => void
+
+const View = ({ children, ...props }: Props) => {
+  const onLayout = useRef(props.onLayout as Laid | undefined)
+  useLayoutEffect(() => {
+    onLayout.current?.({ nativeEvent: { layout: LAYOUT } })
+  }, [])
+  return createElement(
+    'div',
+    {
+      ...common(props),
+      onTouchStart: props.onTouchStart as undefined,
+      onTouchEnd: props.onTouchEnd as undefined,
+    },
+    children,
+  )
 }
-const View = ({ children, ...props }: Props) =>
-  createElement('div', { ...common(props), onClick: responder(props) }, children)
 const Text = ({ children, ...props }: Props) =>
   createElement('span', common(props), children)
 const Pressable = ({ children, onPress, disabled, ...props }: Props) =>
@@ -468,7 +476,12 @@ export const reactNativeMock = () => ({
   AppState: { addEventListener: () => ({ remove: () => undefined }) },
   Switch,
   FlatList,
-  StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1, flatten },
+  StyleSheet: {
+    create: <T,>(styles: T) => styles,
+    hairlineWidth: 1,
+    absoluteFill: {},
+    flatten,
+  },
   useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1, scale: 3 }),
 })
 export const svgMock = () => ({
@@ -482,28 +495,69 @@ export const svgMock = () => ({
   Polygon: Nothing,
   Polyline: Nothing,
 })
-/** Gestures do not run in jsdom; the chart is driven through its accessibility actions. */
-export function gestureHandlerMock() {
-  const chain: Record<string, unknown> = {}
+
+type GestureHandler = (event: { x: number }, success: boolean) => void
+interface MockGesture {
+  onStart?: GestureHandler
+  onUpdate?: GestureHandler
+  onEnd?: GestureHandler
+}
+const gestures = new WeakMap<Element, { pan: MockGesture; tap: MockGesture }>()
+
+/** A gesture that keeps its callbacks; `tapChart` and `dragChart` call them. */
+function mockGesture() {
+  const kept: MockGesture = {}
+  const chain: Record<string, unknown> = { kept }
   for (const name of [
     'runOnJS',
     'activeOffsetX',
     'failOffsetY',
-    'onStart',
-    'onUpdate',
-    'onEnd',
+    'maxDistance',
+    'maxDuration',
   ]) {
     chain[name] = () => chain
   }
-  return {
-    Gesture: {
-      Pan: () => chain,
-      Tap: () => chain,
-      Exclusive: () => chain,
-    },
-    GestureDetector: ({ children }: { children: ReactNode }) => children,
+  for (const name of ['onStart', 'onUpdate', 'onEnd'] as const) {
+    chain[name] = (handler: GestureHandler) => {
+      kept[name] = handler
+      return chain
+    }
   }
+  return chain
 }
+export const gestureHandlerMock = () => ({
+  Gesture: {
+    Pan: mockGesture,
+    Tap: mockGesture,
+    Exclusive: (pan: { kept: MockGesture }, tap: { kept: MockGesture }) => ({
+      pan: pan.kept,
+      tap: tap.kept,
+    }),
+  },
+  GestureDetector: ({
+    gesture,
+    children,
+  }: {
+    gesture: { pan: MockGesture; tap: MockGesture }
+    children: ReactNode
+  }) =>
+    createElement(
+      'div',
+      {
+        'data-gesture': '',
+        ref: (element: Element | null) => {
+          if (element) gestures.set(element, gesture)
+        },
+      },
+      children,
+    ),
+})
+export const reanimatedMock = () => ({
+  default: { View },
+  ReduceMotion: { System: 'system' },
+  useAnimatedStyle: (style: () => unknown) => style(),
+  withTiming: (value: unknown) => value,
+})
 export const safeAreaMock = () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 })
@@ -515,7 +569,19 @@ const navigation = {
     return () => set.delete(listener)
   },
 }
+/** Leaving the screen: `blurScreen` runs what the effects gave back. */
+function useFocusEffect(effect: () => undefined | (() => void)) {
+  useEffect(() => {
+    const leave = effect()
+    if (!leave) return undefined
+    const forget = navigation.addListener('blur', leave)
+    return () => {
+      forget()
+    }
+  }, [effect])
+}
 export const routerMock = () => ({
+  useFocusEffect,
   Stack,
   useRouter: () => router,
   useNavigation: () => navigation,
@@ -619,6 +685,52 @@ export const menuMock = () => ({ MenuView })
 
 export const byTestId = (id: string) =>
   document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+
+function touchEvent(element: Element, type: string, pageX: number, pageY = 100) {
+  element.dispatchEvent(
+    Object.assign(new Event(type, { bubbles: true }), { pageX, pageY }),
+  )
+}
+
+const chartGesture = (id: string) => {
+  const element = byTestId(id)?.querySelector('[data-gesture]')
+  const gesture = element ? gestures.get(element) : undefined
+  if (!element || !gesture) throw new Error(`No chart ${id}`)
+  return { element, gesture }
+}
+
+/** A finger down and up on a chart, `x` points from its left (240 wide). */
+export function tapChart(id: string, x: number) {
+  const { element } = chartGesture(id)
+  act(() => touchEvent(element, 'touchstart', x))
+  act(() => chartGesture(id).gesture.tap.onEnd?.({ x }, true))
+  act(() => touchEvent(element, 'touchend', x))
+}
+
+/** A finger that drags across a chart through each of `xs`. */
+export function dragChart(id: string, [first, ...rest]: [number, ...number[]]) {
+  const { element } = chartGesture(id)
+  act(() => touchEvent(element, 'touchstart', first))
+  act(() => chartGesture(id).gesture.pan.onStart?.({ x: first }, true))
+  for (const x of rest) {
+    act(() => chartGesture(id).gesture.pan.onUpdate?.({ x }, true))
+  }
+  act(() => touchEvent(element, 'touchend', rest.at(-1) ?? first))
+}
+
+/** A finger down on something that is not a chart, and up `moved` points lower. */
+export function touchBeside(id: string, moved = 0) {
+  const element = byTestId(id)
+  if (!element) throw new Error(`Nothing ${id}`)
+  act(() => touchEvent(element, 'touchstart', 20))
+  act(() => touchEvent(element, 'touchend', 20, 100 + moved))
+}
+
+export function blurScreen() {
+  act(() => {
+    for (const leave of energyState.navListeners.blur ?? []) leave()
+  })
+}
 
 /** Types into a controlled input, the way React hears a keystroke. */
 export function typeInto(element: HTMLElement | null, text: string) {

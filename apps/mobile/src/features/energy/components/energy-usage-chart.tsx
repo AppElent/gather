@@ -4,9 +4,8 @@
  * baseline one bar per slot, from the grid in `ink` at the bottom and from
  * solar and battery on top in the Home group's `text` (light) or `fill`
  * (dark). Below it only what went back to the grid, hatched. In euro the
- * bar above is what the grid import cost, below it what export earned; export
- * that cost money is hatched above the line, import that was paid for `ink`
- * below it. Gas is one `ink` bar.
+ * bar above is what the grid import cost, below it what export earned. Gas
+ * is one `ink` bar.
  *
  * Above and below share one scale. The running slot is a 2 pt `ink`
  * outline, a slot still to come a dashed `hairStrong` outline at 28%, a slot
@@ -16,23 +15,22 @@
  * keeps its look and the others dim.
  */
 import {
+  energyUsageValues,
   type UsageMeasure,
   type UsageSlot,
   usageBars,
-  usageCallout,
-  usageFirstFocus,
 } from '@gather/core/energy-present'
 import { StyleSheet, View } from 'react-native'
 
-import { fmt, useI18n } from '../../../i18n'
+import { useI18n } from '../../../i18n'
 import { useTokens } from '../../../theme/tokens'
-import { EnergyChartTouch } from './energy-chart-touch'
+import type { EnergyChartSelection } from './energy-chart-selection'
+import { EnergyChartTouch, energyBarOpacity } from './energy-chart-touch'
 import { EnergyHatch } from './energy-hatch'
 import { EnergyChartTicks, energySolarColour } from './energy-mirror-chart'
 
 const FUTURE_SHARE = 0.28
 const MISSING_SHARE = 0.5
-const DIMMED = 0.32
 
 export function EnergyUsageChart({
   slots,
@@ -41,9 +39,7 @@ export function EnergyUsageChart({
   downHeight,
   label,
   ticks,
-  selected,
-  onSelect,
-  onCalloutHeight,
+  selection,
   testID,
 }: {
   slots: readonly UsageSlot[]
@@ -52,26 +48,20 @@ export function EnergyUsageChart({
   downHeight: number
   /** The answer in words, for VoiceOver. */
   label: string
-  /** The axis: one label per bar, or fewer spread evenly. */
+  /** The axis under the bars, evenly spread. */
   ticks: readonly string[]
-  selected: number | null
-  onSelect: (index: number | null) => void
-  /** The open label's height, for the card's header. */
-  onCalloutHeight: (height: number) => void
+  selection: EnergyChartSelection
   testID?: string
 }) {
   const tokens = useTokens()
   const { t, locale } = useI18n()
-  const words = t.energy
+  const { selected } = selection
   const bars = usageBars(slots, measure)
   const solar = energySolarColour(tokens)
   const gap = bars.length > 26 ? 2 : 3
   // One scale for both sides: the taller side fills its own room.
   const maxAbove = Math.max(0, ...bars.map((bar) => bar.lower + bar.upper))
-  const maxBelow = Math.max(
-    0,
-    ...bars.map((bar) => bar.below + bar.belowGrid),
-  )
+  const maxBelow = Math.max(0, ...bars.map((bar) => bar.below + bar.belowGrid))
   const scale = Math.min(
     maxAbove > 0 ? upHeight / maxAbove : Number.POSITIVE_INFINITY,
     maxBelow > 0 ? downHeight / maxBelow : Number.POSITIVE_INFINITY,
@@ -87,29 +77,19 @@ export function EnergyUsageChart({
     if (bar.state === 'missing') return upHeight * MISSING_SHARE
     return px(bar.lower + bar.upper)
   }
-  const slot = selected !== null ? slots[selected] : undefined
-  const callout = slot ? usageCallout(slot, measure, words, locale) : null
-  const hint = fmt(words.usage.calloutHint, {
-    slot: slots[0]?.hourStart != null ? words.usage.slotHour : words.usage.slotDay,
-  })
 
   return (
     <EnergyChartTouch
       testID={testID}
-      count={slots.length}
-      selected={selected}
-      onSelect={onSelect}
-      onCalloutHeight={onCalloutHeight}
-      firstFocus={usageFirstFocus(slots)}
+      values={energyUsageValues(slots, measure, t.energy, locale)}
+      selection={selection}
+      gap={gap}
       label={label}
-      hint={hint}
-      spoken={callout?.spoken ?? null}
-      callout={callout}
       lineEnd={(index) => upHeight - aboveHeight(index)}
     >
       <View style={[styles.row, styles.up, { height: upHeight, gap }]}>
         {bars.map((bar, index) => {
-          const dim = selected !== null && selected !== index ? DIMMED : 1
+          const dim = energyBarOpacity(selected, index)
           const open = bar.state === 'future' || bar.state === 'missing'
           const running = bar.state === 'running'
           // The outline sits inside a column: a border on the flex item itself
@@ -169,7 +149,7 @@ export function EnergyUsageChart({
                 styles.bar,
                 styles.barDown,
                 {
-                  opacity: selected !== null && selected !== index ? DIMMED : 1,
+                  opacity: energyBarOpacity(selected, index),
                   height: px(bar.below) + px(bar.belowGrid),
                 },
               ]}

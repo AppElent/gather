@@ -22,10 +22,17 @@ import {
   priceView,
   resetEnergyState,
   solarMonth,
+  tapChart,
   usagePeriod,
 } from './energy-test-mocks'
 
 vi.mock('react-native', async () => (await import('./energy-test-mocks')).reactNativeMock())
+vi.mock('react-native-gesture-handler', async () =>
+  (await import('./energy-test-mocks')).gestureHandlerMock(),
+)
+vi.mock('react-native-reanimated', async () =>
+  (await import('./energy-test-mocks')).reanimatedMock(),
+)
 vi.mock('react-native-svg', async () => (await import('./energy-test-mocks')).svgMock())
 vi.mock('react-native-safe-area-context', async () =>
   (await import('./energy-test-mocks')).safeAreaMock(),
@@ -175,7 +182,7 @@ test('with readings, the home shows the month and rows to every Energy screen', 
     }),
   })
   expect(byTestId('energy-first-reading')).toBeNull()
-  expect(byTestId('energy-home-days')?.getAttribute('role')).toBe('image')
+  expect(byTestId('energy-home-days')?.getAttribute('role')).toBe('adjustable')
   expect(byTestId('energy-nav')?.getAttribute('aria-label')).toBe(
     en.energy.home.navLabel,
   )
@@ -270,6 +277,34 @@ test('the Now card and the price card say what power costs, and open Prices', ()
   byTestId('energy-price-card')?.click()
   byTestId('energy-row-prices')?.click()
   expect(energyState.pushes).toEqual(['/all/energy/prices', '/all/energy/prices'])
+  view.unmount()
+})
+
+test('a tap on a Home chart shows its bar, beside the chart the card opens its screen', () => {
+  energyState.queries['energy:overview'] = withAddress
+  energyState.queries['energyReadings:form'] = {
+    hasManualSource: true,
+    lastReadingAt: null,
+    channels: [meter],
+  }
+  energyState.queries['energyPrices:view'] = priceView()
+  const view = mount(createElement(EnergyScreen))
+  tapChart('energy-home-prices', 135)
+  expect(byTestId('energy-home-prices-callout')?.textContent).toBe(
+    '€0.40 per kWh13:00–14:00 · now',
+  )
+  // One selected bar per screen: the other chart takes it over.
+  tapChart('energy-home-days', 4)
+  expect(byTestId('energy-home-prices-callout')).toBeNull()
+  expect(byTestId('energy-home-days-callout')?.textContent).toContain('November 1')
+  expect(energyState.haptics).toEqual(['selectionChanged', 'selectionChanged'])
+  expect(energyState.pushes).toEqual([])
+  // The chart reads its own summary; the button only says where it leads.
+  expect(byTestId('energy-price-card')?.getAttribute('aria-label')).toBe(
+    'Price per hour today. Prices',
+  )
+  byTestId('energy-usage-card')?.click()
+  expect(energyState.pushes).toHaveLength(1)
   view.unmount()
 })
 

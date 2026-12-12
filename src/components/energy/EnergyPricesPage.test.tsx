@@ -62,6 +62,23 @@ describe('EnergyPricesPage', () => {
     expect(screen.queryByText(/opgebouwd/)).not.toBeInTheDocument()
   })
 
+  test('pointing at an hour says its price, and tomorrow closes it', () => {
+    renderInGroup(<EnergyPricesPage />)
+    const chart = screen.getByTestId('energy-prices-chart')
+    fireEvent.click(chart.querySelector('[data-column="2"]') as HTMLElement)
+    const callout = screen.getByTestId('energy-prices-chart-callout')
+    expect(callout).toHaveTextContent('€0.20 per kWh')
+    expect(callout).toHaveTextContent('02:00–03:00 · cheapest 3 hours')
+    expect(chart).toHaveAttribute(
+      'aria-valuetext',
+      expect.stringMatching(/^02:00–03:00.*€0\.20 per kWh/),
+    )
+    tomorrow('Tomorrow')
+    expect(
+      screen.queryByTestId('energy-prices-chart-callout'),
+    ).not.toBeInTheDocument()
+  })
+
   test('before tomorrow is in, it says when to expect it', () => {
     vi.setSystemTime(new Date('2026-11-20T09:00:00Z'))
     state.view = priceView({ tomorrow: null })

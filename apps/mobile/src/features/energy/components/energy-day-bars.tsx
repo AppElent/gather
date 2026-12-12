@@ -3,22 +3,33 @@
  * or the colour given,
  * with an average as a dashed `ink` line on a `surface` edge when given, so it
  * reads across the bars. A day still to come is a 4 pt dashed `hairStrong` outline; a past day without a
- * figure stays empty, never a zero bar. One VoiceOver element with the
- * answer as its label; the bars are hidden from it.
+ * figure stays empty, never a zero bar. Touching it shows a bar's amount
+ * (`EnergyChartTouch`).
  */
+import type { EnergyChartValues } from '@gather/core/energy-present'
 import { StyleSheet, View } from 'react-native'
 
 import { useTokens } from '../../../theme/tokens'
+import type { EnergyChartSelection } from './energy-chart-selection'
+import { EnergyChartTouch, energyBarOpacity } from './energy-chart-touch'
 import { EnergyChartTicks } from './energy-mirror-chart'
 
-/** Between two bars, and between their labels when every bar has one. */
 const GAP = 2
+const FUTURE_HEIGHT = 4
 
 /** iOS draws no dashed border on one side only. */
 const DASHES = Array.from({ length: 40 }, (_, index) => index)
 
+interface DayBar {
+  key: string
+  value: number | null
+  future: boolean
+}
+
 export function EnergyDayBars({
   bars,
+  values,
+  selection,
   height,
   average,
   colour,
@@ -26,7 +37,10 @@ export function EnergyDayBars({
   ticks,
   testID,
 }: {
-  bars: readonly { key: string; value: number | null; future: boolean }[]
+  bars: readonly DayBar[]
+  /** What each bar says when touched. */
+  values: EnergyChartValues
+  selection: EnergyChartSelection
   height: number
   /** On the bars' own scale. */
   average?: number
@@ -37,67 +51,66 @@ export function EnergyDayBars({
 }) {
   const tokens = useTokens()
   const max = Math.max(0, average ?? 0, ...bars.map((bar) => bar.value ?? 0))
+  const barHeight = (bar: DayBar | undefined) =>
+    !bar
+      ? 0
+      : bar.future
+        ? FUTURE_HEIGHT
+        : bar.value !== null && bar.value > 0 && max > 0
+          ? Math.max(2, (bar.value / max) * height)
+          : 0
 
   return (
-    <View
+    <EnergyChartTouch
       testID={testID}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={label}
+      values={values}
+      selection={selection}
+      gap={GAP}
+      label={label}
+      lineEnd={(index) => height - barHeight(bars[index])}
     >
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <View style={[styles.row, { height }]}>
-          {bars.map((bar) => (
-            <View
-              key={bar.key}
-              style={[
-                styles.bar,
-                bar.future
-                  ? {
-                      height: 4,
-                      borderWidth: 1,
-                      borderStyle: 'dashed',
-                      borderColor: tokens.hairStrong,
-                    }
-                  : {
-                      height:
-                        bar.value !== null && bar.value > 0 && max > 0
-                          ? Math.max(2, (bar.value / max) * height)
-                          : 0,
-                      backgroundColor: colour ?? tokens.ink,
-                    },
-              ]}
-            />
-          ))}
-          {average !== undefined && max > 0 ? (
-            <View
-              testID="energy-average"
-              style={[
-                styles.average,
-                {
-                  bottom: (average / max) * height - 2,
-                  backgroundColor: tokens.surface,
-                },
-              ]}
-            >
-              {DASHES.map((dash) => (
-                <View
-                  key={dash}
-                  style={[styles.dash, { backgroundColor: tokens.ink }]}
-                />
-              ))}
-            </View>
-          ) : null}
-        </View>
-        <EnergyChartTicks
-          ticks={ticks}
-          gap={ticks.length === bars.length ? GAP : undefined}
-        />
+      <View style={[styles.row, { height }]}>
+        {bars.map((bar, index) => (
+          <View
+            key={bar.key}
+            style={[
+              styles.bar,
+              {
+                opacity: energyBarOpacity(selection.selected, index),
+                height: barHeight(bar),
+              },
+              bar.future
+                ? {
+                    borderWidth: 1,
+                    borderStyle: 'dashed',
+                    borderColor: tokens.hairStrong,
+                  }
+                : { backgroundColor: colour ?? tokens.ink },
+            ]}
+          />
+        ))}
+        {average !== undefined && max > 0 ? (
+          <View
+            testID="energy-average"
+            style={[
+              styles.average,
+              {
+                bottom: (average / max) * height - 2,
+                backgroundColor: tokens.surface,
+              },
+            ]}
+          >
+            {DASHES.map((dash) => (
+              <View
+                key={dash}
+                style={[styles.dash, { backgroundColor: tokens.ink }]}
+              />
+            ))}
+          </View>
+        ) : null}
       </View>
-    </View>
+      <EnergyChartTicks ticks={ticks} gap={ticks.length === bars.length ? GAP : undefined} />
+    </EnergyChartTouch>
   )
 }
 

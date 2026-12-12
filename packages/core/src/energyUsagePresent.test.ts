@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { usageCallout } from './energyCalloutPresent'
 import {
   addEnergyWeeks,
   amsterdamDayHours,
@@ -12,7 +13,6 @@ import {
   type UsageDayRow,
   type UsageHourRow,
   usageBars,
-  usageCallout,
   usageChartLabel,
   usageComparePlan,
   usageCompareSentence,

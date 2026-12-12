@@ -15,6 +15,7 @@ import {
   energyPriceChart,
   energyPriceSourceName,
   energyPriceStateLine,
+  energyPriceValues,
   energyTomorrowLine,
   formatEnergyPrice,
 } from '@gather/core/energy-present'
@@ -36,6 +37,8 @@ import { InsetList, InsetRow } from '../../ui/inset-list'
 import { moduleTile } from '../../ui/module-tile'
 import { washScreenOptions } from '../../ui/screen-header'
 import { WashHeader } from '../../ui/wash-header'
+import { EnergyChartHead } from './components/energy-chart-head'
+import { useEnergyChartSelection } from './components/energy-chart-selection'
 import { EnergyChartLegend } from './components/energy-mirror-chart'
 import { EnergyPriceBars } from './components/energy-price-bars'
 import { useEnergyMinute } from './use-energy-minute'
@@ -52,6 +55,7 @@ export function EnergyPricesScreen() {
     groupSlug: group.slug,
     day: amsterdamDayOf(now),
   })
+  const selection = useEnergyChartSelection()
   const tile = moduleTile('energy')
   const current = view?.today
     ? energyPriceChart(view.today, now, words, locale)?.current
@@ -61,6 +65,7 @@ export function EnergyPricesScreen() {
     <>
       <Stack.Screen options={washScreenOptions(copy.title)} />
       <ScrollView
+        {...selection.beside}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
@@ -92,7 +97,7 @@ export function EnergyPricesScreen() {
               {words.empty.summary}
             </Text>
           ) : (
-            <Prices view={view} now={now} />
+            <Prices view={view} now={now} selection={selection} />
           )}
         </View>
       </ScrollView>
@@ -100,7 +105,15 @@ export function EnergyPricesScreen() {
   )
 }
 
-function Prices({ view, now }: { view: EnergyPriceView; now: number }) {
+function Prices({
+  view,
+  now,
+  selection,
+}: {
+  view: EnergyPriceView
+  now: number
+  selection: ReturnType<typeof useEnergyChartSelection>
+}) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
   const router = useRouter()
@@ -115,6 +128,7 @@ function Prices({ view, now }: { view: EnergyPriceView; now: number }) {
   const chart = prices
     ? energyPriceChart(prices, tab === 'today' ? now : null, words, locale)
     : null
+  const chartSelection = selection.of('prices')
   const state = energyPriceStateLine(view, now, words, locale)
   const note = prices ? energyPriceBasisNote(view, prices, words) : null
   const buildUp =
@@ -130,20 +144,32 @@ function Prices({ view, now }: { view: EnergyPriceView; now: number }) {
           { value: 'tomorrow', label: copy.tomorrow },
         ]}
         value={tab}
-        onChange={setTab}
+        onChange={(next) => {
+          selection.clear()
+          setTab(next)
+        }}
       />
       {prices && chart ? (
         <>
           <View style={[styles.card, { backgroundColor: tokens.surface }]}>
-            <Text
-              accessibilityRole="header"
-              style={[TYPE.bodyStrong, { color: tokens.ink }]}
-            >
-              {energyPriceCaption(prices, words, locale)}
-            </Text>
+            <EnergyChartHead selection={chartSelection}>
+              <Text
+                accessibilityRole="header"
+                style={[TYPE.bodyStrong, styles.flex, { color: tokens.ink }]}
+              >
+                {energyPriceCaption(prices, words, locale)}
+              </Text>
+            </EnergyChartHead>
             <EnergyPriceBars
               testID="energy-prices-chart"
               bars={chart.bars}
+              values={energyPriceValues(
+                prices,
+                tab === 'today' ? now : null,
+                words,
+                locale,
+              )}
+              selection={chartSelection}
               height={150}
               highlight
               label={chart.sentence}

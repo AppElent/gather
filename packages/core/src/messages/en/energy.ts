@@ -429,6 +429,18 @@ export const energy = {
     calloutHint: 'Swipe up or down to hear each {slot}.',
     slotHour: 'hour',
     slotDay: 'day',
+    slotMonth: 'month',
+    calloutKwh: '{kwh} kWh',
+    calloutPercent: '{percent}%',
+    calloutNow: 'now',
+    calloutCheapest: 'cheapest 3 hours',
+    calloutTomorrow: 'tomorrow {hours}',
+    calloutYear: '{year}: {value}',
+    calloutLess: '{percent}% less',
+    calloutMore: '{percent}% more',
+    calloutCharging: 'charging',
+    calloutDischarging: 'discharging',
+    calloutIdle: 'idle',
   },
   /** Renaming or removing the address (APP-579). */
   address: {
