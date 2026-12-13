@@ -60,6 +60,15 @@ export function EnergyPricesScreen() {
     day: amsterdamDayOf(now),
   })
   const tile = moduleTile('energy')
+  const header = washScreenOptions(copy.title)
+  // Android does not inset the scroll view under a transparent native bar.
+  const options = Platform.OS === 'android'
+    ? {
+        ...header,
+        headerTransparent: false,
+        headerStyle: { backgroundColor: tile ? tokens.tintOf(tile.group).wash : tokens.ground },
+      }
+    : header
   const [saved, setSaved] = useState(() =>
     readPreference(PREFERENCE_KEYS.priceBasis),
   )
@@ -71,7 +80,7 @@ export function EnergyPricesScreen() {
 
   return (
     <>
-      <Stack.Screen options={washScreenOptions(copy.title)} />
+      <Stack.Screen options={options} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: tokens.ground }}
