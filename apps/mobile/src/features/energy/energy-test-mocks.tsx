@@ -420,15 +420,20 @@ const MenuView = ({
 }: {
   testID: string
   children?: ReactNode
-  actions: { id: string }[]
+  actions: {
+    id: string
+    attributes?: { disabled?: boolean }
+    subactions?: { id: string; attributes?: { disabled?: boolean } }[]
+  }[]
   onPressAction: (event: { nativeEvent: { event: string } }) => void
 }) =>
   createElement(
     'div',
     { 'data-testid': testID },
-    actions.map((action) =>
+    actions.flatMap((item) => item.subactions ?? [item]).map((action) =>
       createElement('button', {
         type: 'button',
+        disabled: action.attributes?.disabled,
         key: action.id || 'none',
         'data-testid': `${testID}-${action.id || 'none'}`,
         onClick: () => onPressAction({ nativeEvent: { event: action.id } }),

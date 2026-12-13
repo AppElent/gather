@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leverancier en prijsweergave, ronde 1</title>
+<meta name="claude:search" content="A design study of phone and web screens for a household energy app: choosing an electricity supplier from a list on the contract screen, and choosing whether hourly prices include VAT and energy tax. Rows of phone mock-ups in light and dark, with menus, sheets, loading and error states, and web pages.">
+<style>
+:root, .light {
+  --ground:#F2F3F1; --surface:#FFFFFF; --surface2:#E9EBE8; --ink:#1A1F1D; --muted:#5E6764;
+  --hair:#DFE2DE; --hairStrong:#9AA19D; --danger:#A4372C; --onInk:#FFFFFF;
+  --hFill:#F2B233; --hOn:#2B1F06; --hText:#8A5C08; --hWash:#FBEBC6;
+  --glass:rgba(255,255,255,.72); --page:#E4E6E2; --menu:rgba(250,250,249,.96); --scrim:rgba(0,0,0,.28);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+    --hair:#2E3331; --hairStrong:#5A615E; --danger:#F0917F; --onInk:#0F1110;
+    --hFill:#D99B2B; --hOn:#2B1F06; --hText:#F2C060; --hWash:#2E2611;
+    --glass:rgba(40,44,42,.72); --page:#070808; --menu:rgba(44,48,46,.97); --scrim:rgba(0,0,0,.5);
+  }
+}
+:root[data-theme="dark"], .dark {
+  --ground:#0F1110; --surface:#1B1E1D; --surface2:#262A28; --ink:#F1F3F1; --muted:#A0A8A4;
+  --hair:#2E3331; --hairStrong:#5A615E; --danger:#F0917F; --onInk:#0F1110;
+  --hFill:#D99B2B; --hOn:#2B1F06; --hText:#F2C060; --hWash:#2E2611;
+  --glass:rgba(40,44,42,.72); --page:#070808; --menu:rgba(44,48,46,.97); --scrim:rgba(0,0,0,.5);
+}
+.dark, .light { color:var(--ink) }
+* { box-sizing:border-box }
+body { margin:0; background:var(--page); color:var(--ink); font:15px/20px -apple-system,'SF Pro Text',system-ui,'Helvetica Neue',Arial,sans-serif }
+.page { padding:32px; max-width:1720px }
+.intro h1 { margin:0 0 6px; font:700 30px/36px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.intro p { margin:4px 0; max-width:980px; color:var(--muted) }
+.intro b { color:var(--ink) }
+.themebar { margin:12px 0 0; display:flex; gap:8px }
+.themebar button { font:inherit; padding:6px 14px; border-radius:999px; border:1px solid var(--hair); background:var(--surface); color:var(--ink); cursor:pointer }
+h2.sec { margin:40px 0 6px; font:700 22px/28px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+p.secp { margin:0 0 14px; max-width:980px; color:var(--muted) }
+.grid { display:flex; flex-wrap:wrap; gap:28px 24px; align-items:flex-start }
+.board { width:390px }
+.board.se { width:375px }
+.board.web { width:1280px }
+.board > .cap { margin:0 0 8px; font-weight:600 }
+.board > .cap span { display:block; font-weight:400; color:var(--muted); font-size:13px; line-height:18px }
+.board > .cap em { font-style:normal; font-size:12px; padding:2px 8px; border-radius:999px; background:var(--ink); color:var(--onInk); margin-left:6px; vertical-align:1px }
+.board > .cap em.alt { background:var(--surface2); color:var(--ink) }
+.phone { width:390px; position:relative; overflow:hidden; background:var(--ground); color:var(--ink); border-radius:44px; outline:1px solid var(--hair); padding-bottom:28px }
+.phone.se { width:375px; border-radius:20px }
+.status { height:54px; display:flex; justify-content:space-between; align-items:center; padding:0 32px 0 40px; font-weight:600; font-size:16px }
+.se .status { height:24px; padding:0 12px; font-size:13px }
+.navrow { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:0 16px; min-height:44px }
+.glassbtn { height:44px; min-width:44px; padding:0 14px; border-radius:999px; background:var(--glass); box-shadow:0 1px 6px rgba(0,0,0,.08); display:inline-flex; align-items:center; justify-content:center; gap:4px; font-size:17px; justify-self:start }
+.navtitle { font-weight:600; font-size:17px }
+.largetitle { padding:4px 20px 0; font:700 34px/41px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.washsub { padding:2px 20px 0; font-size:17px; line-height:22px }
+.washsub + .washsub { color:var(--muted); font-size:15px; line-height:20px }
+.content { padding:12px 16px 0; display:flex; flex-direction:column; gap:16px }
+.seg { display:flex; background:var(--surface2); border-radius:12px; padding:2px; height:36px }
+.seg div { flex:1; display:flex; align-items:center; justify-content:center; font-size:15px; border-radius:10px; font-weight:500 }
+.seg div.on { background:var(--surface); font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.12) }
+.dark .seg div.on, :root[data-theme="dark"] .seg div.on { background:#3A3F3D }
+.card { background:var(--surface); border-radius:22px; padding:14px 16px 12px; display:flex; flex-direction:column; gap:8px }
+.head { display:flex; align-items:center; gap:8px; min-height:30px }
+.head .ht { flex:1; font-size:13px; line-height:18px; color:var(--muted) }
+.pill { height:30px; padding:0 10px 0 12px; border-radius:999px; background:var(--surface2); display:inline-flex; align-items:center; gap:4px; font-size:13px; font-weight:600; white-space:nowrap }
+.pill svg { opacity:.7 }
+.legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:13px; line-height:18px; color:var(--muted) }
+.legend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px }
+.sent { font-size:15px; line-height:20px }
+.note { font-size:13px; line-height:18px; color:var(--muted) }
+.note.pad { padding:0 16px }
+.note b { color:var(--ink); font-weight:600 }
+.label { font-size:13px; line-height:18px; color:var(--muted); padding:0 16px; margin-bottom:-10px; text-transform:none }
+.inset { background:var(--surface); border-radius:22px; overflow:hidden }
+.row { min-height:52px; padding:10px 16px; display:flex; align-items:center; gap:12px; position:relative }
+.row + .row::before { content:''; position:absolute; top:0; left:16px; right:0; border-top:.5px solid var(--hair) }
+.grow { flex:1; min-width:0 }
+.name { font-size:17px; line-height:22px }
+.meta { font-size:13px; line-height:18px; color:var(--muted) }
+.meta.warn { color:var(--ink) }
+.meta a, .link { color:var(--hText); text-decoration:none; font-weight:600 }
+.val { font-size:17px; font-variant-numeric:tabular-nums; color:var(--muted); text-align:right }
+.val.ink { color:var(--ink) }
+.field { min-width:96px; text-align:right; font-size:17px; font-variant-numeric:tabular-nums; color:var(--ink) }
+.field.empty { color:var(--hairStrong) }
+.field.focus { outline:2px solid var(--ink); outline-offset:4px; border-radius:6px }
+.unit { font-size:13px; color:var(--muted); width:44px }
+.chev { color:var(--muted) }
+.check { color:var(--ink); font-weight:700 }
+.tag { font-size:11px; font-weight:600; padding:1px 6px; border-radius:999px; background:var(--surface2); color:var(--ink); margin-left:6px; vertical-align:2px }
+.chip { display:inline-flex; align-items:center; height:34px; padding:0 12px; border-radius:10px; background:var(--surface2); font-size:17px }
+.radio { width:22px; height:22px; border-radius:50%; border:1.5px solid var(--hairStrong); flex:0 0 auto; display:flex; align-items:center; justify-content:center }
+.radio.on { border-color:var(--ink) }
+.radio.on::after { content:''; width:12px; height:12px; border-radius:50%; background:var(--ink) }
+.switch { width:51px; height:31px; border-radius:999px; background:var(--surface2); position:relative; flex:0 0 auto }
+.switch::after { content:''; position:absolute; top:2px; left:2px; width:27px; height:27px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25) }
+.switch.on { background:var(--ink) }
+.switch.on::after { left:22px }
+.btn { min-height:50px; border-radius:999px; display:flex; align-items:center; justify-content:center; font-weight:600; font-size:17px; padding:0 18px; text-align:center }
+.btn.primary { background:var(--hFill); color:var(--hOn) }
+.btn.quiet { background:var(--surface2); color:var(--ink) }
+.btn.plain { background:none; color:var(--ink); min-height:44px }
+.btn.sm { min-height:40px; font-size:15px; padding:0 14px; display:inline-flex }
+.btn.busy { opacity:.6 }
+.callout { background:var(--surface); border-radius:22px; padding:14px 16px; display:flex; flex-direction:column; gap:6px }
+.callout.wash { background:var(--hWash) }
+.callout .ct { font-weight:600; font-size:17px; line-height:22px }
+.callout .cb { font-size:15px; line-height:20px }
+.callout .cb.muted { color:var(--muted) }
+.callout .acts { display:flex; flex-direction:column; gap:8px; margin-top:6px }
+.callout .acts.row2 { flex-direction:row; flex-wrap:wrap }
+.sk { background:var(--surface2); border-radius:8px }
+.chart svg { display:block; overflow:visible }
+.buildbar { display:flex; height:14px; border-radius:4px; overflow:hidden; gap:2px }
+.part { display:flex; align-items:center; gap:10px; font-size:15px; line-height:20px }
+.part i { width:10px; height:10px; border-radius:3px; flex:0 0 auto }
+.part .pv { margin-left:auto; font-variant-numeric:tabular-nums }
+.part.off { color:var(--muted) }
+.part.off .pv { text-decoration:line-through }
+/* sheet + menu overlays */
+.overlay { position:absolute; inset:0; background:var(--scrim); z-index:5 }
+.sheet { position:absolute; left:0; right:0; bottom:0; top:62px; background:var(--ground); border-radius:14px 14px 0 0; z-index:6; display:flex; flex-direction:column }
+.grabber { width:36px; height:5px; border-radius:3px; background:var(--hairStrong); margin:6px auto 0; opacity:.6 }
+.sheethead { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:6px 16px; min-height:48px }
+.sheethead .l { justify-self:start; font-size:17px; color:var(--ink) }
+.search { margin:4px 16px 8px; height:40px; border-radius:12px; background:var(--surface2); display:flex; align-items:center; gap:8px; padding:0 12px; color:var(--muted); font-size:17px }
+.search.typed { color:var(--ink) }
+.sheetbody { padding:4px 16px 0; display:flex; flex-direction:column; gap:14px; overflow:hidden }
+.index { position:absolute; right:3px; top:190px; display:flex; flex-direction:column; font-size:10px; line-height:13px; font-weight:600; color:var(--hText); text-align:center; z-index:7 }
+.menu { position:absolute; z-index:6; width:286px; background:var(--menu); border-radius:14px; box-shadow:0 12px 40px rgba(0,0,0,.28); overflow:hidden; backdrop-filter:blur(20px) }
+.menu .mt { padding:10px 16px 8px; font-size:13px; color:var(--muted); border-bottom:.5px solid var(--hair) }
+.menu .mi { display:grid; grid-template-columns:22px 1fr; gap:4px; padding:10px 16px 10px 12px; position:relative }
+.menu .mi + .mi::before { content:''; position:absolute; top:0; left:0; right:0; border-top:.5px solid var(--hair) }
+.menu .mi .mn { font-size:17px; line-height:22px }
+.menu .mi .ms { grid-column:2; font-size:13px; line-height:17px; color:var(--muted) }
+.menu .mi.dis .mn, .menu .mi.dis .ms { color:var(--hairStrong) }
+.choices { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr)); gap:16px; max-width:1160px }
+.choice { background:var(--surface); border-radius:22px; padding:16px 18px }
+.choice h3 { margin:0 0 6px; font:700 17px/22px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.choice p { margin:4px 0; color:var(--muted) }
+.choice p b { color:var(--ink) }
+.flow { background:var(--surface); border-radius:22px; padding:18px 20px; max-width:1160px }
+.flow ol { margin:0; padding-left:20px }
+.flow li { margin:3px 0 }
+.flow li span { color:var(--muted) }
+.refs { margin:0; padding-left:18px; color:var(--muted); font-size:13px; line-height:18px; max-width:1160px }
+table.math { border-collapse:collapse; font-size:14px; background:var(--surface); border-radius:16px; overflow:hidden }
+table.math td, table.math th { padding:8px 14px; text-align:right; font-variant-numeric:tabular-nums; border-bottom:.5px solid var(--hair) }
+table.math th { font-weight:600; color:var(--muted); font-size:13px }
+table.math td:first-child, table.math th:first-child { text-align:left }
+/* larger text */
+.xl .name, .xl .val, .xl .field { font-size:21px; line-height:26px }
+.xl .meta, .xl .note, .xl .label { font-size:16px; line-height:21px }
+.xl .seg div { font-size:18px }
+.xl .row { flex-wrap:wrap; row-gap:2px }
+.xl .row .grow { flex-basis:100% }
+.xl .row .field { margin-left:auto }
+.xl .row .val { margin-left:auto }
+/* web */
+.webframe { width:1280px; background:var(--ground); color:var(--ink); border-radius:16px; outline:1px solid var(--hair); overflow:hidden; display:grid; grid-template-columns:240px 1fr; position:relative }
+.webside { background:var(--surface); border-right:.5px solid var(--hair); padding:18px 12px; display:flex; flex-direction:column; gap:2px; font-size:15px }
+.webside .ws { padding:9px 12px; border-radius:12px }
+.webside .ws.on { background:var(--surface2); font-weight:600 }
+.webside .wh { padding:4px 12px 10px; font:700 20px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.webmain { padding:20px 28px 28px; display:flex; flex-direction:column; gap:16px; position:relative }
+.crumb { font-size:13px; color:var(--muted) }
+.crumb a { color:var(--hText); text-decoration:none }
+.webtop { display:flex; align-items:center; gap:16px }
+.webtop h1 { margin:0; flex:1; font:700 28px/34px 'SF Pro Rounded',ui-rounded,Nunito,system-ui,sans-serif }
+.webcols { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:16px; align-items:start }
+.wfield { height:44px; border-radius:12px; background:var(--surface); outline:1px solid var(--hairStrong); display:flex; align-items:center; padding:0 12px; gap:8px; font-size:16px }
+.wfield.focus { outline:2px solid var(--ink) }
+.wlist { position:absolute; z-index:4; background:var(--surface); border-radius:14px; box-shadow:0 12px 40px rgba(0,0,0,.22); outline:1px solid var(--hair); overflow:hidden }
+.wlist .wo { padding:10px 14px; display:flex; gap:10px; align-items:center; font-size:15px }
+.wlist .wo.act { background:var(--surface2) }
+.wlist .wo small { color:var(--muted); font-size:13px }
+.wgrid { display:grid; grid-template-columns:200px 1fr 70px; gap:10px 14px; align-items:center }
+.wgrid label { font-size:15px }
+.wgrid .wfield { justify-content:flex-end; font-variant-numeric:tabular-nums }
+.wgrid .u { font-size:13px; color:var(--muted) }
+.wgrid .h { grid-column:2 / 4; font-size:13px; color:var(--muted); margin-top:-6px }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs></defs></svg>
+<div class="page">
+  <section class="intro">
+    <h1>Energie · Leverancier kiezen en wat er in de prijs zit, ronde 1 (APP-1443)</h1>
+    <p>Eric, 10 dec: <i>"Energieprijzen met btw en energiebelasting optioneel, en leveranciers kiezen zoals op epexprijzen.nl."</i> Binnen richting A: zelfde tokens, getallen in <b>ink</b>, groepskleur Huis alleen op de hoofdknop. Breidt §3 Prijzen, §4 Prijsbron en §6 Contract uit.</p>
+    <p><b>Nieuw:</b> bij Contract kies je je <b>leverancier uit een lijst</b> en Gather vult de inkoopvergoeding en energiebelasting in (omgerekend naar <b>zonder btw</b>, zoals Gather rekent) · bij Prijzen kies je <b>wat er in de prijs zit</b> · bij Prijsbron verdwijnt "Meer leveranciers: volgen later" en wijst een rij naar Contract.</p>
+    <p>Voorbeelddata: adres "Thuis", Zonneplan dynamisch, prijsbron EnergyZero. Nu: vrijdag 11 december 2026, 20:40. Tarieven en uurprijzen zijn die van epexprijzen.nl van vandaag.</p>
+    <div class="themebar"><button onclick="document.documentElement.dataset.theme='light'">Licht</button><button onclick="document.documentElement.dataset.theme='dark'">Donker</button><button onclick="delete document.documentElement.dataset.theme">Systeem</button></div>
+  </section>
+
+  <h2 class="sec">Open keuzes</h2>
+  <div class="choices">
+    <div class="choice">
+      <h3>1 · Wat kun je kiezen bij Prijzen?</h3>
+      <p><b>A (aanbevolen): drie standen.</b> <b>Alles erin</b> (standaard: wat je betaalt) · <b>Zonder btw</b> · <b>Zonder btw en energiebelasting</b> (marktprijs plus inkoopvergoeding). Elke stand is een getal dat je ergens terugziet: je rekening, een zakelijke prijs, de prijs op beurssites.</p>
+      <p><b>B: twee schakelaars</b>, btw en energiebelasting los aan of uit. Letterlijk wat je vroeg, maar geeft ook "energiebelasting zonder btw", een getal dat nergens op een rekening staat.</p>
+    </div>
+    <div class="choice">
+      <h3>2 · Waar staat de keuze?</h3>
+      <p><b>A (aanbevolen): een knop in de kop van de grafiekkaart</b>, "Alles erin ⌄", met een menu. Zelfde plek als kWh / € bij Verbruik. De knop zegt altijd wat het getal bevat.</p>
+      <p><b>B: een tweede segmentbalk</b> onder Vandaag / Morgen. Altijd zichtbaar, maar drie lange woorden passen slecht en twee balken onder elkaar lezen als twee filters.</p>
+    </div>
+    <div class="choice">
+      <h3>Vast, tenzij je iets anders wilt</h3>
+      <p><b>Leverancier</b> kies je in een blad met zoeken; elk product is een eigen rij (Frank Energie, Frank Energie · Slim terugleveren). <b>Andere leverancier</b> staat bovenaan en houdt zelf typen. Na kiezen zie je de bedragen, kun je ze aanpassen, en niets is bewaard tot <b>Bewaar</b>.</p>
+      <p><b>Overstappen of nieuwe tarieven</b>: kies je een andere leverancier op een lopend contract, dan stelt Gather een <b>nieuw contract vanaf een datum</b> voor, zodat eerdere maanden niet veranderen. De keuze bij Prijzen geldt alleen voor Prijzen, op dit toestel; horloge, melding en kosten blijven alles erin.</p>
+    </div>
+  </div>
+
+  <h2 class="sec">Reizen</h2>
+  <div class="flow">
+    <ol>
+      <li><b>Leverancier kiezen:</b> Energie › … › Contract › Dynamisch › rij <b>Leverancier</b> › blad met zoeken › Zonneplan <span>(of Andere leverancier)</span> › bedragen ingevuld met een notitie waar ze vandaan komen › eventueel aanpassen › <b>Bewaar</b></li>
+      <li><b>Overstappen:</b> lopend contract Vattenfall › Leverancier › Zonneplan › kaart "Overgestapt naar Zonneplan?" › <b>Nieuw contract vanaf een datum</b> <span>(datum kiezen, bedragen van Zonneplan staan er al)</span> › Bewaar · of "Nee, dit contract aanpassen" <span>(verandert ook eerdere maanden, zo staat het er)</span></li>
+      <li><b>Nieuwe tarieven per 1 januari:</b> Contract › Nieuw contract vanaf een datum › 1 januari › Leverancier › Zonneplan opnieuw kiezen › de nieuwe energiebelasting staat erin, met wat het was › Bewaar</li>
+      <li><b>Prijs zonder btw zien:</b> Energie › Prijzen › knop <b>Alles erin ⌄</b> › Zonder btw › grafiek, feiten, zin, kop en goedkoopste blok rekenen mee; de knop blijft staan op dit toestel</li>
+      <li><b>Prijsbron:</b> Energie › … › Prijsbron › rij <b>Leverancier · Zonneplan</b> › Contract</li>
+    </ol>
+  </div>
+
+  <h2 class="sec">Contract: leverancier kiezen</h2>
+  <p class="secp">Dynamisch contract. De rij Leverancier opent een blad; na kiezen staan naam, inkoopvergoeding en energiebelasting erin, zonder btw. Zonneplan noemt € 0,02 en € 0,11085 inclusief btw; Gather slaat € 0,01653 en € 0,09161 op (÷ 1,21, afgerond op 5 decimalen). Gas, vaste kosten en salderen blijven zoals nu.</p>
+  <div class="grid" id="g-contract"></div>
+
+  <h2 class="sec">Overstappen en nieuwe tarieven</h2>
+  <p class="secp">Een nieuwe leverancier of nieuwe tarieven horen in een nieuw contract vanaf een datum. Zo blijven eerdere maanden met hun eigen tarieven rekenen.</p>
+  <div class="grid" id="g-switch"></div>
+
+  <h2 class="sec">Prijzen: wat zit er in de prijs?</h2>
+  <p class="secp">Standaard alles erin. Kies je een andere stand, dan rekenen de kop, het onderschrift, de grafiek, de feiten, de zin en het goedkoopste blok allemaal met dezelfde basis, en zegt de knop wat erin zit. De opbouw blijft het hele bedrag tonen; wat niet meetelt staat doorgestreept.</p>
+  <div class="grid" id="g-prices"></div>
+
+  <h2 class="sec">Prijsbron</h2>
+  <p class="secp">"Meer leveranciers: volgen later" is weg. De prijsbron levert de marktprijs; je leverancier en zijn opslag staan in je contract.</p>
+  <div class="grid" id="g-feed"></div>
+
+  <h2 class="sec">Donker, Engels, klein scherm</h2>
+  <div class="grid" id="g-states"></div>
+
+  <h2 class="sec">Web</h2>
+  <p class="secp">Zelfde functies in de webindeling van de module. Leverancier is een zoekveld met een lijst (combobox, pijltjes en Enter); de prijsweergave een knop met een menu van drie keuzerondjes.</p>
+  <div class="grid" id="g-web"></div>
+
+  <h2 class="sec">Rekenvoorbeeld, Zonneplan, 18:00–19:00</h2>
+  <p class="secp">Marktprijs EnergyZero (zonder btw) € 0,21433. Contract: inkoopvergoeding € 0,01653, energiebelasting € 0,09161, btw 21%.</p>
+  <table class="math">
+    <tr><th>Stand</th><th>Markt</th><th>Inkoop</th><th>Energiebelasting</th><th>Btw</th><th>Per kWh</th></tr>
+    <tr><td>Alles erin</td><td>0,21433</td><td>0,01653</td><td>0,09161</td><td>0,06772</td><td><b>€ 0,390</b></td></tr>
+    <tr><td>Zonder btw</td><td>0,21433</td><td>0,01653</td><td>0,09161</td><td>—</td><td><b>€ 0,322</b></td></tr>
+    <tr><td>Zonder btw en energiebelasting</td><td>0,21433</td><td>0,01653</td><td>—</td><td>—</td><td><b>€ 0,231</b></td></tr>
+  </table>
+
+  <h2 class="sec">Referenties</h2>
+  <ul class="refs">
+    <li>epexprijzen.nl: leverancier kiezen in een lijst die opslag en energiebelasting invult; btw en energiebelasting aan of uit → het idee, niet de vorm. Bron van de lijst (34 leveranciers, met <code>provider_charge</code>, <code>energy_tax</code> en <code>spot_coefficient</code>).</li>
+    <li>iOS Instellingen › Algemeen › Taal en regio, en Contacten: lange lijst in een blad met zoekveld en index rechts → leveranciersblad.</li>
+    <li>Tibber en Frank Energie: één knop boven de prijsgrafiek die wisselt wat er getoond wordt → keuze 2A.</li>
+    <li>Gather Verbruik (APP-1313): kWh / € rechts in de kop van de grafiekkaart → dezelfde plek voor de prijsweergave.</li>
+  </ul>
+</div>
+
+<script>
+{ const q=new URLSearchParams(location.search).get('theme'); if (q) document.documentElement.dataset.theme=q; }
+// ---------- copy ----------
+const T = {
+  nl: {
+    contract:'Contract', back:'‹ Energie', backContract:'‹ Contract', kind:['Dynamisch','Vast'], groupContract:'Contract',
+    supplier:'Leverancier', validFrom:'Geldig vanaf', groupDynamic:'Stroom, bovenop de marktprijs',
+    markup:'Inkoopvergoeding', exportCredit:'Terugleververgoeding', exportCharge:'Terugleverkosten', tax:'Energiebelasting',
+    amountsNote:'Bedragen exclusief btw, zoals Gather rekent.',
+    filledFrom:(s,d)=>`Ingevuld van ${s}, ${d}. ${s} noemt <b>€&nbsp;0,02</b> inkoopvergoeding en <b>€&nbsp;0,11085</b> energiebelasting inclusief btw; hier staan ze zonder btw.`,
+    notSaved:'Nog niet bewaard.', save:'Bewaar', newContract:'Nieuw contract vanaf een datum', pick:'Kies je leverancier',
+    pickSub:'Gather vult de bedragen in', supplierSource:'Tarieven van epexprijzen.nl', listTitle:'Leverancier', cancel:'Annuleer',
+    searchPh:'Zoek een leverancier', other:'Andere leverancier', otherSub:'Typ de naam en bedragen zelf', listHead:'Dynamische contracten',
+    listFoot:'Tarieven van epexprijzen.nl. Gather neemt ze over in je contract; daarna veranderen ze daar niet vanzelf.',
+    pricesTitle:'Prijzen', nowLine:(p,b)=>`Stroom nu ${p} per kWh${b}`, srcLine:'Thuis · EnergyZero + Zonneplan',
+    today:'Vandaag', tomorrow:'Morgen', basis:{allIn:'Alles erin', exVat:'Zonder btw', bare:'Zonder btw en energiebelasting'},
+    basisShort:{allIn:'Alles erin', exVat:'Zonder btw', bare:'Zonder belasting'},
+    basisSuffix:{allIn:'', exVat:', zonder btw', bare:', zonder btw en energiebelasting'},
+    caption:{allIn:'Vrijdag 11 december, per kWh', exVat:'Vrijdag 11 december, per kWh', bare:'Vrijdag 11 december, per kWh'},
+    menuTitle:'Wat zit er in de prijs?',
+    menuSub:{allIn:'Wat je betaalt: markt, inkoop, energiebelasting en btw', exVat:'Zoals op een zakelijke rekening', bare:'Marktprijs plus inkoopvergoeding'},
+    legCheap:'Goedkoopste 3 uur', legNow:'Nu, 20:00', avg:'Gemiddeld', cheap:'Goedkoopste 3 uur', exp:'Duurste uur',
+    sentence:(n,a,m)=>`Prijs per uur vandaag. Nu ${n} cent. Goedkoopst 02:00 tot 05:00, gemiddeld ${a} cent. Duurst om 18:00, ${m} cent.`,
+    buildUp:p=>`Zo is ${p} opgebouwd`, partMarket:'Marktprijs (EnergyZero)', partMarkup:'Inkoopvergoeding Zonneplan', partTax:'Energiebelasting', partVat:'Btw 21%',
+    notCounted:{allIn:'', exVat:'In de grafiek zonder btw.', bare:'In de grafiek alleen marktprijs en inkoopvergoeding.'},
+    foot:{allIn:'Prijzen van EnergyZero met je contract van Zonneplan. Bedragen inclusief btw en energiebelasting.', exVat:'Prijzen van EnergyZero met je contract van Zonneplan. Zonder btw: je betaalt 21% meer.', bare:'Marktprijzen van EnergyZero plus de inkoopvergoeding van Zonneplan. Zonder btw en energiebelasting: wat je betaalt staat bij Alles erin.'},
+    sourceRow:'Prijsbron', sourceSub:'EnergyZero · opgehaald 13:31',
+  },
+  en: {
+    contract:'Contract', back:'‹ Energy', backContract:'‹ Contract', kind:['Dynamic','Fixed'], groupContract:'Contract',
+    supplier:'Supplier', validFrom:'Valid from', groupDynamic:'Electricity, on top of the market price',
+    markup:'Purchase fee', exportCredit:'Export credit', exportCharge:'Export charge', tax:'Energy tax',
+    amountsNote:'Amounts excl. VAT, as Gather calculates.',
+    filledFrom:(s,d)=>`Filled in from ${s}, ${d}. ${s} lists <b>€0.02</b> purchase fee and <b>€0.11085</b> energy tax incl. VAT; here they are excl. VAT.`,
+    notSaved:'Not saved yet.', save:'Save', newContract:'New contract from a date', pick:'Choose your supplier',
+    pickSub:'Gather fills in the amounts', supplierSource:'Rates from epexprijzen.nl', listTitle:'Supplier', cancel:'Cancel',
+    searchPh:'Search for a supplier', other:'Other supplier', otherSub:'Type the name and amounts yourself', listHead:'Dynamic contracts',
+    listFoot:'Rates from epexprijzen.nl. Gather copies them into your contract; after that they do not change by themselves.',
+    pricesTitle:'Prices', nowLine:(p,b)=>`Power now ${p} per kWh${b}`, srcLine:'Home · EnergyZero + Zonneplan',
+    today:'Today', tomorrow:'Tomorrow', basis:{allIn:'All in', exVat:'Excl. VAT', bare:'Excl. VAT and energy tax'},
+    basisShort:{allIn:'All in', exVat:'Excl. VAT', bare:'Excl. taxes'},
+    basisSuffix:{allIn:'', exVat:', excl. VAT', bare:', excl. VAT and energy tax'},
+    caption:{allIn:'Friday 11 December, per kWh', exVat:'Friday 11 December, per kWh', bare:'Friday 11 December, per kWh'},
+    menuTitle:'What does the price include?',
+    menuSub:{allIn:'What you pay: market, purchase fee, energy tax and VAT', exVat:'As on a business bill', bare:'Market price plus purchase fee'},
+    legCheap:'Cheapest 3 hours', legNow:'Now, 20:00', avg:'Average', cheap:'Cheapest 3 hours', exp:'Most expensive hour',
+    sentence:(n,a,m)=>`Price per hour today. Now ${n} cents. Cheapest 02:00 to 05:00, on average ${a} cents. Most expensive at 18:00, ${m} cents.`,
+    buildUp:p=>`What makes up ${p}`, partMarket:'Market price (EnergyZero)', partMarkup:'Markup Zonneplan', partTax:'Energy tax', partVat:'VAT 21%',
+    notCounted:{allIn:'', exVat:'The chart leaves out VAT.', bare:'The chart shows only the market price and purchase fee.'},
+    foot:{allIn:'Prices from EnergyZero with your Zonneplan contract. Amounts incl. VAT and energy tax.', exVat:'Prices from EnergyZero with your Zonneplan contract. Excl. VAT: you pay 21% more.', bare:'Market prices from EnergyZero plus the Zonneplan purchase fee. Excl. VAT and energy tax: what you pay is under All in.'},
+    sourceRow:'Price source', sourceSub:'EnergyZero · fetched 13:31',
+  }
+};
+
+// ---------- data: Friday 11 Dec 2026, 20:40, Zonneplan via epexprijzen.nl ----------
+const ALLIN=[0.3136,0.3126,0.3053,0.2973,0.2944,0.3066,0.3288,0.3602,0.3801,0.3758,0.3493,0.3196,0.3232,0.3222,0.3412,0.3598,0.3729,0.3882,0.3902,0.3886,0.3846,0.3815,0.3853,0.3709];
+const MARKUP=0.01653, TAX=0.09161, VAT=0.21;
+const MARKET=ALLIN.map(a=>(a-0.13085)/1.21);
+const BASIS={ allIn:ALLIN, exVat:ALLIN.map(a=>a/1.21), bare:MARKET.map(m=>m+MARKUP) };
+const TOP={ allIn:0.40, exVat:0.35, bare:0.25 };
+const NOWH=20, CHEAP=[2,3,4], PEAK=18;
+const avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
+
+const fmtE=(v,L,d=3)=> L===T.en ? '€'+v.toFixed(d) : '€ '+v.toFixed(d).replace('.',',');
+const fmtN=(v,L,d=5)=> L===T.en ? v.toFixed(d) : v.toFixed(d).replace('.',',');
+const ct=(v,L)=> { const s=(v*100).toFixed(1); return L===T.en? s : s.replace('.',','); };
+
+// ---------- parts ----------
+const chevDown = `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" style="fill:none;stroke:currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const statusBar = (time='20:40') => `<div class="status"><span>${time}</span><span><svg width="27" height="13" viewBox="0 0 27 13" aria-hidden="true"><rect x=".5" y=".5" width="23" height="12" rx="3.5" style="fill:none;stroke:currentColor;opacity:.4"/><rect x="2" y="2" width="17" height="9" rx="2" style="fill:currentColor"/><rect x="24.5" y="4.5" width="1.5" height="4" rx=".75" style="fill:currentColor;opacity:.4"/></svg></span></div>`;
+const nav = (back, title) => `<div class="navrow"><span class="glassbtn">${back}</span><span class="navtitle">${title}</span><span></span></div>`;
+const seg = (opts, on) => `<div class="seg">${opts.map(x=>`<div class="${x===on?'on':''}">${x}</div>`).join('')}</div>`;
+const label = t => `<div class="label">${t}</div>`;
+const inset = rows => `<div class="inset">${rows.join('')}</div>`;
+const numRow = (name, value, unit, {meta='', empty=false, focus=false, tag=''}={}) =>
+  `<div class="row"><div class="grow"><div class="name">${name}${tag?`<span class="tag">${tag}</span>`:''}</div>${meta?`<div class="meta">${meta}</div>`:''}</div><span class="field ${empty?'empty':''} ${focus?'focus':''}">${value}</span><span class="unit">${unit}</span></div>`;
+const linkRow = (name, value, {meta='', chev=true, valInk=false}={}) =>
+  `<div class="row"><div class="grow"><div class="name">${name}</div>${meta?`<div class="meta">${meta}</div>`:''}</div>${value?`<span class="val ${valInk?'ink':''}">${value}</span>`:''}${chev?'<span class="chev">›</span>':''}</div>`;
+function phone(inner, {title, back, wash=false, se=false, xl=false, overlay='', time, large=''}={}) {
+  const top = `${statusBar(time)}${nav(back,title)}${large}`;
+  return `<div class="phone ${se?'se':''} ${xl?'xl':''}">${wash?`<div style="background:var(--hWash);padding-bottom:14px">${top}</div>`:top}<div class="content">${inner}</div>${overlay}</div>`;
+}
+function board(target, title, sub, html, {tag='', alt=false, theme='', cls=''}={}) {
+  const el = document.createElement('div');
+  el.className = `board ${cls}`;
+  el.innerHTML = `<div class="cap">${title}${tag?`<em class="${alt?'alt':''}">${tag}</em>`:''}<span>${sub}</span></div><div class="${theme}">${html}</div>`;
+  document.getElementById(target).appendChild(el);
+}
+
+// ---------- Contract ----------
+/* opts: L, supplier ('Zonneplan'|null|'other'), product, markup, tax, note (html), edited, banner (html), title, dateLabel, saveBusy, earlier */
+function contractScreen(o={}) {
+  const L=o.L||T.nl;
+  const sup = o.supplier;
+  const supRow = sup==='other'
+    ? `<div class="row"><div class="grow"><div class="name">${L.supplier}</div><div class="meta">${L.other} · <a href="#">${L===T.en?'Choose from the list':'Kies uit de lijst'}</a></div></div><span class="field ${o.otherName?'':'empty'} ${o.otherFocus?'focus':''}">${o.otherName||(L===T.en?'Name':'Naam')}</span></div>`
+    : sup
+      ? linkRow(L.supplier, sup + (o.product?` · ${o.product}`:''), {meta:o.supMeta ?? L.supplierSource+', '+(o.dateLabel||'11 dec 2026'), valInk:true})
+      : linkRow(L.supplier, '', {meta:L.pickSub, chev:true}).replace('<div class="name">'+L.supplier+'</div>', `<div class="name">${L.pick}</div>`);
+  const dateRow = `<div class="row"><div class="grow"><div class="name">${L.validFrom}</div></div><span class="chip">${o.validFrom||(L===T.en?'1 Mar 2026':'1 mrt 2026')}</span></div>`;
+  const mk = o.markup ?? (sup && sup!=='other' ? fmtN(MARKUP,L) : '');
+  const tx = o.tax ?? (sup && sup!=='other' ? fmtN(TAX,L) : '');
+  const dyn = [
+    numRow(L.markup, mk||'0,00000', '€/kWh', {empty:!mk, meta:o.markupMeta||'', tag:o.markupTag||''}),
+    numRow(L.exportCredit, o.exportCredit||fmtN(0,L), '€/kWh', {empty:!o.exportCredit && !sup}),
+    numRow(L.exportCharge, fmtN(0,L), '€/kWh', {empty:!sup}),
+    numRow(L.tax, tx||'0,00000', '€/kWh', {empty:!tx, meta:o.taxMeta||''}),
+  ];
+  const parts = [
+    o.hideKind ? '' : seg(L.kind, L.kind[0]),
+    label(L.groupContract),
+    inset([supRow, dateRow]),
+    o.banner||'',
+    label(L.groupDynamic),
+    inset(dyn),
+    `<div class="note pad">${o.note || L.amountsNote}</div>`,
+    o.tail ?? `${label(L===T.en?'Gas':'Gas')}${inset([numRow(L===T.en?'Purchase fee':'Inkoopvergoeding', fmtN(0.05,L), '€/m³'), numRow(L.tax, fmtN(0.57816,L), '€/m³')])}`,
+    o.saveArea ?? `<div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">${o.dirty?`<div class="note" style="text-align:center">${L.notSaved}</div>`:''}<div class="btn primary ${o.saveBusy?'busy':''}">${o.saveBusy?(L===T.en?'Saving…':'Bewaren…'):L.save}</div>${o.noNew?'':`<div class="btn plain">${L.newContract}</div>`}</div>`,
+    o.earlier||'',
+  ];
+  return phone(parts.join(''), {title:o.title||L.contract, back:o.back||L.back, overlay:o.overlay||'', se:o.se, xl:o.xl, time:o.time});
+}
+
+// supplier sheet
+const PROVIDERS = [['ANWB Energie'],['Budget Energie'],['Coolblue Energie'],['DELTA Energie'],['easyEnergy'],['Eneco'],['Energie VanOns'],['Energiedirect'],['Energiek'],['EnergyZero'],['Engie'],['Essent'],['Frank Energie'],['Frank Energie','Slim terugleveren'],['Greenchoice'],['Groenpand'],['Hegg'],['Innova'],['LiveEnergy'],['Mega'],['NextEnergy'],['Noord Energie'],['Oxxio'],['PowerPeers'],['Pure Energie'],['Quatt Energy'],['SamenOm'],['SamSam'],['Sunergy'],['Tibber'],['TinQE','DynamischSlim'],['VandeBron'],['Vattenfall'],['Zonneplan']];
+function sheet(o={}) {
+  const L=o.L||T.nl;
+  let body;
+  if (o.state==='loading') {
+    body = `${inset([`<div class="row"><div class="grow"><div class="name">${L.other}</div><div class="meta">${L.otherSub}</div></div><span class="chev">›</span></div>`])}
+      <div class="label" style="margin-bottom:-8px">${L.listHead}</div>
+      <div class="inset" aria-label="${L===T.en?'Loading':'Laden'}">${[62,48,70,55,66,44,58,50].map(w=>`<div class="row"><div class="sk" style="width:${w}%;height:16px"></div></div>`).join('')}</div>`;
+  } else if (o.state==='error') {
+    body = `${inset([`<div class="row"><div class="grow"><div class="name">${L.other}</div><div class="meta">${L.otherSub}</div></div><span class="chev">›</span></div>`])}
+      <div class="callout"><div class="ct">De lijst is nu niet te bereiken</div><div class="cb muted">epexprijzen.nl antwoordt niet. Probeer het zo opnieuw, of kies Andere leverancier en typ de bedragen van je contract.</div><div class="acts row2"><span class="btn quiet sm">Opnieuw proberen</span></div></div>`;
+  } else {
+    const items = o.filter ? PROVIDERS.filter(p=>p[0].toLowerCase().startsWith(o.filter.toLowerCase())) : PROVIDERS.slice(o.from||0, (o.from||0)+11);
+    body = `${o.filter?'':inset([`<div class="row"><div class="grow"><div class="name">${L.other}</div><div class="meta">${L.otherSub}</div></div><span class="chev">›</span></div>`])}
+      <div class="label" style="margin-bottom:-8px">${o.filter?(L===T.en?'2 suppliers':'2 leveranciers'):L.listHead}</div>
+      ${inset(items.map(p=>`<div class="row" style="min-height:${p[1]?52:46}px"><div class="grow"><div class="name">${p[0]}</div>${p[1]?`<div class="meta">${p[1]}</div>`:''}</div>${o.chosen===p.join('|')?'<span class="check">✓</span>':''}</div>`))}
+      ${o.filter?`<div class="note pad">${L.listFoot}</div>`:''}`;
+  }
+  const idx = o.state || o.filter ? '' : `<div class="index">${'ABCDEFGHILMNOPQSTVZ'.split('').map(c=>`<span>${c}</span>`).join('')}</div>`;
+  return `<div class="overlay"></div><div class="sheet"><div class="grabber"></div><div class="sheethead"><span class="l">${L.cancel}</span><span class="navtitle">${L.listTitle}</span><span></span></div>
+    <div class="search ${o.filter?'typed':''}"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" style="fill:none;stroke:currentColor" stroke-width="1.8"/><path d="M11 11l3.5 3.5" style="stroke:currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>${o.filter||L.searchPh}</div>
+    <div class="sheetbody">${body}</div>${idx}</div>`;
+}
+
+const earlierList = (L, rows) => `${label(L===T.en?'Earlier contracts':'Eerdere contracten')}${inset(rows.map(([a,b])=>linkRow(a,'',{meta:b, chev:false})))}<div class="note pad">${L===T.en?'New rates on 1 January? Start a new contract from that date. Earlier months keep their own rates.':'Nieuwe tarieven per 1 januari? Begin een nieuw contract vanaf die datum. Oude maanden blijven met hun eigen tarieven rekenen.'}</div>`;
+
+// 1. picked
+board('g-contract','Contract · Zonneplan gekozen','Na kiezen: naam en twee bedragen ingevuld, zonder btw. De notitie zegt waar ze vandaan komen en wat Zonneplan zelf noemt. Nog niet bewaard.',
+  contractScreen({supplier:'Zonneplan', dirty:true, note:T.nl.filledFrom('Zonneplan','11 december 2026')}), {tag:'hoofdscherm'});
+// 2. sheet list
+board('g-contract','Leverancier · lijst','Blad met zoekveld, Andere leverancier bovenaan, 34 leveranciers op naam met index. Elk product een eigen rij: Frank Energie en Frank Energie · Slim terugleveren.',
+  contractScreen({supplier:'Zonneplan', overlay:sheet({from:5, chosen:'Zonneplan'})}));
+// 3. sheet search
+board('g-contract','Leverancier · zoeken "fr"','Zoeken filtert terwijl je typt. Twee producten van Frank Energie, elk met hun eigen bedragen.',
+  contractScreen({supplier:null, overlay:sheet({filter:'Fr'})}));
+// 4. loading
+board('g-contract','Leverancier · laden','Gather vraagt de lijst pas op als je het blad opent. Andere leverancier werkt meteen.',
+  contractScreen({supplier:null, overlay:sheet({state:'loading'})}));
+// 5. error
+board('g-contract','Leverancier · lijst niet bereikbaar','Zegt waarom en wat je kunt doen. Zelf typen blijft werken.',
+  contractScreen({supplier:null, overlay:sheet({state:'error'})}));
+// 6. edited by hand
+board('g-contract','Bedrag zelf aangepast','Na kiezen veranderde je de inkoopvergoeding. Het label "aangepast" en wat Zonneplan noemt, met Terugzetten.',
+  contractScreen({supplier:'Zonneplan', dirty:true, markup:'0,01800', markupTag:'aangepast', markupMeta:'Zonneplan: 0,01653 · <a href="#">Terugzetten</a>',
+    note:'Ingevuld van Zonneplan, 11 december 2026, daarna zelf aangepast. '+T.nl.amountsNote}));
+// 7. other supplier
+board('g-contract','Andere leverancier','Naam en bedragen zelf. De notitie helpt met de btw: staat er inclusief btw op je contract, deel dan door 1,21.',
+  contractScreen({supplier:'other', otherName:'Energie Coöperatie Delft', markup:'', tax:'', dirty:true,
+    note:'Bedragen exclusief btw. Staat er inclusief btw op je contract, deel dan door 1,21: € 0,02 wordt € 0,01653.'}));
+// 8. unexpected answer / coefficient
+board('g-contract','Leverancier · tarieven niet over te nemen','TinQE rekent met de marktprijs keer 1,08 (spot_coefficient). Gather neemt alleen de naam over en zegt waarom; de bedragen typ je zelf.',
+  contractScreen({supplier:'TinQE', product:'DynamischSlim', supMeta:'Bedragen niet overgenomen', markup:'', tax:'', dirty:true,
+    banner:`<div class="callout"><div class="ct">Typ de bedragen van TinQE zelf</div><div class="cb muted">TinQE rekent met de marktprijs keer 1,08. Dat kan Gather niet: het telt de marktprijs één keer. Typ de bedragen van je contract, zonder btw.</div></div>`}));
+
+// ---------- switching ----------
+board('g-switch','Overstappen · andere leverancier op een lopend contract','Je contract met Vattenfall loopt sinds 1 maart. Je koos Zonneplan. Opslaan zou ook maart t/m november veranderen, dus stelt Gather een nieuw contract voor.',
+  contractScreen({supplier:'Zonneplan', dirty:true, tail:'', saveArea:'',
+    banner:`<div class="callout wash"><div class="ct">Overgestapt naar Zonneplan?</div><div class="cb">Je contract met Vattenfall loopt sinds 1 maart 2026. Begin een nieuw contract vanaf de dag dat je overstapte, dan blijven de maanden ervoor met Vattenfall rekenen.</div><div class="acts"><span class="btn primary">Nieuw contract vanaf een datum</span><span class="btn quiet">Nee, dit contract aanpassen</span></div><div class="note">"Nee" verandert ook de maanden sinds 1 maart.</div></div>`}), {tag:'aanbevolen'});
+board('g-switch','Overstappen · nieuw contract','Na "Nieuw contract vanaf een datum": Zonneplan en zijn bedragen staan er al, de datum is vandaag en te wijzigen. Vattenfall staat onder Eerdere contracten zodra je bewaart.',
+  contractScreen({supplier:'Zonneplan', title:'Nieuw contract', back:'‹ Contract', hideKind:false, validFrom:'1 dec 2026', dirty:true, noNew:true, tail:'',
+    note:T.nl.filledFrom('Zonneplan','11 december 2026'),
+    saveArea:`<div style="display:flex;flex-direction:column;gap:8px;margin-top:4px"><div class="btn primary">Bewaar</div><div class="btn plain">Huidig contract houden</div></div>`,
+    earlier:earlierList(T.nl,[['Vattenfall, dynamisch','1 maart t/m 30 november 2026']])}));
+board('g-switch','Nieuwe tarieven per 1 januari','2 januari 2027. Nieuw contract vanaf 1 januari, Zonneplan opnieuw gekozen: de nieuwe energiebelasting staat erin met wat het was. (Bedrag 2027 is een voorbeeld.)',
+  contractScreen({supplier:'Zonneplan', title:'Nieuw contract', back:'‹ Contract', validFrom:'1 jan 2027', time:'09:12', dateLabel:'2 jan 2027', dirty:true, noNew:true, tail:'',
+    tax:'0,08678', taxMeta:'Was 0,09161 in je vorige contract',
+    note:'Ingevuld van Zonneplan, 2 januari 2027. Energiebelasting is veranderd. '+T.nl.amountsNote,
+    saveArea:`<div style="display:flex;flex-direction:column;gap:8px;margin-top:4px"><div class="btn primary">Bewaar</div><div class="btn plain">Huidig contract houden</div></div>`,
+    earlier:earlierList(T.nl,[['Zonneplan, dynamisch','1 december t/m 31 december 2026'],['Vattenfall, dynamisch','1 maart t/m 30 november 2026']])}));
+
+// ---------- Prices ----------
+function priceChart(basis, {w=326, up=150, touched=null}={}) {
+  const v=BASIS[basis], top=TOP[basis], n=24, gap=3, bw=(w-gap*(n-1))/n;
+  let s=`<svg width="${w}" height="${up+20}" viewBox="0 0 ${w} ${up+20}" aria-hidden="true">`;
+  const pad=14, inner=up-pad;
+  [1,0.5].forEach(f=>{ const y=up-f*inner+.5; s+=`<line x1="0" x2="${w}" y1="${y}" y2="${y}" style="stroke:var(--hair)" stroke-dasharray="2 3"/><text x="${w}" y="${y-3}" text-anchor="end" style="fill:var(--muted);font:10px -apple-system,system-ui,sans-serif">${(top*f*100).toFixed(0)} ct</text>`; });
+  v.forEach((p,i)=>{ const x=i*(bw+gap), h=p/top*inner;
+    if (i===NOWH) s+=`<rect x="${x+1}" y="${up-h+1}" width="${bw-2}" height="${h-1}" rx="2" style="fill:none;stroke:var(--ink)" stroke-width="2"/>`;
+    else s+=`<rect x="${x}" y="${up-h}" width="${bw}" height="${h}" rx="2" style="fill:var(--${CHEAP.includes(i)?'ink':'hairStrong'})"/>`;
+  });
+  s+=`<line x1="0" x2="${w}" y1="${up+.5}" y2="${up+.5}" style="stroke:var(--hairStrong)"/>`;
+  [[0,'00'],[6,'06'],[12,'12'],[18,'18'],[24,'24']].forEach(([i,t])=>{ const x=Math.min(w-8,Math.max(8,i*(bw+gap)-(i>=n?gap:0)+(i<n?bw/2:0))); s+=`<text x="${x}" y="${up+16}" text-anchor="middle" style="fill:var(--muted);font:11px -apple-system,system-ui,sans-serif">${t}</text>`; });
+  return s+'</svg>';
+}
+function buildUp(L, basis, w=326) {
+  const m=MARKET[NOWH], vat=(m+MARKUP+TAX)*VAT, tot=m+MARKUP+TAX+vat;
+  const parts=[['ink',L.partMarket,m,true],['hText',L.partMarkup,MARKUP,true],['muted',L.partTax,TAX,basis!=='bare'],['hairStrong',L.partVat,vat,basis==='allIn']];
+  return `<div class="card"><div class="sent" style="font-weight:600">${L.buildUp(fmtE(tot,L))}</div>
+    <div class="buildbar">${parts.map(([c,,v,on])=>`<div style="width:${(v/tot*100).toFixed(1)}%;background:var(--${c});opacity:${on?1:.3}"></div>`).join('')}</div>
+    ${parts.map(([c,l,v,on])=>`<div class="part ${on?'':'off'}"><i style="background:var(--${c});opacity:${on?1:.3}"></i>${l}<span class="pv">${fmtE(v,L,5)}</span></div>`).join('')}
+    ${L.notCounted[basis]?`<div class="note">${L.notCounted[basis]}</div>`:''}</div>`;
+}
+function menu(L, on, {top=330, right=24, tibber=false}={}) {
+  const keys=['allIn','exVat','bare'];
+  return `<div class="menu" style="top:${top}px;right:${right}px"><div class="mt">${L.menuTitle}</div>${keys.map(k=>{ const dis = tibber && k==='bare';
+    return `<div class="mi ${dis?'dis':''}"><span class="check">${k===on?'✓':''}</span><span class="mn">${L.basis[k]}</span><span class="ms">${dis?(L===T.en?'Tibber does not give the energy tax separately':'Tibber geeft de energiebelasting niet los'):L.menuSub[k]}</span></div>`; }).join('')}</div>`;
+}
+function pricesScreen(o={}) {
+  const L=o.L||T.nl, b=o.basis||'allIn', v=BASIS[b];
+  const now=v[NOWH], cheapAvg=avg(CHEAP.map(i=>v[i])), peak=v[PEAK], dayAvg=avg(v);
+  const large = `<div class="largetitle">${L.pricesTitle}</div><div class="washsub">${o.market? (L===T.en?`Market price now ${fmtE(MARKET[NOWH],L)} per kWh`:`Marktprijs nu ${fmtE(MARKET[NOWH],L)} per kWh`) : L.nowLine(fmtE(now,L), L.basisSuffix[b])}</div><div class="washsub">${o.tibber?(L===T.en?'Home · Tibber':'Thuis · Tibber'):o.market?(L===T.en?'Home · EnergyZero':'Thuis · EnergyZero'):L.srcLine}</div>`;
+  const pill = o.market ? '' : `<span class="pill" role="button" aria-label="${L.menuTitle} ${L.basis[b]}">${L.basisShort[b]} ${chevDown}</span>`;
+  const caption = o.market ? (L===T.en?'Friday 11 December, market price per kWh':'Vrijdag 11 december, marktprijs per kWh') : L.caption[b];
+  const marketSentence = L===T.en ? 'Price per hour today. Now 21.0 cents. Cheapest 02:00 to 05:00, on average 13.9 cents. Most expensive at 18:00, 21.4 cents.' : 'Prijs per uur vandaag. Nu 21,0 cent. Goedkoopst 02:00 tot 05:00, gemiddeld 13,9 cent. Duurst om 18:00, 21,4 cent.';
+  const parts = [
+    seg([L.today, L.tomorrow], L.today),
+    `<div class="card"><div class="head"><span class="ht">${caption}</span>${pill}</div><figure class="chart" style="margin:0" aria-label="${o.market?marketSentence:L.sentence(ct(now,L),ct(cheapAvg,L),ct(peak,L))}">${o.market?priceChartMarket():priceChart(b)}</figure>
+      <div class="legend"><span><i style="background:var(--ink)"></i>${L.legCheap}</span><span><i style="border:2px solid var(--ink)"></i>${L.legNow}</span></div>
+      <div class="sent">${o.market?marketSentence:L.sentence(ct(now,L),ct(cheapAvg,L),ct(peak,L))}</div>
+      ${o.market?`<div class="note">${o.fixed?'Marktprijzen, exclusief btw en energiebelasting. Je contract heeft vaste tarieven, dus deze betaal je niet.':'Marktprijzen, exclusief btw en energiebelasting. Kies je leverancier bij Contract om te zien wat je betaalt.'}</div>`:''}</div>`,
+    inset(o.market ? [linkRow(L.avg, fmtE(avg(MARKET),L),{chev:false,valInk:true}), linkRow(L.cheap, '02:00–05:00 · '+fmtE(avg(CHEAP.map(i=>MARKET[i])),L),{chev:false,valInk:true}), linkRow(L.exp,'18:00 · '+fmtE(MARKET[PEAK],L),{chev:false,valInk:true})]
+      : [linkRow(L.avg, fmtE(dayAvg,L),{chev:false,valInk:true}), linkRow(L.cheap, '02:00–05:00 · '+fmtE(cheapAvg,L),{chev:false,valInk:true}), linkRow(L.exp,'18:00 · '+fmtE(peak,L),{chev:false,valInk:true})]),
+    o.tibber ? `<div class="card"><div class="sent" style="font-weight:600">${L===T.en?'What makes up the price':'Zo is de prijs opgebouwd'}</div><div class="sent">${o.basis==='exVat'?'Tibber geeft één prijs met alles erin. Zonder btw rekent Gather terug: de prijs gedeeld door 1,21. Energiebelasting geeft Tibber niet los, dus die stand kan hier niet.':'Tibber geeft één prijs met alles erin, dus er zijn geen delen om te tonen. Zonder btw kan wel: Gather deelt dan door 1,21.'}</div></div>`
+      : o.market ? '' : buildUp(L,b),
+    `<div class="note pad">${o.tibber?'Je eigen contractprijs, van Tibber. '+(b==='exVat'?'Zonder btw: je betaalt 21% meer.':'Alles zit erin.'):o.market?'Marktprijzen van EnergyZero, exclusief btw en energiebelasting.':L.foot[b]}</div>`,
+    inset([linkRow(L.sourceRow, '', {meta:o.tibber?'Tibber · opgehaald 13:30':L.sourceSub})]),
+  ];
+  return phone(parts.join(''), {title:'', back:L.back, wash:true, large, overlay:o.overlay||'', se:o.se});
+}
+function priceChartMarket(w=326, up=150) {
+  const top=0.25, n=24, gap=3, bw=(w-gap*(n-1))/n;
+  let s=`<svg width="${w}" height="${up+20}" aria-hidden="true">`;
+  const pad=14, inner=up-pad;
+  [1,0.5].forEach(f=>{ const y=up-f*inner+.5; s+=`<line x1="0" x2="${w}" y1="${y}" y2="${y}" style="stroke:var(--hair)" stroke-dasharray="2 3"/><text x="${w}" y="${y-3}" text-anchor="end" style="fill:var(--muted);font:10px system-ui,sans-serif">${(top*f*100).toFixed(0)} ct</text>`; });
+  MARKET.forEach((p,i)=>{ const x=i*(bw+gap), h=p/top*inner;
+    s+= i===NOWH ? `<rect x="${x+1}" y="${up-h+1}" width="${bw-2}" height="${h-1}" rx="2" style="fill:none;stroke:var(--ink)" stroke-width="2"/>` : `<rect x="${x}" y="${up-h}" width="${bw}" height="${h}" rx="2" style="fill:var(--${CHEAP.includes(i)?'ink':'hairStrong'})"/>`; });
+  s+=`<line x1="0" x2="${w}" y1="${up+.5}" y2="${up+.5}" style="stroke:var(--hairStrong)"/>`;
+  [[0,'00'],[6,'06'],[12,'12'],[18,'18'],[24,'24']].forEach(([i,t])=>{ const x=Math.min(w-8,Math.max(8,i*(bw+gap)+(i<n?bw/2:-gap))); s+=`<text x="${x}" y="${up+16}" text-anchor="middle" style="fill:var(--muted);font:11px system-ui,sans-serif">${t}</text>`; });
+  return s+'</svg>';
+}
+
+board('g-prices','Prijzen · alles erin (standaard)','Zoals nu, met de knop "Alles erin ⌄" rechts in de kop van de grafiekkaart.', pricesScreen(), {tag:'hoofdscherm'});
+board('g-prices','Prijzen · menu open','Native menu (iOS UIMenu, Android dropdown): drie standen met wat erin zit. Het vinkje staat bij de huidige.', pricesScreen({overlay:`<div class="overlay" style="background:transparent"></div>${menu(T.nl,'allIn',{top:300})}`}));
+board('g-prices','Prijzen · zonder btw','Kop, onderschrift, grafiek (schaal 35 ct), feiten, zin en goedkoopste blok rekenen zonder btw. In de opbouw is de btw doorgestreept.', pricesScreen({basis:'exVat'}));
+board('g-prices','Prijzen · zonder btw en energiebelasting','Marktprijs plus inkoopvergoeding. De knop zegt "Zonder belasting"; de kop zegt het voluit.', pricesScreen({basis:'bare'}));
+board('g-prices','Keuze 1B · twee schakelaars','Alternatief: een blad met btw en energiebelasting los aan of uit. Geeft ook de combinatie "energiebelasting zonder btw".',
+  pricesScreen({overlay:`<div class="overlay"></div><div class="sheet" style="top:auto;height:330px"><div class="grabber"></div><div class="sheethead"><span class="l">Klaar</span><span class="navtitle">Wat zit erin?</span><span></span></div><div class="sheetbody">${inset([`<div class="row"><div class="grow"><div class="name">Btw</div><div class="meta">21% over alles</div></div><span class="switch on"></span></div>`,`<div class="row"><div class="grow"><div class="name">Energiebelasting</div><div class="meta">€ 0,09161 per kWh, zonder btw</div></div><span class="switch"></span></div>`])}<div class="note pad">Marktprijs en inkoopvergoeding tellen altijd mee. Nu: btw zonder energiebelasting, een prijs die op geen rekening staat.</div></div></div>`}), {tag:'alternatief', alt:true});
+board('g-prices','Prijzen · met Tibber','Tibber geeft één totaal. Alles erin en Zonder btw (÷ 1,21) kunnen; "Zonder btw en energiebelasting" staat grijs met de reden.',
+  pricesScreen({tibber:true, overlay:`<div class="overlay" style="background:transparent"></div>${menu(T.nl,'allIn',{top:300, tibber:true})}`}));
+board('g-prices','Prijzen · zonder dynamisch contract','Geen contract of een vast contract: marktprijs zonder btw en energiebelasting, zoals nu. Geen knop, want er valt niets op te tellen; de notitie wijst naar Contract.',
+  pricesScreen({market:true}));
+
+// ---------- Price source ----------
+function feedScreen(o={}) {
+  const L=o.L||T.nl, en=L===T.en;
+  const radios=[['EnergyZero',en?'Market price per quarter hour. No key needed.':'Marktprijs per kwartier. Geen sleutel nodig.'],['ENTSO-E',en?'Official European market price. Own token.':'Officiële Europese marktprijs. Eigen token.'],['Tibber',en?'Your own contract price. Own API key.':'Je eigen contractprijs. Eigen API-sleutel.']];
+  const on=o.on||'EnergyZero';
+  return phone([
+    `<div class="note pad" style="font-size:15px;line-height:20px">${en?'Where does the market price come from?':'Waar komt de marktprijs vandaan?'}</div>`,
+    label(en?'Price source':'Prijsbron'),
+    inset(radios.map(([n,m])=>`<div class="row"><span class="radio ${n===on?'on':''}"></span><div class="grow"><div class="name">${n}</div><div class="meta">${m}</div></div></div>`)),
+    label(en?'Supplier':'Leverancier'),
+    inset([o.none ? linkRow(en?'Choose your supplier':'Kies je leverancier','',{meta:en?'Under Contract, with its markup and energy tax':'Bij Contract, met zijn inkoopvergoeding en energiebelasting'})
+      : linkRow('Zonneplan', '', {meta: on==='Tibber' ? (en?'Tibber gives your contract price itself':'Tibber geeft je contractprijs zelf') : (en?'Dynamic · markup and energy tax in your contract':'Dynamisch · inkoopvergoeding en energiebelasting in je contract')})]),
+    `<div class="note pad">${on==='Tibber' ? (en?'With Tibber, Gather uses your contract only for gas and fixed costs.':'Met Tibber gebruikt Gather je contract alleen voor gas en vaste kosten.') : (en?'The price source gives the market price. Gather adds what is in your contract: the supplier, its markup and the energy tax.':'De prijsbron levert de marktprijs. Gather telt erbij op wat in je contract staat: je leverancier, zijn inkoopvergoeding en de energiebelasting.')}</div>`,
+    `<div class="note pad">${en?'Gather fetches prices once a day, around 13:30.':'Gather haalt de prijzen één keer per dag op, rond 13:30. Lukt dat niet, dan staat hier wanneer het voor het laatst goed ging.'}</div>`,
+  ].join(''), {title:en?'Price source':'Prijsbron', back:en?'‹ Energy':'‹ Energie'});
+}
+board('g-feed','Prijsbron · met Zonneplan','"Meer leveranciers" is weg. Onder de bronnen een rij naar je leverancier bij Contract.', feedScreen(), {tag:'hoofdscherm'});
+board('g-feed','Prijsbron · nog geen leverancier','Zonder contract wijst de rij naar Contract om er een te kiezen.', feedScreen({none:true}));
+board('g-feed','Prijsbron · Tibber gekozen','Met Tibber zegt de rij dat Tibber de contractprijs zelf geeft.', feedScreen({on:'Tibber'}));
+
+// ---------- states ----------
+board('g-states','Donker · Contract, Zonneplan gekozen','Groepskleur alleen op Bewaar; getallen blijven ink.', contractScreen({supplier:'Zonneplan', dirty:true, note:T.nl.filledFrom('Zonneplan','11 december 2026')}), {theme:'dark'});
+board('g-states','Donker · Prijzen, zonder btw','De doorgestreepte btw blijft leesbaar.', pricesScreen({basis:'exVat'}), {theme:'dark'});
+board('g-states','Donker · leverancierslijst','Lijst doorgescrold naar O–V.', contractScreen({supplier:'Zonneplan', overlay:sheet({from:22, chosen:'Zonneplan'})}), {theme:'dark'});
+board('g-states','English · Contract','Same screen in English.', contractScreen({L:T.en, supplier:'Zonneplan', dirty:true, validFrom:'1 Mar 2026', dateLabel:'11 Dec 2026', note:T.en.filledFrom('Zonneplan','11 December 2026')}));
+board('g-states','English · Prices, menu open','', pricesScreen({L:T.en, overlay:`<div class="overlay" style="background:transparent"></div>${menu(T.en,'allIn',{top:300})}`}));
+board('g-states','English · Price source','', feedScreen({L:T.en}));
+board('g-states','Klein scherm, grotere tekst · Contract','iPhone SE, tekst +2 stappen: bedrag en eenheid zakken onder de naam; de notitie loopt door.',
+  contractScreen({supplier:'Zonneplan', dirty:true, se:true, xl:true, tail:'', note:'Ingevuld van Zonneplan, 11 dec. Zonder btw, zoals Gather rekent.'}), {cls:'se'});
+board('g-states','Bewaren','Bewaren: de knop toont "Bewaren…" en is uit tot het lukt. Daarna "Contract bewaard." (bestaande melding).',
+  contractScreen({supplier:'Zonneplan', saveBusy:true, tail:'', note:T.nl.filledFrom('Zonneplan','11 december 2026')}));
+
+// ---------- web ----------
+const webSide = on => `<div class="webside"><div class="wh">Energie</div>${['Vandaag','Verbruik','Prijzen','Kosten per maand','Zon en batterij','Bronnen','Contract','Prijsbron'].map(x=>`<div class="ws ${x===on?'on':''}">${x}</div>`).join('')}</div>`;
+function webContract() {
+  const g = (l,v,u,h='') => `<label>${l}</label><div class="wfield">${v}</div><span class="u">${u}</span>${h?`<div class="h">${h}</div>`:''}`;
+  return `<div class="webframe">${webSide('Contract')}<div class="webmain"><div class="crumb"><a href="#">Energie</a> › Contract</div>
+    <div class="webtop"><h1>Contract</h1><div style="width:260px">${seg(['Dynamisch','Vast'],'Dynamisch')}</div></div>
+    <div class="webcols"><div class="card" style="padding:18px 20px;gap:14px">
+      <div class="sent" style="font-weight:600">Contract</div>
+      <div class="wgrid"><label>Leverancier</label><div class="wfield focus" style="justify-content:flex-start">Zo<span style="border-left:1.5px solid var(--ink);height:18px;margin-left:-6px"></span><span style="margin-left:auto;color:var(--muted)">${chevDown}</span></div><span></span>
+      <label>Geldig vanaf</label><div class="wfield" style="justify-content:flex-start">1 maart 2026</div><span></span></div>
+      <div class="sent" style="font-weight:600;margin-top:8px">Stroom, bovenop de marktprijs</div>
+      <div class="wgrid">${g('Inkoopvergoeding','0,01653','€/kWh')}${g('Terugleververgoeding','0,00000','€/kWh')}${g('Terugleverkosten','0,00000','€/kWh')}${g('Energiebelasting','0,09161','€/kWh')}</div>
+      <div class="note">${T.nl.filledFrom('Zonneplan','11 december 2026')} ${T.nl.amountsNote}</div>
+      <div style="display:flex;gap:12px;align-items:center"><span class="btn primary sm" style="min-width:120px">Bewaar</span><span class="note">Nog niet bewaard.</span></div>
+    </div><div style="display:flex;flex-direction:column;gap:16px">
+      <div class="callout"><div class="ct">Waar komen de bedragen vandaan?</div><div class="cb muted">Gather haalt de tarieven bij epexprijzen.nl als je een leverancier kiest en zet ze om naar zonder btw. Ze staan daarna in je contract en veranderen niet vanzelf.</div></div>
+      ${earlierList(T.nl,[['Vattenfall, dynamisch','1 juni 2025 t/m 28 februari 2026']]).replace(/class="label"/,'class="label" style="margin-bottom:8px"')}
+    </div></div>
+    <div class="wlist" style="left:${28+200+14}px;top:186px;width:360px" role="listbox">
+      <div class="wo" style="color:var(--muted);font-size:13px">1 leverancier</div>
+      <div class="wo act">Zonneplan</div>
+      <div class="wo">Andere leverancier <small>typ zelf</small></div>
+    </div></div></div>`;
+}
+board('g-web','Web · Contract, leverancier zoeken','Combobox: typen filtert, pijltjes kiezen, Enter vult in. Andere leverancier blijft altijd in de lijst. Rechts waar de bedragen vandaan komen en eerdere contracten.', webContract(), {cls:'web'});
+function webPrices() {
+  const L=T.nl, b='exVat', v=BASIS[b];
+  return `<div class="webframe">${webSide('Prijzen')}<div class="webmain"><div class="crumb"><a href="#">Energie</a> › Prijzen</div>
+    <div class="webtop"><h1>Prijzen</h1><div style="width:240px">${seg(['Vandaag','Morgen'],'Vandaag')}</div></div>
+    <div class="sent">${L.nowLine(fmtE(v[NOWH],L), L.basisSuffix[b])} · <span class="note" style="font-size:15px">Thuis · EnergyZero + Zonneplan</span></div>
+    <div class="webcols"><div class="card"><div class="head"><span class="ht">${L.caption[b]}</span><span class="pill">Zonder btw ${chevDown}</span></div>
+      <figure class="chart" style="margin:0">${priceChart(b,{w:560,up:200})}</figure>
+      <div class="legend"><span><i style="background:var(--ink)"></i>${L.legCheap}</span><span><i style="border:2px solid var(--ink)"></i>${L.legNow}</span></div>
+      <div class="sent">${L.sentence(ct(v[NOWH],L),ct(avg(CHEAP.map(i=>v[i])),L),ct(v[PEAK],L))}</div></div>
+    <div style="display:flex;flex-direction:column;gap:16px">${inset([linkRow(L.avg, fmtE(avg(v),L),{chev:false,valInk:true}), linkRow(L.cheap,'02:00–05:00 · '+fmtE(avg(CHEAP.map(i=>v[i])),L),{chev:false,valInk:true}), linkRow(L.exp,'18:00 · '+fmtE(v[PEAK],L),{chev:false,valInk:true})])}${buildUp(L,b)}<div class="note pad">${L.foot[b]}</div></div></div>
+    <div class="wlist" style="left:${28+560-250}px;top:200px;width:300px" role="menu"><div class="wo" style="color:var(--muted);font-size:13px">${L.menuTitle}</div>${['allIn','exVat','bare'].map(k=>`<div class="wo ${k===b?'act':''}"><span class="radio ${k===b?'on':''}" style="width:18px;height:18px"></span><span>${L.basis[k]}<br><small>${L.menuSub[k]}</small></span></div>`).join('')}</div>
+    </div></div>`;
+}
+board('g-web','Web · Prijzen, zonder btw, menu open','Knop rechts in de grafiekkaart opent een menu met drie keuzerondjes (toetsenbord: Enter opent, pijltjes, Escape sluit). Onthouden in deze browser.', webPrices(), {cls:'web'});
+function webFeed() {
+  return `<div class="webframe">${webSide('Prijsbron')}<div class="webmain"><div class="crumb"><a href="#">Energie</a> › Prijsbron</div>
+    <div class="webtop"><h1>Prijsbron</h1></div><div style="max-width:640px;display:flex;flex-direction:column;gap:16px">
+    <div class="note" style="font-size:15px">Waar komt de marktprijs vandaan?</div>
+    ${inset([['EnergyZero','Marktprijs per kwartier. Geen sleutel nodig.',1],['ENTSO-E','Officiële Europese marktprijs. Eigen token.'],['Tibber','Je eigen contractprijs. Eigen API-sleutel.']].map(([n,m,on])=>`<div class="row"><span class="radio ${on?'on':''}"></span><div class="grow"><div class="name">${n}</div><div class="meta">${m}</div></div></div>`))}
+    ${label('Leverancier')}${inset([linkRow('Zonneplan','',{meta:'Dynamisch · inkoopvergoeding en energiebelasting in je contract'})])}
+    <div class="note pad">De prijsbron levert de marktprijs. Gather telt erbij op wat in je contract staat: je leverancier, zijn inkoopvergoeding en de energiebelasting.</div></div></div></div>`;
+}
+board('g-web','Web · Prijsbron','Zonder "Meer leveranciers"; de rij Leverancier gaat naar Contract.', webFeed(), {cls:'web'});
+</script>
+</body>
+</html>
