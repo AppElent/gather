@@ -35,6 +35,7 @@ export const PREFERENCE_KEYS = {
   appearance: 'gather:appearance',
   locale: 'gather:locale',
   recentRecords: 'gather:search:recent-records',
+  priceBasis: 'gather:energy:price-basis',
   allView: 'gather:all:view',
   /** The smart lists hidden from the Tasks index on this phone (APP-301). */
   hiddenSmartLists: 'gather:tasks:hidden-smart-lists',

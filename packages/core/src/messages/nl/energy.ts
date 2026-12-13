@@ -674,10 +674,41 @@ export const energy = {
     tabs: 'Dag',
     today: 'Vandaag',
     tomorrow: 'Morgen',
-    captionAllIn: '{date}, all-in per kWh',
+    caption: '{date}, per kWh',
+    scale: '{value} ct',
+    menuTitle: 'Wat zit er in de prijs?',
+    basis: {
+      allIn: 'Alles erin',
+      exVat: 'Zonder btw',
+      bare: 'Zonder btw en energiebelasting',
+    },
+    bareShort: 'Zonder belasting',
+    nowNet: {
+      exVat: 'Stroom nu {price} per kWh, zonder btw',
+      bare: 'Stroom nu {price} per kWh, zonder btw en energiebelasting',
+    },
+    menuSub: {
+      allIn: 'Wat je betaalt: markt, inkoop, energiebelasting en btw',
+      exVat: 'Zoals op een zakelijke rekening',
+      bare: 'Marktprijs plus inkoopvergoeding',
+    },
+    noSeparateTax: 'Tibber geeft de energiebelasting niet los',
+    accountTotal: 'Je totaalprijs van Tibber',
+    notCounted: {
+      exVat: 'In de grafiek zonder btw.',
+      bare: 'In de grafiek alleen marktprijs en inkoopvergoeding.',
+    },
+    contractSource: '{provider} met je contract van {supplier}',
+    foot: {
+      allIn:
+        'Prijzen van {source}. Bedragen inclusief btw en energiebelasting.',
+      exVat: 'Prijzen van {source}. Zonder btw: je betaalt {percent}% meer.',
+      bare: 'Prijzen van {source}. Marktprijs plus inkoopvergoeding. Wat je betaalt staat bij Alles erin.',
+      market: 'Marktprijzen van {source}, exclusief btw en energiebelasting.',
+    },
     captionMarket: '{date}, marktprijs per kWh',
     noteNoContract:
-      'Marktprijzen, exclusief btw en energiebelasting. Vul een dynamisch contract in om te zien wat je betaalt.',
+      'Marktprijzen, exclusief btw en energiebelasting. Kies je leverancier bij Contract om te zien wat je betaalt.',
     noteFixed:
       'Marktprijzen, exclusief btw en energiebelasting. Je contract heeft vaste tarieven, dus deze betaal je niet.',
     legendCheapest: 'Goedkoopste 3 uur',
@@ -708,7 +739,7 @@ export const energy = {
     partTax: 'Energiebelasting',
     partVat: 'Btw {percent}%',
     accountNote:
-      '{provider} geeft één prijs met alles erin, dus er zijn geen delen om te tonen.',
+      'Tibber geeft één prijs met alles erin, dus er zijn geen delen om te tonen. Zonder btw deelt Gather de prijs door 1,21. Tibber geeft de energiebelasting niet los.',
     tomorrowExpected: 'De prijzen van morgen komen rond {time}.',
     tomorrowLate: 'De prijzen van morgen zijn er nog niet.',
     todayNone: 'Er zijn nog geen prijzen voor vandaag.',
