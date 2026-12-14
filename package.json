@@ -58,7 +58,7 @@
     "@tanstack/react-start": "^1.170.0",
     "bwip-js": "4.11.4",
     "clsx": "^2.1.1",
-    "convex": "^1.51.1",
+    "convex": "^1.51.2",
     "jose": "6.2.19",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
