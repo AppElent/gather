@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 /** Prices per hour, today and tomorrow (APP-493). */
+import { Stack } from 'expo-router'
 import { act, createElement } from 'react'
+import { Platform } from 'react-native'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { mount, settle } from '../../testing/dom'
@@ -54,9 +56,6 @@ vi.mock('../../modules/moduleDestination', async () =>
 )
 vi.mock('../../ui/field', async () => (await import('./energy-test-mocks')).fieldMock())
 vi.mock('../../ui/module-tile', async () => (await import('./energy-test-mocks')).moduleTileMock())
-vi.mock('../../ui/screen-header', async () =>
-  (await import('./energy-test-mocks')).screenHeaderMock(),
-)
 vi.mock('../../ui/wash-header', async () => (await import('./energy-test-mocks')).washHeaderMock())
 vi.mock('@expo/ui/community/menu', async () => (await import('./energy-test-mocks')).menuMock())
 
@@ -89,6 +88,23 @@ afterEach(() => {
 
 const text = () => document.body.textContent ?? ''
 const label = (id: string) => byTestId(id)?.getAttribute('aria-label')
+
+test.each(['android', 'ios'] as const)('Prices keeps the native header in layout on Android only (%s)', (os) => {
+  const screen = vi.spyOn(Stack, 'Screen')
+  const original = Platform.OS
+  try {
+    Object.assign(Platform, { OS: os })
+    const view = mount(createElement(EnergyPricesScreen))
+    view.unmount()
+    expect(screen.mock.calls[0]?.[0].options).toMatchObject({
+      headerShown: true,
+      headerTransparent: os === 'ios',
+    })
+  } finally {
+    Object.assign(Platform, { OS: original })
+    screen.mockRestore()
+  }
+})
 
 test('today: the price now, the chart in words, the facts and the build-up', () => {
   const view = mount(createElement(EnergyPricesScreen))
