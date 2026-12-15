@@ -3,6 +3,8 @@
  * 16 MiB (APP-805), and deleting a Group full of them (APP-826). The backend
  * here refuses what Convex would.
  */
+
+import migrations from '@convex-dev/migrations/test'
 import { NOTE_MAX_CHARS } from '@gather/core/notes'
 import type { PaginationResult } from 'convex/server'
 import { ConvexError, getDocumentSize } from 'convex/values'
@@ -373,29 +375,33 @@ describe('deleting a Group full of notes (APP-826)', () => {
 })
 
 describe('migrations:backfillNoteSearchText', () => {
-  const backfill = internal.migrations.backfillNoteSearchText
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
   test('names a note it cannot fill, and fills the rest of the page', async () => {
     const { t, add, stored } = await seed()
     const small = await add({ title: 'Small', body: 'x' })
     const large = await add({ title: 'Large', body: 'a'.repeat(600_000) })
     const over = await add({ title: 'Over', body: 'a'.repeat(150_000) })
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const dry = { scanned: 3, missing: 2, unfillable: [large], more: false }
-    expect(await t.mutation(backfill, {})).toMatchObject(dry)
-    expect(await t.mutation(backfill, { apply: true })).toMatchObject(dry)
-    expect(log).toHaveBeenLastCalledWith(expect.stringContaining(large))
-    log.mockRestore()
+    migrations.register(t)
+    const before = await stored(large)
+    await t.mutation(internal.migrations.runAll, {})
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    expect(
+      await t.query(internal.migrations.noteSearchReport, { cursor: null }),
+    ).toEqual({
+      missing: 0,
+      unfillable: [large],
+      cursor: null,
+    })
+    expect(await stored(large)).toEqual(before)
     expect((await stored(small))?.searchText).toBe('Small\nx')
     expect((await stored(over))?.searchText).toHaveLength(150_005)
     expect(await stored(large)).not.toHaveProperty('searchText')
     expect(getDocumentSize((await stored(large))!)).toBeLessThan(1024 ** 2)
-
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect(await t.mutation(backfill, {})).toMatchObject({
-      missing: 0,
-      unfillable: [large],
-    })
-    vi.restoreAllMocks()
   })
 })

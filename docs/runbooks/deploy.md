@@ -48,6 +48,25 @@ the functions now on dev. It pushes functions only, no Catalog seeds
 | Rerun | **Actions → Convex dev → Run workflow** on `main`. From another branch it fails at `Guard ref`; without a `dev:` key in the Environment it fails at `Check dev key` |
 | Fallback | Only when a run failed or never ran: from a checkout at `origin/main` with the dev env files, `CONVEX_AGENT_MODE=anonymous npx convex dev --once` pushes `main` to dev by hand. A failed run can mean a branch left data on dev that `main`'s schema rejects; fix that data or that branch, not `main` |
 
+## Migrations run after the backend deploy
+
+Both Convex dev and the production job run `scripts/run-migrations.sh` after
+`convex deploy`. Production waits for it before the Catalog seeds and Worker
+deploy. Staging shares production's backend and skips this step.
+
+The script starts the internal `migrations:runAll` series and polls
+`migrations:status` for up to six minutes. The Migrations table in the run
+summary shows each migration's state and processed count. If a batch fails,
+is canceled or times out, the old Worker keeps serving against the new
+backend. Fix the cause and rerun the workflow on current main. The component
+resumes from its cursor and skips completed migrations.
+
+Until APP-804, each run also checks the notes in bounded pages. A stale or
+missing search field that fits fails verification. A note too large to hold
+the field stays unchanged and its ID appears under Unfillable notes. Shorten
+such notes in the app and check the next run before narrowing the schema.
+Keep the optional field and fallback indexes on rollback.
+
 ## Seeding is a deploy step
 
 Convex has no post-deploy hook outside previews, so the Catalog seed is a

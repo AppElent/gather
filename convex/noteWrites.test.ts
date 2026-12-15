@@ -6,7 +6,8 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { describe, expect, test } from 'vitest'
+import migrations from '@convex-dev/migrations/test'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   alice as asAlice,
   seedGroup,
@@ -127,7 +128,12 @@ test('the deprecated notes.list does not answer searchText', async () => {
 })
 
 describe('migrations:backfillNoteSearchText', () => {
-  const backfill = internal.migrations.backfillNoteSearchText
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
   async function legacyNotes(count: number) {
     const seeded = await seed()
@@ -145,63 +151,40 @@ describe('migrations:backfillNoteSearchText', () => {
     return { t: seeded.t, all }
   }
 
-  test('changes nothing in a dry run', async () => {
-    const { t, all } = await legacyNotes(3)
+  test('resumes across batches, repairs stale text and skips completed work', async () => {
+    const { t, all } = await legacyNotes(12)
+    migrations.register(t)
+    await t.run(async (ctx) => {
+      const first = await ctx.db.query('notes').first()
+      if (first) await ctx.db.patch(first._id, { searchText: 'stale' })
+    })
     const before = await all()
-    expect(await t.mutation(backfill, {})).toMatchObject({
-      apply: false,
-      scanned: 3,
-      missing: 3,
-      more: false,
+    const { runAll, status, noteSearchReport } = internal.migrations
+    expect(await t.query(noteSearchReport, { cursor: null })).toEqual({
+      missing: 12,
+      unfillable: [],
+      cursor: null,
     })
     expect(await all()).toEqual(before)
-  })
-
-  test('resumes from its cursor, a bounded page per call, and only adds the field', async () => {
-    const { t, all } = await legacyNotes(5)
-    const before = await all()
-    let cursor: string | null = null
-    const pages: number[] = []
-    for (;;) {
-      const result: { scanned: number; more: boolean; cursor: string } =
-        await t.mutation(backfill, { apply: true, cursor, batch: 2 })
-      pages.push(result.scanned)
-      cursor = result.cursor
-      if (!result.more) break
-      if (pages.length === 1)
-        expect((await all()).filter((note) => note.searchText)).toHaveLength(2)
-    }
-    expect(pages.slice(0, 3)).toEqual([2, 2, 1])
-    expect(await all()).toEqual(
+    await t.mutation(runAll, {})
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    const once = await all()
+    expect(once).toEqual(
       before.map((note) => ({
         ...note,
         searchText: `${note.title}\n${note.body}`,
       })),
     )
-  })
-
-  test('is idempotent, and puts right a searchText out of step', async () => {
-    const { t, all } = await legacyNotes(2)
-    await t.mutation(backfill, { apply: true })
-    const once = await all()
-    expect(await t.mutation(backfill, { apply: true })).toMatchObject({
-      scanned: 2,
+    expect(await t.query(status, {})).toMatchObject([
+      { state: 'success', isDone: true, processed: 12 },
+    ])
+    await t.mutation(runAll, {})
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    expect(await all()).toEqual(once)
+    expect(await t.query(noteSearchReport, { cursor: null })).toEqual({
       missing: 0,
-    })
-    expect(await all()).toEqual(once)
-
-    await t.run((ctx) => ctx.db.patch(once[0]._id, { searchText: 'stale' }))
-    expect(await t.mutation(backfill, { apply: true })).toMatchObject({
-      missing: 1,
-    })
-    expect(await all()).toEqual(once)
-  })
-
-  test('caps the batch', async () => {
-    const { t } = await legacyNotes(101)
-    expect(await t.mutation(backfill, { batch: 1000 })).toMatchObject({
-      scanned: 100,
-      more: true,
+      unfillable: [],
+      cursor: null,
     })
   })
 })

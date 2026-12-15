@@ -145,3 +145,77 @@ describe('convex-dev.yml', () => {
     )
   })
 })
+
+describe('deploy migrations', () => {
+  it('runs the same script after each backend push, before production seeds and never on staging', () => {
+    const web = read('.github/workflows/deploy-web.yml')
+    const step = 'run: bash scripts/run-migrations.sh'
+    expect(workflow).toContain('- "scripts/run-migrations.sh"')
+    expect(workflow.indexOf(step)).toBeGreaterThan(
+      workflow.indexOf('run: pnpm exec convex deploy'),
+    )
+    expect(web).toContain(`- name: Run migrations
+        if: inputs.environment == 'production'
+        timeout-minutes: 9
+        ${step}`)
+    expect(web.indexOf(step)).toBeGreaterThan(
+      web.indexOf('pnpm exec convex deploy'),
+    )
+    expect(web.indexOf(step)).toBeLessThan(
+      web.indexOf('pnpm exec convex run seed:'),
+    )
+  })
+
+  it.each([
+    ['failed', 0],
+    ['canceled', 0],
+    ['inProgress', 0],
+    ['success', 1],
+    ['success', 0],
+  ] as const)(
+    'handles %s with %i missing notes without printing raw errors',
+    (state, missing) => {
+      const dir = mkdtempSync(join(tmpdir(), 'deploy-migrations-'))
+      const summary = join(dir, 'summary.md')
+      writeFileSync(
+        join(dir, 'pnpm'),
+        `#!/usr/bin/env bash
+case "$4" in
+  migrations:runAll) touch "$RUNNER_TEMP/started"; echo private ;;
+  migrations:status)
+    state=unknown
+    if [ -f "$RUNNER_TEMP/started" ]; then state=${state}; fi
+    echo '[{"name":"migrations:backfillNoteSearchText","state":"'"$state"'","processed":7,"isDone":true,"error":"private"}]' ;;
+  migrations:noteSearchReport)
+    case "$5" in
+      '{"cursor":null}') echo '{"missing":0,"cursor":"next","unfillable":["abc123"]}' ;;
+      '{"cursor":"next"}') echo '{"missing":${missing},"cursor":null,"unfillable":["xyz456"]}' ;;
+      *) exit 9 ;;
+    esac ;;
+  *) exit 9 ;;
+esac
+`,
+        { mode: 0o755 },
+      )
+      const result = run(read('scripts/run-migrations.sh'), {
+        PATH: `${dir}:${process.env.PATH}`,
+        RUNNER_TEMP: dir,
+        GITHUB_STEP_SUMMARY: summary,
+        MIGRATION_TIMEOUT: state === 'inProgress' ? '0' : '10',
+        MIGRATION_POLL: '0',
+      })
+      const ok = state === 'success' && missing === 0
+      expect(result.status, result.stderr).toBe(ok ? 0 : 1)
+      const report = readFileSync(summary, 'utf8')
+      expect(report + result.stdout + result.stderr).not.toContain('private')
+      expect(report).toContain(
+        `migrations:backfillNoteSearchText | ${state} | 7`,
+      )
+      if (ok) {
+        expect(report).toContain('abc123')
+        expect(report).toContain('xyz456')
+        expect(report).toContain('Total: 2')
+      } else expect(result.stdout).toMatch(/::error::.*backfillNoteSearchText/)
+    },
+  )
+})

@@ -43,6 +43,7 @@
   "dependencies": {
     "@clerk/react": "^6.20.1",
     "@cloudflare/vite-plugin": "^1.72.0",
+    "@convex-dev/migrations": "0.3.9",
     "@convex-dev/rate-limiter": "0.4.3",
     "@gather/core": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
@@ -59,6 +60,7 @@
     "bwip-js": "4.11.4",
     "clsx": "^2.1.1",
     "convex": "^1.51.2",
+    "convex-helpers": "0.1.138",
     "jose": "6.2.19",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
