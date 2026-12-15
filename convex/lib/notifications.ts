@@ -60,6 +60,7 @@ import { dailyPushContent } from './dailyPushContent'
 import { priceDay } from './energyPriceDay'
 import { priceFeedOf } from './energyPriceRows'
 import { primarySiteOf } from './energyUsage'
+import { kitDelivery } from './kitDelivery'
 import type { notificationPayloadValidator } from './notificationFields'
 
 export type NotificationPayload = Infer<typeof notificationPayloadValidator>
@@ -154,6 +155,15 @@ export async function mayDeliver(
 ): Promise<boolean> {
   const user = await ctx.db.get(userId)
   if (!user || user.deletedAt) return false
+  if (payload.kind === 'kitReview') {
+    const member = await ctx.db.get(payload.membershipId)
+    return (
+      member?.kitReminders === true &&
+      member.userId === userId &&
+      member.groupId === payload.groupId &&
+      mayNotify(payload.kind, user.notificationSwitches, member.notificationsMuted)
+    )
+  }
   const memberships = await ctx.db
     .query('memberships')
     .withIndex('by_user', (q) => q.eq('userId', userId))
@@ -181,7 +191,7 @@ export function isDailyPushKind(kind: NotificationKind): kind is DailyPushKind {
 function bodyOf(
   kind: Exclude<
     NotificationKind,
-    'energyCheapestHours' | 'eveningBriefing' | 'dinnerNudge'
+    'energyCheapestHours' | 'eveningBriefing' | 'dinnerNudge' | 'kitReview'
   >,
   locale: keyof typeof MESSAGES,
   groupName: string,
@@ -254,6 +264,8 @@ function messageOf(
       ),
     }
   }
+  if (payload.kind === 'kitReview')
+    throw new Error('notifications: kit pushes go through kitDelivery')
   if (payload.kind === 'energyCheapestHours')
     throw new Error('notifications: energy pushes go through energyDelivery')
   if (isDailyPushKind(payload.kind))
@@ -267,6 +279,8 @@ function messageOf(
 /** Who caused a notification sent now, named in it (APP-333). */
 export interface DeliveryOptions {
   by?: Id<'users'>
+  /** Original time of the job, for rechecking a kit reminder's current plan. */
+  scheduledAt?: number
 }
 
 /** A person's name, while their account is live. */
@@ -315,9 +329,11 @@ export async function queueDelivery(
   ctx: MutationCtx,
   userId: Id<'users'>,
   payload: NotificationPayload,
-  { by }: DeliveryOptions = {},
+  { by, scheduledAt }: DeliveryOptions = {},
 ): Promise<number> {
   if (!(await mayDeliver(ctx, userId, payload))) return 0
+  if (payload.kind === 'kitReview')
+    return await kitDelivery(ctx, userId, payload, scheduledAt)
   if (payload.target.type === 'energyPrices')
     return await energyDelivery(ctx, userId, payload, payload.target.day)
   if (isDailyPushKind(payload.kind))
@@ -624,5 +640,7 @@ export async function fireScheduled(
     await ctx.db.delete(other._id)
   }
   await ctx.db.delete(row._id)
-  return await queueDelivery(ctx, row.userId, row.payload)
+  return await queueDelivery(ctx, row.userId, row.payload, {
+    scheduledAt: row.at,
+  })
 }

@@ -118,6 +118,43 @@ describe('the Sample household', () => {
     )
   })
 
+  test('anchors emergency stock to the local day and removes even later receipts on reset', async () => {
+    const t = testConvex()
+    const { groupId } = await t.run(async (ctx) => {
+      const user = await ensureSeedUser(ctx, owner.clerkId, owner.name, owner.email)
+      // Already 12 December in Amsterdam.
+      return applySample(ctx, user, Date.parse('2026-12-11T23:30:00Z'))
+    })
+    await t.run(async (ctx) => {
+      const items = await ctx.db.query('kitItems').collect()
+      const water = items.find((item) => item.name === 'Water')
+      const member = await ctx.db.query('memberships').first()
+      if (!water || !member) throw new Error('Missing household fixture')
+      expect(water.targetMilli).toBe(12_000)
+      expect(items.filter((item) => item.shortageId).map((item) => item.name)).toEqual(['Beans'])
+      const batches = await ctx.db.query('kitBatches').collect()
+      const lots = batches.filter((batch) => batch.itemId === water._id)
+      expect(lots).toMatchObject([
+        { quantityMilli: 6000, labelDay: '2026-12-18' },
+        { quantityMilli: 6000, labelDay: '2027-04-04' },
+      ])
+      expect(batches.map((b) => b.dateKind)).toContain('unknown')
+      expect(batches.map((b) => b.dateKind)).toContain('none')
+      expect(await ctx.db.query('scheduledNotifications').collect()).toEqual([])
+      await ctx.db.insert('kitCommands', {
+        groupId, itemId: water._id, revision: 1, requestId: 'later', fingerprint: 'hash',
+      })
+      await ctx.db.insert('kitNotices', {
+        groupId, membershipId: member._id, batchId: lots[0]._id,
+        labelDay: '2026-12-18', queuedAt: 1,
+      })
+    })
+    await t.run(resetSample)
+    for (const table of ['kitCommands', 'kitNotices', 'kitItems', 'kitBatches'] as const) {
+      expect(await t.run((ctx) => ctx.db.query(table).collect())).toEqual([])
+    }
+  })
+
   test('takes its recipes with it when it is reset', async () => {
     const t = testConvex()
     await buildSample(t)
@@ -344,6 +381,7 @@ const subjectsOf =
  * fails until the seed writes some.
  */
 const SAMPLE_CONTENT: Record<ModuleId, SampleContent> = {
+  emergencyKit: inGroup('kitItems'),
   recipes: inGroup('recipes'),
   'meal-planner': inGroup('plannedDinners'),
   groceries: async (ctx, sample) => {

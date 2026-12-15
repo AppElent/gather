@@ -53,3 +53,17 @@ De afbeeldingen zijn direct te bekijken op GitHub. Download de zelfstandige HTML
 De [boodschappenstudie](../groceries/waiting-repeats_final.md) levert de rustige rijen en de aparte datumsectie, [module-instellingen](../module-settings/module-settings_final.md) de twee ingangen, [dagelijkse meldingen](../notifications/daily-pushes_final.md) de persoonlijke keuze en [webshell](../web-shell/web-shell_final.md) de gedeelde vormgeving. Home-tint op WashHeader en Button, InsetList voor detailregels. Geen nieuwe tokens.
 
 In de app opent een rij een detailpagina. Terug herstelt de lijstpositie. Editoren gebruiken de native navigatiebalk, Android Back sluit eerst het toetsenbord. Grotere tekst mag doorlopen. Geef schermlezers naam, aanwezig, doel, tekort, datumsoort en controledag in woorden. Kondig wijzigingen aan zonder de focus te verplaatsen. Gebruik standaardovergangen met verminderde beweging. De studie toont HTML-weergaven. Toestelgedrag, serverconflicten, meldingen en offline herstel moeten in de bouw worden getest.
+
+## Controle op de telefoon · 15 december 2026
+
+De [iOS-checklist](runtime/ios-home.png) van het lokale voorbeeldhuishouden
+begint met twee partijen van 6 L. Na uitname van 2 L uit de eerste partij
+[ontbreekt 2 L](runtime/ios-shortage.png). Ook na [bevestiging van de
+boodschappenregel](runtime/ios-listed.png) blijft er 10 L over.
+De [nieuwe partij](runtime/ios-replenished.png) heeft als etiketdatum
+13 januari 2027. De drie partijen tellen weer op tot 12 L.
+
+Op Android toont [dezelfde groep](runtime/android-home.png) het nieuwe saldo.
+[De datumlijst](runtime/android-dates.png) zet de nieuwe controledag van
+6 januari tussen die van de twee eerdere partijen. De rijst staat apart.
+De schermen gebruiken voorbeeldgegevens. Dit huishouden verstuurt geen pushes.

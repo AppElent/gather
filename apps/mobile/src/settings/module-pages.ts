@@ -19,6 +19,7 @@ import type { Href } from 'expo-router'
 export const MODULE_SETTINGS_PAGES = [
   'baby-log',
   'calendar',
+  'emergencyKit',
   'groceries',
   'meal-planner',
   'tasks',
@@ -38,6 +39,7 @@ export type ModuleSettingsScope = 'group' | 'member' | 'phone'
 export const MODULE_SETTINGS_SCOPE = {
   'baby-log': 'group',
   calendar: 'member',
+  emergencyKit: 'group',
   groceries: 'group',
   'meal-planner': 'group',
   tasks: 'phone',
@@ -60,15 +62,18 @@ export function moduleSettingsHref<Door extends ModuleSettingsDoor>(
   moduleId: ModuleSettingsId,
   door: Door,
 ): ModuleSettingsHref<Door> {
+  const segment = moduleId === 'emergencyKit' ? 'emergency-kit' : moduleId
   return (
-    door === 'all' ? `/all/${moduleId}/settings` : `/settings/${moduleId}`
+    door === 'all' ? `/all/${segment}/settings` : `/settings/${segment}`
   ) as ModuleSettingsHref<Door>
 }
 
+type SettingsSegment = Exclude<ModuleSettingsId, 'emergencyKit'> | 'emergency-kit'
+
 export type ModuleSettingsHref<Door extends ModuleSettingsDoor = ModuleSettingsDoor> =
   Door extends 'all'
-    ? `/all/${ModuleSettingsId}/settings`
-    : `/settings/${ModuleSettingsId}`
+    ? `/all/${SettingsSegment}/settings`
+    : `/settings/${SettingsSegment}`
 
 /** The same, as expo-router's `Href` (typed routes come from Metro, not tsc). */
 export function moduleSettingsRoute(

@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing the Catalog, the tasting or Retailer Catalog, the Sample household, or any seed entrypoint.
-version: 3.2.0
+version: 3.3.0
 status: current
 ---
 
@@ -55,6 +55,10 @@ callable functions, because every export under `convex/` is deployed API.
   is fake content for dev and previews only. It is wiped and recreated on every
   run, tracked in the `seedRuns` table, with every date anchored to the run.
   Fixtures are handwritten; `faker` only pads lists to test volume.
+- **Emergency kit** (APP-1625). The Sample household uses Europe/Amsterdam.
+  Its two water batches and overdue beans are dated relative to the local
+  day. Rice has an unknown date and the radio needs none. Sample quantities
+  are fictional. No kit push goes to a device from this Group.
 - **Reset cascades through containment**: it destroys the recorded Group through
   `destroyGroup` ([account deletion](account-deletion.md)), so a task added to a
   seeded list, a note or a cost added later, or a baby's lazily created lists go

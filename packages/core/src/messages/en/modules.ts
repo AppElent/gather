@@ -56,6 +56,10 @@ export const byId = {
     label: 'Loyalty cards',
     description: 'Your store cards, ready at the till.',
   },
+  emergencyKit: {
+    label: 'Emergency kit',
+    description: 'See what’s missing and which supplies need checking.',
+  },
   energy: {
     label: 'Energy',
     description: 'What your home uses, produces and pays, hour by hour.',

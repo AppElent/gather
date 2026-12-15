@@ -19,6 +19,9 @@ import {
   stapleKey,
   writableGroceryList,
 } from './lib/groceryStaples'
+import { alreadyQueued } from './lib/kitDelivery'
+import { syncKitGroup } from './lib/kitReminders'
+import { cancelJob } from './lib/notifications'
 import { savedSplitPot, savedSplitSettles } from './lib/savedSplitPot'
 import { pickCanonicalUser } from './lib/sharing'
 import { stableDigest } from './lib/stableDigest'
@@ -1122,6 +1125,36 @@ const FOLD_DUPLICATES: {
 }
 
 /**
+ * A duplicate membership loses its scheduled sends. Its deliveries still
+ * count for the surviving member, so a date change back cannot send twice.
+ */
+async function mergeKitMembership(
+  ctx: MutationCtx,
+  kept: Doc<'memberships'>,
+  dropped: Doc<'memberships'>,
+) {
+  for await (const notice of ctx.db
+    .query('kitNotices')
+    .withIndex('by_member', (q) => q.eq('membershipId', dropped._id))) {
+    const existing = await alreadyQueued(ctx, {
+      groupId: kept.groupId,
+      membershipId: kept._id,
+      batchId: notice.batchId,
+      labelDay: notice.labelDay,
+    })
+    if (existing) await ctx.db.delete(notice._id)
+    else await ctx.db.patch(notice._id, { membershipId: kept._id })
+  }
+
+  // Preserve the canonical account's explicit opt-out. Only inherit a
+  // preference when the surviving membership has never made that choice.
+  if (kept.kitReminders === undefined && dropped.kitReminders !== undefined) {
+    kept.kitReminders = dropped.kitReminders
+    await ctx.db.patch(kept._id, { kitReminders: kept.kitReminders })
+  }
+}
+
+/**
  * Repoint every `v.id('users')` reference from `drop` onto `keep`. A reference
  * left on a deleted row is attribution that reads as nobody, a split that no
  * longer adds up, a calendar event assigned to no one.
@@ -1145,13 +1178,15 @@ async function mergeUserInto(
   let adoptedDefaultGroup = false
   let defaultGroupId = keep.defaultGroupId
 
-  const keepGroupIds = new Set(
+  const droppedMembers = new Set<Id<'memberships'>>()
+  const refreshKit = new Set<Id<'groups'>>()
+  const keptMemberships = new Map(
     (
       await ctx.db
         .query('memberships')
         .withIndex('by_user', (q) => q.eq('userId', keep._id))
         .collect()
-    ).map((m) => m.groupId),
+    ).map((m) => [m.groupId, m]),
   )
   const keepUsage = new Map(
     (
@@ -1170,12 +1205,18 @@ async function mergeUserInto(
     for (const m of memberships) {
       // Repointing into a group `keep` already belongs to would leave two rows
       // for one (group, user) pair, and the group would show up twice.
-      if (keepGroupIds.has(m.groupId)) {
+      const kept = keptMemberships.get(m.groupId)
+      if (kept) {
         membershipsDropped++
-        if (apply) await ctx.db.delete(m._id)
+        droppedMembers.add(m._id)
+        if (apply) {
+          await mergeKitMembership(ctx, kept, m)
+          if (kept.kitReminders) refreshKit.add(m.groupId)
+          await ctx.db.delete(m._id)
+        }
         continue
       }
-      keepGroupIds.add(m.groupId)
+      keptMemberships.set(m.groupId, m)
       bump('memberships')
       if (apply) await ctx.db.patch(m._id, { userId: keep._id })
     }
@@ -1222,6 +1263,19 @@ async function mergeUserInto(
       ((value: unknown) => unknown) | undefined
     >
     for (const row of await ctx.db.query(table).collect()) {
+      // A kit send names a membership as well as a user. The surviving
+      // membership gets its own schedule once all receipts have moved.
+      if (
+        'dedupeKey' in row &&
+        row.payload.kind === 'kitReview' &&
+        droppedMembers.has(row.payload.membershipId)
+      ) {
+        if (apply) {
+          await cancelJob(ctx, row.jobId)
+          await ctx.db.delete(row._id)
+        }
+        continue
+      }
       const patch: Record<string, unknown> = {}
       for (const column of columns) {
         const before = (row as Record<string, unknown>)[column]
@@ -1236,6 +1290,8 @@ async function mergeUserInto(
     }
   }
 
+  for (const groupId of refreshKit) await syncKitGroup(ctx, groupId)
+
   return {
     clerkId,
     keep: keep._id,
@@ -1243,7 +1299,7 @@ async function mergeUserInto(
     repointed,
     membershipsDropped,
     adoptedDefaultGroup,
-    groupIdsAfterMerge: [...keepGroupIds],
+    groupIdsAfterMerge: [...keptMemberships.keys()],
   }
 }
 

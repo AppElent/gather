@@ -60,6 +60,20 @@ describe('nativeDestinationForGroupLink', () => {
 describe('groupLinkTarget', () => {
   const groups = [{ _id: 'g_willow' as Id<'groups'>, slug: 'willow' }]
 
+  test('a kit review opens the batch only in a Group the Member belongs to', () => {
+    const segments = ['emergency-kit', 'batch', 'j9xyz']
+    expect(groupLinkTarget({ groupSlug: 'willow', segments }, groups)).toEqual({
+      groupId: 'g_willow',
+      href: {
+        pathname: '/all/emergency-kit/batch',
+        params: { batchId: 'j9xyz' },
+      },
+    })
+    expect(
+      groupLinkTarget({ groupSlug: 'unknown', segments }, groups),
+    ).toBeNull()
+  })
+
   test('resolves the slug to one of the Member’s Groups', () => {
     expect(
       groupLinkTarget(

@@ -166,6 +166,42 @@ describe('a Group above one transaction', () => {
   }, 120_000)
 })
 
+test('kit receipts drain past a page even if the departing person rejoins', async () => {
+  const { t, aliceId, homeId } = await home()
+  const receipt = await t.run(async (ctx) => {
+    const member = await ctx.db.query('memberships')
+      .withIndex('by_user', (q) => q.eq('userId', aliceId))
+      .filter((q) => q.eq(q.field('groupId'), homeId)).unique()
+    if (!member) throw new Error('Missing fixture member')
+    const itemId = await ctx.db.insert('kitItems', {
+      groupId: homeId, name: 'Water', unit: 'l', revision: 1, targetMilli: 1000,
+    })
+    const batchId = await ctx.db.insert('kitBatches', {
+      groupId: homeId, itemId, quantityMilli: 1000, dateKind: 'bestBefore',
+      labelDay: '2027-01-01', revision: 1,
+    })
+    const receipt = { groupId: homeId, batchId, queuedAt: 1 }
+    for (let i = 0; i < 510; i++) {
+      await ctx.db.insert('kitNotices', {
+        ...receipt, membershipId: member._id,
+        labelDay: new Date(Date.UTC(2025, 0, i + 1)).toISOString().slice(0, 10),
+      })
+    }
+    return receipt
+  })
+  await t.withIdentity(alice).mutation(api.groups.leaveGroup, { groupId: homeId })
+  const newMember = await t.run(async (ctx) => {
+    const membershipId = await seedMember(ctx, homeId, aliceId)
+    await ctx.db.insert('kitNotices', { ...receipt, membershipId, labelDay: '2027-01-01' })
+    return membershipId
+  })
+  await settle(t)
+  expect(await t.run((ctx) => ctx.db.query('kitNotices').collect())).toMatchObject([
+    { membershipId: newMember },
+  ])
+  expect(await t.run((ctx) => ctx.db.get(receipt.batchId))).toMatchObject({ quantityMilli: 1000 })
+})
+
 test('every walk goes on from where the page stopped', async () => {
   const h = await home()
   const { t, aliceId, bobId, homeId, listId } = h

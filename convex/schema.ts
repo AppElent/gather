@@ -49,6 +49,7 @@ import {
 } from './lib/groceryFields'
 import { groupRoleValidator } from './lib/groupAccess'
 import { mealSlotValidator, weekPlanWishValidator } from './lib/kitchen'
+import {kitBatchFields,kitItemFields,kitReceipt} from './lib/kitFields'
 import {
   barcodeFormatValidator,
   formatConfidenceValidator,
@@ -146,7 +147,32 @@ export default defineSchema({
     eventReminderDefault: v.optional(eventReminderSettingValidator),
   }).index('by_clerkId', ['clerkId']),
 
+  kitItems: defineTable(kitItemFields).index('by_group', ['groupId']),
+  kitBatches: defineTable(kitBatchFields)
+    .index('by_group', ['groupId'])
+    .index('by_group_item', ['groupId', 'itemId'])
+    .index('by_group_day', ['groupId', 'labelDay']),
+  kitCommands: defineTable({
+    groupId: v.id('groups'),
+    requestId: v.string(),
+    fingerprint: v.string(),
+    ...kitReceipt,
+  })
+    .index('by_group', ['groupId'])
+    .index('by_group_request', ['groupId', 'requestId']),
+  kitNotices: defineTable({
+    groupId: v.id('groups'),
+    membershipId: v.id('memberships'),
+    batchId: v.id('kitBatches'),
+    labelDay: v.string(),
+    queuedAt: v.number(),
+  })
+    .index('by_group', ['groupId'])
+    .index('by_delivery', ['groupId', 'membershipId', 'batchId', 'labelDay'])
+    .index('by_member', ['membershipId']),
+
   groups: defineTable({
+    kitLeadDays: v.optional(v.number()),
     name: v.string(),
     inviteCode: v.string(),
     // Globally unique: Group-scoped functions take the Current Group as
@@ -175,6 +201,7 @@ export default defineSchema({
     .index('by_slug', ['slug']),
 
   memberships: defineTable({
+    kitReminders: v.optional(v.boolean()),
     groupId: v.id('groups'),
     userId: v.id('users'),
     role: groupRoleValidator,

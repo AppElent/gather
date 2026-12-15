@@ -1,6 +1,10 @@
 import type { notifications as enNotifications } from '../en/notifications'
 
 export const notifications = {
+  kitReview: {
+    title: 'Noodpakket',
+    body: 'Vandaag is het tijd om een partij te controleren.',
+  },
   push: {
     taskReminder: 'Herinnering voor een taak · {group}',
     taskAssignment: 'Aan jou toegewezen · {group}',

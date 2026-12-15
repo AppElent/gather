@@ -15,6 +15,37 @@ import type { BabyEventType, NutritionFacts } from '@gather/core/domain'
  * that. Faker is reserved for padding lists out to test volume.
  */
 
+/** Fictional household targets from the approved rotation example. */
+export const SAMPLE_KIT = [
+  {
+    name: 'Water',
+    unit: 'l',
+    targetMilli: 12_000,
+    batches: [
+      { quantityMilli: 6_000, dateKind: 'bestBefore', place: 'Hall cupboard', daysAhead: 6 },
+      { quantityMilli: 6_000, dateKind: 'bestBefore', place: 'Garage', daysAhead: 113 },
+    ],
+  },
+  {
+    name: 'Beans',
+    unit: 'blik',
+    targetMilli: 4_000,
+    batches: [{ quantityMilli: 2_000, dateKind: 'bestBefore', daysAhead: -2 }],
+  },
+  {
+    name: 'Rice',
+    unit: 'kg',
+    targetMilli: 1_000,
+    batches: [{ quantityMilli: 1_000, dateKind: 'unknown', place: 'Kitchen cabinet', daysAhead: null }],
+  },
+  {
+    name: 'Radio',
+    unit: 'stuks',
+    targetMilli: 1_000,
+    batches: [{ quantityMilli: 1_000, dateKind: 'none', daysAhead: null }],
+  },
+] as const
+
 /** Who authored a piece of Group-scoped content. */
 export type SampleAuthor = 'owner' | 'nora' | 'sam'
 

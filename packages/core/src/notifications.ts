@@ -33,6 +33,7 @@ export const NOTIFICATION_KINDS = [
   'energyCheapestHours',
   'eveningBriefing',
   'dinnerNudge',
+  'kitReview',
 ] as const
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
 
@@ -55,6 +56,7 @@ export const SWITCH_OF_KIND = {
   // APP-1261: the same, on `memberships.eveningBriefing` / `dinnerNudge`.
   eveningBriefing: null,
   dinnerNudge: null,
+  kitReview: null,
 } as const satisfies Record<NotificationKind, NotificationSwitch | null>
 
 /** The stored switches: each one optional, absent meaning on. */
@@ -90,6 +92,7 @@ export function mayNotify(
 
 /** The record a notification opens. */
 export type NotificationTarget =
+  | { type: 'kitBatch'; id: string }
   | { type: 'task'; id: string }
   | { type: 'event'; id: string; occurrenceDate?: string }
   /** Energy › Prices on this day (APP-499). */
@@ -114,6 +117,8 @@ export function notificationPath(
 ): string {
   const slug = encodeURIComponent(groupSlug)
   switch (target.type) {
+    case 'kitBatch':
+      return `/g/${slug}/emergency-kit/batch/${target.id}`
     case 'energyPrices':
       return `/g/${slug}/energy/prices/${target.day}`
     case 'calendarDay':
@@ -137,6 +142,14 @@ export function recordOfSegments(
   segments: readonly string[],
 ): NotificationTarget | null {
   const [first, second, third] = segments
+  if (
+    segments.length === 3 &&
+    first === 'emergency-kit' &&
+    second === 'batch' &&
+    third &&
+    RECORD_ID.test(third)
+  )
+    return { type: 'kitBatch', id: third }
   if (
     segments.length === 3 &&
     first === 'tasks' &&

@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when adding a Convex table, changing what "Export your data" contains, or changing who may see a row or column.
-version: 2.7.0
+version: 2.8.0
 status: current
 ---
 
@@ -37,6 +37,10 @@ everything user-owned belongs to a Group or to a person
   included). No email, Clerk id or user id of anyone leaves; the person's own email
   is in their `users` row.
 - **A Group's time zone goes out with it** (`groups.timeZone`, APP-475).
+- **Emergency kit** (APP-1625). A Group's items, batches and review lead
+  time go out together. Only the caller's membership includes their reminder
+  preference. Command receipts, delivery markers, shortage keys and revision
+  numbers are internal bookkeeping and stay out.
 - **Groups by slug.** A Group id becomes the Group's slug when it is one of the
   person's Groups and is dropped otherwise, so the file names no Group they
   cannot see.

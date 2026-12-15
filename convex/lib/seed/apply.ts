@@ -1,3 +1,4 @@
+import { addDays, todayIn } from '@gather/core/civil-date'
 import { declinedEventTypes } from '@gather/core/domain'
 import { amsterdamDayStart } from '@gather/core/energy'
 import { splitPotExpense } from '@gather/core/finance'
@@ -5,7 +6,7 @@ import { SAMPLE_GROUP_NAME } from '@gather/core/groups'
 import type { Doc, Id, TableNames } from '../../_generated/dataModel'
 import type { MutationCtx } from '../../_generated/server'
 import { stapleKey } from '../groceryStaples'
-import { destroyGroup } from '../groupCascade'
+import { destroyGroup, dropMemberKitData } from '../groupCascade'
 import { allocateGroupSlug } from '../groupSlugs'
 import { insertNote } from '../noteSearch'
 import { savedSplitPot } from '../savedSplitPot'
@@ -25,6 +26,7 @@ import {
   SAMPLE_HOLDINGS,
   SAMPLE_HOUSE,
   SAMPLE_HOUSEMATES,
+  SAMPLE_KIT,
   SAMPLE_KITCHEN,
   SAMPLE_LOYALTY_CARDS,
   SAMPLE_MORTGAGES,
@@ -39,10 +41,10 @@ import {
   SAMPLE_TASTING_SUBJECTS,
   type SampleAuthor,
 } from './sampleHousehold'
+import { SAMPLE_LABEL } from './sampleRun'
 import { TASTING_CATALOG } from './tastingCatalog'
 
-/** The one `seedRuns.label` in use. A second kind of run would add its own. */
-export const SAMPLE_LABEL = 'sample'
+export { SAMPLE_LABEL } from './sampleRun'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -313,6 +315,7 @@ export async function resetSample(ctx: MutationCtx) {
   let orphaned = 0
   for (const membership of await ctx.db.query('memberships').collect()) {
     if (!(await alive(membership.userId))) {
+      await dropMemberKitData(ctx, membership._id)
       await ctx.db.delete(membership._id)
       orphaned++
     }
@@ -381,9 +384,11 @@ export async function applySample(
   const previousDefaultGroupId = (await ctx.db.get(ownerUserId))?.defaultGroupId
 
   // --- Group and members ---------------------------------------------------
+  const timeZone = 'Europe/Amsterdam'
   const groupId = rec.track(
     await ctx.db.insert('groups', {
       name: SAMPLE_GROUP_NAME,
+      timeZone,
       inviteCode: crypto.randomUUID().slice(0, 8),
       // Allocated the same way a real Group's is: a hand-written slug here
       // would be the one Group whose slug could collide.
@@ -486,6 +491,31 @@ export async function applySample(
           labels: task.labels,
           createdBy: authors[task.author],
           order: taskOrder++,
+        }),
+      )
+    }
+  }
+
+  // --- Emergency kit. No member opts into notifications in a sample. ------
+  const today = todayIn(timeZone, now)
+  for (const { batches, ...item } of SAMPLE_KIT) {
+    const total = batches.reduce((sum, batch) => sum + batch.quantityMilli, 0)
+    const itemId = rec.track(
+      await ctx.db.insert('kitItems', {
+        ...item,
+        groupId,
+        revision: 1,
+        shortageId: total < item.targetMilli ? crypto.randomUUID() : undefined,
+      }),
+    )
+    for (const { daysAhead, ...batch } of batches) {
+      rec.track(
+        await ctx.db.insert('kitBatches', {
+          ...batch,
+          groupId,
+          itemId,
+          revision: 1,
+          labelDay: daysAhead === null ? undefined : addDays(today, daysAhead),
         }),
       )
     }
@@ -1078,6 +1108,8 @@ export async function applySample(
     notes: SAMPLE_NOTES.length,
     mealEntries: SAMPLE_KITCHEN.meals.length,
     dinners: SAMPLE_KITCHEN.dinners.length,
+    kitItems: SAMPLE_KIT.length,
+    kitBatches: SAMPLE_KIT.reduce((count, item) => count + item.batches.length, 0),
     groceryStaples: SAMPLE_KITCHEN.staples.length,
     calendars: SAMPLE_KITCHEN.calendars.length,
     calendarEvents: SAMPLE_KITCHEN.calendars.reduce(
@@ -1115,6 +1147,8 @@ export async function applySample(
     counts.tasks +
     counts.mealEntries +
     counts.dinners +
+    counts.kitItems +
+    counts.kitBatches +
     counts.groceryStaples +
     counts.calendars +
     counts.calendarEvents +

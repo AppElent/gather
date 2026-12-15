@@ -90,6 +90,7 @@ async function household(t: Harness): Promise<Household> {
       inviteCode: 'invite-household',
       imageId: groupPhoto,
       timeZone: 'Europe/Amsterdam',
+      kitLeadDays: 11,
     })
     const allotment = await ctx.db.insert('groups', {
       name: 'Allotment',
@@ -108,12 +109,14 @@ async function household(t: Harness): Promise<Household> {
       userId: alice,
       role: 'admin',
       pinnedModuleIds: ['alice-pin'],
+      kitReminders: true,
     })
     await ctx.db.insert('memberships', {
       groupId: household,
       userId: bob,
       role: 'member',
       pinnedModuleIds: ['bob-private-pin'],
+      kitReminders: false,
       calendarView: 'week',
     })
     await ctx.db.insert('memberships', {
@@ -125,6 +128,25 @@ async function household(t: Harness): Promise<Household> {
       groupId: carols,
       userId: carol,
       role: 'admin',
+    })
+
+    const itemId = await ctx.db.insert('kitItems', {
+      groupId: household,
+      name: 'Water',
+      unit: 'l',
+      targetMilli: 12_000,
+      revision: 3,
+      shortageId: 'private-shortage-key',
+      listedShortageId: 'private-shortage-key',
+    })
+    await ctx.db.insert('kitBatches', {
+      groupId: household,
+      itemId,
+      place: 'Hall',
+      quantityMilli: 6_000,
+      dateKind: 'bestBefore',
+      labelDay: '2027-01-01',
+      revision: 1,
     })
 
     // Kitchen.
@@ -661,6 +683,8 @@ describe('what the file contains', () => {
       { table: 'watchDevices', reason: 'bookkeeping' },
       { table: 'tvGrants', reason: 'bookkeeping' },
       { table: 'scheduledNotifications', reason: 'bookkeeping' },
+      { table: 'kitCommands', reason: 'bookkeeping' },
+      { table: 'kitNotices', reason: 'bookkeeping' },
       { table: 'groceryCategoryCache', reason: 'reference-data' },
       { table: 'groceryAiUsage', reason: 'bookkeeping' },
       { table: 'groceryAiGroupUsage', reason: 'bookkeeping' },
@@ -703,6 +727,21 @@ describe('what the file contains', () => {
     expect(household.taskCompletions).toEqual([
       expect.objectContaining({ completedBy: 'Bob', completedOn: '2026-11-19' }),
     ])
+    expect(household.groups[0].kitLeadDays).toBe(11)
+    expect(household.kitItems[0]).toMatchObject({
+      name: 'Water',
+      unit: 'l',
+      targetMilli: 12_000,
+    })
+    expect(JSON.stringify(household.kitItems)).not.toContain('private-shortage-key')
+    expect(household.kitBatches[0]).toMatchObject({
+      itemId: household.kitItems[0].id,
+      place: 'Hall',
+      quantityMilli: 6_000,
+      labelDay: '2027-01-01',
+      dateKind: 'bestBefore',
+    })
+    expect(groupOf(data, 'allotment').kitBatches).toEqual([])
     expect(household.recipes.map((r) => r.title)).toEqual(['Stamppot'])
     // The Pantry folded into In stock (APP-314): both its rows and the
     // staples they became go out.
@@ -822,6 +861,7 @@ describe('what the file holds back', () => {
       expect.objectContaining({
         userId: 'Alice',
         pinnedModuleIds: ['alice-pin'],
+        kitReminders: true,
       }),
     )
   })

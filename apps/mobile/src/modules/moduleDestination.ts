@@ -40,6 +40,7 @@ export const NATIVE_MODULES = [
   'savings-goals',
   'loyalty-cards',
   'energy',
+  'emergencyKit',
 ] as const satisfies readonly ModuleId[]
 
 export type NativeModuleId = (typeof NATIVE_MODULES)[number]
@@ -59,6 +60,7 @@ export function moduleDestination(moduleId: string): Href {
   // The three tasting Modules are one implementation behind a `[kind]`
   // segment, so their segment is the Kind rather than the Module id — the one
   // place a Module's route is not named after it.
+  if (moduleId === 'emergencyKit') return moduleHref('/all/emergency-kit')
   const kind = tastingKindForModule(moduleId)
   if (kind) return moduleHref(`/all/tasting/${kind}`)
   // Not `moduleHref`: `ModulePath` leaves the tasting Modules out, and the
@@ -83,6 +85,7 @@ export type ModulePath =
   | `/all/tasting/${TastingKind}${'' | '/subject' | '/compose'}`
   | `/all/meal-planner${'' | '/preferences' | '/settings'}`
   | `/all/groceries${'' | '/in-stock' | '/recent' | '/shop' | '/settings'}`
+  | `/all/emergency-kit${'' | '/settings' | '/item' | '/batch' | '/dates' | '/editor'}`
   | '/all/tasks/settings'
   | `/all/recurring-costs${'' | '/cost'}`
   | `/all/shared-costs${'' | '/pot' | '/expense' | '/history' | '/settle' | '/split'}`
