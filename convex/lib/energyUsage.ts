@@ -729,6 +729,9 @@ export async function computeEnergyRange(
     kind: Doc<'energyChannels'>['kind']
     whole: Span[]
   })[] = []
+  // A tariff row just beyond the query can also be superseded by a
+  // typed total. Keep the same hourly coverage used for rows inside it.
+  const typedGrid: { id: Id<'energyChannels'>; whole: Span[] }[] = []
   // What typed readings added to each day, over which part of it (APP-1513).
   const typedParts: {
     day: string
@@ -766,7 +769,6 @@ export async function computeEnergyRange(
       ...inside,
       ...(after ? [after] : []),
     ]
-    if (readings.length < 2) continue
     const same = spans.filter((each) => each.channel.kind === channel.kind)
     const of = (tariff: 't1' | 't2') =>
       same.filter((each) => each.channel.tariff === tariff)
@@ -784,6 +786,9 @@ export async function computeEnergyRange(
           })
         }
       }
+    }
+    if (!channel.tariff && channel.kind === 'gridImport' && after) {
+      typedGrid.push({ id: channel._id, whole })
     }
     // Each stretch between two readings loses the part hours count already.
     // A stretch where the count goes down (a replaced meter) counts nothing.
@@ -894,6 +899,7 @@ export async function computeEnergyRange(
     channels,
     hourly,
     typedParts,
+    typedGrid,
     zeroHours,
     hourBuckets,
     hasSolar,
@@ -1109,6 +1115,7 @@ async function gridUsage(
     channels,
     hourly,
     typedParts,
+    typedGrid,
     zeroHours,
     hourBuckets,
     hasSolar,
@@ -1124,6 +1131,7 @@ async function gridUsage(
       span: Span
       whole: readonly Span[]
     }[]
+    typedGrid: readonly { id: Id<'energyChannels'>; whole: Span[] }[]
     zeroHours: ReadonlySet<number>
     hourBuckets: ReadonlyMap<number, Bucket>
     hasSolar: boolean
@@ -1184,6 +1192,33 @@ async function gridUsage(
   // supply the missing import, nor can a row beyond it catch that import up.
   for (const at of off) rows.add(at)
 
+  // The next row must actually contribute import. Inside the range the
+  // buckets already exclude a lone tariff covered by a typed total. Outside
+  // it, look up only the two readings bracketing that row, even for long gaps.
+  if (after !== null && active.has(after) && !rows.has(end - HOUR_MS)) {
+    const at = after
+    for (const { id, whole } of typedGrid) {
+      if (whole.some((span) => span.from <= at && at < span.to)) continue
+      const [left, right] = await Promise.all([
+        ctx.db
+          .query('energyReadings')
+          .withIndex('by_channel_at', (q) => q.eq('channelId', id).lte('at', at))
+          .order('desc')
+          .first(),
+        ctx.db
+          .query('energyReadings')
+          .withIndex('by_channel_at', (q) => q.eq('channelId', id).gt('at', at))
+          .first(),
+      ])
+      if (left && right && right.value >= left.value) {
+        active.delete(at)
+        break
+      }
+    }
+  }
+  const canCatchUp = (at: number) =>
+    active.has(at) && (at >= end || zeroHours.has(at) || hourBuckets.get(at)?.importMeasured)
+
   // The original typed amount is spread over the full span. Count only the
   // requested time that hourly sources have not already covered.
   const typedShare = (part: (typeof typedParts)[number], spans: Span[]) =>
@@ -1211,7 +1246,7 @@ async function gridUsage(
   const use = new Map<number, HourUse>()
   // The hour of the row that catches up each caught-up hour.
   const catchUpOf = new Map<number, number>()
-  let next = after !== null && active.has(after) ? after : null
+  let next = after !== null && canCatchUp(after) ? after : null
   for (const at of [...hours].reverse()) {
     if (hourBuckets.get(at)?.importMeasured || zeroHours.has(at)) {
       use.set(at, 'measured')
@@ -1225,7 +1260,7 @@ async function gridUsage(
       use.set(at, 'caughtUp')
       catchUpOf.set(at, next)
     } else use.set(at, 'pending')
-    if (rows.has(at)) next = active.has(at) ? at : null
+    if (rows.has(at)) next = canCatchUp(at) ? at : null
   }
 
   const firstDay = amsterdamDayOf(start)
@@ -1291,9 +1326,7 @@ async function gridUsage(
   for (const [index, row] of sorted.entries()) {
     const catchUp = sorted[index + 1]
     if (catchUp === undefined || catchUp - row <= HOUR_MS) continue
-    if (!active.has(row) || !active.has(catchUp)) continue
-    // A lone tariff row suppressed by a typed total cannot split that total.
-    if (use.get(catchUp) === 'typed') continue
+    if (!active.has(row) || !canCatchUp(catchUp)) continue
     // A disabled meter may store no rows. Only an enabled hour can be
     // caught up, including when the gap began before the requested range.
     const gap = { from: row + HOUR_MS, to: catchUp }

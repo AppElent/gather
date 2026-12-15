@@ -1523,6 +1523,34 @@ describe('never counting one meter twice', () => {
     }
   })
 
+  test('a T1 row replaced by a typed total cannot catch up earlier solar', async () => {
+    const seeded = await seed()
+    await seeded.as.mutation(api.energyReadings.setupChannels, { ...SETUP, split: false, gas: false })
+    const [typed] = await rows(seeded.t, 'energyChannels')
+    const id = typed?._id as Id<'energyChannels'>
+    await seeded.t.run(async (ctx) => {
+      await insertReading(ctx, seeded.homeId, id, '2026-11-16', 1000)
+      await insertReading(ctx, seeded.homeId, id, '2026-11-18', 1048)
+    })
+    const t1 = { kind: 'gridImport', tariff: 't1', statisticId: 'sensor.p1_import_tariff_1' } as const
+    const solar = { kind: 'solar', statisticId: 'sensor.solar_total' } as const
+    const midnight = amsterdamDayStart('2026-11-16')
+    const from = midnight - 25 * HOUR
+    const imports = counter(from, 48, 1)
+    // T1 stops at 10:00 on the 15th and returns at 14:00 on the 16th.
+    for (let h = -14; h < 14; h++) imports.delete(midnight + h * HOUR)
+    fake.sums[t1.statisticId] = imports
+    fake.sums[solar.statisticId] = counter(from, 48, 1)
+    await connect(seeded, [t1, solar], true)
+    const days = (await month(seeded.as))?.days ?? []
+    for (const [date, kwh] of [['2026-11-15', 20], ['2026-11-16', 23]] as const) {
+      const single = await seeded.as.query(api.energyUsage.day, { ...HOME, day: date, today: '2026-11-20' })
+      const expected = { usageMeasured: true, consumptionKwh: kwh }
+      expect(single?.days[0]).toMatchObject(expected)
+      expect(days.find((each) => each.day === date)).toMatchObject(expected)
+    }
+  })
+
   test('a typed reading that goes down adds nothing on a partly measured day', async () => {
     const seeded = await seed()
     await seeded.as.mutation(api.energyReadings.setupChannels, {
