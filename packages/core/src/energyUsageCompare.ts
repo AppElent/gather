@@ -12,6 +12,7 @@ import {
   type UsageDayRow,
   type UsageHourRow,
   type UsagePeriodKind,
+  usageCounted,
   usageMeasured,
   usagePeriodDays,
   usageWeekday,
@@ -68,7 +69,9 @@ const measuredHours = (period: UsageComparePeriod) =>
 
 /** A day with hours, but not all of them: its total is not a whole day's. */
 const missesHours = (period: UsageComparePeriod) => {
-  const count = measuredHours(period)
+  // A catch-up can include solar with no individual hourly figure. The
+  // total's coverage still tells us if other hours are missing.
+  const count = period.hours.filter(usageCounted).length
   return count > 0 && count < period.hours.length
 }
 
