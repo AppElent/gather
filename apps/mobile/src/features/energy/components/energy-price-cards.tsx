@@ -1,6 +1,7 @@
 /**
  * Home's two price cards (APP-493, designs/energy section 1): what power
- * costs this hour, and today's hours, which open Prices. The words come from
+ * costs this hour, and today's hours: touching a bar shows its price, a tap
+ * beside the chart opens Prices (APP-1314). The words come from
  * `@gather/core/energy-present`, so the web says the same.
  */
 import {
@@ -8,8 +9,9 @@ import {
   type EnergyPriceView,
   energyPriceChart,
   energyPriceNow,
+  energyPriceValues,
 } from '@gather/core/energy-present'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 
 import { useI18n } from '../../../i18n'
 import { UI_ICONS } from '../../../theme/icons'
@@ -20,6 +22,8 @@ import {
   TYPE,
   useTokens,
 } from '../../../theme/tokens'
+import type { EnergyChartSelection } from './energy-chart-selection'
+import { EnergyOpenCard } from './energy-open-card'
 import { EnergyPriceBars } from './energy-price-bars'
 
 export function EnergyPriceNowCard({
@@ -64,10 +68,12 @@ export function EnergyPriceNowCard({
 export function EnergyPriceTodayCard({
   prices,
   now,
+  selection,
   onPress,
 }: {
   prices: EnergyPriceDay
   now: number
+  selection: EnergyChartSelection
   onPress: () => void
 }) {
   const tokens = useTokens('home')
@@ -76,36 +82,38 @@ export function EnergyPriceTodayCard({
   const chart = energyPriceChart(prices, now, words, locale)
   if (!chart) return null
   return (
-    <Pressable
+    <EnergyOpenCard
       testID="energy-price-card"
-      accessibilityRole="button"
-      accessibilityLabel={`${words.home.priceCard}. ${chart.sentence}`}
+      label={`${words.home.priceCard}. ${words.home.openPrices}`}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        { backgroundColor: pressed ? tokens.surface2 : tokens.surface },
-      ]}
-    >
-      <View style={styles.head}>
-        <Text style={[TYPE.bodyStrong, styles.flex, { color: tokens.ink }]}>
-          {words.home.priceCard}
-        </Text>
-        <View style={styles.link}>
-          <Text style={[TYPE.footnote, { color: tokens.muted }]}>
-            {words.home.openPrices}
+      selection={selection}
+      head={
+        <>
+          <Text style={[TYPE.bodyStrong, styles.flex, { color: tokens.ink }]}>
+            {words.home.priceCard}
           </Text>
-          <UI_ICONS.ChevronRight size={14} color={tokens.muted} strokeWidth={2.6} />
-        </View>
-      </View>
-      <EnergyPriceBars
-        testID="energy-home-prices"
-        bars={chart.bars}
-        height={96}
-        highlight={false}
-        label={chart.sentence}
-      />
+          <View style={styles.link}>
+            <Text style={[TYPE.footnote, { color: tokens.muted }]}>
+              {words.home.openPrices}
+            </Text>
+            <UI_ICONS.ChevronRight size={14} color={tokens.muted} strokeWidth={2.6} />
+          </View>
+        </>
+      }
+      chart={
+        <EnergyPriceBars
+          testID="energy-home-prices"
+          bars={chart.bars}
+          values={energyPriceValues(prices, now, words, locale)}
+          selection={selection}
+          height={96}
+          highlight={false}
+          label={chart.sentence}
+        />
+      }
+    >
       <Text style={[TYPE.subhead, { color: tokens.ink }]}>{chart.sentence}</Text>
-    </Pressable>
+    </EnergyOpenCard>
   )
 }
 
@@ -118,14 +126,6 @@ const styles = StyleSheet.create({
     columnGap: SPACE[2],
   },
   strong: { fontWeight: '700' },
-  card: {
-    borderRadius: RADIUS.card,
-    paddingHorizontal: SPACE[4],
-    paddingTop: 14,
-    paddingBottom: SPACE[3],
-    gap: SPACE[2],
-  },
-  head: { flexDirection: 'row', alignItems: 'baseline', gap: SPACE[2] },
   link: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   flex: { flex: 1 },
 })

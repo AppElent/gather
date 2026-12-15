@@ -12,6 +12,8 @@ import {
 import {
   capitalise,
   compareYears,
+  energyAmountValues,
+  energyYearPairValues,
   formatEnergyDate,
   formatEnergyEuro,
   formatEnergyNumber,
@@ -57,6 +59,7 @@ import { fmt, type Messages, useI18n } from '../../lib/i18n'
 import { linkTo } from '../../lib/links'
 import { Breadcrumbs } from '../app/Breadcrumbs'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
+import { barOpacity, ChartHead, ChartSlider } from './energyChartSlider'
 import { dayTicks } from './energySeries'
 import {
   type EnergyPeriod,
@@ -83,8 +86,7 @@ export type EnergyUsageRange = 'day' | 'week' | 'month' | 'year'
 type Unit = 'kwh' | 'euro'
 type Words = Messages['energy']
 
-/** One selected bar per page: touching another chart moves it there. */
-type Selection = { chart: 'usage' | 'gas'; index: number } | null
+const GAS_HEIGHT = 88
 
 /** The same day `amount` months on, at most the month's last day and today. */
 function shiftMonths(day: string, amount: number, today: string): string {
@@ -132,12 +134,10 @@ export function EnergyUsagePage({
     return today
   })
   const [unit, setUnit] = useState<Unit>('kwh')
-  const [selection, setSelection] = useState<Selection>(null)
   const held: Held = useRef(null)
   const year = Number(anchor.slice(0, 4))
 
   const go = (next: string) => {
-    setSelection(null)
     setAnchor(next > today ? today : next)
   }
   const stepper =
@@ -183,10 +183,6 @@ export function EnergyUsagePage({
                   canNext: energyMonthOf(anchor) < thisMonth,
                 }),
         }
-  const chooseUnit = (next: Unit) => {
-    setSelection(null)
-    setUnit(next)
-  }
 
   return (
     <div className="mx-auto grid max-w-5xl gap-4">
@@ -197,10 +193,7 @@ export function EnergyUsagePage({
           <Segmented
             label={copy.rangeLabel}
             value={range}
-            onChange={(next) => {
-              setSelection(null)
-              setRange(next)
-            }}
+            onChange={setRange}
             options={[
               { value: 'day', label: copy.day },
               { value: 'week', label: copy.week },
@@ -219,7 +212,7 @@ export function EnergyUsagePage({
           today={today}
           thisMonth={thisMonth}
           unit={unit}
-          onUnit={chooseUnit}
+          onUnit={setUnit}
         />
       ) : (
         <PeriodView
@@ -229,9 +222,7 @@ export function EnergyUsagePage({
           period={usagePeriodOf(range, anchor)}
           today={today}
           unit={unit}
-          onUnit={chooseUnit}
-          selection={selection}
-          onSelection={setSelection}
+          onUnit={setUnit}
         />
       )}
       <RowList>
@@ -421,20 +412,15 @@ function EmptyCard({ period, reason }: { period: string; reason: string }) {
   )
 }
 
-/**
- * A chart card: its title and, right, the unit or the kWh / € switch. A
- * shown callout covers the header, so it fades out.
- */
+/** A chart card: its title and, right, the unit or the kWh / € switch. */
 function ChartCard({
   title,
   aside,
-  covered = false,
   children,
   testId,
 }: {
   title: string
   aside?: ReactNode
-  covered?: boolean
   children: ReactNode
   testId?: string
 }) {
@@ -444,13 +430,9 @@ function ChartCard({
       data-testid={testId}
       className="shell-card m-0 grid gap-2"
     >
-      <div
-        className={`flex min-h-9 items-center justify-between gap-3 transition-opacity ${covered ? 'pointer-events-none opacity-0' : ''}`}
-      >
-        <h3 className="m-0 text-base font-semibold">{title}</h3>
-        {aside}
-      </div>
-      {children}
+      <ChartHead title={title} aside={aside}>
+        {children}
+      </ChartHead>
     </section>
   )
 }
@@ -561,8 +543,6 @@ interface PeriodViewProps {
   today: string
   unit: Unit
   onUnit: (unit: Unit) => void
-  selection: Selection
-  onSelection: (selection: Selection) => void
 }
 
 /** Reads the period and the two it is compared with. */
@@ -620,8 +600,6 @@ function PeriodAnswer({
   today,
   unit,
   onUnit,
-  selection,
-  onSelection,
   answer,
   previous,
   yearEarlier,
@@ -633,8 +611,6 @@ function PeriodAnswer({
   const { messages, locale } = useI18n()
   const words = messages.energy
   const copy = words.usage
-  const [usageShown, setUsageShown] = useState(false)
-  const [gasShown, setGasShown] = useState(false)
   const plan = usageComparePlan(kind, period, today, words, locale)
 
   const now = Date.now()
@@ -780,11 +756,6 @@ function PeriodAnswer({
   if (totals.estimated) notes.push(copy.estimatedNote)
   notes.push(...usageMissingNotes(slots, words, locale))
 
-  const usageSelected = selection?.chart === 'usage' ? selection.index : null
-  const gasSelected = selection?.chart === 'gas' ? selection.index : null
-  const select = (chart: 'usage' | 'gas') => (index: number | null) =>
-    onSelection(index === null ? null : { chart, index })
-
   const chartTitle =
     kind === 'day'
       ? measure === 'euro'
@@ -862,7 +833,6 @@ function PeriodAnswer({
         kind !== 'day' || withHours ? (
           <ChartCard
             title={chartTitle}
-            covered={usageShown}
             aside={
               <UnitSwitch
                 value={measure}
@@ -872,6 +842,7 @@ function PeriodAnswer({
             }
           >
             <UsageChart
+              key={`${kind}-${period}-${measure}`}
               testId={
                 kind === 'day' ? 'energy-usage-hours' : 'energy-usage-days'
               }
@@ -881,9 +852,6 @@ function PeriodAnswer({
               downHeight={kind === 'day' ? 56 : 48}
               label={chartLabel}
               ticks={ticks}
-              selected={usageSelected}
-              onSelect={select('usage')}
-              onShown={setUsageShown}
             />
             <UsageLegend
               kind={kind}
@@ -902,13 +870,12 @@ function PeriodAnswer({
         showCharge || showGas ? (
           <>
             {showCharge ? (
-              <ChargeChart period={answer} isToday={period === today} now={now} />
+              <ChargeChart key={period} period={answer} isToday={period === today} now={now} />
             ) : null}
             {showGas ? (
               <ChartCard
                 testId="energy-usage-gas-card"
                 title={gasTitle}
-                covered={gasShown}
                 aside={
                   <span className="text-xs text-[var(--muted)]">
                     {words.units.m3}
@@ -916,6 +883,7 @@ function PeriodAnswer({
                 }
               >
                 <UsageChart
+                  key={`${kind}-${period}-${measure}`}
                   testId="energy-usage-gas"
                   slots={slots}
                   measure="gas"
@@ -923,9 +891,6 @@ function PeriodAnswer({
                   downHeight={0}
                   label={fmt(copy.gasLabel, { title: gasTitle, total: gasTotal })}
                   ticks={ticks}
-                  selected={gasSelected}
-                  onSelect={select('gas')}
-                  onShown={setGasShown}
                 />
                 <p className="m-0 text-sm">{gasTotal}</p>
               </ChartCard>
@@ -1116,6 +1081,18 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
       0,
     ),
   })
+  const gasLabel = fmt(copy.gasLabel, {
+    title: copy.gasPerMonth,
+    total: gasTotal,
+  })
+  const isFuture = (index: number) =>
+    runningIndex !== null && index > runningIndex
+  const gasHeight = (index: number) =>
+    isFuture(index)
+      ? 4
+      : gasMax > 0
+        ? Math.round(((gas[index] ?? 0) / gasMax) * GAS_HEIGHT)
+        : 0
   const monthLabels = Array.from({ length: 12 }, (_, index) =>
     monthName(year, index, locale, 'monthShort'),
   )
@@ -1178,7 +1155,20 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
           }
         >
           <figure aria-label={label} className="m-0 grid gap-2">
-            <YearPairBars pairs={pairs} height={160} labels={monthLabels} />
+            <YearPairBars
+              key={`${year}-${unit}`}
+              testId="energy-usage-year"
+              pairs={pairs}
+              values={energyYearPairValues(
+                { year, previous, current, runningIndex },
+                unit,
+                words,
+                locale,
+              )}
+              label={label}
+              height={160}
+              labels={monthLabels}
+            />
             <Legend items={yearLegend(messages, year, runningIndex !== null)} />
             <figcaption className="text-sm">{sentence}</figcaption>
           </figure>
@@ -1195,47 +1185,61 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
               </span>
             }
           >
-            <figure
-              aria-label={fmt(copy.gasLabel, {
-                title: copy.gasPerMonth,
-                total: gasTotal,
-              })}
-              className="m-0 grid gap-2"
-            >
-              <div aria-hidden="true" className="flex h-[88px] items-end gap-[3px]">
-                {gas.map((each, index) => (
-                  <span
-                    key={monthLabels[index]}
-                    className={`min-w-0 flex-1 rounded-t-[3px] ${
-                      runningIndex !== null && index > runningIndex
-                        ? 'h-1 border border-dashed border-[var(--hair-strong)] opacity-50'
-                        : runningIndex === index
-                          ? 'border-2 border-[var(--ink)]'
-                          : 'bg-[var(--ink)]'
-                    }`}
-                    style={
-                      runningIndex !== null && index > runningIndex
-                        ? undefined
-                        : {
-                            height:
-                              gasMax > 0
-                                ? `${Math.round(((each ?? 0) / gasMax) * 88)}px`
-                                : 0,
-                          }
-                    }
-                  />
-                ))}
-              </div>
-              <div
-                aria-hidden="true"
-                className="flex gap-[3px] text-xs text-[var(--muted)]"
+            <figure aria-label={gasLabel} className="m-0 grid gap-2">
+              <ChartSlider
+                key={year}
+                testId="energy-usage-gas"
+                values={energyAmountValues(
+                  { slot: 'month', year, runningIndex },
+                  gas,
+                  'm3',
+                  words,
+                  locale,
+                )}
+                label={gasLabel}
+                gap={3}
+                lineEnd={(index) => GAS_HEIGHT - gasHeight(index)}
               >
-                {monthLabels.map((month) => (
-                  <span key={month} className="min-w-0 flex-1 text-center">
-                    {month.charAt(0).toLocaleUpperCase(locale)}
-                  </span>
-                ))}
-              </div>
+                {(shown) => (
+                  <>
+                    <div
+                      className="flex items-end gap-[3px]"
+                      style={{ height: GAS_HEIGHT }}
+                    >
+                      {gas.map((_, index) => (
+                        <span
+                          key={monthLabels[index]}
+                          data-bar={
+                            isFuture(index)
+                              ? 'future'
+                              : runningIndex === index
+                                ? 'running'
+                                : 'past'
+                          }
+                          className={`min-w-0 flex-1 rounded-t-[3px] ${
+                            isFuture(index)
+                              ? 'border border-dashed border-[var(--hair-strong)] opacity-50'
+                              : runningIndex === index
+                                ? 'border-2 border-[var(--ink)]'
+                                : 'bg-[var(--ink)]'
+                          }`}
+                          style={{
+                            opacity: barOpacity(shown, index),
+                            height: gasHeight(index),
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <div className="mt-2 flex gap-[3px] text-xs text-[var(--muted)]">
+                      {monthLabels.map((month) => (
+                        <span key={month} className="min-w-0 flex-1 text-center">
+                          {month.charAt(0).toLocaleUpperCase(locale)}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </ChartSlider>
               <figcaption className="text-sm">{gasTotal}</figcaption>
             </figure>
           </ChartCard>

@@ -31,6 +31,7 @@ import {
   energyHomeBattery,
   energyHomeSourceLine,
   energyHomeSources,
+  energyMirrorValues,
   energyPriceFootnote,
   energyPriceStateLine,
   energySolarRowSub,
@@ -64,10 +65,15 @@ import { washScreenOptions } from '../../ui/screen-header'
 import { SectionLabel } from '../../ui/section-label'
 import { WashHeader } from '../../ui/wash-header'
 import {
+  type EnergyChartSelection,
+  useEnergyChartSelection,
+} from './components/energy-chart-selection'
+import {
   EnergyChartLegend,
   EnergyMirrorChart,
   energySolarColour,
 } from './components/energy-mirror-chart'
+import { EnergyOpenCard } from './components/energy-open-card'
 import {
   EnergyPriceNowCard,
   EnergyPriceTodayCard,
@@ -98,6 +104,7 @@ export function EnergyScreen() {
   const words = t.energy
   const overview = useQuery(api.energy.overview, { groupSlug: group.slug })
   const [adding, setAdding] = useState(false)
+  const selection = useEnergyChartSelection()
   const tile = moduleTile('energy')
   const today = amsterdamIsoDate()
   const site = overview ? { groupSlug: group.slug } : null
@@ -145,6 +152,7 @@ export function EnergyScreen() {
     <>
       <Stack.Screen options={washScreenOptions(t.modules.byId.energy.label)} />
       <ScrollView
+        {...selection.beside}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: tokens.ground }}
         keyboardShouldPersistTaps="handled"
@@ -164,6 +172,7 @@ export function EnergyScreen() {
               connected={shown.some((source) => source.kind !== 'manual')}
               typedMeters={readings ? readings.channels.length : null}
               lastReading={lastReading}
+              selection={selection}
             />
           ) : adding ? (
             <AddressForm groupSlug={group.slug} />
@@ -206,6 +215,7 @@ function SiteHome({
   connected,
   typedMeters,
   lastReading,
+  selection,
 }: {
   groupSlug: string
   today: string
@@ -215,6 +225,7 @@ function SiteHome({
   /** How many meters the Group reads itself; null while loading. */
   typedMeters: number | null
   lastReading: string | null
+  selection: ReturnType<typeof useEnergyChartSelection>
 }) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
@@ -292,6 +303,7 @@ function SiteHome({
         <EnergyPriceTodayCard
           prices={prices.today}
           now={now}
+          selection={selection.of('prices')}
           onPress={() => open('/all/energy/prices')}
         />
       ) : null}
@@ -320,6 +332,7 @@ function SiteHome({
           hourly={hourly}
           usage={usage}
           hours={hours?.hours ?? []}
+          selection={selection.of('usage')}
           onPress={() =>
             router.push(
               moduleHref(
@@ -515,12 +528,14 @@ function UsageCard({
   hourly,
   usage,
   hours,
+  selection,
   onPress,
 }: {
   today: string
   hourly: boolean
   usage: MonthUsage
   hours: readonly EnergyHourRow[]
+  selection: EnergyChartSelection
   onPress: () => void
 }) {
   const tokens = useTokens('home')
@@ -531,10 +546,16 @@ function UsageCard({
 
   const chart = hourly
     ? (() => {
-        const slots = hourSlots(today, hours, Date.now(), withSolar)
+        const now = Date.now()
+        const slots = hourSlots(today, hours, now, withSolar)
         return {
           title: words.home.hourCard,
           slots,
+          axis: {
+            slot: 'hour' as const,
+            hours: slots.map((slot) => slot.hourStart),
+            now,
+          },
           sentence: hourChartSentence(slots, today, words, locale),
           ticks: HOUR_TICKS,
         }
@@ -544,41 +565,48 @@ function UsageCard({
         return {
           title: words.home.dayCard,
           slots,
+          axis: {
+            slot: 'day' as const,
+            days: slots.map((slot) => slot.day),
+            today,
+          },
           sentence: dayChartSentence(slots, month, words, locale),
           ticks: dayTicks(energyMonthDays(month).length),
         }
       })()
 
   return (
-    <Pressable
+    <EnergyOpenCard
       testID="energy-usage-card"
-      accessibilityRole="button"
-      accessibilityLabel={`${chart.title}. ${chart.sentence}`}
+      label={`${chart.title}. ${words.home.openUsage}`}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.chartCard,
-        { backgroundColor: pressed ? tokens.surface2 : tokens.surface },
-      ]}
-    >
-      <View style={styles.chartHead}>
-        <Text style={[TYPE.bodyStrong, styles.flex, { color: tokens.ink }]}>
-          {chart.title}
-        </Text>
-        <View style={styles.chartLink}>
-          <Text style={[TYPE.footnote, { color: tokens.muted }]}>
-            {words.home.openUsage}
+      selection={selection}
+      head={
+        <>
+          <Text style={[TYPE.bodyStrong, styles.flex, { color: tokens.ink }]}>
+            {chart.title}
           </Text>
-          <UI_ICONS.ChevronRight size={14} color={tokens.muted} strokeWidth={2.6} />
-        </View>
-      </View>
-      <EnergyMirrorChart
-        testID={hourly ? 'energy-home-hours' : 'energy-home-days'}
-        slots={chart.slots}
-        upHeight={56}
-        downHeight={52}
-        label={chart.sentence}
-        ticks={chart.ticks}
-      />
+          <View style={styles.chartLink}>
+            <Text style={[TYPE.footnote, { color: tokens.muted }]}>
+              {words.home.openUsage}
+            </Text>
+            <UI_ICONS.ChevronRight size={14} color={tokens.muted} strokeWidth={2.6} />
+          </View>
+        </>
+      }
+      chart={
+        <EnergyMirrorChart
+          testID={hourly ? 'energy-home-hours' : 'energy-home-days'}
+          slots={chart.slots}
+          values={energyMirrorValues(chart.axis, chart.slots, words, locale)}
+          selection={selection}
+          upHeight={56}
+          downHeight={52}
+          label={chart.sentence}
+          ticks={chart.ticks}
+        />
+      }
+    >
       {withSolar ? (
         <EnergyChartLegend
           items={[
@@ -597,7 +625,7 @@ function UsageCard({
           {words.usage.estimatedNote}
         </Text>
       ) : null}
-    </Pressable>
+    </EnergyOpenCard>
   )
 }
 
