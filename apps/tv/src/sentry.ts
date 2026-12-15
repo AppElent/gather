@@ -18,9 +18,21 @@ if (!__DEV__ && dsn) {
     enableNativeFramesTracking: false,
     enableStallTracking: false,
     // Native breadcrumbs would bypass the shared JS scrubber.
-    enableNdkScopeSync: false,
+    enableAutoBreadcrumbTracking: false,
     enableNetworkBreadcrumbs: false,
     beforeSend: (event) => sanitizeEvent(event),
     beforeBreadcrumb: (breadcrumb) => sanitizeBreadcrumb(breadcrumb),
   })
+}
+
+const reported = new WeakSet<Error>()
+
+export function reportRenderError(error: Error) {
+  if (__DEV__ || !dsn || reported.has(error)) return
+  reported.add(error)
+  try {
+    Sentry.captureException(error)
+  } catch {
+    // A reporting failure must leave the router's retry screen usable.
+  }
 }

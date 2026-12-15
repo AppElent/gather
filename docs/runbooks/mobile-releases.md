@@ -266,10 +266,12 @@ node apps/mobile/scripts/ota-gate.mjs production --tv --dry-run
 3. Enable repository variable `TV_ENABLED=true` only after provisioning the
    TV project and verifying the ad hoc build. On a green main Deploy, preview
    checks the TV project for a matching iOS runtime. The daily job takes the
-   newest successful **Publish TV** at least 24 hours old, then checks the
+   newest successful **Publish TV** at least 24 hours old among the last
+   100 successful TV preview runs, then checks the
    production TV runtime. The independent tags are `ota-preview-tvos` and
    `ota-production-tvos`. The unqualified tags and manual force/ref overrides
-   cover phones only. A missing runtime calls for a new build.
+   cover phones only. A missing runtime calls for a new build. Inspect the separate
+   TV preview workflow after Deploy. Its failure holds TV updates only.
 4. Check EAS Update insights in `@appelent/gather-tv` and [Sentry](sentry.md).
    To hold TV alone disable `TV_ENABLED`. For an approved rollback use the
    channel rollback procedure above from `apps/tv` with `EXPO_TV=1` and the

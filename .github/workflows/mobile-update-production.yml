@@ -35,10 +35,6 @@ on:
         type: boolean
         default: false
 
-concurrency:
-  group: mobile-update-production
-  cancel-in-progress: false
-
 jobs:
   select:
     runs-on: ubuntu-latest
@@ -48,9 +44,7 @@ jobs:
       contents: read
     outputs:
       sha: ${{ steps.pick.outputs.sha }}
-    env:
-      PUBLISH_STEP: Publish
-    steps: &select-preview
+    steps:
       - name: Pick the newest soaked preview publish
         id: pick
         env:
@@ -72,37 +66,25 @@ jobs:
               --jq '.workflow_runs | length')
             while read -r id sha; do
               [ -n "$id" ] || continue
-              # Look for each app's own successful preview step. A skipped
-              # TV publish must never borrow the phone's 24 hours of soak.
-              steps=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
-                --jq '.jobs[] | select(.name | test("publish$")) | .steps[]? | select(.conclusion == "success") | .name')
-              if grep -Fxq "$PUBLISH_STEP" <<< "$steps"; then
-                echo "Newest soaked $PUBLISH_STEP commit: \`${sha:0:7}\` (Deploy run $id)." >> "$GITHUB_STEP_SUMMARY"
+              # The run's preview job ("mobile / publish") ran its Publish step,
+              # rather than skipping it because nothing changed or a build is due.
+              published=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
+                --jq '[.jobs[] | select(.name | test("publish$")) | .steps[]? | select(.name == "Publish" and .conclusion == "success")] | length')
+              if [ "${published:-0}" -gt 0 ]; then
+                echo "Newest preview publish older than 24 hours: \`${sha:0:7}\` (Deploy run $id)." >> "$GITHUB_STEP_SUMMARY"
                 echo "sha=$sha" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
             done <<< "$runs"
             [ "${total:-0}" -eq 100 ] || break
           done
-          echo "No $PUBLISH_STEP run has soaked 24 hours yet." >> "$GITHUB_STEP_SUMMARY"
+          echo "No preview publish has soaked 24 hours yet; nothing to publish." >> "$GITHUB_STEP_SUMMARY"
           echo "sha=" >> "$GITHUB_OUTPUT"
 
-  # Independent selection keeps a missing TV preview from delaying phones.
-  # Manual overrides retain their original phone-only scope.
-  select-tv:
-    if: vars.TV_ENABLED == 'true' && github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      sha: ${{ steps.pick.outputs.sha }}
-    env:
-      PUBLISH_STEP: Publish TV
-    steps: *select-preview
-
   publish:
+    concurrency:
+      group: mobile-update-production
+      cancel-in-progress: false
     needs: select
     if: needs.select.outputs.sha != ''
     runs-on: ubuntu-latest
@@ -174,7 +156,39 @@ jobs:
           fi
           echo "Published. Check Sentry for the new release; roll back with \`eas update:republish\` or \`update:roll-back-to-embedded\` (docs/runbooks/mobile-releases.md)." >> "$GITHUB_STEP_SUMMARY"
 
+  # Select TV independently. A failed, skipped or still-soaking TV preview
+  # never qualifies, even when the phone shipped from the same commit.
+  select-tv:
+    if: vars.TV_ENABLED == 'true' && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+    steps:
+      - name: Pick the newest soaked TV preview
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cutoff=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mobile-update.yml/runs?event=workflow_run&branch=main&status=success&per_page=100" \
+            --jq ".workflow_runs[] | select(.updated_at <= \"$cutoff\") | .id")
+          for id in $runs; do
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion == "success" and any(.steps[]?; .name == "Publish TV" and .conclusion == "success")) | .name | capture("^TV preview (?<sha>[0-9a-f]{40})$").sha')
+            if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "sha=$sha" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No eligible TV preview in the last 100 successful runs." >> "$GITHUB_STEP_SUMMARY"
+
   publish-tv:
+    concurrency:
+      group: tv-update-production
+      cancel-in-progress: false
     needs: select-tv
     if: needs.select-tv.outputs.sha != ''
     runs-on: ubuntu-latest
