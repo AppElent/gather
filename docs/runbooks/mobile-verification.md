@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when building, running, or verifying the phone app on a device or emulator, including the simulator app on a local Convex backend, a Release build on the simulator, the Apple Watch app, store screenshots, a Drop and the quick-actions entry points.
-version: 1.7.0
+version: 1.8.0
 ---
 
 # Mobile verification
@@ -71,19 +71,35 @@ agent-device close
 The UI is Dutch by default on a Dutch device, so a `text` selector matches
 `Recepten`, not `Recipes`; add `testID` on screens you test often. The facts
 above are Android's. On an iOS simulator (macOS with Xcode), build the dev
-client once, from `apps/mobile`:
+client from `apps/mobile`:
 
 ```
-pnpm devbuild:ios [--device <name|udid>] [--no-bundler]
+pnpm devbuild:ios [--device [<name|udid>]] [--port <port>] [--no-bundler] [--configuration <c>]
 ```
 
-It prebuilds a missing `ios/`, builds the `GatherDev` scheme into the default
-DerivedData, and installs and opens `GatherDev.app` (`pnpm ios` runs the same
-script). Plain `expo run:ios` builds and then fails with `ENOENT …
-widgets.app/Info.plist`: with the watch and widget targets, `@expo/cli` picks
-the app to install from the last product in the build log (APP-1304). Then use
+The script is the toolkit's
+[`devbuild-ios.mjs` template](../standards/mobile-baseline/templates/devbuild-ios.mjs),
+copied unchanged ([mobile baseline](../standards/mobile-baseline.md#local-ios-builds));
+`pnpm ios` runs the same script. Change it in developer-home, not here. It runs
+`expo prebuild --platform ios` every time, builds the `GatherDev` scheme into the
+default DerivedData, and installs and opens the phone app, `GatherDev.app`, with
+Metro on port 8092 (`runMobile.port`).
+
+- Without `--device` it takes the first booted iPhone simulator, else the first
+  available one, whatever its name. On a Mac with more threads that can be
+  another thread's, so agents pass their own simulator:
+  `--device "$(node scripts/run-mobile.mjs udid)"` (the UDID from the repository
+  root, after `run-mobile.mjs up` claimed it).
+- A bare `--device` takes the paired iPhone (or iPad) when exactly one is
+  available; with more, it stops and asks for `--device <name|udid>`, which
+  takes a simulator or a paired device by name or UDID.
+- `--no-bundler` skips Metro; the script then passes no `--port`.
+
+Never build with plain `expo run:ios`: with the watch and widget targets,
+`@expo/cli` picks the app to install from the last product in the build log and
+fails with `ENOENT … widgets.app/Info.plist` (APP-1304). Then use
 `node scripts/run-mobile.mjs up` and `… ad <args>` ([mobile run](../standards/mobile-run.md);
-Metro on port 8092, same bundle id `com.appelent.gather.dev`); `up` finds that build, and `down` releases the simulator. A local build is the Dev variant
+same bundle id `com.appelent.gather.dev`); `up` finds that build, and `down` releases the simulator. A local build is the Dev variant
 ([ADR 0045](../adr/0045-each-build-variant-installs-beside-the-others.md)), so
 it installs beside Gather Preview instead of replacing it.
 

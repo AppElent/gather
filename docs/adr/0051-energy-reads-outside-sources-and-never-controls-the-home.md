@@ -18,6 +18,8 @@ command to a device.
 
 ## Rules
 
+- **Supplier defaults.** On request, Gather reads the public electricity supplier list and current flat charges from epexprijzen.nl on the server. Only the supplier ID leaves Gather. The draft copies amounts excluding VAT. Saving a contract freezes those amounts, with no background refresh or change to the market price feed.
+
 - **Read-only sources, cached.** A source (Home Assistant, Enelogic,
   HomeWizard) or a price feed (EnergyZero, ENTSO-E, Tibber) is authoritative
   for what it reports. Gather stores what it fetched (readings, hourly

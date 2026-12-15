@@ -191,6 +191,37 @@ export const energy = {
     fixedOnly: 'Alleen vaste kosten, zonder verbruik.',
     vatNote: 'Bedragen inclusief btw en energiebelasting.',
   },
+  supplierPicker: {
+    rateError: 'De tarieven zijn niet bereikbaar. Probeer het opnieuw of vul ze zelf in.',
+    unnamed: 'Geen leverancier ingevuld op dit contract',
+    newRates: 'Nieuwe leverancier of nieuwe tarieven?',
+
+    pick: 'Kies je leverancier',
+    search: 'Zoek een leverancier',
+    other: 'Andere leverancier',
+    cancel: 'Annuleer',
+    retry: 'Opnieuw proberen',
+    none: 'Geen leveranciers gevonden',
+    loading: 'Tarieven ophalen…',
+    unavailable:
+      'De lijst is nu niet te bereiken. epexprijzen.nl reageerde niet. Je kunt de bedragen zelf invullen.',
+    invalid:
+      'We konden de gegevens van epexprijzen.nl niet lezen. Vul de bedragen zelf in.',
+    manual:
+      'Vul de stroomtarieven zonder btw in. Deel bedragen inclusief 21% btw door 1,21.',
+    multiplier:
+      '{name} vermenigvuldigt de marktprijs met {factor}. Gather telt alleen vaste bedragen op. Typ de bedragen zelf.',
+    source:
+      '{name} via epexprijzen.nl op {date}. Inkoopvergoeding €{markup} en energiebelasting €{tax} per kWh zijn inclusief 21% btw. De velden hieronder zijn exclusief btw. Nog niet bewaard.',
+    changed: 'Aangepast. Bij {name} was het €{amount} per kWh.',
+    restore: 'Terugzetten',
+    switching: 'Overgestapt naar {name} of nieuwe tarieven gekregen?',
+    edit: 'Nee, dit contract aanpassen',
+    warning: 'Aanpassen verandert ook eerdere maanden vanaf {date}.',
+    previous: 'Vorige energiebelasting €{amount} per kWh.',
+    hint: 'Kies je leverancier bij een dynamisch contract om de inkoopvergoeding en energiebelasting in te vullen.',
+    tibber: 'Tibber geeft je contractprijs zelf.',
+  },
   contract: {
     title: 'Contract',
     kindLabel: 'Soort contract',
@@ -407,6 +438,18 @@ export const energy = {
     calloutHint: 'Veeg omhoog of omlaag om per {slot} te horen.',
     slotHour: 'uur',
     slotDay: 'dag',
+    slotMonth: 'maand',
+    calloutKwh: '{kwh} kWh',
+    calloutPercent: '{percent}%',
+    calloutNow: 'nu',
+    calloutCheapest: 'goedkoopste 3 uur',
+    calloutTomorrow: 'morgen {hours}',
+    calloutYear: '{year}: {value}',
+    calloutLess: '{percent}% minder',
+    calloutMore: '{percent}% meer',
+    calloutCharging: 'laden',
+    calloutDischarging: 'ontladen',
+    calloutIdle: 'rust',
   },
   address: {
     title: 'Adres',
@@ -676,10 +719,41 @@ export const energy = {
     tabs: 'Dag',
     today: 'Vandaag',
     tomorrow: 'Morgen',
-    captionAllIn: '{date}, all-in per kWh',
+    caption: '{date}, per kWh',
+    scale: '{value} ct',
+    menuTitle: 'Wat zit er in de prijs?',
+    basis: {
+      allIn: 'Alles erin',
+      exVat: 'Zonder btw',
+      bare: 'Zonder btw en energiebelasting',
+    },
+    bareShort: 'Zonder belasting',
+    nowNet: {
+      exVat: 'Stroom nu {price} per kWh, zonder btw',
+      bare: 'Stroom nu {price} per kWh, zonder btw en energiebelasting',
+    },
+    menuSub: {
+      allIn: 'Wat je betaalt: markt, inkoop, energiebelasting en btw',
+      exVat: 'Zoals op een zakelijke rekening',
+      bare: 'Marktprijs plus inkoopvergoeding',
+    },
+    noSeparateTax: 'Tibber geeft de energiebelasting niet los',
+    accountTotal: 'Je totaalprijs van Tibber',
+    notCounted: {
+      exVat: 'In de grafiek zonder btw.',
+      bare: 'In de grafiek alleen marktprijs en inkoopvergoeding.',
+    },
+    contractSource: '{provider} met je contract van {supplier}',
+    foot: {
+      allIn:
+        'Prijzen van {source}. Bedragen inclusief btw en energiebelasting.',
+      exVat: 'Prijzen van {source}. Zonder btw: je betaalt {percent}% meer.',
+      bare: 'Prijzen van {source}. Marktprijs plus inkoopvergoeding. Wat je betaalt staat bij Alles erin.',
+      market: 'Marktprijzen van {source}, exclusief btw en energiebelasting.',
+    },
     captionMarket: '{date}, marktprijs per kWh',
     noteNoContract:
-      'Marktprijzen, exclusief btw en energiebelasting. Vul een dynamisch contract in om te zien wat je betaalt.',
+      'Marktprijzen, exclusief btw en energiebelasting. Kies je leverancier bij Contract om te zien wat je betaalt.',
     noteFixed:
       'Marktprijzen, exclusief btw en energiebelasting. Je contract heeft vaste tarieven, dus deze betaal je niet.',
     legendCheapest: 'Goedkoopste 3 uur',
@@ -710,7 +784,7 @@ export const energy = {
     partTax: 'Energiebelasting',
     partVat: 'Btw {percent}%',
     accountNote:
-      '{provider} geeft één prijs met alles erin, dus er zijn geen delen om te tonen.',
+      'Tibber geeft één prijs met alles erin, dus er zijn geen delen om te tonen. Zonder btw deelt Gather de prijs door 1,21. Tibber geeft de energiebelasting niet los.',
     tomorrowExpected: 'De prijzen van morgen komen rond {time}.',
     tomorrowLate: 'De prijzen van morgen zijn er nog niet.',
     todayNone: 'Er zijn nog geen prijzen voor vandaag.',
@@ -736,8 +810,6 @@ export const energy = {
     energyzero: 'Marktprijs per kwartier. Geen sleutel nodig.',
     entsoe: 'Officiële Europese marktprijs. Eigen token.',
     tibber: 'Je eigen contractprijs. Eigen API-sleutel.',
-    more: 'Meer leveranciers',
-    moreSub: 'Volgen later',
     entsoeHeading: 'ENTSO-E token',
     tibberHeading: 'Tibber API-sleutel',
     key: 'Sleutel',

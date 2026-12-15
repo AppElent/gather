@@ -214,6 +214,37 @@ export const energy = {
     vatNote: 'Amounts include VAT and energy tax.',
   },
   /** The contract and its tariffs (section 6). */
+  supplierPicker: {
+    rateError: 'The rates are unavailable. Try again or enter them yourself.',
+    unnamed: 'No supplier name on this contract',
+    newRates: 'New supplier or new rates?',
+
+    pick: 'Choose your supplier',
+    search: 'Search suppliers',
+    other: 'Other supplier',
+    cancel: 'Cancel',
+    retry: 'Try again',
+    none: 'No matching suppliers',
+    loading: 'Loading rates…',
+    unavailable:
+      'The list is unavailable. epexprijzen.nl did not respond. You can enter the amounts yourself.',
+    invalid:
+      'We could not read the data from epexprijzen.nl. Enter the amounts yourself.',
+    manual:
+      'Enter electricity rates without VAT. Divide amounts including 21% VAT by 1.21.',
+    multiplier:
+      '{name} multiplies the market price by {factor}. Gather only adds flat charges. Enter the amounts yourself.',
+    source:
+      '{name} via epexprijzen.nl on {date}. Markup €{markup} and energy tax €{tax} per kWh include 21% VAT. The fields below exclude VAT. Unsaved.',
+    changed: 'Adjusted. {name} provided €{amount} per kWh.',
+    restore: 'Restore',
+    switching: 'Switched to {name} or got new rates?',
+    edit: 'No, edit this contract',
+    warning: 'Editing also changes earlier months from {date}.',
+    previous: 'Previous energy tax €{amount} per kWh.',
+    hint: 'Choose your supplier on a dynamic contract to fill in the markup and energy tax.',
+    tibber: 'Tibber provides your contract price directly.',
+  },
   contract: {
     title: 'Contract',
     kindLabel: 'Kind of contract',
@@ -431,6 +462,18 @@ export const energy = {
     calloutHint: 'Swipe up or down to hear each {slot}.',
     slotHour: 'hour',
     slotDay: 'day',
+    slotMonth: 'month',
+    calloutKwh: '{kwh} kWh',
+    calloutPercent: '{percent}%',
+    calloutNow: 'now',
+    calloutCheapest: 'cheapest 3 hours',
+    calloutTomorrow: 'tomorrow {hours}',
+    calloutYear: '{year}: {value}',
+    calloutLess: '{percent}% less',
+    calloutMore: '{percent}% more',
+    calloutCharging: 'charging',
+    calloutDischarging: 'discharging',
+    calloutIdle: 'idle',
   },
   /** Renaming or removing the address (APP-579). */
   address: {
@@ -719,10 +762,40 @@ export const energy = {
     tabs: 'Day',
     today: 'Today',
     tomorrow: 'Tomorrow',
-    captionAllIn: '{date}, all-in per kWh',
+    caption: '{date}, per kWh',
+    scale: '{value} ct',
+    menuTitle: 'What does the price include?',
+    basis: {
+      allIn: 'All in',
+      exVat: 'Excl. VAT',
+      bare: 'Excl. VAT and energy tax',
+    },
+    bareShort: 'Excl. taxes',
+    nowNet: {
+      exVat: 'Power now {price} per kWh, excl. VAT',
+      bare: 'Power now {price} per kWh, excl. VAT and energy tax',
+    },
+    menuSub: {
+      allIn: 'What you pay: market, purchase fee, energy tax and VAT',
+      exVat: 'As on a business bill',
+      bare: 'Market price plus purchase fee',
+    },
+    noSeparateTax: 'Tibber does not give the energy tax separately',
+    accountTotal: 'Your total from Tibber',
+    notCounted: {
+      exVat: 'The chart leaves out VAT.',
+      bare: 'The chart shows only the market price and purchase fee.',
+    },
+    contractSource: '{provider} with your {supplier} contract',
+    foot: {
+      allIn: 'Prices from {source}. Amounts incl. VAT and energy tax.',
+      exVat: 'Prices from {source}. Excl. VAT: you pay {percent}% more.',
+      bare: 'Prices from {source}. Market price plus purchase fee. For what you pay, choose All in.',
+      market: 'Market prices from {source}, excluding VAT and energy tax.',
+    },
     captionMarket: '{date}, market price per kWh',
     noteNoContract:
-      'Market prices, excl. VAT and energy tax. Fill in a dynamic contract to see what you pay.',
+      'Market prices, excl. VAT and energy tax. Fill in a dynamic contract under Contract to see what you pay.',
     noteFixed:
       'Market prices, excl. VAT and energy tax. Your contract has fixed tariffs, so you do not pay these.',
     legendCheapest: 'Cheapest 3 hours',
@@ -754,7 +827,7 @@ export const energy = {
     partTax: 'Energy tax',
     partVat: 'VAT {percent}%',
     accountNote:
-      '{provider} gives one price with everything in it, so there are no parts to show.',
+      'Tibber gives one total, so there are no parts to show. For Excl. VAT, Gather divides the total by 1.21. Tibber does not give the energy tax separately.',
     tomorrowExpected: 'Tomorrow’s prices are expected around {time}.',
     tomorrowLate: 'Tomorrow’s prices are not in yet.',
     todayNone: 'There are no prices for today yet.',
@@ -781,8 +854,6 @@ export const energy = {
     energyzero: 'Market price per quarter of an hour. No key needed.',
     entsoe: 'Official European market price. Your own token.',
     tibber: 'Your own contract price. Your own API key.',
-    more: 'More suppliers',
-    moreSub: 'Later',
     entsoeHeading: 'ENTSO-E token',
     tibberHeading: 'Tibber API key',
     key: 'Key',

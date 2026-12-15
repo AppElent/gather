@@ -80,9 +80,11 @@ export function formatEnergyPrice(
   }).format(rounded)
 }
 
-const cents = (eur: number, locale: string) =>
-  new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(
-    Math.round(eur * 100) || 0,
+const cents = (eur: number, locale: string, detailed: boolean) =>
+  new Intl.NumberFormat(locale, {
+    maximumFractionDigits: detailed ? 1 : 0,
+  }).format(
+    detailed ? Number(eur.toFixed(3)) * 100 || 0 : Math.round(eur * 100) || 0,
   )
 
 /** An hour on a day's axis. The end of a day is 24:00, not 00:00. */
@@ -112,6 +114,7 @@ export interface EnergyPriceBar {
 }
 
 export interface EnergyPriceChart {
+  scale: string[]
   bars: EnergyPriceBar[]
   average: number
   cheapest: EnergyPriceBlock
@@ -130,6 +133,7 @@ export function energyPriceChart(
   now: number | null,
   words: EnergyWords,
   locale: string,
+  detailed = false,
 ): EnergyPriceChart | null {
   const { hours, day } = prices
   const average = averageEnergyPrice(hours)
@@ -138,15 +142,29 @@ export function energyPriceChart(
   if (average === null || !cheapest || !expensive) return null
   const copy = words.prices
   const current = now === null ? null : energyHourAt(hours, now)
-  const heights = energyPriceHeights(hours)
+  const top = Math.max(1, Math.ceil(expensive.price * 20)) / 20
+  const heights = detailed
+    ? hours.map((hour) => Math.max(0, hour.price / top))
+    : energyPriceHeights(hours)
+  const scale = detailed
+    ? [top, top / 2].map((value) =>
+        fmt(copy.scale, {
+          value: new Intl.NumberFormat(locale, {
+            maximumFractionDigits: 1,
+          }).format(value * 100),
+        }),
+      )
+    : []
+  const decimals = detailed ? 3 : 2
   const marked = now === null ? expensive : current
   const said = {
     ...windowOf(cheapest, day, locale),
-    average: cents(cheapest.average, locale),
+    average: cents(cheapest.average, locale, detailed),
     hour: energyHourLabel(expensive.start, day, locale),
-    max: cents(expensive.price, locale),
+    max: cents(expensive.price, locale, detailed),
   }
   return {
+    scale,
     bars: hours.map((hour, index) => ({
       key: String(hour.start),
       height: heights[index] ?? 0,
@@ -162,22 +180,28 @@ export function energyPriceChart(
       now === null
         ? fmt(copy.sentenceTomorrow, said)
         : current
-          ? fmt(copy.sentenceToday, { ...said, now: cents(current.price, locale) })
+          ? fmt(copy.sentenceToday, {
+              ...said,
+              now: cents(current.price, locale, detailed),
+            })
           : fmt(copy.sentenceTodayNoNow, said),
     facts: [
-      { label: copy.factAverage, value: formatEnergyPrice(average, locale) },
+      {
+        label: copy.factAverage,
+        value: formatEnergyPrice(average, locale, decimals),
+      },
       {
         label: copy.factCheapest,
         value: fmt(copy.factBlock, {
           ...windowOf(cheapest, day, locale),
-          price: formatEnergyPrice(cheapest.average, locale),
+          price: formatEnergyPrice(cheapest.average, locale, decimals),
         }),
       },
       {
         label: copy.factExpensive,
         value: fmt(copy.factHour, {
           hour: energyHourLabel(expensive.start, day, locale),
-          price: formatEnergyPrice(expensive.price, locale),
+          price: formatEnergyPrice(expensive.price, locale, decimals),
         }),
       },
     ],
@@ -199,23 +223,115 @@ export function energyPriceChart(
   }
 }
 
-/** "Friday 20 November, all-in per kWh". */
-export function energyPriceCaption(
-  prices: EnergyPriceDay,
+const bases = ['allIn', 'exVat', 'bare'] as const
+export type PriceBasis = (typeof bases)[number]
+
+/** Resolve each day independently. A temporary fallback never replaces the saved choice. */
+function displayDay(day: EnergyPriceDay, saved: string | null) {
+  const basis: PriceBasis | 'market' =
+    day.basis === 'market'
+      ? 'market'
+      : saved === 'bare' && day.terms
+        ? 'bare'
+        : saved === 'exVat'
+          ? 'exVat'
+          : 'allIn'
+  const { terms } = day
+  if (basis === 'market' || basis === 'allIn')
+    return { basis, hours: day.hours }
+  const hours = day.hours.map((hour) => {
+    const net = hour.price / (1 + (terms?.vatPercent ?? 21) / 100)
+    return {
+      ...hour,
+      price: basis === 'bare' ? net - (terms?.energyTaxEurPerKwh ?? 0) : net,
+    }
+  })
+  return { basis, hours }
+}
+
+export function priceHeading(
+  today: EnergyPriceDay | null,
+  now: number,
+  saved: string | null,
   words: EnergyWords,
   locale: string,
-): string {
-  return fmt(
-    prices.basis === 'allIn'
-      ? words.prices.captionAllIn
-      : words.prices.captionMarket,
-    {
-      date: capitalise(
-        formatEnergyDate(prices.day, locale, 'weekdayDayMonth'),
-      ),
-    },
-  )
+) {
+  const copy = words.prices
+  if (!today) return copy.nowNone
+  const { basis, hours } = displayDay(today, saved)
+  const current = energyHourAt(hours, now)
+  if (!current) return copy.nowNone
+  const template =
+    basis === 'market'
+      ? copy.nowMarket
+      : basis === 'allIn'
+        ? copy.now
+        : copy.nowNet[basis]
+  return fmt(template, { price: formatEnergyPrice(current.price, locale, 3) })
 }
+
+/** Only Prices projects the response. Home, export warnings and notifications keep their original inputs. */
+export function priceDisplay(
+  view: EnergyPriceView,
+  day: EnergyPriceDay,
+  now: number | null,
+  saved: string | null,
+  words: EnergyWords,
+  locale: string,
+) {
+  const copy = words.prices
+  const { basis, hours } = displayDay(day, saved)
+  const prices = { ...day, hours }
+  const chart = energyPriceChart(prices, now, words, locale, true)
+  if (!chart) return null
+  const provider = ENERGY_PRICE_PROVIDER_NAMES[day.provider]
+  const supplier = day.terms?.supplierName
+  const source = supplier
+    ? fmt(copy.contractSource, { provider, supplier })
+    : provider
+  const account = basis !== 'market' && !day.terms
+  const menu =
+    basis === 'market'
+      ? null
+      : {
+          title: copy.menuTitle,
+          label: copy.basis[basis],
+          pill: basis === 'bare' ? copy.bareShort : copy.basis[basis],
+          choices: bases.map((id) => ({
+            id,
+            label: copy.basis[id],
+            checked: basis === id,
+            disabled: account && id === 'bare',
+            detail:
+              account && id === 'bare'
+                ? copy.noSeparateTax
+                : account && id === 'allIn'
+                  ? copy.accountTotal
+                  : copy.menuSub[id],
+          })),
+        }
+  const foot = fmt(copy.foot[basis], {
+    source,
+    percent: new Intl.NumberFormat(locale).format(day.terms?.vatPercent ?? 21),
+  })
+  return {
+    chart,
+    prices,
+    menu,
+    foot,
+    caption: fmt(basis === 'market' ? copy.captionMarket : copy.caption, {
+      date: capitalise(formatEnergyDate(day.day, locale, 'weekdayDayMonth')),
+    }),
+    note: account ? copy.accountNote : energyPriceBasisNote(view, day, words),
+    buildUp: chart.current
+      ? energyPriceBuildUp(day, chart.current, words, locale, basis)
+      : null,
+  }
+}
+
+export type PriceMenu = NonNullable<
+  NonNullable<ReturnType<typeof priceDisplay>>['menu']
+>
 
 export interface EnergyPriceNow {
   caption: string
@@ -320,11 +436,13 @@ export function energyNegativeCards(
 export interface EnergyPriceBuildUp {
   title: string
   label: string
+  note: string | null
   /** Shares of the bar, 0 to 1. A negative part has no width. */
   parts: {
     key: 'market' | 'markup' | 'tax' | 'vat'
     label: string
     value: string
+    excluded: boolean
     share: number
   }[]
 }
@@ -335,6 +453,7 @@ export function energyPriceBuildUp(
   hour: EnergyPriceHour,
   words: EnergyWords,
   locale: string,
+  basis: PriceBasis | 'market' = 'allIn',
 ): EnergyPriceBuildUp | null {
   if (!prices.terms || hour.market === null) return null
   const copy = words.prices
@@ -347,7 +466,10 @@ export function energyPriceBuildUp(
   const part = (key: 'market' | 'markup' | 'tax' | 'vat', label: string) => ({
     key,
     label,
-    value: formatEnergyPrice(amounts[key], locale, 3),
+    excluded:
+      (key === 'vat' && basis !== 'allIn') ||
+      (key === 'tax' && basis === 'bare'),
+    value: formatEnergyPrice(amounts[key], locale, 5),
     share: positive > 0 ? Math.max(0, amounts[key]) / positive : 0,
   })
   const parts = [
@@ -374,7 +496,10 @@ export function energyPriceBuildUp(
   const value = (key: string) =>
     parts.find((each) => each.key === key)?.value ?? ''
   return {
-    title: fmt(copy.buildUp, { price: formatEnergyPrice(amounts.total, locale) }),
+    note: basis === 'exVat' || basis === 'bare' ? copy.notCounted[basis] : null,
+    title: fmt(copy.buildUp, {
+      price: formatEnergyPrice(amounts.total, locale, 3),
+    }),
     label: fmt(copy.buildUpLabel, {
       market: value('market'),
       markup: value('markup'),

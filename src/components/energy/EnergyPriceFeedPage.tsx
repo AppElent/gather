@@ -8,6 +8,7 @@ import {
   type EnergyPriceView,
   energyPriceStateLine,
 } from '@gather/core/energy-present'
+import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import { type FormEvent, useId, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -121,10 +122,7 @@ function FeedForm({
         className="shell-card grid divide-y divide-[var(--hair)] overflow-hidden p-0"
       >
         {ENERGY_PRICE_PROVIDERS.map((each) => (
-          <label
-            key={each}
-            className="flex min-h-14 items-center gap-3 px-4 py-2"
-          >
+          <label key={each} className="flex min-h-14 items-center gap-3 px-4 py-2">
             <input
               type="radio"
               name={`${ids}-provider`}
@@ -139,32 +137,31 @@ function FeedForm({
               }}
             />
             <span className="grid min-w-0">
-              <span className="text-base">
-                {ENERGY_PRICE_PROVIDER_NAMES[each]}
-              </span>
-              <span
-                id={`${ids}-${each}`}
-                className="text-sm text-[var(--muted)]"
-              >
+              <span className="text-base">{ENERGY_PRICE_PROVIDER_NAMES[each]}</span>
+              <span id={`${ids}-${each}`} className="text-sm text-[var(--muted)]">
                 {copy[each]}
               </span>
             </span>
           </label>
         ))}
-        <label className="flex min-h-14 items-center gap-3 px-4 py-2 opacity-55">
-          <input
-            type="radio"
-            name={`${ids}-provider`}
-            className="h-5 w-5 shrink-0"
-            disabled
-          />
-          <span className="grid min-w-0">
-            <span className="text-base">{copy.more}</span>
-            <span className="text-sm text-[var(--muted)]">{copy.moreSub}</span>
-          </span>
-        </label>
       </div>
-
+      <Link
+        {...linkTo('energyContract')}
+        className="shell-card grid gap-1 p-4 text-[var(--ink)]"
+      >
+        <span className="text-sm text-[var(--muted)]">{words.contract.supplier}</span>
+        <strong>
+          {view.contract
+            ? (view.contract.supplierName ?? words.supplierPicker.unnamed)
+            : words.supplierPicker.pick}{' '}
+          →
+        </strong>
+        <span className="text-sm text-[var(--muted)]">
+          {view.provider === 'tibber'
+            ? words.supplierPicker.tibber
+            : words.supplierPicker.hint}
+        </span>
+      </Link>
       <p
         role="status"
         className={`m-0 px-1 text-sm ${state.problem ? 'font-semibold text-[var(--danger)]' : 'text-[var(--muted)]'}`}
@@ -178,10 +175,7 @@ function FeedForm({
             {provider === 'tibber' ? copy.tibberHeading : copy.entsoeHeading}
           </h3>
           <SurfaceCard className="grid gap-3">
-            <label
-              className="grid gap-1 text-sm font-medium"
-              htmlFor={`${ids}-key`}
-            >
+            <label className="grid gap-1 text-sm font-medium" htmlFor={`${ids}-key`}>
               {copy.key}
               <input
                 id={`${ids}-key`}
@@ -202,8 +196,7 @@ function FeedForm({
             </label>
           </SurfaceCard>
           <p id={`${ids}-help`} className="m-0 text-sm text-[var(--muted)]">
-            {provider === 'tibber' ? copy.tibberHelp : copy.entsoeHelp}{' '}
-            {copy.keyNote}
+            {provider === 'tibber' ? copy.tibberHelp : copy.entsoeHelp} {copy.keyNote}
           </p>
           {provider === 'tibber' ? (
             <p className="m-0 text-sm">{copy.tibberNote}</p>
@@ -220,11 +213,7 @@ function FeedForm({
       ) : null}
       {view.canManage ? (
         <div>
-          <button
-            type="submit"
-            className={PRIMARY}
-            disabled={busy || !submittable}
-          >
+          <button type="submit" className={PRIMARY} disabled={busy || !submittable}>
             {busy ? copy.saving : copy.save}
           </button>
         </div>

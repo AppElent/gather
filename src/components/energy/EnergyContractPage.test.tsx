@@ -10,11 +10,14 @@ import { EnergyContractPage } from './EnergyContractPage'
  */
 
 const state = vi.hoisted(() => ({
+  list: vi.fn(),
+  rates: vi.fn(),
   contracts: [] as unknown,
   calls: [] as unknown[],
 }))
 
 vi.mock('convex/react', () => ({
+  useAction: (name: string) => (name === 'list' ? state.list : state.rates),
   useQuery: () => state.contracts,
   useMutation: () => (args: unknown) => {
     state.calls.push(args)
@@ -30,6 +33,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('../../../convex/_generated/api', () => ({
   api: {
+    energySuppliers: { list: 'list', rates: 'rates' },
     energyContracts: {
       list: 'energyContracts:list',
       save: 'energyContracts:save',
@@ -140,10 +144,10 @@ describe('EnergyContractPage', () => {
     state.contracts = [LATEST, EARLIER]
     renderInGroup(<EnergyContractPage />)
     expect(screen.getByLabelText('Supplier')).toHaveValue('Zonneplan')
-    expect(screen.getByLabelText('Fixed costs and grid operator')).toHaveValue(
-      '7.5',
-    )
-    expect(screen.getByText('Eneco, dynamic · since January 1, 2025')).toBeInTheDocument()
+    expect(screen.getByLabelText('Fixed costs and grid operator')).toHaveValue('7.5')
+    expect(
+      screen.getByText('Eneco, dynamic · since January 1, 2025'),
+    ).toBeInTheDocument()
     expect(
       screen.getByText('January 1, 2025 to December 31, 2025'),
     ).toBeInTheDocument()
@@ -184,12 +188,8 @@ describe('EnergyContractPage', () => {
   test('a new contract from a date starts from the latest with no date', async () => {
     state.contracts = [LATEST]
     renderInGroup(<EnergyContractPage />)
-    fireEvent.click(
-      screen.getByRole('button', { name: 'New contract from a date' }),
-    )
-    expect(
-      screen.getByRole('heading', { name: 'New contract' }),
-    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'New contract from a date' }))
+    expect(screen.getByRole('heading', { name: 'New contract' })).toBeInTheDocument()
     expect(screen.getByLabelText('Supplier')).toHaveValue('Zonneplan')
     expect(screen.getByLabelText('Valid from')).toHaveValue('')
 
@@ -226,4 +226,59 @@ describe('EnergyContractPage', () => {
       },
     })
   })
+})
+
+test('keyboard selection stays in the draft and can start a new contract', async () => {
+  state.contracts = [
+    {
+      ...LATEST,
+      terms: { ...LATEST.terms, supplierName: 'Vattenfall', vatPercent: 9 },
+    },
+  ]
+  state.list.mockResolvedValue([{ id: 'zonneplan', name: 'Zonneplan' }])
+  state.rates.mockResolvedValue({
+    rates: {
+      markup: 0.01653,
+      tax: 0.09161,
+      publishedMarkup: 0.02,
+      publishedTax: 0.11085,
+    },
+  })
+  renderInGroup(<EnergyContractPage />, { locale: 'en' })
+  fireEvent.click(screen.getByText('Choose your supplier'))
+  await screen.findByRole('option')
+  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+  await screen.findByText(/Switched to Zonneplan/)
+  expect(screen.getByText('Save')).toBeDisabled()
+  expect(state.calls).toEqual([])
+  fireEvent.click(screen.getByText('New contract from a date'))
+  type('Valid from', '2026-12-01')
+  fireEvent.click(screen.getByText('Save'))
+  await waitFor(() =>
+    expect(state.calls[0]).toMatchObject({
+      contractId: undefined,
+      terms: {
+        supplierName: 'Zonneplan',
+        importMarkupEurPerKwh: 0.01653,
+        energyTaxEurPerKwh: 0.09161,
+        vatPercent: 21,
+      },
+    }),
+  )
+})
+
+test('manual fallback clears old rates and still protects earlier months', async () => {
+  state.contracts = [LATEST]
+  state.list.mockResolvedValue({ problem: 'unavailable' })
+  renderInGroup(<EnergyContractPage />, { locale: 'en' })
+  fireEvent.click(screen.getByText('Choose your supplier'))
+  await screen.findByText(/list is unavailable/)
+  fireEvent.click(screen.getByText('Other supplier'))
+  expect(screen.getByLabelText('Supplier')).toHaveValue('')
+  expect(screen.getByText('Save')).toBeDisabled()
+  fireEvent.click(screen.getByRole('tab', { name: 'Fixed' }))
+  expect(screen.getByText('Save')).toBeDisabled()
+  fireEvent.click(screen.getByText('No, edit this contract'))
+  expect(screen.getByText('Save')).toBeEnabled()
+  expect(state.calls).toEqual([])
 })
