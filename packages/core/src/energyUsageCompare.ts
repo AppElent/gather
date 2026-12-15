@@ -186,7 +186,7 @@ export function usageCompare({
   if (kind === 'day' && runsTo !== null && !currentPeriod.hasHourly) return null
 
   const until = runsTo ?? Number.POSITIVE_INFINITY
-  const byHour = kind === 'day' && (runsTo !== null || unequalHours(currentPeriod, periods))
+  const byHour = kind === 'day' && (runsTo !== null || unequalHours(currentPeriod, usable))
   const parts = usable.map((period) =>
     period ? (byHour ? hourParts(period) : dayParts(kind, period, currentPeriod)) : null,
   )

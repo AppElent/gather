@@ -142,6 +142,16 @@ describe('a day', () => {
     expect(kwh(result)).toEqual([24, 24, 7])
   })
 
+  test('a gap on an excluded day does not rule out a typed comparison', () => {
+    const gap = hours('2026-12-02', 2, (index) => index !== 4)
+    const result = compare('day', DAY, [
+      hours(DAY, 1),
+      { ...gap, days: gap.days.map((day) => ({ ...day, solarUnmeasured: true })) },
+      typedDay('2025-12-10', 20),
+    ], { today: '2026-12-20' })
+    expect(kwh(result)).toEqual([24, null, 20])
+  })
+
   test('a running day with typed readings only has no hour to stop at', () => {
     const typed = { hasHourly: false, hours: [], days: [row(DAY, 7)] }
     expect(compare('day', DAY, [typed, typed, typed], { now })).toBeNull()

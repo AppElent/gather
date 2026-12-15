@@ -201,6 +201,21 @@ test('Year compares the completed months with the year before', () => {
   view.unmount()
 })
 
+test('the monthly average skips a previous month with unmeasured solar', async () => {
+  energyState.queries['energyUsage:month'] = (args: { month: string }) =>
+    usagePeriod({
+      days: energyMonthDays(args.month),
+      lastDay: '2026-11-22',
+      solarUnmeasured: args.month === '2026-10',
+    })
+  const view = mount(createElement(EnergyUsageScreen))
+  button(en.energy.usage.month)?.click()
+  await settle()
+  expect(document.body.textContent).toContain('On average 10.0 kWh a day.')
+  expect(document.body.textContent).not.toContain('October: 10.0 a day.')
+  view.unmount()
+})
+
 test('a month solar did not measure says its usage is grid import alone (APP-1439)', async () => {
   energyState.queries['energyUsage:month'] = (args: { month: string }) =>
     usagePeriod({

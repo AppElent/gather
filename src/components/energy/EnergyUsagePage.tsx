@@ -737,7 +737,12 @@ function PeriodAnswer({
     }
     if (kind === 'month') {
       const before =
-        previous && previous.totals.daysWithData > 0 ? previous.totals : null
+        previous &&
+        previous.totals.daysWithData > 0 &&
+        !previous.totals.solarUnmeasured &&
+        !totals.solarUnmeasured
+          ? previous.totals
+          : null
       notes.push(
         before
           ? fmt(copy.noteMonthPrevious, {

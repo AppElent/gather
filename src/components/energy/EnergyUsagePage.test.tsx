@@ -455,6 +455,12 @@ describe('EnergyUsagePage', () => {
     ).toBeInTheDocument()
   })
 
+  test.each(['2026-10', '2026-11'])('no monthly average comparison with grid-only days in %s', (month) => {
+    state.months[month] = monthPeriod(month, TODAY, {}, { solarUnmeasured: true })
+    renderInGroup(<EnergyUsagePage initialRange="month" />)
+    expect(screen.getByText(/^On average .* kWh a day\.$/)).toBeInTheDocument()
+  })
+
   test('opens on the year the link names', () => {
     renderInGroup(<EnergyUsagePage initialRange="year" initialYear={2025} />)
     expect(screen.getByRole('button', { name: 'Next year' })).toBeEnabled()
