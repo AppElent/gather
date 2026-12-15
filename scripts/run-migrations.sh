@@ -125,8 +125,12 @@ while :; do
   if ! pnpm exec convex run migrations:noteSearchReport "$args" > "$out" 2>/dev/null ||
      ! jq -es 'length == 1 and (.[0] | has("cursor") and
        (.cursor == null or (.cursor | type == "string" and length > 0)) and
-       .missing == 0 and (.unfillable | type == "array" and all(.[]; test("^[a-z0-9]+$"))))' "$out" >/dev/null 2>&1; then
-    echo "::error::backfillNoteSearchText verification failed or fillable notes remain."
+       (.missing | type == "number" and . >= 0) and (.unfillable | type == "array" and all(.[]; test("^[a-z0-9]+$"))))' "$out" >/dev/null 2>&1; then
+    echo "::error::backfillNoteSearchText verification failed."
+    exit 1
+  fi
+  if ! jq -e '.missing == 0' "$out" >/dev/null; then
+    echo "::error::backfillNoteSearchText completed but fillable notes remain. Fix the cause and deploy a newly named repair migration. Rerunning skips completed names."
     exit 1
   fi
   jq -r '.unfillable[] | "- `\(.)`"' "$out" >> "$GITHUB_STEP_SUMMARY"

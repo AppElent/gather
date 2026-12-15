@@ -219,3 +219,41 @@ esac
     },
   )
 })
+
+describe('migration recovery', () => {
+  it.each([
+    ['failed', 'failed', 1],
+    ['inProgress', 'unknown', 0],
+    ['unknown', 'changed', 1],
+  ] as const)('checks the transition from %s to %s', (before, after, exit) => {
+    const dir = mkdtempSync(join(tmpdir(), 'resume-migrations-'))
+    const summary = join(dir, 'summary.md')
+    writeFileSync(join(dir, 'pnpm'), `#!/usr/bin/env bash
+starts="$RUNNER_TEMP/starts"
+case "$4" in
+  migrations:runAll) echo start >> "$starts" ;;
+  migrations:status)
+    name=migrations:backfillNoteSearchText
+    state=${before}
+    if [ -f "$starts" ]; then state=${after}; fi
+    if [ "$state" = changed ]; then name=migrations:another; fi
+    if [ -f "$starts" ] && [ "$(wc -l < "$starts")" -eq 2 ]; then state=success; fi
+    echo '[{"name":"'"$name"'","state":"'"$state"'","processed":1,"isDone":true}]' ;;
+  migrations:noteSearchReport) echo '{"missing":0,"cursor":null,"unfillable":[]}' ;;
+  *) exit 9 ;;
+esac
+`, { mode: 0o755 })
+    const result = run(read('scripts/run-migrations.sh'), {
+      PATH: `${dir}:${process.env.PATH}`,
+      RUNNER_TEMP: dir,
+      GITHUB_STEP_SUMMARY: summary,
+      MIGRATION_STALE: '0',
+      MIGRATION_POLL: '0',
+      MIGRATION_TIMEOUT: '3',
+    })
+    expect(result.status, result.stderr).toBe(exit)
+    if (after === 'changed') expect(result.stdout).toContain('migrations:another')
+    else if (exit) expect(result.stdout).toContain('unchanged')
+    else expect(readFileSync(summary, 'utf8')).toContain('success')
+  })
+})

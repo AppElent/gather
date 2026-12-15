@@ -67,6 +67,14 @@ the field stays unchanged and its ID appears under Unfillable notes. Shorten
 such notes in the app and check the next run before narrowing the schema.
 Keep the optional field and fallback indexes on rollback.
 
+If the check finds fillable notes after the migration succeeded, rerunning
+alone cannot repair them. Fix the write path or text derivation, append a
+newly named idempotent repair migration to the series and deploy it through
+the same workflow. The component skips names it has completed.
+
+The manual `pnpm deploy:production` command skips migrations. Use the Deploy
+workflow on main for any release that needs a backfill.
+
 ## Seeding is a deploy step
 
 Convex has no post-deploy hook outside previews, so the Catalog seed is a
