@@ -725,10 +725,40 @@ export const energy = {
     tabs: 'Day',
     today: 'Today',
     tomorrow: 'Tomorrow',
-    captionAllIn: '{date}, all-in per kWh',
+    caption: '{date}, per kWh',
+    scale: '{value} ct',
+    menuTitle: 'What does the price include?',
+    basis: {
+      allIn: 'All in',
+      exVat: 'Excl. VAT',
+      bare: 'Excl. VAT and energy tax',
+    },
+    bareShort: 'Excl. taxes',
+    nowNet: {
+      exVat: 'Power now {price} per kWh, excl. VAT',
+      bare: 'Power now {price} per kWh, excl. VAT and energy tax',
+    },
+    menuSub: {
+      allIn: 'What you pay: market, purchase fee, energy tax and VAT',
+      exVat: 'As on a business bill',
+      bare: 'Market price plus purchase fee',
+    },
+    noSeparateTax: 'Tibber does not give the energy tax separately',
+    accountTotal: 'Your total from Tibber',
+    notCounted: {
+      exVat: 'The chart leaves out VAT.',
+      bare: 'The chart shows only the market price and purchase fee.',
+    },
+    contractSource: '{provider} with your {supplier} contract',
+    foot: {
+      allIn: 'Prices from {source}. Amounts incl. VAT and energy tax.',
+      exVat: 'Prices from {source}. Excl. VAT: you pay {percent}% more.',
+      bare: 'Prices from {source}. Market price plus purchase fee. For what you pay, choose All in.',
+      market: 'Market prices from {source}, excluding VAT and energy tax.',
+    },
     captionMarket: '{date}, market price per kWh',
     noteNoContract:
-      'Market prices, excl. VAT and energy tax. Fill in a dynamic contract to see what you pay.',
+      'Market prices, excl. VAT and energy tax. Fill in a dynamic contract under Contract to see what you pay.',
     noteFixed:
       'Market prices, excl. VAT and energy tax. Your contract has fixed tariffs, so you do not pay these.',
     legendCheapest: 'Cheapest 3 hours',
@@ -760,7 +790,7 @@ export const energy = {
     partTax: 'Energy tax',
     partVat: 'VAT {percent}%',
     accountNote:
-      '{provider} gives one price with everything in it, so there are no parts to show.',
+      'Tibber gives one total, so there are no parts to show. For Excl. VAT, Gather divides the total by 1.21. Tibber does not give the energy tax separately.',
     tomorrowExpected: 'Tomorrow’s prices are expected around {time}.',
     tomorrowLate: 'Tomorrow’s prices are not in yet.',
     todayNone: 'There are no prices for today yet.',

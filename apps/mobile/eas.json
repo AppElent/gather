@@ -18,18 +18,15 @@
         "buildType": "apk"
       }
     },
-    "preview": {
+    "preview-internal": {
+      "distribution": "internal",
       "autoIncrement": true,
       "channel": "preview",
       "environment": "preview",
       "env": {
         "APP_VARIANT": "preview",
         "SHARP_IGNORE_GLOBAL_LIBVIPS": "1"
-      }
-    },
-    "preview-internal": {
-      "extends": "preview",
-      "distribution": "internal",
+      },
       "android": {
         "buildType": "apk"
       }
@@ -45,9 +42,6 @@
     }
   },
   "submit": {
-    "preview": {
-      "ios": {}
-    },
     "production": {
       "ios": {
         "ascAppId": "6801454605"

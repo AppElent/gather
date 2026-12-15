@@ -187,10 +187,14 @@ test('a TV update cannot reach a phone build: the TV app has its own EAS project
   expect(tv.owner).toBe(phone.owner)
 })
 
-test.each(['production', 'preview', 'development'])(
-  'the TV app has a %s build profile on its own channel',
-  (variant) => {
-    const profile = easJson('tv').build[variant]
+// The Preview variant builds only ad hoc: TestFlight takes the production build
+// (mobile distribution 3.0, APP-1381).
+const TV_PROFILES = { production: 'production', 'preview-internal': 'preview', development: 'development' }
+
+test.each(Object.entries(TV_PROFILES))(
+  'the TV app has a %s build profile on its own %s channel',
+  (profileName, variant) => {
+    const profile = easJson('tv').build[profileName]
     expect(profile).toMatchObject({
       channel: variant,
       environment: variant,
@@ -199,9 +203,16 @@ test.each(['production', 'preview', 'development'])(
   },
 )
 
+test('the TV app has exactly the three variant profiles, and Preview builds only ad hoc', () => {
+  const { build } = easJson('tv')
+  expect(Object.keys(build).sort()).toEqual(Object.keys(TV_PROFILES).sort())
+  expect(build['preview-internal'].distribution).toBe('internal')
+  expect(build['preview-internal'].extends).toBeUndefined()
+})
+
 test('the TV build number comes from its own project, separate from the phone', () => {
   expect(easJson('tv').cli.appVersionSource).toBe('remote')
-  for (const variant of ['production', 'preview']) {
-    expect(easJson('tv').build[variant].autoIncrement).toBe(true)
+  for (const profile of ['production', 'preview-internal']) {
+    expect(easJson('tv').build[profile].autoIncrement).toBe(true)
   }
 })

@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when publishing an over-the-air update, making a store or internal build, or rolling an update back.
-version: 2.2.0
+version: 2.3.0
 ---
 
 # Mobile releases
@@ -180,8 +180,8 @@ neither reaches out and fixes a phone that is sitting in someone's pocket.
 | Channel | Fed by | Built by |
 | --- | --- | --- |
 | `development` | `eas update --channel development --environment development` | `devbuild:android:eas` |
-| `preview` | `mobile-update.yml` on every merge (by hand: `pnpm mobile:update:preview`) | `deploy:preview` (iOS, store), `build:preview:android` (APK) |
-| `production` | `mobile-update-production.yml` daily (by hand: `pnpm mobile:update:production`) | `deploy:prod` |
+| `preview` | `mobile-update.yml` on every merge (by hand: `pnpm mobile:update:preview`) | `preview-internal`: iOS ad hoc (`pnpm exec eas build -p ios --profile preview-internal`, or the hub's builds tool), `build:preview:android` (APK) |
+| `production` | `mobile-update-production.yml` daily (by hand: `pnpm mobile:update:production`) | `deploy:prod` (store build, for TestFlight and the App Store) |
 
 Each base profile in `apps/mobile/eas.json` declares its own channel and sets
 `APP_VARIANT` to the same name, which picks the app's name, bundle ID, scheme
@@ -195,8 +195,10 @@ without `--non-interactive`), so EAS can create its ad hoc profile and the
 share extension's app group. The same holds the first time a build carries a
 new extension: the widget extension (`<bundle ID>.widgets`, APP-207) needs its
 own App ID and profile in each variant.
-`preview-internal` extends `preview` and shares the `preview` channel, so it has
-no row of its own and receives the same updates.
+The Preview variant has one build, the ad hoc `preview-internal`, and no store
+profile ([mobile distribution](../standards/mobile-distribution.md) 3.0): it
+installs only on registered devices and never goes to TestFlight. TestFlight
+takes the `production` build.
 
 A channel is baked into a binary at build time and cannot be changed
 afterwards. A build made without one — every gather binary produced before this
@@ -223,7 +225,9 @@ changelog, and builds and submits only after the owner's yes.
    `PATCH` for a hotfix build. Build numbers stay with EAS
    (`appVersionSource: remote`, `autoIncrement`); never set them by hand.
 3. Build and submit (`deploy:prod` from `apps/mobile`, or the hub's builds
-   tool), then tag the commit `v<version>` and push the tag. Also move
+   tool). TestFlight takes this `production` build: the same binary goes to
+   internal testers, to external testers after Beta App Review, and then to
+   the App Store; there is no Preview app in App Store Connect. Then tag the commit `v<version>` and push the tag. Also move
    `ota-production-ios` (and `ota-production-android` once Android is back)
    and the channel tag `ota-production` to that commit:
    `for t in ota-production-ios ota-production; do git tag -f $t v<version>^{} && git push -f origin refs/tags/$t; done`. The daily job publishes the newest commit

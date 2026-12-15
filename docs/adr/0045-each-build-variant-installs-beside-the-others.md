@@ -1,7 +1,7 @@
 ---
 type: decision
 description: Read before changing the phone app's name, bundle ID, scheme, icon, share-extension app group or widget extension, or adding an EAS build profile.
-version: 1.1.0
+version: 1.1.1
 status: accepted
 date: 2026-11-17
 ---
@@ -20,7 +20,7 @@ publisher sets to the channel:
 | Variant | Profiles | Name | Bundle ID / package | Scheme | Icon |
 | --- | --- | --- | --- | --- | --- |
 | `production` | `production` | Gather | `com.appelent.gather` | `gather` | plain |
-| `preview` | `preview`, `preview-internal` | Gather Preview | `com.appelent.gather.preview` | `gather-preview` | blue PREVIEW band |
+| `preview` | `preview-internal` (ad hoc only; TestFlight takes `production`) | Gather Preview | `com.appelent.gather.preview` | `gather-preview` | blue PREVIEW band |
 | `development` | `development`, and any local run (unset) | Gather Dev | `com.appelent.gather.dev` | `gather-dev` | orange DEV band |
 
 The share extension's app group follows the bundle ID

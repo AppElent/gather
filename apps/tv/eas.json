@@ -17,7 +17,8 @@
         "buildConfiguration": "Debug"
       }
     },
-    "preview": {
+    "preview-internal": {
+      "distribution": "internal",
       "autoIncrement": true,
       "channel": "preview",
       "environment": "preview",

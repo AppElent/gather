@@ -40,11 +40,13 @@ phone.
 | Profile | Build | Channel |
 | --- | --- | --- |
 | `development` | simulator, Debug | `development` |
-| `preview` | store, `com.appelent.gather.preview` | `preview` |
+| `preview-internal` | ad hoc, `com.appelent.gather.preview` | `preview` |
 | `production` | store, `com.appelent.gather` | `production` |
 
-No profile has been built yet; the first build, its credentials and the OTA job
-belong to APP-648. `scripts/tv-isolation.test.ts` checks the project, update URL
+There is no store `preview` profile (mobile distribution 3.0, APP-1381):
+TestFlight takes the `production` build, and a registered Apple TV can take the
+ad hoc `preview-internal` build. No profile has been built yet; the first
+build, its credentials and the OTA job belong to APP-648. `scripts/tv-isolation.test.ts` checks the project, update URL
 and channels.
 
 ## Before changing a dependency
