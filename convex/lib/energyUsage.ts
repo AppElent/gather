@@ -1540,20 +1540,20 @@ export async function gridGapStart(
   const lasts = await Promise.all(
     channels
       .filter(({ manual, channel }) => !manual && channel.kind === 'gridImport')
-      .map(({ channel }) =>
-        ctx.db
+      .map(async ({ channel }) => {
+        const row = await ctx.db
           .query('energyIntervals')
           .withIndex('by_channel_hour', (q) =>
             q.eq('channelId', channel._id).lt('hourStart', at),
           )
           .order('desc')
-          .first(),
-      ),
+          .first()
+        // A discarded row cannot shorten another channel's catch-up.
+        // gridUsage checks interruptions within the extended range.
+        return row && !channelOffAt(channel, row.hourStart) ? row.hourStart : -Infinity
+      }),
   )
-  const last = Math.max(
-    -Infinity,
-    ...lasts.flatMap((row) => (row ? [row.hourStart] : [])),
-  )
+  const last = Math.max(-Infinity, ...lasts)
   if (!Number.isFinite(last) || last + HOUR_MS >= at) return null
   return amsterdamDayOf(last + HOUR_MS)
 }

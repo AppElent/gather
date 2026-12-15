@@ -834,7 +834,7 @@ type HourlyChannel = {
  * Two hourly sources on one address, each with its channels, added in the
  * order given (APP-727). The first is Home Assistant.
  */
-async function seedTwoSources(
+async function createTwoSources(
   day: string,
   first: HourlyChannel[],
   second: { kind: 'enelogic' | 'homeWizard'; channels: HourlyChannel[] },
@@ -844,6 +844,7 @@ async function seedTwoSources(
     value: number
     until: number
   }[] = [],
+  terms: Contract = FIXED_TERMS,
 ) {
   const seeded = await seedEnergyGroups()
   const { t, homeId, aliceId } = seeded
@@ -915,8 +916,14 @@ async function seedTwoSources(
         }
       }
     }
-    await insertContract(ctx, homeId, siteId, FIXED_TERMS)
+    await insertContract(ctx, homeId, siteId, terms)
   })
+  return t
+}
+
+async function seedTwoSources(...args: Parameters<typeof createTwoSources>) {
+  const [day] = args
+  const t = await createTwoSources(...args)
   const read = await t
     .withIdentity(bob)
     .query(api.energyUsage.day, { ...HOME, day, today: '2026-11-20' })
@@ -1349,6 +1356,29 @@ describe('Verbruik charts (APP-1313)', () => {
       .withIdentity(bob)
       .query(api.energyUsage.day, { ...HOME, day: '2026-11-10', today: '2026-11-20' })
     expect(day?.hours[0]).toMatchObject({ importCents: null, exportCents: null })
+  })
+
+  test('a discarded Sunday row cannot cut off solar carried into a non-netted week', async () => {
+    const monday = amsterdamDayStart('2026-11-09')
+    const t = await createTwoSources(
+      '2026-11-08',
+      [
+        { kind: 'gridImport', hours: [11, 30], amount: 1 },
+        { kind: 'solar', hours: range(12, 24), amount: 1 },
+      ],
+      { kind: 'enelogic', channels: [
+        { kind: 'gridImport', hours: [23], amount: 9, offPeriods: [{ from: monday - 3_600_000, to: monday }] },
+      ] },
+      [],
+      { ...FIXED_TERMS, netMetering: false },
+    )
+    const reader = t.withIdentity(bob)
+    const week = await reader.query(api.energyUsage.week, { ...NOVEMBER, week: '2026-W46' })
+    const month = await reader.query(api.energyUsage.month, NOVEMBER)
+    const inMonth = month?.days.find((day) => day.day === '2026-11-09')
+    expect(inMonth?.consumptionKwh).toBe(13)
+    expect(week?.days[0]?.consumptionKwh).toBe(inMonth?.consumptionKwh)
+    expect(week?.totals.consumptionKwh).toBe(13)
   })
 
   test('a week is its seven days, Monday first, as the month has them', async () => {
