@@ -1,14 +1,16 @@
-import type { EnergyPriceDay } from '@gather/core/energy-present'
 import {
+  type EnergyChartValues,
   type EnergyPriceChart,
+  type EnergyPriceDay,
   type EnergyPriceView,
   energyPriceChart,
   energyPriceFootnote,
   energyPriceNow,
+  energyPriceValues,
 } from '@gather/core/energy-present'
-import { Link } from '@tanstack/react-router'
 import { useI18n } from '../../lib/i18n'
 import { linkTo } from '../../lib/links'
+import { barOpacity, ChartSlider } from './energyChartSlider'
 import { ChartFigure, NUMERAL, WASH } from './energyShared'
 
 /**
@@ -25,51 +27,75 @@ export const PRICE_TICKS = ['00', '06', '12', '18', '24'] as const
  */
 export function PriceBars({
   bars,
+  values,
+  label,
   height,
   highlight,
+  testId,
 }: {
   bars: EnergyPriceChart['bars']
+  values: EnergyChartValues
+  label: string
   height: number
   highlight: boolean
+  testId?: string
 }) {
+  const barHeight = (bar: (typeof bars)[number]) =>
+    Math.max(4, Math.round(bar.height * height))
   return (
-    <div aria-hidden="true" className="grid">
-      <div className="flex items-end gap-[3px]" style={{ height }}>
-        {bars.map((bar) => {
-          const cheapest = highlight && bar.cheapest
-          return (
-            <span
-              key={bar.key}
-              data-bar={
-                bar.marked
-                  ? 'marked'
-                  : cheapest
-                    ? 'cheapest'
-                    : bar.past
-                      ? 'past'
-                      : 'rest'
-              }
-              className={`box-border min-w-0 flex-1 rounded-t-[3px] ${
-                cheapest
-                  ? 'bg-[var(--ink)]'
-                  : bar.marked
-                    ? ''
-                    : bar.past
-                      ? 'bg-[var(--surface-2)]'
-                      : 'bg-[var(--hair-strong)]'
-              } ${bar.marked ? 'border-2 border-[var(--ink)]' : ''}`}
-              style={{ height: `${Math.max(4, Math.round(bar.height * height))}px` }}
-            />
-          )
-        })}
-      </div>
-      <div className="h-px bg-[var(--hair)]" />
-      <div className="mt-1 flex justify-between text-xs text-[var(--muted)] tabular-nums">
-        {PRICE_TICKS.map((tick) => (
-          <span key={tick}>{tick}</span>
-        ))}
-      </div>
-    </div>
+    <ChartSlider
+      testId={testId}
+      values={values}
+      label={label}
+      gap={3}
+      lineEnd={(index) => {
+        const bar = bars[index]
+        return bar ? height - barHeight(bar) : height
+      }}
+    >
+      {(shown) => (
+        <>
+          <div className="flex items-end gap-[3px]" style={{ height }}>
+            {bars.map((bar, index) => {
+              const cheapest = highlight && bar.cheapest
+              return (
+                <span
+                  key={bar.key}
+                  data-bar={
+                    bar.marked
+                      ? 'marked'
+                      : cheapest
+                        ? 'cheapest'
+                        : bar.past
+                          ? 'past'
+                          : 'rest'
+                  }
+                  className={`box-border min-w-0 flex-1 rounded-t-[3px] ${
+                    cheapest
+                      ? 'bg-[var(--ink)]'
+                      : bar.marked
+                        ? ''
+                        : bar.past
+                          ? 'bg-[var(--surface-2)]'
+                          : 'bg-[var(--hair-strong)]'
+                  } ${bar.marked ? 'border-2 border-[var(--ink)]' : ''}`}
+                  style={{
+                    opacity: barOpacity(shown, index),
+                    height: barHeight(bar),
+                  }}
+                />
+              )
+            })}
+          </div>
+          <div className="h-px bg-[var(--hair)]" />
+          <div className="mt-1 flex justify-between text-xs text-[var(--muted)] tabular-nums">
+            {PRICE_TICKS.map((tick) => (
+              <span key={tick}>{tick}</span>
+            ))}
+          </div>
+        </>
+      )}
+    </ChartSlider>
   )
 }
 
@@ -101,7 +127,7 @@ export function PriceNowCard({
   )
 }
 
-/** Home's chart of today's prices; the whole card opens Prices. */
+/** Home's chart of today's prices; the card beside the bars opens Prices. */
 export function PriceTodayCard({
   prices,
   now,
@@ -114,23 +140,26 @@ export function PriceTodayCard({
   const chart = energyPriceChart(prices, now, copy, locale)
   if (!chart) return null
   return (
-    <Link
-      {...linkTo('energyPrices')}
-      className="block text-[var(--ink)] no-underline"
+    <ChartFigure
+      link={linkTo('energyPrices')}
+      title={copy.home.priceCard}
+      aside={
+        <span className="text-sm text-[var(--muted)]">
+          {copy.home.openPrices} ›
+        </span>
+      }
+      label={chart.sentence}
+      sentence={chart.sentence}
     >
-      <ChartFigure
-        title={copy.home.priceCard}
-        aside={
-          <span className="text-sm text-[var(--muted)]">
-            {copy.home.openPrices} ›
-          </span>
-        }
+      <PriceBars
+        testId="energy-home-prices"
+        bars={chart.bars}
+        values={energyPriceValues(prices, now, copy, locale)}
         label={chart.sentence}
-        sentence={chart.sentence}
-      >
-        <PriceBars bars={chart.bars} height={96} highlight={false} />
-      </ChartFigure>
-    </Link>
+        height={96}
+        highlight={false}
+      />
+    </ChartFigure>
   )
 }
 

@@ -226,6 +226,20 @@ export function highestUsageSlot<T>(
   return distinctPeakOf(items, kwh, 0.005)
 }
 
+/**
+ * Month figures as `compareYears` takes them: a month with a day solar did
+ * not measure has grid import alone, so it is left out like one without
+ * figures, while the chart still draws its bar (APP-1439).
+ */
+export function comparableMonths(
+  figures: readonly (number | null)[],
+  solarUnmeasured: readonly boolean[],
+): (number | null)[] {
+  return figures.map((figure, index) =>
+    solarUnmeasured[index] ? null : figure,
+  )
+}
+
 /** Twelve month pairs: last year muted, this year ink, the running one outlined. */
 export function yearPairHeights(
   previous: readonly (number | null)[],
@@ -252,7 +266,8 @@ export function yearPairHeights(
 /**
  * This year against last year over the months both have and that are over:
  * the running month and any month without figures on either side are left
- * out, so the comparison is like for like.
+ * out, so the comparison is like for like. Pass a month whose usage is grid
+ * import alone as null too (`comparableMonths`).
  */
 export function compareYears(
   previous: readonly (number | null)[],
@@ -657,6 +672,9 @@ export function energyChannelRows<
   return rows
 }
 
+// What touching a bar says (APP-1314).
+export * from './energyCalloutPresent'
+
 // -- Prices (APP-493) --------------------------------------------------------------
 export * from './energyPricePresent'
 
@@ -739,4 +757,41 @@ export function energyRemovalLines(
     lines.push(copy.batteryOnly)
   }
   return lines
+}
+
+export type SupplierPick = { name: string; date: string } & (
+  | { rates: import('./energySuppliers').SupplierRates }
+  | { coefficient: number }
+)
+
+export function supplierDraft(pick: SupplierPick | null, locale: string) {
+  const rates = pick && 'rates' in pick ? pick.rates : null
+  return {
+    supplierName: pick?.name ?? '',
+    ...(rates ? { vat: '21' } : {}),
+    importMarkup: rates ? formatEnergyNumber(rates.markup, locale, 5) : '',
+    energyTax: rates ? formatEnergyNumber(rates.tax, locale, 5) : '',
+  }
+}
+
+export function supplierNote(
+  pick: SupplierPick | null,
+  words: EnergyWords,
+  locale: string,
+) {
+  const copy = words.supplierPicker
+  if (!pick) return copy.manual
+  if ('coefficient' in pick)
+    return fmt(copy.multiplier, {
+      name: pick.name,
+      factor: new Intl.NumberFormat(locale, { maximumFractionDigits: 10 }).format(
+        pick.coefficient,
+      ),
+    })
+  return fmt(copy.source, {
+    name: pick.name,
+    date: formatEnergyDate(pick.date, locale, 'dayMonthYear'),
+    markup: formatEnergyNumber(pick.rates.publishedMarkup, locale, 5),
+    tax: formatEnergyNumber(pick.rates.publishedTax, locale, 5),
+  })
 }

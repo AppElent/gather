@@ -1,11 +1,12 @@
 import { energyWeekDays } from '@gather/core/energy'
+import { en } from '@gather/core/messages'
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { renderInGroup } from '../app/testing'
 import { EnergyUsagePage } from './EnergyUsagePage'
+import { calloutShift } from './energyChartSlider'
 import type { EnergyPeriod } from './energyShared'
-import { calloutShift } from './energyUsageCharts'
 import { CHANNELS, day, daysPeriod, monthPeriod, NO_HOUR_PRICE } from './testing'
 
 /**
@@ -246,42 +247,40 @@ describe('EnergyUsagePage', () => {
     ).not.toBeInTheDocument()
   })
 
-  test('hover shows a bar, leaving hides it unless a click pinned it', () => {
+  test('hover shows a bar and steps the others back', () => {
     renderInGroup(<EnergyUsagePage />)
     const chart = slider(/Peak so far: 18:00, 2\.00 kWh/)
     const bars = chart.querySelectorAll<HTMLElement>('[data-bar]')
     expect(bars).toHaveLength(24)
-    fireEvent.pointerEnter(bars[12] as HTMLElement)
+    fireEvent.pointerEnter(
+      chart.querySelector('[data-column="12"]') as HTMLElement,
+    )
     expect(screen.getByTestId('energy-usage-hours-callout')).toHaveTextContent(
       '12:00–13:00',
     )
-    expect(bars[3]).toHaveAttribute('data-opacity', '0.32')
+    expect(bars[3]).toHaveStyle({ opacity: '0.32' })
+    expect(bars[12]).not.toHaveStyle({ opacity: '0.32' })
+    const columns = chart.querySelectorAll<HTMLElement>('[data-column]')
     fireEvent.pointerLeave(chart)
-    expect(
-      screen.queryByTestId('energy-usage-hours-callout'),
-    ).not.toBeInTheDocument()
-
-    fireEvent.pointerEnter(bars[12] as HTMLElement)
-    fireEvent.click(bars[12] as HTMLElement)
+    expect(screen.queryByTestId('energy-usage-hours-callout')).not.toBeInTheDocument()
+    fireEvent.pointerEnter(columns[12] as HTMLElement)
+    fireEvent.click(columns[12] as HTMLElement)
     fireEvent.pointerLeave(chart)
     expect(chart).toHaveAttribute('aria-valuenow', '12')
-    expect(screen.getByTestId('energy-usage-hours-callout')).toHaveTextContent(
-      '12:00–13:00',
-    )
     // A second click on the same bar lets go.
-    fireEvent.click(bars[12] as HTMLElement)
+    fireEvent.click(columns[12] as HTMLElement)
     expect(chart).not.toHaveAttribute('aria-valuenow')
 
     // Also while the pointer is still on it.
-    fireEvent.pointerEnter(bars[12] as HTMLElement)
-    fireEvent.click(bars[12] as HTMLElement)
-    fireEvent.click(bars[12] as HTMLElement)
+    fireEvent.pointerEnter(columns[12] as HTMLElement)
+    fireEvent.click(columns[12] as HTMLElement)
+    fireEvent.click(columns[12] as HTMLElement)
     expect(
       screen.queryByTestId('energy-usage-hours-callout'),
     ).not.toBeInTheDocument()
 
     // Esc closes a callout that only hovering opened.
-    fireEvent.pointerEnter(bars[5] as HTMLElement)
+    fireEvent.pointerEnter(columns[5] as HTMLElement)
     expect(
       screen.getByTestId('energy-usage-hours-callout'),
     ).toBeInTheDocument()
@@ -291,7 +290,7 @@ describe('EnergyUsagePage', () => {
     ).not.toBeInTheDocument()
 
     // A click beside the chart lets go too.
-    fireEvent.click(bars[12] as HTMLElement)
+    fireEvent.click(columns[12] as HTMLElement)
     expect(chart).toHaveAttribute('aria-valuenow', '12')
     fireEvent.click(document.body)
     expect(chart).not.toHaveAttribute('aria-valuenow')
@@ -363,10 +362,10 @@ describe('EnergyUsagePage', () => {
     const before = state.weeks['2026-W46'] as EnergyPeriod
     for (const row of before.days.slice(0, 2)) row.hasData = false
     renderInGroup(<EnergyUsagePage initialRange="week" />)
-    const compare = screen.getByRole('region', { name: 'Compared, up to Friday' })
-    // Wednesday to Friday: 3 × 10 against 3 × 12.
-    expect(within(compare).getByText('30.0 kWh')).toBeInTheDocument()
-    expect(within(compare).getByText('36.0 kWh')).toBeInTheDocument()
+    const compare = screen.getByRole('region', { name: 'Compared, up to Thursday' })
+    // Wednesday and Thursday: 2 × 10 against 2 × 12.
+    expect(within(compare).getByText('20.0 kWh')).toBeInTheDocument()
+    expect(within(compare).getByText('24.0 kWh')).toBeInTheDocument()
     expect(
       within(compare).getByText('Counts only the days every period has data for.'),
     ).toBeInTheDocument()
@@ -454,6 +453,12 @@ describe('EnergyUsagePage', () => {
     ).toBeInTheDocument()
   })
 
+  test.each(['2026-10', '2026-11'])('no monthly average comparison with grid-only days in %s', (month) => {
+    state.months[month] = monthPeriod(month, TODAY, {}, { solarUnmeasured: true })
+    renderInGroup(<EnergyUsagePage initialRange="month" />)
+    expect(screen.getByText(/^On average .* kWh a day\.$/)).toBeInTheDocument()
+  })
+
   test('opens on the year the link names', () => {
     renderInGroup(<EnergyUsagePage initialRange="year" initialYear={2025} />)
     expect(screen.getByRole('button', { name: 'Next year' })).toBeEnabled()
@@ -473,11 +478,48 @@ describe('EnergyUsagePage', () => {
       }),
     ).toBeInTheDocument()
     expect(screen.getByText('Difference')).toBeInTheDocument()
+    const year = screen.getByTestId('energy-usage-year')
+    fireEvent.click(year.querySelector('[data-column="0"]') as HTMLElement)
+    const callout = screen.getByTestId('energy-usage-year-callout')
+    expect(callout).toHaveTextContent('310 kWh')
+    expect(callout).toHaveTextContent('January')
+    expect(callout).toHaveTextContent('2025')
 
     fireEvent.click(screen.getByRole('tab', { name: 'Euro' }))
     expect(
       screen.getByRole('figure', { name: /^Costs per month, 2026 next to 2025/ }),
     ).toBeInTheDocument()
+  })
+
+  test('a week solar did not measure says its usage is grid import alone (APP-1439)', () => {
+    state.weeks['2026-W47'] = daysPeriod(energyWeekDays('2026-W47'), TODAY, {}, {
+      solarUnmeasured: true,
+    })
+    renderInGroup(<EnergyUsagePage initialRange="week" />)
+    expect(screen.getByText(en.energy.usage.solarUnmeasuredNote)).toBeInTheDocument()
+    // Nothing to compare it with: grid import alone would read as a saving.
+    expect(
+      screen.queryByRole('region', { name: /^Compared/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  test('a year draws a month of grid import alone, says so and compares without it (APP-1439)', () => {
+    state.months['2026-01'] = monthPeriod('2026-01', TODAY, {}, {
+      solarUnmeasured: true,
+    })
+    renderInGroup(<EnergyUsagePage initialRange="year" />)
+    // February–March only: 280 + 310 kWh against 12 kWh a day.
+    expect(
+      screen.getByRole('figure', {
+        name: 'Usage per month, 2026 next to 2025. February to March: 590 kWh, last year 708 kWh.',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(en.energy.usage.solarUnmeasuredNote)).toBeInTheDocument()
+    // Costs are still compared over every month.
+    fireEvent.click(screen.getByRole('tab', { name: 'Euro' }))
+    expect(
+      screen.queryByText(en.energy.usage.solarUnmeasuredNote),
+    ).not.toBeInTheDocument()
   })
 
   test('the first load has the shape of the period', () => {
@@ -506,11 +548,11 @@ describe('EnergyUsagePage', () => {
   test('a running week is compared up to a weekday, a month up to a date', () => {
     renderInGroup(<EnergyUsagePage initialRange="week" />)
     expect(
-      screen.getByRole('region', { name: 'Compared, up to Friday' }),
+      screen.getByRole('region', { name: 'Compared, up to Thursday' }),
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Month' }))
     expect(
-      screen.getByRole('region', { name: 'Compared, 1 to 20' }),
+      screen.getByRole('region', { name: 'Compared, 1 to 19' }),
     ).toBeInTheDocument()
   })
 })

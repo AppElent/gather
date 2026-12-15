@@ -12,6 +12,7 @@ import {
   energyNegativeCards,
   energyPriceSourceName,
   energyPriceStateLine,
+  energyPriceValues,
   energyTomorrowLine,
   type PriceBasis,
   type PriceMenu,
@@ -43,6 +44,8 @@ import { InsetList, InsetRow } from '../../ui/inset-list'
 import { moduleTile } from '../../ui/module-tile'
 import { washScreenOptions } from '../../ui/screen-header'
 import { WashHeader } from '../../ui/wash-header'
+import { EnergyChartHead } from './components/energy-chart-head'
+import { useEnergyChartSelection } from './components/energy-chart-selection'
 import { EnergyChartLegend } from './components/energy-mirror-chart'
 import { EnergyPriceBars } from './components/energy-price-bars'
 import { useEnergyMinute } from './use-energy-minute'
@@ -59,6 +62,7 @@ export function EnergyPricesScreen() {
     groupSlug: group.slug,
     day: amsterdamDayOf(now),
   })
+  const selection = useEnergyChartSelection()
   const tile = moduleTile('energy')
   const header = washScreenOptions(copy.title)
   // Android does not inset the scroll view under a transparent native bar.
@@ -73,6 +77,7 @@ export function EnergyPricesScreen() {
     readPreference(PREFERENCE_KEYS.priceBasis),
   )
   function choose(basis: PriceBasis) {
+    selection.clear()
     haptics.selectionChanged()
     setSaved(basis)
     writePreference(PREFERENCE_KEYS.priceBasis, basis)
@@ -82,6 +87,7 @@ export function EnergyPricesScreen() {
     <>
       <Stack.Screen options={options} />
       <ScrollView
+        {...selection.beside}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
@@ -107,7 +113,13 @@ export function EnergyPricesScreen() {
               {words.empty.summary}
             </Text>
           ) : (
-            <Prices view={view} now={now} saved={saved} choose={choose} />
+            <Prices
+              view={view}
+              now={now}
+              saved={saved}
+              choose={choose}
+              selection={selection}
+            />
           )}
         </View>
       </ScrollView>
@@ -118,11 +130,13 @@ export function EnergyPricesScreen() {
 function Prices({
   view,
   now,
+  selection,
   saved,
   choose,
 }: {
   view: EnergyPriceView
   now: number
+  selection: ReturnType<typeof useEnergyChartSelection>
   saved: string | null
   choose: (basis: PriceBasis) => void
 }) {
@@ -147,6 +161,7 @@ function Prices({
         locale,
       )
     : null
+  const chartSelection = selection.of('prices')
   const chart = display?.chart
   const state = energyPriceStateLine(view, now, words, locale)
 
@@ -158,22 +173,27 @@ function Prices({
           { value: 'tomorrow', label: copy.tomorrow },
         ]}
         value={tab}
-        onChange={setTab}
+        onChange={(next) => {
+          selection.clear()
+          setTab(next)
+        }}
       />
       {prices && display && chart ? (
         <>
           <View style={[styles.card, { backgroundColor: tokens.surface }]}>
-            <View style={styles.header}>
-              <Text
-                accessibilityRole="header"
-                style={[TYPE.bodyStrong, styles.caption, { color: tokens.ink }]}
-              >
-                {display.caption}
-              </Text>
-              {display.menu && (
-                <BasisMenu menu={display.menu} choose={choose} />
-              )}
-            </View>
+            <EnergyChartHead selection={chartSelection}>
+              <View style={styles.header}>
+                <Text
+                  accessibilityRole="header"
+                  style={[TYPE.bodyStrong, styles.caption, { color: tokens.ink }]}
+                >
+                  {display.caption}
+                </Text>
+                {display.menu && (
+                  <BasisMenu menu={display.menu} choose={choose} />
+                )}
+              </View>
+            </EnergyChartHead>
             <View style={styles.plot}>
               <View
                 accessibilityElementsHidden
@@ -196,6 +216,13 @@ function Prices({
                 <EnergyPriceBars
                   testID="energy-prices-chart"
                   bars={chart.bars}
+                  values={energyPriceValues(
+                    display.prices,
+                    tab === 'today' ? now : null,
+                    words,
+                    locale,
+                  )}
+                  selection={chartSelection}
                   height={150}
                   highlight
                   label={chart.sentence}
@@ -407,6 +434,7 @@ function BuildUp({ buildUp }: { buildUp: EnergyPriceBuildUp }) {
 const styles = StyleSheet.create({
   excluded: { textDecorationLine: 'line-through' },
   header: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',

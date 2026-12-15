@@ -53,12 +53,14 @@ vi.mock('@tanstack/react-router', () => ({
     children,
     to,
     className,
+    'aria-label': label,
   }: {
-    children: ReactNode
+    children?: ReactNode
     to: string
     className?: string
+    'aria-label'?: string
   }) => (
-    <a href={to} className={className}>
+    <a href={to} className={className} aria-label={label}>
       {children}
     </a>
   ),
@@ -343,7 +345,11 @@ describe('EnergyPage', () => {
       const figure = screen.getByRole('figure', {
         name: 'Price per hour today. Now 40 cents. Cheapest 02:00 to 05:00, on average 20 cents. Most expensive at 19:00, 40 cents.',
       })
-      expect(figure.closest('a')).toHaveAttribute('href', '/energy/prices')
+      expect(
+        within(figure).getByRole('link', { name: 'Price per hour today' }),
+      ).toHaveAttribute('href', '/energy/prices')
+      // The chart is beside the link, not in it: a click there selects a bar.
+      expect(within(figure).getByRole('slider').closest('a')).toBeNull()
       expect(figure.querySelectorAll('[data-bar]')).toHaveLength(24)
       expect(figure.querySelectorAll('[data-bar="marked"]')).toHaveLength(1)
       // Home leaves the cheapest hours uncoloured.
