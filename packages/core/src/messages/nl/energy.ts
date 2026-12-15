@@ -318,6 +318,8 @@ export const energy = {
     noHours:
       'Meterstanden geven een schatting per dag, dus er is geen verbruik per uur. Koppel Home Assistant voor uren.',
     estimatedNote: 'Geschat uit meterstanden: het verschil verdeeld over de dagen ertussen.',
+    solarUnmeasuredNote:
+      'Op dagen zonder meting van je zonnepanelen telt alleen stroom van het net mee. De zonnestroom die je zelf gebruikte ontbreekt dan.',
     socTitle: 'Laadstand vandaag',
     socNow: 'nu {percent}%',
     socLabel: 'Laadstand van de batterij op {date}, van {low}% tot {high}%.',

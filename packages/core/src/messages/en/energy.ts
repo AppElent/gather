@@ -342,6 +342,8 @@ export const energy = {
     noHours:
       'Meter readings give an estimate per day, so there is no usage per hour. Connect Home Assistant for hours.',
     estimatedNote: 'Estimated from meter readings: the difference spread over the days in between.',
+    solarUnmeasuredNote:
+      'On days without solar measurements, only grid power counts. This leaves out the solar power you used at home.',
     socTitle: 'Battery charge level today',
     socNow: 'now {percent}%',
     socLabel: 'Battery charge level on {date}, from {low}% to {high}%.',

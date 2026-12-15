@@ -1,4 +1,5 @@
 import { energyWeekDays } from '@gather/core/energy'
+import { en } from '@gather/core/messages'
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -452,6 +453,12 @@ describe('EnergyUsagePage', () => {
     ).toBeInTheDocument()
   })
 
+  test.each(['2026-10', '2026-11'])('no monthly average comparison with grid-only days in %s', (month) => {
+    state.months[month] = monthPeriod(month, TODAY, {}, { solarUnmeasured: true })
+    renderInGroup(<EnergyUsagePage initialRange="month" />)
+    expect(screen.getByText(/^On average .* kWh a day\.$/)).toBeInTheDocument()
+  })
+
   test('opens on the year the link names', () => {
     renderInGroup(<EnergyUsagePage initialRange="year" initialYear={2025} />)
     expect(screen.getByRole('button', { name: 'Next year' })).toBeEnabled()
@@ -482,6 +489,37 @@ describe('EnergyUsagePage', () => {
     expect(
       screen.getByRole('figure', { name: /^Costs per month, 2026 next to 2025/ }),
     ).toBeInTheDocument()
+  })
+
+  test('a week solar did not measure says its usage is grid import alone (APP-1439)', () => {
+    state.weeks['2026-W47'] = daysPeriod(energyWeekDays('2026-W47'), TODAY, {}, {
+      solarUnmeasured: true,
+    })
+    renderInGroup(<EnergyUsagePage initialRange="week" />)
+    expect(screen.getByText(en.energy.usage.solarUnmeasuredNote)).toBeInTheDocument()
+    // Nothing to compare it with: grid import alone would read as a saving.
+    expect(
+      screen.queryByRole('region', { name: /^Compared/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  test('a year draws a month of grid import alone, says so and compares without it (APP-1439)', () => {
+    state.months['2026-01'] = monthPeriod('2026-01', TODAY, {}, {
+      solarUnmeasured: true,
+    })
+    renderInGroup(<EnergyUsagePage initialRange="year" />)
+    // February–March only: 280 + 310 kWh against 12 kWh a day.
+    expect(
+      screen.getByRole('figure', {
+        name: 'Usage per month, 2026 next to 2025. February to March: 590 kWh, last year 708 kWh.',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(en.energy.usage.solarUnmeasuredNote)).toBeInTheDocument()
+    // Costs are still compared over every month.
+    fireEvent.click(screen.getByRole('tab', { name: 'Euro' }))
+    expect(
+      screen.queryByText(en.energy.usage.solarUnmeasuredNote),
+    ).not.toBeInTheDocument()
   })
 
   test('the first load has the shape of the period', () => {

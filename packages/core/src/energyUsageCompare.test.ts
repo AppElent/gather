@@ -142,6 +142,16 @@ describe('a day', () => {
     expect(kwh(result)).toEqual([24, 24, 7])
   })
 
+  test('a gap on an excluded day does not rule out a typed comparison', () => {
+    const gap = hours('2026-12-02', 2, (index) => index !== 4)
+    const result = compare('day', DAY, [
+      hours(DAY, 1),
+      { ...gap, days: gap.days.map((day) => ({ ...day, solarUnmeasured: true })) },
+      typedDay('2025-12-10', 20),
+    ], { today: '2026-12-20' })
+    expect(kwh(result)).toEqual([24, null, 20])
+  })
+
   test('a running day with typed readings only has no hour to stop at', () => {
     const typed = { hasHourly: false, hours: [], days: [row(DAY, 7)] }
     expect(compare('day', DAY, [typed, typed, typed], { now })).toBeNull()
@@ -355,6 +365,28 @@ describe('a week and a month', () => {
     ])
     expect(kwh(result)).toEqual([27, 27, 27])
     expect(result?.note).toBe(en.energy.usage.compareSharedDays)
+  })
+
+  test('a period with a day solar did not measure is left out, as one without data (APP-1439)', () => {
+    const gridOnly = (period: UsageComparePeriod, day: number): UsageComparePeriod => ({
+      ...period,
+      days: period.days.map((each, index) =>
+        index + 1 === day ? { ...each, solarUnmeasured: true } : each,
+      ),
+    })
+    const result = compare('week', '2026-W48', [
+      days('week', '2026-W48', 5),
+      gridOnly(days('week', '2026-W47', 2), 3),
+      days('week', '2025-W48', 4),
+    ])
+    expect(kwh(result)).toEqual([35, null, 28])
+    expect(
+      compare('week', '2026-W48', [
+        gridOnly(days('week', '2026-W48', 5), 1),
+        days('week', '2026-W47', 5),
+        null,
+      ]),
+    ).toBeNull()
   })
 
   test('nothing to compare without data in this period', () => {

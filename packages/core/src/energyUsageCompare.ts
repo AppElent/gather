@@ -152,6 +152,8 @@ function runningEnd(
  *   and takes nothing away.
  * - A month that is over and has no gap is compared whole, also with a
  *   shorter one: that is how people read a month.
+ * - A period with a day solar did not measure counts as one without data:
+ *   its grid import alone would read as a saving (APP-1439).
  *
  * Null when this period has nothing to compare: no data, or a running day
  * with typed readings only, which has no hours to stop at.
@@ -175,14 +177,17 @@ export function usageCompare({
   locale: string
 }): UsageComparison | null {
   const [plannedCurrent] = plan
-  const [currentPeriod] = periods
+  const usable = periods.map((period) =>
+    period?.days.some((day) => day.solarUnmeasured) ? null : period,
+  )
+  const [currentPeriod] = usable
   if (!plannedCurrent || !currentPeriod) return null
   const runsTo = runningEnd(kind, plannedCurrent.period, today, now)
   if (kind === 'day' && runsTo !== null && !currentPeriod.hasHourly) return null
 
   const until = runsTo ?? Number.POSITIVE_INFINITY
-  const byHour = kind === 'day' && (runsTo !== null || unequalHours(currentPeriod, periods))
-  const parts = periods.map((period) =>
+  const byHour = kind === 'day' && (runsTo !== null || unequalHours(currentPeriod, usable))
+  const parts = usable.map((period) =>
     period ? (byHour ? hourParts(period) : dayParts(kind, period, currentPeriod)) : null,
   )
   const current = parts[0] as Parts

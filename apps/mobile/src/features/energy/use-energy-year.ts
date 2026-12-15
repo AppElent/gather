@@ -20,6 +20,8 @@ type MonthAnswer = {
   dataSince: string | null
   totals: {
     consumptionKwh: number
+    /** Absent from a server older than APP-1439. */
+    solarUnmeasured?: boolean
     gasM3: number
     daysWithData: number
     costStatus: 'ok' | 'noData' | 'noContract' | 'noPrices'
@@ -38,6 +40,11 @@ export interface EnergyYearSeries {
   cents: { previous: (number | null)[]; current: (number | null)[] }
   /** The same, always without net metering. */
   centsWithoutNet: { previous: (number | null)[]; current: (number | null)[] }
+  /**
+   * Per month, whether its usage is grid import alone: solar was not measured
+   * on a day of it (APP-1439).
+   */
+  solarUnmeasured: { previous: boolean[]; current: boolean[] }
   /** Each month's gas in m³; null for a month without usage (APP-1313). */
   gas: { previous: (number | null)[]; current: (number | null)[] }
   /** The running month's index this year, or null for a year that is over. */
@@ -81,6 +88,12 @@ export function useEnergyYear(
         if (!answer || answer instanceof Error) return null
         return pick(answer.totals)
       })
+    const unmeasured = (month: string) => {
+      const answer = answers[month]
+      return Boolean(
+        answer && !(answer instanceof Error) && answer.totals.solarUnmeasured,
+      )
+    }
     const previous = energyYearMonths(year - 1)
     const current = energyYearMonths(year)
     const series = (
@@ -109,6 +122,10 @@ export function useEnergyYear(
       gas: series((totals) =>
         totals.daysWithData === 0 ? null : totals.gasM3,
       ),
+      solarUnmeasured: {
+        previous: previous.map(unmeasured),
+        current: current.map(unmeasured),
+      },
       runningIndex: running >= 0 ? running : null,
       dataSince: last && !(last instanceof Error) ? last.dataSince : null,
       loading: months.some((month) => answers[month] === undefined),
