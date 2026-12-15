@@ -277,15 +277,44 @@ describe('a week and a month', () => {
     expect(result?.note).toBeNull()
   })
 
-  test('a running week is cut at a weekday', () => {
+  test('a running week compares only completed days', () => {
     const periods = [
       days('week', '2026-W50', 5, [], '2026-12-09'),
-      days('week', '2026-W49', 5),
-      null,
+      days('week', '2026-W49', 6),
+      days('week', '2025-W50', 7),
     ]
     const result = compare('week', '2026-W50', periods, { words: nl.energy, locale: 'nl' })
-    expect(result?.title).toBe('Vergeleken, t/m woensdag')
-    expect(kwh(result)).toEqual([15, 15, null])
+    expect(result?.title).toBe('Vergeleken, t/m dinsdag')
+    expect(kwh(result)).toEqual([10, 12, 14])
+  })
+
+  test('a running month compares only completed days', () => {
+    const result = compare(
+      'month',
+      '2026-12',
+      [days('month', '2026-12', 2), days('month', '2026-11', 3), days('month', '2025-12', 4)],
+      { words: nl.energy, locale: 'nl' },
+    )
+    expect(result?.title).toBe('Vergeleken, 1 t/m 8')
+    expect(kwh(result)).toEqual([16, 24, 32])
+  })
+
+  test.each([
+    ['week', '2026-W50', '2026-W49', '2026-12-07'],
+    ['month', '2026-12', '2026-11', '2026-12-01'],
+  ] as const)('no comparison on the first day of a %s', (kind, period, before, today) => {
+    const periods = [days(kind, period, 1, [], today), days(kind, before, 2), null]
+    expect(compare(kind, period, periods, { today })).toBeNull()
+  })
+
+  test('a completed week includes Sunday', () => {
+    const result = compare('week', '2026-W49', [
+      days('week', '2026-W49', 2),
+      days('week', '2026-W48', 3),
+      null,
+    ], { today: '2026-12-07' })
+    expect(result?.title).toBe('Compared')
+    expect(kwh(result)).toEqual([14, 21, null])
   })
 
   test('a running month stops where the shortest month ends', () => {
