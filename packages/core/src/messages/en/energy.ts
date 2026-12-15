@@ -214,6 +214,37 @@ export const energy = {
     vatNote: 'Amounts include VAT and energy tax.',
   },
   /** The contract and its tariffs (section 6). */
+  supplierPicker: {
+    rateError: 'The rates are unavailable. Try again or enter them yourself.',
+    unnamed: 'No supplier name on this contract',
+    newRates: 'New supplier or new rates?',
+
+    pick: 'Choose your supplier',
+    search: 'Search suppliers',
+    other: 'Other supplier',
+    cancel: 'Cancel',
+    retry: 'Try again',
+    none: 'No matching suppliers',
+    loading: 'Loading rates…',
+    unavailable:
+      'The list is unavailable. epexprijzen.nl did not respond. You can enter the amounts yourself.',
+    invalid:
+      'We could not read the data from epexprijzen.nl. Enter the amounts yourself.',
+    manual:
+      'Enter electricity rates without VAT. Divide amounts including 21% VAT by 1.21.',
+    multiplier:
+      '{name} multiplies the market price by {factor}. Gather only adds flat charges. Enter the amounts yourself.',
+    source:
+      '{name} via epexprijzen.nl on {date}. Markup €{markup} and energy tax €{tax} per kWh include 21% VAT. The fields below exclude VAT. Unsaved.',
+    changed: 'Adjusted. {name} provided €{amount} per kWh.',
+    restore: 'Restore',
+    switching: 'Switched to {name} or got new rates?',
+    edit: 'No, edit this contract',
+    warning: 'Editing also changes earlier months from {date}.',
+    previous: 'Previous energy tax €{amount} per kWh.',
+    hint: 'Choose your supplier on a dynamic contract to fill in the markup and energy tax.',
+    tibber: 'Tibber provides your contract price directly.',
+  },
   contract: {
     title: 'Contract',
     kindLabel: 'Kind of contract',
@@ -821,8 +852,6 @@ export const energy = {
     energyzero: 'Market price per quarter of an hour. No key needed.',
     entsoe: 'Official European market price. Your own token.',
     tibber: 'Your own contract price. Your own API key.',
-    more: 'More suppliers',
-    moreSub: 'Later',
     entsoeHeading: 'ENTSO-E token',
     tibberHeading: 'Tibber API key',
     key: 'Key',
