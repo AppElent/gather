@@ -26,6 +26,7 @@ the round's record.
 | `W1192_final/` (`W1192-Energie`, `-Staten`), companion [`W1192_final.md`](W1192_final.md); round record in `W1192_round1/` | Energy screen in the watch app, opened by the electricity widget: start-list row, price now, today's 24 bars, cheapest block with its price, tomorrow; loading, empty, stale, negative price, larger text (approved 8 Dec 2026, chart A whole day, row "29 ct · gemiddeld") | APP-1192 |
 | `widgets_final/W1315-Energie.dc.html`, companion [`widgets_final.md`](widgets_final.md) §Electricity price | Rectangular electricity widget, revised: "Nu" before the price, a tick under the current hour, bars over the 8 shown hours (scaled from zero since APP-1445), the cheapest block's price (approved 8 Dec 2026, option A; B kept as the record) | APP-1315 |
 | `W1316_final/` (`W1316-Verbruik`, `-Staten`), companion [`W1316_final.md`](W1316_final.md); round record in `W1316_round1/` | Energy day view, the second vertical page of the Energy screen: usage and cost so far today, usage per hour with solar below the line, the phone's facts; loading, no hours yet, source behind, out of date, no contract, meter readings only, larger text (approved 10 Dec 2026, option A, solar in amber; B kept as the record) | APP-1316 |
+| [W1444 final](W1444_final.md) · [canvas source](W1444_final/) · [round 1](W1444_round1/) | Power shows the next six prices and opens All hours with one tap. Eric approved A on 12 Dec 2026. | APP-1444 |
 | `canvas.json` | Canvas index (pages, boards, notes) | |
 
 ## The decision
