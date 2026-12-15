@@ -1271,6 +1271,19 @@ describe('Verbruik charts (APP-1313)', () => {
     expect(day?.days[0]?.consumptionKwh).toBeCloseTo(12 + 4)
   })
 
+  test('a typed import reading at 12:05 does not cover an entire hourly solar reading', async () => {
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [{ kind: 'solar', hours: [11, 12], amount: 3 }],
+      { kind: 'enelogic', channels: [] },
+      [{ kind: 'gridImport', value: 132 + 5 / 60, until: noon + 5 * 60_000 }],
+    )
+    expect(day?.hours[11]?.usageCounted).toBe(true)
+    expect(day?.hours[12]?.usageCounted).toBe(false)
+    expect(day?.days[0]?.importKwh).toBeCloseTo(12 + 5 / 60)
+    expect(day?.days[0]?.consumptionKwh).toBeCloseTo(12 + 5 / 60 + 3)
+  })
+
   test('typed gas before the first grid meter is no use of 0 kWh', async () => {
     const day = await seedTwoSources(
       '2026-11-10',

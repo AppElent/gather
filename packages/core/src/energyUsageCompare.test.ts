@@ -308,6 +308,27 @@ describe('a week and a month', () => {
     expect(result?.note).toBeNull()
   })
 
+  test.each([
+    ['week', '2026-W50', '2026-W49', 2],
+    ['month', '2026-12', '2026-11', 8],
+  ] as const)('a grid-only day outside the running %s comparison does not hide it', (kind, period, before, end) => {
+    const gridOnly = (key: string, index: number) => {
+      const data = days(kind, key, 2)
+      return {
+        ...data,
+        days: data.days.map((day, i) => i === index ? { ...day, solarUnmeasured: true } : day),
+      }
+    }
+    const current = gridOnly(period, end)
+    expect(kwh(compare(kind, period, [current, gridOnly(before, end), null]))).toEqual([
+      end * 2, end * 2, null,
+    ])
+    expect(kwh(compare(kind, period, [current, gridOnly(before, end - 1), null]))).toEqual([
+      end * 2, null, null,
+    ])
+    expect(compare(kind, period, [gridOnly(period, end - 1), days(kind, before, 2), null])).toBeNull()
+  })
+
   test('a running week compares only completed days', () => {
     const periods = [
       days('week', '2026-W50', 5, [], '2026-12-09'),

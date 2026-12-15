@@ -491,6 +491,20 @@ export async function measuredSpan(
 
 type Span = { from: number; to: number }
 
+/** Parts of a reading interval outside the union of the supplied spans. */
+function uncovered(span: Span, covered: readonly Span[]): Span[] {
+  const gaps: Span[] = []
+  let from = span.from
+  for (const part of [...covered].sort((a, b) => a.from - b.from)) {
+    if (part.from >= span.to) break
+    if (part.to <= from || part.from >= part.to) continue
+    if (part.from > from) gaps.push({ from, to: part.from })
+    from = Math.max(from, part.to)
+  }
+  if (from < span.to) gaps.push({ from, to: span.to })
+  return gaps
+}
+
 /** The share of `day` inside any of `spans`. */
 function shareWithin(spans: readonly Span[], day: Span) {
   let covered = 0
@@ -1307,15 +1321,21 @@ async function gridUsage(
     shareWithin([...part.whole, ...spans], part.span) -
     shareWithin(part.whole, part.span)
 
-  const typedImport = typedParts.filter(
-    ({ channel }) => channel.kind === 'gridImport',
+  // Adjacent typed readings can cover an hour together. Keep the exact
+  // boundaries for typed amounts, but an hourly solar or battery row cannot
+  // be divided when the last reading is only a few minutes into the hour.
+  const typedImport = typedParts.flatMap(({ channel, span, whole }) =>
+    channel.kind === 'gridImport' ? uncovered(span, whole) : [],
   )
+  const partial = new Map<number, Span[]>()
   const typedCovers = (at: number) => {
     const hour = { from: at, to: at + HOUR_MS }
-    return typedImport.some(
-      ({ span, whole }) =>
-        span.from < hour.to && hour.from < span.to && shareWithin(whole, hour) < 1,
-    )
+    const spans = typedImport.filter((span) => span.from < hour.to && at < span.to)
+    if (!spans.length) return false
+    const gaps = uncovered(hour, spans)
+    if (!gaps.length) return true
+    partial.set(at, gaps)
+    return false
   }
   const hours: number[] = []
   for (let at = start; at < end; at += HOUR_MS) hours.push(at)
@@ -1376,7 +1396,7 @@ async function gridUsage(
     shift(from, -kwh)
     shift(to, kwh)
     const out = movedOut.get(from) ?? { to, spans: [] }
-    out.spans.push({ from: at, to: at + HOUR_MS })
+    out.spans.push(...(partial.get(at) ?? [{ from: at, to: at + HOUR_MS }]))
     movedOut.set(from, out)
   }
   // Typed readings of the other meters spread over those hours go along.
@@ -1467,7 +1487,12 @@ async function gridUsage(
         const hour = hourBuckets.get(at)
         const each = use.get(at) ?? 'pending'
         if (each === 'pending') {
-          pending.push({ from: at, to: at + HOUR_MS })
+          const gaps = partial.get(at)
+          if (gaps) {
+            measured = true
+            counted = true
+            pending.push(...gaps)
+          } else pending.push({ from: at, to: at + HOUR_MS })
           if (hour) pendingKwh += consumptionOn(day, hour)
         } else if (each === 'caughtUp') {
           // The catch-up row holds this day's import even without solar.

@@ -181,15 +181,20 @@ export function usageCompare({
   locale: string
 }): UsageComparison | null {
   const [plannedCurrent] = plan
+  if (!plannedCurrent) return null
+  const runsTo = runningEnd(kind, plannedCurrent.period, today, now)
+  const until = runsTo ?? Number.POSITIVE_INFINITY
+  // A running week or month excludes today and later days in every row.
+  // For a day, the cutoff is an hour and its solar flag always applies.
   const usable = periods.map((period) =>
-    period?.days.some((day) => day.solarUnmeasured) ? null : period,
+    period?.days.some((day, index) => day.solarUnmeasured && (kind === 'day' || index < until))
+      ? null
+      : period,
   )
   const [currentPeriod] = usable
-  if (!plannedCurrent || !currentPeriod) return null
-  const runsTo = runningEnd(kind, plannedCurrent.period, today, now)
+  if (!currentPeriod) return null
   if (kind === 'day' && runsTo !== null && !currentPeriod.hasHourly) return null
 
-  const until = runsTo ?? Number.POSITIVE_INFINITY
   const byHour = kind === 'day' && (runsTo !== null || unequalHours(currentPeriod, usable))
   const parts = usable.map((period) =>
     period ? (byHour ? hourParts(period) : dayParts(kind, period, currentPeriod)) : null,
