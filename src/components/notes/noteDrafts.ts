@@ -274,3 +274,8 @@ export function useNoteDraft(key: string): NoteDraft | undefined {
     () => undefined,
   )
 }
+
+/** A reload would discard even failed or conflicting edits. */
+export function useHasNoteDrafts() {
+  return useSyncExternalStore(subscribe, () => entries.size > 0, () => false)
+}
