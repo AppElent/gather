@@ -297,16 +297,6 @@ function hasAmount(bucket: Bucket) {
   )
 }
 
-/** Whether a meter other than the grid's import counted in it, gas aside. */
-function hasOtherMeter(bucket: Bucket) {
-  return (
-    bucket.exportMeasured ||
-    bucket.solar !== null ||
-    bucket.charge !== null ||
-    bucket.discharge !== null
-  )
-}
-
 function sum(tariffs: EnergyByTariff) {
   return tariffs.t1 + tariffs.t2 + tariffs.single
 }
@@ -920,7 +910,9 @@ export async function computeEnergyRange(
       day,
       hasData: bucket.hasData,
       usageMeasured: used.measured,
-      usageCounted: used.counted,
+      // The day view and watch must explain a split even when the row
+      // carrying all of this day's use is outside their one-day query.
+      usageCounted: used.counted || (options.hourly === true && used.split),
       estimated: bucket.estimated,
       importKwh: sum(bucket.importKwh),
       exportKwh: sum(bucket.exportKwh),
@@ -1169,10 +1161,7 @@ async function gridUsage(
   for (const { channel, intervals, off: offHours = [] } of hourly) {
     if (channel.kind !== 'gridImport') continue
     for (const { hourStart } of intervals) rows.add(hourStart)
-    for (const at of offHours) {
-      rows.add(at)
-      off.add(at)
-    }
+    for (const at of offHours) off.add(at)
   }
   // The preceding hour can be a confirmed zero without a stored row. Use it
   // as the boundary so an earlier nonzero row cannot create a false split.
@@ -1180,10 +1169,20 @@ async function gridUsage(
   let before: number | null = zeroHours.has(preceding) ? preceding : null
   rows.delete(preceding)
   let after: number | null = null
-  for (const [earlier, later] of around) {
+  const active = new Set(rows)
+  if (before !== null) active.add(before)
+  for (const [index, [earlier, later]] of around.entries()) {
     if (earlier) before = Math.max(before ?? earlier.hourStart, earlier.hourStart)
     if (later) after = Math.min(after ?? later.hourStart, later.hourStart)
+    const channel = imports[index]?.channel
+    if (!channel) continue
+    for (const row of [earlier, later]) {
+      if (row && !channelOffAt(channel, row.hourStart)) active.add(row.hourStart)
+    }
   }
+  // An excluded row interrupts the interval between readings. It cannot
+  // supply the missing import, nor can a row beyond it catch that import up.
+  for (const at of off) rows.add(at)
 
   // The original typed amount is spread over the full span. Count only the
   // requested time that hourly sources have not already covered.
@@ -1204,15 +1203,15 @@ async function gridUsage(
   const hours: number[] = []
   for (let at = start; at < end; at += HOUR_MS) hours.push(at)
   const previous = new Map<number, number | null>()
-  let last = before
+  let last = before !== null && active.has(before) ? before : null
   for (const at of hours) {
     previous.set(at, last)
-    if (rows.has(at)) last = at
+    if (rows.has(at)) last = active.has(at) ? at : null
   }
   const use = new Map<number, HourUse>()
   // The hour of the row that catches up each caught-up hour.
   const catchUpOf = new Map<number, number>()
-  let next = after
+  let next = after !== null && active.has(after) ? after : null
   for (const at of [...hours].reverse()) {
     if (hourBuckets.get(at)?.importMeasured || zeroHours.has(at)) {
       use.set(at, 'measured')
@@ -1226,7 +1225,7 @@ async function gridUsage(
       use.set(at, 'caughtUp')
       catchUpOf.set(at, next)
     } else use.set(at, 'pending')
-    if (rows.has(at)) next = at
+    if (rows.has(at)) next = active.has(at) ? at : null
   }
 
   const firstDay = amsterdamDayOf(start)
@@ -1292,6 +1291,7 @@ async function gridUsage(
   for (const [index, row] of sorted.entries()) {
     const catchUp = sorted[index + 1]
     if (catchUp === undefined || catchUp - row <= HOUR_MS) continue
+    if (!active.has(row) || !active.has(catchUp)) continue
     // A disabled meter may store no rows. Only an enabled hour can be
     // caught up, including when the gap began before the requested range.
     const gap = { from: row + HOUR_MS, to: catchUp }
@@ -1331,6 +1331,7 @@ async function gridUsage(
         const known = hasAmount(bucket)
         return {
           measured: known,
+          split: false,
           counted: known,
           kwh: known ? consumption(bucket, hasSolar) : 0,
         }
@@ -1346,9 +1347,8 @@ async function gridUsage(
           pending.push({ from: at, to: at + HOUR_MS })
           if (hour) pendingKwh += consumption(hour, hasSolar)
         } else if (each === 'caughtUp') {
-          // A day all inside a gap counts only what its other meters add,
-          // and only when the row that catches it up is in the range.
-          if (hour && hasOtherMeter(hour) && inRange(at)) counted = true
+          // The catch-up row holds this day's import even without solar.
+          if (inRange(at)) counted = true
         } else {
           measured = true
           counted = true
@@ -1368,6 +1368,7 @@ async function gridUsage(
         (moved.get(day) ?? 0)
       return {
         measured: measured && !split.has(day),
+        split: split.has(day),
         counted,
         kwh: counted ? kwh : 0,
       }

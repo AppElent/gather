@@ -2363,6 +2363,18 @@ describe('other meters while the grid meter is silent (APP-1513)', () => {
     })
   }, 60_000)
 
+  test('a whole day inside a gap still tells the day view its use was caught up', async () => {
+    const { read, week, month } = await home(
+      (hour) => hour >= at('2026-11-16', 0) && hour < at('2026-11-17', 6),
+    )
+    expect((await read('2026-11-16'))?.days[0]).toMatchObject({
+      usageMeasured: false,
+      usageCounted: true,
+    })
+    expect(week?.totals.consumptionKwh).toBeCloseTo(4 * 12 + 5)
+    expect(month?.totals.consumptionKwh).toBeCloseTo(MONTH_KWH)
+  }, 60_000)
+
   test('a gap from Sunday into Monday counts each hour once, in the week of its catch-up row', async () => {
     // Sunday 15 November 12:00 to Monday 06:00: the sun of Sunday afternoon
     // goes with the import of those hours, in Monday's row.

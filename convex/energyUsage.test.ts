@@ -825,7 +825,7 @@ type HourlyChannel = {
   offPeriods?: Doc<'energyChannels'>['offPeriods']
   kind: Doc<'energyChannels'>['kind']
   tariff?: 't1' | 't2'
-  /** Hours of the day, by index, each with this amount. */
+  /** Hour offsets from midnight, also just outside the day. */
   hours: number[]
   amount: number
 }
@@ -849,7 +849,7 @@ async function seedTwoSources(
   const { t, homeId, aliceId } = seeded
   await t.run(async (ctx) => {
     const siteId = await insertSite(ctx, homeId, aliceId)
-    const hours = [...amsterdamDayHours(day), ...amsterdamDayHours(addDays(day, 1))]
+    const start = amsterdamDayStart(day)
     const add = async (
       kind: Doc<'energySources'>['kind'],
       channels: HourlyChannel[],
@@ -876,7 +876,7 @@ async function seedTwoSources(
           await ctx.db.insert('energyIntervals', {
             groupId: homeId,
             channelId,
-            hourStart: hours[index] as number,
+            hourStart: start + index * 3_600_000,
             amount: each.amount,
             estimated: false,
           })
@@ -1104,6 +1104,35 @@ describe('Verbruik charts (APP-1313)', () => {
     const hours = day?.hours ?? []
     const sum = hours.reduce((total, hour) => total + (hour.importCents ?? 0), 0)
     expect(Math.abs(sum - (day?.days[0]?.costWithoutNet?.importCents ?? 0))).toBeLessThanOrEqual(12)
+  })
+
+  test('typed solar on a fully caught-up day still contributes across a month boundary', async () => {
+    const day = await seedTwoSources(
+      '2026-10-31',
+      [{ kind: 'gridImport', hours: [-1, 24], amount: 1 }],
+      { kind: 'enelogic', channels: [] },
+      [{ kind: 'solar', value: 144, until: amsterdamDayStart('2026-11-01') }],
+    )
+    expect(day?.days[0]).toMatchObject({
+      usageMeasured: false,
+      usageCounted: true,
+      consumptionKwh: 24,
+    })
+  })
+
+  test('a disabled row cannot catch up solar before the shutdown', async () => {
+    const from = amsterdamDayHours('2026-11-10')[12] as number
+    const to = amsterdamDayHours('2026-11-10')[14] as number
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [
+        { kind: 'gridImport', hours: [10, 12, 14], amount: 1, offPeriods: [{ from, to }] },
+        { kind: 'solar', hours: [11], amount: 3 },
+      ],
+      { kind: 'enelogic', channels: [] },
+    )
+    expect(day?.hours[11]?.usageCounted).toBe(false)
+    expect(day?.days[0]?.consumptionKwh).toBe(2)
   })
 
   test('an import channel switched off overnight has no catch-up, even without stored rows', async () => {
