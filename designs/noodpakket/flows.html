@@ -1,0 +1,12 @@
+<!doctype html><html lang="nl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Noodpakket · routes</title>
+<style>body{font:17px/1.5 system-ui;color:#1a1f1d;background:#f2f3f1;max-width:680px;margin:auto;padding:20px}svg{width:100%;font-size:15px;fill:currentColor}rect{fill:#fff}path{stroke:currentColor;fill:none}a{color:inherit}@media(prefers-color-scheme:dark){body{background:#0f1110;color:#f1f3f1}rect{fill:#1b1e1d}}</style>
+<h1>Noodpakket</h1><p>Thuis aan de kast wil je weten wat ontbreekt en welke verpakking je eerst moet bekijken. Op de telefoon open je een partij. Aan tafel kun je straks op het web samen plannen.</p>
+<p><strong>A · Voorraad met datums erboven</strong> laat direct zien wat aandacht vraagt én wat ontbreekt. Mijn voorkeur. <strong>B · Tijdlijn eerst</strong> maakt de volgorde duidelijk, maar verbergt artikelen zonder datum. In de <a href="noodpakket_round1.html">studie</a> is B bereikbaar via Eerst controleren.</p>
+<div id="routes"></div>
+<script>
+for(let [name,...steps] of [
+['Eerste keer','Alles → Noodpakket','Water of eten → eigen doel en eenheid','Tekort zichtbaar → eerste partij toevoegen','Annuleren → terug naar de lege lijst'],
+['Uitnemen en aanvullen','Water → trapkast → 2 L uitnemen','10 van 12 L → nog 2 L nodig','Lijst kiezen → bevestigen of overslaan','Nieuwe partij → 12 L → datums bekijken'],
+['Terugkomen','Melding of lijst → juiste partij','Datum voorbij → alleen controleren','Onbekend → datum invullen of open laten','Conflict → huidige stand → opnieuw kiezen']
+])document.querySelector('#routes').innerHTML+='<h2>'+name+'</h2><svg role="img" aria-label="'+steps.join('. ')+'" viewBox="0 0 360 252">'+steps.map((x,i)=>'<g transform="translate(0 '+i*65+')"><rect width="360" height="46" rx="14"/><text x="180" y="29" text-anchor="middle">'+x+'</text>'+(i<3?'<path d="M180 46v17m-5-6 5 6 5-6"/>':'')+'</g>').join('')+'</svg>'
+</script></html>
