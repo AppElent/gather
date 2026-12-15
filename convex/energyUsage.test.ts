@@ -1120,6 +1120,38 @@ describe('Verbruik charts (APP-1313)', () => {
     })
   })
 
+  test('a discarded row does not interrupt another channel’s catch-up', async () => {
+    const from = amsterdamDayStart('2026-11-10') + 12 * 3_600_000
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [
+        { kind: 'gridImport', hours: [10, 14], amount: 1 },
+        { kind: 'solar', hours: [11, 12, 13], amount: 1 },
+      ],
+      { kind: 'enelogic', channels: [
+        { kind: 'gridImport', hours: [12], amount: 9, offPeriods: [{ from, to: from + 3_600_000 }] },
+      ] },
+    )
+    expect(day?.days[0]?.consumptionKwh).toBe(5)
+    expect(day?.hours.slice(11, 14).map((hour) => hour.usageCounted)).toEqual([true, true, true])
+  })
+
+  test.each([-1, 24])('an excluded boundary row at %i leaves another channel’s overnight gap intact', async (index) => {
+    const from = amsterdamDayStart('2026-11-10') + index * 3_600_000
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [
+        { kind: 'gridImport', hours: [index - 2, index + 2], amount: 1 },
+        { kind: 'solar', hours: [index < 0 ? 0 : 23], amount: 1 },
+      ],
+      { kind: 'enelogic', channels: [
+        { kind: 'gridImport', hours: [index], amount: 9, offPeriods: [{ from, to: from + 3_600_000 }] },
+      ] },
+    )
+    expect(day?.days[0]).toMatchObject({ usageMeasured: false, usageCounted: true })
+    expect(day?.hours[index < 0 ? 0 : 23]?.usageCounted).toBe(true)
+  })
+
   test('a disabled row cannot catch up solar before the shutdown', async () => {
     const from = amsterdamDayHours('2026-11-10')[12] as number
     const to = amsterdamDayHours('2026-11-10')[14] as number

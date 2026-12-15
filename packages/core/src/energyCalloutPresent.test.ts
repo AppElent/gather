@@ -86,6 +86,17 @@ describe('usage against solar', () => {
     expect(value?.spoken).toContain('3.00 kWh solar')
   })
 
+  test('even a small solar-only day has a spoken value', () => {
+    const values = energyMirrorValues(
+      { slot: 'day', days: ['2026-12-08'], today: DAY },
+      [{ up: null, down: 0.04 }],
+      en.energy,
+      'en',
+    )
+    expect(values.at(0)?.value).toBe('0.04 kWh solar')
+    expect(values.at(0)?.spoken).toContain('0.04 kWh solar')
+  })
+
   test('names solar only when there was any', () => {
     const values = energyMirrorValues(axis, slots, nl.energy, 'nl')
     expect(values.at(10)?.value).toBe('0,48 kWh verbruikt · 0,22 kWh zon')

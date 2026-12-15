@@ -1171,6 +1171,37 @@ async function gridUsage(
     for (const { hourStart } of intervals) rows.add(hourStart)
     for (const at of offHours) off.add(at)
   }
+  // A discarded reading only interrupts its own channel. If another
+  // channel brackets it while continuously enabled, keep that gap intact.
+  // Include both boundary rows so a day agrees with the containing month.
+  for (const [index, pair] of around.entries()) {
+    const channel = imports[index]?.channel
+    if (!channel) continue
+    for (const row of pair) {
+      if (row && channelOffAt(channel, row.hourStart)) off.add(row.hourStart)
+    }
+  }
+  if (off.size && imports.length > 1) {
+    for (const [index, { channel }] of imports.entries()) {
+      const [earlier, later] = around[index] ?? []
+      const inside = hourly.find((entry) => entry.channel._id === channel._id)
+      const readings = [earlier, ...(inside?.intervals ?? []), later]
+      let previous: number | undefined
+      for (const row of readings) {
+        if (!row || channelOffAt(channel, row.hourStart)) continue
+        const at = row.hourStart
+        if (previous !== undefined && at > previous + HOUR_MS) {
+          const [on] = channelOnWithin(channel, { from: previous, to: at })
+          if (on?.from === previous && on.to === at) {
+            for (const excluded of off) {
+              if (previous < excluded && excluded < at) off.delete(excluded)
+            }
+          }
+        }
+        previous = at
+      }
+    }
+  }
   // The preceding hour can be a confirmed zero without a stored row. Use it
   // as the boundary so an earlier nonzero row cannot create a false split.
   const preceding = start - HOUR_MS
@@ -1180,17 +1211,23 @@ async function gridUsage(
   const active = new Set(rows)
   if (before !== null) active.add(before)
   for (const [index, [earlier, later]] of around.entries()) {
-    if (earlier) before = Math.max(before ?? earlier.hourStart, earlier.hourStart)
-    if (later) after = Math.min(after ?? later.hourStart, later.hourStart)
     const channel = imports[index]?.channel
     if (!channel) continue
     for (const row of [earlier, later]) {
-      if (row && !channelOffAt(channel, row.hourStart)) active.add(row.hourStart)
+      if (!row) continue
+      const at = row.hourStart
+      if (channelOffAt(channel, at)) {
+        if (!off.has(at)) continue
+      } else active.add(at)
+      if (at < start) before = Math.max(before ?? at, at)
+      else after = Math.min(after ?? at, at)
     }
   }
   // An excluded row interrupts the interval between readings. It cannot
   // supply the missing import, nor can a row beyond it catch that import up.
-  for (const at of off) rows.add(at)
+  for (const at of off) {
+    if (at >= start && at < end) rows.add(at)
+  }
 
   // The next row must actually contribute import. Inside the range the
   // buckets already exclude a lone tariff covered by a typed total. Outside

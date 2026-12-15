@@ -267,17 +267,21 @@ export function energyMirrorValues(
   const decimals = axis.slot === 'hour' ? 2 : 1
   const kwh = (template: string, value: number) =>
     withUnit(template, formatEnergyNumber(value, locale, decimals))
-  const hasSolar = (value: number | null) =>
-    value !== null && value >= (decimals === 2 ? TINY_KWH : 0.05)
+  const solarThreshold = decimals === 2 ? TINY_KWH : 0.05
   return chartValues(
     axis,
-    (index) => slots[index]?.up != null || hasSolar(slots[index]?.down ?? null),
+    (index) => slots[index]?.up != null || (slots[index]?.down ?? 0) > 0,
     (index, state) => {
       const slot = slots[index]
       if (!hasFigure(state) || !slot) return null
+      // A solar-only bar can fill the chart even below the usual precision.
+      if (slot.up === null && slot.down !== null && slot.down < solarThreshold) {
+        const small = new Intl.NumberFormat(locale, { maximumSignificantDigits: 2 })
+        return withUnit(usage.calloutSolar, small.format(slot.down))
+      }
       return joined([
         ...(slot.up !== null ? [kwh(usage.calloutUsed, slot.up)] : []),
-        ...(slot.down !== null && hasSolar(slot.down)
+        ...(slot.down !== null && slot.down >= solarThreshold
           ? [kwh(usage.calloutSolar, slot.down)]
           : []),
       ])
