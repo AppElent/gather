@@ -1292,13 +1292,17 @@ async function gridUsage(
     const catchUp = sorted[index + 1]
     if (catchUp === undefined || catchUp - row <= HOUR_MS) continue
     if (!active.has(row) || !active.has(catchUp)) continue
+    // A lone tariff row suppressed by a typed total cannot split that total.
+    if (use.get(catchUp) === 'typed') continue
     // A disabled meter may store no rows. Only an enabled hour can be
     // caught up, including when the gap began before the requested range.
     const gap = { from: row + HOUR_MS, to: catchUp }
     let firstMissed = catchUp
     for (const { channel } of imports) {
       for (const span of channelOnWithin(channel, gap)) {
-        const hour = Math.ceil(span.from / HOUR_MS) * HOUR_MS
+        let hour = Math.ceil(span.from / HOUR_MS) * HOUR_MS
+        // Only hours that need the later row can move use across midnight.
+        while (hour < span.to && use.get(hour) === 'typed') hour += HOUR_MS
         if (hour < span.to) firstMissed = Math.min(firstMissed, hour)
       }
     }
@@ -1310,7 +1314,11 @@ async function gridUsage(
       day <= to && day <= lastDay;
       day = addDays(day, 1)
     ) {
-      split.add(day)
+      // For a day wholly inside a longer outage both bounding rows can
+      // lie outside the query. Only flag it if it contributed missed hours.
+      if (day === to || amsterdamDayHours(day).some((at) => catchUpOf.get(at) === catchUp)) {
+        split.add(day)
+      }
     }
   }
 

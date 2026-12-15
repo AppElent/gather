@@ -1462,7 +1462,7 @@ describe('never counting one meter twice', () => {
     expect(kwh('2026-11-17')).toBeCloseTo(12)
   })
 
-  test('a T1 counter leaves a typed meter of every tariff, which counts the rest', async () => {
+  test.each([0, 6, 30])('a typed total covers a lone T1 counter (gap until hour %i)', async (gap) => {
     const seeded = await seed()
     await seeded.as.mutation(api.energyReadings.setupChannels, {
       ...SETUP,
@@ -1491,6 +1491,10 @@ describe('never counting one meter twice', () => {
             Math.min(24, Math.max(0, (at - Date.UTC(2026, 10, 14, 22)) / HOUR)),
       )
     }
+    if (gap) {
+      const midnight = amsterdamDayStart('2026-11-16')
+      for (let hour = -2; hour < gap; hour++) saved.delete(midnight + hour * HOUR)
+    }
     fake.sums[t1.statisticId] = saved
     await connect(seeded, [t1], true)
     expect(await activeTyped(seeded)).toEqual(['gridImport'])
@@ -1505,17 +1509,18 @@ describe('never counting one meter twice', () => {
     expect(
       typedDays.reduce((total, each) => total + each.importKwh, 0),
     ).toBeCloseTo(190)
-    // And the lone T1 hours stay out of the hour view while the typed meter
-    // covers the day, rather than disagreeing with the day's total.
-    const dayView = await seeded.as.query(api.energyUsage.day, {
-      ...HOME,
-      day: '2026-11-15',
-      today: '2026-11-20',
-    })
-    expect(dayView?.days[0]?.importKwh).toBeCloseTo(20)
-    expect(dayView?.hours.every((hour) => !hour.hasData && hour.importKwh === 0)).toBe(
-      true,
-    )
+    for (const date of ['2026-11-15', '2026-11-16']) {
+      const figure = { usageMeasured: true, importKwh: 20, consumptionKwh: 20 }
+      expect(typedDays.find((each) => each.day === date)).toMatchObject(figure)
+      const single = await seeded.as.query(api.energyUsage.day, {
+        ...HOME,
+        day: date,
+        today: '2026-11-20',
+      })
+      expect(single?.days[0]).toMatchObject(figure)
+      // The typed total includes T1, so it leaves no separate hourly figure.
+      expect(single?.hours.every((hour) => !hour.hasData && hour.importKwh === 0)).toBe(true)
+    }
   })
 
   test('a typed reading that goes down adds nothing on a partly measured day', async () => {
