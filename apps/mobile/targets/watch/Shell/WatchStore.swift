@@ -38,6 +38,7 @@ final class WatchStore: ObservableObject {
   /// its start-list summary draw it (APP-1192).
   @Published private(set) var energy: EnergyCopy?
 
+  let shop = ShopSearch()
   private var pairing: Pairing?
   private let cache: SnapshotCache
   private let outbox: Outbox
@@ -88,6 +89,7 @@ final class WatchStore: ObservableObject {
     phase =
       pairing != nil ? .ready : UserDefaults.standard.string(forKey: Self.revokedKey) != nil ? .revoked : .notPaired
     groupName = pairing?.groupName
+    if paired != nil { shop.restore() }
     if unpaired {
       // No key, yet copies may remain (an older build stopped mid-wipe):
       // nothing of a Group outlives its key. A pairing waits for it.
@@ -253,6 +255,13 @@ final class WatchStore: ObservableObject {
       let version = Self.answerVersion(data) ?? versions.lowerBound
       guard versions.contains(version) else { throw WatchAPIError.failed(status: 200) }
       try? await cache.save(id, version: version, data: data)
+      guard epoch == started else { throw CancellationError() }
+      if id == "cards", let chosen = shop.cardID,
+        let answer = try? JSONDecoder().decode(CardsAnswer.self, from: data),
+        !answer.cards.contains(where: { $0.id == chosen && $0.catalogKey == "albert-heijn" })
+      {
+        shop.clear()
+      }
       isOffline = false
       let snapshot = Snapshot(data: data, version: version, fetchedAt: Date())
       if id == SharedSnapshot.energy { energy = Self.energyCopy(snapshot) ?? energy }
@@ -283,6 +292,7 @@ final class WatchStore: ObservableObject {
   private func reloadWidgets() {
     WidgetCenter.shared.reloadAllTimelines()
     WidgetCenter.shared.invalidateConfigurationRecommendations()
+    WidgetCenter.shared.invalidateRelevance(ofKind: "card")
     WidgetCenter.shared.invalidateRelevance(ofKind: EnergyGlance.widgetKind)
   }
 
@@ -405,6 +415,7 @@ final class WatchStore: ObservableObject {
     pairing = nil
     // The widgets' copies go before the stored key: a wipe cut short then
     // leaves a key without copies, never copies without a key.
+    shop.clear()
     await cache.wipe()
     reloadWidgets()
     KeyStore.delete()
@@ -422,6 +433,7 @@ final class WatchStore: ObservableObject {
   }
 
   private func wipeLocal() async {
+    shop.clear()
     await cache.wipe()
     // Every widget now shows "not paired": the shared copies are gone.
     reloadWidgets()

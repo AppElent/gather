@@ -27,6 +27,7 @@ the round's record.
 | `widgets_final/W1315-Energie.dc.html`, companion [`widgets_final.md`](widgets_final.md) §Electricity price | Rectangular electricity widget, revised: "Nu" before the price, a tick under the current hour, bars over the 8 shown hours (scaled from zero since APP-1445), the cheapest block's price (approved 8 Dec 2026, option A; B kept as the record) | APP-1315 |
 | [Widgets](widgets_final/W1187-Widgets.dc.html) and [states](widgets_final/W1187-Staten.dc.html), [companion](widgets_final.md#more-watch-widgets-app-1187) | Pinned note, tasks by list, tomorrow’s dinner and energy usage (approved 12 Dec 2026, 1A, 2A, 3A and kWh) | APP-1187 |
 | `W1316_final/` (`W1316-Verbruik`, `-Staten`), companion [`W1316_final.md`](W1316_final.md); round record in `W1316_round1/` | Energy day view, the second vertical page of the Energy screen: usage and cost so far today, usage per hour with solar below the line, the phone's facts; loading, no hours yet, source behind, out of date, no contract, meter readings only, larger text (approved 10 Dec 2026, option A, solar in amber; B kept as the record) | APP-1316 |
+| [Card at the shop](W1449_final.md), [round 1](W1449_round1/) | Watch toggle and nearby label, iPhone guidance (approved 12 Dec 2026) | APP-1449 |
 | `canvas.json` | Canvas index (pages, boards, notes) | |
 
 ## The decision

@@ -38,9 +38,12 @@ struct CardsScreen: View {
             NavigationLink {
               CardScreen(card: card)
             } label: {
-              CardRow(card: card)
+              CardRow(card: card, shop: store.shop)
             }
             .listRowBackground(RoundedRectangle(cornerRadius: 14).fill(Theme.row))
+          }
+          if let card = answer.cards.first(where: { $0.catalogKey == "albert-heijn" }) {
+            ShopToggle(shop: store.shop, card: card)
           }
           OfflineFooter().listRowBackground(Color.clear)
         }
@@ -82,12 +85,16 @@ struct CardsScreen: View {
 /// A row: the card's logo tile, the store, the holder.
 struct CardRow: View {
   let card: LoyaltyCard
+  @ObservedObject var shop: ShopSearch
 
   var body: some View {
     HStack(spacing: 8) {
       CardTile(card: card)
       VStack(alignment: .leading, spacing: 0) {
         Text(card.storeName).lineLimit(1)
+        if shop.state == .found && shop.cardID == card.id {
+          Text("Shop nearby").font(.footnote).foregroundStyle(Theme.muted)
+        }
         if let holder = card.holder, !holder.isEmpty {
           Text(holder).font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
         }

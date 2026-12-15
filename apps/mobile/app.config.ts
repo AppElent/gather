@@ -59,7 +59,16 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     slug: 'gather',
     scheme,
     icon: `./assets/images/icon${icon}.png`,
-    ios: { ...config.ios, bundleIdentifier: id, appleTeamId: APPLE_TEAM_ID },
+    ios: {
+      ...config.ios,
+      bundleIdentifier: id,
+      appleTeamId: APPLE_TEAM_ID,
+      infoPlist: {
+        ...config.ios?.infoPlist,
+        NSLocationWhenInUseUsageDescription:
+          "Gather looks for nearby shops for your loyalty cards, so the Smart Stack can show the right card when you’re there. Your location isn’t sent to Gather.",
+      },
+    },
     android: {
       ...config.android,
       package: id,

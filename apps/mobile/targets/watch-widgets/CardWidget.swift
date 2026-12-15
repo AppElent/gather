@@ -1,3 +1,5 @@
+import CoreLocation
+import RelevanceKit
 import AppIntents
 import ImageIO
 import SwiftUI
@@ -53,6 +55,16 @@ struct CardEntry: TimelineEntry {
 }
 
 struct CardProvider: AppIntentTimelineProvider {
+  func relevance() async -> WidgetRelevance<SelectCardIntent> {
+    guard let clue = ShopFile.shared?.read(), let card = clue.card(in: SharedCopies.cards()) else {
+      return WidgetRelevance([])
+    }
+    let center = CLLocationCoordinate2D(latitude: clue.latitude, longitude: clue.longitude)
+    let region = CLCircularRegion(center: center, radius: 150, identifier: "shop")
+    let intent = SelectCardIntent(card: CardEntity(card))
+    return WidgetRelevance([WidgetRelevanceAttribute(configuration: intent, context: .location(region))])
+  }
+
   func placeholder(in context: Context) -> CardEntry {
     CardEntry(date: Date(), glance: .ready(.card(CardSample.card)))
   }
