@@ -1,24 +1,25 @@
 ---
 type: runbook
 description: Read when deploying gather, changing deploy.yml or the deploy scripts, or adding reference data a deploy must seed.
-version: 4.1.0
+version: 5.0.0
 ---
 
 # Deploy
 
-Every merge deploys staging, then production, then publishes the preview app
+The [Deploy trigger](../../.github/workflows/deploy.yml) excludes pushes confined to designs, documentation and root Markdown. PR checks still run. See the [factory runbook](https://github.com/AppElent/developer-home/blob/main/RUNBOOK.md) for merge authority.
+
+Each shipping merge deploys staging, then production, then publishes the preview app
 update, in one run ([ADR-0044](../adr/0044-every-merge-ships-and-the-app-updates-daily.md)).
 Staging is a frontend on the production Convex deployment, so only the
 production job changes the backend ([ADR-0039](../adr/0039-staging-is-a-frontend-on-the-production-backend.md)).
-The gate is the merge: a `high` change, or one that could break installed app
-builds, merges only after the owner's decision card. Commands for a deploy by
+Commands for a deploy by
 hand are in the [README](../../README.md#deploy-to-cloudflare-workers).
 
 ## Project facts
 
 | Fact | Value |
 | --- | --- |
-| Workflow | `.github/workflows/deploy.yml`: push to `main` → `checks` → `staging` → `production` → `mobile` (preview app update, [mobile releases](mobile-releases.md)). Each web target runs `deploy-web.yml`. **Run workflow** on `main` redeploys the same chain; from another ref it stops before production |
+| Workflow | `.github/workflows/deploy.yml`: shipping push to `main` → `checks` → `staging` → `production` → `mobile` (preview app update, [mobile releases](mobile-releases.md)). Each web target runs `deploy-web.yml`. **Run workflow** on `main` redeploys the same chain; from another ref it stops before production |
 | Smoke check | After each Worker deploy: the custom domain (`gather-stg.appelent.nl`, `gather.appelent.nl`) answers, and `/version` reports the commit the job built |
 | `/version` | `GET /version` on any Worker returns `app`, `version` (`apps/mobile/app.json`), `commit`, `environment`, `deployedAt`, `release` (`src/lib/release/version.ts`, values inlined by `vite.config.ts`) |
 | Workers (`wrangler.jsonc`) | `gather` (production), `gather-staging` (Wrangler env `staging`, `gather-stg.appelent.nl`), `gather-dev` (manual `deploy:dev` only), `gather-pr-<N>` (Wrangler env `pr`, [previews](previews.md)) |

@@ -27,7 +27,7 @@ and components (`apps/mobile/DESIGN_SYSTEM.md`), not from the study's markup.
 | # | Question | Decision |
 | --- | --- | --- |
 | 1 | The stacked bar | **Where your power came from.** Above the baseline one bar per slot (hour, day or month) = the home's consumption, stacked: bottom **van het net** (`ink`), top **uit zon en batterij** (`home-text` / `home-fill`). Below the baseline only **teruggeleverd** (hatched). Nothing is counted twice. Replaces the APP-577 mirror (usage above, all solar below). |
-| 2 | Comparison | **A card "Vergeleken"** under the chart: this period, the previous one and the same period a year earlier as three horizontal bars (this one `ink`, the others `muted`) with the value right, and one sentence with the differences. A running period compares only the part that has passed ("t/m 19:00", "1 t/m 9"). No ghost bars in the chart. |
+| 2 | Comparison | **A card "Vergeleken"** under the chart: this period, the previous one and the same period a year earlier as three horizontal bars (this one `ink`, the others `muted`) with the value right, and one sentence with the differences. A running day compares completed hours ("t/m 19:00"). A running week or month compares completed days only (APP-1560). Exclude today from all three rows and the percentages. The total and chart still include today. No ghost bars in the chart. |
 | 3 | Periods | **Dag · Week · Maand · Jaar**. Week runs Monday to Sunday (ISO week) and shows its number. |
 | 4 | Unit | **kWh / €** as a mini segmented control at the right of the chart card's header, for every period (today only Jaar has it). In euro: what the grid import cost per slot at that slot's price above the line, what export earned below it (hatched). |
 | 5 | Gas | Its own card in m³, only when the site has a gas channel. Bars in `ink`; the running slot an `ink` outline; future dashed. Per hour only when the gas channel has hourly data, else the card is left out on Dag. |
@@ -83,6 +83,8 @@ card, facts (Dag and Week), Kosten per maand row.
 - Chart `Per dag`, 7 bars labelled ma … zo, 110 pt up, 36 pt down. Sentence:
   busiest and quietest day.
 - Vergeleken: Week {n} / Week {n−1} / Week {n}, {year−1} (each with its dates).
+  In a running week, `Vergeleken, t/m {weekday}` names the last day compared,
+  at latest yesterday. Hide the card on Monday.
 - Gas per dag; facts; Kosten per maand (month of the week's Thursday).
 
 ### Maand
@@ -93,7 +95,8 @@ card, facts (Dag and Week), Kosten per maand row.
 - Chart `Per dag in {month}`, 28–31 bars, axis 1/10/20/31; today outlined,
   later days dashed. Sentence: busiest day.
 - Vergeleken `Vergeleken, 1 t/m {d}`: this month / previous month, same days /
-  same month last year, same days.
+  same month last year, same days. In a running month, `{d}` is the last day
+  compared, at latest yesterday. Hide the card on the first of the month.
 - Gas per dag; Kosten per maand.
 
 ### Jaar
@@ -214,7 +217,7 @@ the same, with `energyShared.tsx` for the card shapes.
   helpers in `packages/core` (ISO week of a civil date, its Monday–Sunday).
 - **Comparisons:** a query (`energyUsage.compare`) or fields on each period
   result with three totals: this period, previous, same period last year, each
-  cut at the same point (hour for a running day, day for a running week or
+  cut at the same point (hour for a running day, last completed day for a running week or
   month). Day compares with 7 and 364 days earlier.
 - **Hours:** `energyHourValidator` gains `gasM3: number | null` (only from an
   hourly gas channel) and the hour's import cost and export credit in cents

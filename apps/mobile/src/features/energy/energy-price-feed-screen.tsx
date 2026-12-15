@@ -16,20 +16,21 @@ import {
 } from '@gather/core/energy-present'
 import { readEnergyRefusal } from '@gather/core/refusals'
 import { useMutation } from 'convex/react'
-import { Stack } from 'expo-router'
+import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { api } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
 import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
 import { useI18n } from '../../i18n'
+import { moduleHref } from '../../modules/moduleDestination'
 import { RADIUS, SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
 import { Field } from '../../ui/field'
+import { InsetList, InsetRow } from '../../ui/inset-list'
 import { moduleTile } from '../../ui/module-tile'
 import { radioProps } from '../../ui/radio-props'
 import { washScreenOptions } from '../../ui/screen-header'
@@ -102,6 +103,7 @@ function FeedForm({
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
   const words = t.energy
+  const router = useRouter()
   const copy = words.feed
   const save = useMutation(api.energyPrices.saveFeed)
   const [provider, setProvider] = useState<EnergyPriceProvider>(view.provider)
@@ -156,16 +158,24 @@ function FeedForm({
             }}
           />
         ))}
-        <Choice
-          testID="energy-feed-more"
-          label={copy.more}
-          hint={copy.moreSub}
-          selected={false}
-          disabled
-          dimmed
-        />
       </View>
-
+      <SectionLabel>{words.contract.supplier}</SectionLabel>
+      <InsetList>
+        <InsetRow
+          title={
+            view.contract
+              ? (view.contract.supplierName ?? words.supplierPicker.unnamed)
+              : words.supplierPicker.pick
+          }
+          subtitle={
+            view.provider === 'tibber'
+              ? words.supplierPicker.tibber
+              : words.supplierPicker.hint
+          }
+          onPress={() => router.push(moduleHref('/all/energy/contract'))}
+          testID="energy-feed-contract"
+        />
+      </InsetList>
       <Text
         testID="energy-feed-state"
         accessibilityLiveRegion="polite"
@@ -200,8 +210,7 @@ function FeedForm({
             testID="energy-feed-key"
           />
           <Text style={[TYPE.footnote, styles.note, { color: tokens.muted }]}>
-            {provider === 'tibber' ? copy.tibberHelp : copy.entsoeHelp}{' '}
-            {copy.keyNote}
+            {provider === 'tibber' ? copy.tibberHelp : copy.entsoeHelp} {copy.keyNote}
           </Text>
           {provider === 'tibber' ? (
             <Text style={[TYPE.footnote, styles.note, { color: tokens.ink }]}>
@@ -249,7 +258,6 @@ function Choice({
   hint,
   selected,
   disabled,
-  dimmed = false,
   onPress,
   testID,
 }: {
@@ -257,7 +265,6 @@ function Choice({
   hint: string
   selected: boolean
   disabled: boolean
-  dimmed?: boolean
   onPress?: () => void
   testID: string
 }) {
@@ -278,7 +285,6 @@ function Choice({
           backgroundColor: tokens.surface,
           borderColor: selected ? tokens.accent : tokens.hair,
         },
-        dimmed && styles.dimmed,
         pressed && styles.pressed,
       ]}
     >
@@ -324,6 +330,5 @@ const styles = StyleSheet.create({
   radioDot: { width: 11, height: 11, borderRadius: 6 },
   flex: { flex: 1 },
   note: { paddingHorizontal: 4 },
-  dimmed: { opacity: 0.55 },
   pressed: { opacity: 0.7 },
 })
