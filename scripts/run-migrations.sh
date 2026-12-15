@@ -7,16 +7,25 @@ MIGRATION_POLL=${MIGRATION_POLL:-10}
 MIGRATION_STALE=${MIGRATION_STALE:-120}
 out="$RUNNER_TEMP/migrations.json"
 before="$RUNNER_TEMP/migrations-before.json"
+# Include startup and blocked CLI calls in the deadline. Reserve two minutes
+# for verification plus a minute of headroom inside the nine-minute step.
+deadline=$((SECONDS + MIGRATION_TIMEOUT))
+series=migrations:backfillNoteSearchText
+convex_run() {
+  local remaining=$((deadline - SECONDS))
+  if [ "$remaining" -le 0 ]; then return 124; fi
+  timeout -k 5 "$remaining" pnpm exec convex run "$@"
+}
 status() {
-  if ! pnpm exec convex run migrations:status > "$out" 2>/dev/null; then
-    echo "::error::Could not read migrations:status. Check the backend logs."
+  if ! convex_run migrations:status > "$out" 2>/dev/null; then
+    echo "::error::Could not read migrations:status for $series before the deadline." | tee -a "$GITHUB_STEP_SUMMARY"
     exit 1
   fi
   jq -es 'length == 1 and (.[0] | type == "array" and all(.[];
     (.name | type == "string" and length > 0) and
     (.state | type == "string") and (.processed | type == "number") and
     (.state != "success" or .isDone == true)))' "$out" > /dev/null 2>&1 || {
-    echo "::error::Invalid migrations:status response."
+    echo "::error::Invalid migrations:status response for $series."
     exit 1
   }
 }
@@ -49,16 +58,20 @@ series=$(jq -c '[.[].name]' "$before")
 # The CLI can print a first-batch error even on exit 0. Only
 # publish the status fields below, never the raw return value.
 start_series() {
-  if ! pnpm exec convex run migrations:runAll > /dev/null 2>&1; then
-    echo "::error::Could not start migrations:runAll for $series. Check the backend logs."
+  if ! convex_run migrations:runAll > /dev/null 2>&1; then
+    echo "::error::Could not start migrations:runAll for $series before the deadline." | tee -a "$GITHUB_STEP_SUMMARY"
     exit 1
   fi
 }
 inherited=$(jq 'any(.[]; .state == "inProgress")' "$before")
 start_series
-deadline=$((SECONDS + MIGRATION_TIMEOUT))
 stale_since=""
 while :; do
+  if [ $((SECONDS + MIGRATION_POLL)) -ge "$deadline" ]; then
+    report
+    echo "::error::No time left to confirm migrations: $series."
+    exit 1
+  fi
   sleep "$MIGRATION_POLL"
   status
   # Another run that deployed this backend meanwhile answers with
@@ -119,10 +132,11 @@ done
 
 # Remove this report with backfillNoteSearchText in APP-804.
 echo '### Unfillable notes (backfillNoteSearchText)' >> "$GITHUB_STEP_SUMMARY"
+deadline=$((SECONDS + 120))
 args='{"cursor":null}'
 count=0
 while :; do
-  if ! pnpm exec convex run migrations:noteSearchReport "$args" > "$out" 2>/dev/null ||
+  if ! convex_run migrations:noteSearchReport "$args" > "$out" 2>/dev/null ||
      ! jq -es 'length == 1 and (.[0] | has("cursor") and
        (.cursor == null or (.cursor | type == "string" and length > 0)) and
        (.missing | type == "number" and . >= 0) and (.unfillable | type == "array" and all(.[]; test("^[a-z0-9]+$"))))' "$out" >/dev/null 2>&1; then

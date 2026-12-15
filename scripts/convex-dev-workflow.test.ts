@@ -183,7 +183,7 @@ describe('deploy migrations', () => {
 case "$4" in
   migrations:runAll) touch "$RUNNER_TEMP/started"; echo private ;;
   migrations:status)
-    state=unknown
+    state=${state === 'inProgress' ? 'inProgress' : 'unknown'}
     if [ -f "$RUNNER_TEMP/started" ]; then state=${state}; fi
     echo '[{"name":"migrations:backfillNoteSearchText","state":"'"$state"'","processed":7,"isDone":true,"error":"private"}]' ;;
   migrations:noteSearchReport)
@@ -201,8 +201,8 @@ esac
         PATH: `${dir}:${process.env.PATH}`,
         RUNNER_TEMP: dir,
         GITHUB_STEP_SUMMARY: summary,
-        MIGRATION_TIMEOUT: state === 'inProgress' ? '0' : '10',
-        MIGRATION_POLL: '0',
+        MIGRATION_TIMEOUT: '10',
+        MIGRATION_POLL: state === 'inProgress' ? '20' : '0',
       })
       const ok = state === 'success' && missing === 0
       expect(result.status, result.stderr).toBe(ok ? 0 : 1)
@@ -256,4 +256,21 @@ esac
     else if (exit) expect(result.stdout).toContain('unchanged')
     else expect(readFileSync(summary, 'utf8')).toContain('success')
   })
+})
+
+it('names the migration when the first status call stalls', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'blocked-migration-'))
+  const summary = join(dir, 'summary.md')
+  writeFileSync(join(dir, 'pnpm'), '#!/usr/bin/env bash\nexec sleep 30\n', {
+    mode: 0o755,
+  })
+  const result = run(read('scripts/run-migrations.sh'), {
+    PATH: `${dir}:${process.env.PATH}`,
+    RUNNER_TEMP: dir,
+    GITHUB_STEP_SUMMARY: summary,
+    MIGRATION_TIMEOUT: '1',
+  })
+  expect(result.status).toBe(1)
+  expect(result.stdout).toMatch(/::error::.*backfillNoteSearchText/)
+  expect(readFileSync(summary, 'utf8')).toContain('backfillNoteSearchText')
 })
