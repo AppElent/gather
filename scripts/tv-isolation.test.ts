@@ -262,3 +262,28 @@ test('TV provisioning uses the shared workspace and never writes phone or web se
     expect(entry.lands[consumer]?.environments).toEqual(['staging', 'production'])
   }
 })
+
+const previewWorkflow = fs.readFileSync(path.join(repo, '.github/workflows/mobile-update.yml'), 'utf8')
+const [phonePreview, tvPreview] = previewWorkflow.split('\n  tv-publish:\n')
+
+test('a missing Expo token skips every phone step after the warning, including checkout', () => {
+  const [, token, ...steps] = phonePreview.split(/^      - /m)
+  expect(token).toContain('echo "ok=false"')
+  expect(steps[0]).toContain('actions/checkout@')
+  for (const step of steps) {
+    expect(step).toContain("if: steps.token.outputs.ok == 'true'")
+  }
+  expect(phonePreview).not.toContain('github.event.workflow_run.head_sha')
+  expect(phonePreview).not.toContain('apps/tv/')
+})
+
+test('only an eligible TV job queues and checks the deployed main commit', () => {
+  expect(previewWorkflow).not.toMatch(/^concurrency:/m)
+  expect(phonePreview).toContain('group: mobile-update-preview')
+  expect(tvPreview).toContain('group: tv-update-preview')
+  expect(tvPreview).toContain("github.event.workflow_run.conclusion == 'success'")
+  expect(tvPreview).toContain("github.event.workflow_run.event == 'push'")
+  expect(tvPreview).toContain('ref: ${{ github.event.workflow_run.head_sha }}')
+  expect(tvPreview).toContain('git merge-base --is-ancestor HEAD origin/main')
+  expect(tvPreview).toContain('test -f apps/tv/fingerprint.config.js')
+})

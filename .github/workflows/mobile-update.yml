@@ -29,12 +29,11 @@ on:
         type: boolean
         default: false
 
-concurrency:
-  group: ${{ github.event_name == 'workflow_run' && 'tv-update-preview' || 'mobile-update-preview' }}
-  cancel-in-progress: false
-
 jobs:
   publish:
+    concurrency:
+      group: mobile-update-preview
+      cancel-in-progress: false
     # Preview builds call production Convex, which only main deploys.
     if: github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -72,13 +71,7 @@ jobs:
       # The gate diffs against the ota-preview tags, so it needs history and tags.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.token.outputs.ok == 'true'
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          fetch-depth: 0
-      - name: Require deployed main history and TV-aware tooling
-        run: |
-          git merge-base --is-ancestor HEAD origin/main
-          test -f apps/tv/fingerprint.config.js
+        with: { fetch-depth: 0 }
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
         if: steps.token.outputs.ok == 'true'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -115,6 +108,9 @@ jobs:
   # workflow_run's own SHA can be ahead of the deployed commit. Record the
   # exact checkout in the job name for the daily TV selector.
   tv-publish:
+    concurrency:
+      group: tv-update-preview
+      cancel-in-progress: false
     name: TV preview ${{ github.event.workflow_run.head_sha }}
     if: >-
       github.event_name == 'workflow_run' && vars.TV_ENABLED == 'true' &&
