@@ -16,6 +16,8 @@ struct GatherWidgets: WidgetBundle {
     NextEventWidget()
     DinnerWidget()
     TasksWidget()
+    PinWidget()
+    UsageWidget()
   }
 }
 
@@ -46,6 +48,11 @@ enum SharedCopies {
     value: T, fetchedAt: Date
   )? {
     await snapshots?.answer(id, versions: versions, as: type)
+  }
+
+  static func today() -> TodayDay? {
+    guard let snapshots, snapshots.isPairedNow() else { return nil }
+    return snapshots.answerNow("today", versions: 1...1, as: TodayDay.self)?.value
   }
 
   /// The Group's cards, in its order; none while not paired. Synchronous for

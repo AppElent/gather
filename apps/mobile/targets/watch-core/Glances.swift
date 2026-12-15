@@ -51,6 +51,8 @@ public struct TodayGlance: Equatable, Sendable {
   public let tasks: Int
   public let overdue: Int
   public let firstTask: String?
+  public let selectedList: TodayDay.ListSummary?
+  public let missingList: Bool
   public let next: Next?
   /// Tonight's meal, or nil when none is planned.
   public let dinner: String?
@@ -60,7 +62,7 @@ public struct TodayGlance: Equatable, Sendable {
 
   /// The copy as of `now`, or nil when it is of another day: the watch was
   /// not opened since midnight.
-  public init?(_ day: TodayDay, at now: Date) {
+  public init?(_ day: TodayDay, at now: Date, listID: String? = nil) {
     guard day.isCurrent(now: now) else { return nil }
     // Compared as moments, not minutes of the day: in the hour that repeats
     // when the clocks go back, an appointment that ended stays ended.
@@ -71,9 +73,12 @@ public struct TodayGlance: Equatable, Sendable {
       return end > now
     }
     eventsLeft = timed.count
-    tasks = day.tasks.count
-    overdue = day.tasks.filter(\.overdue).count
-    firstTask = day.tasks.first?.title
+    if listID != nil && day.taskLists == nil { return nil }
+    selectedList = day.taskLists?.first { $0.id == listID }
+    missingList = listID != nil && selectedList == nil
+    tasks = listID == nil ? day.tasks.count : selectedList?.open ?? 0
+    overdue = listID == nil ? day.tasks.filter(\.overdue).count : selectedList?.overdue ?? 0
+    firstTask = listID == nil ? day.tasks.first?.title : selectedList?.first
     dinner = day.meals.first { $0.slot == "dinner" }?.title
     if let event = timed.first, let start = event.startMinutes {
       next = .timed(title: event.title, startMinutes: start, endMinutes: event.endMinutes, calendar: event.calendarName)

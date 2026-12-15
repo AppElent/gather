@@ -48,6 +48,19 @@ final class EnergyUsageTests: XCTestCase {
     return day
   }
 
+  func testUsageWidgetTransitionsAndTotals() throws {
+    XCTAssertEqual(UsageGlance.timeline(from: at(1)), [at(1), at(3), at(24)])
+    let empty = try copy(used: [])
+    XCTAssertEqual(UsageGlance.at(at(2), copy: empty), .noHours(early: true))
+    XCTAssertEqual(UsageGlance.at(at(3), copy: empty), .noHours(early: false))
+    XCTAssertEqual(UsageGlance.at(at(24), copy: empty), .stale(empty.fetchedAt))
+    XCTAssertEqual(UsageGlance.at(at(2), copy: try copy(hasHourly: false)), .manual)
+    let measured = try copy(cost: (-136, "ok"))
+    XCTAssertEqual(UsageGlance.at(at(11.3), copy: measured), .measured(try shown(measured)))
+    let none = EnergyCopy(answer: EnergyAnswer(address: false, today: nil, tomorrow: nil), fetchedAt: at(1))
+    XCTAssertEqual(UsageGlance.at(at(1), copy: none), .noMeter)
+  }
+
   // MARK: Whether the page exists
 
   func testThereIsNoPageWithoutAMeterOrInACopyFromBeforeIt() throws {
