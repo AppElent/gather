@@ -1156,6 +1156,7 @@ function YearAnswer({ year, unit, onUnit, series, selection }: YearAnswerProps) 
               previous: values.previous,
               current: values.current,
               runningIndex: series.runningIndex,
+              solarUnmeasured: series.solarUnmeasured,
             },
             unit,
             words,

@@ -1010,19 +1010,17 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
       : null
   const pairs = yearPairHeights(previous, current, runningIndex)
   // Grid import alone is no usage to compare; its cost still is (APP-1439).
-  const comparable = (
-    figures: (number | null)[],
-    periods: readonly (EnergyPeriod | null | undefined)[],
-  ) =>
-    unit === 'kwh'
-      ? comparableMonths(
-          figures,
-          periods.map((each) => each?.totals.solarUnmeasured === true),
-        )
-      : figures
+  const flags = (periods: readonly (EnergyPeriod | null | undefined)[]) =>
+    periods.map((each) => each?.totals.solarUnmeasured === true)
+  const unmeasured = {
+    previous: flags(years.previous),
+    current: flags(years.current),
+  }
+  const comparable = (figures: (number | null)[], missing: boolean[]) =>
+    unit === 'kwh' ? comparableMonths(figures, missing) : figures
   const compared = compareYears(
-    comparable(previous, years.previous),
-    comparable(current, years.current),
+    comparable(previous, unmeasured.previous),
+    comparable(current, unmeasured.current),
     runningIndex,
   )
   const figure = (value: number) =>
@@ -1040,7 +1038,7 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
   const estimated = years.current.some((each) => each?.totals.estimated)
   const solarUnmeasured =
     unit === 'kwh' &&
-    years.current.some((each) => each?.totals.solarUnmeasured)
+    unmeasured.current.some(Boolean)
   const name = (index: number) => monthName(year, index, locale)
   const title = fmt(copy.perMonth, { year, previous: year - 1 })
 
@@ -1186,7 +1184,13 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
               testId="energy-usage-year"
               pairs={pairs}
               values={energyYearPairValues(
-                { year, previous, current, runningIndex },
+                {
+                  year,
+                  previous,
+                  current,
+                  runningIndex,
+                  solarUnmeasured: unmeasured,
+                },
                 unit,
                 words,
                 locale,
