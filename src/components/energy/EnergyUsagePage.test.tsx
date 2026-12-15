@@ -382,6 +382,7 @@ describe('EnergyUsagePage', () => {
       screen.getByText('02:00 to 04:00 has no figure per hour. The total does count those hours.'),
     ).toBeInTheDocument()
     expect(screen.getByText('10.0')).toBeInTheDocument()
+    expect(slider(/^Per hour: 10\.0 kWh used/)).toBeInTheDocument()
   })
 
   test('a day sent partly with another day has no total of its own (APP-1513)', () => {
@@ -398,6 +399,7 @@ describe('EnergyUsagePage', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/The total does count/)).not.toBeInTheDocument()
+    expect(slider(/^Per hour\. Peak/)).toBeInTheDocument()
     expect(screen.queryByText('10.0')).not.toBeInTheDocument()
     expect(screen.getAllByText('—').length).toBeGreaterThan(0)
   })

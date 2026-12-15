@@ -816,17 +816,16 @@ function PeriodAnswer({
         ]
       : []
   // Without a slot that stands out, the total is the answer.
-  const sentence = [
-    standsOut || usageChartTotal(slots, measure, words, locale),
-    ...aside,
-  ].join(' ')
-  const chartLabel = usageChartLabel(
-    chartTitle,
-    slots,
-    measure,
-    [standsOut, ...aside].filter(Boolean).join(' '),
+  const chartTotal = usageChartTotal(
+    { euro, usedKwh, selfKwh, exportKwh: totals.exportKwh },
     words,
     locale,
+  )
+  const sentence = [standsOut || chartTotal, ...aside].join(' ')
+  const chartLabel = usageChartLabel(
+    chartTitle,
+    chartTotal,
+    [standsOut, ...aside].filter(Boolean).join(' '),
   )
 
   const showCharge = withHours && answer.channels.batterySoc

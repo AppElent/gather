@@ -79,6 +79,13 @@ describe('usage against solar', () => {
     down: index === 10 ? 0.22 : index === 9 ? 0 : null,
   }))
 
+  test('a solar bar without grid usage still speaks its own value', () => {
+    const data = slots.map((slot, index) => index === 4 ? { up: null, down: 3 } : slot)
+    const value = energyMirrorValues(axis, data, en.energy, 'en').at(4)
+    expect(value?.value).toBe('3.00 kWh solar')
+    expect(value?.spoken).toContain('3.00 kWh solar')
+  })
+
   test('names solar only when there was any', () => {
     const values = energyMirrorValues(axis, slots, nl.energy, 'nl')
     expect(values.at(10)?.value).toBe('0,48 kWh verbruikt · 0,22 kWh zon')

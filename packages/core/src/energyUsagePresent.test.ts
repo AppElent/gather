@@ -14,6 +14,7 @@ import {
   type UsageHourRow,
   usageBars,
   usageChartLabel,
+  usageChartTotal,
   usageComparePlan,
   usageCompareSentence,
   usageCompareWidths,
@@ -310,17 +311,20 @@ describe('what a chart says', () => {
     const slots = usageDaySlots(days, DAY, true)
     const sentence = usageDaySentence(slots, 'kwh', true, en.energy, 'en')
     expect(sentence).toBe('')
-    expect(usageChartLabel('Per day', slots, 'kwh', sentence, en.energy, 'en')).toBe(
+    const answer = { usedKwh: 20, selfKwh: 4, exportKwh: 2, euro: null }
+    const total = usageChartTotal(answer, en.energy, 'en')
+    expect(usageChartLabel('Per day', total, sentence)).toBe(
       'Per day: 20.0 kWh used, 4.0 kWh solar, 2.0 kWh returned.',
     )
     const euro = usageDaySentence(slots, 'euro', true, en.energy, 'en')
     expect(euro).toBe('')
-    expect(usageChartLabel('Cost per day', slots, 'euro', euro, en.energy, 'en')).toBe(
+    const costs = usageChartTotal({ ...answer, euro: usageEuroTotals(slots) }, en.energy, 'en')
+    expect(usageChartLabel('Cost per day', costs, euro)).toBe(
       'Cost per day: €5.00 from the grid, €0.40 earned.',
     )
     const hours = usageHourSlots(DAY, [hour(0), hour(1)], at(2))
     expect(usageHourSentence(hours, 'euro', true, en.energy, 'en')).toBe('')
-    expect(usageChartLabel('Per hour', [], 'kwh', 'No usage.', en.energy, 'en')).toBe(
+    expect(usageChartLabel('Per hour', '', 'No usage.')).toBe(
       'Per hour. No usage.',
     )
   })
@@ -390,6 +394,16 @@ describe('a silent grid meter (APP-1513)', () => {
     )
     const priced = slots[4] as (typeof slots)[number]
     expect(usageCallout(priced, 'euro', en.energy, 'en').value).toContain('from the grid')
+  })
+
+  test('a price can be the highest even without a usage figure', () => {
+    const hours = usageHourSlots(DAY, [hour(0), hour(1, { ...caughtUp, importCents: 90 })], at(3))
+    expect(usageHourSentence(hours, 'euro', false, en.energy, 'en')).toContain('01:00–02:00, €0.90')
+    const days = usageDaySlots([
+      day('2026-12-07'),
+      day('2026-12-08', { usageMeasured: false, costWithoutNet: { importCents: 900, exportCents: 0 } }),
+    ], DAY, true)
+    expect(usageDaySentence(days, 'euro', true, en.energy, 'en')).toContain('€9.00')
   })
 
   test('says which hours the total leaves out and which it counts', () => {

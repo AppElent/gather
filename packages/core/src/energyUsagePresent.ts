@@ -560,43 +560,36 @@ export function usageFirstFocus(slots: readonly UsageSlot[]): number {
  */
 export function usageChartLabel(
   title: string,
-  slots: readonly UsageSlot[],
-  measure: UsageUnit,
+  total: string,
   sentence: string,
-  words: EnergyWords,
-  locale: string,
 ): string {
-  const total = usageChartTotal(slots, measure, words, locale)
   return [total ? `${title}: ${total}` : `${title}.`, sentence]
     .filter(Boolean)
     .join(' ')
 }
 
-/** "12.4 kWh used, 3.1 kWh solar." over the slots with a figure; or empty. */
+/** Use the card's answer. A sum of the visible bars misses caught-up use. */
 export function usageChartTotal(
-  slots: readonly UsageSlot[],
-  measure: UsageUnit,
+  answer: {
+    euro: ReturnType<typeof usageEuroTotals>
+    usedKwh: number | null
+    selfKwh: number
+    exportKwh: number
+  },
   words: EnergyWords,
   locale: string,
 ): string {
-  const usage = words.usage
-  const euro = measure === 'euro' ? usageEuroTotals(slots) : null
-  const known = slots.filter(usageSlotKnown)
-  if (measure === 'euro' ? !euro : !known.length) return ''
-  const total = (pick: (slot: UsageSlot) => number) =>
-    known.reduce((sum, slot) => sum + pick(slot), 0)
-  const parts = euro
-    ? euroParts(euro.importCents, euro.exportCents, usage, locale)
-    : kwhParts(
-        {
-          used: total((slot) => slot.gridKwh + slot.selfKwh),
-          self: total((slot) => slot.selfKwh),
-          exported: total((slot) => slot.exportKwh),
-        },
-        usage,
-        locale,
-        1,
-      )
+  const { euro, usedKwh, selfKwh, exportKwh } = answer
+  if (euro) {
+    return `${euroParts(euro.importCents, euro.exportCents, words.usage, locale).join(', ')}.`
+  }
+  if (usedKwh === null) return ''
+  const parts = kwhParts(
+    { used: usedKwh, self: selfKwh, exported: exportKwh },
+    words.usage,
+    locale,
+    1,
+  )
   return `${parts.join(', ')}.`
 }
 
@@ -613,7 +606,7 @@ export function usageHourSentence(
   locale: string,
 ): string {
   const usage = words.usage
-  const known = slots.filter(usageSlotKnown)
+  const known = slots.filter((slot) => slotHasFigure(slot, measure))
   if (measure === 'euro') {
     const costliest = distinctPeakOf(known, (slot) => slot.importCents, 1)
     return costliest
@@ -626,7 +619,7 @@ export function usageHourSentence(
         : usage.chartEmpty
   }
   if (!known.some((slot) => slot.gridKwh + slot.selfKwh > 0)) {
-    return usage.chartEmpty
+    return slots.some((slot) => slot.inTotal) ? '' : usage.chartEmpty
   }
   // The running hour is still filling: it is the peak only before any hour is over.
   const over = known.filter((slot) => slot.state === 'past')
@@ -677,10 +670,9 @@ export function usageDaySentence(
   locale: string,
 ): string {
   const usage = words.usage
-  const over = slots.filter(
-    (slot) => slot.state === 'past' && usageSlotKnown(slot),
-  )
-  const pool = over.length ? over : slots.filter(usageSlotKnown)
+  const known = slots.filter((slot) => slotHasFigure(slot, measure))
+  const over = known.filter((slot) => usageSlotState(slot, measure) === 'past')
+  const pool = over.length ? over : known
   const name = (slot: UsageSlot) =>
     capitalise(formatEnergyDate(slot.day, locale, 'weekdayDayMonth'))
   if (measure === 'euro') {
@@ -697,7 +689,7 @@ export function usageDaySentence(
   const used = (slot: UsageSlot) => slot.gridKwh + slot.selfKwh
   const busiest = distinctPeakOf(pool, used, TINY_KWH)
   if (!busiest) {
-    return pool.some((slot) => used(slot) > 0) ? '' : usage.chartEmpty
+    return slots.some((slot) => slot.inTotal) ? '' : usage.chartEmpty
   }
   const parts = [
     fmt(usage.busiestDay, {

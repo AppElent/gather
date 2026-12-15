@@ -267,15 +267,17 @@ export function energyMirrorValues(
   const decimals = axis.slot === 'hour' ? 2 : 1
   const kwh = (template: string, value: number) =>
     withUnit(template, formatEnergyNumber(value, locale, decimals))
+  const hasSolar = (value: number | null) =>
+    value !== null && value >= (decimals === 2 ? TINY_KWH : 0.05)
   return chartValues(
     axis,
-    (index) => slots[index]?.up != null,
+    (index) => slots[index]?.up != null || hasSolar(slots[index]?.down ?? null),
     (index, state) => {
       const slot = slots[index]
-      if (!hasFigure(state) || slot?.up == null) return null
+      if (!hasFigure(state) || !slot) return null
       return joined([
-        kwh(usage.calloutUsed, slot.up),
-        ...(slot.down !== null && slot.down >= (decimals === 2 ? TINY_KWH : 0.05)
+        ...(slot.up !== null ? [kwh(usage.calloutUsed, slot.up)] : []),
+        ...(slot.down !== null && hasSolar(slot.down)
           ? [kwh(usage.calloutSolar, slot.down)]
           : []),
       ])
