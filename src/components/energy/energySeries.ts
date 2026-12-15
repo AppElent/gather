@@ -1,4 +1,5 @@
 import {
+  energyMirrorValues,
   formatEnergyDate,
   formatEnergyHour,
   formatEnergyNumber,
@@ -31,13 +32,18 @@ export function hourSeries(
   const words = messages.energy.usage
   const hasSolar = period.channels.solar
   const hours = period.hours
-  const slots = mirrorHeights(
-    hours.map((hour) => ({
-      key: String(hour.hourStart),
-      up: usageMeasured(hour) ? hourUsageKwh(hour, hasSolar) : null,
-      down: hour.hasData && hasSolar ? hour.solarKwh : null,
-      future: !hour.hasData && hour.hourStart > now,
-    })),
+  const measured = hours.map((hour) => ({
+    key: String(hour.hourStart),
+    up: usageMeasured(hour) ? hourUsageKwh(hour, hasSolar) : null,
+    down: hour.hasData && hasSolar ? hour.solarKwh : null,
+    future: !hour.hasData && hour.hourStart > now,
+  }))
+  const slots = mirrorHeights(measured)
+  const values = energyMirrorValues(
+    { slot: 'hour', hours: hours.map((hour) => hour.hourStart), now },
+    measured,
+    messages.energy,
+    locale,
   )
   const withData = hours.filter((hour) => hour.hasData)
   const known = hours.filter(usageMeasured)
@@ -64,7 +70,7 @@ export function hourSeries(
             })
           : '')
       : words.chartEmpty
-  return { slots, label }
+  return { slots, values, label }
 }
 
 export function daySeries(
@@ -75,13 +81,18 @@ export function daySeries(
 ) {
   const words = messages.energy.usage
   const hasSolar = period.channels.solar
-  const slots = mirrorHeights(
-    period.days.map((day) => ({
-      key: day.day,
-      up: usageMeasured(day) ? day.consumptionKwh : null,
-      down: day.hasData && hasSolar ? day.solarKwh : null,
-      future: day.day > today,
-    })),
+  const measured = period.days.map((day) => ({
+    key: day.day,
+    up: usageMeasured(day) ? day.consumptionKwh : null,
+    down: day.hasData && hasSolar ? day.solarKwh : null,
+    future: day.day > today,
+  }))
+  const slots = mirrorHeights(measured)
+  const values = energyMirrorValues(
+    { slot: 'day', days: period.days.map((day) => day.day), today },
+    measured,
+    messages.energy,
+    locale,
   )
   const withData = period.days.filter((day) => day.hasData)
   const known = period.days.filter(usageMeasured)
@@ -108,7 +119,7 @@ export function daySeries(
             })
           : '')
       : words.chartEmpty
-  return { slots, label }
+  return { slots, values, label }
 }
 
 /** Axis ticks under a month of days: 1, 10, 20 and the last day. */

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { usageCallout } from './energyCalloutPresent'
 import {
   addEnergyWeeks,
   amsterdamDayHours,
@@ -12,7 +13,6 @@ import {
   type UsageDayRow,
   type UsageHourRow,
   usageBars,
-  usageCallout,
   usageChartLabel,
   usageComparePlan,
   usageCompareSentence,
@@ -372,6 +372,24 @@ describe('a silent grid meter (APP-1513)', () => {
     expect(usageCallout(slots[4] as (typeof slots)[number], 'kwh', en.energy, 'en').value).toBe(
       en.energy.usage.calloutNoData,
     )
+  })
+
+  test('touching a bar reports each meter independently while the grid is silent', () => {
+    const running = usageHourSlots(DAY, [hour(7, silent)], at(7) + 1)
+    for (const [bars, expected] of [[slots, 'No data'], [running, 'Not known yet']] as const) {
+      const slot = bars[7] as (typeof slots)[number]
+      const usage = usageCallout(slot, 'kwh', en.energy, 'en')
+      expect(usage.value).toBe(expected)
+      expect(usage.spoken).not.toContain('0.00 kWh')
+      expect(usage.period).not.toContain('so far')
+      expect(usageCallout(slot, 'gas', en.energy, 'en').value).toBe('0.10 m³')
+    }
+    const unpriced = usageHourSlots(DAY, [hour(0, { importCents: null })], at(2))
+    expect(usageCallout(unpriced[0] as (typeof slots)[number], 'euro', en.energy, 'en').value).toBe(
+      en.energy.usage.costNotAvailable,
+    )
+    const priced = slots[4] as (typeof slots)[number]
+    expect(usageCallout(priced, 'euro', en.energy, 'en').value).toContain('from the grid')
   })
 
   test('says which hours the total leaves out and which it counts', () => {

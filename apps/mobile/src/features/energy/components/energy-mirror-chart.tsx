@@ -5,14 +5,19 @@
  * to come is a 4 pt dashed `hairStrong` outline, never a zero bar; a past
  * slot without a figure stays empty.
  *
- * The figure is one VoiceOver element whose label says the answer (peak,
- * total); the bars are hidden from it. The caller puts the same sentence
- * under the chart for everyone.
+ * Touching it shows a slot's usage and solar (`EnergyChartTouch`). The caller
+ * puts the label's sentence under the chart for everyone.
  */
-import { type MirrorSlot, mirrorHeights } from '@gather/core/energy-present'
+import {
+  type EnergyChartValues,
+  type MirrorSlot,
+  mirrorHeights,
+} from '@gather/core/energy-present'
 import { StyleSheet, Text, View } from 'react-native'
 
 import { SPACE, TABULAR, TYPE, useTokens } from '../../../theme/tokens'
+import type { EnergyChartSelection } from './energy-chart-selection'
+import { EnergyChartTouch, energyBarOpacity } from './energy-chart-touch'
 import { EnergyHatch } from './energy-hatch'
 
 /** The 4 pt outline of a slot still to come. */
@@ -20,6 +25,8 @@ const FUTURE_HEIGHT = 4
 
 export function EnergyMirrorChart({
   slots,
+  values,
+  selection,
   upHeight,
   downHeight,
   label,
@@ -27,6 +34,9 @@ export function EnergyMirrorChart({
   testID,
 }: {
   slots: readonly MirrorSlot[]
+  /** What each slot says when touched. */
+  values: EnergyChartValues
+  selection: EnergyChartSelection
   upHeight: number
   downHeight: number
   /** The answer in words, for VoiceOver. */
@@ -42,60 +52,59 @@ export function EnergyMirrorChart({
   const showDown = slots.some((slot) => slot.down !== null)
 
   return (
-    <View
+    <EnergyChartTouch
       testID={testID}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={label}
+      values={values}
+      selection={selection}
+      gap={gap}
+      label={label}
+      lineEnd={(index) => (bars[index]?.future ? upHeight - FUTURE_HEIGHT : upHeight)}
     >
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <View style={[styles.row, styles.up, { height: upHeight, gap }]}>
-          {bars.map((bar) => (
+      <View style={[styles.row, styles.up, { height: upHeight, gap }]}>
+        {bars.map((bar, index) => (
+          <View
+            key={bar.key}
+            style={[
+              styles.bar,
+              styles.barUp,
+              { opacity: energyBarOpacity(selection.selected, index) },
+              bar.future
+                ? {
+                    height: FUTURE_HEIGHT,
+                    borderWidth: 1,
+                    borderStyle: 'dashed',
+                    borderColor: tokens.hairStrong,
+                  }
+                : {
+                    height: bar.up > 0 ? Math.max(2, bar.up * upHeight) : 0,
+                    backgroundColor: tokens.ink,
+                  },
+            ]}
+          />
+        ))}
+      </View>
+      <View style={[styles.baseline, { backgroundColor: tokens.hairStrong }]} />
+      {showDown ? (
+        <View style={[styles.row, { height: downHeight, gap }]}>
+          {bars.map((bar, index) => (
             <View
               key={bar.key}
               style={[
                 styles.bar,
-                styles.barUp,
-                bar.future
-                  ? {
-                      height: FUTURE_HEIGHT,
-                      borderWidth: 1,
-                      borderStyle: 'dashed',
-                      borderColor: tokens.hairStrong,
-                    }
-                  : {
-                      height: bar.up > 0 ? Math.max(2, bar.up * upHeight) : 0,
-                      backgroundColor: tokens.ink,
-                    },
+                styles.barDown,
+                {
+                  opacity: energyBarOpacity(selection.selected, index),
+                  height:
+                    bar.down > 0 ? Math.max(2, bar.down * downHeight) : 0,
+                  backgroundColor: solar,
+                },
               ]}
             />
           ))}
         </View>
-        <View style={[styles.baseline, { backgroundColor: tokens.hairStrong }]} />
-        {showDown ? (
-          <View style={[styles.row, { height: downHeight, gap }]}>
-            {bars.map((bar) => (
-              <View
-                key={bar.key}
-                style={[
-                  styles.bar,
-                  styles.barDown,
-                  {
-                    height:
-                      bar.down > 0 ? Math.max(2, bar.down * downHeight) : 0,
-                    backgroundColor: solar,
-                  },
-                ]}
-              />
-            ))}
-          </View>
-        ) : null}
-        <EnergyChartTicks ticks={ticks} />
-      </View>
-    </View>
+      ) : null}
+      <EnergyChartTicks ticks={ticks} />
+    </EnergyChartTouch>
   )
 }
 

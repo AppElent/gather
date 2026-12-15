@@ -1,10 +1,13 @@
 import {
   type EnergySolarTotals,
+  energyMonthDays,
   energyPayback,
+  energySelfSufficiency,
   energySolarSocLatest,
   energySolarTotals,
 } from '@gather/core/energy'
 import {
+  energyAmountValues,
   energyAssetSpec,
   energyAssetsLine,
   energyAssetTotal,
@@ -263,6 +266,7 @@ function SunCard({
     locale,
   )
   if (!card) return null
+  const monthDays = energyMonthDays(month)
   const hours =
     range === 'today' && period
       ? energySolarHourChart(period.hours, now, messages.energy, locale)
@@ -311,14 +315,31 @@ function SunCard({
         ) : null}
         <p className="m-0 text-sm">{card.sentence ?? copy.noExport}</p>
       </section>
-      {hours ? (
+      {hours && period ? (
         <ChartFigure
           title={copy.perHour}
           aside={<Unit text={messages.energy.units.kWh} />}
           label={hours.sentence}
           sentence={hours.sentence}
         >
-          <SolarBars bars={hours.bars} height={72} ticks={HOUR_TICKS} />
+          <SolarBars
+            testId="energy-solar-hours"
+            bars={hours.bars}
+            values={energyAmountValues(
+              {
+                slot: 'hour',
+                hours: period.hours.map((hour) => hour.hourStart),
+                now,
+              },
+              period.hours.map((hour) => hour.solarKwh),
+              'kwh',
+              messages.energy,
+              locale,
+            )}
+            label={hours.sentence}
+            height={72}
+            ticks={HOUR_TICKS}
+          />
         </ChartFigure>
       ) : null}
       {perDay ? (
@@ -329,7 +350,19 @@ function SunCard({
           sentence={perDay.sentence}
         >
           <SolarBars
+            testId="energy-solar-days"
             bars={perDay.bars}
+            values={energyAmountValues(
+              { slot: 'day', days: monthDays, today },
+              monthDays.map((day) => {
+                const known = data.days.find((each) => each.day === day)
+                return known ? energySelfSufficiency(known) : null
+              }),
+              'percent',
+              messages.energy,
+              locale,
+            )}
+            label={perDay.sentence}
             height={80}
             ticks={dayTicks(perDay.bars.length)}
             average={perDay.average}

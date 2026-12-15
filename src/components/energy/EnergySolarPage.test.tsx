@@ -112,6 +112,32 @@ describe('EnergySolarPage', () => {
     expect(modes[20]).toBe('future')
   })
 
+  test('pointing at an hour says what the roof gave and how full the battery was', () => {
+    state.solar = solarMonth({ assets: [ROOF, BATTERY] })
+    renderInGroup(<EnergySolarPage />)
+    const point = (id: string, index: number) =>
+      fireEvent.pointerEnter(
+        screen
+          .getByTestId(id)
+          .querySelector(`[data-column="${index}"]`) as HTMLElement,
+      )
+    point('energy-solar-hours', 12)
+    const solar = screen.getByTestId('energy-solar-hours-callout')
+    expect(solar).toHaveTextContent('0.95 kWh')
+    expect(solar).toHaveTextContent('12:00–13:00')
+    point('energy-soc-chart', 2)
+    expect(screen.getByTestId('energy-soc-chart-callout')).toHaveTextContent(
+      /\d+%.*02:00–03:00/,
+    )
+    expect(screen.getByTestId('energy-soc-dot')).toBeInTheDocument()
+    // An hour still to come has no level, so the line has no dot there.
+    point('energy-soc-chart', 22)
+    expect(screen.getByTestId('energy-soc-chart-callout')).toHaveTextContent(
+      'Not known yet',
+    )
+    expect(screen.queryByTestId('energy-soc-dot')).not.toBeInTheDocument()
+  })
+
   test('the month: self-sufficiency per day against its average', () => {
     renderInGroup(<EnergySolarPage />)
     fireEvent.click(screen.getByRole('tab', { name: 'November' }))
