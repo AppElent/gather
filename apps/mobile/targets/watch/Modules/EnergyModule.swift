@@ -56,6 +56,7 @@ struct EnergyScreenView: View {
   @AppStorage(EnergyPage.key) private var page = EnergyPage.prices
   @State private var loading = false
   @State private var tried = false
+  @State private var showingHours = false
 
   var body: some View {
     // One container for every state, so the fetch runs once per visit.
@@ -80,9 +81,26 @@ struct EnergyScreenView: View {
       }
     }
     .task { await load() }
+    .navigationDestination(isPresented: $showingHours) {
+      Group {
+        if let copy = store.energy {
+          prices(copy, allHours: true)
+        } else {
+          ErrorScreen()
+        }
+      }
+      .navigationTitle("All hours")
+      // StartList can select the same Energy path again from a widget.
+      // Reveal the requested page even when the path itself didn't change.
+      .onReceive(store.$link) { link in
+        if link == .module(SharedSnapshot.energy) || link == .energyUsage {
+          showingHours = false
+        }
+      }
+    }
   }
 
-  private func prices(_ copy: EnergyCopy) -> some View {
+  private func prices(_ copy: EnergyCopy, allHours: Bool = false) -> some View {
     // The hour moves on without the network: the copy holds today and tomorrow.
     TimelineView(.everyMinute) { context in
       switch EnergyScreen.at(context.date, copy: copy) {
@@ -96,7 +114,12 @@ struct EnergyScreenView: View {
           hint: String(localized: "Last copy: \(EnergyWords.copyDate(fetchedAt)). Gather couldn't update them."),
           retry: retry)
       case .prices(let prices):
-        EnergyPricesView(prices: prices)
+        let hours = EnergyHours(today: prices.today, tomorrow: prices.tomorrow)
+        if allHours {
+          EnergyAllHours(prices: prices, hours: hours)
+        } else {
+          EnergyPricesView(prices: prices, hours: hours) { showingHours = true }
+        }
       }
     }
   }
@@ -119,32 +142,50 @@ struct EnergyScreenView: View {
 
 private struct EnergyPricesView: View {
   let prices: EnergyPrices
+  let hours: EnergyHours
+  let openHours: () -> Void
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 8) {
         PriceNow(prices: prices)
-        EnergyChart(chart: prices.today, label: EnergyWords.todayLabel(prices))
+        chart(prices.today, label: EnergyWords.todayLabel(prices))
         BlockLine(prices: prices)
-        VStack(alignment: .leading, spacing: 4) {
-          Text("Tomorrow").font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
-          if let tomorrow = prices.tomorrow {
-            EnergyChart(chart: tomorrow, label: EnergyWords.tomorrowLabel(tomorrow))
-          } else {
-            Text("Tomorrow's prices arrive around 14:00.").font(.system(size: 13))
-              .fixedSize(horizontal: false, vertical: true)
+        if !hours.coming.isEmpty {
+          EnergyHourRows(hours: hours, expanded: false)
+        }
+        if hours.hasMore {
+          Button(action: openHours) {
+            HStack {
+              Text("All hours")
+              Spacer()
+              Image(systemName: "chevron.right").accessibilityHidden(true)
+            }
+            .font(.headline)
+            .frame(minHeight: Theme.minTarget)
           }
+          .buttonStyle(.bordered)
         }
-        .padding(.top, 4)
-        if let footer = EnergyWords.footer(prices) {
-          Text(footer).font(.system(size: 11)).foregroundStyle(Theme.muted)
-            .fixedSize(horizontal: false, vertical: true)
+        if let tomorrow = prices.tomorrow {
+          Text("Tomorrow").font(.footnote.bold()).accessibilityAddTraits(.isHeader)
+          chart(tomorrow, label: EnergyWords.tomorrowLabel(tomorrow))
+        } else {
+          EnergyPendingPrices()
         }
-        OfflineFooter()
+        EnergyPriceFooter(prices: prices)
       }
       .foregroundStyle(Theme.ink)
       .padding(.horizontal, 4)
     }
+  }
+
+  private func chart(_ day: EnergyDayChart, label: String) -> some View {
+    Button(action: openHours) {
+      EnergyChart(chart: day, label: label).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(Text(label))
+    .accessibilityHint("Tap for all hours.")
   }
 }
 
@@ -263,7 +304,7 @@ private struct EnergyChart: View {
 /// A bar's fill by its kind; the hour now adds an ink outline over it, so
 /// inside the cheapest block it is filled and outlined both. Outside the block
 /// the hour now is the outline alone.
-private struct BarShape: View {
+struct BarShape: View {
   let bar: EnergyDayChart.Bar
 
   var body: some View {
