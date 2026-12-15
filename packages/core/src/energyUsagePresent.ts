@@ -1141,10 +1141,10 @@ export function usageMissingNotes(
   { counted = true }: { counted?: boolean } = {},
 ): string[] {
   const usage = words.usage
-  if (!slots.some((slot) => slot.state === 'past')) return []
   const missing = slots.filter((slot) => slot.state === 'missing')
   const leftOut = missing.filter((slot) => !slot.inTotal).length
   const inTotal = counted ? missing.length - leftOut : 0
+  if (!inTotal && !slots.some((slot) => slot.state === 'past')) return []
   const source = usage.sourceGeneric
   if (slots[0]?.hourStart == null) {
     return [

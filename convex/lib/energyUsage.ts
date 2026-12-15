@@ -899,7 +899,7 @@ export async function computeEnergyRange(
     (each) => !each.manual && each.channel.kind === 'gridImport',
   )
 
-  const zeroHours = await homeWizardZeroHours(ctx, hourly, start, end)
+  const zeroHours = await homeWizardZeroHours(ctx, hourly, start - HOUR_MS, end)
   const usage = await gridUsage(ctx, {
     channels,
     hourly,
@@ -1140,26 +1140,27 @@ async function gridUsage(
   },
 ) {
   const hasGrid = channels.some((each) => each.channel.kind === 'gridImport')
+  const imports = channels.filter(
+    ({ manual, channel }) => !manual && channel.kind === 'gridImport',
+  )
   const around = await Promise.all(
-    channels
-      .filter(({ manual, channel }) => !manual && channel.kind === 'gridImport')
-      .map(({ channel }) =>
-        Promise.all([
-          ctx.db
-            .query('energyIntervals')
-            .withIndex('by_channel_hour', (q) =>
-              q.eq('channelId', channel._id).lt('hourStart', start),
-            )
-            .order('desc')
-            .first(),
-          ctx.db
-            .query('energyIntervals')
-            .withIndex('by_channel_hour', (q) =>
-              q.eq('channelId', channel._id).gte('hourStart', end),
-            )
-            .first(),
-        ]),
-      ),
+    imports.map(({ channel }) =>
+      Promise.all([
+        ctx.db
+          .query('energyIntervals')
+          .withIndex('by_channel_hour', (q) =>
+            q.eq('channelId', channel._id).lt('hourStart', start),
+          )
+          .order('desc')
+          .first(),
+        ctx.db
+          .query('energyIntervals')
+          .withIndex('by_channel_hour', (q) =>
+            q.eq('channelId', channel._id).gte('hourStart', end),
+          )
+          .first(),
+      ]),
+    ),
   )
   // Every hour an import row is stored for, also one left out while its
   // channel was switched off: that is no gap a later row catches up.
@@ -1173,7 +1174,11 @@ async function gridUsage(
       off.add(at)
     }
   }
-  let before: number | null = null
+  // The preceding hour can be a confirmed zero without a stored row. Use it
+  // as the boundary so an earlier nonzero row cannot create a false split.
+  const preceding = start - HOUR_MS
+  let before: number | null = zeroHours.has(preceding) ? preceding : null
+  rows.delete(preceding)
   let after: number | null = null
   for (const [earlier, later] of around) {
     if (earlier) before = Math.max(before ?? earlier.hourStart, earlier.hourStart)
@@ -1212,7 +1217,12 @@ async function gridUsage(
     if (hourBuckets.get(at)?.importMeasured || zeroHours.has(at)) {
       use.set(at, 'measured')
     } else if (typedCovers(at)) use.set(at, 'typed')
-    else if (!off.has(at) && previous.get(at) !== null && next !== null) {
+    else if (
+      !off.has(at) &&
+      previous.get(at) !== null &&
+      next !== null &&
+      imports.some(({ channel }) => !channelOffAt(channel, at))
+    ) {
       use.set(at, 'caughtUp')
       catchUpOf.set(at, next)
     } else use.set(at, 'pending')
@@ -1282,7 +1292,17 @@ async function gridUsage(
   for (const [index, row] of sorted.entries()) {
     const catchUp = sorted[index + 1]
     if (catchUp === undefined || catchUp - row <= HOUR_MS) continue
-    const from = amsterdamDayOf(row + HOUR_MS)
+    // A disabled meter may store no rows. Only an enabled hour can be
+    // caught up, including when the gap began before the requested range.
+    const gap = { from: row + HOUR_MS, to: catchUp }
+    let firstMissed = catchUp
+    for (const { channel } of imports) {
+      for (const span of channelOnWithin(channel, gap)) {
+        const hour = Math.ceil(span.from / HOUR_MS) * HOUR_MS
+        if (hour < span.to) firstMissed = Math.min(firstMissed, hour)
+      }
+    }
+    const from = amsterdamDayOf(firstMissed)
     const to = amsterdamDayOf(catchUp)
     if (from === to) continue
     for (

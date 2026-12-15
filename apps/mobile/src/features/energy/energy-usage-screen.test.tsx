@@ -431,6 +431,18 @@ test('a day with a gap in the hours says what is missing', () => {
   view.unmount()
 })
 
+test('a confirmed zero without stored rows still shows usage', () => {
+  const period = hourlyDay()
+  Object.assign(period.totals as object, { daysWithData: 0, usageDays: 1, consumptionKwh: 0 })
+  for (const row of [...(period.days as object[]), ...(period.hours as object[])]) {
+    Object.assign(row, { hasData: false, usageMeasured: true, usageCounted: true, importKwh: 0, consumptionKwh: 0 })
+  }
+  energyState.queries['energyUsage:day'] = period
+  const view = mount(createElement(EnergyUsageScreen))
+  expect(byTestId('energy-usage-total-value')?.textContent).toBe('0.0')
+  view.unmount()
+})
+
 test('hours the grid meter caught up count in the total, and say so (APP-1513)', () => {
   const day = hourlyDay()
   for (const index of [2, 3]) {

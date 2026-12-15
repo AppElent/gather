@@ -390,6 +390,9 @@ describe('a silent grid meter (APP-1513)', () => {
     expect(usagePeriodKwh('day', { days: [split], totals })).toBeNull()
     expect(usagePeriodKwh('week', { days: [split], totals })).toBe(7)
     const days = usageDaySlots([day('2026-12-06'), split], DAY, true)
+    expect(usageMissingNotes(days.slice(1), en.energy, 'en')).toEqual(
+      usageMissingNotes(days, en.energy, 'en'),
+    )
     expect(usageMissingNotes(days, en.energy, 'en')).toEqual([
       'Days without a figure of their own: 1; the source sent their use later, in one go. The total does count them.',
     ])

@@ -822,6 +822,7 @@ describe('a day', () => {
 })
 
 type HourlyChannel = {
+  offPeriods?: Doc<'energyChannels'>['offPeriods']
   kind: Doc<'energyChannels'>['kind']
   tariff?: 't1' | 't2'
   /** Hours of the day, by index, each with this amount. */
@@ -848,7 +849,7 @@ async function seedTwoSources(
   const { t, homeId, aliceId } = seeded
   await t.run(async (ctx) => {
     const siteId = await insertSite(ctx, homeId, aliceId)
-    const hours = amsterdamDayHours(day)
+    const hours = [...amsterdamDayHours(day), ...amsterdamDayHours(addDays(day, 1))]
     const add = async (
       kind: Doc<'energySources'>['kind'],
       channels: HourlyChannel[],
@@ -867,6 +868,7 @@ async function seedTwoSources(
           siteId,
           sourceId,
           kind: each.kind,
+          offPeriods: each.offPeriods,
           ...(each.tariff ? { tariff: each.tariff } : {}),
           unit: 'kWh',
         })
@@ -1102,6 +1104,21 @@ describe('Verbruik charts (APP-1313)', () => {
     const hours = day?.hours ?? []
     const sum = hours.reduce((total, hour) => total + (hour.importCents ?? 0), 0)
     expect(Math.abs(sum - (day?.days[0]?.costWithoutNet?.importCents ?? 0))).toBeLessThanOrEqual(12)
+  })
+
+  test('an import channel switched off overnight has no catch-up, even without stored rows', async () => {
+    const from = amsterdamDayHours('2026-11-10')[12] as number
+    const to = amsterdamDayHours('2026-11-11')[2] as number
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [
+        { kind: 'gridImport', hours: [11, 26], amount: 1, offPeriods: [{ from, to }] },
+        { kind: 'solar', hours: [11, 12, 13], amount: 1 },
+      ],
+      { kind: 'enelogic', channels: [] },
+    )
+    expect(day?.hours[12]?.usageCounted).toBe(false)
+    expect(day?.days[0]).toMatchObject({ usageMeasured: true, consumptionKwh: 2 })
   })
 
   test('only the grid meter makes the use known, not the battery or the sun', async () => {

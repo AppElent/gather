@@ -568,7 +568,7 @@ function PeriodAnswer({
   const now = Date.now()
   const days = usagePeriodDays(kind, period)
   const totals = answer.totals
-  const hasData = totals.daysWithData > 0
+  const hasData = totals.daysWithData > 0 || usageDaysOf(totals) > 0
   const withHours = kind === 'day' && answer.hasHourly
   const slots: UsageSlot[] =
     kind === 'day'

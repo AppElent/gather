@@ -389,10 +389,10 @@ describe('hours of 0 kWh in energyUsage (APP-1313)', () => {
     Date.UTC(2026, 10, day, hour - 1, minutes)
   type Admin = Awaited<ReturnType<typeof setup>>['admin']
 
-  const pairAt = async (time: number, counters: Record<string, number>) => {
+  const pairAt = async (time: number, counters: Record<string, number>, netMetering = true) => {
     vi.setSystemTime(time)
     const { admin, siteId, t, homeId } = await setup()
-    await t.run((ctx) => insertContract(ctx, homeId, siteId, FIXED_TERMS))
+    await t.run((ctx) => insertContract(ctx, homeId, siteId, { ...FIXED_TERMS, netMetering }))
     await admin.mutation(api.energyHomeWizard.pair, {
       ...HOME,
       devices: [{ ...p1(), counters }],
@@ -426,6 +426,21 @@ describe('hours of 0 kWh in energyUsage (APP-1313)', () => {
   }
   const from = (first: number, until: number) =>
     Array.from({ length: until - first }, (_, index) => first + index)
+
+  test('zero import across midnight keeps the next day measured in day and month', async () => {
+    const admin = await pairAt(at(8), { energy_import_kwh: 1000 }, false)
+    await readAt(admin, at(20), { energy_import_kwh: 1001 })
+    await readAt(admin, at(9, 0, 11), { energy_import_kwh: 1001 })
+    const next = await dayOf(admin, '2026-11-11')
+    expect(next.known).toEqual(from(0, 9))
+    expect(next.day).toMatchObject({ usageMeasured: true, consumptionKwh: 0 })
+    const month = await admin.query(api.energyUsage.month, {
+      ...HOME,
+      month: '2026-11',
+      today: '2026-11-20',
+    })
+    expect(month?.days[10]).toMatchObject({ usageMeasured: true, consumptionKwh: 0 })
+  })
 
   test('a sunny afternoon read a few times a day has no gap', async () => {
     const admin = await pairAt(at(8), { energy_import_kwh: 1000, energy_export_kwh: 10 })
@@ -491,7 +506,10 @@ describe('hours of 0 kWh in energyUsage (APP-1313)', () => {
     expect(month?.totals.consumptionKwh).toBeCloseTo(91)
   })
 
-  test('after more than a week away, the sun from Home Assistant still counts (APP-1513)', async () => {
+  test.each([
+    [91, 1, 100],
+    [78, 10, 168],
+  ])('after more than a week away, %i kWh import and %i kWh sun per day give %i kWh', async (grid, sun, total) => {
     vi.setSystemTime(at(8))
     const { admin, siteId, t, homeId, aliceId } = await setup()
     await t.run((ctx) => insertContract(ctx, homeId, siteId, FIXED_TERMS))
@@ -499,7 +517,7 @@ describe('hours of 0 kWh in energyUsage (APP-1313)', () => {
       ...HOME,
       devices: [{ ...p1(), counters: { energy_import_kwh: 1000, energy_export_kwh: 10 } }],
     })
-    // 1 kWh of sun at 12:00 every day, from 10 to 19 November.
+    // Solar at 12:00 every day, from 10 to 19 November.
     await t.run(async (ctx) => {
       const sourceId = await ctx.db.insert('energySources', {
         groupId: homeId,
@@ -521,22 +539,22 @@ describe('hours of 0 kWh in energyUsage (APP-1313)', () => {
           groupId: homeId,
           channelId,
           hourStart: at(12, 0, day),
-          amount: 1,
+          amount: sun,
           estimated: false,
         })
       }
     })
     await readAt(admin, at(10), { energy_import_kwh: 1001, energy_export_kwh: 10 })
     await readAt(admin, at(12), { energy_import_kwh: 1001, energy_export_kwh: 10 })
-    await readAt(admin, at(12, 0, 19), { energy_import_kwh: 1091, energy_export_kwh: 10 })
+    await readAt(admin, at(12, 0, 19), { energy_import_kwh: 1000 + grid, energy_export_kwh: 10 })
     const month = await admin.query(api.energyUsage.month, {
       ...HOME,
       month: '2026-11',
       today: '2026-11-20',
     })
-    // All 91 kWh from the grid, and the sun of the nine days the late read
+    // All imports, and the sun of the nine days the late read
     // covers. 19 November's sun came after the last read: it waits for the next.
-    expect(month?.totals.consumptionKwh).toBeCloseTo(91 + 9)
+    expect(month?.totals.consumptionKwh).toBeCloseTo(total)
     expect(month?.days.every((each) => each.consumptionKwh >= 0)).toBe(true)
   })
 })
