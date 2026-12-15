@@ -119,6 +119,17 @@ export function KitPage({
             root
               ? {
                   ...washScreenOptions(label),
+                  // Android does not automatically inset under a transparent toolbar.
+                  ...(Platform.OS === 'android'
+                    ? {
+                        headerTransparent: false,
+                        headerStyle: {
+                          backgroundColor: tile
+                            ? tokens.tintOf(tile.group).wash
+                            : tokens.ground,
+                        },
+                      }
+                    : {}),
                   headerRight: () => (
                     <ModuleHeaderButtons
                       moduleLabel={label}

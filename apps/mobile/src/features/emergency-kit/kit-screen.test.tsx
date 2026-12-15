@@ -25,6 +25,8 @@ const state = vi.hoisted(() => ({
   push: vi.fn(),
   leave: vi.fn(),
   ask: vi.fn(),
+  header: vi.fn(),
+  platform: 'ios',
   announce: vi.fn(),
   prevented: undefined as undefined | ((event: { repeat: () => void }) => void),
 }))
@@ -36,7 +38,12 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('expo-crypto', () => ({ randomUUID: () => crypto.randomUUID() }))
 vi.mock('@clerk/expo', () => ({ useAuth: () => ({ userId: state.account }) }))
 vi.mock('expo-router', () => ({
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: ({ options }: { options: unknown }) => {
+      state.header(options)
+      return null
+    },
+  },
   useRouter: () => ({
     push: state.push,
     dismissTo: state.leave,
@@ -50,7 +57,7 @@ vi.mock('expo-router', () => ({
   useFocusEffect: (callback: () => void) => callback(),
 }))
 vi.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
+  Platform: { get OS() { return state.platform } },
   AccessibilityInfo: { announceForAccessibility: state.announce },
   ScrollView: 'div',
   View: 'div',
@@ -260,6 +267,8 @@ let data: Overview
 let view: ReturnType<typeof mount>
 beforeEach(() => {
   state.save.mockReset().mockResolvedValue({ itemId })
+  state.platform = 'ios'
+  state.header.mockClear()
   state.announce.mockClear()
   state.leave.mockClear()
   state.drafts.clear()
@@ -523,4 +532,12 @@ test('a malformed stored edit cannot be overwritten by a fresh UUID', () => {
   state.drafts.set(key, original)
   tap('Try again')
   expect(input().value).toBe('4')
+})
+
+test.each(['android', 'ios'])('the %s toolbar leaves the checklist readable', (platform) => {
+  state.platform = platform
+  view = mount(<KitScreen />)
+  expect(state.header).toHaveBeenCalledWith(
+    expect.objectContaining({ headerTransparent: platform === 'ios' }),
+  )
 })
