@@ -32,6 +32,7 @@ import type * as energyPrices from "../energyPrices.js";
 import type * as energyReadings from "../energyReadings.js";
 import type * as energySolar from "../energySolar.js";
 import type * as energySources from "../energySources.js";
+import type * as energySuppliers from "../energySuppliers.js";
 import type * as energyUsage from "../energyUsage.js";
 import type * as groceryCategories from "../groceryCategories.js";
 import type * as groceryLines from "../groceryLines.js";
@@ -215,6 +216,7 @@ declare const fullApi: ApiFromModules<{
   energyReadings: typeof energyReadings;
   energySolar: typeof energySolar;
   energySources: typeof energySources;
+  energySuppliers: typeof energySuppliers;
   energyUsage: typeof energyUsage;
   groceryCategories: typeof groceryCategories;
   groceryLines: typeof groceryLines;

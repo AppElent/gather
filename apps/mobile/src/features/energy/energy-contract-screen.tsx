@@ -11,7 +11,13 @@
  * earlier contracts are listed read-only. Net metering is a switch until
  * 2027, when it ends by law; a contract from 2027 has none.
  */
-import { addDays, amsterdamIsoDate, localIsoDate, localMidnight } from '@gather/core/civil-date'
+import {
+  addDays,
+  amsterdamIsoDate,
+  localIsoDate,
+  localMidnight,
+} from '@gather/core/civil-date'
+import { parseDecimal } from '@gather/core/decimal'
 import {
   checkEnergyContract,
   ENERGY_NET_METERING_ENDS,
@@ -19,7 +25,12 @@ import {
   energyExportTerms,
   parseMeterReading,
 } from '@gather/core/energy'
-import { formatEnergyDate } from '@gather/core/energy-present'
+import {
+  formatEnergyDate,
+  type SupplierPick,
+  supplierDraft,
+  supplierNote,
+} from '@gather/core/energy-present'
 import { readEnergyRefusal } from '@gather/core/refusals'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
@@ -27,7 +38,6 @@ import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { DateTimeChip, DateTimeWheel } from '../../components/DateTimeField'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { Segmented } from '../../components/Segmented'
@@ -42,6 +52,7 @@ import { InsetList, InsetRow } from '../../ui/inset-list'
 import { SectionLabel } from '../../ui/section-label'
 import { EnergyNumberRow } from './components/energy-number-row'
 import { decimalsOf, editableNumber } from './energy-number-text'
+import { SupplierPicker } from './energy-supplier-picker'
 
 type Contracts = NonNullable<FunctionReturnType<typeof api.energyContracts.list>>
 type Kind = 'dynamic' | 'fixed'
@@ -83,8 +94,10 @@ export function EnergyContractScreen() {
   const contracts = useLiveQuery(api.energyContracts.list, {
     groupSlug: group.slug,
   })
-  const [creating, setCreating] = useState(false)
-  const latest = contracts?.[0]
+  const [revision, reset] = useState(0)
+  const [renewing, setRenewing] = useState<Contracts[number] | null>(null)
+  const creating = !!renewing
+  const latest = renewing ?? contracts?.[0]
   const today = amsterdamIsoDate()
 
   return (
@@ -116,7 +129,8 @@ export function EnergyContractScreen() {
         ) : (
           <>
             <ContractForm
-              key={creating ? 'new' : (latest?._id ?? 'first')}
+              key={`${group.slug}:${latest?._id}:${revision}`}
+              onNew={() => setRenewing(latest ?? null)}
               groupSlug={group.slug}
               contractId={creating ? undefined : latest?._id}
               initial={
@@ -127,21 +141,19 @@ export function EnergyContractScreen() {
                   : null
               }
               today={today}
-              onSaved={() => setCreating(false)}
+              onSaved={() => {
+                reset(revision + 1)
+                setRenewing(null)
+              }}
             />
-            {latest && !creating ? (
-              <Button
-                variant="secondary"
-                label={words.contract.newContract}
-                onPress={() => setCreating(true)}
-                testID="energy-contract-new"
-              />
-            ) : null}
             {creating ? (
               <Button
                 variant="ghost"
                 label={words.contract.cancelNew}
-                onPress={() => setCreating(false)}
+                onPress={() => {
+                  reset(revision + 1)
+                  setRenewing(null)
+                }}
                 testID="energy-contract-cancel-new"
               />
             ) : null}
@@ -212,12 +224,14 @@ function ContractForm({
   contractId,
   initial,
   today,
+  onNew,
   onSaved,
 }: {
   groupSlug: string
   contractId?: Id<'energyContracts'>
   initial: EnergyContractTerms | null
   today: string
+  onNew: () => void
   onSaved: () => void
 }) {
   const tokens = useTokens('home')
@@ -238,7 +252,17 @@ function ContractForm({
   const [saving, setSaving] = useState(false)
   const netMeteringShown = validFrom < ENERGY_NET_METERING_ENDS
 
+  const [open, setOpen] = useState(false)
+  const [pick, setPick] = useState<SupplierPick | null>(null)
+  // Keep the history decision even when switching to manual entry after a pick.
+  const [picked, setPicked] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const labels = words.supplierPicker
+  const switching = picked && !!contractId
+  const blocked = switching && !editing
+  const original = pick && 'rates' in pick ? supplierDraft(pick, locale) : null
   const submit = async () => {
+    if (blocked || saving) return
     const bad = new Set<AmountKey>()
     const amount = (key: AmountKey): number | undefined => {
       const text = texts[key].trim()
@@ -324,6 +348,18 @@ function ContractForm({
   )
   const c = words.contract
 
+  const hint = [TYPE.footnote, styles.hint, { color: tokens.muted }]
+  const newButton = (
+    <Button
+      variant="secondary"
+      label={c.newContract}
+      onPress={() => {
+        setValidFrom(today)
+        onNew()
+      }}
+      testID="energy-contract-new"
+    />
+  )
   return (
     <View style={styles.form}>
       <Segmented<Kind>
@@ -337,6 +373,31 @@ function ContractForm({
 
       <View style={styles.section}>
         <SectionLabel>{c.groupContract}</SectionLabel>
+        {kind === 'dynamic' ? (
+          <Button
+            label={labels.pick}
+            variant="secondary"
+            testID="supplier-open"
+            onPress={() => setOpen(true)}
+          />
+        ) : null}
+        {open ? (
+          <SupplierPicker
+            groupSlug={groupSlug}
+            current={supplier}
+            onClose={() => setOpen(false)}
+            onSelect={(next) => {
+              setPick(next)
+              setPicked(true)
+              setEditing(false)
+              setOpen(false)
+              const { supplierName, ...values } = supplierDraft(next, locale)
+              setSupplier(supplierName)
+              setTexts((current) => ({ ...current, ...values }))
+              setInvalid(new Set())
+            }}
+          />
+        ) : null}
         <InsetList>
           <EnergyNumberRow
             key="supplier"
@@ -375,7 +436,41 @@ function ContractForm({
       </View>
 
       <View style={styles.section}>
-        <SectionLabel>{kind === 'dynamic' ? c.groupDynamic : c.groupFixed}</SectionLabel>
+        {kind === 'dynamic' ? (
+          <>
+            <Text style={hint}>{supplierNote(pick, words, locale)}</Text>
+            {initial && !contractId && pick ? (
+              <Text style={hint}>
+                {fmt(labels.previous, {
+                  amount: editableNumber(initial.energyTaxEurPerKwh, locale),
+                })}
+              </Text>
+            ) : null}
+          </>
+        ) : null}
+        {switching && initial ? (
+          <>
+            <Text style={[TYPE.body, { color: tokens.ink }]}>
+              {supplier ? fmt(labels.switching, { name: supplier }) : labels.newRates}
+            </Text>
+            {newButton}
+            <Text style={hint}>
+              {fmt(labels.warning, {
+                date: formatEnergyDate(initial.validFrom, locale, 'dayMonthYear'),
+              })}
+            </Text>
+            {!editing ? (
+              <Button
+                variant="ghost"
+                label={labels.edit}
+                onPress={() => setEditing(true)}
+              />
+            ) : null}
+          </>
+        ) : null}
+        <SectionLabel>
+          {kind === 'dynamic' ? c.groupDynamic : c.groupFixed}
+        </SectionLabel>
         <InsetList>
           {kind === 'dynamic'
             ? [
@@ -396,6 +491,26 @@ function ContractForm({
         </Text>
       </View>
 
+      {kind === 'dynamic' && original
+        ? (['importMarkup', 'energyTax'] as const).map((key) =>
+            parseDecimal(texts[key]) !== parseDecimal(original[key]) ? (
+              <View key={key}>
+                <Text style={hint}>
+                  {c[key]} ·{' '}
+                  {fmt(labels.changed, {
+                    name: original.supplierName,
+                    amount: original[key],
+                  })}
+                </Text>
+                <Button
+                  label={labels.restore}
+                  variant="ghost"
+                  onPress={() => setTexts({ ...texts, [key]: original[key] })}
+                />
+              </View>
+            ) : null,
+          )
+        : null}
       <View style={styles.section}>
         <SectionLabel>{c.groupGas}</SectionLabel>
         <InsetList>
@@ -456,9 +571,11 @@ function ContractForm({
         label={saving ? c.saving : c.save}
         group="home"
         busy={saving}
+        disabled={blocked}
         onPress={submit}
         testID="energy-contract-save"
       />
+      {contractId && !switching ? newButton : null}
     </View>
   )
 }
