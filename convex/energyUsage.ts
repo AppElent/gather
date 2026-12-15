@@ -61,6 +61,8 @@ const totalsValidator = v.object({
   solarKwh: v.union(v.number(), v.null()),
   gasM3: v.union(v.number(), v.null()),
   consumptionKwh: v.number(),
+  /** Whether any day in it is `solarUnmeasured`: grid import alone (APP-1439). */
+  solarUnmeasured: v.boolean(),
   estimated: v.boolean(),
   daysWithData: v.number(),
   /**
@@ -114,6 +116,7 @@ function emptyDay(day: string): EnergyDay {
     batteryChargeKwh: null,
     batteryDischargeKwh: null,
     consumptionKwh: 0,
+    solarUnmeasured: false,
     cost: null,
     costWithoutNet: null,
     costStatus: 'noData' as const,
@@ -165,6 +168,7 @@ function totalsOf(days: EnergyDay[]) {
       (total, day) => total + day.consumptionKwh,
       0,
     ),
+    solarUnmeasured: withData.some((day) => day.solarUnmeasured),
     estimated: withData.some((day) => day.estimated),
     daysWithData: withData.length,
     usageDays: days.filter((day) => day.usageCounted).length,

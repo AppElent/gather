@@ -98,6 +98,12 @@ export const energyDayValidator = v.object({
    */
   consumptionKwh: v.number(),
   /**
+   * The site has solar and the day sent power back, but no solar channel
+   * measured any of it: `consumptionKwh` is then the grid import alone,
+   * without the solar power the home used itself (APP-1439).
+   */
+  solarUnmeasured: v.boolean(),
+  /**
    * With net metering when the day's contract has it, else as below. Only the
    * fixed costs and tax credit when `costStatus` is not `ok`.
    */
@@ -301,9 +307,15 @@ function sum(tariffs: EnergyByTariff) {
   return tariffs.t1 + tariffs.t2 + tariffs.single
 }
 
-function consumption(bucket: Bucket, hasSolar: boolean) {
+/**
+ * What the home used: the grid import, and with solar what the roof made
+ * and the battery gave, less what went back and into the battery. On a day
+ * solar was not measured (`solarUnmeasured`) only the grid import is known:
+ * the full rule would subtract the export and read negative (APP-1439).
+ */
+function consumption(bucket: Bucket, hasSolar: boolean, solarUnmeasured: boolean) {
   const importKwh = sum(bucket.importKwh)
-  if (!hasSolar) return importKwh
+  if (!hasSolar || solarUnmeasured) return importKwh
   return (
     importKwh -
     sum(bucket.exportKwh) +
@@ -894,6 +906,41 @@ export async function computeEnergyRange(
     (each) => !each.manual && each.channel.kind === 'gridImport',
   )
 
+  // When solar was measured, to tell a day before it from one with solar
+  // (APP-1439). An hour without a solar row inside these is a dark hour, not
+  // an unknown one, so this goes by the spans, never by a missing figure.
+  const hourlySolar = channels.filter(
+    (each) => each.channel.kind === 'solar' && !each.manual,
+  )
+  const hourlySolarSpans =
+    hasSolar || options.solar ? await measuringSpans(ctx, hourlySolar) : []
+  const solarMeasured = hasSolar
+    ? [
+        ...hourlySolarSpans,
+        ...(await typedSpans(
+          ctx,
+          channels.filter((each) => each.channel.kind === 'solar' && each.manual),
+        )),
+      ]
+    : []
+  // A day solar measured in part, such as its first, counts as measured: a
+  // history import starts grid and solar in the same hour, and that first
+  // day is no day before solar.
+  const solarUnmeasuredOn = (day: string, bucket: Bucket) =>
+    hasSolar &&
+    sum(bucket.exportKwh) > 0 &&
+    shareWithin(solarMeasured, {
+      from: amsterdamDayStart(day),
+      to: amsterdamDayStart(addDays(day, 1)),
+    }) === 0
+  const gridOnlyDays = new Set(
+    days.filter((day) => solarUnmeasuredOn(day, dayBuckets.get(day) ?? emptyBucket())),
+  )
+  // Apply the original day's solar coverage before excluding pending hours
+  // or moving caught-up contributions to the day of the returning meter.
+  const consumptionOn = (day: string, bucket: Bucket) =>
+    consumption(bucket, hasSolar, gridOnlyDays.has(day))
+
   const zeroHours = await homeWizardZeroHours(ctx, hourly, start - HOUR_MS, end)
   const usage = await gridUsage(ctx, {
     channels,
@@ -902,7 +949,7 @@ export async function computeEnergyRange(
     typedGrid,
     zeroHours,
     hourBuckets,
-    hasSolar,
+    consumptionOn,
     start,
     end,
   })
@@ -927,6 +974,7 @@ export async function computeEnergyRange(
       batteryChargeKwh: bucket.charge,
       batteryDischargeKwh: bucket.discharge,
       consumptionKwh: used.kwh,
+      solarUnmeasured: gridOnlyDays.has(day),
     }
     const contract = energyContractOn(contracts, day)
     // Fixed costs run on every day of a contract, also one without usage or
@@ -1013,7 +1061,9 @@ export async function computeEnergyRange(
       solarKwh: bucket.solar,
       batteryChargeKwh: bucket.charge,
       batteryDischargeKwh: bucket.discharge,
-      consumptionKwh: consumption(bucket, hasSolar),
+      // An hour of a day solar did not measure goes by the day's rule, so
+      // its hours add up to the day.
+      consumptionKwh: consumptionOn(amsterdamDayOf(hourStart), bucket),
       socPercent: bucket.socCount ? bucket.socSum / bucket.socCount : null,
       gasM3: bucket.gas,
       ...hourCost(
@@ -1025,12 +1075,7 @@ export async function computeEnergyRange(
     }),
   )
 
-  const solarSpans = options.solar
-    ? await measuringSpans(
-        ctx,
-        channels.filter((each) => each.channel.kind === 'solar' && !each.manual),
-      )
-    : []
+  const solarSpans = options.solar ? hourlySolarSpans : []
   const solarDays = options.solar
     ? days.map((day) =>
         energySolarDay(
@@ -1118,7 +1163,7 @@ async function gridUsage(
     typedGrid,
     zeroHours,
     hourBuckets,
-    hasSolar,
+    consumptionOn,
     start,
     end,
   }: {
@@ -1134,7 +1179,7 @@ async function gridUsage(
     typedGrid: readonly { id: Id<'energyChannels'>; whole: Span[] }[]
     zeroHours: ReadonlySet<number>
     hourBuckets: ReadonlyMap<number, Bucket>
-    hasSolar: boolean
+    consumptionOn: (day: string, bucket: Bucket) => number
     start: number
     end: number
   },
@@ -1327,7 +1372,7 @@ async function gridUsage(
     if (to === null) continue
     const from = amsterdamDayOf(at)
     const hour = hourBuckets.get(at)
-    const kwh = hour ? consumption(hour, hasSolar) : 0
+    const kwh = hour ? consumptionOn(from, hour) : 0
     shift(from, -kwh)
     shift(to, kwh)
     const out = movedOut.get(from) ?? { to, spans: [] }
@@ -1342,7 +1387,7 @@ async function gridUsage(
       const share = typedShare(part, spans)
       if (share > 0) addTo(typed, part.channel, part.amount * share, true)
     }
-    const kwh = consumption(typed, hasSolar)
+    const kwh = consumptionOn(from, typed)
     shift(from, -kwh)
     shift(to, kwh)
   }
@@ -1411,7 +1456,7 @@ async function gridUsage(
           measured: known,
           split: false,
           counted: known,
-          kwh: known ? consumption(bucket, hasSolar) : 0,
+          kwh: known ? consumptionOn(day, bucket) : 0,
         }
       }
       let measured = false
@@ -1423,7 +1468,7 @@ async function gridUsage(
         const each = use.get(at) ?? 'pending'
         if (each === 'pending') {
           pending.push({ from: at, to: at + HOUR_MS })
-          if (hour) pendingKwh += consumption(hour, hasSolar)
+          if (hour) pendingKwh += consumptionOn(day, hour)
         } else if (each === 'caughtUp') {
           // The catch-up row holds this day's import even without solar.
           if (inRange(at)) counted = true
@@ -1440,9 +1485,9 @@ async function gridUsage(
         if (share > 0) addTo(typedPending, part.channel, part.amount * share, true)
       }
       const kwh =
-        consumption(bucket, hasSolar) -
+        consumptionOn(day, bucket) -
         pendingKwh -
-        consumption(typedPending, hasSolar) +
+        consumptionOn(day, typedPending) +
         (moved.get(day) ?? 0)
       return {
         measured: measured && !split.has(day),
@@ -1649,6 +1694,31 @@ async function measuringSpans(
       return first
         ? channelOnWithin(channel, {
             from: first.hourStart,
+            to: Number.POSITIVE_INFINITY,
+          })
+        : []
+    }),
+  )
+  return spans.flat()
+}
+
+/**
+ * When each typed meter of `channels` measured: from its first reading on,
+ * as `measuringSpans` does for an hourly one. Reads one reading per channel.
+ */
+async function typedSpans(
+  ctx: QueryCtx,
+  channels: readonly ChannelWithSource[],
+): Promise<Span[]> {
+  const spans = await Promise.all(
+    channels.map(async ({ channel }) => {
+      const first = await ctx.db
+        .query('energyReadings')
+        .withIndex('by_channel_at', (q) => q.eq('channelId', channel._id))
+        .first()
+      return first
+        ? channelOnWithin(channel, {
+            from: first.at,
             to: Number.POSITIVE_INFINITY,
           })
         : []

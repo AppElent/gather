@@ -14,6 +14,7 @@ import {
   TextInput,
   type TextInputInstance,
   type TextInputProps,
+  useWindowDimensions,
   View,
 } from 'react-native'
 
@@ -65,6 +66,8 @@ export const EnergyNumberRow = forwardRef<
   ref,
 ) {
   const tokens = useTokens()
+  const { width, fontScale } = useWindowDimensions()
+  const stacked = fontScale >= 1.3 || width < 380
   const separator = useInsetSeparator()
   const {
     inputAccessoryViewID: barId,
@@ -78,8 +81,8 @@ export const EnergyNumberRow = forwardRef<
   return (
     <View style={styles.inset}>
     <View style={[styles.wrap, separator]}>
-      <View style={styles.row}>
-        <View style={styles.text}>
+      <View style={[styles.row, stacked && { flexWrap: 'wrap' }]}>
+        <View style={stacked ? { width: '100%', gap: 2 } : styles.text}>
           <Text style={[TYPE.body, { color: tokens.ink }]}>{label}</Text>
           {sub ? (
             <Text style={[TYPE.footnote, { color: tokens.muted }]}>{sub}</Text>
@@ -107,6 +110,7 @@ export const EnergyNumberRow = forwardRef<
           style={[
             styles.input,
             wide ? styles.inputWide : null,
+            stacked && { flex: 1, minWidth: 100 },
             {
               color: tokens.ink,
               backgroundColor: tokens.ground,

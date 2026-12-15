@@ -11,6 +11,7 @@ import {
 } from '@gather/core/energy'
 import {
   capitalise,
+  comparableMonths,
   compareYears,
   energyAmountValues,
   energyYearPairValues,
@@ -730,7 +731,12 @@ function PeriodAnswer({
     }
     if (kind === 'month' && usedKwh !== null) {
       const before =
-        previous && usageDaysOf(previous.totals) > 0 ? previous.totals : null
+        previous &&
+        usageDaysOf(previous.totals) > 0 &&
+        !previous.totals.solarUnmeasured &&
+        !totals.solarUnmeasured
+          ? previous.totals
+          : null
       notes.push(
         before
           ? fmt(copy.noteMonthPrevious, {
@@ -774,6 +780,7 @@ function PeriodAnswer({
     }
   }
   if (totals.estimated) notes.push(copy.estimatedNote)
+  if (totals.solarUnmeasured && !euro && usedKwh !== null) notes.push(copy.solarUnmeasuredNote)
   if (split) {
     notes.push(fmt(copy.splitDay, { source: copy.sourceGeneric }))
   }
@@ -1030,7 +1037,20 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
       ? Number(thisMonth.slice(5, 7)) - 1
       : null
   const pairs = yearPairHeights(previous, current, runningIndex)
-  const compared = compareYears(previous, current, runningIndex)
+  // Grid import alone is no usage to compare; its cost still is (APP-1439).
+  const flags = (periods: readonly (EnergyPeriod | null | undefined)[]) =>
+    periods.map((each) => each?.totals.solarUnmeasured === true)
+  const unmeasured = {
+    previous: flags(years.previous),
+    current: flags(years.current),
+  }
+  const comparable = (figures: (number | null)[], missing: boolean[]) =>
+    unit === 'kwh' ? comparableMonths(figures, missing) : figures
+  const compared = compareYears(
+    comparable(previous, unmeasured.previous),
+    comparable(current, unmeasured.current),
+    runningIndex,
+  )
   const figure = (value: number) =>
     unit === 'kwh'
       ? formatEnergyNumber(value, locale, 0)
@@ -1044,6 +1064,9 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
   const lastIndex = withData[withData.length - 1]
   const total = current.reduce<number>((sum, value) => sum + (value ?? 0), 0)
   const estimated = years.current.some((each) => each?.totals.estimated)
+  const solarUnmeasured =
+    unit === 'kwh' &&
+    unmeasured.current.some(Boolean)
   const name = (index: number) => monthName(year, index, locale)
   const title = fmt(copy.perMonth, { year, previous: year - 1 })
 
@@ -1143,6 +1166,7 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
           notes={[
             ...(comparison ? [comparison] : []),
             ...(estimated ? [copy.estimatedNote] : []),
+            ...(solarUnmeasured ? [copy.solarUnmeasuredNote] : []),
           ]}
         />
       }
@@ -1188,7 +1212,13 @@ function YearAnswer({ year, thisMonth, unit, onUnit, years }: YearAnswerProps) {
               testId="energy-usage-year"
               pairs={pairs}
               values={energyYearPairValues(
-                { year, previous, current, runningIndex },
+                {
+                  year,
+                  previous,
+                  current,
+                  runningIndex,
+                  solarUnmeasured: unmeasured,
+                },
                 unit,
                 words,
                 locale,

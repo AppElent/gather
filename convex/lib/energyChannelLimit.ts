@@ -26,7 +26,9 @@ const MONTH_MS = 31 * DAY_MS + HOUR_MS
  *   channels    330, each one's first hour and the hours on
  *               either side of the month's end                    1,320
  *   solar       first hour of each solar and battery channel,
- *               twice for solar (`energySolar.month`)               120
+ *               twice for solar (`energySolar.month`); a month of
+ *               usage reads each solar one's first hour once, to
+ *               tell when solar was measured (APP-1439)              120
  *                                                          total 30,495
  *
  * 330 is every channel a connection can ever have: a choice takes up a retired

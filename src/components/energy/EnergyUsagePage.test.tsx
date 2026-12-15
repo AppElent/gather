@@ -1,4 +1,5 @@
 import { energyWeekDays } from '@gather/core/energy'
+import { en } from '@gather/core/messages'
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -412,10 +413,10 @@ describe('EnergyUsagePage', () => {
       row.usageCounted = false
     }
     renderInGroup(<EnergyUsagePage initialRange="week" />)
-    const compare = screen.getByRole('region', { name: 'Compared, up to Friday' })
-    // Wednesday to Friday: 3 × 10 against 3 × 12.
-    expect(within(compare).getByText('30.0 kWh')).toBeInTheDocument()
-    expect(within(compare).getByText('36.0 kWh')).toBeInTheDocument()
+    const compare = screen.getByRole('region', { name: 'Compared, up to Thursday' })
+    // Wednesday and Thursday: 2 × 10 against 2 × 12.
+    expect(within(compare).getByText('20.0 kWh')).toBeInTheDocument()
+    expect(within(compare).getByText('24.0 kWh')).toBeInTheDocument()
     expect(
       within(compare).getByText('Counts only the days every period has data for.'),
     ).toBeInTheDocument()
@@ -504,6 +505,12 @@ describe('EnergyUsagePage', () => {
     ).toBeInTheDocument()
   })
 
+  test.each(['2026-10', '2026-11'])('no monthly average comparison with grid-only days in %s', (month) => {
+    state.months[month] = monthPeriod(month, TODAY, {}, { solarUnmeasured: true })
+    renderInGroup(<EnergyUsagePage initialRange="month" />)
+    expect(screen.getByText(/^On average .* kWh a day\.$/)).toBeInTheDocument()
+  })
+
   test('opens on the year the link names', () => {
     renderInGroup(<EnergyUsagePage initialRange="year" initialYear={2025} />)
     expect(screen.getByRole('button', { name: 'Next year' })).toBeEnabled()
@@ -536,6 +543,37 @@ describe('EnergyUsagePage', () => {
     ).toBeInTheDocument()
   })
 
+  test('a week solar did not measure says its usage is grid import alone (APP-1439)', () => {
+    state.weeks['2026-W47'] = daysPeriod(energyWeekDays('2026-W47'), TODAY, {}, {
+      solarUnmeasured: true,
+    })
+    renderInGroup(<EnergyUsagePage initialRange="week" />)
+    expect(screen.getByText(en.energy.usage.solarUnmeasuredNote)).toBeInTheDocument()
+    // Nothing to compare it with: grid import alone would read as a saving.
+    expect(
+      screen.queryByRole('region', { name: /^Compared/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  test('a year draws a month of grid import alone, says so and compares without it (APP-1439)', () => {
+    state.months['2026-01'] = monthPeriod('2026-01', TODAY, {}, {
+      solarUnmeasured: true,
+    })
+    renderInGroup(<EnergyUsagePage initialRange="year" />)
+    // February–March only: 280 + 310 kWh against 12 kWh a day.
+    expect(
+      screen.getByRole('figure', {
+        name: 'Usage per month, 2026 next to 2025. February to March: 590 kWh, last year 708 kWh.',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(en.energy.usage.solarUnmeasuredNote)).toBeInTheDocument()
+    // Costs are still compared over every month.
+    fireEvent.click(screen.getByRole('tab', { name: 'Euro' }))
+    expect(
+      screen.queryByText(en.energy.usage.solarUnmeasuredNote),
+    ).not.toBeInTheDocument()
+  })
+
   test('the first load has the shape of the period', () => {
     state.loading = true
     renderInGroup(<EnergyUsagePage initialRange="week" />)
@@ -562,11 +600,11 @@ describe('EnergyUsagePage', () => {
   test('a running week is compared up to a weekday, a month up to a date', () => {
     renderInGroup(<EnergyUsagePage initialRange="week" />)
     expect(
-      screen.getByRole('region', { name: 'Compared, up to Friday' }),
+      screen.getByRole('region', { name: 'Compared, up to Thursday' }),
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Month' }))
     expect(
-      screen.getByRole('region', { name: 'Compared, 1 to 20' }),
+      screen.getByRole('region', { name: 'Compared, 1 to 19' }),
     ).toBeInTheDocument()
   })
 })

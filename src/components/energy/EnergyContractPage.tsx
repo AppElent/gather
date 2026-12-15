@@ -1,4 +1,4 @@
-import { addDays } from '@gather/core/civil-date'
+import { addDays, amsterdamIsoDate } from '@gather/core/civil-date'
 import { parseDecimal } from '@gather/core/decimal'
 import {
   checkEnergyContract,
@@ -6,7 +6,12 @@ import {
   type EnergyContractTerms,
   energyExportTerms,
 } from '@gather/core/energy'
-import { formatEnergyDate } from '@gather/core/energy-present'
+import {
+  formatEnergyDate,
+  type SupplierPick,
+  supplierDraft,
+  supplierNote,
+} from '@gather/core/energy-present'
 import { useMutation, useQuery } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
@@ -24,6 +29,7 @@ import {
   Segmented,
   useEnergyRefusal,
 } from './energyShared'
+import { SupplierPicker } from './SupplierPicker'
 
 type ContractRow = NonNullable<
   FunctionReturnType<typeof api.energyContracts.list>
@@ -158,8 +164,7 @@ function termsOf(
       : undefined,
     vatPercent: numbers.vat as number,
     monthlyFixedCents: Math.round((numbers.monthlyFixed as number) * 100),
-    yearlyTaxCreditCents:
-      yearly === undefined ? undefined : Math.round(yearly * 100),
+    yearlyTaxCreditCents: yearly === undefined ? undefined : Math.round(yearly * 100),
     netMetering: netMeteringOffered(draft.validFrom) && draft.netMetering,
   }
   const problem = checkEnergyContract(terms)
@@ -182,7 +187,9 @@ export function EnergyContractPage() {
   const contracts = useQuery(api.energyContracts.list, {
     groupSlug: group.slug,
   })
-  const [startingNew, setStartingNew] = useState(false)
+  const [renewing, setRenewing] = useState<ContractRow | null>(null)
+  const startingNew = !!renewing
+  const [revision, reset] = useState(0)
   const [justSaved, setJustSaved] = useState(false)
 
   if (contracts === undefined) {
@@ -200,7 +207,7 @@ export function EnergyContractPage() {
     )
   }
 
-  const latest = contracts[0] ?? null
+  const latest = renewing ?? contracts[0] ?? null
   const creating = startingNew || latest === null
   return (
     <Frame
@@ -208,13 +215,15 @@ export function EnergyContractPage() {
       title={startingNew ? copy.newContractTitle : copy.title}
     >
       <ContractForm
-        // Starting a new contract is a fresh form.
-        key={creating ? 'new' : latest?._id}
+        // Keep the draft on renewal. Cancel and save reset it.
+        key={group.slug + ':' + latest?._id + ':' + revision}
+        onNew={() => setRenewing(latest)}
         groupSlug={group.slug}
         latest={latest}
         creating={creating}
         onSaved={() => {
-          setStartingNew(false)
+          setRenewing(null)
+          reset(revision + 1)
           setJustSaved(true)
         }}
         onEdit={() => setJustSaved(false)}
@@ -224,31 +233,15 @@ export function EnergyContractPage() {
           {copy.saved}
         </p>
       ) : null}
-      {latest && !startingNew ? (
-        <div className="grid gap-2">
-          <div>
-            <button
-              type="button"
-              className={SECONDARY}
-              onClick={() => {
-                setStartingNew(true)
-                setJustSaved(false)
-              }}
-            >
-              {copy.newContract}
-            </button>
-          </div>
-          <p className="m-0 text-sm text-[var(--muted)]">
-            {copy.earlierHint}
-          </p>
-        </div>
-      ) : null}
       {startingNew ? (
         <div>
           <button
             type="button"
             className={SECONDARY}
-            onClick={() => setStartingNew(false)}
+            onClick={() => {
+              reset(revision + 1)
+              setRenewing(null)
+            }}
           >
             {copy.cancelNew}
           </button>
@@ -326,12 +319,14 @@ function ContractForm({
   latest,
   creating,
   onSaved,
+  onNew,
   onEdit,
 }: {
   groupSlug: string
   latest: ContractRow | null
   creating: boolean
   onSaved: () => void
+  onNew: () => void
   onEdit: () => void
 }) {
   const { messages, locale } = useI18n()
@@ -352,8 +347,21 @@ function ContractForm({
     onEdit()
   }
 
+  const [open, setOpen] = useState(false)
+  const [pick, setPick] = useState<SupplierPick | null>(null)
+  // Keep the history decision even when switching to manual entry after a pick.
+  const [picked, setPicked] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const labels = messages.energy.supplierPicker
+  const switching = picked && !creating
+  const blocked = open || (switching && !editing)
+  const original =
+    draft.kind === 'dynamic' && pick && 'rates' in pick
+      ? supplierDraft(pick, locale)
+      : null
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (blocked || saving) return
     onEdit()
     const result = termsOf(draft)
     if ('problem' in result) {
@@ -376,20 +384,34 @@ function ContractForm({
     }
   }
 
-  const amount = (
-    key: keyof Draft,
-    label: string,
-    unit: string,
-    hint?: string,
-  ) => (
-    <AmountField
-      id={`${ids}-${key}`}
-      label={label}
-      unit={unit}
-      hint={hint}
-      value={draft[key] as string}
-      onChange={(value) => set(key, value as Draft[typeof key])}
-    />
+  const amount = (key: keyof Draft, label: string, unit: string, hint?: string) => (
+    <div className="grid gap-1">
+      <AmountField
+        id={`${ids}-${key}`}
+        label={label}
+        unit={unit}
+        hint={hint}
+        value={draft[key] as string}
+        onChange={(value) => set(key, value as Draft[typeof key])}
+      />
+      {original &&
+      (key === 'energyTax' || key === 'importMarkup') &&
+      parseDecimal(draft[key]) !== parseDecimal(original[key]) ? (
+        <div className="flex items-center flex-wrap gap-2 text-sm">
+          {fmt(labels.changed, {
+            name: original.supplierName,
+            amount: original[key],
+          })}
+          <button
+            type="button"
+            className={SECONDARY}
+            onClick={() => set(key, original[key])}
+          >
+            {labels.restore}
+          </button>
+        </div>
+      ) : null}
+    </div>
   )
   const fixed = draft.kind === 'fixed'
 
@@ -398,7 +420,10 @@ function ContractForm({
       <Segmented
         label={copy.kindLabel}
         value={draft.kind}
-        onChange={(kind) => set('kind', kind)}
+        onChange={(kind) => {
+          setOpen(false)
+          set('kind', kind)
+        }}
         options={[
           { value: 'dynamic', label: copy.dynamic },
           { value: 'fixed', label: copy.fixed },
@@ -406,10 +431,31 @@ function ContractForm({
       />
 
       <Group title={copy.groupContract}>
-        <label
-          className="grid gap-1 text-sm font-medium"
-          htmlFor={`${ids}-supplier`}
-        >
+        {!fixed &&
+          (open ? (
+            <SupplierPicker
+              groupSlug={groupSlug}
+              current={draft.supplierName}
+              onClose={() => setOpen(false)}
+              onSelect={(next) => {
+                setPick(next)
+                setPicked(true)
+                setEditing(false)
+                setOpen(false)
+                onEdit()
+                setDraft((current) => ({
+                  ...current,
+                  ...supplierDraft(next, locale),
+                }))
+              }}
+            />
+          ) : (
+            <button type="button" className={SECONDARY} onClick={() => setOpen(true)}>
+              {labels.pick}
+            </button>
+          ))}
+
+        <label className="grid gap-1 text-sm font-medium" htmlFor={`${ids}-supplier`}>
           {copy.supplier}
           <input
             id={`${ids}-supplier`}
@@ -436,6 +482,57 @@ function ContractForm({
         </label>
       </Group>
 
+      {!fixed || switching ? (
+        <div className="grid gap-2 text-sm">
+          <p role="status" className="m-0 text-[var(--muted)]">
+            {!fixed && supplierNote(pick, messages.energy, locale)}
+          </p>
+          {creating && latest && pick ? (
+            <span>
+              {fmt(labels.previous, {
+                amount: typed(latest.terms.energyTaxEurPerKwh, locale),
+              })}
+            </span>
+          ) : null}
+          {switching && latest ? (
+            <>
+              <strong>
+                {draft.supplierName
+                  ? fmt(labels.switching, { name: draft.supplierName })
+                  : labels.newRates}
+              </strong>
+              <button
+                type="button"
+                className={SECONDARY}
+                onClick={() => {
+                  set('validFrom', amsterdamIsoDate())
+                  onNew()
+                }}
+              >
+                {copy.newContract}
+              </button>
+              <span>
+                {fmt(labels.warning, {
+                  date: formatEnergyDate(
+                    latest.terms.validFrom,
+                    locale,
+                    'dayMonthYear',
+                  ),
+                })}
+              </span>
+              {!editing ? (
+                <button
+                  type="button"
+                  className={SECONDARY}
+                  onClick={() => setEditing(true)}
+                >
+                  {labels.edit}
+                </button>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
       <Group title={fixed ? copy.groupFixed : copy.groupDynamic}>
         {fixed ? (
           <>
@@ -484,10 +581,7 @@ function ContractForm({
             <span id={`${ids}-net`} className="text-base">
               {copy.netMetering}
             </span>
-            <span
-              id={`${ids}-net-hint`}
-              className="text-sm text-[var(--muted)]"
-            >
+            <span id={`${ids}-net-hint`} className="text-sm text-[var(--muted)]">
               {copy.netMeteringHint}
             </span>
           </span>
@@ -499,9 +593,7 @@ function ContractForm({
             aria-describedby={`${ids}-net-hint`}
             onClick={() => set('netMetering', !draft.netMetering)}
             className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-              draft.netMetering
-                ? 'bg-[var(--accent-text)]'
-                : 'bg-[var(--hair)]'
+              draft.netMetering ? 'bg-[var(--accent-text)]' : 'bg-[var(--hair)]'
             }`}
           >
             <span
@@ -520,10 +612,25 @@ function ContractForm({
         </p>
       ) : null}
       <div>
-        <button type="submit" className={PRIMARY} disabled={saving}>
+        <button type="submit" className={PRIMARY} disabled={saving || blocked}>
           {saving ? copy.saving : copy.save}
         </button>
       </div>
+      {!creating && !switching ? (
+        <>
+          <button
+            type="button"
+            className={SECONDARY}
+            onClick={() => {
+              set('validFrom', '')
+              onNew()
+            }}
+          >
+            {copy.newContract}
+          </button>
+          <p className="m-0 text-sm text-[var(--muted)]">{copy.earlierHint}</p>
+        </>
+      ) : null}
     </form>
   )
 }
@@ -572,9 +679,7 @@ export function AmountField({
           aria-describedby={hint ? `${id}-hint` : undefined}
           onChange={(event) => onChange(event.target.value)}
         />
-        <span className="w-16 shrink-0 text-sm text-[var(--muted)]">
-          {unit}
-        </span>
+        <span className="w-16 shrink-0 text-sm text-[var(--muted)]">{unit}</span>
       </div>
       {hint ? (
         <p id={`${id}-hint`} className="m-0 text-xs text-[var(--muted)]">

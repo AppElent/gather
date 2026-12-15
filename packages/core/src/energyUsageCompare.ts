@@ -131,7 +131,7 @@ function unequalHours(
   return hourly.some(missesHours) || new Set(hourly.map(measuredHours)).size > 1
 }
 
-/** Where a running period stops, as a key of its parts; null when it is over. */
+/** First excluded key of a running period; null when it is over. */
 function runningEnd(
   kind: UsagePeriodKind,
   period: string,
@@ -140,15 +140,15 @@ function runningEnd(
 ): number | null {
   const index = usagePeriodDays(kind, period).indexOf(today)
   if (index < 0) return null
-  return kind === 'day' ? clockHour(now) : index + 1
+  return kind === 'day' ? clockHour(now) : index
 }
 
 /**
  * The periods of `plan` over the same hours (a day) or days (a week, a
  * month), so neither a gap nor a shorter period ever reads as a saving:
  *
- * - A running period counts up to now: a day to the hour on the clock, a week
- *   or month to today.
+ * - A running day counts completed clock hours. A running week or month
+ *   counts completed days, excluding today from every row.
  * - Only an hour or day that every compared period has data for counts. So
  *   the hour a clock change skips or repeats counts in none, and whole days
  *   are compared only when they are equally long.
@@ -156,6 +156,8 @@ function runningEnd(
  *   and takes nothing away.
  * - A month that is over and has no gap is compared whole, also with a
  *   shorter one: that is how people read a month.
+ * - A period with a day solar did not measure counts as one without data:
+ *   its grid import alone would read as a saving (APP-1439).
  *
  * Null when this period has nothing to compare: no data, or a running day
  * with typed readings only, which has no hours to stop at.
@@ -179,14 +181,17 @@ export function usageCompare({
   locale: string
 }): UsageComparison | null {
   const [plannedCurrent] = plan
-  const [currentPeriod] = periods
+  const usable = periods.map((period) =>
+    period?.days.some((day) => day.solarUnmeasured) ? null : period,
+  )
+  const [currentPeriod] = usable
   if (!plannedCurrent || !currentPeriod) return null
   const runsTo = runningEnd(kind, plannedCurrent.period, today, now)
   if (kind === 'day' && runsTo !== null && !currentPeriod.hasHourly) return null
 
   const until = runsTo ?? Number.POSITIVE_INFINITY
-  const byHour = kind === 'day' && (runsTo !== null || unequalHours(currentPeriod, periods))
-  const parts = periods.map((period) =>
+  const byHour = kind === 'day' && (runsTo !== null || unequalHours(currentPeriod, usable))
+  const parts = usable.map((period) =>
     period ? (byHour ? hourParts(period) : dayParts(kind, period, currentPeriod)) : null,
   )
   const current = parts[0] as Parts

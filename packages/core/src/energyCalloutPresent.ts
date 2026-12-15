@@ -348,6 +348,10 @@ export function energyYearPairValues(
     previous: readonly (number | null)[]
     current: readonly (number | null)[]
     runningIndex: number | null
+    solarUnmeasured?: {
+      previous: readonly boolean[]
+      current: readonly boolean[]
+    }
   },
   unit: 'kwh' | 'euro',
   words: EnergyWords,
@@ -388,6 +392,14 @@ export function energyYearPairValues(
       const now = pair.current[index]
       const before = pair.previous[index]
       if (state !== 'past' || now == null || before == null || before <= 0) {
+        return null
+      }
+      // Keep both amounts visible, but grid import alone is no saving.
+      if (
+        unit === 'kwh' &&
+        (pair.solarUnmeasured?.current[index] ||
+          pair.solarUnmeasured?.previous[index])
+      ) {
         return null
       }
       const percent = Math.round(((now - before) / before) * 100)

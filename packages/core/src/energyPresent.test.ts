@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
+  comparableMonths,
   compareYears,
   distinctPeakOf,
   energyChannelRows,
@@ -34,6 +35,24 @@ describe('signedDifference', () => {
     )
     expect(signedDifference(compared?.difference ?? 1, kwh)).toBe('0 kWh')
     expect(signedDifference(-0.2, kwh)).toBe('0 kWh')
+  })
+})
+
+describe('the year comparison (APP-1439)', () => {
+  test('leaves out a month of grid import alone, as one without figures', () => {
+    const previous = [100, 100, 100, null, null, null, null, null, null, null, null, null]
+    const current = [90, 90, 40, null, null, null, null, null, null, null, null, null]
+    const unmeasured = [false, false, true, ...Array<boolean>(9).fill(false)]
+    // March is grid import alone this year: it is no saving.
+    expect(
+      compareYears(previous, comparableMonths(current, unmeasured), null),
+    ).toMatchObject({ fromIndex: 0, toIndex: 1, current: 180, previous: 200 })
+    // Last year's months are left out the same way.
+    expect(
+      compareYears(comparableMonths(previous, unmeasured), current, null),
+    ).toMatchObject({ toIndex: 1, current: 180 })
+    // The figure itself stays, for the chart's bar.
+    expect(comparableMonths(current, Array<boolean>(12).fill(false))).toEqual(current)
   })
 })
 

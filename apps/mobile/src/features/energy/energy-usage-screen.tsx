@@ -32,6 +32,7 @@ import {
 } from '@gather/core/energy'
 import {
   capitalise,
+  comparableMonths,
   compareYears,
   energyAmountValues,
   energyYearPairValues,
@@ -664,7 +665,12 @@ function PeriodAnswer({
     }
     if (kind === 'month' && usedKwh !== null) {
       const before =
-        previous && usageDaysOf(previous.totals) > 0 ? previous.totals : null
+        previous &&
+        usageDaysOf(previous.totals) > 0 &&
+        !previous.totals.solarUnmeasured &&
+        !totals.solarUnmeasured
+          ? previous.totals
+          : null
       notes.push(
         before
           ? fmt(words.usage.noteMonthPrevious, {
@@ -709,6 +715,9 @@ function PeriodAnswer({
     }
   }
   if (totals.estimated) notes.push(words.usage.estimatedNote)
+  if (totals.solarUnmeasured && !euro && usedKwh !== null) {
+    notes.push(words.usage.solarUnmeasuredNote)
+  }
   if (split) {
     notes.push(fmt(words.usage.splitDay, { source: words.usage.sourceGeneric }))
   }
@@ -1059,9 +1068,12 @@ function YearAnswer({ year, unit, onUnit, series, selection }: YearAnswerProps) 
     )
   const lastIndex = known[known.length - 1]?.index ?? null
   const total = known.reduce((sum, each) => sum + each.value, 0)
+  // Grid import alone is no usage to compare; its cost still is (APP-1439).
+  const comparable = (figures: (number | null)[], unmeasured: boolean[]) =>
+    unit === 'kwh' ? comparableMonths(figures, unmeasured) : figures
   const compared = compareYears(
-    values.previous,
-    values.current,
+    comparable(values.previous, series.solarUnmeasured.previous),
+    comparable(values.current, series.solarUnmeasured.current),
     series.runningIndex,
   )
   const name = (index: number) => monthName(year, index, locale)
@@ -1085,6 +1097,9 @@ function YearAnswer({ year, unit, onUnit, series, selection }: YearAnswerProps) 
     ? yearComparisonNote(compared.percent, year - 1, words)
     : null
   if (comparison) notes.push(comparison)
+  if (unit === 'kwh' && series.solarUnmeasured.current.some(Boolean)) {
+    notes.push(words.usage.solarUnmeasuredNote)
+  }
 
   const yearLine = compared
     ? fmt(words.usage.yearLine, {
@@ -1173,6 +1188,7 @@ function YearAnswer({ year, unit, onUnit, series, selection }: YearAnswerProps) 
               previous: values.previous,
               current: values.current,
               runningIndex: series.runningIndex,
+              solarUnmeasured: series.solarUnmeasured,
             },
             unit,
             words,

@@ -201,6 +201,25 @@ describe('a month in two years', () => {
     expect(values.at(0)?.period).toBe('januari')
   })
 
+  test('grid-only months keep both amounts and only compare costs', () => {
+    const mixed = {
+      ...pair,
+      solarUnmeasured: {
+        previous: [false, true, false],
+        current: [false, false, true],
+      },
+    }
+    const usage = energyYearPairValues(mixed, 'kwh', nl.energy, 'nl')
+    expect(usage.at(1)?.period).toBe('februari')
+    expect(usage.at(2)).toMatchObject({
+      period: 'maart',
+      spoken: 'maart, 2026: 312 kWh · 2025: 344 kWh',
+    })
+    const costs = energyYearPairValues(mixed, 'euro', nl.energy, 'nl')
+    expect(costs.at(1)?.period).toBe('februari · 10% meer')
+    expect(costs.at(2)?.period).toBe('maart · 9% minder')
+  })
+
   test('the running month is so far, without a difference', () => {
     expect(values.at(11)?.period).toBe('december · tot nu')
     expect(values.firstFocus).toBe(11)
