@@ -7,6 +7,10 @@ public struct Snapshot: Codable, Equatable, Sendable {
   /// The Module's answer version when it was saved.
   public let version: Int
   public let fetchedAt: Date
+  /// The answer's row in `modules` when it was fetched (APP-1193), so a later
+  /// refresh fetches it again once that row changed. Nil for a copy from an
+  /// earlier build, or one fetched before `modules` was read.
+  public var listedAs: ModuleEntry? = nil
 }
 
 /// One file per Module under the watch's own directory. A copy saved at
@@ -20,8 +24,8 @@ public actor SnapshotCache {
     self.now = now
   }
 
-  public func save(_ module: String, version: Int, data: Data) throws {
-    let snapshot = Snapshot(data: data, version: version, fetchedAt: now())
+  public func save(_ module: String, version: Int, data: Data, listedAs: ModuleEntry? = nil) throws {
+    let snapshot = Snapshot(data: data, version: version, fetchedAt: now(), listedAs: listedAs)
     try LocalFile.write(JSONEncoder().encode(snapshot), to: url(module))
   }
 
