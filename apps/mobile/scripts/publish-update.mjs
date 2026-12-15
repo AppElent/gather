@@ -26,7 +26,8 @@ import { fileURLToPath } from 'node:url'
 
 import { formatOtaLabel } from '../src/settings/ota-label.mjs'
 
-const appRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
+const tv = process.argv.includes('--tv')
+const appRoot = join(dirname(fileURLToPath(import.meta.url)), '../..', tv ? 'tv' : 'mobile')
 const channels = ['preview', 'production']
 
 const [channel, ...rest] = process.argv.slice(2)
@@ -35,7 +36,7 @@ if (!channels.includes(channel)) {
   process.exit(1)
 }
 const uploadOnly = rest.includes('--upload-only')
-const easArgs = rest.filter((arg) => arg !== '--upload-only')
+const easArgs = rest.filter((arg) => arg !== '--upload-only' && arg !== '--tv')
 
 // env:exec supplies SENTRY_*; the repo-root .env.local (VITE_SENTRY_* names) is
 // a fallback for the org and project. A real environment variable wins.
@@ -100,6 +101,7 @@ const env = {
   // The channel's builds are its APP_VARIANT (app.config.ts). A bare publish
   // resolves to development, whose fingerprint no preview or production build has.
   APP_VARIANT: channel,
+  ...(tv && { EXPO_TV: '1' }),
   ...(upload && { SENTRY_AUTH_TOKEN: token, SENTRY_ORG: org, SENTRY_PROJECT: project, SENTRY_URL: url }),
 }
 

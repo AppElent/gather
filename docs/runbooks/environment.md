@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when adding or changing an environment variable, an Infisical value, a Convex deployment variable, or a generated env file.
-version: 2.2.2
+version: 2.3.0
 ---
 
 # Environment
@@ -105,7 +105,7 @@ the manifest and `.env.example`, not here.
   (503), a login deleted in another app leaves Gather's data behind, and web
   Apple revocation refuses every code (nothing is deleted).
 - `TV_CLERK_CLIENT_ID` (Convex) and `EXPO_PUBLIC_TV_CLERK_CLIENT_ID` (the TV
-  development build), both from Infisical `tv-clerk-client-id`, name Gather
+  app), both from Infisical `tv-clerk-client-id`, name Gather
   TV's Clerk OAuth app: a public client with the device grant and the
   `gather:read` scope ([ADR-0053](../adr/0053-the-tv-signs-in-with-the-phone-and-only-reads.md)).
   The value is public. Infisical `dev` holds the development app
@@ -120,7 +120,14 @@ the manifest and `.env.example`, not here.
      verifies a JWT, and an opaque token gets 401.
   2. Put its client ID in Infisical `prod` as `tv-clerk-client-id`.
   3. `pnpm env:apply production --only convex`.
-  4. The TV's store build env (EAS for the TV project) is APP-648.
+  4. After authorization, use the TV manifest and the shared Infisical workspace.
+     Run `pnpm env:check --path apps/tv` locally. For the ad hoc build use
+     `pnpm env:apply staging --only eas --path apps/tv`, then for TestFlight use
+     `pnpm env:apply production --only eas --path apps/tv`. Both read Infisical
+     prod. The path selects the TV EAS project and its own ownership file.
+     Omitting it targets the phone. Keep the two `.infisical.json` workspace
+     IDs in sync. The TV requires all three public settings and Sentry's DSN,
+     org, project and upload token. Only the upload token is secret.
 
 ## Verify
 

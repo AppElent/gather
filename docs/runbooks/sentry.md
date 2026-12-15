@@ -1,10 +1,20 @@
 ---
 type: runbook
-description: Read when changing web or phone error reporting, the privacy scrubber, source-map upload, or the Sentry variables.
-version: 1.2.0
+description: Read when changing web, phone or TV error reporting, the privacy scrubber, source-map upload, or the Sentry variables.
+version: 1.3.0
 ---
 
-# Sentry (web and phone)
+# Sentry (web, phone and TV)
+
+Gather TV sends release errors to the same Gather project. Filter by
+`app:gather-tv platform:tvos` and the update channel. The TV starts Sentry
+before the router layout in `apps/tv/src/sentry.ts`, with the shared event
+and breadcrumb scrubbers and native network breadcrumbs off. Development
+bundles stay silent. There is no TV feedback or screenshot capture.
+The TV Metro config stamps debug IDs. The OTA wrapper takes `--tv` to upload
+maps from `apps/tv/dist`. Retry with the same channel, `--tv --upload-only`
+and the original export. Verify a symbolicated event and inspect the scrubbed
+payload on the first approved build.
 
 Implements [Sentry monitoring](../standards/sentry-monitoring.md) for the web app,
 the Expo phone app, and Convex: production reports its own failed crons and

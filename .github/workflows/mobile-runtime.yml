@@ -14,6 +14,7 @@ on:
   pull_request:
     paths:
       - apps/mobile/**
+      - apps/tv/**
       - packages/**
       - patches/**
       - package.json

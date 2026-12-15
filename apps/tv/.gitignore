@@ -10,3 +10,5 @@ expo-env.d.ts
 /ios
 
 .agent-device/
+/.appelent/env-state.json
+/.appelent/env.lock/

@@ -79,7 +79,7 @@ jobs:
       - name: Gate
         id: gate
         if: steps.token.outputs.ok == 'true'
-        run: node apps/mobile/scripts/ota-gate.mjs preview $FORCE
+        run: node apps/mobile/scripts/ota-gate.mjs preview "$FORCE"
 
       # The wrapper pairs --channel with --environment (EXPO_PUBLIC_* come from
       # the EAS `preview` environment) and uploads the update's source maps.
@@ -100,3 +100,16 @@ jobs:
             git tag -f ota-preview
             git push -f origin refs/tags/ota-preview
           fi
+
+      # Enable after provisioning the TV project. Phone force never seeds TV.
+      - name: Gate TV
+        id: tv
+        if: steps.token.outputs.ok == 'true' && vars.TV_ENABLED == 'true'
+        run: node apps/mobile/scripts/ota-gate.mjs preview --tv
+
+      - name: Publish TV
+        if: steps.tv.outputs.platforms == 'tvos'
+        run: |
+          node apps/mobile/scripts/publish-update.mjs preview --tv --platform ios --non-interactive
+          git tag -f ota-preview-tvos
+          git push -f origin refs/tags/ota-preview-tvos

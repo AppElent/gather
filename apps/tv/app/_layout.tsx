@@ -1,3 +1,4 @@
+import '../src/sentry'
 import { Slot, Stack, useSegments } from 'expo-router'
 import { Text, View } from 'react-native'
 import { TvAuthProvider, useTvConfig } from '../src/auth/TvAuthProvider'

@@ -216,3 +216,49 @@ test('the TV build number comes from its own project, separate from the phone', 
     expect(easJson('tv').build[profile].autoIncrement).toBe(true)
   }
 })
+
+test('only the production TV profile submits to the shared App Store record', () => {
+  const { submit } = easJson('tv')
+  expect(Object.keys(submit)).toEqual(['production'])
+  expect(submit.production.ios.ascAppId).toBe(easJson('mobile').submit.production.ios.ascAppId)
+})
+
+test.each(Object.values(TV_PROFILES))('the %s TV catalog has all scales and layers', (variant) => {
+  vi.stubEnv('APP_VARIANT', variant)
+  const config = tvConfig({ config: appJson('tv') } as Parameters<typeof tvConfig>[0])
+  const plugin = config.plugins?.find((p) => Array.isArray(p) && p[0] === '@react-native-tvos/config-tv')
+  if (!Array.isArray(plugin)) throw new Error('TV plugin missing')
+  const images = plugin[1]?.appleTVImages
+  const check = (file: string, width: number, height: number) => {
+    expect(file.startsWith(`./assets/images/${variant}/`)).toBe(true)
+    const png = fs.readFileSync(path.join(repo, 'apps/tv', file))
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([width, height])
+  }
+  for (const layer of ['back', 'middle', 'front']) {
+    check(images.iconLayers[layer], 1280, 768)
+    check(images.iconSmallLayers[layer], 400, 240)
+    check(images.iconSmall2xLayers[layer], 800, 480)
+  }
+  check(images.topShelf, 1920, 720)
+  check(images.topShelf2x, 3840, 1440)
+  check(images.topShelfWide, 2320, 720)
+  check(images.topShelfWide2x, 4640, 1440)
+})
+
+test('TV provisioning uses the shared workspace and never writes phone or web settings', async () => {
+  const tv = await import('../apps/tv/env.manifest')
+  const root = await import('../env.manifest')
+  const workspace = (dir: string) =>
+    JSON.parse(fs.readFileSync(path.join(repo, dir, '.infisical.json'), 'utf8')).workspaceId
+  expect(workspace('apps/tv')).toBe(workspace('.'))
+  expect(tv.ENV_CONFIG.source.paths).toEqual(root.ENV_CONFIG.source.paths)
+  for (const entry of tv.ENTRIES) {
+    const source = root.ENTRIES.find((e) => e.key === entry.key)
+    expect(source?.infisicalKey).toBe(entry.infisicalKey)
+    expect(source?.secret).toBe(entry.secret)
+    const consumer = entry.secret || entry.key === 'sentryOrg' || entry.key === 'sentryProject'
+      ? 'eas-tooling' : 'expo-build'
+    expect(Object.keys(entry.lands)).toEqual([consumer])
+    expect(entry.lands[consumer]?.environments).toEqual(['staging', 'production'])
+  }
+})
