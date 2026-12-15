@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { renderInGroup } from '../app/testing'
 import { EnergyUsagePage } from './EnergyUsagePage'
+import { calloutShift } from './energyChartSlider'
 import type { EnergyPeriod } from './energyShared'
-import { calloutShift } from './energyUsageCharts'
 import { CHANNELS, day, daysPeriod, monthPeriod, NO_HOUR_PRICE } from './testing'
 
 /**
@@ -246,42 +246,40 @@ describe('EnergyUsagePage', () => {
     ).not.toBeInTheDocument()
   })
 
-  test('hover shows a bar, leaving hides it unless a click pinned it', () => {
+  test('hover shows a bar and steps the others back', () => {
     renderInGroup(<EnergyUsagePage />)
     const chart = slider(/Peak so far: 18:00, 2\.00 kWh/)
     const bars = chart.querySelectorAll<HTMLElement>('[data-bar]')
     expect(bars).toHaveLength(24)
-    fireEvent.pointerEnter(bars[12] as HTMLElement)
+    fireEvent.pointerEnter(
+      chart.querySelector('[data-column="12"]') as HTMLElement,
+    )
     expect(screen.getByTestId('energy-usage-hours-callout')).toHaveTextContent(
       '12:00–13:00',
     )
-    expect(bars[3]).toHaveAttribute('data-opacity', '0.32')
+    expect(bars[3]).toHaveStyle({ opacity: '0.32' })
+    expect(bars[12]).not.toHaveStyle({ opacity: '0.32' })
+    const columns = chart.querySelectorAll<HTMLElement>('[data-column]')
     fireEvent.pointerLeave(chart)
-    expect(
-      screen.queryByTestId('energy-usage-hours-callout'),
-    ).not.toBeInTheDocument()
-
-    fireEvent.pointerEnter(bars[12] as HTMLElement)
-    fireEvent.click(bars[12] as HTMLElement)
+    expect(screen.queryByTestId('energy-usage-hours-callout')).not.toBeInTheDocument()
+    fireEvent.pointerEnter(columns[12] as HTMLElement)
+    fireEvent.click(columns[12] as HTMLElement)
     fireEvent.pointerLeave(chart)
     expect(chart).toHaveAttribute('aria-valuenow', '12')
-    expect(screen.getByTestId('energy-usage-hours-callout')).toHaveTextContent(
-      '12:00–13:00',
-    )
     // A second click on the same bar lets go.
-    fireEvent.click(bars[12] as HTMLElement)
+    fireEvent.click(columns[12] as HTMLElement)
     expect(chart).not.toHaveAttribute('aria-valuenow')
 
     // Also while the pointer is still on it.
-    fireEvent.pointerEnter(bars[12] as HTMLElement)
-    fireEvent.click(bars[12] as HTMLElement)
-    fireEvent.click(bars[12] as HTMLElement)
+    fireEvent.pointerEnter(columns[12] as HTMLElement)
+    fireEvent.click(columns[12] as HTMLElement)
+    fireEvent.click(columns[12] as HTMLElement)
     expect(
       screen.queryByTestId('energy-usage-hours-callout'),
     ).not.toBeInTheDocument()
 
     // Esc closes a callout that only hovering opened.
-    fireEvent.pointerEnter(bars[5] as HTMLElement)
+    fireEvent.pointerEnter(columns[5] as HTMLElement)
     expect(
       screen.getByTestId('energy-usage-hours-callout'),
     ).toBeInTheDocument()
@@ -291,7 +289,7 @@ describe('EnergyUsagePage', () => {
     ).not.toBeInTheDocument()
 
     // A click beside the chart lets go too.
-    fireEvent.click(bars[12] as HTMLElement)
+    fireEvent.click(columns[12] as HTMLElement)
     expect(chart).toHaveAttribute('aria-valuenow', '12')
     fireEvent.click(document.body)
     expect(chart).not.toHaveAttribute('aria-valuenow')
@@ -473,6 +471,12 @@ describe('EnergyUsagePage', () => {
       }),
     ).toBeInTheDocument()
     expect(screen.getByText('Difference')).toBeInTheDocument()
+    const year = screen.getByTestId('energy-usage-year')
+    fireEvent.click(year.querySelector('[data-column="0"]') as HTMLElement)
+    const callout = screen.getByTestId('energy-usage-year-callout')
+    expect(callout).toHaveTextContent('310 kWh')
+    expect(callout).toHaveTextContent('January')
+    expect(callout).toHaveTextContent('2025')
 
     fireEvent.click(screen.getByRole('tab', { name: 'Euro' }))
     expect(

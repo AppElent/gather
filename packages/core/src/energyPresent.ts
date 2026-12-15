@@ -657,6 +657,9 @@ export function energyChannelRows<
   return rows
 }
 
+// What touching a bar says (APP-1314).
+export * from './energyCalloutPresent'
+
 // -- Prices (APP-493) --------------------------------------------------------------
 export * from './energyPricePresent'
 
@@ -739,4 +742,41 @@ export function energyRemovalLines(
     lines.push(copy.batteryOnly)
   }
   return lines
+}
+
+export type SupplierPick = { name: string; date: string } & (
+  | { rates: import('./energySuppliers').SupplierRates }
+  | { coefficient: number }
+)
+
+export function supplierDraft(pick: SupplierPick | null, locale: string) {
+  const rates = pick && 'rates' in pick ? pick.rates : null
+  return {
+    supplierName: pick?.name ?? '',
+    ...(rates ? { vat: '21' } : {}),
+    importMarkup: rates ? formatEnergyNumber(rates.markup, locale, 5) : '',
+    energyTax: rates ? formatEnergyNumber(rates.tax, locale, 5) : '',
+  }
+}
+
+export function supplierNote(
+  pick: SupplierPick | null,
+  words: EnergyWords,
+  locale: string,
+) {
+  const copy = words.supplierPicker
+  if (!pick) return copy.manual
+  if ('coefficient' in pick)
+    return fmt(copy.multiplier, {
+      name: pick.name,
+      factor: new Intl.NumberFormat(locale, { maximumFractionDigits: 10 }).format(
+        pick.coefficient,
+      ),
+    })
+  return fmt(copy.source, {
+    name: pick.name,
+    date: formatEnergyDate(pick.date, locale, 'dayMonthYear'),
+    markup: formatEnergyNumber(pick.rates.publishedMarkup, locale, 5),
+    tax: formatEnergyNumber(pick.rates.publishedTax, locale, 5),
+  })
 }

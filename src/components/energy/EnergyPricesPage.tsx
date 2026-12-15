@@ -4,6 +4,7 @@ import {
   energyNegativeCards,
   energyPriceSourceName,
   energyPriceStateLine,
+  energyPriceValues,
   energyTomorrowLine,
   type PriceBasis,
   type PriceMenu,
@@ -149,7 +150,20 @@ function Prices({ view, now }: { view: EnergyPriceView; now: number }) {
                 ))}
               </div>
               <div className="min-w-0 flex-1">
-                <PriceBars bars={chart.bars} height={150} highlight />
+                <PriceBars
+                  key={`${tab}-${saved}`}
+                  testId="energy-prices-chart"
+                  bars={chart.bars}
+                  values={energyPriceValues(
+                    display.prices,
+                    tab === 'today' ? now : null,
+                    words,
+                    locale,
+                  )}
+                  label={chart.sentence}
+                  height={150}
+                  highlight
+                />
               </div>
             </div>
           </ChartFigure>

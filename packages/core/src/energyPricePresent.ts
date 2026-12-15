@@ -281,7 +281,8 @@ export function priceDisplay(
 ) {
   const copy = words.prices
   const { basis, hours } = displayDay(day, saved)
-  const chart = energyPriceChart({ ...day, hours }, now, words, locale, true)
+  const prices = { ...day, hours }
+  const chart = energyPriceChart(prices, now, words, locale, true)
   if (!chart) return null
   const provider = ENERGY_PRICE_PROVIDER_NAMES[day.provider]
   const supplier = day.terms?.supplierName
@@ -315,6 +316,7 @@ export function priceDisplay(
   })
   return {
     chart,
+    prices,
     menu,
     foot,
     caption: fmt(basis === 'market' ? copy.captionMarket : copy.caption, {

@@ -9,14 +9,17 @@
 import { amsterdamIsoDate } from '@gather/core/civil-date'
 import {
   type EnergySolarTotals,
+  energyMonthDays,
   energyMonthOf,
   energyPayback,
+  energySelfSufficiency,
   energySolarSocLatest,
   energySolarTotals,
 } from '@gather/core/energy'
 import {
   capitalise,
   type EnergySolarChartHour,
+  energyAmountValues,
   energyAssetSpec,
   energyAssetsLine,
   energyAssetTotal,
@@ -60,6 +63,8 @@ import { InsetList, InsetRow } from '../../ui/inset-list'
 import { SectionLabel } from '../../ui/section-label'
 import { isAccessibilityTextSize } from '../../ui/text-scale'
 import { EnergyChargeCard } from './components/energy-charge-card'
+import { EnergyChartHead } from './components/energy-chart-head'
+import { useEnergyChartSelection } from './components/energy-chart-selection'
 import { EnergyDayBars } from './components/energy-day-bars'
 import { energySolarColour } from './components/energy-mirror-chart'
 import { EnergyShareBar } from './components/energy-share-bar'
@@ -68,6 +73,7 @@ import { useEnergyMinute } from './use-energy-minute'
 import { type EnergySolarMonth, useEnergyPaybackDays } from './use-energy-payback'
 
 type Range = 'today' | 'month'
+type Selection = ReturnType<typeof useEnergyChartSelection>
 
 export function EnergySolarScreen() {
   const tokens = useTokens('home')
@@ -80,6 +86,7 @@ export function EnergySolarScreen() {
   const today = amsterdamIsoDate(new Date(now))
   const month = energyMonthOf(today)
   const [range, setRange] = useState<Range>('today')
+  const selection = useEnergyChartSelection()
   const data = useQuery(api.energySolar.month, {
     groupSlug: group.slug,
     month,
@@ -103,6 +110,7 @@ export function EnergySolarScreen() {
         }}
       />
       <ScrollView
+        {...selection.beside}
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={[
@@ -137,7 +145,10 @@ export function EnergySolarScreen() {
                     },
                   ]}
                   value={range}
-                  onChange={setRange}
+                  onChange={(next) => {
+                    selection.clear()
+                    setRange(next)
+                  }}
                 />
                 <Figures
                   groupSlug={group.slug}
@@ -146,6 +157,7 @@ export function EnergySolarScreen() {
                   month={month}
                   today={today}
                   now={now}
+                  selection={selection}
                 />
               </>
             ) : (
@@ -209,6 +221,7 @@ function Figures({
   month,
   today,
   now,
+  selection,
 }: {
   groupSlug: string
   data: EnergySolarMonth
@@ -216,6 +229,7 @@ function Figures({
   month: string
   today: string
   now: number
+  selection: Selection
 }) {
   const tokens = useTokens('home')
   const { t } = useI18n()
@@ -251,10 +265,17 @@ function Figures({
         today={today}
         hours={hours}
         now={now}
+        selection={selection}
       />
       <BatteryCard data={data} totals={totals} percent={percent} />
       {hours && data.batterySoc ? (
-        <EnergyChargeCard day={today} today={today} hours={hours} now={now} />
+        <EnergyChargeCard
+          day={today}
+          today={today}
+          hours={hours}
+          now={now}
+          selection={selection.of('charge')}
+        />
       ) : null}
     </>
   )
@@ -268,6 +289,7 @@ function SunCards({
   today,
   hours,
   now,
+  selection,
 }: {
   data: EnergySolarMonth
   totals: EnergySolarTotals
@@ -276,6 +298,7 @@ function SunCards({
   today: string
   hours: readonly EnergySolarChartHour[] | null
   now: number
+  selection: Selection
 }) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
@@ -288,6 +311,9 @@ function SunCards({
     range === 'month'
       ? energySelfSufficiencyChart(data.days, month, today, words, locale)
       : null
+  const monthDays = energyMonthDays(month)
+  const hourSelection = selection.of('hours')
+  const daySelection = selection.of('days')
   const stacked = isAccessibilityTextSize(fontScale)
   return (
     <>
@@ -343,13 +369,25 @@ function SunCards({
           {card.sentence ?? words.solar.noExport}
         </Text>
       </View>
-      {perHour ? (
+      {perHour && hours ? (
         <View style={[styles.card, { backgroundColor: tokens.surface }]}>
-          <CardTitle unit={words.units.kWh}>{words.solar.perHour}</CardTitle>
+          <EnergyChartHead selection={hourSelection}>
+            <View style={styles.flex}>
+              <CardTitle unit={words.units.kWh}>{words.solar.perHour}</CardTitle>
+            </View>
+          </EnergyChartHead>
           <EnergyDayBars
             testID="energy-solar-hours"
             colour={energySolarColour(tokens)}
             bars={perHour.bars.map(asBar)}
+            values={energyAmountValues(
+              { slot: 'hour', hours: hours.map((hour) => hour.hourStart), now },
+              hours.map((hour) => hour.solarKwh),
+              'kwh',
+              words,
+              locale,
+            )}
+            selection={hourSelection}
             height={72}
             label={perHour.sentence}
             ticks={HOUR_TICKS}
@@ -361,11 +399,26 @@ function SunCards({
       ) : null}
       {perDay ? (
         <View style={[styles.card, { backgroundColor: tokens.surface }]}>
-          <CardTitle unit={words.units.percent}>{words.solar.perDay}</CardTitle>
+          <EnergyChartHead selection={daySelection}>
+            <View style={styles.flex}>
+              <CardTitle unit={words.units.percent}>{words.solar.perDay}</CardTitle>
+            </View>
+          </EnergyChartHead>
           <EnergyDayBars
             testID="energy-solar-days"
             colour={energySolarColour(tokens)}
             bars={perDay.bars.map(asBar)}
+            values={energyAmountValues(
+              { slot: 'day', days: monthDays, today },
+              monthDays.map((day) => {
+                const known = data.days.find((each) => each.day === day)
+                return known ? energySelfSufficiency(known) : null
+              }),
+              'percent',
+              words,
+              locale,
+            )}
+            selection={daySelection}
             height={80}
             average={perDay.average}
             label={perDay.sentence}

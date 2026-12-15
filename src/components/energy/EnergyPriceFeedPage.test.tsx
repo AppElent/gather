@@ -50,18 +50,24 @@ const typeKey = (value: string) =>
   fireEvent.change(screen.getByLabelText('Key'), { target: { value } })
 
 describe('EnergyPriceFeedPage', () => {
-  test('EnergyZero needs no key and nothing to save', () => {
+  test('EnergyZero needs no key and shows the supplier even without prices', () => {
+    state.view = priceView({ today: null })
     renderInGroup(<EnergyPriceFeedPage />)
     expect(screen.getByRole('radio', { name: /EnergyZero/ })).toBeChecked()
     expect(screen.queryByLabelText('Key')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
-    expect(screen.getByRole('radio', { name: /More suppliers/ })).toBeDisabled()
+    expect(screen.getByRole('link', { name: /Frank Energie/ })).toHaveAttribute(
+      'href',
+      '/energy/contract',
+    )
   })
 
   test('a typed key is sent once and the field is empty after', async () => {
     renderInGroup(<EnergyPriceFeedPage />)
     choose(/Tibber/)
-    expect(screen.getByText(/Tibber gives your own contract price/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Tibber gives your own contract price/),
+    ).toBeInTheDocument()
     expect(screen.getByLabelText('Key')).toHaveAttribute('type', 'password')
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     typeKey('my-key')
