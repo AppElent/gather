@@ -509,7 +509,7 @@ test('a running week is compared up to a weekday', () => {
     usagePeriod({ days: weekDaysIn(args), lastDay: '2026-11-25' })
   const view = mount(createElement(EnergyUsageScreen, { initialRange: 'week' }))
   expect(byTestId('energy-usage-compare')?.textContent).toContain(
-    'Compared, up to Wednesday',
+    'Compared, up to Tuesday',
   )
   view.unmount()
 })

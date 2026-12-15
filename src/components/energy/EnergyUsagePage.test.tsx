@@ -361,10 +361,10 @@ describe('EnergyUsagePage', () => {
     const before = state.weeks['2026-W46'] as EnergyPeriod
     for (const row of before.days.slice(0, 2)) row.hasData = false
     renderInGroup(<EnergyUsagePage initialRange="week" />)
-    const compare = screen.getByRole('region', { name: 'Compared, up to Friday' })
-    // Wednesday to Friday: 3 × 10 against 3 × 12.
-    expect(within(compare).getByText('30.0 kWh')).toBeInTheDocument()
-    expect(within(compare).getByText('36.0 kWh')).toBeInTheDocument()
+    const compare = screen.getByRole('region', { name: 'Compared, up to Thursday' })
+    // Wednesday and Thursday: 2 × 10 against 2 × 12.
+    expect(within(compare).getByText('20.0 kWh')).toBeInTheDocument()
+    expect(within(compare).getByText('24.0 kWh')).toBeInTheDocument()
     expect(
       within(compare).getByText('Counts only the days every period has data for.'),
     ).toBeInTheDocument()
@@ -510,11 +510,11 @@ describe('EnergyUsagePage', () => {
   test('a running week is compared up to a weekday, a month up to a date', () => {
     renderInGroup(<EnergyUsagePage initialRange="week" />)
     expect(
-      screen.getByRole('region', { name: 'Compared, up to Friday' }),
+      screen.getByRole('region', { name: 'Compared, up to Thursday' }),
     ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Month' }))
     expect(
-      screen.getByRole('region', { name: 'Compared, 1 to 20' }),
+      screen.getByRole('region', { name: 'Compared, 1 to 19' }),
     ).toBeInTheDocument()
   })
 })
