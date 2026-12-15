@@ -823,7 +823,7 @@ export async function computeEnergyRange(
         typedParts.push({
           day,
           channel,
-          amount: amount * (1 - share),
+          amount,
           span,
           whole,
         })
@@ -1180,6 +1180,12 @@ async function gridUsage(
     if (later) after = Math.min(after ?? later.hourStart, later.hourStart)
   }
 
+  // The original typed amount is spread over the full span. Count only the
+  // requested time that hourly sources have not already covered.
+  const typedShare = (part: (typeof typedParts)[number], spans: Span[]) =>
+    shareWithin([...part.whole, ...spans], part.span) -
+    shareWithin(part.whole, part.span)
+
   const typedImport = typedParts.filter(
     ({ channel }) => channel.kind === 'gridImport',
   )
@@ -1252,7 +1258,7 @@ async function gridUsage(
     const typed = emptyBucket()
     for (const part of typedParts) {
       if (part.day !== from || part.span.to <= part.span.from) continue
-      const share = shareWithin(spans, part.span)
+      const share = typedShare(part, spans)
       if (share > 0) addTo(typed, part.channel, part.amount * share, true)
     }
     const kwh = consumption(typed, hasSolar)
@@ -1332,7 +1338,7 @@ async function gridUsage(
       const typedPending = emptyBucket()
       for (const part of typedParts) {
         if (part.day !== day || part.span.to <= part.span.from) continue
-        const share = shareWithin(pending, part.span)
+        const share = typedShare(part, pending)
         if (share > 0) addTo(typedPending, part.channel, part.amount * share, true)
       }
       const kwh =

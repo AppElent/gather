@@ -1166,6 +1166,20 @@ describe('Verbruik charts (APP-1313)', () => {
     }
   })
 
+  test.each([0, 12])('typed solar fills only hours outside hourly solar starting at %i', async (start) => {
+    const day = await seedTwoSources(
+      '2026-11-10',
+      [
+        { kind: 'gridImport', hours: range(0, 12), amount: 0.5 },
+        { kind: 'solar', hours: range(start, start + 12), amount: 1 },
+      ],
+      { kind: 'enelogic', channels: [] },
+      [{ kind: 'solar', value: 240, until: evening }],
+    )
+    // Solar is 1 kWh/h across both sources. Only the first 12 hours count.
+    expect(day?.days[0]?.consumptionKwh).toBeCloseTo(18)
+  })
+
   test('typed grid readings make the sun count as far as they go', async () => {
     const sun = { kind: 'solar', hours: range(8, 17), amount: 1 } as const
     // 5.5 days of 24 kWh, until 12:00 on the day itself.
