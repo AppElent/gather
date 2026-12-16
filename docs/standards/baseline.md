@@ -2,7 +2,7 @@
 type: standard
 kind: platform
 description: Read when setting up or changing repository, package-manager, formatter, type, test, or CI configuration, or when installing or updating the toolkit.
-version: 2.6.1
+version: 2.7.0
 applies_to: [all]
 ---
 
@@ -47,6 +47,8 @@ Use the [compatibility workflow](baseline/templates/breaking.yml) for advisory e
 
 Missing components pass with evidence. Read failures and unsupported layouts give unknown. Editing the checker, its workflow or the fingerprint helper invalidates the report. Forks and Dependabot get no write job.
 
+The comment names the head and base commits it compared. If either moved during the run it reports unknown; re-run the latest run that was not skipped to compare with the current base. A later change on the base branch does not update the comment, so check the base it names.
+
 For each code review, report `breaking` as `none` or name the affected client and what breaks. Include `quotes` with exact changed lines including their leading `+` or `-`. Missing or unmatched lines give unknown. With two reviewers both must clear the same head. Without review, compatibility cannot pass.
 
 ### Toolkit
@@ -90,6 +92,8 @@ Run from the repository root.
 - Install, check, typecheck, test, and build pass for every target.
 
 ## Migration
+
+From 2.6.1: sync the toolkit first, so `scripts/breaking.mjs` on the base exports `reported`. Then, in a separate PR, update an existing `.github/workflows/breaking.yml` from the [template](baseline/templates/breaking.yml): the `edited` trigger, the concurrency group, both job conditions, the `base` output, the two checkouts in `compare`, the `merge` step that replaces `parents`, and the `BASE` variable and script in `comment`. Change `steps.parents.outputs.match` to `steps.merge.outputs.clean` in every step, including steps the app added. Pin each action to a commit with a version comment, with `pnpm/action-setup` at v5.0.0 or newer. Keep app-owned pins and build steps.
 
 From 2.6.0: in an existing `.github/workflows/breaking.yml`, add the template's `if: steps.parents.outputs.match == 'true'` to every step between the `parents` and `compare` steps, including steps the app added, and read `c.user?.login` in the comment script. The sync updates only the copy under `docs/standards/`.
 
