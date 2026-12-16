@@ -3,8 +3,8 @@
   "repository": "AppElent/developer-home",
   "scope": "project",
   "ref": "main",
-  "commit": "2ec9ad7c090153f91e9fe47e6a802b811787794b",
-  "manifestHash": "fb998dc223ec36b8ff1d82a6c567ce6c7dfcfc51be4a5a27e9bd9644fccda8bb",
+  "commit": "246981c5457056883a82cf9fd1a7c12efb6d2f64",
+  "manifestHash": "c7bc9018dd2b5cd6c7ef31b504327591a901db27d28737e4a98a1857145dfc6a",
   "files": {
     "docs/adr/.template.md": {
       "sha256": "f28b286102fb1a00512455a06896e5da3c47d67a14b0ee6c08fa84258af24adf",
@@ -135,8 +135,8 @@
       "sha256": "2b5fc7ca3a68216d3c63124808e073c093899f5020312349ee9be43246a75b35"
     },
     "docs/standards/baseline.md": {
-      "sha256": "bf665bab6b6345c99cbf2a8a4f2fb0ff6dd87aded977f46f467fb154507dc7ed",
-      "version": "2.6.1"
+      "sha256": "be3692beba49eec1d0a289ecc823dd5246f1149ad566566e4f2685f4611640ab",
+      "version": "2.7.0"
     },
     "docs/standards/baseline/toolkit.md": {
       "sha256": "6ae4d778fa3086cf0c3537f50c60f3ec9c303e364f273b3789feac988c5cee91",
@@ -568,10 +568,10 @@
       "sha256": "d85e3877be55f391e6dc09bc2297865dbb8da6bc67f16dd396dbce1eb92cd749"
     },
     "docs/standards/baseline/templates/breaking.yml": {
-      "sha256": "cf5a347509dd4105e99d48ac6d9c6f03aa45c6e0bdb458e90de3ee332e8265da"
+      "sha256": "6fd8be9618c67c620846602e8a73d675e99f8be4ffd313ccfa778d0d58e250c6"
     },
     "scripts/breaking.mjs": {
-      "sha256": "90a13ce0665f2d7753b6e710729cce7628bc1c29b3ac2ea3367366eb888d9ba1"
+      "sha256": "bd019724dacf753bd835702f692b226ec3a2dc437da75ee362bd2618e313a49a"
     }
   },
   "blocks": {
