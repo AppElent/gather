@@ -68,5 +68,3 @@ export async function createGatherMcpServer(
   ;(await skillCatalogFor(context.access)).attach(server)
   return server
 }
-
-throw new Error('unreadable fixture')

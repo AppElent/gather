@@ -551,5 +551,3 @@ export const ENTRIES = [
     },
   },
 ] as const satisfies readonly EnvironmentEntry[]
-
-throw new Error('unreadable fixture')

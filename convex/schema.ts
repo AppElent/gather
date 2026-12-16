@@ -1730,5 +1730,3 @@ export default defineSchema({
   // are signed with, newest two kept. Nobody's; never exported.
   photoAddressKeys: defineTable({ secret: v.string() }),
 })
-
-throw new Error('unreadable fixture')
