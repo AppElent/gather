@@ -7,10 +7,10 @@ MIGRATION_POLL=${MIGRATION_POLL:-10}
 MIGRATION_STALE=${MIGRATION_STALE:-120}
 out="$RUNNER_TEMP/migrations.json"
 before="$RUNNER_TEMP/migrations-before.json"
-# Include startup and blocked CLI calls in the deadline. Reserve two minutes
-# for verification plus a minute of headroom inside the nine-minute step.
+# Include startup and blocked CLI calls in the deadline, inside the workflow
+# step's nine minutes.
 deadline=$((SECONDS + MIGRATION_TIMEOUT))
-series=migrations:backfillNoteSearchText
+series=migrations:runAll
 convex_run() {
   local remaining=$((deadline - SECONDS))
   if [ "$remaining" -le 0 ]; then return 124; fi
@@ -48,10 +48,10 @@ stopped() {
     | "\(.name) \(.state)"' "$out"
 }
 status
-# Remove this requirement with the note report in APP-804.
-if ! jq -e 'any(.[]; .name == "migrations:backfillNoteSearchText")' "$out" >/dev/null; then
-  echo "::error::backfillNoteSearchText absent from migrations:status."
-  exit 1
+# runAll refuses an empty series.
+if jq -e 'length == 0' "$out" > /dev/null; then
+  printf '### Migrations\n\nNone in the series.\n' >> "$GITHUB_STEP_SUMMARY"
+  exit 0
 fi
 cp "$out" "$before"
 series=$(jq -c '[.[].name]' "$before")
@@ -129,27 +129,3 @@ while :; do
     exit 1
   fi
 done
-
-# Remove this report with backfillNoteSearchText in APP-804.
-echo '### Unfillable notes (backfillNoteSearchText)' >> "$GITHUB_STEP_SUMMARY"
-deadline=$((SECONDS + 120))
-args='{"cursor":null}'
-count=0
-while :; do
-  if ! convex_run migrations:noteSearchReport "$args" > "$out" 2>/dev/null ||
-     ! jq -es 'length == 1 and (.[0] | has("cursor") and
-       (.cursor == null or (.cursor | type == "string" and length > 0)) and
-       (.missing | type == "number" and . >= 0) and (.unfillable | type == "array" and all(.[]; test("^[a-z0-9]+$"))))' "$out" >/dev/null 2>&1; then
-    echo "::error::backfillNoteSearchText verification failed."
-    exit 1
-  fi
-  if ! jq -e '.missing == 0' "$out" >/dev/null; then
-    echo "::error::backfillNoteSearchText completed but fillable notes remain. Fix the cause and deploy a newly named repair migration. Rerunning skips completed names."
-    exit 1
-  fi
-  jq -r '.unfillable[] | "- `\(.)`"' "$out" >> "$GITHUB_STEP_SUMMARY"
-  count=$((count + $(jq '.unfillable | length' "$out")))
-  args=$(jq -c '{cursor}' "$out")
-  if [ "$args" = '{"cursor":null}' ]; then break; fi
-done
-echo "Total: $count" >> "$GITHUB_STEP_SUMMARY"

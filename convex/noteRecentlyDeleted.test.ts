@@ -10,6 +10,7 @@ import {
   bob,
   seedGroup,
   seedMember,
+  seedNote,
   testConvex,
 } from '../test/convexHarness'
 import { api, internal } from './_generated/api'
@@ -269,7 +270,7 @@ describe('Recently deleted', () => {
     const many = 450
     const kept = await t.run(async (ctx) => {
       for (let i = 0; i < many; i++)
-        await ctx.db.insert('notes', {
+        await seedNote(ctx, {
           groupId: home,
           title: `Old ${i}`,
           body: '',
@@ -278,7 +279,7 @@ describe('Recently deleted', () => {
           deletedAt: NOW - i,
           deletedBy: aliceId,
         })
-      return await ctx.db.insert('notes', {
+      return await seedNote(ctx, {
         groupId: home,
         title: 'Kept',
         body: '',
@@ -306,7 +307,7 @@ describe('the daily purge', () => {
       deletedAt?: number,
     ) =>
       t.run((ctx) =>
-        ctx.db.insert('notes', {
+        seedNote(ctx, {
           groupId,
           title,
           body: '',
@@ -347,7 +348,7 @@ describe('the daily purge', () => {
           slug: `purge-${i}`,
         })
         ids.push(
-          await ctx.db.insert('notes', {
+          await seedNote(ctx, {
             groupId,
             title: `Old ${i}`,
             body: '',

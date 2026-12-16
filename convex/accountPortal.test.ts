@@ -6,7 +6,7 @@ import {
 import { ConvexError } from 'convex/values'
 import { convexTest } from 'convex-test'
 import { describe, expect, test } from 'vitest'
-import { modules, testConvex } from '../test/convexHarness'
+import { modules, seedNote, testConvex } from '../test/convexHarness'
 import { insertEnergyHousehold } from '../test/energyFixture'
 import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
@@ -65,7 +65,7 @@ async function fill(
 ) {
   await t.run(async (ctx) => {
     for (let i = 0; i < sizes.notes; i++) {
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, {
         groupId: who.groupId,
         title: `${label} note ${i}`,
         body: '',
@@ -503,7 +503,7 @@ describe('a caller with data', () => {
         userId: alice.userId,
         role: 'admin',
       })
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, {
         groupId: impostor,
         title: 'Impostor note',
         body: '',
@@ -741,7 +741,7 @@ describe('the read limits of one query', () => {
             order: i,
             createdBy: userId,
           })
-          await ctx.db.insert('notes', {
+          await seedNote(ctx, {
             groupId,
             title: at.title,
             body: '',
@@ -846,10 +846,11 @@ describe('the read limits of one query', () => {
       for (let i = 0; i < 17; i++) {
         await t.run(async (ctx) => {
           if (table === 'notes') {
-            await ctx.db.insert('notes', {
+            await seedNote(ctx, {
               groupId,
               title: 'Long',
-              body: LARGE,
+              // Stored twice: `searchText` repeats it.
+              body: LARGE.slice(LARGE.length / 2),
               createdBy: userId,
               updatedAt: 0,
             })
@@ -1006,7 +1007,7 @@ describe('deleteAppData', () => {
         userId: alice.userId,
         role: 'member',
       })
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, {
         groupId: bob.groupId,
         title: 'Alice in Bob home',
         body: '',

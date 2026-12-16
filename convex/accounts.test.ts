@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { seedGroup, seedMember, testConvex } from '../test/convexHarness'
+import { seedGroup, seedMember, seedNote, testConvex } from '../test/convexHarness'
 import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { ACCOUNT_CHANGED } from './accounts'
@@ -124,7 +124,7 @@ async function fillGroup(
       date: '2026-09-02',
       createdBy: author,
     })
-    await ctx.db.insert('notes', {
+    await seedNote(ctx, {
       groupId,
       title: 'Wifi',
       body: 'hunter2',

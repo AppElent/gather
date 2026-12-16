@@ -9,6 +9,7 @@ import {
   bob,
   seedGroup,
   seedMember,
+  seedNote,
   testConvex,
 } from '../test/convexHarness'
 import {
@@ -735,7 +736,7 @@ describe('reading', () => {
           title: groupId === home ? 'Soep' : 'Private',
           slot: 'dinner',
         })
-        await ctx.db.insert('notes', {
+        await seedNote(ctx, {
           groupId,
           createdBy: a,
           pinned: true,
@@ -802,7 +803,7 @@ describe('reading', () => {
     const [older, newer] = await t.run(async (ctx) =>
       Promise.all(
         [1, 2].map((updatedAt) =>
-          ctx.db.insert('notes', {
+          seedNote(ctx, {
             groupId: home,
             createdBy: a,
             updatedAt,

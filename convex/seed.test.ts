@@ -2,7 +2,7 @@ import { SAMPLE_GROUP_NAME } from '@gather/core/groups'
 import { MODULES, type ModuleId } from '@gather/core/modules'
 import type { TastingKind } from '@gather/core/tastings'
 import { describe, expect, test } from 'vitest'
-import { testConvex } from '../test/convexHarness'
+import { seedNote, testConvex } from '../test/convexHarness'
 import { api } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
@@ -181,7 +181,7 @@ describe('the Sample household', () => {
     if (!group) throw new Error('no sample group')
 
     await t.run(async (ctx) => {
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, {
         groupId: group._id,
         title: 'Added later',
         body: '',

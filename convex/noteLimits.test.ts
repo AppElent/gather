@@ -4,25 +4,26 @@
  * here refuses what Convex would.
  */
 
-import migrations from '@convex-dev/migrations/test'
 import { NOTE_MAX_CHARS } from '@gather/core/notes'
 import type { PaginationResult } from 'convex/server'
-import { ConvexError, getDocumentSize } from 'convex/values'
+import { ConvexError } from 'convex/values'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   alice,
   bob,
   seedGroup,
   seedMember,
+  seedNote,
   testConvexWithLimits,
 } from '../test/convexHarness'
-import { api, internal } from './_generated/api'
+import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
-import { noteSearchText } from './lib/noteSearch'
 
 const groupSlug = 'note-limits'
 /** Three bytes in UTF-8, so a note of these is as large as one gets. */
 const WIDE = '語'
+/** A body that, with `searchText` repeating it, almost fills a 1 MiB document. */
+const LARGEST = 520_000
 
 async function seed() {
   const t = testConvexWithLimits()
@@ -37,17 +38,18 @@ async function seed() {
     return { userId, groupId }
   })
   /** Straight into the table, past the limit, as older notes got there. */
-  const add = (
-    note: { title: string; body: string; pinned?: boolean; updatedAt?: number },
-    { filled = false } = {},
-  ) =>
+  const add = (note: {
+    title: string
+    body: string
+    pinned?: boolean
+    updatedAt?: number
+  }) =>
     t.run((ctx) =>
-      ctx.db.insert('notes', {
+      seedNote(ctx, {
         groupId: ids.groupId,
         createdBy: ids.userId,
         updatedAt: 1,
         ...note,
-        ...(filled ? { searchText: noteSearchText(note) } : {}),
       }),
     )
   const stored = (id: Id<'notes'>) => t.run((ctx) => ctx.db.get(id))
@@ -107,12 +109,12 @@ describe('the most a note holds', () => {
   })
 
   test.each([
-    ['filled', 150_000, true],
-    ['too large to hold twice', 900_000, false],
-  ])('a note over the limit (%s) opens, pins, shrinks and is deleted', async (_, size, filled) => {
+    ['a little', 150_000],
+    ['as large as a document holds', LARGEST],
+  ])('a note over the limit (%s) opens, pins, shrinks and is deleted', async (_, size) => {
     const { me, add, stored } = await seed()
     const body = 'a'.repeat(size)
-    const noteId = await add({ title: 'Old', body }, { filled })
+    const noteId = await add({ title: 'Old', body })
     const update = (patch: { title?: string; body?: string; pinned?: boolean }) =>
       me.mutation(api.notes.update, { groupSlug, noteId, ...patch })
     expect(await me.query(api.notes.get, { groupSlug, noteId })).toMatchObject({
@@ -139,7 +141,7 @@ describe('the most a note holds', () => {
 
   test('a note over the limit can be deleted, restored and destroyed as it is', async () => {
     const { me, add, stored } = await seed()
-    const noteId = await add({ title: 'Old', body: 'a'.repeat(900_000) })
+    const noteId = await add({ title: 'Old', body: 'a'.repeat(LARGEST) })
     await me.mutation(api.notes.remove, { groupSlug, noteId })
     await me.mutation(api.notes.restore, { groupSlug, noteId })
     expect((await stored(noteId))?.deletedAt).toBeUndefined()
@@ -151,22 +153,18 @@ describe('the most a note holds', () => {
 
 describe('reads of a Group full of the longest notes', () => {
   const NOTES = 60
-  async function full({ filled = true, pinned = () => false } = {} as {
-    filled?: boolean
-    pinned?: (index: number) => boolean
-  }) {
+  async function full({
+    pinned = () => false,
+  }: { pinned?: (index: number) => boolean } = {}) {
     const seeded = await seed()
     const body = `kaart ${WIDE.repeat(NOTE_MAX_CHARS - 20)}`
     for (let index = 0; index < NOTES; index += 1)
-      await seeded.add(
-        {
-          title: `Kaart ${index}`,
-          body,
-          pinned: pinned(index),
-          updatedAt: index,
-        },
-        { filled },
-      )
+      await seeded.add({
+        title: `Kaart ${index}`,
+        body,
+        pinned: pinned(index),
+        updatedAt: index,
+      })
     return seeded
   }
 
@@ -177,8 +175,8 @@ describe('reads of a Group full of the longest notes', () => {
     ).rejects.toThrow(/Read too much data/)
   })
 
-  test.each([true, false])('list, listPinned, picker and search (filled: %s)', async (filled) => {
-    const { me } = await full({ filled, pinned: () => true })
+  test('list, listPinned, picker and search', async () => {
+    const { me } = await full({ pinned: () => true })
     for (const read of [
       () => me.query(api.notes.list, { groupSlug }),
       () => me.query(api.notes.listPinned, { groupSlug }),
@@ -250,7 +248,7 @@ test('search reads notes of 1 MiB, from before the limit', async () => {
   for (let index = 0; index < 30; index += 1)
     await add({
       title: `Kaart ${index}`,
-      body: 'a'.repeat(1_040_000),
+      body: 'a'.repeat(LARGEST),
       updatedAt: index,
     })
   for (const query of ['kaart', 'aart'])
@@ -283,7 +281,7 @@ describe('deleting a Group full of notes (APP-826)', () => {
       await seedMember(ctx, groupId, seeded.userId, 'member')
       await seedMember(ctx, groupId, bobId, 'admin')
       for (const author of [seeded.userId, bobId])
-        await ctx.db.insert('notes', {
+        await seedNote(ctx, {
           groupId,
           title: 'Kept',
           body: 'x',
@@ -305,18 +303,17 @@ describe('deleting a Group full of notes (APP-826)', () => {
   }
 
   type Households = Awaited<ReturnType<typeof households>>
-  const filled = { filled: true }
   const longest = async ({ add }: Households) => {
     for (let index = 0; index < 60; index += 1)
-      await add({ title: 'Kaart', body: WIDE.repeat(NOTE_MAX_CHARS - 5) }, filled)
+      await add({ title: 'Kaart', body: WIDE.repeat(NOTE_MAX_CHARS - 5) })
   }
   const older = async ({ add }: Households) => {
     for (let index = 0; index < 30; index += 1)
-      await add({ title: 'Kaart', body: 'a'.repeat(1_040_000) })
+      await add({ title: 'Kaart', body: 'a'.repeat(LARGEST) })
   }
   const short = async ({ add }: Households) => {
     for (let index = 0; index < 1_200; index += 1)
-      await add({ title: 'Kaart', body: 'x' }, filled)
+      await add({ title: 'Kaart', body: 'x' })
   }
   const deleteGroup = ({ me, groupId }: Households) =>
     me.mutation(api.groups.deleteGroup, { groupId })
@@ -347,7 +344,7 @@ describe('deleting a Group full of notes (APP-826)', () => {
 
   test('notes that fit one page go with the Group itself', async () => {
     const home = await households()
-    const noteId = await home.add({ title: 'Wifi', body: 'hunter2' }, filled)
+    const noteId = await home.add({ title: 'Wifi', body: 'hunter2' })
     await deleteGroup(home)
     expect(await home.stored(noteId)).toBe(null)
     expect(await settle(home.t)).toBe(0)
@@ -356,7 +353,7 @@ describe('deleting a Group full of notes (APP-826)', () => {
   test('a note waiting for its step is out of reach', async () => {
     const home = await households()
     await longest(home)
-    const noteId = await home.add({ title: 'Wifi', body: 'hunter2' }, filled)
+    const noteId = await home.add({ title: 'Wifi', body: 'hunter2' })
     await deleteGroup(home)
     expect(await home.stored(noteId)).not.toBe(null)
     await expect(
@@ -371,37 +368,5 @@ describe('deleting a Group full of notes (APP-826)', () => {
     ).toBe(null)
     await settle(home.t)
     expect(await home.stored(noteId)).toBe(null)
-  })
-})
-
-describe('migrations:backfillNoteSearchText', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-  })
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  test('names a note it cannot fill, and fills the rest of the page', async () => {
-    const { t, add, stored } = await seed()
-    const small = await add({ title: 'Small', body: 'x' })
-    const large = await add({ title: 'Large', body: 'a'.repeat(600_000) })
-    const over = await add({ title: 'Over', body: 'a'.repeat(150_000) })
-    migrations.register(t)
-    const before = await stored(large)
-    await t.mutation(internal.migrations.runAll, {})
-    await t.finishAllScheduledFunctions(vi.runAllTimers)
-    expect(
-      await t.query(internal.migrations.noteSearchReport, { cursor: null }),
-    ).toEqual({
-      missing: 0,
-      unfillable: [large],
-      cursor: null,
-    })
-    expect(await stored(large)).toEqual(before)
-    expect((await stored(small))?.searchText).toBe('Small\nx')
-    expect((await stored(over))?.searchText).toHaveLength(150_005)
-    expect(await stored(large)).not.toHaveProperty('searchText')
-    expect(getDocumentSize((await stored(large))!)).toBeLessThan(1024 ** 2)
   })
 })

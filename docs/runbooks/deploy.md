@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when deploying gather, changing deploy.yml or the deploy scripts, or adding reference data a deploy must seed.
-version: 5.0.0
+version: 5.1.0
 ---
 
 # Deploy
@@ -56,22 +56,17 @@ Both Convex dev and the production job run `scripts/run-migrations.sh` after
 deploy. Staging shares production's backend and skips this step.
 
 The script starts the internal `migrations:runAll` series and polls
-`migrations:status` for up to six minutes, including startup. The note check gets another two minutes. The Migrations table in the run
-summary shows each migration's state and processed count. If a batch fails,
+`migrations:status` for up to six minutes, including startup. The Migrations table in
+the run summary shows each migration's state and processed count. If a batch fails,
 is canceled or times out, the old Worker keeps serving against the new
 backend. Fix the cause and rerun the workflow on current main. The component
 resumes from its cursor and skips completed migrations.
 
-Until APP-804, each run also checks the notes in bounded pages. A stale or
-missing search field that fits fails verification. A note too large to hold
-the field stays unchanged and its ID appears under Unfillable notes. Shorten
-such notes in the app and check the next run before narrowing the schema.
-Keep the optional field and fallback indexes on rollback.
+With nothing in the series the step says so in the summary and starts nothing.
 
-If the check finds fillable notes after the migration succeeded, rerunning
-alone cannot repair them. Fix the write path or text derivation, append a
-newly named idempotent repair migration to the series and deploy it through
-the same workflow. The component skips names it has completed.
+Rerunning cannot repair rows a completed migration left wrong: the component
+skips names it has completed. Fix the cause, append a newly named idempotent
+repair migration to the series and deploy it through the same workflow.
 
 The manual `pnpm deploy:production` command skips migrations. Use the Deploy
 workflow on main for any release that needs a backfill.

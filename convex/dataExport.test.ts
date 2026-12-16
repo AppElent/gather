@@ -4,7 +4,7 @@ import {
   type GatherExport,
 } from '@gather/core/data-export'
 import { describe, expect, test } from 'vitest'
-import { testConvex } from '../test/convexHarness'
+import { seedNote, testConvex } from '../test/convexHarness'
 import { ENERGY_SECRETS, insertEnergyHousehold } from '../test/energyFixture'
 import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
@@ -291,11 +291,10 @@ async function household(t: Harness): Promise<Household> {
       previousDueDate: '2026-11-21',
       nextDueDate: '2026-11-28',
     })
-    const wifiNote = await ctx.db.insert('notes', {
+    const wifiNote = await seedNote(ctx, {
       groupId: household,
       title: 'Wifi',
       body: 'hunter2',
-      searchText: 'Wifi\nhunter2',
       createdBy: bob,
       updatedAt: 0,
     })
@@ -585,7 +584,7 @@ async function household(t: Harness): Promise<Household> {
     })
 
     // The allotment, Alice's alone.
-    await ctx.db.insert('notes', {
+    await seedNote(ctx, {
       groupId: allotment,
       title: 'Seeds',
       body: 'Beans in May',

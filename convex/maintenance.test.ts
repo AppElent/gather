@@ -2,7 +2,7 @@ import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
 import { convexTest } from 'convex-test'
 import { describe, expect, test } from 'vitest'
-import { alice as asAlice, bob as asBob, modules, seedMember, testConvex } from '../test/convexHarness'
+import { alice as asAlice, bob as asBob, modules, seedMember, seedNote, testConvex } from '../test/convexHarness'
 import { insertSite, seedEnergyGroups } from '../test/energyUsageFixture'
 import { api, internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
@@ -730,7 +730,7 @@ describe('mergeDuplicateUsers', () => {
         createdBy: dupe,
       })
       const rows = {
-        note: await ctx.db.insert('notes', {
+        note: await seedNote(ctx, {
           groupId,
           title: 'A note',
           body: '',

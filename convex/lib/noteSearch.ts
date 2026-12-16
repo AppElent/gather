@@ -9,7 +9,7 @@ import { indexSearch, normalized } from './searchText'
 
 /** Of the notes `search_text` matches without the title, a search answers this many. */
 const MAX_MATCHES = 100
-/** In all, with the title hits, the unfilled notes and the substring matches. */
+/** In all, with the title hits and the substring matches. */
 const MAX_ANSWER = 2 * MAX_MATCHES
 /**
  * How far one search reads in `search_text`, whatever it finds on the way:
@@ -17,16 +17,13 @@ const MAX_ANSWER = 2 * MAX_MATCHES
  */
 const MAX_CANDIDATES = 1000
 /**
- * The bytes one search reads of notes (APP-805): of `search_text`, of the
- * newest, and of each of the two old indexes. Each read ends with the note that
- * crosses its bound, at most 1 MiB, so a search stays under 13 MiB of a query's
- * 16; `search.group` reads its other types from what is left.
+ * The bytes one search reads of notes (APP-805): of `search_text` and of the
+ * newest. Each read ends with the note that crosses its bound, at most 1 MiB,
+ * so a search stays under 9 MiB of a query's 16; `search.group` reads its other
+ * types from what is left.
  */
 const CANDIDATE_BYTES = 4 * 1024 * 1024
 const RECENT_BYTES = 3 * 1024 * 1024
-const FALLBACK_BYTES = 1024 * 1024
-/** Read from each of the two old indexes until the narrow step (APP-701). */
-const FALLBACK_MATCHES = 50
 const RECENT_NOTES = 100
 const MIN_QUERY = 2
 
@@ -88,8 +85,8 @@ export async function insertNote(ctx: MutationCtx, note: NoteFields) {
  * already authorised it.
  *
  * A note from before the limit (APP-805) can be over it. Its text may stay as
- * it is, so it can be pinned; `searchText` is then left alone, because with it
- * the note may not fit in a document.
+ * it is, so it can be pinned; `searchText` is then left alone, so the note does
+ * not grow past what fits in a document.
  */
 export async function patchNote(
   ctx: MutationCtx,
@@ -133,45 +130,13 @@ async function textCandidates(
 }
 
 /**
- * The old path, for notes the backfill has not reached: they are not in
- * `search_text`. Goes with the narrow step that makes `searchText` required.
- */
-async function unfilledCandidates(
-  ctx: QueryCtx,
-  groupId: Id<'groups'>,
-  search: string,
-): Promise<Doc<'notes'>[]> {
-  if (search === '') return []
-  const [byTitle, byBody] = await Promise.all([
-    takeNotes(
-      ctx.db
-        .query('notes')
-        .withSearchIndex('search_title', (q) =>
-          q.search('title', search).eq('groupId', groupId),
-        ),
-      { count: FALLBACK_MATCHES, bytes: FALLBACK_BYTES },
-    ),
-    takeNotes(
-      ctx.db
-        .query('notes')
-        .withSearchIndex('search_body', (q) =>
-          q.search('body', search).eq('groupId', groupId),
-        ),
-      { count: FALLBACK_MATCHES, bytes: FALLBACK_BYTES },
-    ),
-  ])
-  return [...byTitle, ...byBody].filter((note) => note.searchText === undefined)
-}
-
-/**
  * The notes of one Group that contain every word of `text`, in the title, the
  * body, or across the two. The caller has already authorised the Group. Notes
  * whose title has every word come first, then the rest, each in the order
  * found, then the answer is cut at `MAX_ANSWER`, so a title hit is cut only
- * when that many have one. Behind the title hits the cut falls last on what
- * only the old indexes and the newest notes find (unfilled notes, and index
- * matches among the newest notes), then on the other `search_text` matches
- * (`MAX_MATCHES` of them stay), then on the substring matches (APP-806).
+ * when that many have one. Behind the title hits the cut falls last on the
+ * newest notes, then on the other `search_text` matches (`MAX_MATCHES` of them
+ * stay), then on the substring matches (APP-806).
  *
  * Two passes, merged, the first first:
  *
@@ -185,7 +150,7 @@ async function unfilledCandidates(
  *    index's other candidates: every word must be somewhere in the text, so
  *    "kaart" finds "wijnkaart". An index cannot do this, so older notes are
  *    reachable only by whole word or prefix. This pass also takes the words
- *    the indexes drop (past the 16th, 32 bytes or more) and a search with no
+ *    the index drops (past the 16th, 32 bytes or more) and a search with no
  *    word in it, such as an emoji.
  */
 export async function findNotes(
@@ -195,12 +160,11 @@ export async function findNotes(
 ): Promise<Doc<'notes'>[]> {
   if (text.trim().length < MIN_QUERY) return []
   const asked = indexSearch(text)
-  const { words, search, matches } = asked
+  const { words, matches } = asked
   // Every word, or the whole search when it has none (an emoji, "--").
   const needles = (words.length > 0 ? words : [text]).map(normalized)
-  const [byText, unfilled, recent] = await Promise.all([
+  const [byText, recent] = await Promise.all([
     textCandidates(ctx, groupId, asked),
-    unfilledCandidates(ctx, groupId, search),
     takeNotes(
       ctx.db
         .query('notes')
@@ -209,15 +173,8 @@ export async function findNotes(
       { count: RECENT_NOTES, bytes: RECENT_BYTES, live: true },
     ),
   ])
-  // One unfilled note can come from both of the old indexes. A deleted note is
-  // in Recently deleted only (APP-346).
-  const candidates = [
-    ...new Map(
-      [...byText, ...unfilled]
-        .filter((note) => note.deletedAt === undefined)
-        .map((note) => [note._id, note] as const),
-    ).values(),
-  ]
+  // A deleted note is in Recently deleted only (APP-346).
+  const candidates = byText.filter((note) => note.deletedAt === undefined)
   const titled = new Map<Id<'notes'>, boolean>()
   const inTitle = (note: Doc<'notes'>) => {
     let known = titled.get(note._id)
@@ -239,12 +196,11 @@ export async function findNotes(
   //
   //   tier  cut                     show
   //   0     title hits              title hits
-  //   1     unfilled index matches  unfilled index matches
-  //   2     the newest notes, newest  the newest notes the index matched
+  //   1     the newest notes, newest  the newest notes the index matched
   //         first, however they were
   //         found
-  //   3     `search_text` matches   `search_text` matches (`MAX_MATCHES`)
-  //   4     substring matches       substring matches, the newest included
+  //   2     `search_text` matches   `search_text` matches (`MAX_MATCHES`)
+  //   3     substring matches       substring matches, the newest included
   //
   // The newest notes are cut late because `search.group` filters on Who and When
   // after this, so one cut here cannot be found with them; the index ranks
@@ -262,12 +218,8 @@ export async function findNotes(
   const indexed = new Set(byIndex.map((note) => note._id))
   for (const note of byIndex) if (inTitle(note)) place(note, 0, 0)
   const bodyHits = byIndex.filter((note) => !inTitle(note))
-  for (const note of bodyHits)
-    if (note.searchText === undefined) place(note, 1, 1)
-  for (const note of bodyHits
-    .filter((note) => note.searchText !== undefined)
-    .slice(0, MAX_MATCHES))
-    place(note, recentRank.has(note._id) ? 2 : 3, 3)
+  for (const note of bodyHits.slice(0, MAX_MATCHES))
+    place(note, recentRank.has(note._id) ? 1 : 2, 2)
   // The substring pass: the newest notes, then the candidates the index did not
   // match. An index match cut above is not read back in, but a recent one is.
   for (const note of recent) {
@@ -275,19 +227,19 @@ export async function findNotes(
     const index = indexed.has(note._id) || matches(noteSearchText(note))
     if (!index && !contains(note)) continue
     if (inTitle(note)) place(note, 0, 0)
-    else place(note, 2, index ? 2 : 4)
+    else place(note, 1, index ? 1 : 3)
   }
   for (const note of candidates) {
     if (indexed.has(note._id) || !contains(note)) continue
     if (inTitle(note)) place(note, 0, 0)
-    else place(note, 4, 4)
+    else place(note, 3, 3)
   }
   const rank = (id: Id<'notes'>) => recentRank.get(id) ?? 0
   const kept = [...placed.values()]
     .sort(
       (a, b) =>
         a.cut - b.cut ||
-        (a.cut === 2 ? rank(a.note._id) - rank(b.note._id) : a.seq - b.seq),
+        (a.cut === 1 ? rank(a.note._id) - rank(b.note._id) : a.seq - b.seq),
     )
     .slice(0, MAX_ANSWER)
   return kept

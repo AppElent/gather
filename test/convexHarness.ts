@@ -2,6 +2,7 @@ import type { WithoutSystemFields } from 'convex/server'
 import { convexTest } from 'convex-test'
 import type { Doc, Id } from '../convex/_generated/dataModel'
 import type { MutationCtx } from '../convex/_generated/server'
+import { noteSearchText } from '../convex/lib/noteSearch'
 import schema from '../convex/schema'
 
 // convex-test discovers Convex function modules by globbing for them, and its
@@ -72,4 +73,15 @@ export async function seedMember(
   role: Doc<'memberships'>['role'] = 'member',
 ): Promise<Id<'memberships'>> {
   return await ctx.db.insert('memberships', { groupId, userId, role })
+}
+
+/** A note row straight into the table, past the limit on its length. */
+export async function seedNote(
+  ctx: Pick<MutationCtx, 'db'>,
+  note: Omit<WithoutSystemFields<Doc<'notes'>>, 'searchText'>,
+): Promise<Id<'notes'>> {
+  return await ctx.db.insert('notes', {
+    ...note,
+    searchText: noteSearchText(note),
+  })
 }

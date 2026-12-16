@@ -1,20 +1,19 @@
 /**
  * Every note write keeps `searchText` in step with title and body (APP-701).
- * The field is optional in the schema, so the compiler cannot say who forgets
- * it: each path is run here, and a new one around `lib/noteSearch.ts` fails
- * the last test.
+ * The schema requires the field on an insert, but the compiler cannot say who
+ * patches a note and leaves it stale: each path is run here, and a new one
+ * around `lib/noteSearch.ts` fails the last test.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import migrations from '@convex-dev/migrations/test'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import {
   alice as asAlice,
   seedGroup,
   seedMember,
   testConvex,
 } from '../test/convexHarness'
-import { api, internal } from './_generated/api'
+import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { applySample, ensureSeedUser } from './lib/seed/apply'
 
@@ -65,25 +64,6 @@ describe('a note write sets searchText', () => {
     expect(await stored(noteId)).toBe(expected)
   })
 
-  test('notes.update on a note the backfill has not reached', async () => {
-    const { t, me, stored, groupId, userId } = await seed()
-    const noteId = await t.run((ctx) =>
-      ctx.db.insert('notes', {
-        groupId,
-        title: 'Wifi',
-        body: 'hunter2',
-        createdBy: userId,
-        updatedAt: 1,
-      }),
-    )
-    await me.mutation(api.notes.update, {
-      groupSlug: SLUG,
-      noteId,
-      body: 'changed',
-    })
-    expect(await stored(noteId)).toBe('Wifi\nchanged')
-  })
-
   test('the Sample household', async () => {
     const t = testConvex()
     const notes = await t.run(async (ctx) => {
@@ -96,7 +76,7 @@ describe('a note write sets searchText', () => {
       expect(note.searchText).toBe(`${note.title}\n${note.body}`)
   })
 
-  test('only lib/noteSearch.ts and the backfill write a note', () => {
+  test('only lib/noteSearch.ts writes a note', () => {
     const root = path.dirname(new URL(import.meta.url).pathname)
     const sources = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -115,7 +95,7 @@ describe('a note write sets searchText', () => {
     const writers = sources(root)
       .filter((file) => write.test(readFileSync(file, 'utf8')))
       .map((file) => path.relative(root, file))
-    expect(writers.sort()).toEqual(['lib/noteSearch.ts', 'migrations.ts'])
+    expect(writers.sort()).toEqual(['lib/noteSearch.ts'])
   })
 })
 
@@ -125,66 +105,4 @@ test('the deprecated notes.list does not answer searchText', async () => {
   const [note] = await me.query(api.notes.list, { groupSlug: SLUG })
   expect(note).toMatchObject({ title: 'a', body: 'b' })
   expect(note).not.toHaveProperty('searchText')
-})
-
-describe('migrations:backfillNoteSearchText', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-  })
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  async function legacyNotes(count: number) {
-    const seeded = await seed()
-    await seeded.t.run(async (ctx) => {
-      for (let index = 0; index < count; index += 1)
-        await ctx.db.insert('notes', {
-          groupId: seeded.groupId,
-          title: `Note ${index}`,
-          body: `Body ${index}`,
-          createdBy: seeded.userId,
-          updatedAt: index,
-        })
-    })
-    const all = () => seeded.t.run((ctx) => ctx.db.query('notes').collect())
-    return { t: seeded.t, all }
-  }
-
-  test('resumes across batches, repairs stale text and skips completed work', async () => {
-    const { t, all } = await legacyNotes(12)
-    migrations.register(t)
-    await t.run(async (ctx) => {
-      const first = await ctx.db.query('notes').first()
-      if (first) await ctx.db.patch(first._id, { searchText: 'stale' })
-    })
-    const before = await all()
-    const { runAll, status, noteSearchReport } = internal.migrations
-    expect(await t.query(noteSearchReport, { cursor: null })).toEqual({
-      missing: 12,
-      unfillable: [],
-      cursor: null,
-    })
-    expect(await all()).toEqual(before)
-    await t.mutation(runAll, {})
-    await t.finishAllScheduledFunctions(vi.runAllTimers)
-    const once = await all()
-    expect(once).toEqual(
-      before.map((note) => ({
-        ...note,
-        searchText: `${note.title}\n${note.body}`,
-      })),
-    )
-    expect(await t.query(status, {})).toMatchObject([
-      { state: 'success', isDone: true, processed: 12 },
-    ])
-    await t.mutation(runAll, {})
-    await t.finishAllScheduledFunctions(vi.runAllTimers)
-    expect(await all()).toEqual(once)
-    expect(await t.query(noteSearchReport, { cursor: null })).toEqual({
-      missing: 0,
-      unfillable: [],
-      cursor: null,
-    })
-  })
 })
