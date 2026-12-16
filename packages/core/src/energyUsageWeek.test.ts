@@ -27,6 +27,7 @@ function part(changes: Record<string, unknown> = {}) {
       solarKwh: null as number | null,
       gasM3: null as number | null,
       consumptionKwh: 6,
+      solarUnmeasured: false,
       estimated: false,
       daysWithData: 1,
       firstDay: '2026-11-30' as string | null,
@@ -59,6 +60,7 @@ describe('a week over two months', () => {
       ...part({
         gasM3: 2,
         estimated: true,
+        solarUnmeasured: true,
         firstDay: '2026-12-01',
         lastDay: '2026-12-02',
         daysWithData: 2,
@@ -77,6 +79,7 @@ describe('a week over two months', () => {
       solarKwh: null,
       gasM3: 2,
       estimated: true,
+      solarUnmeasured: true,
       daysWithData: 3,
       firstDay: '2026-11-30',
       lastDay: '2026-12-02',

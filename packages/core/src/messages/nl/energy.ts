@@ -191,6 +191,37 @@ export const energy = {
     fixedOnly: 'Alleen vaste kosten, zonder verbruik.',
     vatNote: 'Bedragen inclusief btw en energiebelasting.',
   },
+  supplierPicker: {
+    rateError: 'De tarieven zijn niet bereikbaar. Probeer het opnieuw of vul ze zelf in.',
+    unnamed: 'Geen leverancier ingevuld op dit contract',
+    newRates: 'Nieuwe leverancier of nieuwe tarieven?',
+
+    pick: 'Kies je leverancier',
+    search: 'Zoek een leverancier',
+    other: 'Andere leverancier',
+    cancel: 'Annuleer',
+    retry: 'Opnieuw proberen',
+    none: 'Geen leveranciers gevonden',
+    loading: 'Tarieven ophalen…',
+    unavailable:
+      'De lijst is nu niet te bereiken. epexprijzen.nl reageerde niet. Je kunt de bedragen zelf invullen.',
+    invalid:
+      'We konden de gegevens van epexprijzen.nl niet lezen. Vul de bedragen zelf in.',
+    manual:
+      'Vul de stroomtarieven zonder btw in. Deel bedragen inclusief 21% btw door 1,21.',
+    multiplier:
+      '{name} vermenigvuldigt de marktprijs met {factor}. Gather telt alleen vaste bedragen op. Typ de bedragen zelf.',
+    source:
+      '{name} via epexprijzen.nl op {date}. Inkoopvergoeding €{markup} en energiebelasting €{tax} per kWh zijn inclusief 21% btw. De velden hieronder zijn exclusief btw. Nog niet bewaard.',
+    changed: 'Aangepast. Bij {name} was het €{amount} per kWh.',
+    restore: 'Terugzetten',
+    switching: 'Overgestapt naar {name} of nieuwe tarieven gekregen?',
+    edit: 'Nee, dit contract aanpassen',
+    warning: 'Aanpassen verandert ook eerdere maanden vanaf {date}.',
+    previous: 'Vorige energiebelasting €{amount} per kWh.',
+    hint: 'Kies je leverancier bij een dynamisch contract om de inkoopvergoeding en energiebelasting in te vullen.',
+    tibber: 'Tibber geeft je contractprijs zelf.',
+  },
   contract: {
     title: 'Contract',
     kindLabel: 'Soort contract',
@@ -287,6 +318,8 @@ export const energy = {
     noHours:
       'Meterstanden geven een schatting per dag, dus er is geen verbruik per uur. Koppel Home Assistant voor uren.',
     estimatedNote: 'Geschat uit meterstanden: het verschil verdeeld over de dagen ertussen.',
+    solarUnmeasuredNote:
+      'Op dagen zonder meting van je zonnepanelen telt alleen stroom van het net mee. De zonnestroom die je zelf gebruikte ontbreekt dan.',
     socTitle: 'Laadstand vandaag',
     socNow: 'nu {percent}%',
     socLabel: 'Laadstand van de batterij op {date}, van {low}% tot {high}%.',
@@ -777,8 +810,6 @@ export const energy = {
     energyzero: 'Marktprijs per kwartier. Geen sleutel nodig.',
     entsoe: 'Officiële Europese marktprijs. Eigen token.',
     tibber: 'Je eigen contractprijs. Eigen API-sleutel.',
-    more: 'Meer leveranciers',
-    moreSub: 'Volgen later',
     entsoeHeading: 'ENTSO-E token',
     tibberHeading: 'Tibber API-sleutel',
     key: 'Sleutel',

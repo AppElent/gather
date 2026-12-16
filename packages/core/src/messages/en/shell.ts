@@ -8,6 +8,12 @@
  * true the first time the layout moves.
  */
 export const shell = {
+  routeLoad: {
+    title: 'This page couldn’t load',
+    pending: 'You have unsaved changes in Notes. Keep this tab open and use your browser’s Back button to return to your note. Check your connection and wait for your changes to save before reloading.',
+    retry: 'Check your connection and reload the page. If it still won’t load, use your browser’s Back button and try again later.',
+  },
+
   /**
    * The menu behind the account button at the bottom of the sidebar, and the
    * round one at the top of a phone-width page. There is no topbar: what it

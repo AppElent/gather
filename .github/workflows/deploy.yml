@@ -2,10 +2,7 @@ name: Deploy
 
 # A merge to main: checks → staging → production → preview app update
 # (ADR 0044, the release standard). Production deploys the commit staging just
-# ran, through the same steps, once staging's smoke check passed. There is no
-# click and no reviewer: the gate is the merge, which the manager asks the owner
-# about on a decision card when a change is `high` or could block installed app
-# builds (RUNBOOK).
+# ran, through the same steps, once staging's smoke check passed.
 #
 # Staging is a frontend on the production Convex deployment (ADR 0039): only
 # the production job changes the backend, a few minutes after staging's Worker.
@@ -15,6 +12,10 @@ name: Deploy
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'designs/**'
+      - 'docs/**'
+      - '*.md'
   workflow_dispatch:
 
 # One Deploy run at a time, in the order they started, so an older merge can
