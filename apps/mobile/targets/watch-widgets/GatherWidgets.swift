@@ -82,8 +82,10 @@ struct NotPairedView: View {
     switch family {
     case .accessoryRectangular:
       VStack(alignment: .leading, spacing: 1) {
-        Text("Open Gather on your iPhone").font(.headline).widgetAccentable()
-        Text("Your watch then pairs by itself.").foregroundStyle(WidgetTheme.muted)
+        Text("Open Gather on your iPhone")
+          .font(.headline).lineLimit(1).minimumScaleFactor(0.7).widgetAccentable()
+        Text("Your watch then pairs by itself.")
+          .font(.caption).lineLimit(2).minimumScaleFactor(0.8).foregroundStyle(WidgetTheme.muted)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     case .accessoryInline:
