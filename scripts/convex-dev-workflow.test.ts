@@ -145,3 +145,132 @@ describe('convex-dev.yml', () => {
     )
   })
 })
+
+describe('deploy migrations', () => {
+  it('runs the same script after each backend push, before production seeds and never on staging', () => {
+    const web = read('.github/workflows/deploy-web.yml')
+    const step = 'run: bash scripts/run-migrations.sh'
+    expect(workflow).toContain('- "scripts/run-migrations.sh"')
+    expect(workflow.indexOf(step)).toBeGreaterThan(
+      workflow.indexOf('run: pnpm exec convex deploy'),
+    )
+    expect(web).toContain(`- name: Run migrations
+        if: inputs.environment == 'production'
+        timeout-minutes: 9
+        ${step}`)
+    expect(web.indexOf(step)).toBeGreaterThan(
+      web.indexOf('pnpm exec convex deploy'),
+    )
+    expect(web.indexOf(step)).toBeLessThan(
+      web.indexOf('pnpm exec convex run seed:'),
+    )
+  })
+
+  it.each([
+    ['failed', 0],
+    ['canceled', 0],
+    ['inProgress', 0],
+    ['success', 1],
+    ['success', 0],
+  ] as const)(
+    'handles %s with %i missing notes without printing raw errors',
+    (state, missing) => {
+      const dir = mkdtempSync(join(tmpdir(), 'deploy-migrations-'))
+      const summary = join(dir, 'summary.md')
+      writeFileSync(
+        join(dir, 'pnpm'),
+        `#!/usr/bin/env bash
+case "$4" in
+  migrations:runAll) touch "$RUNNER_TEMP/started"; echo private ;;
+  migrations:status)
+    state=${state === 'inProgress' ? 'inProgress' : 'unknown'}
+    if [ -f "$RUNNER_TEMP/started" ]; then state=${state}; fi
+    echo '[{"name":"migrations:backfillNoteSearchText","state":"'"$state"'","processed":7,"isDone":true,"error":"private"}]' ;;
+  migrations:noteSearchReport)
+    case "$5" in
+      '{"cursor":null}') echo '{"missing":0,"cursor":"next","unfillable":["abc123"]}' ;;
+      '{"cursor":"next"}') echo '{"missing":${missing},"cursor":null,"unfillable":["xyz456"]}' ;;
+      *) exit 9 ;;
+    esac ;;
+  *) exit 9 ;;
+esac
+`,
+        { mode: 0o755 },
+      )
+      const result = run(read('scripts/run-migrations.sh'), {
+        PATH: `${dir}:${process.env.PATH}`,
+        RUNNER_TEMP: dir,
+        GITHUB_STEP_SUMMARY: summary,
+        MIGRATION_TIMEOUT: '10',
+        MIGRATION_POLL: state === 'inProgress' ? '20' : '0',
+      })
+      const ok = state === 'success' && missing === 0
+      expect(result.status, result.stderr).toBe(ok ? 0 : 1)
+      const report = readFileSync(summary, 'utf8')
+      expect(report + result.stdout + result.stderr).not.toContain('private')
+      expect(report).toContain(
+        `migrations:backfillNoteSearchText | ${state} | 7`,
+      )
+      if (ok) {
+        expect(report).toContain('abc123')
+        expect(report).toContain('xyz456')
+        expect(report).toContain('Total: 2')
+      } else expect(result.stdout).toMatch(/::error::.*backfillNoteSearchText/)
+    },
+  )
+})
+
+describe('migration recovery', () => {
+  it.each([
+    ['failed', 'failed', 1],
+    ['inProgress', 'unknown', 0],
+    ['unknown', 'changed', 1],
+  ] as const)('checks the transition from %s to %s', (before, after, exit) => {
+    const dir = mkdtempSync(join(tmpdir(), 'resume-migrations-'))
+    const summary = join(dir, 'summary.md')
+    writeFileSync(join(dir, 'pnpm'), `#!/usr/bin/env bash
+starts="$RUNNER_TEMP/starts"
+case "$4" in
+  migrations:runAll) echo start >> "$starts" ;;
+  migrations:status)
+    name=migrations:backfillNoteSearchText
+    state=${before}
+    if [ -f "$starts" ]; then state=${after}; fi
+    if [ "$state" = changed ]; then name=migrations:another; fi
+    if [ -f "$starts" ] && [ "$(wc -l < "$starts")" -eq 2 ]; then state=success; fi
+    echo '[{"name":"'"$name"'","state":"'"$state"'","processed":1,"isDone":true}]' ;;
+  migrations:noteSearchReport) echo '{"missing":0,"cursor":null,"unfillable":[]}' ;;
+  *) exit 9 ;;
+esac
+`, { mode: 0o755 })
+    const result = run(read('scripts/run-migrations.sh'), {
+      PATH: `${dir}:${process.env.PATH}`,
+      RUNNER_TEMP: dir,
+      GITHUB_STEP_SUMMARY: summary,
+      MIGRATION_STALE: '0',
+      MIGRATION_POLL: '0',
+      MIGRATION_TIMEOUT: '3',
+    })
+    expect(result.status, result.stderr).toBe(exit)
+    if (after === 'changed') expect(result.stdout).toContain('migrations:another')
+    else if (exit) expect(result.stdout).toContain('unchanged')
+    else expect(readFileSync(summary, 'utf8')).toContain('success')
+  })
+})
+
+it('names the migration when the first status call stalls', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'blocked-migration-'))
+  const summary = join(dir, 'summary.md')
+  writeFileSync(join(dir, 'pnpm'), '#!/usr/bin/env bash\nexec sleep 30\n', {
+    mode: 0o755,
+  })
+  const result = run(read('scripts/run-migrations.sh'), {
+    PATH: `${dir}:${process.env.PATH}`,
+    RUNNER_TEMP: dir,
+    GITHUB_STEP_SUMMARY: summary,
+    MIGRATION_TIMEOUT: '1',
+  })
+  expect(result.status).toBe(1)
+  expect(result.stdout).toMatch(/::error::.*backfillNoteSearchText/)
+  expect(readFileSync(summary, 'utf8')).toContain('backfillNoteSearchText')
+})

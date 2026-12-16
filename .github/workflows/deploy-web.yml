@@ -1,7 +1,7 @@
 name: Deploy web
 
 # One web target, called by deploy.yml for `staging` and then `production`.
-# Production: Convex functions, the Catalog seeds, then the Worker, so the
+# Production: Convex functions, migrations, the Catalog seeds, then the Worker, so the
 # backend is complete before the new frontend can be reached. Staging is a
 # frontend on the production Convex deployment (ADR 0039): it builds against the
 # production URL and ships only its Worker. Each target ends with a smoke check
@@ -106,6 +106,11 @@ jobs:
           pnpm exec convex deploy \
             --cmd-url-env-var-name CONVEX_URL \
             --cmd 'VITE_CONVEX_URL=$CONVEX_URL pnpm build'
+
+      - name: Run migrations
+        if: inputs.environment == 'production'
+        timeout-minutes: 9
+        run: bash scripts/run-migrations.sh
 
       # Convex has no post-deploy hook outside previews, so the Catalog seeds are
       # separate steps. They run before the Worker flips, so the backend is
