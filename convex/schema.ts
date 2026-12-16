@@ -109,6 +109,7 @@ export default defineSchema({
     clerkUpdatedAt: v.number(),
   }).index('by_clerkId', ['clerkId']),
   users: defineTable({
+    compatFixture: v.optional(v.string()),
     clerkId: v.string(),
     name: v.string(),
     email: v.string(),
