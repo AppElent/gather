@@ -7,8 +7,13 @@ struct RootView: View {
 
   var body: some View {
     content
-      .onChange(of: scenePhase) { _, phase in
-        if phase == .active { Task { await store.refresh() } }
+      // Launch: the next key check, also after an update (APP-1193).
+      .task { BackgroundCheck.schedule(holdsKey: store.holdsKey) }
+      // `initial`: a launch straight to the front refreshes too. A
+      // background wake stays off screen, so only its own check runs.
+      .onChange(of: scenePhase, initial: true) { _, phase in
+        store.sceneChanged(to: phase)
+        if phase == .active { BackgroundCheck.schedule(holdsKey: store.holdsKey) }
       }
       // A tapped widget (APP-1102): the start list opens what it names.
       // Only while paired: a link kept until a later pairing would open a
@@ -84,7 +89,7 @@ struct ErrorScreen: View {
         Text("Gather could not reach your group.")
           .font(.system(size: 12)).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
         Button {
-          Task { await store.refresh() }
+          Task { await store.refresh(force: true) }
         } label: {
           Text("Try again").frame(maxWidth: .infinity, minHeight: Theme.minTarget)
         }

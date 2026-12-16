@@ -1,6 +1,12 @@
 import type { shell as enShell } from '../en/shell'
 
 export const shell = {
+  routeLoad: {
+    title: 'Deze pagina kon niet worden geladen',
+    pending: 'Je hebt niet-opgeslagen wijzigingen in Notities. Houd dit tabblad open en ga met de terugknop van je browser terug naar je notitie. Controleer je verbinding en wacht tot je wijzigingen zijn opgeslagen voordat je de pagina opnieuw laadt.',
+    retry: 'Controleer je verbinding en laad de pagina opnieuw. Lukt het nog steeds niet? Ga terug met de terugknop van je browser en probeer het later opnieuw.',
+  },
+
   accountMenu: {
     label: 'Accountmenu',
     named: '{name}, accountmenu',

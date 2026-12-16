@@ -37,22 +37,53 @@ final class WatchStore: ObservableObject {
   /// The electricity prices' copy the widget reads too: the Energy screen and
   /// its start-list summary draw it (APP-1192).
   @Published private(set) var energy: EnergyCopy?
+  /// Each Module's last answer from the server and when it was asked for,
+  /// so an open Module screen draws one the store's own refresh fetched
+  /// instead of fetching it again on coming back to the front (APP-1193).
+  @Published private(set) var fetched: [String: FetchedAnswer] = [:]
+
+  struct FetchedAnswer: Equatable {
+    let snapshot: Snapshot
+    let askedAt: Date
+  }
 
   let shop = ShopSearch()
   private var pairing: Pairing?
   private let cache: SnapshotCache
-  private let outbox: Outbox
+  // Its protected file cannot be read before the first unlock.
+  private let outboxFile: URL
+  private lazy var outbox = Outbox(file: outboxFile)
   private let transport: HTTPTransport
   private let monitor = NWPathMonitor()
-  private var refreshing = false
+  /// The refresh that runs now, so a background wake can wait for it.
+  private var running: Task<Void, Never>?
   /// A refresh asked for while one ran: it runs once more after it.
   private var refreshAgain = false
+  /// That later refresh fetches every answer ("Try again" asked meanwhile).
+  private var forceAgain = false
+  /// The Keychain was locked when the app started (a background wake before
+  /// the first unlock): the key may be there, so nothing was wiped, and the
+  /// next refresh reads it again.
+  private var keyLocked: Bool
   /// Moves on every new key and every wipe. Work that started under another
   /// pairing drops its answer instead of caching, showing or wiping with it.
   private var epoch = 0
   private var pausedUntil: Date?
   /// The last pairing change, so a background wake can wait for it.
   private var pairingWork: Task<Void, Never>?
+  /// Reading the copies on launch. Launch only reads: the network waits for
+  /// the scene to become active, or a background check (APP-1193).
+  private var hydration: Task<Void, Never>?
+  /// The scene is on screen. Only then may a refresh flush the outbox or
+  /// fetch under the foreground rule; a background wake never does.
+  private var isActive = false
+  /// A pairing the phone handed over while the Keychain was locked (a wake
+  /// before the first unlock): handled once the stored key can be read, so
+  /// the same key is never taken for a new one and wipes nothing.
+  private var deferredPairing: Pairing?
+  /// Every row of the last `modules` answer, kept with each answer fetched
+  /// under it (`Snapshot.listedAs`).
+  private var listing: [String: ModuleEntry] = [:]
 
   /// A hash of the key the server refused. The phone's last context still
   /// holds that key and WatchConnectivity hands it over on every launch, so
@@ -68,8 +99,14 @@ final class WatchStore: ObservableObject {
     // The copies live in the App Group, where the widgets read them (APP-1102).
     // A build without the group keeps them in its own folder; widgets then
     // show "not paired".
-    let paired = KeyStore.load()
+    var paired = KeyStore.load()
+    // A previous process may have stopped between marking and deleting the key.
+    if let key = paired?.key, Self.hash(key) == UserDefaults.standard.string(forKey: Self.revokedKey) {
+      KeyStore.delete()
+      paired = nil
+    }
     let unpaired = paired == nil && KeyStore.isAbsent()
+    keyLocked = paired == nil && !unpaired
     if let shared = AppGroup.snapshotsDirectory(bundle: Bundle.main.bundleIdentifier) {
       cache = SnapshotCache(directory: shared)
       // One-shot (docs/migrations/README.md, `watch legacy snapshots`): copies
@@ -83,13 +120,12 @@ final class WatchStore: ObservableObject {
     } else {
       cache = SnapshotCache(directory: legacy)
     }
-    outbox = Outbox(file: support.appendingPathComponent("outbox.json"))
+    outboxFile = support.appendingPathComponent("outbox.json")
     self.transport = transport
     pairing = paired
     phase =
       pairing != nil ? .ready : UserDefaults.standard.string(forKey: Self.revokedKey) != nil ? .revoked : .notPaired
     groupName = pairing?.groupName
-    if paired != nil { shop.restore() }
     if unpaired {
       // No key, yet copies may remain (an older build stopped mid-wipe):
       // nothing of a Group outlives its key. A pairing waits for it.
@@ -99,7 +135,7 @@ final class WatchStore: ObservableObject {
         reloadWidgets()
       }
     }
-    Task { await loadCopies() }
+    if paired != nil { hydration = Task { await loadCopies() } }
     watchNetwork()
   }
 
@@ -144,9 +180,19 @@ final class WatchStore: ObservableObject {
     case .ignored:
       return
     case .unpaired:
+      deferredPairing = nil
       let asked = epoch
       after { await self.wipe(phase: .notPaired, asked: asked) }
     case .paired(let next):
+      readLockedKey()
+      // WatchConnectivity replays the phone's last context on every launch,
+      // also before the first unlock: with the key unreadable, even the same
+      // key would look new and wipe. It waits until the key can be read.
+      if keyLocked {
+        deferredPairing = next
+        return
+      }
+      deferredPairing = nil
       if next == pairing { return }
       if Self.hash(next.key) == UserDefaults.standard.string(forKey: Self.revokedKey) { return }
       let sameKey = next.key == pairing?.key
@@ -168,6 +214,7 @@ final class WatchStore: ObservableObject {
           return
         }
         UserDefaults.standard.removeObject(forKey: Self.revokedKey)
+        keyLocked = false
         pairing = next
         groupName = next.groupName ?? groupName
         if !sameKey {
@@ -175,36 +222,114 @@ final class WatchStore: ObservableObject {
           Haptics.paired()
         }
         modules = visible(modules)
+        BackgroundCheck.schedule(holdsKey: true)
         // Outside the chain: a background wake waits for the key, not the network.
-        Task { await refresh() }
+        // A new key starts without copies; the same key again keeps fresh ones.
+        // Off screen it runs as a background check: no outbox, stale answers only.
+        Task { await refresh(isActive ? .foreground : .background, force: false) }
       }
     }
   }
 
   // MARK: - Refresh
 
-  /// Sends the outbox, then reads the start list. Called on launch, when the
-  /// app comes to the front, on reconnect, and by "Try again".
-  func refresh() async {
-    if refreshing {
-      refreshAgain = true
-      return
+  /// Sends the outbox, reads the start list, then the widgets' answers that
+  /// are stale or changed (`RefreshPlan`, APP-1193). Called when the scene
+  /// becomes active, on reconnect while it is, and by "Try again" (`force`:
+  /// every answer again).
+  func refresh(force: Bool = false) async {
+    await refresh(.foreground, force: force)
+  }
+
+  /// The scene's phase, from `RootView`. Becoming active refreshes; a
+  /// background wake never comes here, so it never flushes the outbox.
+  func sceneChanged(to phase: ScenePhase) {
+    isActive = phase == .active
+    guard isActive else { return }
+    Task { await refresh() }
+  }
+
+  /// A background app refresh (APP-1193): reads the start list, which also
+  /// checks the key, and the widgets' stale answers. A 401 or 403 wipes as
+  /// on the front, and the wake ends only once the widgets lost the data.
+  func checkInBackground() async {
+    await settle()
+    // A slow network can exhaust the wake. Reserve the next one first.
+    BackgroundCheck.schedule(holdsKey: holdsKey, replacing: true)
+    await refresh(.background, force: false)
+    await settle()
+    NSLog("[watch] key check ran: \(pairing == nil ? "no key" : "paired")")
+    BackgroundCheck.schedule(holdsKey: holdsKey)
+  }
+
+  /// Whether a background check has a key to check: a locked Keychain may
+  /// hold one. Unpaired or revoked, there is none.
+  var holdsKey: Bool {
+    pairing != nil || (keyLocked && !KeyStore.isAbsent())
+  }
+
+  private func refresh(_ run: RefreshRun, force: Bool) async {
+    readLockedKey()
+    // The copies on screen first, so an older copy never replaces this answer.
+    await hydration?.value
+    if let running {
+      if run == .foreground {
+        refreshAgain = true
+        forceAgain = forceAgain || force
+      }
+      return await running.value
+    }
+    if let deferred = deferredPairing, !keyLocked {
+      deferredPairing = nil
+      receive(.paired(deferred))
     }
     guard let pairing else { return }
     if let pausedUntil, pausedUntil > Date() { return }
-    refreshing = true
-    await refresh(pairing)
-    refreshing = false
+    let started = epoch
+    let task = Task {
+      guard self.epoch == started else { return }
+      await self.refresh(pairing, run: run, force: force)
+    }
+    running = task
+    await task.value
+    running = nil
     if refreshAgain {
+      let force = forceAgain
       refreshAgain = false
-      await refresh()
+      forceAgain = false
+      await refresh(.foreground, force: force)
     }
   }
 
-  private func refresh(_ pairing: Pairing) async {
+  /// The key a locked Keychain hid at launch, once it is readable. Only while
+  /// no pairing change happened since: a later key or wipe owns the state.
+  private func readLockedKey() {
+    guard keyLocked, pairing == nil, epoch == 0, pairingWork == nil else { return }
+    guard let stored = KeyStore.load() else {
+      if KeyStore.isAbsent() { keyLocked = false }
+      return
+    }
+    keyLocked = false
+    if Self.hash(stored.key) == UserDefaults.standard.string(forKey: Self.revokedKey) {
+      // The previous process marked the key before it could finish wiping.
+      let asked = epoch
+      after { await self.wipe(phase: .revoked, asked: asked) }
+      return
+    }
+    pairing = stored
+    groupName = stored.groupName
+    phase = .ready
+    hydration = Task { await loadCopies() }
+  }
+
+  private func refresh(_ pairing: Pairing, run: RefreshRun, force: Bool) async {
     let started = epoch
     let client = WatchClient(pairing: pairing, transport: transport)
-    if await flush(client) == .keyRevoked { return await wipe(phase: .revoked) }
+    // The background reads `modules` first and nothing else it need not.
+    if run == .foreground, let error = await flush(client) {
+      if error == .keyRevoked { return await settle() }
+      if case .rateLimited = error { return }
+    }
     guard epoch == started else { return }
     do {
       let data = try await client.get("modules")
@@ -217,9 +342,13 @@ final class WatchStore: ObservableObject {
       isOffline = false
       failedWithoutCopy = false
       phase = .ready
-      await refreshWidgets(list, started: started)
+      await refreshWidgets(list, run: run, force: force, started: started)
     } catch let error as WatchAPIError {
-      if epoch == started { handle(error) }
+      if epoch == started {
+        handle(error)
+        // Awaited, so a background wake ends only after the wipe.
+        if RefreshPlan.action(for: error) == .wipe { await settle() }
+      }
     } catch {
       if epoch == started { handle(.failed(status: 0)) }
     }
@@ -240,7 +369,11 @@ final class WatchStore: ObservableObject {
 
   private func fetch(_ id: String, path: String, versions: ClosedRange<Int>) async throws -> Snapshot {
     if let running = inFlight[id], running.epoch == epoch { return try await running.task.value }
-    let task = Task { try await self.load(id, path: path, versions: versions) }
+    let started = epoch
+    let task = Task {
+      guard self.epoch == started else { throw CancellationError() }
+      return try await self.load(id, path: path, versions: versions)
+    }
     inFlight[id] = (epoch, task)
     defer { if inFlight[id]?.task == task { inFlight[id] = nil } }
     return try await task.value
@@ -249,12 +382,17 @@ final class WatchStore: ObservableObject {
   private func load(_ id: String, path: String, versions: ClosedRange<Int>) async throws -> Snapshot {
     guard let pairing else { throw WatchAPIError.keyRevoked }
     let started = epoch
+    // The row this answer is asked under, taken before the call: a `modules`
+    // answer that lands meanwhile may list newer counts than this answer
+    // holds, and a later refresh must still see that change (APP-1193).
+    let listedAs = listing[id]
+    let asked = Date()
     do {
       let data = try await WatchClient(pairing: pairing, transport: transport).get(path)
       guard epoch == started else { throw CancellationError() }
       let version = Self.answerVersion(data) ?? versions.lowerBound
       guard versions.contains(version) else { throw WatchAPIError.failed(status: 200) }
-      try? await cache.save(id, version: version, data: data)
+      try? await cache.save(id, version: version, data: data, listedAs: listedAs)
       guard epoch == started else { throw CancellationError() }
       if id == "cards", let chosen = shop.cardID,
         let answer = try? JSONDecoder().decode(CardsAnswer.self, from: data),
@@ -263,7 +401,8 @@ final class WatchStore: ObservableObject {
         shop.clear()
       }
       isOffline = false
-      let snapshot = Snapshot(data: data, version: version, fetchedAt: Date())
+      let snapshot = Snapshot(data: data, version: version, fetchedAt: Date(), listedAs: listedAs)
+      fetched[id] = FetchedAnswer(snapshot: snapshot, askedAt: asked)
       if id == SharedSnapshot.energy { energy = Self.energyCopy(snapshot) ?? energy }
       return snapshot
     } catch let error as WatchAPIError {
@@ -275,15 +414,30 @@ final class WatchStore: ObservableObject {
   // MARK: - Widgets
 
   /// After the start list, the answers the widgets read (APP-1102): each
-  /// listed Module's, the electricity prices included (`EnergyModule`). The
-  /// widgets never call the server; they draw these copies.
-  private func refreshWidgets(_ list: ModuleList, started: Int) async {
-    let listed = Set(list.modules.map(\.id))
-    for module in WatchModules.all where listed.contains(module.id) {
-      guard epoch == started else { return }
-      _ = try? await fetch(module.id, path: module.snapshotPath, versions: module.versions)
+  /// listed Module's and the electricity prices, those `RefreshPlan` finds
+  /// stale or changed (APP-1193). The widgets never call the server; they
+  /// draw these copies. A failed answer keeps its copy; a refused key wipes.
+  private func refreshWidgets(_ list: ModuleList, run: RefreshRun, force: Bool, started: Int) async {
+    var copies: [String: Snapshot] = [:]
+    for id in RefreshPlan.widgetAnswers {
+      if let module = WatchModules.module(id), let copy = await cached(module) { copies[id] = copy }
     }
-    reloadWidgets()
+    let wanted = RefreshPlan.fetches(run, list: list, copies: copies, now: Date(), force: force)
+    for id in wanted {
+      guard epoch == started, let answer = WatchModules.module(id) else { return }
+      do {
+        _ = try await fetch(id, path: answer.snapshotPath, versions: answer.versions)
+      } catch let error as WatchAPIError {
+        switch RefreshPlan.action(for: error) {
+        case .wipe: return await settle()
+        case .pause: return reloadWidgets()
+        case .keep: continue
+        }
+      } catch {
+        continue
+      }
+    }
+    if epoch == started { reloadWidgets() }
   }
 
   /// Redraws every widget from the shared copies, and the card picker's
@@ -331,7 +485,7 @@ final class WatchStore: ObservableObject {
     await countPending()
     guard let pairing else { return change }
     if await flush(WatchClient(pairing: pairing, transport: transport)) == .keyRevoked {
-      await wipe(phase: .revoked)
+      await settle()
     }
     return change
   }
@@ -343,7 +497,7 @@ final class WatchStore: ObservableObject {
     guard pendingChanges > 0, let pairing else { return }
     if let pausedUntil, pausedUntil > Date() { return }
     if await flush(WatchClient(pairing: pairing, transport: transport)) == .keyRevoked {
-      await wipe(phase: .revoked)
+      await settle()
     }
   }
 
@@ -380,20 +534,23 @@ final class WatchStore: ObservableObject {
       Haptics.refused()
     }
     await countPending()
-    if let stopped = outcome.stoppedBy, stopped != .keyRevoked { handle(stopped) }
+    guard epoch == started else { return nil }
+    if let stopped = outcome.stoppedBy { handle(stopped) }
     return outcome.stoppedBy
   }
 
   // MARK: - State
 
   private func handle(_ error: WatchAPIError) {
-    switch error {
-    case .keyRevoked:
+    switch RefreshPlan.action(for: error) {
+    case .wipe:
       let asked = epoch
-      Task { await wipe(phase: .revoked, asked: asked) }
-    case .rateLimited(let seconds):
+      // In the pairing chain, so `settle` waits for it: a background wake
+      // ends only once the widgets show "not paired".
+      after { await self.wipe(phase: .revoked, asked: asked) }
+    case .pause(let seconds):
       pausedUntil = Date().addingTimeInterval(seconds)
-    case .offline, .failed:
+    case .keep:
       isOffline = error == .offline
       if updatedAt == nil {
         failedWithoutCopy = true
@@ -405,26 +562,25 @@ final class WatchStore: ObservableObject {
   /// The key is gone: delete it, every copy and the outbox.
   /// `asked`: the epoch when the wipe was asked for; a key that arrived
   /// since then is newer than the reason for the wipe, so it stays.
-  private func wipe(phase next: Phase, asked: Int? = nil) async {
-    if let asked, asked != epoch { return }
+  private func wipe(phase next: Phase, asked: Int) async {
+    guard asked == epoch else { return }
     let key = pairing?.key
     epoch += 1
     let mine = epoch
     // Before any await: no refresh may start with this key under the new
     // epoch, or its answer would bring the copies back.
     pairing = nil
-    // The widgets' copies go before the stored key: a wipe cut short then
-    // leaves a key without copies, never copies without a key.
-    shop.clear()
-    await cache.wipe()
-    reloadWidgets()
-    KeyStore.delete()
+    keyLocked = false
+    // Reject a replay from the phone even while the files are being removed.
     if next == .revoked, let key {
       UserDefaults.standard.set(Self.hash(key), forKey: Self.revokedKey)
     } else if next != .revoked {
       UserDefaults.standard.removeObject(forKey: Self.revokedKey)
     }
+    // The widgets' copies go before the stored key: a wipe cut short then
+    // leaves a key without copies, never copies without a key.
     await wipeLocal()
+    KeyStore.delete()
     // A new key arrived while wiping: it owns the screen now.
     guard epoch == mine else { return }
     link = nil
@@ -440,6 +596,8 @@ final class WatchStore: ObservableObject {
     await outbox.wipe()
     refusals = [:]
     applied = [:]
+    listing = [:]
+    fetched = [:]
     modules = []
     energy = nil
     updatedAt = nil
@@ -452,21 +610,25 @@ final class WatchStore: ObservableObject {
   private func loadCopies() async {
     await countPending()
     guard pairing != nil else { return }
+    shop.restore()
+    let started = epoch
     if let snapshot = await cache.load(Self.modulesSnapshot, version: Self.modulesVersion),
       let list = try? JSONDecoder().decode(ModuleList.self, from: snapshot.data)
     {
+      guard epoch == started else { return }
       show(list, at: snapshot.fetchedAt)
     }
     for version in SharedSnapshot.energyVersions.reversed() {
       guard let snapshot = await cache.load(SharedSnapshot.energy, version: version) else { continue }
+      guard epoch == started else { return }
       energy = Self.energyCopy(snapshot)
       break
     }
-    await refresh()
   }
 
   private func show(_ list: ModuleList, at date: Date) {
     groupName = list.group.name
+    listing = Dictionary(list.modules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     modules = visible(list.modules)
     updatedAt = date
     // A refresh on launch can fail before the copy is read; with a copy the
@@ -482,7 +644,9 @@ final class WatchStore: ObservableObject {
     monitor.pathUpdateHandler = { [weak self] path in
       guard path.status == .satisfied else { return }
       Task { @MainActor in
-        guard let self, self.isOffline || self.pendingChanges > 0 else { return }
+        // Only on screen: a reconnect during a background wake must not
+        // flush the outbox or fetch under the foreground rule.
+        guard let self, self.isActive, self.isOffline || self.pendingChanges > 0 else { return }
         await self.refresh()
       }
     }

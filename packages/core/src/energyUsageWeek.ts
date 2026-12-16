@@ -18,6 +18,7 @@ interface Totals {
   solarKwh: number | null
   gasM3: number | null
   consumptionKwh: number
+  solarUnmeasured: boolean
   estimated: boolean
   daysWithData: number
   firstDay: string | null
@@ -62,6 +63,7 @@ export function mergeEnergyPeriods<T extends PeriodPart>(first: T, second: T): T
     solarKwh: addNullable(a.solarKwh, b.solarKwh),
     gasM3: addNullable(a.gasM3, b.gasM3),
     consumptionKwh: a.consumptionKwh + b.consumptionKwh,
+    solarUnmeasured: a.solarUnmeasured || b.solarUnmeasured,
     estimated: a.estimated || b.estimated,
     daysWithData: a.daysWithData + b.daysWithData,
     firstDay: a.firstDay ?? b.firstDay,

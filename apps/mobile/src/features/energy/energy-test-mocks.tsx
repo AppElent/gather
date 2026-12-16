@@ -790,6 +790,7 @@ export function usagePeriod({
   dayCost,
   costLastDay,
   hours = [],
+  solarUnmeasured = false,
 }: {
   days: readonly string[]
   lastDay: string
@@ -805,6 +806,8 @@ export function usagePeriod({
   /** Days up to this one carry a cost (fixed costs reach past the readings). */
   costLastDay?: string
   hours?: unknown[]
+  /** Solar was not measured on its days: usage is grid import alone (APP-1439). */
+  solarUnmeasured?: boolean
 }) {
   const rows = days.map((day) => {
     const hasData = day <= lastDay
@@ -821,6 +824,7 @@ export function usagePeriod({
       batteryChargeKwh: 0,
       batteryDischargeKwh: 0,
       consumptionKwh: hasData ? kwhPerDay : 0,
+      solarUnmeasured: hasData && solarUnmeasured,
       cost: priced ? dayCents : null,
       costWithoutNet: priced ? dayCents : null,
       costStatus,
@@ -842,6 +846,7 @@ export function usagePeriod({
       solarKwh: 0,
       gasM3: 0,
       consumptionKwh: total,
+      solarUnmeasured: solarUnmeasured && withData.length > 0,
       estimated: !hasHourly && withData.length > 0,
       daysWithData: withData.length,
       firstDay: withData[0]?.day ?? null,
