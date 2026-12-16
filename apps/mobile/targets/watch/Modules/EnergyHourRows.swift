@@ -122,10 +122,13 @@ private struct EnergyHourRow: View {
       let width = space.size.width
       let frame = hours.frame(row.bar, in: width)
       let zero = hours.zero(in: width)
-      if zero > 0 {
-        Rectangle().fill(EnergyTheme.line).frame(width: 1).offset(x: zero - 1)
-      }
       BarShape(bar: row.bar).frame(width: frame.width).offset(x: frame.left)
+      if zero > 0 {
+        // Keep the baseline visible beyond either end of the fill.
+        Rectangle().fill(EnergyTheme.line)
+          .frame(width: 1, height: space.size.height + 6)
+          .offset(x: max(0, zero - 1), y: -3)
+      }
     }
   }
 
