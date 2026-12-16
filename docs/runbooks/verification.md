@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when running gather's checks, starting the web app, running it on a local Convex backend in a worktree, or verifying a web change.
-version: 2.2.0
+version: 2.2.1
 ---
 
 # Verify gather
@@ -55,6 +55,8 @@ variables or the installed phone builds? It is not a required check, and
 
 Forks and Dependabot pull requests get no comment. A pull request that changes the
 checker, its workflow or `apps/mobile/scripts/fingerprint.mjs` reads `unknown`.
+The comment names the head and base it compared. If main moved during the run it
+reads `unknown`: re-run the latest run that was not skipped.
 
 Toolkit-owned `scripts/` files and `docs/standards/` are excluded from Biome
 and `tsc`. When a gate is already red on `main`, compare against the base
