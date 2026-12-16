@@ -8,7 +8,7 @@ version: 3.2.1
 
 Binds the shared [previews](../standards/previews.md) standard. A same-repo PR
 labelled `preview:web` gets its own Convex backend and Worker. Dependabot PRs
-never deploy one, because their runs get no repository secrets.
+never deploy one, because runs that Dependabot starts get no repository secrets.
 
 ## Project facts
 

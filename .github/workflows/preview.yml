@@ -11,7 +11,8 @@ on:
 
 jobs:
   deploy:
-    # Dependabot runs get no repository secrets, so their deploy could only fail
+    # Skips Dependabot PRs, whoever adds the label: runs that Dependabot starts,
+    # such as its pushes, get no repository secrets, so their deploy would fail
     # (docs/standards/dependency-updates.md).
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
