@@ -14,8 +14,9 @@
  */
 
 import { useAuth } from '@clerk/expo'
-import { Redirect, Stack } from 'expo-router'
+import { type Href, Redirect, Stack } from 'expo-router'
 
+import { pendingLink } from '../../src/lib/pending-link'
 import { pendingGroupLink } from '../../src/shell/pendingGroupLink'
 import { useTokens } from '../../src/theme/tokens'
 
@@ -24,7 +25,15 @@ export default function AuthLayout() {
   const tokens = useTokens()
 
   if (isSignedIn) {
-    return <Redirect href={pendingGroupLink() ? '/open-notification' : '/home'} />
+    return (
+      <Redirect
+        href={
+          pendingGroupLink()
+            ? '/open-notification'
+            : ((pendingLink() ?? '/home') as Href)
+        }
+      />
+    )
   }
 
   return (

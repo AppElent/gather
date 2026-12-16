@@ -374,15 +374,15 @@ export const en = {
         'The households you are in. Home is where you switch between them. Below, invite somebody to the current one, start another, or join somebody else’s.',
       /**
        * The Current Group's invite code, in the web's words, and the native
-       * share sheet's text. A code, not a link: invite links are APP-84.
+       * share sheet's text: the invite link, and the code to type instead.
        */
       invite: {
         title: coreEn.settings.group.inviteCode,
         note: coreEn.settings.group.inviteCodeNote,
         failed: coreEn.settings.group.inviteCodeFailed,
-        share: 'Share code',
+        share: 'Share invite',
         shareMessage:
-          'Join {group} on Gather: under Groups, choose “{join}” and enter {code}.',
+          'Join {group} on Gather: {link}\n\nOr enter the code {code} under Groups.',
       },
       /** The zone of the Current Group's "today", in the web's words. */
       timeZone: {

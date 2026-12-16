@@ -16,12 +16,17 @@
  *   it opens at `/`, which is Home for a signed-in person and the welcome
  *   screen otherwise, and the current Group stays as it was.
  *
+ * A claimed web link (`https://gather.appelent.nl/join?code=…`, APP-84) opens
+ * its route with only the valid parameters, and any other web link opens `/`
+ * (`src/lib/app-links.ts`).
+ *
  * Every other link goes on unchanged, but one that reaches a running app waits
  * until the sheets over the screen have closed (`linkAfterSheets`, APP-747). A
  * share does not wait here: `DropGate` closes the sheets before the chooser.
  */
 import { getShareExtensionKey } from 'expo-share-intent'
 
+import { appLinks } from '../src/lib/app-links'
 import { dropHeldLink, linkAfterSheets } from '../src/shell/linkAfterSheets'
 import { isOldGroupLink } from '../src/shell/oldGroupLink'
 
@@ -36,6 +41,6 @@ export function redirectSystemPath({
     dropHeldLink()
     return initial ? '/' : null
   }
-  const address = isOldGroupLink(path) ? '/' : path
+  const address = isOldGroupLink(path) ? '/' : appLinks.systemPath(path)
   return initial ? address : linkAfterSheets(address)
 }

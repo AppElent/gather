@@ -34,6 +34,15 @@ test('nothing open: the link goes on at once', () => {
   expect(opened(SHARE)).toBeNull()
 })
 
+test('an invite link opens the join route, and any other web link Home (APP-84)', () => {
+  const invite = 'https://gather.appelent.nl/join?code=3fa9c01e&utm=x'
+  expect(opened(invite)).toBe('/join?code=3fa9c01e')
+  expect(redirectSystemPath({ path: invite, initial: true })).toBe(
+    '/join?code=3fa9c01e',
+  )
+  expect(opened('https://gather.appelent.nl/recipes')).toBe('/')
+})
+
 test('a link that launched the app is never held', () => {
   const answered = openPrompt()
   expect(redirectSystemPath({ path: LINK, initial: true })).toBe(LINK)

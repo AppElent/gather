@@ -23,6 +23,7 @@ import { useAvailability } from '../availability/AvailabilityProvider'
 import { useI18n } from '../i18n'
 import { TYPE, useTokens } from '../theme/tokens'
 import { Button } from '../ui/button'
+import { useScrollToView } from '../ui/scroll-to-view'
 import { useHideSplash } from '../useHideSplash'
 import { GroupForms } from './GroupForms'
 
@@ -32,9 +33,11 @@ export function NoGroup({ onSignOut }: { onSignOut: () => void }) {
   const { serviceActionsEnabled } = useAvailability()
   const insets = useSafeAreaInsets()
   const onLayout = useHideSplash()
+  const { scrollProps, show } = useScrollToView()
 
   return (
     <ScrollView
+      {...scrollProps}
       onLayout={onLayout}
       style={{ backgroundColor: tokens.ground }}
       contentContainerStyle={[
@@ -55,7 +58,7 @@ export function NoGroup({ onSignOut }: { onSignOut: () => void }) {
         </Text>
       </View>
 
-      <GroupForms />
+      <GroupForms onInvited={show} />
 
       <Button
         variant="secondary"

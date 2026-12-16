@@ -1,0 +1,34 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "D8AMB5N29A.com.appelent.gather.preview"
+        ],
+        "components": [
+          {
+            "/": "/join",
+            "comment": "Group invites: an invite code"
+          }
+        ]
+      },
+      {
+        "appIDs": [
+          "D8AMB5N29A.com.appelent.gather"
+        ],
+        "components": [
+          {
+            "/": "/join",
+            "comment": "Group invites: an invite code"
+          }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "D8AMB5N29A.com.appelent.gather.preview",
+      "D8AMB5N29A.com.appelent.gather"
+    ]
+  }
+}

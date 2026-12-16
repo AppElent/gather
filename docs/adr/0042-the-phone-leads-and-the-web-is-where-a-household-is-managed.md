@@ -1,7 +1,7 @@
 ---
 type: decision
 description: Read before deciding which platform a feature ships on, adding or moving a web or phone route, or adding a shareable link.
-version: 1.0.1
+version: 1.1.0
 status: accepted
 date: 2026-11-11
 ---
@@ -38,8 +38,8 @@ pages are responsive first. No page is declared `large-screen` today.
 
 **The floor is not reduced.** Both platforms have sign-in, sign-up and password
 reset; account and profile editing; account deletion; data export; language;
-theme; and the privacy page. Once Gather has a share link, it must open on
-either platform too ([APP-84](https://linear.app/appelent/issue/APP-84)). Where one is
+theme; the privacy page; and the invite link
+([APP-84](https://linear.app/appelent/issue/APP-84)). Where one is
 missing it is `pending-port` with a follow-up:
 
 - Account deletion is on the phone only ([APP-85](https://linear.app/appelent/issue/APP-85)). [ADR-0032](0032-an-account-is-deleted-in-the-app-and-takes-its-solo-groups-with-it.md)
@@ -64,12 +64,13 @@ routes still render `ModulePlaceholder` ("planned"). They are one feature,
 `planned-web-modules`, until Eric decides for each Module whether to build it
 on the web or remove the page ([APP-83](https://linear.app/appelent/issue/APP-83)).
 
-**A Group invite is a share target.** Today an invite is the Group's invite
-code ([ADR-0006](0006-any-member-invites-only-an-admin-removes.md)), not a
-link. Someone without the app can accept one in a browser: sign up on the web
-and enter the code on `/groups`. Joining with a code works on both platforms.
-Showing the code works on both platforms; the phone hands it to the share
-sheet ([APP-80](https://linear.app/appelent/issue/APP-80)).
+**A Group invite is a share target.** An invite is the Group's invite code
+([ADR-0006](0006-any-member-invites-only-an-admin-removes.md)), sent as a link
+or typed in. Someone without the app can accept one in a browser: sign up on
+the web and join on `/groups`. Both platforms show the code; the phone hands
+link and code to the share sheet
+([APP-80](https://linear.app/appelent/issue/APP-80)), and the web copies the
+link.
 
 **One web client.** Expo web is not a deploy target. `apps/mobile` lists
 `platforms: ["ios", "android"]`, has no `web` script or `web` config, and the
@@ -78,15 +79,15 @@ phone dev dependency only because `apps/mobile/.ds-sync/build.mjs` renders the
 phone's components in a browser for the design-system sync
 (`.design-sync/NOTES.md`). It is not an app target.
 
-**Universal links: none yet.** The rule is to claim only `https` paths the app
-can open today, and Gather has no web share link at all: invites are codes,
-and no web page is meant to be sent to someone. Claiming nothing is therefore
-correct, not a gap. The Apple
-Team ID and the Play signing SHA-256 are not in the repository either. [APP-84](https://linear.app/appelent/issue/APP-84)
-plans the first link: an invite link `https://gather.appelent.nl/join?code=…`
-that the web accepts in a browser and the phone claims with
-`ios.associatedDomains`, an Android `intentFilters` entry, and
-`public/.well-known/` files served as `application/json`.
+**Universal links: the invite, and nothing else.** The rule is to claim only
+`https` paths the app can open today. The one link meant to be sent to someone
+is the Group invite, `https://gather.appelent.nl/join?code=…`
+([APP-84](https://linear.app/appelent/issue/APP-84)). Preview and Production on
+iOS claim `/join` ([app links](../standards/app-links.md)); Android does not yet.
+The link fills in the join form (Settings › Groups on the phone, `/groups` on the
+web, after sign-in or sign-up when needed) and never joins by itself. It carries
+the Group's one invite code, so removing a Member ends the links sent before
+([ADR-0006](0006-any-member-invites-only-an-admin-removes.md)).
 
 **Old `/g/<slug>/…` links.** [ADR-0031](0031-the-current-group-is-ambient-on-web-and-mobile.md)
 made the web answer not-found for them and asked deep-link behavior to move to
@@ -137,7 +138,8 @@ not as a route.
 
 ## Reopen when
 
-- A web share link exists ([APP-84](https://linear.app/appelent/issue/APP-84)): update the universal-links scope here.
+- A second kind of link is meant to be sent to someone, or Android builds ship:
+  update the universal-links scope here.
 - Eric decides the placeholder Modules ([APP-83](https://linear.app/appelent/issue/APP-83)).
 - The web becomes the main place for daily capture, or the phone for managing
   Groups.

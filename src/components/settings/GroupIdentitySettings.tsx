@@ -1,3 +1,4 @@
+import { inviteUrl } from '@gather/core/groups'
 import { groupTimeZoneRefusalSentence } from '@gather/core/refusals'
 import {
   currentZoneName,
@@ -380,6 +381,18 @@ function InviteCode({ slug }: { slug: string }) {
   const code = useQuery(api.groups.inviteCode, { slug })
   const messages = useMessages()
   const group_ = messages.settings.group
+  const [copied, setCopied] = useState<'yes' | 'failed' | null>(null)
+  const link =
+    code === undefined ? null : inviteUrl(window.location.origin, code)
+
+  async function copyLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied('yes')
+    } catch {
+      setCopied('failed')
+    }
+  }
 
   return (
     <div className="grid gap-2">
@@ -392,7 +405,25 @@ function InviteCode({ slug }: { slug: string }) {
         ) : (
           <Pill>{code}</Pill>
         )}
+        {link ? (
+          <button
+            type="button"
+            className={buttonClass}
+            onClick={() => void copyLink(link)}
+          >
+            {group_.inviteCopyLink}
+          </button>
+        ) : null}
+        <span role="status" className="text-sm text-[var(--muted)]">
+          {copied === 'yes' ? group_.inviteLinkCopied : null}
+        </span>
       </div>
+      {copied === 'failed' && link ? (
+        // Still the link, to select by hand.
+        <p role="alert" className="m-0 text-sm break-all">
+          {fmt(group_.inviteLinkCopyFailed, { link })}
+        </p>
+      ) : null}
       <p className="m-0 text-xs text-[var(--muted)]">
         {group_.inviteCodeNote}
       </p>

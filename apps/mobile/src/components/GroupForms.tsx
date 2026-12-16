@@ -24,19 +24,26 @@
  * not get to say which refusal it is.
  */
 import { useMutation } from 'convex/react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useAvailability } from '../availability/AvailabilityProvider'
 import { api } from '../convex/api'
+import { onInviteCode, takeInviteCode } from '../group/inviteLink'
 import { writeRetainedGroup } from '../group/retainedGroup'
 import { useI18n } from '../i18n'
 import { RADIUS, TYPE, useTokens } from '../theme/tokens'
 import { Button } from '../ui/button'
 import { Field } from '../ui/field'
+import type { ViewRef } from '../ui/scroll-to-view'
 
 type Form = 'create' | 'join'
 
-export function GroupForms() {
+export function GroupForms({
+  onInvited,
+}: {
+  /** An invite link filled in the join card: bring it into view. */
+  onInvited?: (joinCard: ViewRef) => void
+}) {
   const tokens = useTokens()
   const { t } = useI18n()
   const text = t.shell.groups
@@ -51,6 +58,26 @@ export function GroupForms() {
   // on the no-Group screen, and a message floating above the pair reads as
   // belonging to whichever one you were not using.
   const [failed, setFailed] = useState<Form | null>(null)
+
+  const joinCard = useRef<ViewRef>(null)
+  const invited = useRef(onInvited)
+  useEffect(() => {
+    invited.current = onInvited
+  })
+
+  // The code from an invite link, whether it was waiting when this mounted or
+  // arrives while this is on screen (`inviteLink.ts`).
+  useEffect(() => {
+    function fillIn() {
+      const held = takeInviteCode()
+      if (held === null) return
+      setCode(held)
+      setFailed(null)
+      if (joinCard.current) invited.current?.(joinCard.current)
+    }
+    fillIn()
+    return onInviteCode(fillIn)
+  }, [])
 
   function run(which: Form, call: () => Promise<unknown>) {
     // `busy` only takes effect on the next render, so a keyboard "done"
@@ -138,6 +165,7 @@ export function GroupForms() {
       </View>
 
       <View
+        ref={joinCard}
         style={[
           styles.card,
           { backgroundColor: tokens.surface, borderColor: tokens.hair },

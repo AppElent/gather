@@ -310,8 +310,11 @@ export const settings = {
     appearanceFailed: 'Could not save the icon and picture.',
     inviteCode: 'Invite code',
     inviteCodeNote:
-      'Anyone holding this code can join from Groups — share it only with people you want in this group.',
+      'Anyone holding this code, or the link with it, can join — share it only with people you want in this group.',
     inviteCodeFailed: 'Could not load the invite code.',
+    inviteCopyLink: 'Copy invite link',
+    inviteLinkCopied: 'Link copied.',
+    inviteLinkCopyFailed: 'Could not copy. This is the link: {link}',
     leave: 'Leave',
     leaveButton: 'Leave this group',
     leaveTitle: 'Leave {group}?',

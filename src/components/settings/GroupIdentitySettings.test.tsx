@@ -279,3 +279,27 @@ describe('deleting', () => {
     expect(navigated.value).toEqual([])
   })
 })
+
+describe('the invite link', () => {
+  const copy = () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+  const link = `${window.location.origin}/join?code=ABC123`
+
+  test('is copied, and says so', async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    renderCard()
+    copy()
+    await screen.findByText('Link copied.')
+    expect(writeText).toHaveBeenCalledWith(link)
+    vi.unstubAllGlobals()
+  })
+
+  test('is shown to select by hand when copying fails', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined })
+    renderCard()
+    copy()
+    expect((await screen.findByRole('alert')).textContent).toContain(link)
+    vi.unstubAllGlobals()
+  })
+})
