@@ -20,7 +20,6 @@ export const GATHER_MCP_TOOLS: readonly AnyToolDefinition[] = [
   ...accountTools,
   ...recipeTools,
   ...taskTools,
-  ...noteTools,
   ...calendarTools,
   ...mealPlanTools,
   ...viewTools,
