@@ -6,8 +6,9 @@
  * `APP_VARIANT` is set per profile in `eas.json`. Unset means a local
  * development build.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { parseEnv } from 'node:util'
 import type { ConfigContext, ExpoConfig } from 'expo/config'
 
 const APPLE_TEAM_ID = 'D8AMB5N29A'
@@ -35,10 +36,15 @@ function appVariant(value = process.env.APP_VARIANT): AppVariant {
  * Clerk instance, so it reads the phone's local env file (`pnpm env:apply
  * local` writes it; env.manifest.ts). A value already set wins. Store builds
  * get theirs from EAS (APP-648).
+ *
+ * Not `process.loadEnvFile`: Xcode's build phase (expo-constants) swaps
+ * `process.env` for a copy, and that call writes to the original.
  */
 function loadPhoneLocalEnv() {
   const file = path.join(__dirname, '../mobile/.env.local')
-  if (existsSync(file)) process.loadEnvFile(file)
+  if (!existsSync(file)) return
+  for (const [key, value] of Object.entries(parseEnv(readFileSync(file, 'utf8'))))
+    process.env[key] ??= value
 }
 
 function appleTVImages(variant: AppVariant) {
