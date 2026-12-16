@@ -3,6 +3,7 @@
  * fork into the phone, or a moved React Native, would break installed iPhone
  * apps, so the lockfile must keep the two apart.
  */
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -264,7 +265,7 @@ test('TV provisioning uses the shared workspace and never writes phone or web se
 })
 
 const previewWorkflow = fs.readFileSync(path.join(repo, '.github/workflows/mobile-update.yml'), 'utf8')
-const [phonePreview, tvPreview] = previewWorkflow.split('\n  tv-publish:\n')
+const [phonePreview, backend, tvPreview] = previewWorkflow.split(/\n  tv-(?:backend|publish):\n/)
 
 test('a missing Expo token skips every phone step after the warning, including checkout', () => {
   const [, token, ...steps] = phonePreview.split(/^      - /m)
@@ -281,9 +282,30 @@ test('only an eligible TV job queues and checks the deployed main commit', () =>
   expect(previewWorkflow).not.toMatch(/^concurrency:/m)
   expect(phonePreview).toContain('group: mobile-update-preview')
   expect(tvPreview).toContain('group: tv-update-preview')
-  expect(tvPreview).toContain("github.event.workflow_run.conclusion == 'success'")
-  expect(tvPreview).toContain("github.event.workflow_run.event == 'push'")
+  expect(backend).not.toContain('workflow_run.conclusion')
+  expect(backend).toContain("github.event.workflow_run.event == 'push'")
+  expect(backend).toContain('actions/runs/$RUN_ID/jobs')
+  expect(tvPreview).toContain("if: needs.tv-backend.outputs.deployed == 'true'")
   expect(tvPreview).toContain('ref: ${{ github.event.workflow_run.head_sha }}')
   expect(tvPreview).toContain('git merge-base --is-ancestor HEAD origin/main')
   expect(tvPreview).toContain('test -f apps/tv/fingerprint.config.js')
+})
+
+test.each([
+  ['success', 'current', 'true'],
+  ['success', 'other', 'false'],
+  ['failure', 'current', 'false'],
+  ['skipped', 'current', 'false'],
+])('TV checks production (%s, %s) independently of a failed phone preview', (conclusion, sha, expected) => {
+  const filter = backend.match(/jq -r --arg sha "\$SHA" '([^']+)'/)?.[1]
+  if (!filter) throw new Error('Missing backend result filter')
+  const jobs = [
+    { name: 'production / deploy', head_sha: sha, conclusion },
+    { name: 'mobile / publish', head_sha: 'current', conclusion: 'failure' },
+    { name: 'staging / deploy', head_sha: 'current', conclusion: 'success' },
+  ]
+  const result = execFileSync('jq', ['-r', '--arg', 'sha', 'current', filter], {
+    input: JSON.stringify({ jobs }), encoding: 'utf8',
+  })
+  expect(result.trim()).toBe(expected)
 })

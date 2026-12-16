@@ -264,8 +264,9 @@ node apps/mobile/scripts/ota-gate.mjs production --tv --dry-run
    and capture the dashboard on the real device. App Review waits for a
    separate release decision on that build, listing and destination.
 3. Enable repository variable `TV_ENABLED=true` only after provisioning the
-   TV project and verifying the ad hoc build. On a green main Deploy, preview
-   checks the TV project for a matching iOS runtime. The daily job takes the
+   TV project and verifying the ad hoc build. After a main push, TV preview checks
+   that the production deploy job succeeded for that SHA, even if the phone
+   preview failed. It then checks the TV project for a matching iOS runtime. The daily job takes the
    newest successful **Publish TV** at least 24 hours old among the last
    100 successful TV preview runs, then checks the
    production TV runtime. The independent tags are `ota-preview-tvos` and

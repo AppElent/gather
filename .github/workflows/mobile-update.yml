@@ -105,18 +105,38 @@ jobs:
             git push -f origin refs/tags/ota-preview
           fi
 
+  # Deploy also publishes the phone preview. Only the backend result matters
+  # for TV. Check it before joining the TV queue or accessing release secrets.
+  tv-backend:
+    if: >-
+      github.event_name == 'workflow_run' && vars.TV_ENABLED == 'true' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: read }
+    outputs:
+      deployed: ${{ steps.backend.outputs.deployed }}
+    steps:
+      - id: backend
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          deployed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" |
+            jq -r --arg sha "$SHA" 'any(.jobs[]; .name == "production / deploy" and .head_sha == $sha and .conclusion == "success")')
+          echo "deployed=$deployed" >> "$GITHUB_OUTPUT"
+
   # workflow_run's own SHA can be ahead of the deployed commit. Record the
   # exact checkout in the job name for the daily TV selector.
   tv-publish:
+    needs: tv-backend
+    if: needs.tv-backend.outputs.deployed == 'true'
     concurrency:
       group: tv-update-preview
       cancel-in-progress: false
     name: TV preview ${{ github.event.workflow_run.head_sha }}
-    if: >-
-      github.event_name == 'workflow_run' && vars.TV_ENABLED == 'true' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
