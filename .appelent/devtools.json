@@ -3,8 +3,8 @@
   "repository": "AppElent/developer-home",
   "scope": "project",
   "ref": "main",
-  "commit": "502a914edc7170f7cb77a9e3040dc7b53e169172",
-  "manifestHash": "28a2d082d5ee3bfac90885665fddd39ad44ad06556dc1120a4afb59fd2868a8a",
+  "commit": "2ec9ad7c090153f91e9fe47e6a802b811787794b",
+  "manifestHash": "fb998dc223ec36b8ff1d82a6c567ce6c7dfcfc51be4a5a27e9bd9644fccda8bb",
   "files": {
     "docs/adr/.template.md": {
       "sha256": "f28b286102fb1a00512455a06896e5da3c47d67a14b0ee6c08fa84258af24adf",
@@ -135,8 +135,8 @@
       "sha256": "2b5fc7ca3a68216d3c63124808e073c093899f5020312349ee9be43246a75b35"
     },
     "docs/standards/baseline.md": {
-      "sha256": "73d9aebf25a423eba98223e90c12bcbddf1a0bff398a4620bdcb60de7dec7abb",
-      "version": "2.6.0"
+      "sha256": "bf665bab6b6345c99cbf2a8a4f2fb0ff6dd87aded977f46f467fb154507dc7ed",
+      "version": "2.6.1"
     },
     "docs/standards/baseline/toolkit.md": {
       "sha256": "6ae4d778fa3086cf0c3537f50c60f3ec9c303e364f273b3789feac988c5cee91",
@@ -494,8 +494,8 @@
       "version": "3.0.0"
     },
     "docs/standards/agent-permissions.md": {
-      "sha256": "f1e841f20485c85c397d95b54b75e61f73133791974333712a81346f42b57045",
-      "version": "3.0.0"
+      "sha256": "7771f57858f21d983ecaac7156e2da6b85f9e40e876027b427e902d1f18038d0",
+      "version": "3.1.0"
     },
     "docs/standards/agent-permissions/irreversible-guard.mjs": {
       "sha256": "86c8477b08d66825f64354da3d81a301823dbac9c67086399b088da64686475d"
@@ -537,7 +537,7 @@
       "version": "1.1.0"
     },
     "docs/standards/agent-permissions/auto-mode.json": {
-      "sha256": "a788baa9c03566ac16386cf3320a405b04d1cb875a176dfb774025c05c995a5d"
+      "sha256": "98a332315b3984b30db01949543f88a93ac204776cf49f9bc6869cdaa8606d7e"
     },
     "docs/standards/dependency-updates/templates/dependabot-blast-radius.yml": {
       "sha256": "26ba338fbd512bf303bcfb7fc6b2b5894e72fe47f006ebd6ed70eaa3d7c7b511"
@@ -568,7 +568,7 @@
       "sha256": "d85e3877be55f391e6dc09bc2297865dbb8da6bc67f16dd396dbce1eb92cd749"
     },
     "docs/standards/baseline/templates/breaking.yml": {
-      "sha256": "f35c08bfa6d8b4f66daed73e46f9267353017234488f1561e87e9cae14362548"
+      "sha256": "cf5a347509dd4105e99d48ac6d9c6f03aa45c6e0bdb458e90de3ee332e8265da"
     },
     "scripts/breaking.mjs": {
       "sha256": "90a13ce0665f2d7753b6e710729cce7628bc1c29b3ac2ea3367366eb888d9ba1"

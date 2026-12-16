@@ -2,7 +2,7 @@
 type: standard
 kind: platform
 description: Read when setting up or changing repository, package-manager, formatter, type, test, or CI configuration, or when installing or updating the toolkit.
-version: 2.6.0
+version: 2.6.1
 applies_to: [all]
 ---
 
@@ -90,6 +90,8 @@ Run from the repository root.
 - Install, check, typecheck, test, and build pass for every target.
 
 ## Migration
+
+From 2.6.0: in an existing `.github/workflows/breaking.yml`, add the template's `if: steps.parents.outputs.match == 'true'` to every step between the `parents` and `compare` steps, including steps the app added, and read `c.user?.login` in the comment script. The sync updates only the copy under `docs/standards/`.
 
 From 2.5: sync the toolkit first so `scripts/breaking.mjs` exists on the base. Copy [breaking.yml](baseline/templates/breaking.yml) to `.github/workflows/breaking.yml` in a separate PR. Keep the mobile runtime report for its detailed source list. Use Node 24, the root TypeScript dependency, `convex/schema.ts`, the exported `*_MCP_TOOLS` array of imported tool lists in `src/lib/mcp/server.ts`, `ENTRIES` in `env.manifest.ts` and the [mobile fingerprint helper](mobile-baseline/templates/fingerprint.mjs) in `apps/mobile/scripts/` with exported `VARIANTS` and `PLATFORMS`. Run `node base/scripts/breaking.mjs base head` from the directory containing both installed checkouts.
 
