@@ -1,7 +1,7 @@
 ---
 type: decision
 description: Read before changing account deletion or what happens to a person's Groups.
-version: 1.0.1
+version: 1.1.0
 status: accepted
 date: 2026-09-01
 ---
@@ -106,3 +106,13 @@ There is no Clerk webhook. Deleting an account from the Clerk dashboard leaves
 its Convex rows behind, which is the same state the app has always been in, and
 the shared Clerk instance makes a `user.deleted` handler a filtering problem
 rather than a wiring one. If it lands, `cascade.purgeAccount` is what it calls.
+
+## Amended 16 December 2026: the connections they made go too (APP-1754)
+
+`connectedBy` and `connectedByUserId` still confer no access in Gather, but the
+row beside them holds credentials for the person's own Todoist, Notion or
+energy account. So deleting an account drops the connections that person made
+in the Groups that stay, as disconnecting them would. What was read through
+them stays with the household, and a remaining Member can connect their own
+account. Leaving a Group changes nothing here. The rules are in the
+[account deletion contract](../contracts/account-deletion.md).

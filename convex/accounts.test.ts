@@ -244,7 +244,7 @@ describe('a Group nobody else is in', () => {
 })
 
 describe('a Group somebody else is in', () => {
-  test('survives, with everything in it', async () => {
+  test('survives, with everything in it but her connection', async () => {
     const t = testConvex()
     await signUp(t, asAlice)
     await signUp(t, asBob)
@@ -264,7 +264,8 @@ describe('a Group somebody else is in', () => {
       calendarEvents: 1,
       notes: 1,
       holdings: 1,
-      connections: 1,
+      // It opened her own Todoist account (APP-1754).
+      connections: 0,
       // Bob's. Alice's is the only one that went.
       memberships: 1,
       group: true,

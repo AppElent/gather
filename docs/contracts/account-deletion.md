@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing Group deletion, account deletion, or any table a Group owns.
-version: 3.10.0
+version: 3.11.0
 status: current
 ---
 
@@ -190,6 +190,23 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   split naming them is cleared, a saved split scenario keeps their name
   without their id, a calendar event drops them from its assignees, and a
   staple they kept (`groceryStaples.keptBy`, APP-681) no longer names them.
+- **A connection goes with the account that made it, not with leaving**
+  (APP-1754). Its credentials open that person's own account elsewhere. In
+  every Group the deleted person leaves behind, a Todoist or Notion connection
+  they made (`connectedBy`) is deleted and its token revoked, and a Home
+  Assistant, Enelogic or HomeWizard source they connected
+  (`connectedByUserId`) is disconnected: no `secret`, imports cancelled,
+  `needsReconnect`. One per step (`dropConnection` in `convex/cascade.ts`),
+  before the membership goes. Everything already read stays, linked lists ask
+  to reconnect, and whoever connects again becomes the one who made it.
+  Editing Home Assistant with the stored token does not: the token stays its
+  first person's. A HomeWizard source belongs to whoever paired last, with
+  every meter in it, since one `secret` holds them all.
+  Leaving a Group keeps the connection: that person still has an account and
+  can disconnect first. If they delete the account later, a connection in a
+  Group they had already left stays.
+  An energy price feed's key also stays, because `energyPriceFeeds` does not
+  record who added it; an admin can replace it or choose another provider.
 - **Leaving goes at once; the rows that name them follow** (APP-881). The
   membership goes in the leaving transaction (or in the account's step for
   that Group), with the Group's watches and meal-preference default and a
@@ -375,7 +392,8 @@ subscribes `user.created` and `user.updated` and delivers (Clerk → Webhooks
 - Deleting a Group leaves no row with its `groupId` and no blob only it held,
   once its scheduled steps have run.
 - Deleting an account removes its solo Groups, leaves shared Groups intact
-  without the person and with an admin, and finally removes the Clerk user.
+  without the person, without the connections they made and with an admin, and
+  finally removes the Clerk user.
 - Leaving a shared Group, or deleting an account in one, works however many
   rows the Group holds, and touches nobody else's.
 - On the phone and the web, a Clerk refusal after the purge has started stays
