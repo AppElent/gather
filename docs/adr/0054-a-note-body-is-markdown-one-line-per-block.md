@@ -1,7 +1,7 @@
 ---
 type: decision
 description: Read before changing what a note's `body` holds, how a client shows or edits it, or how search, previews, Drop or the MCP note tools read it.
-version: 1.0.0
+version: 1.0.1
 status: accepted
 date: 2026-11-28
 ---
@@ -48,5 +48,6 @@ its syntax ([design](../../designs/notes/notes_final.md),
   included, which still reads.
 - The web shows previews without Markdown but still edits the body as text
   until Web: Notes brings the same editor.
-- `searchText` written before this keeps the raw body until the note is next
-  written or `migrations:backfillNoteSearchText` re-derives it.
+- `searchText` written before this kept the raw body until
+  `migrations:backfillNoteSearchText` re-derived it on 16 Dec 2026
+  ([record](../records/2026-12-16-note-search-text-backfill.md)).

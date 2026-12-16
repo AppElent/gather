@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when deploying gather, changing deploy.yml or the deploy scripts, or adding reference data a deploy must seed.
-version: 5.1.0
+version: 6.0.0
 ---
 
 # Deploy

@@ -221,6 +221,25 @@ it('starts nothing when the series is empty', () => {
   expect(readFileSync(summary, 'utf8')).toContain('None in the series.')
 })
 
+it.each([
+  ['fails after printing an empty series', `echo '[]'; exit 1`],
+  ['prints nothing', 'exit 0'],
+  ['prints null', 'echo null'],
+])('does not take a status call that %s for an empty series', (_case, status) => {
+  const dir = mkdtempSync(join(tmpdir(), 'unread-migrations-'))
+  const summary = join(dir, 'summary.md')
+  writeFileSync(join(dir, 'pnpm'), `#!/usr/bin/env bash\n${status}\n`, { mode: 0o755 })
+  writeFileSync(summary, '')
+  const result = run(read('scripts/run-migrations.sh'), {
+    PATH: `${dir}:${process.env.PATH}`,
+    RUNNER_TEMP: dir,
+    GITHUB_STEP_SUMMARY: summary,
+  })
+  expect(result.status).toBe(1)
+  expect(result.stdout).toContain('::error::')
+  expect(readFileSync(summary, 'utf8')).not.toContain('None in the series.')
+})
+
 describe('migration recovery', () => {
   it.each([
     ['failed', 'failed', 1],
