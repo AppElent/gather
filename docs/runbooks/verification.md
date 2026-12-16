@@ -144,8 +144,9 @@ backend did not start on port …". Leave the other backend running:
    instance secret.
 2. Start the backend again (step 2 above). It writes the new address to
    `.env.local` and keeps the variables of step 3.
-3. Start `pnpm dev` again, and `pnpm local:phone` when you use it; both still
-   have the earlier address.
+3. Start `pnpm dev` again, and the phone app when you use it, with its
+   `RUN_MOBILE_DEVICE` ([local backend on the phone](mobile-verification.md#the-simulator-app-on-a-local-backend));
+   both still have the earlier address.
 
 ### When a runtime pass is needed
 
