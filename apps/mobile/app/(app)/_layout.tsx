@@ -19,7 +19,7 @@ import {
   useNavigationContainerRef,
   usePathname,
 } from 'expo-router'
-import { type ReactNode, useCallback } from 'react'
+import { type ReactNode, useCallback, useState } from 'react'
 
 import { ConvexSessionGate } from '../../src/auth/ConvexSessionGate'
 import { useSignOut } from '../../src/auth/useSignOut'
@@ -62,17 +62,22 @@ function ShakeToReportGate({
 
 /**
  * Out to the welcome screen, remembering a claimed link so `(auth)` can come
- * back to it. Its own component, so only it follows the address.
+ * back to it. Its own component, so only it follows the address. After a
+ * sign-out the address is the last account's, so nothing is remembered.
  */
-function SignedOutRedirect() {
-  rememberPendingLink(
-    appLinks.routeFromPathname(usePathname(), useGlobalSearchParams()),
+function SignedOutRedirect({ afterSignOut }: { afterSignOut: boolean }) {
+  const route = appLinks.routeFromPathname(
+    usePathname(),
+    useGlobalSearchParams(),
   )
+  rememberPendingLink(afterSignOut ? null : route)
   return <Redirect href="/" />
 }
 
 export default function AppLayout() {
   const { isSignedIn } = useAuth()
+  const [wasSignedIn, setWasSignedIn] = useState(false)
+  if (isSignedIn && !wasSignedIn) setWasSignedIn(true)
   const tokens = useTokens()
   const signOut = useSignOut()
   const { t } = useI18n()
@@ -114,7 +119,7 @@ export default function AppLayout() {
     [t],
   )
 
-  if (!isSignedIn) return <SignedOutRedirect />
+  if (!isSignedIn) return <SignedOutRedirect afterSignOut={wasSignedIn} />
 
   return (
     <AccountDeleteProvider

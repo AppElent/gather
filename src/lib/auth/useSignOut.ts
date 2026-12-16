@@ -9,18 +9,21 @@
  */
 import { useClerk } from '@clerk/react'
 import { useCallback } from 'react'
+import { clearInvite } from '../pendingInvite'
 
 interface SignsOut {
   signOut: (options: { sessionId: string; redirectUrl?: string }) => Promise<unknown>
 }
 
-/** Ends the named session. Without one there is no session to end. */
+/** Ends the named session. Without one there is no session to end. An invite
+ * link not yet used goes too: it is for the account that opened it. */
 export async function endSession(
   clerk: SignsOut,
   sessionId: string | undefined,
   redirectUrl?: string,
 ): Promise<void> {
   if (!sessionId) return
+  clearInvite()
   await clerk.signOut(redirectUrl ? { sessionId, redirectUrl } : { sessionId })
 }
 

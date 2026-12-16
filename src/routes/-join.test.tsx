@@ -7,7 +7,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { renderWithI18n } from '../lib/i18n/testing'
 import { heldInvite, holdInvite } from '../lib/pendingInvite'
 import { GroupsPage } from './_app/groups'
-import { JoinPage } from './join'
+import { JoinPage, Route } from './join'
 
 const search = vi.hoisted(() => ({ value: {} as { code?: string } }))
 const navigate = vi.hoisted(() => vi.fn(async () => {}))
@@ -50,6 +50,19 @@ test('the link holds its code and goes on to the Groups page', () => {
     params: {},
     replace: true,
   })
+})
+
+test.each([
+  ['3fa9c01e', { code: '3fa9c01e' }],
+  [12345678, { code: '12345678' }],
+  [undefined, {}],
+  [null, {}],
+  [{ toString: 1, valueOf: 1 }, {}],
+])('the address is read whatever it carries: %j', (code, expected) => {
+  const { validateSearch } = Route as unknown as {
+    validateSearch: (search: Record<string, unknown>) => unknown
+  }
+  expect(validateSearch({ code })).toEqual(expected)
 })
 
 test('a link without a valid code forgets an earlier one', () => {

@@ -11,6 +11,7 @@
 type Listener = () => void
 
 let held: string | null = null
+let shownWithoutGroup = false
 const listeners = new Set<Listener>()
 
 /** An empty code still opens the form: the link carried no valid one. */
@@ -24,6 +25,24 @@ export function takeInviteCode(): string | null {
   const code = held
   held = null
   return code
+}
+
+/** The no-Group state filled its form in from the link. */
+export function markInviteWithoutGroup() {
+  shownWithoutGroup = true
+}
+
+/** Whether the link's invite was already shown without a Group; clears it. */
+export function takeInviteWithoutGroup(): boolean {
+  const shown = shownWithoutGroup
+  shownWithoutGroup = false
+  return shown
+}
+
+/** On sign-out: an invite is for the account that opened it. */
+export function forgetInvite() {
+  held = null
+  shownWithoutGroup = false
 }
 
 export function onInviteCode(listener: Listener) {

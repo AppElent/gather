@@ -23,6 +23,12 @@ import {
   registeredPush,
   rememberRegisteredPush,
 } from '../features/notifications/push/push-device'
+import {
+  holdInviteCode,
+  markInviteWithoutGroup,
+  takeInviteCode,
+  takeInviteWithoutGroup,
+} from '../group/inviteLink'
 import { readRetainedGroup, writeRetainedGroup } from '../group/retainedGroup'
 import {
   readHeld,
@@ -220,6 +226,14 @@ test('leaving forgets the AH login Naar AH kept on this phone (APP-1092)', () =>
   const before = ah.forgotten
   leave('useForgetAccount')
   expect(ah.forgotten).toBe(before + 1)
+})
+
+test('leaving forgets an invite link not yet used (APP-84)', () => {
+  holdInviteCode('3fa9c01e')
+  markInviteWithoutGroup()
+  leave('useForgetAccount')
+  expect(takeInviteCode()).toBeNull()
+  expect(takeInviteWithoutGroup()).toBe(false)
 })
 
 test('leaving forgets when Naar AH last sent a list (APP-1185)', () => {

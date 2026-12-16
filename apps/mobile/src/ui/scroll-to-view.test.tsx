@@ -33,7 +33,15 @@ test('follows the view as the content grows, until the first touch', () => {
   hook.scrollProps.onContentSizeChange()
   expect(scrollTo).toHaveBeenLastCalledWith({ y: 684, animated: true })
 
+  // A touch between the measurement and its answer wins too.
+  let answer = () => {}
+  hook.show({
+    measureLayout: (_content: unknown, done: (x: number, y: number) => void) => {
+      answer = () => done(0, 900)
+    },
+  } as unknown as ViewRef)
   hook.scrollProps.onTouchStart()
+  answer()
   hook.scrollProps.onContentSizeChange()
   expect(scrollTo).toHaveBeenCalledTimes(2)
   probe.unmount()

@@ -13,7 +13,7 @@ import {
   rememberGroupLink,
 } from '../shell/pendingGroupLink'
 import { mount } from '../testing/dom'
-import { rememberPendingLink } from './pending-link'
+import { pendingLink, rememberPendingLink } from './pending-link'
 
 const at = vi.hoisted(() => ({
   isSignedIn: false,
@@ -72,18 +72,23 @@ vi.mock('../observability/shake-to-report', () => ({
 }))
 vi.mock('../theme/tokens', () => ({ useTokens: () => ({}) }))
 
+const views: ReturnType<typeof mount>[] = []
+function show(element: Parameters<typeof mount>[0]) {
+  const view = mount(element)
+  views.push(view)
+  return view
+}
+
 /** Opens an address signed out, then signs in; answers where that ends. */
 function openSignedOutThenSignIn(
   pathname: string,
   search: Record<string, string> = {},
 ) {
   Object.assign(at, { isSignedIn: false, pathname, search })
-  mount(<AppLayout />)
-  expect(document.body.textContent).toBe('/')
-  document.body.innerHTML = ''
+  const app = show(<AppLayout />)
+  expect(app.container.textContent).toBe('/')
   at.isSignedIn = true
-  mount(<AuthLayout />)
-  return document.body.textContent
+  return show(<AuthLayout />).container.textContent
 }
 
 beforeEach(() => {
@@ -91,7 +96,7 @@ beforeEach(() => {
   clearPendingGroupLink()
 })
 afterEach(() => {
-  document.body.innerHTML = ''
+  for (const view of views.splice(0)) view.unmount()
 })
 
 test('an invite link is where sign-in ends', () => {
@@ -103,6 +108,19 @@ test('an invite link is where sign-in ends', () => {
 test('any other address ends at Home, and forgets an earlier invite', () => {
   rememberPendingLink('/join?code=3fa9c01e')
   expect(openSignedOutThenSignIn('/settings')).toBe('/home')
+})
+
+test('signing out on an invite does not pass it to the next account', () => {
+  Object.assign(at, {
+    isSignedIn: true,
+    pathname: '/join',
+    search: { code: '3fa9c01e' },
+  })
+  const app = show(<AppLayout />)
+  at.isSignedIn = false
+  app.rerender(<AppLayout />)
+  expect(app.container.textContent).toBe('/')
+  expect(pendingLink()).toBeNull()
 })
 
 test('a tapped notification still goes first', () => {

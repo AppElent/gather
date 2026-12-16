@@ -17,7 +17,7 @@ export function InviteLinkCapture() {
   )
 
   useEffect(() => {
-    if (route) holdInviteCode(route.split('code=')[1] ?? '')
+    if (route?.startsWith('/join')) holdInviteCode(route.split('code=')[1] ?? '')
   }, [route])
 
   return null

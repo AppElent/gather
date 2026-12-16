@@ -2,7 +2,7 @@ import { en } from '@gather/core/messages'
 import { deviceTimeZone, timeZoneLabel } from '@gather/core/time-zones'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { ConvexError } from 'convex/values'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { renderWithI18n } from '../../lib/i18n/testing'
 import { TEST_GROUP } from '../app/testing'
 import type { ShellGroup } from '../app/useCurrentGroup'
@@ -22,6 +22,7 @@ const OTHERS_REMAIN = { leave: 'allowed', canDelete: false }
 
 const exits = vi.hoisted(() => ({ value: undefined as unknown }))
 const queried = vi.hoisted(() => ({ value: [] as Array<[string, unknown]> }))
+const inviteCode = vi.hoisted(() => ({ value: 'ABC123' }))
 const deleteError = vi.hoisted(() => ({ value: null as unknown }))
 const zoneError = vi.hoisted(() => ({ value: null as unknown }))
 const calls = vi.hoisted(() => ({ value: [] as Array<[string, unknown]> }))
@@ -32,7 +33,7 @@ vi.mock('convex/react', () => ({
     queried.value.push([name, args])
     if (args === 'skip') return undefined
     if (name === 'groups:leaveStatus') return exits.value
-    if (name === 'groups:inviteCode') return 'ABC123'
+    if (name === 'groups:inviteCode') return inviteCode.value
     return undefined
   },
   useMutation: (name: string) => async (args: unknown) => {
@@ -281,6 +282,11 @@ describe('deleting', () => {
 })
 
 describe('the invite link', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    inviteCode.value = 'ABC123'
+  })
+
   const copy = () =>
     fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
   const link = `${window.location.origin}/join?code=ABC123`
@@ -292,7 +298,18 @@ describe('the invite link', () => {
     copy()
     await screen.findByText('Link copied.')
     expect(writeText).toHaveBeenCalledWith(link)
-    vi.unstubAllGlobals()
+  })
+
+  test('is no longer called copied once the code changes', async () => {
+    const clipboard = { writeText: async () => {} }
+    vi.stubGlobal('navigator', { ...navigator, clipboard })
+    renderCard()
+    copy()
+    await screen.findByText('Link copied.')
+    inviteCode.value = 'DEF456'
+    // Typing in the name draws the card again.
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'x' } })
+    expect(screen.queryByText('Link copied.')).toBeNull()
   })
 
   test('is shown to select by hand when copying fails', async () => {
@@ -300,6 +317,5 @@ describe('the invite link', () => {
     renderCard()
     copy()
     expect((await screen.findByRole('alert')).textContent).toContain(link)
-    vi.unstubAllGlobals()
   })
 })

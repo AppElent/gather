@@ -12,9 +12,12 @@ import { holdInvite } from '../lib/pendingInvite'
  * newcomer away. `/` brings them back to the form after signing in or up.
  */
 export const Route = createFileRoute('/join')({
-  validateSearch: (search: Record<string, unknown>): { code?: string } =>
-    // A code of eight digits arrives as a number.
-    search.code === undefined ? {} : { code: String(search.code) },
+  // A code of eight digits arrives as a number. Anything else a hand-made link
+  // can carry is no code.
+  validateSearch: ({ code }: Record<string, unknown>): { code?: string } =>
+    typeof code === 'string' || typeof code === 'number'
+      ? { code: String(code) }
+      : {},
   component: JoinPage,
 })
 

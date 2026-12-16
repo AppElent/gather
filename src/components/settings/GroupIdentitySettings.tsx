@@ -381,16 +381,21 @@ function InviteCode({ slug }: { slug: string }) {
   const code = useQuery(api.groups.inviteCode, { slug })
   const messages = useMessages()
   const group_ = messages.settings.group
-  const [copied, setCopied] = useState<'yes' | 'failed' | null>(null)
+  const [attempt, setAttempt] = useState<{
+    link: string
+    copied: boolean
+  } | null>(null)
   const link =
     code === undefined ? null : inviteUrl(window.location.origin, code)
+  // What was said about an earlier link says nothing about this one.
+  const copied = attempt?.link === link ? attempt?.copied : undefined
 
   async function copyLink(url: string) {
     try {
       await navigator.clipboard.writeText(url)
-      setCopied('yes')
+      setAttempt({ link: url, copied: true })
     } catch {
-      setCopied('failed')
+      setAttempt({ link: url, copied: false })
     }
   }
 
@@ -415,10 +420,10 @@ function InviteCode({ slug }: { slug: string }) {
           </button>
         ) : null}
         <span role="status" className="text-sm text-[var(--muted)]">
-          {copied === 'yes' ? group_.inviteLinkCopied : null}
+          {copied ? group_.inviteLinkCopied : null}
         </span>
       </div>
-      {copied === 'failed' && link ? (
+      {copied === false && link ? (
         // Still the link, to select by hand.
         <p role="alert" className="m-0 text-sm break-all">
           {fmt(group_.inviteLinkCopyFailed, { link })}
