@@ -26,7 +26,7 @@ import { internalAction, internalMutation, internalQuery } from './_generated/se
  * the job. A failure of
  * `runCron` or `report` itself shows only in the Convex dashboard's logs.
  *
- * Toolkit source: developer-home `standards/sentry-monitoring/examples/convex-job-failures.ts`.
+ * Toolkit source: developer-home `toolkit/standards/sentry-monitoring/examples/convex-job-failures.ts`.
  */
 
 /** Sentry surface tag of this backend. */

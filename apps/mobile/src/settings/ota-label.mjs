@@ -1,5 +1,5 @@
-// Copied from developer-home: standards/releases/ota-label.mjs
-// https://github.com/AppElent/developer-home/blob/main/standards/releases/ota-label.mjs
+// Copied from developer-home: toolkit/standards/releases/ota-label.mjs
+// https://github.com/AppElent/developer-home/blob/main/toolkit/standards/releases/ota-label.mjs
 // The format has one definition there; re-copy it, never edit it here. The
 // publish script (scripts/publish-update.mjs) and the Settings screen import it.
 

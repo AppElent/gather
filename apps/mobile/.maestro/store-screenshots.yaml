@@ -1,5 +1,5 @@
 # App Store screenshots (APP-234). Run by developer-home
-# scripts/store-screenshots.mjs, which sets the language, status bar and
+# toolkit/scripts/store-screenshots.mjs, which sets the language, status bar and
 # appearance, launches the dev client against Metro, and passes the L_* labels
 # for the language with -e (.maestro/store-screenshots.json). Screenshots land
 # in --test-output-dir.
