@@ -109,7 +109,6 @@ export default defineSchema({
     clerkUpdatedAt: v.number(),
   }).index('by_clerkId', ['clerkId']),
   users: defineTable({
-    compatFixture: v.string(),
     clerkId: v.string(),
     name: v.string(),
     email: v.string(),
@@ -1731,3 +1730,5 @@ export default defineSchema({
   // are signed with, newest two kept. Nobody's; never exported.
   photoAddressKeys: defineTable({ secret: v.string() }),
 })
+
+throw new Error('unreadable fixture')

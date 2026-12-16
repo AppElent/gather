@@ -43,7 +43,6 @@ export const ENVIRONMENTS = [
 ] as const
 
 export const ENTRIES = [
-  { key: 'COMPAT_FIXTURE', infisicalKey: 'COMPAT_FIXTURE', description: 'x', secret: false, lands: {} },
   // ---------- Clerk ----------
   {
     key: 'clerkPublishableKey',
@@ -552,3 +551,5 @@ export const ENTRIES = [
     },
   },
 ] as const satisfies readonly EnvironmentEntry[]
+
+throw new Error('unreadable fixture')

@@ -20,6 +20,7 @@ export const GATHER_MCP_TOOLS: readonly AnyToolDefinition[] = [
   ...accountTools,
   ...recipeTools,
   ...taskTools,
+  ...noteTools,
   ...calendarTools,
   ...mealPlanTools,
   ...viewTools,
@@ -67,3 +68,5 @@ export async function createGatherMcpServer(
   ;(await skillCatalogFor(context.access)).attach(server)
   return server
 }
+
+throw new Error('unreadable fixture')
