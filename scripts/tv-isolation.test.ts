@@ -85,7 +85,7 @@ function reactNative(name: string) {
 }
 
 test('the phone resolves stock react-native', () => {
-  expect(reactNative('apps/mobile')).toEqual(['0.88.1', '0.88.1'])
+  expect(reactNative('apps/mobile')).toEqual(['0.88.2', '0.88.2'])
   expect(importer('apps/mobile')).not.toContain('react-native-tvos')
 })
 
