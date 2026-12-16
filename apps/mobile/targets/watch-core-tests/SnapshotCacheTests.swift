@@ -31,6 +31,22 @@ final class SnapshotCacheTests: XCTestCase {
     XCTAssertEqual(loaded?.data, Data("t".utf8))
   }
 
+  /// The row `modules` had when the answer was fetched stays with the copy
+  /// (APP-1193); a copy written by an earlier build reads without one.
+  func testKeepsTheListingTheAnswerWasFetchedUnder() async throws {
+    let row = ModuleEntry(id: "groceries", version: 1, fields: ["open": .number(3)])
+    try await SnapshotCache(directory: directory).save("groceries", version: 1, data: Data("g".utf8), listedAs: row)
+    let loaded = await SnapshotCache(directory: directory).load("groceries", version: 1)
+    XCTAssertEqual(loaded?.listedAs, row)
+
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let earlier = #"{"data":"Zw==","version":1,"fetchedAt":0}"#
+    try Data(earlier.utf8).write(to: directory.appendingPathComponent("cards.json"))
+    let old = await SnapshotCache(directory: directory).load("cards", version: 1)
+    XCTAssertEqual(old?.data, Data("g".utf8))
+    XCTAssertNil(old?.listedAs)
+  }
+
   func testAnotherVersionIsNotHandedOut() async throws {
     let cache = SnapshotCache(directory: directory)
     try await cache.save("groceries", version: 1, data: Data("old".utf8))

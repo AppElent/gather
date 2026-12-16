@@ -49,12 +49,32 @@ for one Member in one Group (APP-653).
   calls `watch.forgetSession`. A kept key the server no longer lists is
   dropped.
 - **The watch forgets.** A 401 or 403 on any route, or `unpaired`, deletes the
-  key, every Module's copy and the outbox on the watch.
+  key, every Module's copy and the outbox on the watch, and reloads every
+  widget into "not paired". A revoke that happens only on the server (a
+  Member removed, a key ended on the web) reaches the watch through its own
+  background check (APP-1193): while it holds a key, the watch app asks
+  watchOS for a background app refresh about every 30 minutes (watchOS may
+  run it less often, and runs it only while a Gather complication is on the
+  active face) and reads `modules`, so a 401 or 403 wipes without
+  anyone opening the app. A 429, an error or no network keeps the copies, and
+  a locked Keychain (before the first unlock) skips the run; a pairing the
+  phone hands over then waits until the stored key can be read, so the same
+  key is never taken for a new one. A background run never sends the
+  outbox. Whether a run reaches a closed app's widgets on a real watch is
+  not verified yet (`docs/runbooks/mobile-verification.md`, APP-1272). The key lives in
+  the watch app's own Keychain access group, its application identifier, so
+  the widget extension cannot read it.
 - **Widgets read copies only** (APP-1102, `targets/watch-widgets/`). The watch
   app keeps every Module's copy in an App Group per variant,
   `group.<phone app>.watch` (`targets/watch-core/AppGroup.swift`), shared with
   its widget extension and nothing else. After reading `modules` it fetches
-  the answer of each listed Module and of `energy`, then reloads every widget.
+  only listed widget answers (`groceries`, `today`, `cards`, `energy`) that
+  are missing or stale, then reloads every widget. Background checks use a
+  15-minute limit. Coming to the front flushes the outbox, reads `modules`
+  and refreshes copies older than 5 minutes or whose version or counts
+  changed. Each copy keeps the row it was fetched under, so a change skipped
+  in the background is still seen on the next foreground refresh.
+  Opening a Module and "Try again" still fetch fresh data.
   Widgets make no call and never see the key. The loyalty-card widget draws
   a card's Catalog logo from its own bundle, found by `catalogKey`
   (APP-1194): `plugins/with-watch-logos.js` converts the 96 px files of

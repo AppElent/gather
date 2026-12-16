@@ -8,6 +8,7 @@ import {
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { useEffect } from 'react'
 import { PublicPageFrame } from '../components/app/PublicPageFrame'
+import { RouteLoadError } from '../components/app/RouteLoadError'
 import ClerkProvider from '../integrations/clerk/provider'
 import ConvexProvider from '../integrations/convex/provider'
 import {
@@ -84,6 +85,7 @@ export const Route = createRootRoute({
     return { locale }
   },
   shellComponent: RootDocument,
+  errorComponent: RouteLoadError,
   notFoundComponent: NotFoundPage,
 })
 
