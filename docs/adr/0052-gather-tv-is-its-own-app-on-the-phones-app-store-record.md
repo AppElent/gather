@@ -29,13 +29,17 @@ app's App Store record: one listing, one purchase, one set of users. It cannot
 be moved to a record of its own once shipped.
 
 Both apps use the same Expo versions (`expo` ~58.1.3 since APP-857, December
-2026), so pnpm resolves one copy of each Expo package. Upgrade them in one pull
+2026), so pnpm resolves one version of each Expo package. Upgrade them in one pull
 request. A TV-only bump can hand the phone a newer auto-installed peer, as
 `@expo/log-box` did, and move its fingerprint (ADR-0029).
 
 Only React Native may differ, by a patch: the phone follows Expo's recommended
 version (0.88.2) and the TV the fork's newest release for that minor
 (0.88.1-0), so the TV excludes `react-native` from `expo install --check`.
+pnpm shares a package that names only `expo` as a peer, and the shared copy
+brings the phone's `react-native` into the TV app. `packageExtensions` in
+`pnpm-workspace.yaml` gives those packages an optional `react-native` peer, and
+`scripts/tv-isolation.test.ts` fails when a new one needs it.
 
 Until December 2026 the TV ran one Expo patch ahead, with `@expo/log-box`
 pinned, because Xcode 27.2 crashed compiling `expo-modules-core` 58.0.28 for

@@ -152,6 +152,11 @@ test('the TV app resolves the tvOS fork', () => {
   ])
 })
 
+test("nothing the TV app depends on, directly or transitively, resolves the phone's react-native", () => {
+  const stock = [...closure(lockfile, 'apps/tv')].filter(([id]) => id.startsWith('react-native@'))
+  expect(stock.map(([, trail]) => trail.join(' > '))).toEqual([])
+})
+
 test.each(['production', 'preview', 'development'])(
   "the TV app takes the phone app's identity for %s",
   (variant) => {
