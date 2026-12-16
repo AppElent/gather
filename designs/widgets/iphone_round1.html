@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone-widgets, ronde 1 (APP-1256)</title>
+<style>
+:root{--ground:#F2F3F1;--surface:#FFF;--surface2:#E9EBE8;--ink:#1A1F1D;--muted:#5E6764;--hair:#DFE2DE;--strong:#9AA19D;--danger:#A4372C;--kf:#0B7C75;--ko:#FFF;--kt:#0B7C75;--kw:#DDEFEC;--hf:#F2B233;--ho:#2B1F06;--ht:#8A5C08;--hw:#FBEBC6;--wall:linear-gradient(160deg,#b9cfd6,#e6d9c4 60%,#d7b9a0)}
+[data-theme=dark]{--ground:#0F1110;--surface:#1B1E1D;--surface2:#262A28;--ink:#F1F3F1;--muted:#A0A8A4;--hair:#2E3331;--strong:#5A615E;--danger:#F0917F;--kt:#6FD6CD;--kw:#133230;--hf:#D99B2B;--ht:#F2C060;--hw:#2E2611;--wall:linear-gradient(160deg,#16252b,#2b2620 60%,#3a2a20)}
+*{box-sizing:border-box}body{margin:0;padding:28px;background:var(--ground);color:var(--ink);font:15px/20px -apple-system,'SF Pro Text',system-ui,sans-serif;width:max-content;min-width:100%}
+.r{font-family:ui-rounded,'SF Pro Rounded','Arial Rounded MT Bold',Nunito,system-ui,sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:24px}nav a{color:inherit;text-decoration:none;padding:12px 16px;border-radius:99px;background:var(--surface)}nav a[aria-current]{background:var(--ink);color:var(--ground)}
+.shot nav{display:none}h1{font-size:24px;line-height:30px;margin:0 0 20px}
+.board{display:grid;gap:26px 24px;justify-content:start;align-items:start}.home{grid-template-columns:158px 338px;background:var(--wall);padding:26px;border-radius:40px;width:max-content}
+.states{grid-template-columns:repeat(3,338px)}figure{margin:0}figcaption{margin-top:10px;font-size:13px;line-height:18px;color:var(--muted);max-width:338px}figcaption b{display:block;color:var(--ink);font-size:15px}
+.w{height:158px;border-radius:24px;background:var(--surface);color:var(--ink);padding:14px 15px 12px;display:flex;flex-direction:column;overflow:hidden;position:relative}.s{width:158px}.m{width:338px}
+.hd{display:flex;align-items:center;gap:7px;font-size:13px;line-height:20px;font-weight:600}.hd em{margin-left:auto;font-style:normal;font-weight:400;color:var(--muted)}
+.tile{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;flex:none}.K .tile{background:var(--kf);color:var(--ko)}.H .tile{background:var(--hf);color:var(--ho)}
+svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.bd{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center}.ft{font-size:11px;line-height:14px;color:var(--muted);display:flex;align-items:center;gap:4px;white-space:nowrap}.ft.old{color:var(--ink);font-weight:600}.ft i{margin-left:auto;font-style:normal;font-weight:400;color:var(--muted)}
+.meal{font-size:19px;line-height:23px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.m .meal{-webkit-line-clamp:1;display:block;white-space:nowrap;text-overflow:ellipsis}
+.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.mu{color:var(--muted)}.dg{color:var(--danger)}.sm{font-size:13px;line-height:18px}.num{font-size:38px;line-height:42px}
+.row{display:flex;align-items:center;gap:9px;height:28px;font-size:15px}.row time{width:40px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}.row+.row{border-top:.5px solid var(--hair)}.ring{width:16px;height:16px;border:1.8px solid var(--strong);border-radius:99px;margin-right:24px;flex:none}.row .e{margin-left:auto;font-size:13px;flex:none}
+.sp{border-top:.5px solid var(--hair);margin-top:7px;padding-top:7px;display:flex;gap:10px;font-size:15px}.cols{display:grid;grid-template-columns:92px 1fr;gap:14px;align-items:center}
+.B .w.K{background:var(--kw)}.B .w.H{background:var(--hw)}.B .w .ft,.B .w .mu,.B .w time,.B .w em,.B .w i{color:var(--ink);opacity:.78}.B .row+.row,.B .sp{border-color:color-mix(in srgb,var(--ink) 18%,transparent)}
+.tint{--surface:rgba(70,96,138,.42);--ink:#CFE2FF;--muted:#9fb6d6;--hair:rgba(207,226,255,.22);--strong:#9fb6d6;--danger:#CFE2FF;--wall:linear-gradient(160deg,#0f1c31,#1b2c48 60%,#0f1c31)}.tint .w .tile{background:rgba(207,226,255,.24);color:#CFE2FF}.tint .dg{font-weight:600}
+.lock{width:390px;background:linear-gradient(170deg,#20343b,#5c4a3d);color:#fff;border-radius:44px;padding:54px 18px 40px;text-align:center;--ink:#fff;--muted:rgba(255,255,255,.72)}.lock .day{font-size:20px;font-weight:600}.lock .clk{font-size:92px;line-height:96px;margin-bottom:14px}
+.lrow{display:flex;justify-content:center;gap:12px;text-align:left}.lr{width:165px;height:74px;padding:3px 2px;font-size:14px;line-height:17px;display:flex;flex-direction:column;justify-content:space-between}.lr .hd{font-size:14px;line-height:17px;gap:5px}.lr .ft{font-size:11px;line-height:13px;color:var(--muted)}.lr .ft.old{color:#fff}
+.lc{width:74px;height:74px;border-radius:99px;background:rgba(255,255,255,.18);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1}.lc b{font-size:24px;line-height:25px}.lc small{font-size:10.5px;font-variant-numeric:tabular-nums}
+.big .meal{font-size:25px;line-height:29px;-webkit-line-clamp:2}.big .hd{font-size:17px}.big .ft{font-size:14px;line-height:17px}.big .row{font-size:20px;height:38px}.big .row time{font-size:17px;width:52px}.big .ring{width:20px;height:20px;margin-right:32px}.lr .two{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.locks{grid-template-columns:390px 390px}
+</style></head><body><nav id="nav"></nav><h1 class="r" id="h"></h1><main id="main"></main>
+<script>
+const I={meal:'<path d="M3 2v7a3 3 0 0 0 6 0V2M6 2v20M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2zm0 0v7"/>',cart:'<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h3l2.6 12.4a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L22 7H6"/>',day:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',old:'<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/>'}
+const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`
+const N={t:'Vanavond',g:'Boodschappen',d:'Vandaag',u:'Bijgewerkt'},E={t:'Tonight',g:'Groceries',d:'Today',u:'Updated'}
+const ft=(at,o={})=>`<div class="ft ${o.old?'old':''}">${o.old?ic('old'):''}${(o.L||N).u} ${at}${o.group?`<i>${o.group}</i>`:''}</div>`
+const w=(size,g,icon,title,body,foot,side='')=>`<div class="w ${size} ${g}"><div class="hd"><span class="tile">${ic(icon)}</span><span class="one">${title}</span>${side?`<em>${side}</em>`:''}</div><div class="bd">${body}</div>${foot}</div>`
+const f17=ft('17:42'),m17=ft('17:42',{group:'Huis aan de gracht'})
+const W={
+ ts:f=>w('s','K','meal',N.t,'<div class="meal r">Linzencurry met spinazie</div>',f||f17),
+ tm:f=>w('m','K','meal',N.t,'<div class="meal r">Linzencurry met spinazie</div><div class="sp"><span class="mu">Morgen</span><span class="one">Pasta pesto met broccoli</span></div>',f||m17),
+ gs:f=>w('s','K','cart',N.g,'<div class="num r">7</div><div class="sm one">Halfvolle melk</div><div class="sm one mu">en 6 meer</div>',f||f17),
+ gm:f=>w('m','K','cart',N.g,'<div class="cols"><div><div class="num r">7</div><div class="sm mu">te halen</div></div><div class="sm"><div class="one">Halfvolle melk</div><div class="one">Bananen</div><div class="one">Basmatirijst</div><div class="mu">en 4 meer</div></div></div>',f||m17,'Weekboodschappen'),
+ ds:f=>w('s','H','day',N.d,'<div class="sm mu">19:30</div><div class="meal r" style="-webkit-line-clamp:2;font-size:17px;line-height:21px">Ouderavond op school</div><div class="sm" style="margin-top:4px">2 taken, <span class="dg">1 te laat</span></div>',f||f17),
+ dm:f=>w('m','H','day',N.d,'<div class="row"><time>19:30</time><span class="one">Ouderavond op school</span></div><div class="row"><span class="ring"></span><span class="one">Papier aan de straat</span><span class="e dg">Te laat</span></div><div class="row"><span class="ring"></span><span class="one">Sportkleding wassen</span></div>',f||m17,'wo 16 dec')}
+const six=()=>W.ts()+W.tm()+W.gs()+W.gm()+W.ds()+W.dm()
+const fig=(x,t,s)=>`<figure>${x}<figcaption><b>${t}</b>${s}</figcaption></figure>`
+const lr=(icon,title,a,b,foot)=>`<div class="lr"><div class="hd">${ic(icon)}<span class="one">${title}</span></div><div class="one"><b>${a}</b></div>${b?`<div class="one">${b}</div>`:''}${foot}</div>`
+const lm=foot=>`<div class="lr"><div class="hd">${ic('meal')}<span>${N.t}</span></div><b class="two">Linzencurry met spinazie</b>${foot}</div>`
+const lc=(n,t)=>`<div class="lc">${ic('cart')}<b class="r">${n}</b><small>${t}</small></div>`
+const lock=(a,b)=>`<div class="lock"><div class="day">woensdag 16 december</div><div class="clk r">17:58</div><div class="lrow">${a}</div><div class="lrow" style="margin-top:16px">${b}</div></div>`
+const neutral=(s,g,i,t)=>w(s,g,i,t,'<div class="r" style="font-size:17px;line-height:21px">Open Gather</div><div class="sm mu">Dan staat je dag hier weer.</div>','')
+const B={
+ licht:['Advies, variant A · licht',()=>`<div class="board home">${six()}</div>`,'light'],
+ donker:['Advies, variant A · donker',()=>`<div class="board home">${six()}</div>`,'dark'],
+ getint:['Advies, variant A · getint door iOS',()=>`<div class="tint"><div class="board home">${six()}</div></div>`,'dark'],
+ 'variant-b':['Variant B · gekleurde achtergrond',()=>`<div class="B"><div class="board home">${six()}</div></div>`,'light'],
+ toegangsscherm:['Toegangsscherm',()=>`<div class="board locks">${fig(lock(lm(ft('17:42'))+lr('day',N.d,'19:30 Ouderavond','2 taken, 1 te laat',ft('17:42')),lr('cart',N.g,'7 te halen','Halfvolle melk, bananen',ft('17:42'))+lc(7,'17:42')),'Actueel','Twee voorbeeldrijen; iOS toont er zelf één.')}${fig(lock(lm(ft('08:12',{old:1}))+lr('day',N.d,'Open Gather','Dan staat je dag er weer.','<div class="ft">&nbsp;</div>'),lr('cart',N.g,'7 te halen','Halfvolle melk, bananen',ft('08:12',{old:1}))+`<div class="lc">${ic('cart')}<b class="r">–</b></div>`),'Verouderd en niet beschikbaar','Vanavond en Boodschappen zijn ouder dan 6 uur. Vandaag en het rondje tonen de staat na uitloggen.')}</div>`,'light'],
+ staten:['Staten en bijzondere gevallen',()=>`<div class="board states">${[
+ fig(W.dm(ft('08:12',{old:1,group:'Huis aan de gracht'})),'Ouder dan 6 uur','De tijd wordt donker en vet, met een klokje.'),
+ fig(W.tm(ft('gisteren 22:10',{old:1})),'Van gisteren','Gather bewaart vandaag én morgen, dus het eten klopt ook na middernacht.'),
+ fig(neutral('m','H','day',N.d),'Niet beschikbaar','Uitgelogd, geen groep, net gewisseld van groep, of ouder dan morgen.'),
+ fig(w('m','K','meal',N.t,'<div class="meal r">Nog niets gepland</div><div class="sp"><span class="mu">Morgen</span><span class="one">Pasta pesto met broccoli</span></div>',ft('17:42')),'Niets gepland','Tik opent de maaltijdplanner op vandaag.'),
+ fig(w('m','K','cart',N.g,'<div class="meal r">Alles in je mandje</div>',ft('17:42'),'Weekboodschappen'),'Lijst is leeg','Alleen als Gather dat zeker weet.'),
+ fig(w('m','H','day',N.d,'<div class="meal r">Niets meer vandaag</div><div class="sp"><span class="mu">Morgen 09:00</span><span class="one">Tandarts Noor</span></div>',ft('17:42'),'wo 16 dec'),'Dag is klaar','De eerste afspraak van morgen.'),
+ fig(w('m','K','meal',N.t,'<div class="meal r">Langzaam gegaarde runderstoof met wortel en pastinaak</div><div class="sp"><span class="mu">Morgen</span><span class="one">Ovenschotel van zoete aardappel met feta en spinazie</span></div>',ft('17:42')),'Lange namen','Eén regel, met puntjes.'),
+ fig('<div class="big">'+w('m','H','day',N.d,'<div class="row"><time>19:30</time><span class="one">Ouderavond op school</span></div><div class="row"><span class="ring"></span><span class="one">Papier aan de straat</span></div>',ft('17:42'))+'</div>','Grotere tekst','Minder regels in plaats van kleinere tekst.'),
+ fig(w('m','H','day',E.d,'<div class="row"><time>19:30</time><span class="one">Parents’ evening</span></div><div class="row"><span class="ring"></span><span class="one">Put the paper out</span><span class="e dg">Overdue</span></div><div class="row"><span class="ring"></span><span class="one">Wash the sports kit</span></div>',ft('17:42',{L:E,group:'Canal house'}),'Wed 16 Dec'),'Engels','Volgt de taal van Gather.')].join('')}</div>`,'light']}
+function draw(){const [k0,shot]=location.hash.slice(1).split(','),k=B[k0]?k0:'licht',[t,f,th]=B[k];document.documentElement.dataset.theme=th;document.body.className=shot?'shot':'';h.textContent=t;main.innerHTML=f();nav.innerHTML=Object.keys(B).map(x=>`<a href="#${x}" ${x===k?'aria-current="page"':''}>${x}</a>`).join('')}
+addEventListener('hashchange',draw);draw()
+</script></body></html>
