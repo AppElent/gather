@@ -29,6 +29,7 @@ import {
 } from '@gather/core/grocery-list'
 import { compareLoyaltyCards } from '@gather/core/loyalty-cards'
 import { MEAL_SLOTS } from '@gather/core/meal-planner'
+import { noteMarkdownText } from '@gather/core/note-markdown'
 import { retailerCardName } from '@gather/core/retailer-card-names'
 import { bySmartOrder, inSmartList } from '@gather/core/smart-lists'
 import { v } from 'convex/values'
@@ -40,6 +41,7 @@ import { priceDay } from './lib/energyPriceDay'
 import { priceFeedOf } from './lib/energyPriceRows'
 import { primarySiteOf } from './lib/energyUsage'
 import { isGroceryList, OPEN_ITEMS_SCAN_LIMIT } from './lib/groceryCategories'
+import { EXCERPT_MAX, takeNotes } from './lib/noteSearch'
 import { completionDay, withEverChecked } from './lib/taskRepeat'
 import {
   resolveWatch,
@@ -165,15 +167,31 @@ async function tasksDue(ctx: QueryCtx, caller: WatchCaller, today: string) {
           kind: list.kind ?? ('plain' as const),
           grocery: isGroceryList(group, list),
         }
-        return (await openGroceries(ctx, list))
+        const tasks = (await openGroceries(ctx, list))
           .filter((task) => inSmartList('today', task, of, scope))
-          .map((task) => ({ task, list }))
+          .sort(bySmartOrder)
+        return { list, tasks }
       }),
   )
-  return perList
-    .flat()
+  const due = perList
+    .flatMap(({ tasks, list }) => tasks.map((task) => ({ task, list })))
     .sort((a, b) => bySmartOrder(a.task, b.task))
     .slice(0, WATCH_ROWS)
+  return {
+    due,
+    taskLists: perList
+      .filter(({ list }) => !isGroceryList(group, list))
+      .sort((a, b) => a.list.order - b.list.order)
+      .map(({ list, tasks }) => ({
+        id: list._id,
+        name: list.name,
+        open: tasks.length,
+        overdue: tasks.filter(
+          (task) => task.dueDate && compareIsoDates(task.dueDate, today) < 0,
+        ).length,
+        first: tasks[0]?.title ?? null,
+      })),
+  }
 }
 
 /** What each Module holds, for the watch's start list. */
@@ -203,7 +221,7 @@ export const modules = internalQuery({
             id: 'today' as const,
             version: WATCH_MODULES.today,
             events: (await eventsOn(ctx, caller, today)).length,
-            tasks: (await tasksDue(ctx, caller, today)).length,
+            tasks: (await tasksDue(ctx, caller, today)).due.length,
           },
           {
             id: 'cards' as const,
@@ -267,7 +285,27 @@ export const today = internalQuery({
     if (!caller.ok) return caller
     const { group } = caller
     const date = completionDay(undefined, group.timeZone, now)
-    const due = await tasksDue(ctx, caller, date)
+    const { due, taskLists } = await tasksDue(ctx, caller, date)
+    const nextDate = addDays(date, 1)
+    const pins = await takeNotes(
+      ctx.db
+        .query('notes')
+        .withIndex('by_group_and_pinned_and_deletedAt_and_updatedAt', (q) =>
+          q
+            .eq('groupId', group._id)
+            .eq('pinned', true)
+            .eq('deletedAt', undefined),
+        )
+        .order('desc'),
+      { count: WATCH_ROWS, bytes: 2 * 1024 * 1024 },
+    )
+    const dinner = await ctx.db
+      .query('plannedDinners')
+      .withIndex('by_group_date', (q) =>
+        q.eq('groupId', group._id).eq('date', nextDate),
+      )
+      .filter((q) => q.eq(q.field('slot'), 'dinner'))
+      .first()
     const meals = await Promise.all(
       (
         await ctx.db
@@ -284,8 +322,32 @@ export const today = internalQuery({
       data: {
         version: WATCH_MODULES.today,
         date,
-        timeZone: group.timeZone ?? null,
+        timeZone: group.timeZone ?? 'Europe/Amsterdam',
         events: await eventsOn(ctx, caller, date),
+        taskLists,
+        pinnedNotes: pins.map((note) => {
+          const plain = noteMarkdownText(note.body)
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean)
+            .join(', ')
+          const chars = Array.from(plain)
+          return {
+            id: note._id,
+            title: note.title,
+            excerpt:
+              chars.length > EXCERPT_MAX
+                ? chars.slice(0, EXCERPT_MAX - 1).join('') + '…'
+                : plain,
+          }
+        }),
+        nextDinner: {
+          date: nextDate,
+          title: dinner
+            ? (await withLiveRecipe(ctx, group._id, dinner, async () => null))
+                .title
+            : null,
+        },
         tasks: due.map(({ task, list }) => ({
           id: task._id,
           title: task.title,
@@ -302,8 +364,12 @@ export const today = internalQuery({
           .sort(
             (a, b) => MEAL_SLOTS.indexOf(a.slot) - MEAL_SLOTS.indexOf(b.slot),
           )
-          .map((meal) => ({ id: meal._id, slot: meal.slot, title: meal.title })),
-        tomorrow: (await eventsOn(ctx, caller, addDays(date, 1)))[0] ?? null,
+          .map((meal) => ({
+            id: meal._id,
+            slot: meal.slot,
+            title: meal.title,
+          })),
+        tomorrow: (await eventsOn(ctx, caller, nextDate))[0] ?? null,
       },
     }
   },

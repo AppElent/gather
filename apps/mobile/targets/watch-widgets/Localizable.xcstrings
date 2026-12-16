@@ -15,6 +15,26 @@
     "%@": {
       "shouldTranslate": false
     },
+    "%@ today": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ vandaag"
+          }
+        }
+      }
+    },
+    "%@ · %@ today": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ vandaag"
+          }
+        }
+      }
+    },
     "%@ · tap for the code": {
       "comment": "What a tap on the card widget does, after the card's name, such as Bonuskaart.",
       "localizations": {
@@ -22,6 +42,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ · tik voor de code"
+          }
+        }
+      }
+    },
+    "%@: %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %lld"
+          }
+        }
+      }
+    },
+    "%@: %lld · %lld overdue": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %lld · %lld te laat"
+          }
+        }
+      }
+    },
+    "%@: all done": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: alles gedaan"
           }
         }
       }
@@ -278,6 +328,26 @@
         }
       }
     },
+    "1 of %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 van %lld"
+          }
+        }
+      }
+    },
+    "A pinned note from your household.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een vastgezette notitie van je huishouden."
+          }
+        }
+      }
+    },
     "Add cards on your iPhone": {
       "comment": "Card widget: the group has no cards.",
       "localizations": {
@@ -307,6 +377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alles in je mandje"
+          }
+        }
+      }
+    },
+    "All lists": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle lijsten"
           }
         }
       }
@@ -399,6 +479,16 @@
         }
       }
     },
+    "Check Sources in Energy.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kijk bij Bronnen in Energie."
+          }
+        }
+      }
+    },
     "Choose a card": {
       "comment": "Card widget: none picked, and the intent's title.",
       "localizations": {
@@ -406,6 +496,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kies een kaart"
+          }
+        }
+      }
+    },
+    "Choose a list": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een lijst"
+          }
+        }
+      }
+    },
+    "Choose a note": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een notitie"
           }
         }
       }
@@ -421,6 +531,26 @@
         }
       }
     },
+    "Choose another list.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een andere lijst."
+          }
+        }
+      }
+    },
+    "Choose another note.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een andere notitie."
+          }
+        }
+      }
+    },
     "Chores": {
       "comment": "Sample task list in the widget gallery.",
       "localizations": {
@@ -432,13 +562,42 @@
         }
       }
     },
-    "ct": {
-      "comment": "Euro cents, under the price.",
+    "Connect Home Assistant.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "ct"
+            "value": "Koppel Home Assistant."
+          }
+        }
+      }
+    },
+    "Connect a meter in Energy.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppel een meter in Energie."
+          }
+        }
+      }
+    },
+    "Cost not yet known": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kosten nog niet bekend"
+          }
+        }
+      }
+    },
+    "Cost: no contract": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kosten: geen contract"
           }
         }
       }
@@ -450,6 +609,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tandarts"
+          }
+        }
+      }
+    },
+    "Dinner": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avondeten"
           }
         }
       }
@@ -498,6 +667,16 @@
         }
       }
     },
+    "First hour after 01:00.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eerste uur na 01:00."
+          }
+        }
+      }
+    },
     "Groceries": {
       "comment": "Groceries widget title and name.",
       "localizations": {
@@ -516,6 +695,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Boodschappen · %lld"
+          }
+        }
+      }
+    },
+    "Latest pinned": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nieuwste vastgezette"
+          }
+        }
+      }
+    },
+    "List": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lijst"
+          }
+        }
+      }
+    },
+    "List not found": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lijst niet gevonden"
           }
         }
       }
@@ -553,6 +762,36 @@
         }
       }
     },
+    "No electricity meter": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen stroommeter"
+          }
+        }
+      }
+    },
+    "No hours yet today": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nog geen uren vandaag"
+          }
+        }
+      }
+    },
+    "No longer pinned": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet meer vastgezet"
+          }
+        }
+      }
+    },
     "No more events": {
       "comment": "Next appointment: none today or tomorrow.",
       "localizations": {
@@ -560,6 +799,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geen afspraken meer"
+          }
+        }
+      }
+    },
+    "No pinned notes": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen vastgezette notities"
           }
         }
       }
@@ -575,6 +824,36 @@
         }
       }
     },
+    "No usage per hour": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen verbruik per uur"
+          }
+        }
+      }
+    },
+    "Note": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notitie"
+          }
+        }
+      }
+    },
+    "Nothing known after that yet": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daarna nog niets bekend"
+          }
+        }
+      }
+    },
     "Nothing left today": {
       "comment": "Today: no appointments or tasks left.",
       "localizations": {
@@ -582,6 +861,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niets meer vandaag"
+          }
+        }
+      }
+    },
+    "Nothing left today.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niets meer voor vandaag."
           }
         }
       }
@@ -619,17 +908,6 @@
         }
       }
     },
-    "Open and overdue tasks.": {
-      "comment": "Tasks widget description.",
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open en te late taken."
-          }
-        }
-      }
-    },
     "Open Gather on your iPhone": {
       "comment": "Not paired: every widget.",
       "localizations": {
@@ -648,6 +926,37 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Gather op je watch."
+          }
+        }
+      }
+    },
+    "Open and overdue tasks.": {
+      "comment": "Tasks widget description.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open en te late taken."
+          }
+        }
+      }
+    },
+    "Pin one on your iPhone.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zet er een vast op je iPhone."
+          }
+        }
+      }
+    },
+    "Pinned note": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vastgezette notitie"
           }
         }
       }
@@ -674,6 +983,36 @@
         }
       }
     },
+    "Returned %@ kWh": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teruggeleverd %@ kWh"
+          }
+        }
+      }
+    },
+    "Solar and battery %@ kWh": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zon en batterij %@ kWh"
+          }
+        }
+      }
+    },
+    "Source behind": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bron loopt achter"
+          }
+        }
+      }
+    },
     "Take out the bins": {
       "comment": "Sample task in the widget gallery.",
       "localizations": {
@@ -692,6 +1031,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tik voor de code"
+          }
+        }
+      }
+    },
+    "Tasks": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taken"
           }
         }
       }
@@ -751,6 +1100,16 @@
         }
       }
     },
+    "Today's energy usage and cost.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbruik en kosten van vandaag."
+          }
+        }
+      }
+    },
     "Today: %@, %@": {
       "comment": "Inline: appointments left, then tasks.",
       "localizations": {
@@ -769,6 +1128,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Morgen"
+          }
+        }
+      }
+    },
+    "Tomorrow: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Morgen: %@"
+          }
+        }
+      }
+    },
+    "Tomorrow: nothing planned yet": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Morgen: nog niets gepland"
           }
         }
       }
@@ -795,6 +1174,16 @@
         }
       }
     },
+    "Tonight: nothing planned yet": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vanavond: nog niets gepland"
+          }
+        }
+      }
+    },
     "Touch and hold the watch face.": {
       "comment": "How to pick another card.",
       "localizations": {
@@ -802,6 +1191,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Houd de wijzerplaat ingedrukt."
+          }
+        }
+      }
+    },
+    "Usage": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbruik"
+          }
+        }
+      }
+    },
+    "Usage out of date": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbruik verouderd"
+          }
+        }
+      }
+    },
+    "Usage today": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbruik vandaag"
           }
         }
       }
@@ -857,6 +1276,27 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dan koppelt je watch vanzelf."
+          }
+        }
+      }
+    },
+    "ct": {
+      "comment": "Euro cents, under the price.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ct"
+          }
+        }
+      }
+    },
+    "until %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tot %@"
           }
         }
       }

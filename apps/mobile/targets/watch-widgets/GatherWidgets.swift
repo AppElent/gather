@@ -16,6 +16,8 @@ struct GatherWidgets: WidgetBundle {
     NextEventWidget()
     DinnerWidget()
     TasksWidget()
+    PinWidget()
+    UsageWidget()
   }
 }
 
@@ -48,6 +50,11 @@ enum SharedCopies {
     await snapshots?.answer(id, versions: versions, as: type)
   }
 
+  static func today() -> TodayDay? {
+    guard let snapshots, snapshots.isPairedNow() else { return nil }
+    return snapshots.answerNow("today", versions: 1...1, as: TodayDay.self)?.value
+  }
+
   /// The Group's cards, in its order; none while not paired. Synchronous for
   /// the card widget's `recommendations()`.
   static func cards() -> [LoyaltyCard] {
@@ -75,8 +82,10 @@ struct NotPairedView: View {
     switch family {
     case .accessoryRectangular:
       VStack(alignment: .leading, spacing: 1) {
-        Text("Open Gather on your iPhone").font(.headline).widgetAccentable()
-        Text("Your watch then pairs by itself.").foregroundStyle(WidgetTheme.muted)
+        Text("Open Gather on your iPhone")
+          .font(.headline).lineLimit(1).minimumScaleFactor(0.7).widgetAccentable()
+        Text("Your watch then pairs by itself.")
+          .font(.caption).lineLimit(2).minimumScaleFactor(0.8).foregroundStyle(WidgetTheme.muted)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     case .accessoryInline:

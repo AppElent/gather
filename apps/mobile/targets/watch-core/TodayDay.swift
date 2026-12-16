@@ -74,6 +74,26 @@ public struct TodayDay: Codable, Equatable, Sendable {
   public let meals: [Meal]
   public let tomorrow: Event?
 
+  // Absent on snapshots from before the widget additions.
+  public struct Pin: Codable, Equatable, Sendable {
+    public let id, title, excerpt: String
+  }
+
+  public struct ListSummary: Codable, Equatable, Sendable {
+    public let id, name: String
+    public let open, overdue: Int
+    public let first: String?
+  }
+
+  public struct NextDinner: Codable, Equatable, Sendable {
+    public let date: String
+    public let title: String?
+  }
+
+  public var pinnedNotes: [Pin]?
+  public var taskLists: [ListSummary]?
+  public var nextDinner: NextDinner?
+
   public init(
     version: Int = 1, date: String, timeZone: String? = nil, events: [Event] = [], tasks: [Task] = [],
     meals: [Meal] = [], tomorrow: Event? = nil

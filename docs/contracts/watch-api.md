@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing what a paired Apple Watch may call, its key, or the /watch/v1 routes.
-version: 1.7.0
+version: 1.8.0
 status: current
 ---
 
@@ -98,10 +98,23 @@ and carry `version`.
 | --- | --- |
 | `GET /watch/v1/modules` | The Group's name and, for `groceries`, `today`, `cards` and `energy`, the version and counts (`energy`: `address`, whether the Group has one). The Member's own Module order is kept on the phone, so this order is Gather's. `energy` opens the watch's Energy screen (APP-1192), whose start-list summary comes from the local `energy` copy, not from this answer |
 | `GET /watch/v1/groceries` | The watch's grocery list by aisle, and what is in the basket. The watch's own list when it has one, else the Group's; `list: null` when Gather keeps none itself. Every item carries its `aisle`, and `aisleOrder` lists every aisle in the list's order, so an item put back from the basket offline returns to its place (APP-655) |
-| `GET /watch/v1/today` | The Group's day: events (the Member's calendar filters apply) with their calendar's name, due and overdue tasks, meals, tomorrow's first event |
+| `GET /watch/v1/today` | The Group's day: events (the Member's calendar filters apply) with their calendar's name, due and overdue tasks, meals, tomorrow's first event and the widget fields below |
 | `GET /watch/v1/cards` | The Group's own loyalty cards, each with `barcode`, and `cardName`: the programme's name for a Catalog card ("Bonuskaart", APP-1194), from `@gather/core/retailer-card-names` by `catalogKey`, else `null` (a custom store, a gone Catalog entry, a retailer without one). It never names the card holder |
 | `GET /watch/v1/energy` | The electricity prices of the Group's address (APP-1102): `address` (false, with everything else null, when the Group has none), `basis` (`allIn` with a dynamic contract, `market` without one: excl. VAT and taxes), and `today` and `tomorrow` as Amsterdam days. Each day is `{ day, average, cheapest: { start, end } \| null, hours: [{ start, price, judgement }] }`, times in milliseconds, prices in euro per kWh, `judgement` one of `cheap`, `average`, `expensive` (`judgeEnergyPrice`), `cheapest` the cheapest three hours in a row. A day without every hour is `null`, so `tomorrow` is `null` until its prices are published. `usage` is today's usage and cost so far (APP-1316), from the same computation as the phone's day (`convex/lib/energyDay.ts`), and `null` without an electricity meter or when part of today's use came in with another day's row while the grid meter was silent (APP-1513): `{ day, hasHourly, throughHour, channels: { solar, battery, gridExport, gas }, consumptionKwh, importKwh, exportKwh, costCents, costStatus, hours: [{ start, consumptionKwh, solarKwh }], source, updatedAt }`. `throughHour` is the end of the last hour whose use is known, `costCents` is `null` unless `costStatus` is `ok`, an hour without its use (no data, or the grid meter silent) has a `null` `consumptionKwh`, and `hours` is empty with typed meter readings alone. `source` and `updatedAt` are the label and last sync of the source that measures the import |
 | `POST /watch/v1/changes` | `{ changes: [...] }`, 1 to 50, at most 64 KB. `{ results: [...] }` in the same order |
+
+Today v1 adds three fields (APP-1187). Older copies can omit them. All
+choices resolve locally by ID against the paired Group's current copy.
+
+- `pinnedNotes` contains live pins in descending edit order, up to 200 rows
+  or a 2 MiB read budget. Each has `id`, `title` and a plain-text `excerpt`
+  of up to 200 Unicode code points. The note body stays on the server.
+- `taskLists` contains local non-grocery lists in order, even empty ones,
+  with `id`, `name`, `open`, `overdue` and nullable `first` task title.
+  These Today counts precede the combined 200-row display limit.
+- `nextDinner` gives tomorrow's Group-local `date` and nullable live `title`.
+  The dinner widget advances at 20:00. Usage reads the existing Energy
+  `usage` field. Widgets never request data or hold a device key.
 
 `barcode` is linear `{ sbs, bhs, bbs, quietLeft, quietRight }`, a matrix
 `{ size, pixs, quiet }` (`size` is the width in modules), or `null` when the
