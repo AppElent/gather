@@ -2,8 +2,7 @@
 
 The Apple TV app: a separate Expo app on `react-native-tvos`, sharing
 `@gather/core` and the Convex API ([ADR-0052](../../docs/adr/0052-gather-tv-is-its-own-app-on-the-phones-app-store-record.md)).
-It signs in with the phone and shows who is signed in; the dashboard follows
-(APP-641).
+It signs in with the phone and shows the read-only household dashboard.
 
 ## Sign-in
 
@@ -45,8 +44,7 @@ phone.
 
 There is no store `preview` profile (mobile distribution 3.0, APP-1381):
 TestFlight takes the `production` build, and a registered Apple TV can take the
-ad hoc `preview-internal` build. No profile has been built yet; the first
-build, its credentials and the OTA job belong to APP-648. `scripts/tv-isolation.test.ts` checks the project, update URL
+ad hoc `preview-internal` build. See [Apple TV releases](../../docs/runbooks/mobile-releases.md#apple-tv) for credentials, builds and updates. `scripts/tv-isolation.test.ts` checks the project, update URL
 and channels.
 
 ## Before changing a dependency

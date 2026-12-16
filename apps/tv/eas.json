@@ -36,5 +36,12 @@
         "EXPO_TV": "1"
       }
     }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "6801454605"
+      }
+    }
   }
 }

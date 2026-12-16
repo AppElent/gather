@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@gather/core": "workspace:*",
+    "@sentry/react-native": "~8.31.0",
     "bwip-js": "4.11.4",
     "convex": "^1.51.2",
     "expo": "58.0.22",
@@ -19,6 +20,7 @@
     "expo-localization": "~58.0.5",
     "expo-router": "~58.0.28",
     "expo-secure-store": "~58.0.2",
+    "expo-updates": "~58.0.19",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "npm:react-native-tvos@0.88.1-0",
@@ -28,13 +30,15 @@
   "devDependencies": {
     "@react-native-tvos/config-tv": "^0.1.7",
     "@types/react": "~19.3.0",
+    "eas-cli": "27.11.0",
     "typescript": "~6.0.3"
   },
   "expo": {
     "install": {
       "exclude": [
         "expo",
-        "react-native"
+        "react-native",
+        "@sentry/react-native"
       ]
     }
   }

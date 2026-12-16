@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when publishing an over-the-air update, making a store or internal build, or rolling an update back.
-version: 2.3.0
+version: 2.4.0
 ---
 
 # Mobile releases
@@ -236,3 +236,44 @@ changelog, and builds and submits only after the owner's yes.
    never gets older JavaScript over the air.
 4. The changelog is the merged PR titles since the previous `v` tag; it goes on
    the decision card and in the GitHub release.
+
+## Apple TV
+
+The TV uses the phone's App Store record (6801454605) and bundle IDs,
+with its own EAS project, build counter, fingerprint and update URL
+([ADR-0052](../adr/0052-gather-tv-is-its-own-app-on-the-phones-app-store-record.md)).
+Run the gates at repo root. These commands do no EAS lookup or publish.
+
+```sh
+pnpm env:check --path apps/tv
+node apps/mobile/scripts/ota-gate.mjs preview --tv --dry-run
+node apps/mobile/scripts/ota-gate.mjs production --tv --dry-run
+```
+
+1. Check the phone fingerprints and the [TV simulator](../../apps/tv/README.md).
+   Coordinate APP-1005 once with APP-641 before production sign-in. Eric adds
+   tvOS to the existing record and authorizes provisioning, the build and
+   upload separately. Apply [TV environment settings](environment.md) only
+   after approval. Verify the developer team, variant and project before signing.
+2. In `apps/tv`, use `pnpm exec eas build -p ios --profile preview-internal`
+   for a registered Apple TV. For TestFlight use
+   `pnpm exec eas build -p ios --profile production`. Record the EAS build ID
+   and build number. Upload that exact build with
+   `pnpm exec eas submit -p ios --profile production --id <build-id>`.
+   Confirm it appears under tvOS. Have Eric install it, sign in with his phone
+   and capture the dashboard on the real device. App Review waits for a
+   separate release decision on that build, listing and destination.
+3. Enable repository variable `TV_ENABLED=true` only after provisioning the
+   TV project and verifying the ad hoc build. After a main push, TV preview checks
+   that the production deploy job succeeded for that SHA, even if the phone
+   preview failed. It then checks the TV project for a matching iOS runtime. The daily job takes the
+   newest successful **Publish TV** at least 24 hours old among the last
+   100 successful TV preview runs, then checks the
+   production TV runtime. The independent tags are `ota-preview-tvos` and
+   `ota-production-tvos`. The unqualified tags and manual force/ref overrides
+   cover phones only. A missing runtime calls for a new build. Inspect the separate
+   TV preview workflow after Deploy. Its failure holds TV updates only.
+4. Check EAS Update insights in `@appelent/gather-tv` and [Sentry](sentry.md).
+   To hold TV alone disable `TV_ENABLED`. For an approved rollback use the
+   channel rollback procedure above from `apps/tv` with `EXPO_TV=1` and the
+   matching `APP_VARIANT`. Verify the project and runtime before republishing.

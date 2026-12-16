@@ -41,6 +41,24 @@ function loadPhoneLocalEnv() {
   if (existsSync(file)) process.loadEnvFile(file)
 }
 
+function appleTVImages(variant: AppVariant) {
+  const dir = `./assets/images/${variant}`
+  const layers = (size: string) => ({
+    back: `${dir}/back-${size}.png`,
+    middle: `${dir}/middle-${size}.png`,
+    front: `${dir}/front-${size}.png`,
+  })
+  return {
+    iconLayers: layers('1280x768'),
+    iconSmallLayers: layers('400x240'),
+    iconSmall2xLayers: layers('800x480'),
+    topShelf: `${dir}/shelf-1920x720.png`,
+    topShelf2x: `${dir}/shelf-3840x1440.png`,
+    topShelfWide: `${dir}/shelf-2320x720.png`,
+    topShelfWide2x: `${dir}/shelf-4640x1440.png`,
+  }
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = appVariant()
   const { suffix, name, scheme } = APP_VARIANTS[variant]
@@ -48,6 +66,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   return {
     ...config,
     name,
+    plugins: [
+      ...(config.plugins ?? []),
+      [
+        '@react-native-tvos/config-tv',
+        {
+          isTV: true,
+          tvosDeploymentTarget: '16.4',
+          appleTVImages: appleTVImages(variant),
+        },
+      ],
+    ],
     extra: {
       ...config.extra,
       // Public values: the Convex URL, Clerk's publishable key and the TV's

@@ -1,10 +1,23 @@
-import { Slot, Stack, useSegments } from 'expo-router'
+import '../src/sentry' // Initialize before loading the screen modules.
+import type { ErrorBoundaryProps } from 'expo-router'
+import { ErrorBoundary as RouterErrorBoundary, Slot, Stack, useSegments } from 'expo-router'
+import { useEffect } from 'react'
 import { Text, View } from 'react-native'
 import { TvAuthProvider, useTvConfig } from '../src/auth/TvAuthProvider'
 import { CurrentGroupProvider } from '../src/group/CurrentGroup'
 import { useMessages } from '../src/i18n'
 import { SamplePreview } from '../src/preview/SamplePreview'
+import { reportRenderError } from '../src/sentry'
 import { useColors } from '../src/theme'
+
+// Router handles render failures before the global handler sees them.
+export function ErrorBoundary(props: ErrorBoundaryProps) {
+  const { error } = props
+  useEffect(() => {
+    reportRenderError(error)
+  }, [error])
+  return <RouterErrorBoundary {...props} />
+}
 
 export default function RootLayout() {
   const config = useTvConfig()
