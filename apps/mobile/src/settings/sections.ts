@@ -22,6 +22,7 @@ import { legalPageUrl } from '@gather/core/legal'
 import type { Messages } from '../i18n'
 import {
   MODULE_SETTINGS_PAGES,
+  type ModuleSettingsHref,
   type ModuleSettingsId,
   moduleSettingsHref,
   namesGroup,
@@ -70,7 +71,7 @@ export type SettingsHref =
   | '/settings/apple-watch'
   | '/settings/labs'
   | '/settings/labs/finance'
-  | `/settings/${ModuleSettingsId}`
+  | ModuleSettingsHref<'settings'>
 
 /**
  * The shared privacy policy on appelent.nl (APP-630), which the stores link to

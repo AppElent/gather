@@ -800,6 +800,60 @@ describe('mergeDuplicateUsers', () => {
     expect(after.memberships.map((m) => m.userId)).toEqual([keep])
   })
 
+  test.each([undefined, false])(
+    'combines kit receipts once and respects a saved opt-out (%s)',
+    async (preference) => {
+      const { t, keep, dupe } = await withDuplicate()
+      const keeperId = await t.run(async (ctx) => {
+        const members = await ctx.db.query('memberships').collect()
+        const keeper = members.find((m) => m.userId === keep)
+        const dropped = members.find((m) => m.userId === dupe)
+        if (!keeper || !dropped) throw new Error('Missing fixture membership')
+        const { groupId } = keeper
+        await ctx.db.patch(keeper._id, { kitReminders: preference })
+        await ctx.db.patch(dropped._id, { kitReminders: true })
+        const itemId = await ctx.db.insert('kitItems', {
+          groupId, name: 'Radio', unit: 'stuks', targetMilli: 1000, revision: 1,
+        })
+        const batchId = await ctx.db.insert('kitBatches', {
+          groupId, itemId, quantityMilli: 1000, dateKind: 'none', revision: 1,
+        })
+        const earlier = { groupId, batchId, labelDay: '2026-03-20', queuedAt: 1 }
+        await ctx.db.insert('kitNotices', { ...earlier, membershipId: keeper._id })
+        await ctx.db.insert('kitNotices', { ...earlier, membershipId: dropped._id })
+        await ctx.db.insert('kitNotices', { ...earlier, membershipId: dropped._id, labelDay: '2026-03-21' })
+        await ctx.db.insert('scheduledNotifications', {
+          userId: dupe,
+          generation: 1,
+          dedupeKey: 'old-kit-key',
+          at: 1,
+          payload: {
+            kind: 'kitReview',
+            groupId,
+            membershipId: dropped._id,
+            target: { type: 'kitBatch', id: batchId },
+            labelDay: '2026-03-21',
+          },
+        })
+        return keeper._id
+      })
+
+      await t.mutation(internal.maintenance.mergeDuplicateUsers, {})
+      expect(await t.run((ctx) => ctx.db.query('kitNotices').collect())).toHaveLength(3)
+      await t.mutation(internal.maintenance.mergeDuplicateUsers, { apply: true })
+      const { member, notices } = await t.run(async (ctx) => ({
+        member: await ctx.db.get(keeperId),
+        notices: await ctx.db.query('kitNotices').collect(),
+      }))
+      expect(member?.kitReminders).toBe(preference ?? true)
+      expect(await t.run((ctx) => ctx.db.query('scheduledNotifications').collect())).toEqual([])
+      expect(notices).toMatchObject([
+        { membershipId: keeperId, labelDay: '2026-03-20' },
+        { membershipId: keeperId, labelDay: '2026-03-21' },
+      ])
+    },
+  )
+
   test('adds up one person’s AI budget rather than leaving two rows for a day', async () => {
     const { t, keep } = await withDuplicate()
 

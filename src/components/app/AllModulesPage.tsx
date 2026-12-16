@@ -3,7 +3,7 @@ import { MODULE_GROUPS, modulesByGroup, moduleText } from '@gather/core/modules'
 import {
   movePin,
   pinnedModuleIds,
-  pinnedModules,
+
   togglePin,
 } from '@gather/core/pins'
 import { useMutation, useQuery } from 'convex/react'
@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { fmt, useMessages } from '../../lib/i18n'
 import { moduleLink } from '../../lib/links'
+import {reorderWebPins, webPins} from '../../lib/webPins'
 import { buttonClass } from './buttons'
 import { InsetList, InsetRow, SectionFooter, SectionLabel } from './InsetList'
 import { ModuleTile } from './ModuleTile'
@@ -44,8 +45,9 @@ export function AllModulesPage() {
   // Until the answer arrives, showing the default would be showing somebody
   // else's pins — an empty list and disabled buttons is the honest state.
   const loaded = pins !== undefined
-  const ids = loaded ? pinnedModuleIds(pins ?? undefined) : []
-  const pinned = loaded ? pinnedModules(pins ?? undefined) : []
+  const stored = loaded ? pinnedModuleIds(pins ?? undefined) : []
+  const pinned = loaded ? webPins(stored) : []
+  const ids=pinned.map(module=>module.id)
   const byGroup = modulesByGroup()
 
   // What a screen reader says after a move: the arrow keeps focus, so
@@ -119,7 +121,7 @@ export function AllModulesPage() {
         total: next.length,
       }),
     )
-    savePins({ groupSlug, moduleIds: next }).catch(() => setAnnouncement(''))
+    savePins({ groupSlug, moduleIds: reorderWebPins(stored,next) }).catch(() => setAnnouncement(''))
   }
 
   const label = (module: ModuleDef) => moduleText(module, messages).label
@@ -130,7 +132,7 @@ export function AllModulesPage() {
       label: isOn ? allModules.unpin : allModules.pin,
       onSelect: () => {
         if (isOn) setUnpinned({ id: module.id, at: ids.indexOf(module.id) })
-        write(togglePin(ids, module.id))
+        write(togglePin(stored, module.id))
       },
     }
   }
@@ -232,7 +234,7 @@ export function AllModulesPage() {
           <section key={group} aria-labelledby={headingId}>
             <SectionLabel id={headingId}>{heading}</SectionLabel>
             <InsetList>
-              {byGroup[group].map((module) => (
+              {byGroup[group].filter(module => module.status !== 'absent').map((module) => (
                 <InsetRow
                   key={module.id}
                   title={label(module)}

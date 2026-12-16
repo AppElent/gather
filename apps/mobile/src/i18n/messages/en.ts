@@ -84,6 +84,7 @@ export const en = {
    * that rule names.
    */
   finances: coreEn.finances,
+  emergencyKit: coreEn.emergencyKit,
   energy: coreEn.energy,
 
   /**

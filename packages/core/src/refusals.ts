@@ -468,3 +468,20 @@ export function refusalSentence(error: unknown): string | null {
   }
   return null
 }
+
+const KIT_REFUSALS = [
+  'kitInvalid',
+  'kitConflict',
+  'kitMissing',
+  'kitLimit',
+  'kitDuplicate',
+  'kitZone',
+] as const
+export type KitRefusalCode = (typeof KIT_REFUSALS)[number]
+export function kitRefusal(code: KitRefusalCode) {
+  return { kind: `kit:${code}`, code }
+}
+export function readKitRefusal(error: unknown): KitRefusalCode | null {
+  const kind = refusalKind(error)
+  return KIT_REFUSALS.find((code) => `kit:${code}` === kind) ?? null
+}

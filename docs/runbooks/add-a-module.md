@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when adding a Module, a nested web route, a Convex table with a groupId, a _storage column, a photo preset, or a schema-keyed message.
-version: 2.2.1
+version: 2.3.0
 ---
 
 # Add a Module
@@ -34,7 +34,7 @@ the same change as the Module.
 | `convex/maintenance.ts` `USER_REFERENCES` | Every column holding a `v.id('users')` | `pnpm typecheck` (derived from the schema) | [Migrations](../migrations/README.md) |
 | Message tables keyed by `NutrientKey`, `BabyEventType` | A new nutrient or baby event type | `pnpm typecheck` | [Localization](../../CODING_STANDARDS.md#localization) |
 | `packages/core/src/babyEvents.ts` (`BabyEventDataByType`, `summarizeBabyEvent`), and the matching payload validator in `convex/lib/babyEvents.ts` (`DataValidatorByType`, `babyEventDataValidator`) | A new baby event type | `pnpm typecheck` (the payload validator and `BabyEventDataByType` must agree field for field) | [Localization](../../CODING_STANDARDS.md#localization) |
-| `src/lib/links.ts` `MODULE_ROUTES` + a route file under `src/routes/_app/` | Every Module | `pnpm typecheck` (`Record<ModuleId, …>`); `pnpm test` (`src/lib/modules.routes.test.ts`) for the route file | [Navigation](../contracts/navigation.md) |
+| `src/lib/links.ts` `MODULE_ROUTES` + a route file under `src/routes/_app/` | Every Module with a web address (omit those with `status: 'absent'`) | `pnpm typecheck` (`Record<WebModuleId, …>`); `pnpm test` (`src/lib/modules.routes.test.ts`) for the route file | [Navigation](../contracts/navigation.md) |
 | `apps/mobile/src/modules/moduleDestination.ts` `NATIVE_MODULES` (and `ModulePath` for each screen pushed by name) | When the Module gets native screens; then set its `mobileStatus` to `live` | `pnpm test` (`moduleDestination.test.ts`: every Module's address must be a route file, and only a Module without screens may land on the placeholder) | — |
 | `apps/mobile/src/settings/module-pages.ts` `MODULE_SETTINGS_PAGES`, its two route files (`all/<module>/settings`, `settings/<module>`), and `settingsHref` on the root's `ModuleHeaderButtons` | When the phone Module has a standing setting (not an action); a Module with none gets no gear and no page (APP-611) | `pnpm test` (`module-pages.test.ts`: both route files exist; `sections.test.ts`: Settings › Modules lists it) | [Mobile design system](../../apps/mobile/DESIGN_SYSTEM.md) |
 | `apps/mobile/src/shell/quickActions.ts` `ACTIONS_BY_MODULE` | Every Module; an empty list if it has no capture verb for the Add tab | `pnpm typecheck` (`Record<ModuleId, …>`) | [Mobile design system](../../apps/mobile/DESIGN_SYSTEM.md#forms-and-quick-actions) |
@@ -48,7 +48,7 @@ the same change as the Module.
 
 1. Declare the Module in `modules.ts` and its words in both core trees; run
    `pnpm typecheck` and let each compile error name the next registry.
-2. Add the web surface and route, then run `pnpm test` and let each failure
+2. For a web Module, add the web surface and route, then run `pnpm test` and let each failure
    name the next row.
 3. For a backend change to existing data, write the migration with its end
    condition ([one-shot code](../../CODING_STANDARDS.md#one-shot-code)).

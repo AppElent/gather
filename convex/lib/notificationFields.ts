@@ -4,6 +4,9 @@
  */
 import { v } from 'convex/values'
 
+/** Phones one person may register; the least recently seen goes first. */
+export const MAX_DEVICES = 10
+
 export const notificationKindValidator = v.union(
   v.literal('taskReminder'),
   v.literal('taskAssignment'),
@@ -44,11 +47,20 @@ export const notificationTargetValidator = v.union(
  * What a caller asks to send. It names the record rather than copying it, so
  * a send reads the record as it is then: renamed, moved or deleted.
  */
-export const notificationPayloadValidator = v.object({
-  kind: notificationKindValidator,
-  groupId: v.id('groups'),
-  target: notificationTargetValidator,
-})
+export const notificationPayloadValidator = v.union(
+  v.object({
+    kind: notificationKindValidator,
+    groupId: v.id('groups'),
+    target: notificationTargetValidator,
+  }),
+  v.object({
+    kind: v.literal('kitReview'),
+    groupId: v.id('groups'),
+    membershipId: v.id('memberships'),
+    labelDay: v.string(),
+    target: v.object({ type: v.literal('kitBatch'), id: v.id('kitBatches') }),
+  }),
+)
 
 /** A person's switches; absent means on (`resolveSwitches` in core). */
 export const notificationSwitchesValidator = v.object({

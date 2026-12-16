@@ -25,7 +25,7 @@ describe('the Settings list', () => {
       sections.map(({ id, entries }) => [id, entries.map((e) => e.id)]),
     ).toEqual([
       ['account', ['account', 'groups', 'notifications']],
-      ['modules', ['baby-log', 'calendar', 'groceries', 'meal-planner', 'tasks']],
+      ['modules', ['baby-log', 'calendar', 'emergencyKit', 'groceries', 'meal-planner', 'tasks']],
       ['phone', ['appearance', 'language']],
       ['about', ['privacy', 'data-sources', 'report-problem']],
     ])
@@ -120,6 +120,7 @@ describe('the Settings list', () => {
       'Huize Jansen',
       'Huize Jansen',
       'Huize Jansen',
+      'Huize Jansen',
       // Tasks settings are this phone's, the same in every Group.
       undefined,
     ])
@@ -129,6 +130,7 @@ describe('the Settings list', () => {
     expect(idsFor('huize')).toEqual([
       'baby-log',
       'calendar',
+      'emergencyKit',
       'groceries',
       'meal-planner',
     ])
@@ -138,6 +140,7 @@ describe('the Settings list', () => {
     expect(sections[1].entries.map(({ href }) => href)).toEqual([
       '/settings/baby-log',
       '/settings/calendar',
+      '/settings/emergency-kit',
       '/settings/groceries',
       '/settings/meal-planner',
       '/settings/tasks',
@@ -160,6 +163,7 @@ describe('the Settings list', () => {
     )
     expect(live[1].entries.map(({ id }) => id)).toEqual([
       'calendar',
+      'emergencyKit',
       'groceries',
       'meal-planner',
       'tasks',

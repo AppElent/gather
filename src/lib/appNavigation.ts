@@ -15,8 +15,7 @@
 
 import type { Messages } from '@gather/core/messages'
 import type { ModuleDef, ModuleGroup } from '@gather/core/modules'
-import { MODULES, moduleById, moduleText } from '@gather/core/modules'
-import { pinnedModules } from '@gather/core/pins'
+import { moduleById, moduleText, WEB_MODULES } from '@gather/core/modules'
 import {
   type AppLink,
   indexSurfaceOf,
@@ -24,6 +23,7 @@ import {
   moduleLink,
   ROUTES,
 } from './links'
+import { webPins } from './webPins'
 
 /**
  * The strings this file needs to say what it is returning.
@@ -90,7 +90,7 @@ export function navItems(
       link: linkTo(HOME),
       placeholder: false,
     },
-    ...pinnedModules(pins).map((module) => moduleItem(module, messages)),
+    ...webPins(pins).map((module) => moduleItem(module, messages)),
     {
       id: ALL,
       label: messages.shell.nav.all,
@@ -179,7 +179,7 @@ export function jumpTargets(messages: NavMessages): JumpTarget[] {
   const nav = messages.shell.nav
   return [
     { id: HOME, label: nav.home, link: linkTo(HOME) },
-    ...MODULES.map((module) => ({
+    ...WEB_MODULES.map((module) => ({
       id: module.id,
       label: moduleText(module, messages).label,
       link: moduleLink(module),

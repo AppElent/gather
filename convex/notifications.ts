@@ -51,6 +51,7 @@ import { requireGroupBySlug } from './lib/groupAccess'
 import {
   dailyPushValidator,
   eventReminderSettingValidator,
+  MAX_DEVICES,
   notificationPayloadValidator,
   pushLocaleValidator,
   pushPlatformValidator,
@@ -67,8 +68,7 @@ import { INVALID_SESSION_ID, isSessionId } from './lib/sessions'
 import { getCurrentUser, requireCurrentUser } from './lib/sharing'
 import { deleteWatchDevices } from './lib/watchDevices'
 
-/** Phones one person may register; the least recently seen goes first. */
-export const MAX_DEVICES = 10
+export { MAX_DEVICES } from './lib/notificationFields'
 
 /** The refusal for a token that is not an Expo push token. */
 export const INVALID_PUSH_TOKEN = 'Not an Expo push token'

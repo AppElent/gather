@@ -45,6 +45,7 @@ export const nl = {
   tastings: coreNl.tastings,
 
   finances: coreNl.finances,
+  emergencyKit: coreNl.emergencyKit,
   energy: coreNl.energy,
 
   loyaltyCards: {

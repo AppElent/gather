@@ -17,6 +17,7 @@ export type ModuleIconName =
   | 'Grape'
   | 'ListChecks'
   | 'NotebookPen'
+  | 'Package'
   | 'Repeat'
   | 'ShoppingCart'
   | 'Target'
@@ -28,8 +29,8 @@ export interface ModuleDef {
   id: string
   icon: ModuleIconName
   group: ModuleGroup
-  /** The web's answer: whether its screens are a real feature (`src/`). */
-  status: ModuleStatus
+  /** The web has a feature, a placeholder, or no route at all (absent). */
+  status: ModuleStatus | 'absent'
   /**
    * The phone's answer (APP-374): `live` only when its phone screens are a
    * real feature, not `ModulePlaceholder` or a stub. The store build shows
@@ -80,6 +81,13 @@ export const MODULES = [
     icon: 'Target',
     group: 'money',
     status: 'placeholder',
+    mobileStatus: 'live',
+  },
+  {
+    id: 'emergencyKit',
+    icon: 'Package',
+    group: 'home',
+    status: 'absent',
     mobileStatus: 'live',
   },
   {
@@ -172,6 +180,10 @@ export const MODULES = [
 ] as const satisfies readonly ModuleDef[]
 
 export type ModuleId = (typeof MODULES)[number]['id']
+
+/** Modules with a web address, including existing placeholder routes. */
+export const WEB_MODULES = MODULES.filter((module) => module.status !== 'absent')
+export type WebModuleId = (typeof WEB_MODULES)[number]['id']
 
 export function moduleById(id: string): ModuleDef | undefined {
   return MODULES.find((module) => module.id === id)

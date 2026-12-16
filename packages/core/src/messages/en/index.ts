@@ -2,6 +2,7 @@ import { auth } from './auth'
 import { baby } from './baby'
 import { calendar } from './calendar'
 import { common } from './common'
+import { emergencyKit } from './emergencyKit'
 import { energy } from './energy'
 import { finances } from './finances'
 import { legal } from './legal'
@@ -41,6 +42,7 @@ export const en = {
   calendar,
   tastings,
   loyaltyCards,
+  emergencyKit,
   energy,
   mealPlanner,
   mealPreferences,
