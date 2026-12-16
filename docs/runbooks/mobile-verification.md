@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when building, running, or verifying the phone app on a device or emulator, including the simulator app on a local Convex backend, a Release build on the simulator, the Apple Watch app, store screenshots, a Drop and the quick-actions entry points.
-version: 1.8.0
+version: 1.9.0
 ---
 
 # Mobile verification
@@ -229,7 +229,10 @@ xcrun simctl io <watch udid> screenshot watch.png
   keep it out of logs and the PR. A well-formed key the server does not know
   (`gw_` and 64 zeros) shows the revoked screen.
 - The background key check (APP-1193) asks watchOS for a run every 30
-  minutes. A Debug build launched with `-GatherKeyCheckSeconds 60` asks for
+  minutes. It requests the next wake before starting network work so a
+  timeout cannot stop future checks. After a revoke, one queued wake can
+  still run. With no key it makes no request and schedules no further wake.
+  A Debug build launched with `-GatherKeyCheckSeconds 60` asks for
   the first one a minute later; send the app to the background (launch
   another app, such as `com.apple.NanoSettings`) and `simctl spawn <watch
   udid> log stream --predicate 'eventMessage CONTAINS "[watch]"'` prints
