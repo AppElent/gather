@@ -9,8 +9,6 @@
       <string>en</string>
       <string>nl</string>
     </array>
-    <key>NSWidgetWantsLocation</key>
-    <true/>
     <key>NSExtension</key>
     <dict>
       <key>NSExtensionPointIdentifier</key>

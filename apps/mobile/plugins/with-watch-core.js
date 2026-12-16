@@ -1,13 +1,12 @@
 /**
- * Compiles the watch's Foundation-only core (`targets/watch-core/`) into both
- * watch targets: the watch app (`targets/watch/`) and its widget extension
- * (`targets/watch-widgets/`, APP-1102), so the two read one snapshot format.
+ * Compiles the watch's Foundation-only core (`targets/watch-core/`) into the
+ * watch app and both widget extensions. Only the extensions share widget UI.
  *
  * Why it is needed: `@bacons/apple-targets` links each target folder as its
  * own synchronized group, and Xcode does not follow a symlink out of one. Its
  * `_shared` folders share with the iOS app only. So this plugin adds
  * `targets/watch-core/` as one more synchronized group, under the same
- * `expo:targets` group, and makes it a member of both watch targets.
+ * `expo:targets` group, and makes it a member of all watch targets.
  *
  * The same folder is a Swift package for the Mac unit tests
  * (`targets/Package.swift`).
@@ -19,7 +18,7 @@ const fs = require('node:fs')
 const { IOSConfig, withFinalizedMod } = require('expo/config-plugins')
 
 const CORE_FOLDER = 'watch-core'
-const TARGETS = ['watch', 'watchwidgets']
+const WIDGETS = ['watchwidgets', 'watchcard']
 const GROUP_ISA = 'PBXFileSystemSynchronizedRootGroup'
 
 const unquote = (value) =>
@@ -35,37 +34,43 @@ function entries(objects, isa) {
  * Returns the names of the targets it changed.
  */
 function addWatchCore(project) {
+  const core = addFolder(project, CORE_FOLDER, ['watch', ...WIDGETS])
+  const ui = addFolder(project, 'watch-widget-ui', WIDGETS)
+  return [...new Set([...core, ...ui])]
+}
+
+function addFolder(project, folder, targets) {
   const objects = project.hash.project.objects
   const [targetsGroup] = entries(objects, 'PBXGroup').filter(([, group]) => unquote(group.path) === '../targets')
   if (!targetsGroup) throw new Error('with-watch-core: no `expo:targets` group; is @bacons/apple-targets registered?')
 
-  let [coreUuid] =
+  let [folderUuid] =
     entries(objects, GROUP_ISA).find(([uuid, group]) => {
-      return unquote(group.path) === CORE_FOLDER && targetsGroup[1].children.some((child) => child.value === uuid)
+      return unquote(group.path) === folder && targetsGroup[1].children.some((child) => child.value === uuid)
     }) ?? []
-  if (!coreUuid) {
-    coreUuid = project.generateUuid()
+  if (!folderUuid) {
+    folderUuid = project.generateUuid()
     objects[GROUP_ISA] ??= {}
-    objects[GROUP_ISA][coreUuid] = {
+    objects[GROUP_ISA][folderUuid] = {
       isa: GROUP_ISA,
-      path: CORE_FOLDER,
+      path: folder,
       exceptions: [],
       explicitFileTypes: {},
       explicitFolders: [],
       sourceTree: '"<group>"',
     }
-    objects[GROUP_ISA][`${coreUuid}_comment`] = CORE_FOLDER
-    targetsGroup[1].children.push({ value: coreUuid, comment: CORE_FOLDER })
+    objects[GROUP_ISA][`${folderUuid}_comment`] = folder
+    targetsGroup[1].children.push({ value: folderUuid, comment: folder })
   }
 
   const changed = []
-  for (const name of TARGETS) {
+  for (const name of targets) {
     const found = entries(objects, 'PBXNativeTarget').find(([, target]) => unquote(target.name) === name)
     if (!found) throw new Error(`with-watch-core: no \`${name}\` target`)
     const [, target] = found
     target.fileSystemSynchronizedGroups ??= []
-    if (target.fileSystemSynchronizedGroups.some((group) => group.value === coreUuid)) continue
-    target.fileSystemSynchronizedGroups.push({ value: coreUuid, comment: CORE_FOLDER })
+    if (target.fileSystemSynchronizedGroups.some((group) => group.value === folderUuid)) continue
+    target.fileSystemSynchronizedGroups.push({ value: folderUuid, comment: folder })
     changed.push(name)
   }
   return changed

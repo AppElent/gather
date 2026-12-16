@@ -27,6 +27,11 @@ The iPhone Apple Watch settings footer points here. No second switch.
 
 ## Physical test before completing the feature
 
+Before upgrading, place a card on the face. After upgrading, check the selection
+and tap action without re-adding it. The kind stays `card`, but its extension
+moves to `.watchkitapp.card`. Check that adding a non-card widget never asks
+for location, including after enabling and then disabling the setting.
+
 Use one Albert Heijn catalog card and the nearest exact Apple Maps match.
 Enable in Cards within 2 km of a branch, then approach the branch with
 Smart Stack suggestions enabled and the card unpinned. Check for any prompt

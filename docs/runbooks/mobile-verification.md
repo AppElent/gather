@@ -173,8 +173,9 @@ SENTRY_DISABLE_AUTO_UPLOAD=true xcodebuild -workspace GatherDev.xcworkspace \
 
 The watch app is `apps/mobile/targets/watch/` (APP-654): SwiftUI,
 watchOS 11, linked into the Xcode project by `@bacons/apple-targets` at
-prebuild. Its widgets and complications are `targets/watch-widgets/`
-(APP-1102), a WidgetKit extension embedded in it. Both compile
+prebuild. It embeds two WidgetKit extensions. Only `targets/watch-card/`
+declares location access. The other widgets and complications live in
+`targets/watch-widgets/`. Both share `targets/watch-widget-ui/`. All three targets compile
 `targets/watch-core/`, Foundation only (pairing, HTTP client, snapshot cache,
 outbox, what each widget shows), through `plugins/with-watch-core.js`;
 `Shell/` and `Modules/` are the watch's UI and system glue. The
@@ -274,7 +275,8 @@ xcrun simctl io <watch udid> screenshot watch.png
   defaults write com.appelent.gather.dev.watchkitapp watch.lastModule today`
   reopens on that Module, since nothing can tap the watch simulator here.
 - The widgets cannot be put on a face from here.
-  `targets/watch-widgets/WidgetPreviews.swift` previews every family with data, empty
+  `targets/watch-widgets/WidgetPreviews.swift` and
+  `targets/watch-card/CardPreviews.swift` preview every family with data, empty
   and not paired; Xcode renders them, also through its MCP `RenderPreview`
   tool once Xcode › Settings › Intelligence allows external agents.
 - Delete the simulators you made when done (`xcrun simctl delete <udid>`).

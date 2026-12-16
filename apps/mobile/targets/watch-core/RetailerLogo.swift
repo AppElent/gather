@@ -17,8 +17,8 @@ public enum RetailerLogo {
   /// The folder the plugin writes in the extension's sources.
   public static let folder = "RetailerLogos"
   /// The widget extension in the watch app's `PlugIns`, by its target's name
-  /// (`targets/watch-widgets/expo-target.config.js`).
-  public static let widgetExtension = "watchwidgets.appex"
+  /// (`targets/watch-card/expo-target.config.js`).
+  public static let widgetExtension = "watchcard.appex"
 
   /// The logo's file name without its extension, or nil for a key that
   /// cannot be a Catalog `seedKey` (lower-case letters, digits and hyphens).

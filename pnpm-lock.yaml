@@ -19,6 +19,7 @@ overrides:
 packageExtensionsChecksum: sha256-MzyqX9B802QQkT0WRyeNG4QcGg/KPHeQiBFaGcGSDY0=
 
 patchedDependencies:
+  '@bacons/apple-targets@5.0.0': 749c002a63570f547e62715d0386da596fc89f832e7b42250473ad94ef91332a
   expo-quick-actions@6.0.2: a431a4ade6e43f38a0b558fd1b7e97a053412ccf4c39956924f9072f0daf5675
 
 importers:
@@ -190,7 +191,7 @@ importers:
     dependencies:
       '@bacons/apple-targets':
         specifier: 5.0.0
-        version: 5.0.0(expo@58.0.21)(supports-color@8.1.1)(typescript@6.0.3)
+        version: 5.0.0(patch_hash=749c002a63570f547e62715d0386da596fc89f832e7b42250473ad94ef91332a)(expo@58.0.21)(supports-color@8.1.1)(typescript@6.0.3)
       '@clerk/expo':
         specifier: ^4.16.1
         version: 4.16.1(a56255aa200918fd4e8c4c803293f15f)
@@ -11304,7 +11305,7 @@ snapshots:
       '@babel/helper-string-parser': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
 
-  '@bacons/apple-targets@5.0.0(expo@58.0.21)(supports-color@8.1.1)(typescript@6.0.3)':
+  '@bacons/apple-targets@5.0.0(patch_hash=749c002a63570f547e62715d0386da596fc89f832e7b42250473ad94ef91332a)(expo@58.0.21)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
       '@bacons/xcode': 1.0.0-alpha.32(supports-color@8.1.1)
       '@expo/prebuild-config': 55.0.22(expo@58.0.21)(supports-color@8.1.1)(typescript@6.0.3)

@@ -95,6 +95,7 @@ struct CardProvider: AppIntentTimelineProvider {
   }
 }
 
+@main
 struct CardWidget: Widget {
   var body: some WidgetConfiguration {
     AppIntentConfiguration(kind: "card", intent: SelectCardIntent.self, provider: CardProvider()) { entry in

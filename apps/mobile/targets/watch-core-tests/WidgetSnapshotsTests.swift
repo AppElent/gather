@@ -19,6 +19,9 @@ final class WidgetSnapshotsTests: XCTestCase {
   func testTheGroupFollowsTheVariant() {
     XCTAssertEqual(AppGroup.identifier(bundle: "com.appelent.gather.watchkitapp"), "group.com.appelent.gather.watch")
     XCTAssertEqual(
+      AppGroup.identifier(bundle: "com.appelent.gather.preview.watchkitapp.card"),
+      "group.com.appelent.gather.preview.watch")
+    XCTAssertEqual(
       AppGroup.identifier(bundle: "com.appelent.gather.preview.watchkitapp.widgets"),
       "group.com.appelent.gather.preview.watch")
     XCTAssertEqual(
