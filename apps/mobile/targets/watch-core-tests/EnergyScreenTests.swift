@@ -259,6 +259,81 @@ final class EnergyScreenTests: XCTestCase {
     XCTAssertEqual(day.axis(in: amsterdam).map(\.index), [0, 7, 13, 19])
   }
 
+  // MARK: Coming hours and All hours (APP-1444)
+
+  private func list(at hour: Double, copy: EnergyCopy) throws -> EnergyHours {
+    let value = try XCTUnwrap(prices(EnergyScreen.at(at(hour), copy: copy)))
+    return EnergyHours(today: value.today, tomorrow: value.tomorrow, timeZone: amsterdam)
+  }
+
+  func testComingExcludesNowAndSharesTheScaleWithHoursOutsideThePreview() throws {
+    let hours = try list(at: 11.5, copy: copy())
+    XCTAssertEqual(hours.coming.map(\.bar.start), (12...17).map { at(Double($0)) })
+    XCTAssertEqual(hours.all.count, 37)
+    XCTAssertTrue(hours.all[0].bar.current)
+    XCTAssertEqual(hours.coming.filter { $0.bar.kind == .cheapest }.map(\.bar.start), [at(13), at(14), at(15)])
+    // The maximum is 40 cents at 18:00. Even the short list scales to it.
+    XCTAssertEqual(hours.frame(hours.all[1].bar, in: 100).width, 50, accuracy: 0.001)
+    XCTAssertEqual(hours.zero(in: 100), 0)
+    XCTAssertTrue(hours.hasMore)
+  }
+
+  func testTheDayBreakMovesAndDisappearsAsTheSameCopyRollsOver() throws {
+    let copy = try copy(tomorrow: true)
+    let evening = try list(at: 21.5, copy: copy)
+    XCTAssertEqual(evening.coming.map(\.bar.start), (22...27).map { at(Double($0)) })
+    XCTAssertEqual(evening.coming.filter(\.startsTomorrow).map(\.bar.start), [at(24)])
+    XCTAssertEqual(evening.all.filter(\.tomorrow).count, 24)
+    XCTAssertEqual(evening.coming.last?.bar.kind, .cheapest)
+    XCTAssertEqual(evening.frame(evening.all[1].bar, in: 100).width, 80, accuracy: 0.001)
+    let midnight = try list(at: 24, copy: copy)
+    XCTAssertEqual(midnight.all.first?.bar.start, at(24))
+    XCTAssertEqual(midnight.coming.first?.bar.start, at(25))
+    XCTAssertFalse(midnight.all.contains(where: \.tomorrow))
+  }
+
+  func testUnknownTomorrowStopsAtTheLastPublishedHour() throws {
+    let copy = try copy(tomorrow: false)
+    XCTAssertTrue(try list(at: 16, copy: copy).hasMore)
+    let six = try list(at: 17, copy: copy)
+    XCTAssertEqual(six.coming.count, 6)
+    XCTAssertFalse(six.hasMore)
+    let late = try list(at: 21.5, copy: copy)
+    XCTAssertEqual(late.coming.map(\.bar.start), [at(22), at(23)])
+    XCTAssertFalse(late.hasMore)
+    XCTAssertTrue(try list(at: 23, copy: copy).coming.isEmpty)
+  }
+
+  func testSignedRowsStartAtZeroAndIgnorePastPeaks() throws {
+    let mixed = try list(at: 12, copy: copy(tomorrow: false, today: { $0 < 12 ? 2 : $0 == 12 ? -0.1 : 0.3 }))
+    XCTAssertEqual(mixed.zero(in: 100), 25, accuracy: 0.001)
+    let negative = mixed.frame(mixed.all[0].bar, in: 100)
+    XCTAssertEqual(negative.left, 0, accuracy: 0.001)
+    XCTAssertEqual(negative.width, 25, accuracy: 0.001)
+    let positive = mixed.frame(mixed.all[1].bar, in: 100)
+    XCTAssertEqual(positive.left, 25, accuracy: 0.001)
+    XCTAssertEqual(positive.width, 75, accuracy: 0.001)
+    let zero = try list(at: 12, copy: copy(tomorrow: false, today: { _ in 0 }))
+    XCTAssertEqual(zero.frame(zero.all[0].bar, in: 100).width, 0)
+    let below = try list(at: 12, copy: copy(tomorrow: false, today: { _ in -0.1 }))
+    XCTAssertEqual(below.zero(in: 100), 100)
+    XCTAssertEqual(below.frame(below.all[0].bar, in: 100).left, 0)
+  }
+
+  func testClockMarkersDoNotReplaceRowsOrCollapseTheRepeatedHour() throws {
+    let spring = EnergyHours(today: try clockChangeDay("2026-03-29"), tomorrow: nil, timeZone: amsterdam)
+    let autumn = EnergyHours(today: try clockChangeDay("2026-10-25"), tomorrow: nil, timeZone: amsterdam)
+    XCTAssertEqual(spring.all.count, 23)
+    XCTAssertEqual(autumn.all.count, 25)
+    XCTAssertEqual(spring.coming.count, 6)
+    XCTAssertEqual(autumn.coming.count, 6)
+    XCTAssertEqual(spring.coming.compactMap(\.change), [.forward])
+    XCTAssertEqual(autumn.coming.compactMap(\.change), [.back])
+    XCTAssertEqual(spring.all[2].change, .forward)
+    XCTAssertEqual(autumn.all[3].change, .back)
+    XCTAssertEqual(Set(autumn.all.map(\.bar.start)).count, 25)
+  }
+
   // MARK: Empty and stale
 
   func testNoAddress() throws {
