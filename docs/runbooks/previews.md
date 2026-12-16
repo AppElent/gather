@@ -1,13 +1,14 @@
 ---
 type: runbook
 description: Read when changing the PR preview workflow, its secrets, or what a preview seeds.
-version: 3.2.0
+version: 3.2.1
 ---
 
 # Previews
 
 Binds the shared [previews](../standards/previews.md) standard. A same-repo PR
-labelled `preview:web` gets its own Convex backend and Worker.
+labelled `preview:web` gets its own Convex backend and Worker. Dependabot PRs
+never deploy one, because their runs get no repository secrets.
 
 ## Project facts
 

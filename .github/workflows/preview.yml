@@ -11,8 +11,11 @@ on:
 
 jobs:
   deploy:
+    # Dependabot runs get no repository secrets, so their deploy could only fail
+    # (docs/standards/dependency-updates.md).
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
       contains(github.event.pull_request.labels.*.name, 'preview:web') &&
       github.event.action != 'closed' && github.event.action != 'unlabeled' &&
       (github.event.action != 'labeled' || github.event.label.name == 'preview:web')
