@@ -74,7 +74,7 @@ above are Android's. On an iOS simulator (macOS with Xcode), build the dev
 client from `apps/mobile`:
 
 ```
-pnpm devbuild:ios [--device [<name|udid>]] [--port <port>] [--no-bundler] [--configuration <c>]
+pnpm devbuild:ios [--device [<name|udid>]] [--port <port>] [--no-bundler] [--configuration <c>] [--build-only]
 ```
 
 The script is the toolkit's
@@ -87,19 +87,22 @@ Metro on port 8092 (`runMobile.port`).
 
 - Without `--device` it takes the first booted iPhone simulator, else the first
   available one, whatever its name. On a Mac with more threads that can be
-  another thread's, so agents pass their own simulator:
-  `--device "$(node scripts/run-mobile.mjs udid)"` (the UDID from the repository
-  root, after `run-mobile.mjs up` claimed it).
-- A bare `--device` takes the paired iPhone (or iPad) when exactly one is
-  available; with more, it stops and asks for `--device <name|udid>`, which
-  takes a simulator or a paired device by name or UDID.
-- `--no-bundler` skips Metro; the script then passes no `--port`.
+  another thread's, so agents pass `--build-only`: it builds and stops, and
+  `run-mobile.mjs up` installs the build on the simulator they leased.
+- A bare `--device` takes the paired iPhone when exactly one is available; with
+  more, it stops and asks for `--device <name|udid>`, which takes a simulator
+  or a paired iPhone or iPad by name or UDID.
+- `--no-bundler` installs without opening the app or starting Metro, and prints
+  the command that starts it.
 
 Never build with plain `expo run:ios`: with the watch and widget targets,
 `@expo/cli` picks the app to install from the last product in the build log and
-fails with `ENOENT … widgets.app/Info.plist` (APP-1304). Then use
-`node scripts/run-mobile.mjs up` and `… ad <args>` ([mobile run](../standards/mobile-run.md);
-same bundle id `com.appelent.gather.dev`); `up` finds that build, and `down` releases the simulator. A local build is the Dev variant
+fails with `ENOENT … widgets.app/Info.plist` (APP-1304). Then lease a
+simulator with T3's `device_open` on the Simlock host and run
+`node scripts/run-mobile.mjs up --device <its agent-device command>` and
+`… ad <args>` ([mobile run](../standards/mobile-run.md); same bundle id
+`com.appelent.gather.dev`). `up` finds that build. Finish with `down`, then
+`device_close` (`shutdown: true`). A local build is the Dev variant
 ([ADR 0045](../adr/0045-each-build-variant-installs-beside-the-others.md)), so
 it installs beside Gather Preview instead of replacing it.
 
@@ -109,23 +112,25 @@ A worktree's `apps/mobile/.env.local` names the shared dev deployment, where an
 agent may not write. For a run that writes data, put the iOS simulator app on
 the worktree's own backend (APP-1459). Start that backend and seed it first:
 [a local backend in a worktree](verification.md#a-local-backend-in-a-worktree),
-steps 1 to 4. Then, from the repository root:
+steps 1 to 4. Lease a simulator with T3's `device_open`
+([mobile run](../standards/mobile-run.md)), then, from the repository root:
 
 ```sh
-pnpm local:phone
+RUN_MOBILE_DEVICE=<agent-device command from device_open> pnpm local:phone
 ```
 
 - It sets `EXPO_PUBLIC_CONVEX_URL` in `apps/mobile/.env.local` to that
   backend's address, fills the file from Infisical when it has no Clerk key, and
   keeps the other values. Then it runs `run-mobile.mjs up`, after a `down` when
   no Metro of this worktree serves that address yet.
-- It stops before it claims a simulator when the root `.env.local` names no
+- It stops before it touches the simulator when the root `.env.local` names no
   local backend, when nothing answers there, or when the answer comes from
   another worktree's backend.
 - Run it again when the backend came back on another port.
 - Continue with `node scripts/run-mobile.mjs signin`, `… ad` and `… backend`
   ([mobile run](../standards/mobile-run.md)).
-- Stop with `node scripts/run-mobile.mjs down`, then stop the backend.
+- Stop with `node scripts/run-mobile.mjs down`, return the simulator with
+  `device_close` (`shutdown: true`), then stop the backend.
 - Back to shared dev: `node scripts/run-mobile.mjs down`, then
   `pnpm env:apply local --only file`, which rewrites the root file too. Until
   then `run-mobile.mjs up` stays on the local address.
@@ -304,7 +309,7 @@ before a Release build, then read the watch's built plist:
 13" iPad against the development client. From the repository root:
 
 ```
-EXPO_PUBLIC_LIVE_MODULES_ONLY=1 node ~/Developer/developer-home/scripts/store-screenshots.mjs \
+EXPO_PUBLIC_LIVE_MODULES_ONLY=1 node ~/Developer/developer-home/toolkit/scripts/store-screenshots.mjs \
   --issue APP-123 --name gather [--devices iphone,ipad] [--langs en,nl]
 ```
 
