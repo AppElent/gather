@@ -101,6 +101,7 @@ import { type Glyph, glyph } from './glyph'
  * which client is asking.
  */
 export const MODULE_ICONS = {
+  Package: glyph(Package, 'shippingbox'),
   Baby: glyph(Baby, 'figure.and.child.holdinghands'),
   // Beers. `mug.fill` is the nearest the SF catalogue has and it means a mug
   // of something hot, so this keeps the lucide glyph for `Grape`'s reason:

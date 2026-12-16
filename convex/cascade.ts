@@ -114,6 +114,31 @@ export const purgeChildren = internalMutation({
   },
 })
 
+// Receipts belong to a membership, so a rejoin never stops this walk.
+export const purgeKitNotices = internalMutation({
+  args: { membershipId: v.id('memberships') },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const page = newPurgePage()
+    const empty = await drain(
+      ctx,
+      page,
+      'kitNotices',
+      ctx.db
+        .query('kitNotices')
+        .withIndex('by_member', (q) => q.eq('membershipId', args.membershipId)),
+    )
+    if (!empty) {
+      await ctx.scheduler.runAfter(
+        pauseMs(page),
+        internal.cascade.purgeKitNotices,
+        args,
+      )
+    }
+    return null
+  },
+})
+
 const detachMark = v.object({ at: v.number(), id: v.string() })
 
 /**

@@ -4,12 +4,12 @@ import {
   overdueTasks,
   railEntries,
 } from '@gather/core/home-today'
-import { pinnedModules } from '@gather/core/pins'
 import { useQueries, useQuery } from 'convex/react'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Doc, Id } from '../../../convex/_generated/dataModel'
 import { useMessages } from '../../lib/i18n'
+import { webPins } from '../../lib/webPins'
 
 /**
  * Everything Start reads, from the queries the phone's Home reads (its
@@ -111,7 +111,7 @@ export function useStartDay(groupSlug: string, timeZone: string | undefined) {
     /** The cutoff `rail` was chosen with: where the Now capsule sits. */
     railNow,
     /** `undefined` until Convex answers, so the section does not flash. */
-    pinned: pins === undefined ? undefined : pinnedModules(pins ?? undefined),
+    pinned: pins === undefined ? undefined : webPins(pins ?? undefined),
   }
 }
 

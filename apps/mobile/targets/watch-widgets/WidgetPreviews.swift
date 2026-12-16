@@ -151,70 +151,148 @@
     TodayEntry(date: PreviewData.now, glance: .notPaired)
   }
 
-  // 17
   #Preview("Dinner Rectangular", as: .accessoryRectangular) {
     DinnerWidget()
   } timeline: {
-    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
-    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
-    TodayEntry(date: PreviewData.now, glance: .waiting)
-    TodayEntry(date: PreviewData.now, glance: .notPaired)
+    DinnerEntry(date: PreviewData.now, glance: .ready(PreviewData.dinner))
+    DinnerEntry(date: PreviewData.now, glance: .ready(.init(title: nil, tomorrow: nil, weekday: nil, timeZone: nil)))
+    DinnerEntry(date: PreviewData.now, glance: .ready(.init(title: "Tacos", tomorrow: nil, weekday: PreviewData.now, timeZone: nil)))
+    DinnerEntry(date: PreviewData.now, glance: .waiting)
+    DinnerEntry(date: PreviewData.now, glance: .notPaired)
   }
 
-  // 18
   #Preview("Dinner Inline", as: .accessoryInline) {
     DinnerWidget()
   } timeline: {
-    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
-    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
-    TodayEntry(date: PreviewData.now, glance: .waiting)
-    TodayEntry(date: PreviewData.now, glance: .notPaired)
+    DinnerEntry(date: PreviewData.now, glance: .ready(PreviewData.dinner))
+    DinnerEntry(date: PreviewData.now, glance: .ready(.init(title: nil, tomorrow: nil, weekday: nil, timeZone: nil)))
+    DinnerEntry(date: PreviewData.now, glance: .ready(.init(title: "Tacos", tomorrow: nil, weekday: PreviewData.now, timeZone: nil)))
+    DinnerEntry(date: PreviewData.now, glance: .waiting)
+    DinnerEntry(date: PreviewData.now, glance: .notPaired)
   }
 
-  // 19
-  #Preview("Tasks Circular", as: .accessoryCircular) {
+  #Preview("Tasks Circular", as: .accessoryCircular, using: SelectTasksIntent()) {
     TasksWidget()
-  } timeline: {
-    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
-    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
-    TodayEntry(date: PreviewData.now, glance: .waiting)
-    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  } timelineProvider: {
+    PreviewTasksProvider()
   }
 
-  // 20
-  #Preview("Tasks Rectangular", as: .accessoryRectangular) {
+  #Preview("Tasks Rectangular", as: .accessoryRectangular, using: SelectTasksIntent()) {
     TasksWidget()
-  } timeline: {
-    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
-    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
-    TodayEntry(date: PreviewData.now, glance: .waiting)
-    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  } timelineProvider: {
+    PreviewTasksProvider()
   }
 
-  // 21
-  #Preview("Tasks Inline", as: .accessoryInline) {
+  #Preview("Tasks Inline", as: .accessoryInline, using: SelectTasksIntent()) {
     TasksWidget()
-  } timeline: {
-    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
-    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
-    TodayEntry(date: PreviewData.now, glance: .waiting)
-    TodayEntry(date: PreviewData.now, glance: .notPaired)
+  } timelineProvider: {
+    PreviewTasksProvider()
   }
 
-  // 22
-  #Preview("Tasks Corner", as: .accessoryCorner) {
+  #Preview("Tasks Corner", as: .accessoryCorner, using: SelectTasksIntent()) {
     TasksWidget()
+  } timelineProvider: {
+    PreviewTasksProvider()
+  }
+
+  #Preview("Pin Rectangular", as: .accessoryRectangular, using: SelectPinIntent()) {
+    PinWidget()
+  } timelineProvider: {
+    PreviewPinProvider()
+  }
+
+  #Preview("Usage Rectangular", as: .accessoryRectangular) {
+    UsageWidget()
   } timeline: {
-    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.today))
-    TodayEntry(date: PreviewData.now, glance: .ready(PreviewData.emptyToday))
-    TodayEntry(date: PreviewData.now, glance: .waiting)
-    TodayEntry(date: PreviewData.now, glance: .notPaired)
+    UsageEntry(date: PreviewData.now, glance: .ready(.measured(PreviewData.usage)))
+    UsageEntry(date: PreviewData.now, glance: .ready(.noMeter))
+    UsageEntry(date: PreviewData.now, glance: .ready(.noHours(early: true)))
+    UsageEntry(date: PreviewData.now, glance: .ready(.stale(PreviewData.fetched)))
+    UsageEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  #Preview("Usage Circular", as: .accessoryCircular) {
+    UsageWidget()
+  } timeline: {
+    UsageEntry(date: PreviewData.now, glance: .ready(.measured(PreviewData.usage)))
+    UsageEntry(date: PreviewData.now, glance: .ready(.noMeter))
+    UsageEntry(date: PreviewData.now, glance: .ready(.noHours(early: true)))
+    UsageEntry(date: PreviewData.now, glance: .ready(.stale(PreviewData.fetched)))
+    UsageEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  #Preview("Usage Inline", as: .accessoryInline) {
+    UsageWidget()
+  } timeline: {
+    UsageEntry(date: PreviewData.now, glance: .ready(.measured(PreviewData.usage)))
+    UsageEntry(date: PreviewData.now, glance: .ready(.noMeter))
+    UsageEntry(date: PreviewData.now, glance: .ready(.noHours(early: true)))
+    UsageEntry(date: PreviewData.now, glance: .ready(.stale(PreviewData.fetched)))
+    UsageEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  #Preview("Usage Corner", as: .accessoryCorner) {
+    UsageWidget()
+  } timeline: {
+    UsageEntry(date: PreviewData.now, glance: .ready(.measured(PreviewData.usage)))
+    UsageEntry(date: PreviewData.now, glance: .ready(.noMeter))
+    UsageEntry(date: PreviewData.now, glance: .ready(.noHours(early: true)))
+    UsageEntry(date: PreviewData.now, glance: .ready(.stale(PreviewData.fetched)))
+    UsageEntry(date: PreviewData.now, glance: .notPaired)
+  }
+
+  struct PreviewTasksProvider: AppIntentTimelineProvider {
+    private var entries: [TodayEntry] {
+      let states: [Glance<TodayGlance>] = [.ready(PreviewData.list), .ready(PreviewData.finishedList), .ready(PreviewData.emptyToday), .waiting, .notPaired]
+      return states.map { TodayEntry(date: PreviewData.now, glance: $0) }
+    }
+
+    func placeholder(in context: Context) -> TodayEntry { entries[0] }
+    func snapshot(for configuration: SelectTasksIntent, in context: Context) async -> TodayEntry { entries[0] }
+    func timeline(for configuration: SelectTasksIntent, in context: Context) async -> Timeline<TodayEntry> {
+      Timeline(entries: entries, policy: .never)
+    }
+    func recommendations() -> [AppIntentRecommendation<SelectTasksIntent>] { [] }
+  }
+
+  struct PreviewPinProvider: AppIntentTimelineProvider {
+    private var entries: [PinEntry] {
+      let states: [Glance<PinGlance>] = [.ready(PreviewData.pin), .ready(.empty), .ready(.removed), .waiting, .notPaired]
+      return states.map { PinEntry(date: PreviewData.now, glance: $0) }
+    }
+
+    func placeholder(in context: Context) -> PinEntry { entries[0] }
+    func snapshot(for configuration: SelectPinIntent, in context: Context) async -> PinEntry { entries[0] }
+    func timeline(for configuration: SelectPinIntent, in context: Context) async -> Timeline<PinEntry> {
+      Timeline(entries: entries, policy: .never)
+    }
+    func recommendations() -> [AppIntentRecommendation<SelectPinIntent>] { [] }
   }
 
   /// Now, with the cheapest block three hours ahead.
   enum PreviewData {
     static let now = Date()
     static let fetched = now.addingTimeInterval(-5 * 3600)
+
+    static let pin = PinGlance.note(.init(id: "pin", title: "Oppas-info", excerpt: "Bedtijd Mila 19:30, Sam 20:00."), total: nil)
+    static let dinner = DinnerGlance(title: "Pasta pesto", tomorrow: .init(date: "2026-03-30", title: "Tacos"),
+      weekday: nil, timeZone: nil)
+    static var finishedList: TodayGlance {
+      var day = TodayDay(date: TodayDay.isoDate(now, timeZone: nil))
+      day.taskLists = [.init(id: "b", name: "School", open: 0, overdue: 0, first: nil)]
+      return TodayGlance(day, at: now, listID: "b")!
+    }
+
+    static var list: TodayGlance {
+      var day = TodayDay(date: TodayDay.isoDate(now, timeZone: nil))
+      day.taskLists = [.init(id: "a", name: "Klusjes", open: 2, overdue: 1, first: "Dakgoot schoonmaken")]
+      return TodayGlance(day, at: now, listID: "a")!
+    }
+    static let usage = EnergyUsageDay(
+      until: Calendar.current.date(bySettingHour: 11, minute: 0, second: 0, of: now),
+      firstHourEnd: nil, sourceBehind: false, consumptionKwh: 6.4, importKwh: 4.1,
+      ownKwh: 2.3, exportKwh: nil, cost: .cents(121), hasGas: false,
+      chart: .init(bars: [], hasSolar: true), source: nil, updatedAt: nil)
 
     static var energy: EnergyMoment {
       let hour = Calendar.current.dateInterval(of: .hour, for: now)?.start ?? now

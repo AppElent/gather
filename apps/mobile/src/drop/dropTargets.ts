@@ -247,6 +247,7 @@ export const DROP_TARGETS = {
   'loyalty-cards': [],
   // A meter reading is typed against the previous one (APP-494); a photo of
   // the meter is not a reading until somebody types it.
+  emergencyKit: [],
   energy: [],
   cheeses: [tastingPhoto('cheese-photo', 'cheeses', 'Grape', 'cheese')],
   wines: [tastingPhoto('wine-photo', 'wines', 'Wine', 'wine')],

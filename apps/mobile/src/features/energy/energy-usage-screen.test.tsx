@@ -317,6 +317,7 @@ test('Month names the busiest day only when one day stands out', async () => {
     })
     const fifth = period.days[4]
     if (fifth) fifth.consumptionKwh = 18
+    period.totals.consumptionKwh = 228
     return period
   }
   const peaked = mount(createElement(EnergyUsageScreen))
@@ -334,6 +335,8 @@ test('Day names no peak hour when every hour uses the same', () => {
     hour.importKwh = 0.4
     hour.consumptionKwh = 0.4
   }
+  Object.assign(day.days[0] as object, { importKwh: 5.2, consumptionKwh: 5.2 })
+  Object.assign(day.totals, { importKwh: 5.2, consumptionKwh: 5.2 })
   energyState.queries['energyUsage:day'] = day
   const view = mount(createElement(EnergyUsageScreen))
   expect(byTestId('energy-usage-hours')?.getAttribute('aria-label')).toBe(
@@ -521,6 +524,46 @@ test('a day with a gap in the hours says what is missing', () => {
   expect(
     byTestId('energy-usage-hours')?.querySelectorAll('[data-border-style="dotted"]').length,
   ).toBe(2)
+  view.unmount()
+})
+
+test('a confirmed zero without stored rows still shows usage', () => {
+  const period = hourlyDay()
+  Object.assign(period.totals as object, { daysWithData: 0, usageDays: 1, consumptionKwh: 0 })
+  for (const row of [...(period.days as object[]), ...(period.hours as object[])]) {
+    Object.assign(row, { hasData: false, usageMeasured: true, usageCounted: true, importKwh: 0, consumptionKwh: 0 })
+  }
+  energyState.queries['energyUsage:day'] = period
+  const view = mount(createElement(EnergyUsageScreen))
+  expect(byTestId('energy-usage-total-value')?.textContent).toBe('0.0')
+  view.unmount()
+})
+
+test('hours the grid meter caught up count in the total, and say so (APP-1513)', () => {
+  const day = hourlyDay()
+  for (const index of [2, 3]) {
+    Object.assign((day.hours as object[])[index] as object, { usageMeasured: false })
+  }
+  energyState.queries['energyUsage:day'] = day
+  const view = mount(createElement(EnergyUsageScreen))
+  expect(byTestId('energy-usage-total')?.textContent).toContain(
+    '02:00 to 04:00 has no figure per hour. The total does count those hours.',
+  )
+  expect(byTestId('energy-usage-total-value')?.textContent).not.toBe('—')
+  expect(byTestId('energy-usage-hours')?.getAttribute('aria-label')).toContain('Per hour: 6.3 kWh used.')
+  view.unmount()
+})
+
+test('a day sent partly with another day has no total of its own (APP-1513)', () => {
+  const day = hourlyDay()
+  Object.assign((day.days as object[])[0] as object, { usageMeasured: false, usageCounted: true })
+  energyState.queries['energyUsage:day'] = day
+  const view = mount(createElement(EnergyUsageScreen))
+  expect(byTestId('energy-usage-total-value')?.textContent).toBe('—')
+  expect(byTestId('energy-usage-total')?.textContent).toContain(
+    'No total for this day: the source sent part of its use together with another day.',
+  )
+  expect(byTestId('energy-usage-hours')?.getAttribute('aria-label')).toMatch(/^Per hour\. /)
   view.unmount()
 })
 

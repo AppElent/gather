@@ -12,6 +12,8 @@ import {
   type UsageDayRow,
   type UsageHourRow,
   type UsagePeriodKind,
+  usageCounted,
+  usageMeasured,
   usagePeriodDays,
   usageWeekday,
 } from './energyUsagePresent'
@@ -56,18 +58,20 @@ const clockHour = (at: number) =>
  */
 function wholeHours({ hours, days }: UsageComparePeriod) {
   const sum = hours.reduce(
-    (total, hour) => total + (hour.hasData ? hour.consumptionKwh : 0),
+    (total, hour) => total + (usageMeasured(hour) ? hour.consumptionKwh : 0),
     0,
   )
   return Math.abs(sum - (days[0]?.consumptionKwh ?? 0)) < 0.01 ? hours : []
 }
 
 const measuredHours = (period: UsageComparePeriod) =>
-  wholeHours(period).filter((hour) => hour.hasData).length
+  wholeHours(period).filter(usageMeasured).length
 
 /** A day with hours, but not all of them: its total is not a whole day's. */
 const missesHours = (period: UsageComparePeriod) => {
-  const count = measuredHours(period)
+  // A catch-up can include solar with no individual hourly figure. The
+  // total's coverage still tells us if other hours are missing.
+  const count = period.hours.filter(usageCounted).length
   return count > 0 && count < period.hours.length
 }
 
@@ -91,7 +95,7 @@ function dayParts(
   return new Map(
     period.days.map((day, index) => [
       index,
-      { kwh: day.consumptionKwh, counts: day.hasData && !partial },
+      { kwh: day.consumptionKwh, counts: usageMeasured(day) && !partial },
     ]),
   )
 }
@@ -103,7 +107,7 @@ function hourParts(period: UsageComparePeriod): Parts {
     // The hour the clock goes back comes twice, and no other day has that.
     parts.set(key, {
       kwh: Math.max(0, hour.consumptionKwh),
-      counts: hour.hasData && !parts.has(key),
+      counts: usageMeasured(hour) && !parts.has(key),
     })
   }
   return parts
@@ -177,15 +181,20 @@ export function usageCompare({
   locale: string
 }): UsageComparison | null {
   const [plannedCurrent] = plan
+  if (!plannedCurrent) return null
+  const runsTo = runningEnd(kind, plannedCurrent.period, today, now)
+  const until = runsTo ?? Number.POSITIVE_INFINITY
+  // A running week or month excludes today and later days in every row.
+  // For a day, the cutoff is an hour and its solar flag always applies.
   const usable = periods.map((period) =>
-    period?.days.some((day) => day.solarUnmeasured) ? null : period,
+    period?.days.some((day, index) => day.solarUnmeasured && (kind === 'day' || index < until))
+      ? null
+      : period,
   )
   const [currentPeriod] = usable
-  if (!plannedCurrent || !currentPeriod) return null
-  const runsTo = runningEnd(kind, plannedCurrent.period, today, now)
+  if (!currentPeriod) return null
   if (kind === 'day' && runsTo !== null && !currentPeriod.hasHourly) return null
 
-  const until = runsTo ?? Number.POSITIVE_INFINITY
   const byHour = kind === 'day' && (runsTo !== null || unequalHours(currentPeriod, usable))
   const parts = usable.map((period) =>
     period ? (byHour ? hourParts(period) : dayParts(kind, period, currentPeriod)) : null,

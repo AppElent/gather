@@ -138,6 +138,9 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   // A signed-in TV's key hash and name: a credential, like a watch's (APP-1006).
   tvGrants: { exclude: 'bookkeeping' },
   scheduledNotifications: { exclude: 'bookkeeping' },
+  // Retry receipts and delivery markers hold no household content.
+  kitCommands: { exclude: 'bookkeeping' },
+  kitNotices: { exclude: 'bookkeeping' },
   // Shared across every Group and keyed by a product name only: nobody's.
   groceryCategoryCache: { exclude: 'reference-data' },
   // One global counter per day of AI questions about grocery names.
@@ -162,6 +165,12 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   mealPreferences: { scope: 'group', index: 'by_group' },
   // Plan mijn week's open proposal (APP-319): Group content for a day.
   mealPlanDrafts: { scope: 'group', index: 'by_group' },
+  kitItems: {
+    scope: 'group',
+    index: 'by_group',
+    omit: ['shortageId', 'listedShortageId', 'revision'],
+  },
+  kitBatches: { scope: 'group', index: 'by_group', omit: ['revision'] },
   // The Pantry's rows until the contract step (APP-314), and the staples
   // they became: both go out, so nothing a Group typed is missing.
   pantryEntries: { scope: 'group', index: 'by_group' },

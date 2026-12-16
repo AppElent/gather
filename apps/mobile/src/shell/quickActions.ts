@@ -104,6 +104,7 @@ const ACTIONS_BY_MODULE: Record<ModuleId, readonly QuickActionDef[]> = {
   calendar: [],
   notes: [],
   // Nothing to capture until meter readings land (APP-494).
+  emergencyKit: [],
   energy: [],
 }
 

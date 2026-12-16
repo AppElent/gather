@@ -122,9 +122,9 @@ struct TodayProvider: TimelineProvider {
   }
 }
 
-/// One Today copy, drawn four ways.
+/// Static widgets that follow the appointment timeline.
 enum TodayKind: String {
-  case today, next, dinner, tasks
+  case today, next
 }
 
 struct TodayWidget: Widget {
@@ -138,20 +138,6 @@ struct NextEventWidget: Widget {
   var body: some WidgetConfiguration {
     TodayConfiguration.make(.next, name: Text("Next event"), description: Text("Your next appointment."))
       .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
-  }
-}
-
-struct DinnerWidget: Widget {
-  var body: some WidgetConfiguration {
-    TodayConfiguration.make(.dinner, name: Text("Dinner tonight"), description: Text("What is for dinner."))
-      .supportedFamilies([.accessoryRectangular, .accessoryInline])
-  }
-}
-
-struct TasksWidget: Widget {
-  var body: some WidgetConfiguration {
-    TodayConfiguration.make(.tasks, name: Text("Tasks today"), description: Text("Open and overdue tasks."))
-      .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .accessoryCorner])
   }
 }
 
@@ -185,8 +171,6 @@ struct TodayKindView: View {
       switch kind {
       case .today: TodayView(today: today)
       case .next: NextEventView(next: today.next)
-      case .dinner: DinnerView(dinner: today.dinner)
-      case .tasks: TasksView(today: today)
       }
     }
   }
@@ -195,8 +179,6 @@ struct TodayKindView: View {
     switch kind {
     case .today: "Today"
     case .next: "Next event"
-    case .dinner: "Tonight"
-    case .tasks: "Tasks today"
     }
   }
 }
@@ -320,59 +302,63 @@ enum EventText {
   static func count(_ events: Int) -> String { String(localized: "\(events) events") }
 }
 
-// MARK: - Dinner
-
-struct DinnerView: View {
-  let dinner: String?
-  @Environment(\.widgetFamily) private var family
-
-  var body: some View {
-    switch family {
-    case .accessoryInline:
-      dinner.map { Text("Tonight: \($0)") } ?? Text("Nothing planned yet")
-    default:
-      VStack(alignment: .leading, spacing: 1) {
-        WidgetTitle(text: Text("Tonight"), color: WidgetTheme.kitchen, icon: "fork.knife")
-        Text(dinner ?? String(localized: "Nothing planned yet")).font(.headline).lineLimit(2)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-  }
-}
-
 // MARK: - Tasks
 
 struct TasksView: View {
   let today: TodayGlance
   @Environment(\.widgetFamily) private var family
 
+  @Environment(\.dynamicTypeSize) private var size
+
   var body: some View {
+    if today.missingList {
+      WidgetMessage(title: "Tasks", message: "List not found", hint: "Choose another list.")
+    } else {
+      content
+    }
+  }
+
+  @ViewBuilder private var content: some View {
+    let name = today.selectedList?.name
+    let done = today.tasks == 0
     switch family {
     case .accessoryRectangular:
       VStack(alignment: .leading, spacing: 1) {
-        WidgetTitle(text: Text("Tasks today"), color: WidgetTheme.home, icon: "checklist")
-        if today.tasks == 0 {
+        WidgetTitle(text: name.map { done || size.isAccessibilitySize ? Text(verbatim: $0) : Text("\($0) today") } ?? Text("Tasks today"), color: WidgetTheme.home, icon: "checklist")
+        if done {
           Text("All done").font(.headline)
+          if name != nil && !size.isAccessibilitySize { Text("Nothing left today.").foregroundStyle(WidgetTheme.muted) }
         } else {
           Text(TaskText.counts(today)).font(.headline).lineLimit(1)
-          if let first = today.firstTask { Text(first).foregroundStyle(WidgetTheme.muted).lineLimit(1) }
+          if !size.isAccessibilitySize, let first = today.firstTask { Text(first).foregroundStyle(WidgetTheme.muted).lineLimit(1) }
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     case .accessoryInline:
-      today.tasks == 0 ? Text("All done") : Text("Tasks today · \(TaskText.counts(today))")
+      if let name {
+        if done { Text("\(name): all done") }
+        else if today.overdue > 0 { Text("\(name): \(today.tasks) · \(today.overdue) overdue") }
+        else { Text("\(name): \(today.tasks)") }
+      } else {
+        done ? Text("All done") : Text("Tasks today · \(TaskText.counts(today))")
+      }
     case .accessoryCorner:
       Group {
-        if today.tasks == 0 {
-          Image(systemName: "checkmark").font(.title3.weight(.semibold))
-        } else {
-          Text("\(today.tasks)").font(WidgetTheme.number(20)).widgetCurvesContent()
-        }
+        if done { Image(systemName: "checkmark").font(.title3.weight(.semibold)) }
+        else { Text("\(today.tasks)").font(WidgetTheme.number(20)).widgetCurvesContent() }
       }
-      .widgetLabel { today.tasks == 0 ? Text("All done") : Text("Tasks today") }
+      .widgetLabel { name.map { Text(verbatim: $0) } ?? (done ? Text("All done") : Text("Tasks today")) }
     default:
-      CountCircle(count: today.tasks, icon: "checklist")
-        .accessibilityLabel(today.tasks == 0 ? Text("All done") : Text(TaskText.counts(today)))
+      if let name {
+        VStack(spacing: 0) {
+          if done { Image(systemName: "checkmark") }
+          else { Text("\(today.tasks)").font(WidgetTheme.number(18)) }
+          Text(name).font(.system(size: 9)).lineLimit(1)
+        }.padding(3).background(AccessoryWidgetBackground()).accessibilityElement(children: .combine)
+      } else {
+        CountCircle(count: today.tasks, icon: "checklist")
+          .accessibilityLabel(done ? Text("All done") : Text(TaskText.counts(today)))
+      }
     }
   }
 }

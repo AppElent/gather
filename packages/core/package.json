@@ -22,6 +22,7 @@
     "./data-export": "./src/dataExport.ts",
     "./decimal": "./src/decimal.ts",
     "./domain": "./src/domain.ts",
+    "./emergency-kit": "./src/emergencyKit.ts",
     "./event-repeat": "./src/eventRepeat.ts",
     "./event-reminders": "./src/eventReminders.ts",
     "./ics": "./src/ics.ts",

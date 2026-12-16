@@ -139,9 +139,9 @@ describe('where the jump-to palette can send you', () => {
     expect(labels()).toContain('All')
   })
 
-  test('offers every Module, not only the pinned ones', () => {
+  test('offers every web Module and omits phone-only Modules', () => {
     const offered = jumpTargets(en).map((t) => t.id)
-    for (const module of MODULES) expect(offered).toContain(module.id)
+    for (const module of MODULES) {      expect(offered.includes(module.id)).toBe(module.status !== 'absent')    }
   })
 
   test('sends Home and All to the same places the sidebar does', () => {

@@ -49,6 +49,7 @@ import {
   usageComparePlan,
   usageDaySentence,
   usageDaySlots,
+  usageDaysOf,
   usageEmptyReason,
   usageEuroSplit,
   usageEuroTotals,
@@ -58,9 +59,11 @@ import {
   usageHourSlots,
   usageMissingNotes,
   usagePeriodDays,
+  usagePeriodKwh,
   usagePeriodOf,
   usagePeriodTitle,
   usageSlotState,
+  usageSplitDay,
   usageUnpricedNote,
   usageWeekday,
   usageWeekdayShort,
@@ -344,7 +347,16 @@ export function EnergyUsageScreen({
 }
 
 /** The facts under a day or a week: those the site has channels for. */
-function periodFacts(period: Period, locale: string, words: Words): EnergyFact[] {
+/**
+ * The facts under a day or a week. What came from solar is the use less the
+ * import, so it is '—' while the use is not known (`usagePeriodKwh`).
+ */
+function periodFacts(
+  period: Period,
+  usageKnown: boolean,
+  locale: string,
+  words: Words,
+): EnergyFact[] {
   const totals = period.totals
   const kwh = (value: number) => formatEnergyNumber(value, locale, 1)
   const unit = words.units.kWh
@@ -360,8 +372,12 @@ function periodFacts(period: Period, locale: string, words: Words): EnergyFact[]
     facts.push({
       key: 'solar',
       label: words.usage.factFromSolar,
-      value: kwh(Math.max(0, totals.consumptionKwh - totals.importKwh)),
-      unit,
+      ...(usageKnown
+        ? {
+            value: kwh(Math.max(0, totals.consumptionKwh - totals.importKwh)),
+            unit,
+          }
+        : { value: '—' }),
     })
   }
   if (period.channels.gridExport) {
@@ -545,7 +561,7 @@ function PeriodAnswer({
   const now = Date.now()
   const days = usagePeriodDays(kind, period)
   const totals = answer.totals
-  const hasData = totals.daysWithData > 0
+  const hasData = totals.daysWithData > 0 || usageDaysOf(totals) > 0
   const withHours = kind === 'day' && answer.hasHourly
   const slots: UsageSlot[] =
     kind === 'day'
@@ -599,6 +615,11 @@ function PeriodAnswer({
   const withSolar = answer.channels.solar || answer.channels.battery
   const selfKwh = Math.max(0, totals.consumptionKwh - totals.importKwh)
   const kwhText = (value: number) => formatEnergyNumber(value, locale, 1)
+  // Null while the grid meter left the use unknown (APP-1513).
+  const usedKwh = usagePeriodKwh(kind, answer)
+  const split =
+    kind === 'day' && answer.days[0] !== undefined && usageSplitDay(answer.days[0])
+  const usageDays = usageDaysOf(totals)
 
   const compared = usageCompare({
     kind,
@@ -615,8 +636,9 @@ function PeriodAnswer({
   const notes: string[] = []
   const quietNotes: string[] = []
   const euro = measure === 'euro' ? usageEuroTotals(slots) : null
-  let value = kwhText(totals.consumptionKwh)
-  let valueUnit = words.usage.used
+  let value = usedKwh === null ? '—' : kwhText(usedKwh)
+  let valueUnit: string | undefined =
+    usedKwh === null ? undefined : words.usage.used
   if (euro) {
     value = formatEnergyNumber(
       (euro.importCents - euro.exportCents) / 100,
@@ -630,8 +652,8 @@ function PeriodAnswer({
     if (unpriced) notes.push(unpriced)
   } else {
     const cents = electricityCents(answer)
-    const average = kwhText(totals.consumptionKwh / totals.daysWithData)
-    if (kind === 'week') {
+    const average = kwhText(totals.consumptionKwh / Math.max(1, usageDays))
+    if (kind === 'week' && usedKwh !== null) {
       notes.push(
         cents === null
           ? fmt(words.usage.weekAverageNoCost, { kwh: average })
@@ -641,10 +663,10 @@ function PeriodAnswer({
             }),
       )
     }
-    if (kind === 'month') {
+    if (kind === 'month' && usedKwh !== null) {
       const before =
         previous &&
-        previous.totals.daysWithData > 0 &&
+        usageDaysOf(previous.totals) > 0 &&
         !previous.totals.solarUnmeasured &&
         !totals.solarUnmeasured
           ? previous.totals
@@ -656,12 +678,14 @@ function PeriodAnswer({
               previous: capitalise(
                 formatEnergyDate(addEnergyMonths(period, -1), locale, 'month'),
               ),
-              previousKwh: kwhText(before.consumptionKwh / before.daysWithData),
+              previousKwh: kwhText(
+                before.consumptionKwh / usageDaysOf(before),
+              ),
             })
           : fmt(words.usage.noteMonthAverage, { kwh: average }),
       )
     }
-    if (kind !== 'month' && withSolar && selfKwh > 0) {
+    if (kind !== 'month' && usedKwh !== null && withSolar && selfKwh > 0) {
       notes.push(fmt(words.usage.noteDaySolar, { kwh: kwhText(selfKwh) }))
     }
     if (kind === 'day') {
@@ -691,10 +715,17 @@ function PeriodAnswer({
     }
   }
   if (totals.estimated) notes.push(words.usage.estimatedNote)
-  if (totals.solarUnmeasured && !euro) {
+  if (totals.solarUnmeasured && !euro && usedKwh !== null) {
     notes.push(words.usage.solarUnmeasuredNote)
   }
-  notes.push(...usageMissingNotes(slots, words, locale))
+  if (split) {
+    notes.push(fmt(words.usage.splitDay, { source: words.usage.sourceGeneric }))
+  }
+  const missing = usageMissingNotes(slots, words, locale, { counted: !split })
+  notes.push(...missing)
+  if (!euro && usedKwh === null && !split && !missing.length) {
+    notes.push(words.usage.emptyTotal)
+  }
 
   const usageSelection = selection.of('usage')
   const gasSelection = selection.of('gas')
@@ -729,17 +760,16 @@ function PeriodAnswer({
         ]
       : []
   // Without a slot that stands out, the total is the answer.
-  const sentence = [
-    standsOut || usageChartTotal(slots, measure, words, locale),
-    ...aside,
-  ].join(' ')
-  const chartLabel = usageChartLabel(
-    chartTitle,
-    slots,
-    measure,
-    [standsOut, ...aside].filter(Boolean).join(' '),
+  const chartTotal = usageChartTotal(
+    { euro, usedKwh, selfKwh, exportKwh: totals.exportKwh },
     words,
     locale,
+  )
+  const sentence = [standsOut || chartTotal, ...aside].join(' ')
+  const chartLabel = usageChartLabel(
+    chartTitle,
+    chartTotal,
+    [standsOut, ...aside].filter(Boolean).join(' '),
   )
 
   const showGas =
@@ -840,7 +870,9 @@ function PeriodAnswer({
         </View>
       ) : null}
       {kind !== 'month' ? (
-        <EnergyFactGrid facts={periodFacts(answer, locale, words)} />
+        <EnergyFactGrid
+          facts={periodFacts(answer, usedKwh !== null, locale, words)}
+        />
       ) : null}
     </>
   )

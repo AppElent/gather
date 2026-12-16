@@ -112,6 +112,27 @@ describe('a day', () => {
     expect(result?.note).toBe(en.energy.usage.compareSharedHours)
   })
 
+  test('caught-up solar cannot make a partial day look like a saving', () => {
+    const recovered = (day: string, through: number): UsageComparePeriod => ({
+      hasHourly: true,
+      days: [row(day, through)],
+      hours: hours(day, 1).hours.map((hour, index) => ({
+        ...hour,
+        usageMeasured: index !== 10 && index < through,
+        usageCounted: index < through,
+      })),
+    })
+    const past = { today: '2026-12-20' }
+    const before = '2026-12-02'
+    // The total includes solar from 10:00, so the measured hours alone
+    // cannot reproduce it. The last six hours still have no grid reading.
+    expect(compare('day', DAY, [recovered(DAY, 18), hours(before, 1), null], past)).toBeNull()
+    expect(kwh(compare('day', DAY, [hours(DAY, 1), recovered(before, 18), null], past)))
+      .toEqual([24, null, null])
+    expect(kwh(compare('day', DAY, [recovered(DAY, 24), hours(before, 1), null], past)))
+      .toEqual([24, 24, null])
+  })
+
   test('hours not in yet only move the hour compared up to', () => {
     const result = compare(
       'day',
@@ -285,6 +306,27 @@ describe('a week and a month', () => {
     ])
     expect(kwh(result)).toEqual([25, null, null])
     expect(result?.note).toBeNull()
+  })
+
+  test.each([
+    ['week', '2026-W50', '2026-W49', 2],
+    ['month', '2026-12', '2026-11', 8],
+  ] as const)('a grid-only day outside the running %s comparison does not hide it', (kind, period, before, end) => {
+    const gridOnly = (key: string, index: number) => {
+      const data = days(kind, key, 2)
+      return {
+        ...data,
+        days: data.days.map((day, i) => i === index ? { ...day, solarUnmeasured: true } : day),
+      }
+    }
+    const current = gridOnly(period, end)
+    expect(kwh(compare(kind, period, [current, gridOnly(before, end), null]))).toEqual([
+      end * 2, end * 2, null,
+    ])
+    expect(kwh(compare(kind, period, [current, gridOnly(before, end - 1), null]))).toEqual([
+      end * 2, null, null,
+    ])
+    expect(compare(kind, period, [gridOnly(period, end - 1), days(kind, before, 2), null])).toBeNull()
   })
 
   test('a running week compares only completed days', () => {

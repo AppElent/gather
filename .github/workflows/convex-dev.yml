@@ -19,6 +19,7 @@ on:
     branches: [main]
     paths:
       - "convex/**"
+      - "scripts/run-migrations.sh"
       - "convex.json"
       - "packages/core/**"
       - "pnpm-lock.yaml"
@@ -67,6 +68,10 @@ jobs:
       # production. No --cmd: nothing builds or ships besides the functions.
       - name: Push functions to dev
         run: pnpm exec convex deploy
+
+      - name: Run migrations
+        timeout-minutes: 9
+        run: bash scripts/run-migrations.sh
 
       # Lists the functions now on dev in the run summary, so the run shows that
       # dev matches main without anyone reading the deployment by hand.

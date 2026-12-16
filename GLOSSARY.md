@@ -294,6 +294,15 @@ It is persisted only on their device, helps them return to a record, and is not
 shared activity or a Group history.
 _Avoid_: Search history, Recent activity
 
+**Emergency kit** (Noodpakket):
+The Group's reserve of supplies, with a target and unit for each item.
+
+**Kit batch** (Partij):
+An amount of one kit item stored together, with its own optional place and label date.
+
+**Review day** (Controledag):
+The calendar day the household wants to inspect a batch, calculated from its label date and the Group's lead time.
+
 **Grocery list**:
 The zero-or-one ordinary Task list a Group selects as the list it uses while
 shopping. It may be local or externally sourced and retains that list's available

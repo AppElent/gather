@@ -14,6 +14,7 @@ import {
 } from './lib/groupAccess'
 import { destroyGroup, detachFromGroup } from './lib/groupCascade'
 import { allocateGroupSlug } from './lib/groupSlugs'
+import { syncKitGroup } from './lib/kitReminders'
 import { getCurrentUser, requireCurrentUser } from './lib/sharing'
 import { replaceStoredFile, signedInUploadUrl } from './lib/storedFiles'
 
@@ -267,6 +268,7 @@ export const setTimeZone = mutation({
       throw new ConvexError(groupTimeZoneRefusal('unknown-zone'))
     }
     await ctx.db.patch(group._id, { timeZone })
+    if (timeZone !== group.timeZone) await syncKitGroup(ctx, group._id)
     return null
   },
 })

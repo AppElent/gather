@@ -56,6 +56,7 @@ export function isModuleShown(moduleId: string, liveOnly: boolean): boolean {
  */
 export function isRouteShown(routeName: string, liveOnly: boolean): boolean {
   const segment = routeName.split('/')[0] ?? ''
+  if (segment === 'emergency-kit') return isModuleShown('emergencyKit', liveOnly)
   if (!moduleById(segment)) return true
   return isModuleShown(segment, liveOnly)
 }

@@ -10,14 +10,14 @@
  * rename is a type error rather than a runtime 404.
  */
 
-import type { ModuleId } from '@gather/core/modules'
+import type { WebModuleId } from '@gather/core/modules'
 import type { LinkProps } from '@tanstack/react-router'
 
 /** `<Link>` / `navigate` options, with `to` checked against the route tree. */
 export type AppLink = Pick<LinkProps, 'to' | 'params' | 'search' | 'hash'>
 
 /**
- * Each Module's front page, keyed by its id. A Module with no entry here is a
+ * Each web Module's front page, keyed by its id. A Module with no entry here is a
  * compile error, so every Module has exactly one address.
  */
 const MODULE_ROUTES = {
@@ -36,7 +36,7 @@ const MODULE_ROUTES = {
   cheeses: '/cheeses',
   wines: '/wines',
   beers: '/beers',
-} as const satisfies Record<ModuleId, LinkProps['to']>
+} as const satisfies Record<WebModuleId, LinkProps['to']>
 
 /**
  * Detail and edit pages are declared here too, `$recipeId` and all, rather than
@@ -147,7 +147,7 @@ const INDEX_SURFACES = [
   'home',
   'all',
   'groupSettings',
-  ...(Object.keys(MODULE_ROUTES) as ModuleId[]),
+  ...(Object.keys(MODULE_ROUTES) as WebModuleId[]),
 ] as const satisfies readonly Surface[]
 
 export type IndexSurface = (typeof INDEX_SURFACES)[number]
@@ -224,5 +224,5 @@ export function needsCurrentGroup(pathname: string): boolean {
 export function moduleLink(module: { id: string }): AppLink {
   // `ModuleDef.id` is `string` only because `moduleById` accepts stored strings;
   // every `ModuleDef` in circulation came out of `MODULES`.
-  return linkTo(module.id as ModuleId)
+  return linkTo(module.id as WebModuleId)
 }

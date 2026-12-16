@@ -2,16 +2,16 @@
  * One-shot data migrations. Each one says here what would retire it, and the
  * document it names in `docs/migrations/` is what records that it has.
  *
- * Nothing in this file is called by the app. They are `internalMutation`s run
- * by hand — `npx convex run migrations:<name> --prod` — so that a migration
- * cannot be triggered by a request, and so that running one is a decision
- * somebody made rather than a side effect of a deploy.
+ * Only the internal runAll series runs on deploy. declineByOmission stays manual.
  */
-
+import { type MigrationFunctionReference, Migrations } from '@convex-dev/migrations'
 import type { BabyEventType } from '@gather/core/domain'
 import { getDocumentSize, v } from 'convex/values'
-import { internalMutation } from './_generated/server'
+import { components, internal } from './_generated/api'
+import type { Doc } from './_generated/dataModel'
+import { internalMutation, internalQuery } from './_generated/server'
 import { noteSearchText } from './lib/noteSearch'
+import schema from './schema'
 
 /**
  * The event catalogue as it stood when `trackedTypes` was the field.
@@ -78,78 +78,59 @@ export const declineByOmission = internalMutation({
   },
 })
 
-const NOTE_BATCH = 100
-/** Read per call at most; every note read may be written back with its text. */
-const NOTE_BATCH_BYTES = 4 * 1024 * 1024
-/** A document holds 1 MiB; a little less, so a note is never refused. */
-const NOTE_DOCUMENT_BYTES = 1024 * 1024 - 1024
+const migrations = new Migrations(components.migrations, { schema })
 
-/**
- * Gives every note its `searchText` (APP-701), which note writes have set since
- * the same deploy.
- *
- * Idempotent: a note whose `searchText` is right is left alone, and nothing
- * else on a note changes (not `updatedAt`, so no note moves). One bounded page
- * per call. Dry unless `{ apply: true }`: run it passing `cursor` until `more`
- * is false, then a dry run from the start where every page reports `missing`
- * zero.
- *
- * A note too long to hold its text twice cannot be filled (APP-805). It is left
- * alone, logged by id and answered in `unfillable`, and the rest of the page is
- * filled. `missing` does not count it. Shortening it in the app fills it.
- *
- * **Retire this**, and its test, with the narrow step of APP-701 (its data
- * model, step 4): `searchText` becomes required and `search_title`,
- * `search_body` and their fallback in `lib/noteSearch.ts` go, once
- * `docs/migrations/README.md` records that it has run on dev and on production.
- */
-export const backfillNoteSearchText = internalMutation({
-  args: {
-    apply: v.optional(v.boolean()),
-    cursor: v.optional(v.union(v.string(), v.null())),
-    // Rows per call, at most the default; tests use a small one to page.
-    batch: v.optional(v.number()),
+// Keep the original 1 KiB margin below the document limit (APP-805).
+function notePatch(note: Doc<'notes'>) {
+  const searchText = noteSearchText(note)
+  if (note.searchText === searchText) return 'current'
+  if (getDocumentSize({ ...note, searchText }) > 1024 * 1024 - 1024)
+    return 'unfillable'
+  return { searchText }
+}
+
+// Retire with the report and tests when APP-804 requires searchText after
+// both deployments have reported zero unfillable notes (docs/migrations).
+export const backfillNoteSearchText = migrations.define({
+  table: 'notes',
+  // Each legacy note can be nearly 1 MiB before the patch.
+  batchSize: 5,
+  migrateOne: async (ctx, note) => {
+    const patch = notePatch(note)
+    if (typeof patch !== 'string') await ctx.db.patch(note._id, patch)
   },
-  returns: v.object({
-    apply: v.boolean(),
-    scanned: v.number(),
-    missing: v.number(),
-    unfillable: v.array(v.id('notes')),
-    more: v.boolean(),
-    cursor: v.string(),
-  }),
-  handler: async (ctx, args) => {
-    const apply = args.apply ?? false
+})
+
+const series: MigrationFunctionReference[] = [
+  internal.migrations.backfillNoteSearchText,
+]
+export const runAll = migrations.runner(series)
+export const status = internalQuery({
+  args: {},
+  handler: (ctx) => migrations.getStatus(ctx, { migrations: series }),
+})
+
+// Scheduled batches cannot write to the workflow summary. Recheck even on
+// later deploys, since shortening a skipped note makes it searchable again.
+export const noteSearchReport = internalQuery({
+  args: { cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, { cursor }) => {
     const page = await ctx.db.query('notes').paginate({
-      numItems: Math.max(
-        1,
-        Math.min(NOTE_BATCH, Math.floor(args.batch ?? NOTE_BATCH)),
-      ),
-      cursor: args.cursor ?? null,
-      maximumBytesRead: NOTE_BATCH_BYTES,
+      cursor,
+      numItems: 100,
+      maximumBytesRead: 4 * 1024 * 1024,
     })
-    const unfilled = page.page.filter(
-      (note) => note.searchText !== noteSearchText(note),
-    )
-    const fits = (note: (typeof unfilled)[number]) =>
-      getDocumentSize({ ...note, searchText: noteSearchText(note) }) <=
-      NOTE_DOCUMENT_BYTES
-    const missing = unfilled.filter(fits)
-    const unfillable = unfilled
-      .filter((note) => !fits(note))
-      .map((note) => note._id)
-    for (const id of unfillable)
-      console.error(`backfillNoteSearchText: note ${id} is too long to fill`)
-    if (apply)
-      for (const note of missing)
-        await ctx.db.patch(note._id, { searchText: noteSearchText(note) })
+    let missing = 0
+    const unfillable = []
+    for (const note of page.page) {
+      const patch = notePatch(note)
+      if (patch === 'unfillable') unfillable.push(note._id)
+      else if (patch !== 'current') missing++
+    }
     return {
-      apply,
-      scanned: page.page.length,
-      missing: missing.length,
+      missing,
       unfillable,
-      more: !page.isDone,
-      cursor: page.continueCursor,
+      cursor: page.isDone ? null : page.continueCursor,
     }
   },
 })

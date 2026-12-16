@@ -17,6 +17,7 @@ import { cheapestEnergyBlock } from './energyPrices'
 import type { EnergyBatteryMode } from './energySolar'
 import { amsterdamDayOf } from './energyUsage'
 import {
+  slotHasFigure,
   slotPriced,
   type UsageMeasure,
   type UsageSlot,
@@ -24,6 +25,7 @@ import {
   usageDayName,
   usageFirstFocus,
   usageHourRange,
+  usageSlotState,
 } from './energyUsagePresent'
 import { fmt } from './i18n'
 import type { Messages } from './messages/en'
@@ -265,15 +267,21 @@ export function energyMirrorValues(
   const decimals = axis.slot === 'hour' ? 2 : 1
   const kwh = (template: string, value: number) =>
     withUnit(template, formatEnergyNumber(value, locale, decimals))
+  const solarThreshold = decimals === 2 ? TINY_KWH : 0.05
   return chartValues(
     axis,
-    (index) => slots[index]?.up != null,
+    (index) => slots[index]?.up != null || (slots[index]?.down ?? 0) > 0,
     (index, state) => {
       const slot = slots[index]
-      if (!hasFigure(state) || slot?.up == null) return null
+      if (!hasFigure(state) || !slot) return null
+      // A solar-only bar can fill the chart even below the usual precision.
+      if (slot.up === null && slot.down !== null && slot.down < solarThreshold) {
+        const small = new Intl.NumberFormat(locale, { maximumSignificantDigits: 2 })
+        return withUnit(usage.calloutSolar, small.format(slot.down))
+      }
       return joined([
-        kwh(usage.calloutUsed, slot.up),
-        ...(slot.down !== null && slot.down >= (decimals === 2 ? TINY_KWH : 0.05)
+        ...(slot.up !== null ? [kwh(usage.calloutUsed, slot.up)] : []),
+        ...(slot.down !== null && slot.down >= solarThreshold
           ? [kwh(usage.calloutSolar, slot.down)]
           : []),
       ])
@@ -462,13 +470,18 @@ export function usageCallout(
 ): EnergyCallout {
   const usage = words.usage
   const isHour = slot.hourStart !== null
+  const state = usageSlotState(slot, measure)
+  const figure = slotHasFigure(slot, measure)
+  // A measured hour without a price still says that its cost is unavailable.
+  const missing = state === 'missing' && slot.state !== 'past'
   const notYet =
-    slot.state === 'future' || (slot.state === 'running' && !slot.hasData)
+    state === 'future' ||
+    (state === 'running' && (!slot.hasData || (measure === 'kwh' && !figure)))
   const price =
     isHour &&
     measure !== 'gas' &&
     slot.importEurPerKwh !== null &&
-    slot.state !== 'missing'
+    !missing
       ? fmt(usage.calloutPrice, {
           price: formatEnergyPrice(slot.importEurPerKwh, locale),
         })
@@ -476,7 +489,7 @@ export function usageCallout(
   return callout(
     notYet
       ? strong(usage.calloutNotYet)
-      : slot.state === 'missing'
+      : missing
         ? strong(usage.calloutNoData)
         : usageParts(slot, measure, words, locale),
     [
@@ -484,7 +497,7 @@ export function usageCallout(
         ? usageHourRange(slot.hourStart as number, slot.day, locale)
         : usageDayName(slot.day, locale),
       price,
-      slot.state === 'running' && !notYet ? usage.calloutSoFar : null,
+      state === 'running' && figure ? usage.calloutSoFar : null,
     ],
   )
 }

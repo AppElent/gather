@@ -4,11 +4,9 @@
  * A notification names its Group by slug and its record by the segments of a
  * `/g/<slug>/…` path (`notificationPath` in core). That path is data, not a
  * route: the router no longer has `/g/…` (APP-81), and an old `gather://g/…`
- * link opens Home instead (`+native-intent.tsx`). Only a task, an event,
- * Energy's Prices on a day (APP-499), Calendar or the Meal planner on a day,
- * or a recipe (APP-1261) is accepted, because those are the only things a
- * notification opens, and each has an exact native screen. Anything else is
- * refused before the current Group changes.
+ * link opens Home instead (`+native-intent.tsx`). A notification can only
+ * open an explicitly supported native destination. Refuse all other paths
+ * before changing the current Group.
  */
 import { recordOfSegments } from '@gather/core/notifications'
 import type { Href } from 'expo-router'
@@ -24,6 +22,11 @@ export function nativeDestinationForGroupLink(
   segments: readonly string[],
 ): Href | null {
   const record = recordOfSegments(segments)
+  if (record?.type === 'kitBatch')
+    return {
+      pathname: '/all/emergency-kit/batch',
+      params: { batchId: record.id },
+    }
   if (record?.type === 'task')
     return {
       pathname: '/all/tasks/task/[taskId]',

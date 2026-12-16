@@ -465,6 +465,14 @@ export const FEATURES = defineFeatures([
     },
   },
   {
+    id: 'emergency-kit',
+    kind: 'product',
+    status: 'exclusive',
+    platforms: ['mobile'],
+    reason: `Inventory is updated at the cupboard. A web planning view needs a separate decision (${ADR}).`,
+    routes: { mobile: ['(app)/(tabs)/all/emergency-kit/**', '(app)/(tabs)/settings/emergency-kit'] },
+  },
+  {
     id: 'recurring-costs',
     kind: 'product',
     status: 'exclusive',

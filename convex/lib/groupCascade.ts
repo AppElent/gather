@@ -41,7 +41,8 @@ import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { dropMemberEventReminders } from './eventReminders'
-import type { GroupScopedTable } from './groupAccess'
+import { type GroupScopedTable, getMembership } from './groupAccess'
+import { clearKitMember } from './kitReminders'
 import { cancelJob, cancelScheduled } from './notifications'
 import {
   charge,
@@ -480,6 +481,46 @@ const GROUP_CONTENT: {
         await cancelJob(ctx, send.jobId)
         return true
       },
+    ),
+
+  kitNotices: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'kitNotices',
+      ctx.db
+        .query('kitNotices')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
+  kitCommands: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'kitCommands',
+      ctx.db
+        .query('kitCommands')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
+  kitBatches: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'kitBatches',
+      ctx.db
+        .query('kitBatches')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
+  kitItems: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'kitItems',
+      ctx.db
+        .query('kitItems')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
     ),
 
   groceryCategoryOverrides: (ctx, groupId, page) =>
@@ -1492,6 +1533,8 @@ export async function detachFromGroup(
   userId: Id<'users'>,
   groupId: Id<'groups'>,
 ): Promise<void> {
+  const membership = await getMembership(ctx, groupId, userId)
+  if (membership) await dropMemberKitData(ctx, membership._id)
   await dropMemberEventReminders(ctx, userId, groupId)
   await deleteWatchDevices(
     ctx,
@@ -1513,6 +1556,23 @@ export async function detachFromGroup(
   }
 
   await detachStep(ctx, userId, groupId, { phase: DETACH_PHASES[0] })
+}
+
+/** A rejoin creates a new membership. Only the old one's receipts go. */
+export async function dropMemberKitData(
+  ctx: MutationCtx,
+  membershipId: Id<'memberships'>,
+): Promise<void> {
+  await clearKitMember(ctx, membershipId)
+  const receipt = await ctx.db
+    .query('kitNotices')
+    .withIndex('by_member', (q) => q.eq('membershipId', membershipId))
+    .first()
+  if (receipt) {
+    await ctx.scheduler.runAfter(0, internal.cascade.purgeKitNotices, {
+      membershipId,
+    })
+  }
 }
 
 /**

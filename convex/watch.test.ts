@@ -728,6 +728,34 @@ describe('reading', () => {
       await event(hidden, 'Geheim', today, 500)
       await event(elsewhere, 'Schuurdag', today, 500)
       await event(own, 'Sport', tomorrow, 480)
+      for (const groupId of [shed, home]) {
+        await ctx.db.insert('plannedDinners', {
+          groupId,
+          date: tomorrow,
+          title: groupId === home ? 'Soep' : 'Private',
+          slot: 'dinner',
+        })
+        await ctx.db.insert('notes', {
+          groupId,
+          createdBy: a,
+          pinned: true,
+          updatedAt: 10,
+          title: groupId === home ? 'Travel' : 'Private',
+          body: '- **Keys**\n- Passport',
+        })
+      }
+      await ctx.db.insert('taskLists', {
+        groupId: shed,
+        name: 'Private',
+        provider: 'local',
+        order: 1,
+      })
+      await ctx.db.insert('taskLists', {
+        groupId: home,
+        name: 'School',
+        provider: 'local',
+        order: 1,
+      })
       for (const row of await ctx.db.query('memberships').collect())
         if (row.userId === a && row.groupId === home)
           await ctx.db.patch(row._id, { hiddenCalendarIds: [hidden] })
@@ -759,7 +787,49 @@ describe('reading', () => {
       ],
       meals: [{ title: 'Brood' }, { title: 'Pasta' }],
       tomorrow: { title: 'Sport' },
+      nextDinner: { date: tomorrow, title: 'Soep' },
+      pinnedNotes: [{ title: 'Travel', excerpt: 'Keys, Passport' }],
+      taskLists: [
+        { id: chores, name: 'Klusjes', open: 2, overdue: 1, first: 'Te laat' },
+        { name: 'School', open: 0, overdue: 0, first: null },
+      ],
     })
+  })
+
+  test('removes unpinned and deleted notes and never sends the body', async () => {
+    const { t, a, home } = await setup()
+    const { key, deviceId } = await pair(t)
+    const [older, newer] = await t.run(async (ctx) =>
+      Promise.all(
+        [1, 2].map((updatedAt) =>
+          ctx.db.insert('notes', {
+            groupId: home,
+            createdBy: a,
+            updatedAt,
+            pinned: true,
+            title: String(updatedAt),
+            body: 'x'.repeat(500) + 'secret',
+          }),
+        ),
+      ),
+    )
+    const read = async () =>
+      (await (await get(t, 'today', key)).json()) as {
+        pinnedNotes: { id: string }[]
+      }
+    const answer = await read()
+    expect(answer.pinnedNotes.map((n) => n.id)).toEqual([newer, older])
+    expect(JSON.stringify(answer)).not.toContain('secret')
+    await t.run(async (ctx) => {
+      await ctx.db.patch(older, { pinned: false })
+      await ctx.db.patch(newer, { deletedAt: 3 })
+    })
+    expect(await read()).toMatchObject({
+      pinnedNotes: [],
+      nextDinner: { title: null },
+    })
+    await t.withIdentity(alice).mutation(api.watch.revoke, { deviceId })
+    await expectRefused(await get(t, 'today', key), 401, 'groups:not-signed-in')
   })
 
   test("answers the Group's own cards with bars, or a bare number", async () => {
@@ -1135,6 +1205,24 @@ describe("energy: today's usage (APP-1316)", () => {
     expect(usage.costCents).toBe(phone?.totals.cost?.totalCents)
     expect(usage.consumptionKwh).toBe(phone?.totals.consumptionKwh)
     expect(usage.importKwh).toBe(phone?.totals.importKwh)
+  })
+
+  test('counts no use in hours only the sun reported', async () => {
+    const { t, a, home } = await setup()
+    const siteId = await site(t, home, a)
+    await seedSource(t, home, siteId, a, {
+      gridImport: [0.3, 0.3],
+      solar: [0, 0, 0.5, 0.5],
+    })
+    const { key } = await pair(t)
+    const usage = (await energyOf(t, key)).usage!
+    expect(usage.consumptionKwh).toBeCloseTo(0.6)
+    expect(usage.hours[1]?.consumptionKwh).toBeCloseTo(0.3)
+    expect(usage.hours[2]).toEqual({
+      start: start(2),
+      consumptionKwh: null,
+      solarKwh: 0.5,
+    })
   })
 
   test('never sends the secret, URL or error of the source', async () => {

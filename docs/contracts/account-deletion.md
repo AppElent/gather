@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing Group deletion, account deletion, or any table a Group owns.
-version: 3.9.0
+version: 3.10.0
 status: current
 ---
 
@@ -70,6 +70,13 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   the rest in `cascade.purgeChildren` steps. Nothing reaches them meanwhile,
   because every read and every queued send resolves the parent first. A
   child's log photos are released after its last page.
+- **Emergency kit** (APP-1625). A Group takes its items, batches, command
+  receipts and delivery markers with it. Leaving a Group cancels the departing
+  membership's sends and drains its delivery markers by membership id, even
+  after a rejoin. The shared reserve stays. When duplicate accounts merge,
+  the surviving membership keeps its explicit reminder choice or inherits
+  the other choice if unset. A delivery to either counts for both. Obsolete
+  sends are cancelled before the surviving schedule is reconciled.
 - **Energy** (ADR-0051): every Energy table but `energyPrices` carries a
   `groupId` and is read by `by_group`. A Group's price feeds take the account
   prices fetched through them (`energyPrices` by `feedId`); market prices have

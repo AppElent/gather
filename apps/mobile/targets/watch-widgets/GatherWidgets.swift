@@ -15,5 +15,7 @@ struct GatherWidgets: WidgetBundle {
     NextEventWidget()
     DinnerWidget()
     TasksWidget()
+    PinWidget()
+    UsageWidget()
   }
 }

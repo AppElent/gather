@@ -19,6 +19,7 @@ import type * as calendarSubscriptions from "../calendarSubscriptions.js";
 import type * as cascade from "../cascade.js";
 import type * as crons from "../crons.js";
 import type * as dataExport from "../dataExport.js";
+import type * as emergencyKit from "../emergencyKit.js";
 import type * as energy from "../energy.js";
 import type * as energyAssets from "../energyAssets.js";
 import type * as energyCheapestPush from "../energyCheapestPush.js";
@@ -44,6 +45,7 @@ import type * as houses from "../houses.js";
 import type * as http from "../http.js";
 import type * as integrations from "../integrations.js";
 import type * as jobFailures from "../jobFailures.js";
+import type * as kitJobs from "../kitJobs.js";
 import type * as kitchen from "../kitchen.js";
 import type * as lib_aiUsage from "../lib/aiUsage.js";
 import type * as lib_anthropic from "../lib/anthropic.js";
@@ -81,6 +83,9 @@ import type * as lib_homeAssistant from "../lib/homeAssistant.js";
 import type * as lib_homeAssistantAddress from "../lib/homeAssistantAddress.js";
 import type * as lib_homeAssistantUrl from "../lib/homeAssistantUrl.js";
 import type * as lib_idempotency from "../lib/idempotency.js";
+import type * as lib_kitDelivery from "../lib/kitDelivery.js";
+import type * as lib_kitFields from "../lib/kitFields.js";
+import type * as lib_kitReminders from "../lib/kitReminders.js";
 import type * as lib_kitchen from "../lib/kitchen.js";
 import type * as lib_loyaltyCards from "../lib/loyaltyCards.js";
 import type * as lib_mealIdeasAi from "../lib/mealIdeasAi.js";
@@ -113,6 +118,7 @@ import type * as lib_seed_apply from "../lib/seed/apply.js";
 import type * as lib_seed_localEnergyHours from "../lib/seed/localEnergyHours.js";
 import type * as lib_seed_retailerCatalog from "../lib/seed/retailerCatalog.js";
 import type * as lib_seed_sampleHousehold from "../lib/seed/sampleHousehold.js";
+import type * as lib_seed_sampleRun from "../lib/seed/sampleRun.js";
 import type * as lib_seed_tastingCatalog from "../lib/seed/tastingCatalog.js";
 import type * as lib_sessions from "../lib/sessions.js";
 import type * as lib_sharing from "../lib/sharing.js";
@@ -197,6 +203,7 @@ declare const fullApi: ApiFromModules<{
   cascade: typeof cascade;
   crons: typeof crons;
   dataExport: typeof dataExport;
+  emergencyKit: typeof emergencyKit;
   energy: typeof energy;
   energyAssets: typeof energyAssets;
   energyCheapestPush: typeof energyCheapestPush;
@@ -222,6 +229,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   integrations: typeof integrations;
   jobFailures: typeof jobFailures;
+  kitJobs: typeof kitJobs;
   kitchen: typeof kitchen;
   "lib/aiUsage": typeof lib_aiUsage;
   "lib/anthropic": typeof lib_anthropic;
@@ -259,6 +267,9 @@ declare const fullApi: ApiFromModules<{
   "lib/homeAssistantAddress": typeof lib_homeAssistantAddress;
   "lib/homeAssistantUrl": typeof lib_homeAssistantUrl;
   "lib/idempotency": typeof lib_idempotency;
+  "lib/kitDelivery": typeof lib_kitDelivery;
+  "lib/kitFields": typeof lib_kitFields;
+  "lib/kitReminders": typeof lib_kitReminders;
   "lib/kitchen": typeof lib_kitchen;
   "lib/loyaltyCards": typeof lib_loyaltyCards;
   "lib/mealIdeasAi": typeof lib_mealIdeasAi;
@@ -291,6 +302,7 @@ declare const fullApi: ApiFromModules<{
   "lib/seed/localEnergyHours": typeof lib_seed_localEnergyHours;
   "lib/seed/retailerCatalog": typeof lib_seed_retailerCatalog;
   "lib/seed/sampleHousehold": typeof lib_seed_sampleHousehold;
+  "lib/seed/sampleRun": typeof lib_seed_sampleRun;
   "lib/seed/tastingCatalog": typeof lib_seed_tastingCatalog;
   "lib/sessions": typeof lib_sessions;
   "lib/sharing": typeof lib_sharing;
@@ -386,4 +398,5 @@ export declare const internal: FilterApi<
 
 export declare const components: {
   rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
+  migrations: import("@convex-dev/migrations/_generated/component.js").ComponentApi<"migrations">;
 };

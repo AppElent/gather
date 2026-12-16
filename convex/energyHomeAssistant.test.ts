@@ -1462,7 +1462,7 @@ describe('never counting one meter twice', () => {
     expect(kwh('2026-11-17')).toBeCloseTo(12)
   })
 
-  test('a T1 counter leaves a typed meter of every tariff, which counts the rest', async () => {
+  test.each([0, 6, 30])('a typed total covers a lone T1 counter (gap until hour %i)', async (gap) => {
     const seeded = await seed()
     await seeded.as.mutation(api.energyReadings.setupChannels, {
       ...SETUP,
@@ -1491,6 +1491,10 @@ describe('never counting one meter twice', () => {
             Math.min(24, Math.max(0, (at - Date.UTC(2026, 10, 14, 22)) / HOUR)),
       )
     }
+    if (gap) {
+      const midnight = amsterdamDayStart('2026-11-16')
+      for (let hour = -2; hour < gap; hour++) saved.delete(midnight + hour * HOUR)
+    }
     fake.sums[t1.statisticId] = saved
     await connect(seeded, [t1], true)
     expect(await activeTyped(seeded)).toEqual(['gridImport'])
@@ -1505,17 +1509,46 @@ describe('never counting one meter twice', () => {
     expect(
       typedDays.reduce((total, each) => total + each.importKwh, 0),
     ).toBeCloseTo(190)
-    // And the lone T1 hours stay out of the hour view while the typed meter
-    // covers the day, rather than disagreeing with the day's total.
-    const dayView = await seeded.as.query(api.energyUsage.day, {
-      ...HOME,
-      day: '2026-11-15',
-      today: '2026-11-20',
+    for (const date of ['2026-11-15', '2026-11-16']) {
+      const figure = { usageMeasured: true, importKwh: 20, consumptionKwh: 20 }
+      expect(typedDays.find((each) => each.day === date)).toMatchObject(figure)
+      const single = await seeded.as.query(api.energyUsage.day, {
+        ...HOME,
+        day: date,
+        today: '2026-11-20',
+      })
+      expect(single?.days[0]).toMatchObject(figure)
+      // The typed total includes T1, so it leaves no separate hourly figure.
+      expect(single?.hours.every((hour) => !hour.hasData && hour.importKwh === 0)).toBe(true)
+    }
+  })
+
+  test('a T1 row replaced by a typed total cannot catch up earlier solar', async () => {
+    const seeded = await seed()
+    await seeded.as.mutation(api.energyReadings.setupChannels, { ...SETUP, split: false, gas: false })
+    const [typed] = await rows(seeded.t, 'energyChannels')
+    const id = typed?._id as Id<'energyChannels'>
+    await seeded.t.run(async (ctx) => {
+      await insertReading(ctx, seeded.homeId, id, '2026-11-16', 1000)
+      await insertReading(ctx, seeded.homeId, id, '2026-11-18', 1048)
     })
-    expect(dayView?.days[0]?.importKwh).toBeCloseTo(20)
-    expect(dayView?.hours.every((hour) => !hour.hasData && hour.importKwh === 0)).toBe(
-      true,
-    )
+    const t1 = { kind: 'gridImport', tariff: 't1', statisticId: 'sensor.p1_import_tariff_1' } as const
+    const solar = { kind: 'solar', statisticId: 'sensor.solar_total' } as const
+    const midnight = amsterdamDayStart('2026-11-16')
+    const from = midnight - 25 * HOUR
+    const imports = counter(from, 48, 1)
+    // T1 stops at 10:00 on the 15th and returns at 14:00 on the 16th.
+    for (let h = -14; h < 14; h++) imports.delete(midnight + h * HOUR)
+    fake.sums[t1.statisticId] = imports
+    fake.sums[solar.statisticId] = counter(from, 48, 1)
+    await connect(seeded, [t1, solar], true)
+    const days = (await month(seeded.as))?.days ?? []
+    for (const [date, kwh] of [['2026-11-15', 20], ['2026-11-16', 23]] as const) {
+      const single = await seeded.as.query(api.energyUsage.day, { ...HOME, day: date, today: '2026-11-20' })
+      const expected = { usageMeasured: true, consumptionKwh: kwh }
+      expect(single?.days[0]).toMatchObject(expected)
+      expect(days.find((each) => each.day === date)).toMatchObject(expected)
+    }
   })
 
   test('a typed reading that goes down adds nothing on a partly measured day', async () => {
@@ -2261,4 +2294,161 @@ describe('two inverters and one total (APP-722)', () => {
     ).toBe(true)
     expect(await solar(seeded.as)).toBeCloseTo(MEASURED)
   })
+})
+
+describe('other meters while the grid meter is silent (APP-1513)', () => {
+  const EXPORT = { kind: 'gridExport', statisticId: 'sensor.p1_export_tariff_1' } as const
+  const SOLAR = { kind: 'solar', statisticId: 'sensor.solar_total' } as const
+  /** The hour before 14 November: the baseline of the first one. */
+  const FROM = amsterdamDayStart('2026-11-14') - HOUR
+  /** An Amsterdam hour, `hour` from 0, on a November day (UTC+1). */
+  const at = (day: string, hour: number) => amsterdamDayStart(day) + hour * HOUR
+
+  /**
+   * A home that uses 0.5 kWh every hour, 12 kWh a day, with 3 kWh of sun an
+   * hour from 10:00 to 16:00, so it sends 2.5 kWh back then. The P1 meter
+   * (import and export) has no rows in the hours `away` picks; Home Assistant
+   * then puts what it missed in its next row. The inverter goes on.
+   */
+  async function home(away: (hour: number) => boolean) {
+    const sums = { import: new Map<number, number>(), export: new Map<number, number>(), solar: new Map<number, number>() }
+    let bought = 0
+    let sent = 0
+    let sun = 0
+    for (let hour = FROM; hour < THIS_HOUR; hour += HOUR) {
+      const local = (new Date(hour).getUTCHours() + 1) % 24
+      const solar = local >= 10 && local < 16 ? 3 : 0
+      bought += Math.max(0, 0.5 - solar)
+      sent += Math.max(0, solar - 0.5)
+      sun += solar
+      sums.solar.set(hour, sun)
+      if (!away(hour)) {
+        sums.import.set(hour, bought)
+        sums.export.set(hour, sent)
+      }
+    }
+    fake.sums[IMPORT.statisticId] = sums.import
+    fake.sums[EXPORT.statisticId] = sums.export
+    fake.sums[SOLAR.statisticId] = sums.solar
+    const seeded = await seed()
+    await connect(seeded, [IMPORT, EXPORT, SOLAR], true)
+    const read = (day: string) =>
+      seeded.as.query(api.energyUsage.day, { ...HOME, day, today: '2026-11-20' })
+    const month = await seeded.as.query(api.energyUsage.month, {
+      ...HOME,
+      month: '2026-11',
+      today: '2026-11-20',
+    })
+    const weekOf = (week: string) =>
+      seeded.as.query(api.energyUsage.week, {
+        ...HOME,
+        week,
+        month: '2026-11',
+        today: '2026-11-20',
+      })
+    const week = await weekOf('2026-W47')
+    const dayOf = (day: string) => month?.days.find((each) => each.day === day)
+    return { read, month, week, weekOf, dayOf }
+  }
+
+  // 14 to 19 November whole, and 20 November up to 10:00.
+  const MONTH_KWH = 6 * 12 + 10 * 0.5
+
+  test.each([
+    ['nowhere', () => false],
+    ['12:00 to 14:00', (hour: number) => hour >= at('2026-11-17', 12) && hour < at('2026-11-17', 14)],
+    ['11:00 to 16:00', (hour: number) => hour >= at('2026-11-17', 11) && hour < at('2026-11-17', 16)],
+    ['09:00 to 18:00', (hour: number) => hour >= at('2026-11-17', 9) && hour < at('2026-11-17', 18)],
+  ])('a day the P1 meter is away %s still used 12 kWh', async (_, away) => {
+    const { read, month, week, dayOf } = await home(away)
+    expect(dayOf('2026-11-17')).toMatchObject({ usageMeasured: true, usageCounted: true })
+    expect(dayOf('2026-11-17')?.consumptionKwh).toBeCloseTo(12)
+    const day = await read('2026-11-17')
+    expect(day?.days[0]?.consumptionKwh).toBeCloseTo(12)
+    expect(month?.totals.consumptionKwh).toBeCloseTo(MONTH_KWH)
+    expect(month?.totals.usageDays).toBe(7)
+    // Monday 16 to Friday 20 November.
+    expect(week?.totals.consumptionKwh).toBeCloseTo(4 * 12 + 5)
+    // The hours away count, but have no figure of their own.
+    const missed = day?.hours.filter((hour) => away(hour.hourStart)) ?? []
+    expect(missed.every((hour) => !hour.usageMeasured && hour.usageCounted)).toBe(true)
+    expect(day?.hours.filter((hour) => !away(hour.hourStart)).every((hour) => hour.usageMeasured)).toBe(true)
+  }, 60_000)
+
+  test('a gap over midnight has no day figure, and the week and month still add up', async () => {
+    const { read, month, week, dayOf } = await home(
+      (hour) => hour >= at('2026-11-17', 22) && hour < at('2026-11-18', 6),
+    )
+    for (const each of ['2026-11-17', '2026-11-18']) {
+      expect(dayOf(each)).toMatchObject({ usageMeasured: false, usageCounted: true })
+    }
+    expect(dayOf('2026-11-16')).toMatchObject({ usageMeasured: true })
+    expect(dayOf('2026-11-19')).toMatchObject({ usageMeasured: true })
+    expect(
+      (dayOf('2026-11-17')?.consumptionKwh ?? 0) + (dayOf('2026-11-18')?.consumptionKwh ?? 0),
+    ).toBeCloseTo(24)
+    expect(month?.totals.consumptionKwh).toBeCloseTo(MONTH_KWH)
+    expect(week?.totals.consumptionKwh).toBeCloseTo(4 * 12 + 5)
+    // The day view reads its own day, and says the same.
+    expect((await read('2026-11-18'))?.days[0]).toMatchObject({
+      usageMeasured: false,
+      usageCounted: true,
+    })
+  }, 60_000)
+
+  test('a whole day inside a gap still tells the day view its use was caught up', async () => {
+    const { read, week, month } = await home(
+      (hour) => hour >= at('2026-11-16', 0) && hour < at('2026-11-17', 6),
+    )
+    expect((await read('2026-11-16'))?.days[0]).toMatchObject({
+      usageMeasured: false,
+      usageCounted: true,
+    })
+    expect(week?.totals.consumptionKwh).toBeCloseTo(4 * 12 + 5)
+    expect(month?.totals.consumptionKwh).toBeCloseTo(MONTH_KWH)
+  }, 60_000)
+
+  test('a gap from Sunday into Monday counts each hour once, in the week of its catch-up row', async () => {
+    // Sunday 15 November 12:00 to Monday 06:00: the sun of Sunday afternoon
+    // goes with the import of those hours, in Monday's row.
+    const { read, month, week, weekOf, dayOf } = await home(
+      (hour) => hour >= at('2026-11-15', 12) && hour < at('2026-11-16', 6),
+    )
+    expect((await read('2026-11-15'))?.days[0]).toMatchObject({
+      usageMeasured: false,
+      usageCounted: true,
+    })
+    // Sunday keeps 00:00 to 12:00; Monday adds Sunday's 12 hours to its own.
+    expect(dayOf('2026-11-15')?.consumptionKwh).toBeCloseTo(6)
+    expect(dayOf('2026-11-16')?.consumptionKwh).toBeCloseTo(12 + 6)
+    const previous = await weekOf('2026-W46')
+    // Saturday whole and Sunday up to 12:00: no sun without its import.
+    expect(previous?.totals.consumptionKwh).toBeCloseTo(12 + 6)
+    // Monday's week reads Sunday too, for the hours its first row holds.
+    expect(week?.totals.consumptionKwh).toBeCloseTo(4 * 12 + 5 + 6)
+    expect((previous?.totals.consumptionKwh ?? 0) + (week?.totals.consumptionKwh ?? 0)).toBeCloseTo(
+      MONTH_KWH,
+    )
+    expect(month?.totals.consumptionKwh).toBeCloseTo(MONTH_KWH)
+  }, 60_000)
+
+  test('a meter that stays away leaves the sun out, and no day reads 0', async () => {
+    const { read, month, dayOf } = await home((hour) => hour >= at('2026-11-19', 8))
+    // 00:00 to 08:00 measured; the sun after that waits for the meter.
+    expect(dayOf('2026-11-19')).toMatchObject({ usageMeasured: true, usageCounted: true })
+    expect(dayOf('2026-11-19')?.consumptionKwh).toBeCloseTo(4)
+    expect(dayOf('2026-11-20')).toMatchObject({
+      usageMeasured: false,
+      usageCounted: false,
+      consumptionKwh: 0,
+    })
+    expect(month?.days.every((each) => each.consumptionKwh >= 0)).toBe(true)
+    expect(month?.totals.consumptionKwh).toBeCloseTo(5 * 12 + 4)
+    expect(month?.totals.usageDays).toBe(6)
+    const day = await read('2026-11-19')
+    const after = day?.hours.filter((hour) => hour.hourStart >= at('2026-11-19', 8)) ?? []
+    expect(after.every((hour) => !hour.usageMeasured && !hour.usageCounted)).toBe(true)
+    // The sun is still there to see.
+    expect(after.some((hour) => (hour.solarKwh ?? 0) > 0)).toBe(true)
+  }, 60_000)
 })

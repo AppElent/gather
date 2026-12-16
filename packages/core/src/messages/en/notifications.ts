@@ -5,6 +5,10 @@
  * Group's name, so a person in two households knows which one it is about.
  */
 export const notifications = {
+  kitReview: {
+    title: 'Emergency kit',
+    body: 'A batch is due for review today.',
+  },
   push: {
     taskReminder: 'Task reminder · {group}',
     taskAssignment: 'Assigned to you · {group}',

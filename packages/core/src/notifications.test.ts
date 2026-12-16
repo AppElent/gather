@@ -47,6 +47,7 @@ describe('mayNotify', () => {
 describe('notification links', () => {
   test('a task and an event round-trip through their path', () => {
     for (const target of [
+      { type: 'kitBatch', id: 'j97k1' },
       { type: 'task', id: 'k57abc123' },
       { type: 'event', id: 'j9xyz' },
       { type: 'energyPrices', day: '2026-11-24' },
@@ -75,6 +76,8 @@ describe('notification links', () => {
     { url: 'https://evil.example/g/home/tasks/task/k1' },
     { url: 'g/home/tasks/task/k1' },
     { url: '/g//tasks/task/k1' },
+    { url: '/g/home/emergency-kit/batch/x/edit' },
+    { url: '/g/home/emergency-kit/batch/..' },
     { url: '/g/home/settings' },
     { url: '/g/home/tasks/task/../settings' },
     { url: '/g/home/tasks/task/k1/edit' },

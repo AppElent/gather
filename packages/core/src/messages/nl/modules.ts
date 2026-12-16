@@ -49,6 +49,10 @@ export const byId = {
     label: 'Klantkaarten',
     description: 'Je klantkaarten, klaar bij de kassa.',
   },
+  emergencyKit: {
+    label: 'Noodpakket',
+    description: 'Bekijk wat ontbreekt en welke voorraad je moet controleren.',
+  },
   energy: {
     label: 'Energie',
     description: 'Wat je huis verbruikt, opwekt en betaalt, per uur.',
