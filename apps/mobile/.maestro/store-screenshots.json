@@ -1,5 +1,5 @@
 {
-  "$comment": "Labels the store-screenshots flow taps or waits for, per language (developer-home scripts/store-screenshots.mjs passes them with maestro -e). Tab names come from packages/core shell.nav, Module names from packages/core messages/<lang>/modules.ts. L_BACK is the system back button.",
+  "$comment": "Labels the store-screenshots flow taps or waits for, per language (developer-home toolkit/scripts/store-screenshots.mjs passes them with maestro -e). Tab names come from packages/core shell.nav, Module names from packages/core messages/<lang>/modules.ts. L_BACK is the system back button.",
   "languages": {
     "en": {
       "L_ALL": "All",

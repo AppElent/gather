@@ -36,7 +36,7 @@ Before the task, read the matching project doc:
 | Reviewing the running app, alone or in a session the owner drives | The `review-app` skill, with [Verification](docs/runbooks/verification.md) for how to run it |
 
 `upgrade-dependencies` and `review-app` are toolkit skills from developer-home
-[`skills/`](https://github.com/AppElent/developer-home/tree/main/skills), installed
+[`toolkit/skills/`](https://github.com/AppElent/developer-home/tree/main/toolkit/skills), installed
 globally with `npx skills add`. `babysit-pr` is not in the toolkit and is installed
 only on Eric's Mac.
 
