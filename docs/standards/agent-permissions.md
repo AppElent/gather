@@ -2,7 +2,7 @@
 type: standard
 kind: capability
 description: Read when changing a project's `.claude/settings.json` or hooks, adding an allow rule, when an agent command is blocked by the deny list, or before driving a simulator or emulator.
-version: 3.0.0
+version: 3.1.0
 applies_to: [web, mobile, backend]
 ---
 
@@ -66,13 +66,13 @@ These entries do not loosen the deny list or the guard hooks.
 
 ### Store builds on the Mac
 
-- Run local iOS builds from `~/Developer/developer-home` for workouts, golf-app, gather or games. Update the app's clean main checkout with `git pull --ff-only` and `pnpm install --frozen-lockfile`. Keep the behind-main and Convex drift checks enabled.
+- Run local iOS builds from `~/Developer/developer-home` for workouts, golf-app, gather, games or helm. Update the app's clean main checkout with `git pull --ff-only` and `pnpm install --frozen-lockfile`. Keep the behind-main and Convex drift checks enabled.
 - After Eric applies the rules, agents may run exactly `pnpm builds build <app> preview-internal ios` or `pnpm builds build <app> preview ios` where that profile still exists. Only the optional `caffeinate -i` prefix is covered. Check [the daily cap](mobile-distribution.md#rules) first. If the count is unknown or full, wait or ask Eric. Only Eric uses `--over-cap`.
 - Get Eric's explicit approval for each production build and each submission. The store commands are `pnpm builds build <app> production ios` with or without `--submit`, and the existing `pnpm builds build <app> preview ios --submit` for older projects. TestFlight takes production. App Review and release stay with Eric.
 - Keep the exact commands in developer-home's project settings and the same exceptions in the auto-mode allow and hard deny lists. Wildcards also match spaces and flags. No other arguments qualify, including `--from`, guard overrides and EAS passthrough arguments.
 - If Apple requires interactive login, send Eric one Helm hand-item with the [exact Terminal command](mobile-distribution.md#implementation).
 
-From 2.x: Eric runs `pnpm auto-mode diff`, then `pnpm auto-mode apply` on current developer-home main. Check the diff is empty afterwards. Until applied, ask for approval per preview build. Agents never edit installed settings.
+From 3.0 or earlier: Eric runs `pnpm auto-mode diff`, then `pnpm auto-mode apply` on current developer-home main. Check the diff is empty afterwards. Until applied, ask for approval per preview build. Agents never edit installed settings.
 
 ### Internal builds on the Mac
 
