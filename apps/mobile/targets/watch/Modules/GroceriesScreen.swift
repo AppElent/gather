@@ -9,6 +9,9 @@ struct GroceriesScreen: View {
   @ObservedObject var store: WatchStore
   @StateObject private var model: GroceriesModel
   @Environment(\.scenePhase) private var scenePhase
+  /// The screen was active once: a later active phase is coming back to it,
+  /// not opening it.
+  @State private var opened = false
 
   /// About every 15 s while the list is on screen and the wrist is up.
   static let refreshEvery: Duration = .seconds(15)
@@ -24,14 +27,22 @@ struct GroceriesScreen: View {
       .overlay {
         if let added = model.added { AddedCard(added: added, words: model.words) }
       }
-      // Restarts on every phase change: a raised wrist loads at once, and a
-      // lowered one stops the loop.
+      // Restarts on every phase change, and a lowered wrist stops the loop.
+      // Opening the screen fetches at once. Coming back to it does not: the
+      // store's own foreground refresh fetches groceries only when the copy
+      // is stale or `modules` changed (APP-1193), and `onChange` below draws
+      // that answer; the loop resumes one interval later.
       .task(id: scenePhase) {
         guard scenePhase == .active else { return }
+        if opened { try? await Task.sleep(for: Self.refreshEvery) }
+        opened = true
         while !Task.isCancelled {
           await model.load()
           try? await Task.sleep(for: Self.refreshEvery)
         }
+      }
+      .onChange(of: store.fetched[module.id]) { _, answer in
+        if let answer { model.show(answer) }
       }
   }
 
@@ -163,6 +174,15 @@ final class GroceriesModel: ObservableObject {
     } catch {
       if answer == nil { failed = true }
     }
+  }
+
+  /// An answer the store fetched meanwhile, such as its foreground refresh
+  /// after the wrist came back up. A load of this screen's own shows its
+  /// answer itself, and an older answer never replaces a newer one.
+  func show(_ fetched: WatchStore.FetchedAnswer) {
+    guard !loading, fetched.askedAt > asOf, let read = Self.read(fetched.snapshot.data) else { return }
+    show(read, asOf: fetched.askedAt)
+    failed = false
   }
 
   func check(_ item: GroceryItem) { send("grocery.check", ["taskId": .string(item.id)]) }
