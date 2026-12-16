@@ -62,6 +62,17 @@ export interface UsageSlot {
   state: UsageSlotState
   /** Whether anything was measured: a running slot may have nothing in yet. */
   hasData: boolean
+  /**
+   * Whether what the home used is known: the grid's import was read
+   * (APP-1513). Without it `gridKwh` and `selfKwh` are 0, even when solar or
+   * gas was measured.
+   */
+  usageKnown: boolean
+  /**
+   * Whether the period's total counts this slot's use: also when it has no
+   * figure of its own, because a later row of the grid meter caught it up.
+   */
+  inTotal: boolean
   /** What came from the grid. */
   gridKwh: number
   /** What came from solar and battery: the rest of what the home used. */
@@ -88,6 +99,9 @@ export interface UsageSlot {
 export interface UsageHourRow {
   hourStart: number
   hasData: boolean
+  /** Absent from a server older than APP-1513: see `usageMeasured`. */
+  usageMeasured?: boolean
+  usageCounted?: boolean
   importKwh: number
   exportKwh: number
   consumptionKwh: number
@@ -101,6 +115,9 @@ export interface UsageHourRow {
 export interface UsageDayRow {
   day: string
   hasData: boolean
+  /** Absent from a server older than APP-1513: see `usageMeasured`. */
+  usageMeasured?: boolean
+  usageCounted?: boolean
   estimated: boolean
   importKwh: number
   exportKwh: number
@@ -112,6 +129,60 @@ export interface UsageDayRow {
   costStatus: string
 }
 
+/**
+ * Whether an hour or a day has its own figure for what the home used: the
+ * grid's import was read in it (APP-1513). Use is import − export + solar ±
+ * battery, so while the grid meter is silent the other meters say nothing
+ * about it. A server older than that only says whether anything was measured.
+ */
+export const usageMeasured = (row: {
+  hasData: boolean
+  usageMeasured?: boolean
+}): boolean => row.usageMeasured ?? row.hasData
+
+/**
+ * Whether a period's total counts an hour's or a day's use: also when the
+ * grid meter's next row caught it up, and the slot has no figure of its own.
+ */
+export const usageCounted = (row: {
+  hasData: boolean
+  usageCounted?: boolean
+}): boolean => row.usageCounted ?? row.hasData
+
+/**
+ * A day whose use counts in its week and month but has no total of its own:
+ * the grid meter sent part of it together with another day (a gap over
+ * midnight, `designs/energy/usage_final.md`, "Partial").
+ */
+export const usageSplitDay = (
+  row: { hasData: boolean; usageMeasured?: boolean; usageCounted?: boolean },
+): boolean => usageCounted(row) && !usageMeasured(row)
+
+/**
+ * What a period's total card says it used: a day's own figure, or the sum of
+ * a week's or a month's days. Null when its use is not known: the grid meter
+ * was silent all of a day, or part of its use came with another day.
+ */
+export function usagePeriodKwh(
+  kind: 'day' | 'week' | 'month',
+  period: {
+    days: readonly { hasData: boolean; usageMeasured?: boolean; consumptionKwh: number }[]
+    totals: { consumptionKwh: number; daysWithData: number; usageDays?: number }
+  },
+): number | null {
+  if (kind === 'day') {
+    const day = period.days[0]
+    return day && usageMeasured(day) ? day.consumptionKwh : null
+  }
+  return usageDaysOf(period.totals) > 0 ? period.totals.consumptionKwh : null
+}
+
+/** How many days a period's use total counts. */
+export const usageDaysOf = (totals: {
+  daysWithData: number
+  usageDays?: number
+}): number => totals.usageDays ?? totals.daysWithData
+
 function split(row: {
   importKwh: number
   exportKwh: number
@@ -122,6 +193,18 @@ function split(row: {
     selfKwh: Math.max(0, row.consumptionKwh - row.importKwh),
     exportKwh: Math.max(0, row.exportKwh),
   }
+}
+
+/** A slot's kWh: the split of its use only where that is known. */
+function slotAmounts(
+  row: { importKwh: number; exportKwh: number; consumptionKwh: number } | undefined,
+  known: boolean,
+  usageKnown: boolean,
+) {
+  if (!row || !known) return { gridKwh: 0, selfKwh: 0, exportKwh: 0 }
+  return usageKnown
+    ? split(row)
+    : { gridKwh: 0, selfKwh: 0, exportKwh: Math.max(0, row.exportKwh) }
 }
 
 /** The server's export cents (negative is earned) as what export earned. */
@@ -140,9 +223,11 @@ export function usageHourSlots(
 ): UsageSlot[] {
   const byStart = new Map(hours.map((hour) => [hour.hourStart, hour]))
   const starts = amsterdamDayHours(day)
+  const used = (hour: UsageHourRow | undefined) =>
+    hour !== undefined && usageMeasured(hour)
   const lastData = Math.max(
     -1,
-    ...starts.map((start, index) => (byStart.get(start)?.hasData ? index : -1)),
+    ...starts.map((start, index) => (used(byStart.get(start)) ? index : -1)),
   )
   const lateUntil = (starts[lastData + 1] ?? 0) + HOUR_MS + LATE_MS
   return starts.map((hourStart, index) => {
@@ -152,21 +237,26 @@ export function usageHourSlots(
         ? 'future'
         : now < hourStart + HOUR_MS
           ? 'running'
-          : hour?.hasData
+          : used(hour)
             ? 'past'
             : index > lastData && now < lateUntil
               ? 'future'
               : 'missing'
-    const known = state !== 'future' && hour?.hasData === true
+    // What a meter reported in an hour that has begun stands, also in an hour
+    // still waiting for the grid's import: its gas and its prices are drawn.
+    // A HomeWizard hour of 0 kWh from the grid has use without any row.
+    const known =
+      hourStart <= now && (hour?.hasData === true || used(hour))
+    const usageKnown = known && used(hour)
     return {
       key: String(hourStart),
       hourStart,
       day,
       state,
       hasData: known,
-      ...(known && hour
-        ? split(hour)
-        : { gridKwh: 0, selfKwh: 0, exportKwh: 0 }),
+      usageKnown,
+      inTotal: state !== 'future' && hour !== undefined && usageCounted(hour),
+      ...slotAmounts(hour, known, usageKnown),
       importCents: known ? (hour?.importCents ?? null) : null,
       exportCents:
         known && hour?.exportCents != null
@@ -192,7 +282,7 @@ export function usageDaySlots(
 ): UsageSlot[] {
   const running = days.some((row) => row.day === today)
   const lastData = days.reduce(
-    (last, row, index) => (row.hasData ? index : last),
+    (last, row, index) => (usageMeasured(row) ? index : last),
     -1,
   )
   return days.map((row, index) => {
@@ -201,12 +291,13 @@ export function usageDaySlots(
         ? 'future'
         : row.day === today
           ? 'running'
-          : row.hasData
+          : usageMeasured(row)
             ? 'past'
             : running && !hasHourly && index > lastData
               ? 'future'
               : 'missing'
-    const known = state !== 'future' && row.hasData
+    const known = row.day <= today && (row.hasData || usageMeasured(row))
+    const usageKnown = known && usageMeasured(row)
     const cost =
       known && row.costStatus === 'ok' ? row.costWithoutNet : null
     return {
@@ -215,7 +306,9 @@ export function usageDaySlots(
       day: row.day,
       state,
       hasData: known,
-      ...(known ? split(row) : { gridKwh: 0, selfKwh: 0, exportKwh: 0 }),
+      usageKnown,
+      inTotal: state !== 'future' && usageCounted(row),
+      ...slotAmounts(row, known, usageKnown),
       importCents: cost ? cost.importCents : null,
       exportCents: cost ? earnedCents(cost.exportCents) : null,
       importEurPerKwh: null,
@@ -225,17 +318,21 @@ export function usageDaySlots(
   })
 }
 
-/** Whether a slot has a figure to draw: measured, or measured so far. */
+/** Whether a slot has what the home used to draw: measured, or so far. */
 export function usageSlotKnown(slot: UsageSlot): boolean {
-  return slot.hasData && (slot.state === 'past' || slot.state === 'running')
+  return slot.usageKnown && (slot.state === 'past' || slot.state === 'running')
 }
 
-/** Whether a slot has its figure for `measure`: its price, its gas. */
-function slotHasFigure(slot: UsageSlot, measure: UsageMeasure): boolean {
-  if (!usageSlotKnown(slot)) return false
+/**
+ * Whether a slot has its figure for `measure`: what the home used, its
+ * price, its gas. Gas and the price stand on their own: they are drawn also
+ * while the grid meter is silent.
+ */
+export function slotHasFigure(slot: UsageSlot, measure: UsageMeasure): boolean {
+  if (measure === 'kwh') return usageSlotKnown(slot)
+  if (!slot.hasData) return false
   if (measure === 'gas') return slot.gasM3 !== null
-  if (measure === 'euro') return slotPriced(slot)
-  return true
+  return slotPriced(slot)
 }
 
 /** Both sides priced: an export without a price would leave a total short. */
@@ -254,9 +351,15 @@ export function usageSlotState(
   slot: UsageSlot,
   measure: UsageMeasure,
 ): UsageSlotState {
-  return slot.state === 'past' && !slotHasFigure(slot, measure)
-    ? 'missing'
-    : slot.state
+  const figure = slotHasFigure(slot, measure)
+  if (slot.state === 'past' && !figure) return 'missing'
+  // Gas or a price while the grid meter was silent, or while an hour that
+  // is over still waits for the grid's import: only a slot that has begun
+  // has a figure.
+  if ((slot.state === 'missing' || slot.state === 'future') && figure) {
+    return 'past'
+  }
+  return slot.state
 }
 
 /** One bar of the stacked chart, from 0 to 1 on one shared scale. */
@@ -459,43 +562,36 @@ export function usageFirstFocus(slots: readonly UsageSlot[]): number {
  */
 export function usageChartLabel(
   title: string,
-  slots: readonly UsageSlot[],
-  measure: UsageUnit,
+  total: string,
   sentence: string,
-  words: EnergyWords,
-  locale: string,
 ): string {
-  const total = usageChartTotal(slots, measure, words, locale)
   return [total ? `${title}: ${total}` : `${title}.`, sentence]
     .filter(Boolean)
     .join(' ')
 }
 
-/** "12.4 kWh used, 3.1 kWh solar." over the slots with a figure; or empty. */
+/** Use the card's answer. A sum of the visible bars misses caught-up use. */
 export function usageChartTotal(
-  slots: readonly UsageSlot[],
-  measure: UsageUnit,
+  answer: {
+    euro: ReturnType<typeof usageEuroTotals>
+    usedKwh: number | null
+    selfKwh: number
+    exportKwh: number
+  },
   words: EnergyWords,
   locale: string,
 ): string {
-  const usage = words.usage
-  const euro = measure === 'euro' ? usageEuroTotals(slots) : null
-  const known = slots.filter(usageSlotKnown)
-  if (measure === 'euro' ? !euro : !known.length) return ''
-  const total = (pick: (slot: UsageSlot) => number) =>
-    known.reduce((sum, slot) => sum + pick(slot), 0)
-  const parts = euro
-    ? euroParts(euro.importCents, euro.exportCents, usage, locale)
-    : kwhParts(
-        {
-          used: total((slot) => slot.gridKwh + slot.selfKwh),
-          self: total((slot) => slot.selfKwh),
-          exported: total((slot) => slot.exportKwh),
-        },
-        usage,
-        locale,
-        1,
-      )
+  const { euro, usedKwh, selfKwh, exportKwh } = answer
+  if (euro) {
+    return `${euroParts(euro.importCents, euro.exportCents, words.usage, locale).join(', ')}.`
+  }
+  if (usedKwh === null) return ''
+  const parts = kwhParts(
+    { used: usedKwh, self: selfKwh, exported: exportKwh },
+    words.usage,
+    locale,
+    1,
+  )
   return `${parts.join(', ')}.`
 }
 
@@ -512,7 +608,7 @@ export function usageHourSentence(
   locale: string,
 ): string {
   const usage = words.usage
-  const known = slots.filter(usageSlotKnown)
+  const known = slots.filter((slot) => slotHasFigure(slot, measure))
   if (measure === 'euro') {
     const costliest = distinctPeakOf(known, (slot) => slot.importCents, 1)
     return costliest
@@ -525,7 +621,7 @@ export function usageHourSentence(
         : usage.chartEmpty
   }
   if (!known.some((slot) => slot.gridKwh + slot.selfKwh > 0)) {
-    return usage.chartEmpty
+    return slots.some((slot) => slot.inTotal) ? '' : usage.chartEmpty
   }
   // The running hour is still filling: it is the peak only before any hour is over.
   const over = known.filter((slot) => slot.state === 'past')
@@ -576,10 +672,9 @@ export function usageDaySentence(
   locale: string,
 ): string {
   const usage = words.usage
-  const over = slots.filter(
-    (slot) => slot.state === 'past' && usageSlotKnown(slot),
-  )
-  const pool = over.length ? over : slots.filter(usageSlotKnown)
+  const known = slots.filter((slot) => slotHasFigure(slot, measure))
+  const over = known.filter((slot) => usageSlotState(slot, measure) === 'past')
+  const pool = over.length ? over : known
   const name = (slot: UsageSlot) =>
     capitalise(formatEnergyDate(slot.day, locale, 'weekdayDayMonth'))
   if (measure === 'euro') {
@@ -596,7 +691,7 @@ export function usageDaySentence(
   const used = (slot: UsageSlot) => slot.gridKwh + slot.selfKwh
   const busiest = distinctPeakOf(pool, used, TINY_KWH)
   if (!busiest) {
-    return pool.some((slot) => used(slot) > 0) ? '' : usage.chartEmpty
+    return slots.some((slot) => slot.inTotal) ? '' : usage.chartEmpty
   }
   const parts = [
     fmt(usage.busiestDay, {
@@ -623,13 +718,18 @@ export function usageDaySentence(
 const lastIndex = (slots: readonly UsageSlot[], state: UsageSlotState) =>
   slots.map((slot) => slot.state).lastIndexOf(state)
 
-/** The first and last hour without data in a day so far, for the partial note. */
+/**
+ * The first and last hour without data in a day so far, for the partial note.
+ * `among` picks which of the missing hours: those the total counts, say.
+ */
 export function usageMissingHours(
   slots: readonly UsageSlot[],
   locale: string,
+  among: (slot: UsageSlot) => boolean = () => true,
 ): { from: string; to: string } | null {
-  const first = slots.findIndex((slot) => slot.state === 'missing')
-  const last = lastIndex(slots, 'missing')
+  const picked = (slot: UsageSlot) => slot.state === 'missing' && among(slot)
+  const first = slots.findIndex(picked)
+  const last = slots.map(picked).lastIndexOf(true)
   const from = slots[first]
   const to = slots[last]
   if (!from || !to || from.hourStart === null || to.hourStart === null) {
@@ -638,7 +738,7 @@ export function usageMissingHours(
   // Only a gap between data: a day without any figure is empty, not partial.
   if (!slots.some((slot) => slot.state === 'past')) return null
   // Two gaps with data in between are not one stretch.
-  if (slots.slice(first, last).some((slot) => slot.state !== 'missing')) {
+  if (slots.slice(first, last).some((slot) => !picked(slot))) {
     return null
   }
   return {
@@ -957,27 +1057,45 @@ export function usageEmptyReason(
  * The notes on a period with holes: the hours from the first to the last one
  * missing (or how many, when they are apart), how many days are, and up to
  * which hour the data is in. Empty when nothing is missing.
+ *
+ * Missing slots the total still counts (the grid meter caught them up later,
+ * APP-1513) get notes of their own that say so. `counted: false` leaves
+ * those out: a day that has no total does not say what its total counts.
  */
 export function usageMissingNotes(
   slots: readonly UsageSlot[],
   words: EnergyWords,
   locale: string,
+  { counted = true }: { counted?: boolean } = {},
 ): string[] {
   const usage = words.usage
-  if (!slots.some((slot) => slot.state === 'past')) return []
-  const count = slots.filter((slot) => slot.state === 'missing').length
+  const missing = slots.filter((slot) => slot.state === 'missing')
+  const leftOut = missing.filter((slot) => !slot.inTotal).length
+  const inTotal = counted ? missing.length - leftOut : 0
+  if (!inTotal && !slots.some((slot) => slot.state === 'past')) return []
   const source = usage.sourceGeneric
   if (slots[0]?.hourStart == null) {
-    return count > 0 ? [fmt(usage.missingDays, { count, source })] : []
+    return [
+      ...(leftOut > 0 ? [fmt(usage.missingDays, { count: leftOut, source })] : []),
+      ...(inTotal > 0
+        ? [fmt(usage.missingDaysCounted, { count: inTotal, source })]
+        : []),
+    ]
   }
-  const gap = usageMissingHours(slots, locale)
+  const gap = usageMissingHours(slots, locale, (slot) => !slot.inTotal)
+  const caughtUp = usageMissingHours(slots, locale, (slot) => slot.inTotal)
   const until = usageLateFrom(slots, locale)
   return [
     ...(gap
       ? [fmt(usage.missingHours, { ...gap, source })]
-      : count > 0
-        ? [fmt(usage.missingHoursApart, { count, source })]
+      : leftOut > 0
+        ? [fmt(usage.missingHoursApart, { count: leftOut, source })]
         : []),
+    ...(inTotal === 0
+      ? []
+      : caughtUp
+        ? [fmt(usage.missingHoursCounted, caughtUp)]
+        : [fmt(usage.missingHoursApartCounted, { count: inTotal })]),
     ...(until ? [fmt(usage.dataUntil, { hour: until })] : []),
   ]
 }

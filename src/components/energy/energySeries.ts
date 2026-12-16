@@ -6,6 +6,7 @@ import {
   highestUsageSlot,
   mirrorHeights,
   peakOf,
+  usageMeasured,
 } from '@gather/core/energy-present'
 import { fmt, type Messages } from '../../lib/i18n'
 import type { EnergyPeriod } from './energyShared'
@@ -33,7 +34,7 @@ export function hourSeries(
   const hours = period.hours
   const measured = hours.map((hour) => ({
     key: String(hour.hourStart),
-    up: hour.hasData ? hourUsageKwh(hour, hasSolar) : null,
+    up: usageMeasured(hour) ? hourUsageKwh(hour, hasSolar) : null,
     down: hour.hasData && hasSolar ? hour.solarKwh : null,
     future: !hour.hasData && hour.hourStart > now,
   }))
@@ -45,8 +46,9 @@ export function hourSeries(
     locale,
   )
   const withData = hours.filter((hour) => hour.hasData)
-  const used = peakOf(withData, (hour) => hourUsageKwh(hour, hasSolar))
-  const peak = highestUsageSlot(withData, (hour) => hourUsageKwh(hour, hasSolar))
+  const known = hours.filter(usageMeasured)
+  const used = peakOf(known, (hour) => hourUsageKwh(hour, hasSolar))
+  const peak = highestUsageSlot(known, (hour) => hourUsageKwh(hour, hasSolar))
   const solarPeak = hasSolar
     ? highestUsageSlot(withData, (hour) => hour.solarKwh)
     : null
@@ -81,7 +83,7 @@ export function daySeries(
   const hasSolar = period.channels.solar
   const measured = period.days.map((day) => ({
     key: day.day,
-    up: day.hasData ? day.consumptionKwh : null,
+    up: usageMeasured(day) ? day.consumptionKwh : null,
     down: day.hasData && hasSolar ? day.solarKwh : null,
     future: day.day > today,
   }))
@@ -93,8 +95,9 @@ export function daySeries(
     locale,
   )
   const withData = period.days.filter((day) => day.hasData)
-  const used = peakOf(withData, (day) => day.consumptionKwh)
-  const peak = highestUsageSlot(withData, (day) => day.consumptionKwh)
+  const known = period.days.filter(usageMeasured)
+  const used = peakOf(known, (day) => day.consumptionKwh)
+  const peak = highestUsageSlot(known, (day) => day.consumptionKwh)
   const solarPeak = hasSolar
     ? highestUsageSlot(withData, (day) => day.solarKwh)
     : null
