@@ -1,14 +1,14 @@
 import Foundation
 
-/// The App Group the watch app and its widget extension share (APP-1102):
+/// The App Group the watch app and its widget extensions share (APP-1102):
 /// the watch app writes each Module's last answer there, the widgets read it.
 /// One per variant, so a Preview watch app never feeds the production widgets.
 public enum AppGroup {
   /// The snapshots' folder in the shared container.
   public static let snapshotsFolder = "snapshots"
 
-  /// `group.<phone app>.watch`, from either bundle ID: the watch app is
-  /// `<phone app>.watchkitapp`, its widgets `<phone app>.watchkitapp.widgets`.
+  /// `group.<phone app>.watch`, from any Watch bundle ID. The app ends in
+  /// `.watchkitapp`, the extensions append `.widgets` or `.card`.
   /// `targets/watch*/expo-target.config.js` grant the same name.
   public static func identifier(bundle: String) -> String? {
     guard let suffix = bundle.range(of: ".watchkitapp"), !bundle[..<suffix.lowerBound].isEmpty else { return nil }

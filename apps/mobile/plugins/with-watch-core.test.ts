@@ -4,6 +4,7 @@
  * group name builds fine and leaves every widget saying "not paired", so
  * these tests pin it against `AppGroup.identifier` in Swift.
  */
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import type { ExpoConfig } from 'expo/config'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -20,6 +21,7 @@ type Target = (config: ExpoConfig) => {
   entitlements?: Record<string, string[]>
 }
 const watchTarget: Target = require('../targets/watch/expo-target.config.js')
+const cardTarget: Target = require('../targets/watch-card/expo-target.config.js')
 const widgetTarget: Target = require('../targets/watch-widgets/expo-target.config.js')
 
 function configFor(variant: string): ExpoConfig {
@@ -38,9 +40,10 @@ describe('watch App Group', () => {
     ['development', 'group.com.appelent.gather.dev.watch'],
   ])('%s: the watch app and its widgets share %s', (variant, group) => {
     const config = configFor(variant)
-    for (const target of [watchTarget, widgetTarget]) {
+    for (const target of [watchTarget, widgetTarget, cardTarget]) {
       expect(target(config).entitlements?.['com.apple.security.application-groups']).toEqual([group])
     }
+    expect(cardTarget(config).bundleIdentifier).toBe('.watchkitapp.card')
     expect(widgetTarget(config).bundleIdentifier).toBe('.watchkitapp.widgets')
   })
 })
@@ -49,14 +52,23 @@ describe('target names', () => {
   // EAS looks up a target's credentials by the sanitized product name that
   // @bacons/apple-targets hands it, while the Xcode target keeps `name` as
   // written. A hyphen made the two differ and failed every build (APP-1102).
-  test.each(['watch', 'watch-widgets', 'widgets'])('targets/%s is named in letters and digits only', (folder) => {
+  test.each(['watch', 'watch-widgets', 'watch-card', 'widgets'])('targets/%s is named in letters and digits only', (folder) => {
     const target = require(`../targets/${folder}/expo-target.config.js`)
     const { name } = target(configFor('preview'))
     expect(name).toMatch(/^[A-Za-z0-9]+$/)
   })
 })
 
+test('only the separate loyalty card extension requests location', () => {
+  const source = (file: string) => readFileSync(new URL(`../targets/${file}`, import.meta.url), 'utf8')
+  expect(source('watch-widgets/Info.plist')).not.toContain('NSWidgetWantsLocation')
+  expect(source('watch-widgets/GatherWidgets.swift')).not.toContain('CardWidget()')
+  expect(source('watch-card/Info.plist')).toMatch(/<key>NSWidgetWantsLocation<\/key>\s*<true\/>/)
+  expect(source('watch-card/CardWidget.swift')).toContain('kind: "card"')
+})
+
 function project() {
+  let index = 0
   return {
     hash: {
       project: {
@@ -68,30 +80,37 @@ function project() {
           PBXNativeTarget: {
             APP: { isa: 'PBXNativeTarget', name: 'Gather' },
             W: { isa: 'PBXNativeTarget', name: 'watch', fileSystemSynchronizedGroups: [{ value: 'WATCH' }] },
+            WC: { isa: 'PBXNativeTarget', name: 'watchcard' },
             WW: { isa: 'PBXNativeTarget', name: 'watchwidgets' },
           },
         } as Record<string, Record<string, any>>,
       },
     },
-    generateUuid: () => 'CORE',
+    generateUuid: (): string => (index++ === 0 ? 'CORE' : 'UI'),
   }
 }
 
 describe('addWatchCore', () => {
-  test('adds the core folder once and makes both watch targets compile it', () => {
+  test('shares core with all Watch targets and widget UI only with extensions', () => {
     const pbx = project()
-    expect(addWatchCore(pbx)).toEqual(['watch', 'watchwidgets'])
+    expect(addWatchCore(pbx)).toEqual(['watch', 'watchwidgets', 'watchcard'])
     const { objects } = pbx.hash.project
     expect(objects.PBXFileSystemSynchronizedRootGroup.CORE).toMatchObject({ path: 'watch-core' })
     expect(objects.PBXGroup.TARGETS.children).toContainEqual({ value: 'CORE', comment: 'watch-core' })
     expect(objects.PBXNativeTarget.W.fileSystemSynchronizedGroups).toContainEqual({ value: 'CORE', comment: 'watch-core' })
-    expect(objects.PBXNativeTarget.WW.fileSystemSynchronizedGroups).toEqual([{ value: 'CORE', comment: 'watch-core' }])
+    expect(objects.PBXNativeTarget.W.fileSystemSynchronizedGroups).not.toContainEqual({ value: 'UI', comment: 'watch-widget-ui' })
+    for (const target of [objects.PBXNativeTarget.WW, objects.PBXNativeTarget.WC]) {
+      expect(target.fileSystemSynchronizedGroups).toEqual([
+        { value: 'CORE', comment: 'watch-core' },
+        { value: 'UI', comment: 'watch-widget-ui' },
+      ])
+    }
     expect(objects.PBXNativeTarget.APP.fileSystemSynchronizedGroups).toBeUndefined()
 
     // A second run (prebuild without --clean) changes nothing.
     pbx.generateUuid = () => 'OTHER'
     expect(addWatchCore(pbx)).toEqual([])
-    expect(objects.PBXGroup.TARGETS.children.filter((child: { value: string }) => child.value !== 'WATCH')).toHaveLength(1)
+    expect(objects.PBXGroup.TARGETS.children.filter((child: { value: string }) => child.value !== 'WATCH')).toHaveLength(2)
   })
 
   test('fails the prebuild when a watch target is missing', () => {

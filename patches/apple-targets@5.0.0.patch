@@ -1,0 +1,12 @@
+diff --git a/build/with-xcode-changes.js b/build/with-xcode-changes.js
+--- a/build/with-xcode-changes.js
++++ b/build/with-xcode-changes.js
+@@ -62,7 +62,7 @@
+     }
+     const targets = getExtensionTargets();
+     const productName = props.productName;
+-    let targetToUpdate = (_a = targets.find((target) => target.props.productName === productName)) !== null && _a !== void 0 ? _a : targets[0];
++    let targetToUpdate = (_a = targets.find((target) => target.props.productName === productName)) !== null && _a !== void 0 ? _a : (props.type === "watch-widget" ? undefined : targets[0]);
+     if (targetToUpdate) {
+         (0, util_1.warnOnce)(`Target "${targetToUpdate.props.productName}" already exists, updating instead of creating a new one`);
+     }

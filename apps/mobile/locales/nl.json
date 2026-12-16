@@ -1,5 +1,6 @@
 {
   "NSCameraUsageDescription": "Gather gebruikt de camera zodat je de barcode van een klantkaart kunt scannen, of een foto kunt maken voor een recept, een klantkaart, een herinnering in het babylogboek, een proeverij of je profiel.",
   "NSPhotoLibraryUsageDescription": "Gather gebruikt je foto’s zodat je er een kunt toevoegen aan een recept, een klantkaart, een herinnering in het babylogboek, een proeverij of je profiel.",
-  "NSLocalNetworkUsageDescription": "Gather zoekt je HomeWizard-meters op je thuisnetwerk en leest ze terwijl je de app thuis open hebt."
+  "NSLocalNetworkUsageDescription": "Gather zoekt je HomeWizard-meters op je thuisnetwerk en leest ze terwijl je de app thuis open hebt.",
+  "NSLocationWhenInUseUsageDescription": "Gather zoekt winkels van je klantenkaarten in de buurt, zodat de Smart Stack de juiste kaart laat zien als je er bent. Je locatie gaat niet naar Gather."
 }

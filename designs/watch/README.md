@@ -28,6 +28,7 @@ the round's record.
 | [Widgets](widgets_final/W1187-Widgets.dc.html) and [states](widgets_final/W1187-Staten.dc.html), [companion](widgets_final.md#more-watch-widgets-app-1187) | Pinned note, tasks by list, tomorrow’s dinner and energy usage (approved 12 Dec 2026, 1A, 2A, 3A and kWh) | APP-1187 |
 | `W1316_final/` (`W1316-Verbruik`, `-Staten`), companion [`W1316_final.md`](W1316_final.md); round record in `W1316_round1/` | Energy day view, the second vertical page of the Energy screen: usage and cost so far today, usage per hour with solar below the line, the phone's facts; loading, no hours yet, source behind, out of date, no contract, meter readings only, larger text (approved 10 Dec 2026, option A, solar in amber; B kept as the record) | APP-1316 |
 | [W1444 final](W1444_final.md) · [canvas source](W1444_final/) · [round 1](W1444_round1/) · [watchOS renders](W1444_verification/) | Power shows the next six prices and opens All hours with one tap. Eric approved A on 12 Dec 2026. | APP-1444 |
+| [Card at the shop](W1449_final.md), [round 1](W1449_round1/) | Watch toggle and nearby label, iPhone guidance (approved 12 Dec 2026) | APP-1449 |
 | `canvas.json` | Canvas index (pages, boards, notes) | |
 
 ## The decision

@@ -40,6 +40,6 @@ module.exports = {
     // Generated at prebuild from the target's `icon` (APP-1100); the source icon is fingerprinted already.
     'targets/*/Assets.xcassets/AppIcon.appiconset/**',
     // Copied at prebuild from the core logos above (APP-1194).
-    'targets/watch-widgets/RetailerLogos/**',
+    'targets/watch-card/RetailerLogos/**',
   ],
 }

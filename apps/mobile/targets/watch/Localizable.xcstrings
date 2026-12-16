@@ -341,6 +341,16 @@
         }
       }
     },
+    "At the shop": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bij de winkel"
+          }
+        }
+      }
+    },
     "Average": {
       "comment": "Energy: the price now judged against the day's average. Lower case in the start-list summary.",
       "localizations": {
@@ -774,6 +784,26 @@
         }
       }
     },
+    "Location is off for Gather. Turn it on in Settings › Privacy & Security › Location Services.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locatie staat uit voor Gather. Zet het aan in Instellingen › Privacy en beveiliging › Locatievoorzieningen."
+          }
+        }
+      }
+    },
+    "Looking for nearby shops…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Winkels in de buurt zoeken…"
+          }
+        }
+      }
+    },
     "Lunch": {
       "comment": "A meal's slot on Today.",
       "localizations": {
@@ -847,6 +877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Negatief tot %@"
+          }
+        }
+      }
+    },
+    "No Albert Heijn found nearby.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen Albert Heijn in de buurt gevonden."
           }
         }
       }
@@ -1038,6 +1078,16 @@
         }
       }
     },
+    "Off. The shops we found have been deleted.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uit. De gevonden winkels zijn van je watch gewist."
+          }
+        }
+      }
+    },
     "Offline": {
       "comment": "Footer under a Module's copy while the watch is offline and nothing waits.",
       "localizations": {
@@ -1207,6 +1257,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Teruggeleverd"
+          }
+        }
+      }
+    },
+    "Search failed. Turn it on again to retry.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoeken mislukt. Zet opnieuw aan om het nog eens te proberen."
+          }
+        }
+      }
+    },
+    "Shop nearby": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Winkel in de buurt"
+          }
+        }
+      }
+    },
+    "Shows the card in the Smart Stack when you’re at that shop.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laat de kaart in de Smart Stack zien als je bij die winkel bent."
           }
         }
       }

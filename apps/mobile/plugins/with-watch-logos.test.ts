@@ -39,14 +39,14 @@ test('writes the 96 px logo of every Catalog logo as PNG, and only those', async
 })
 
 test('writes into the widget extension, which git and the fingerprint skip', () => {
-  expect(DESTINATION).toBe(path.join('targets', 'watch-widgets', 'RetailerLogos'))
+  expect(DESTINATION).toBe(path.join('targets', 'watch-card', 'RetailerLogos'))
   const gitignore = fs.readFileSync(path.join(import.meta.dirname, '../.gitignore'), 'utf8')
-  expect(gitignore).toContain('/targets/watch-widgets/RetailerLogos/')
+  expect(gitignore).toContain('/targets/watch-card/RetailerLogos/')
   const fingerprint = require('../fingerprint.config.js') as {
     ignorePaths: string[]
     extraSources: { filePath: string }[]
   }
-  expect(fingerprint.ignorePaths).toContain('targets/watch-widgets/RetailerLogos/**')
+  expect(fingerprint.ignorePaths).toContain('targets/watch-card/RetailerLogos/**')
   expect(fingerprint.extraSources.map((source) => source.filePath)).toContain(
     '../../packages/core/assets/retailer-logos',
   )
@@ -58,7 +58,7 @@ test('is registered after the watch core', () => {
 })
 
 test('the watch app looks for the logos in the widget extension by its target name', () => {
-  const { name } = require('../targets/watch-widgets/expo-target.config.js')({
+  const { name } = require('../targets/watch-card/expo-target.config.js')({
     name: 'Gather',
     ios: { bundleIdentifier: 'com.appelent.gather' },
   }) as { name: string }

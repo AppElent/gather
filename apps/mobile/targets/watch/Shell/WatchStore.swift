@@ -47,6 +47,7 @@ final class WatchStore: ObservableObject {
     let askedAt: Date
   }
 
+  let shop = ShopSearch()
   private var pairing: Pairing?
   private let cache: SnapshotCache
   // Its protected file cannot be read before the first unlock.
@@ -393,6 +394,12 @@ final class WatchStore: ObservableObject {
       guard versions.contains(version) else { throw WatchAPIError.failed(status: 200) }
       try? await cache.save(id, version: version, data: data, listedAs: listedAs)
       guard epoch == started else { throw CancellationError() }
+      if id == "cards", let chosen = shop.cardID,
+        let answer = try? JSONDecoder().decode(CardsAnswer.self, from: data),
+        !answer.cards.contains(where: { $0.id == chosen && $0.catalogKey == "albert-heijn" })
+      {
+        shop.clear()
+      }
       isOffline = false
       let snapshot = Snapshot(data: data, version: version, fetchedAt: Date(), listedAs: listedAs)
       fetched[id] = FetchedAnswer(snapshot: snapshot, askedAt: asked)
@@ -439,6 +446,7 @@ final class WatchStore: ObservableObject {
   private func reloadWidgets() {
     WidgetCenter.shared.reloadAllTimelines()
     WidgetCenter.shared.invalidateConfigurationRecommendations()
+    WidgetCenter.shared.invalidateRelevance(ofKind: "card")
     WidgetCenter.shared.invalidateRelevance(ofKind: EnergyGlance.widgetKind)
   }
 
@@ -581,6 +589,7 @@ final class WatchStore: ObservableObject {
   }
 
   private func wipeLocal() async {
+    shop.clear()
     await cache.wipe()
     // Every widget now shows "not paired": the shared copies are gone.
     reloadWidgets()
@@ -601,6 +610,7 @@ final class WatchStore: ObservableObject {
   private func loadCopies() async {
     await countPending()
     guard pairing != nil else { return }
+    shop.restore()
     let started = epoch
     if let snapshot = await cache.load(Self.modulesSnapshot, version: Self.modulesVersion),
       let list = try? JSONDecoder().decode(ModuleList.self, from: snapshot.data)

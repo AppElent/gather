@@ -15,7 +15,7 @@
  *
  * The watch keeps its device key in its own Keychain (default access group,
  * its own App ID). It joins one App Group per variant,
- * `group.<phone app>.watch`, with its widgets (`targets/watch-widgets/`,
+ * `group.<phone app>.watch`, with its widgets (`targets/watch-widgets/` and `targets/watch-card/`,
  * APP-1102): it writes each Module's last answer there, the widgets read it.
  * The key never goes there.
  *

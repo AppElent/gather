@@ -120,4 +120,6 @@ virtualStoreDirMaxLength: 60
 # item Expo forwards from the scene instead (APP-207). Retire it when upstream
 # handles scenes.
 patchedDependencies:
+  # Match Watch extensions by product name so the second one cannot replace the first.
+  '@bacons/apple-targets@5.0.0': patches/apple-targets@5.0.0.patch
   expo-quick-actions@6.0.2: patches/expo-quick-actions@6.0.2.patch

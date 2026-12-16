@@ -63,11 +63,11 @@ for one Member in one Group (APP-653).
   outbox. Whether a run reaches a closed app's widgets on a real watch is
   not verified yet (`docs/runbooks/mobile-verification.md`, APP-1272). The key lives in
   the watch app's own Keychain access group, its application identifier, so
-  the widget extension cannot read it.
+  neither widget extension can read it.
 - **Widgets read copies only** (APP-1102, `targets/watch-widgets/`). The watch
   app keeps every Module's copy in an App Group per variant,
   `group.<phone app>.watch` (`targets/watch-core/AppGroup.swift`), shared with
-  its widget extension and nothing else. After reading `modules` it fetches
+  its two Watch widget extensions. After reading `modules` it fetches
   only listed widget answers (`groceries`, `today`, `cards`, `energy`) that
   are missing or stale, then reloads every widget. Background checks use a
   15-minute limit. Coming to the front flushes the outbox, reads `modules`
@@ -84,6 +84,13 @@ for one Member in one Group (APP-653).
   store, the `cardName` and what a tap does, never the holder. A wipe empties
   the App Group, so every widget shows "not paired"; it reads `modules`' copy
   as the sign of a pairing.
+- **Card at the shop proof** (APP-1449). Only the card extension
+  (`targets/watch-card/`) declares `NSWidgetWantsLocation`. The other
+  widgets remain in `targets/watch-widgets/` without that permission.
+  After opt-in the Watch asks for When In Use access and searches Apple Maps
+  for Albert Heijn. Only the matched branch coordinates and card ID go in
+  the watch's shared snapshot directory. Turning the switch off or wiping
+  the pairing removes the clue. Location stays out of the Watch API and logs.
 - **Connected apps cannot pair**, list or revoke watches.
 - **Nothing else is reachable.** Reads and writes name no Group and no person;
   a task of another Group and one that does not exist are one answer

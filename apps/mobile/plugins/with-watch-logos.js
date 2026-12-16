@@ -4,7 +4,7 @@
  *
  * At prebuild it converts the 96 px files of
  * `packages/core/assets/retailer-logos/` (`<seedKey>-96.webp`) to PNG in
- * `targets/watch-widgets/RetailerLogos/` (`<seedKey>-96.png`, about 6 KB
+ * `targets/watch-card/RetailerLogos/` (`<seedKey>-96.png`, about 6 KB
  * each). WebP does not decode on watchOS: ImageIO there returns no image for
  * it, so the watch gets PNG. `@bacons/apple-targets` links the target folder
  * as a synchronized group, so Xcode bundles every file in it as a resource;
@@ -25,7 +25,7 @@ const { withDangerousMod } = require('expo/config-plugins')
 
 const SIZE = 96
 const SOURCE = path.resolve(__dirname, '../../../packages/core/assets/retailer-logos')
-const DESTINATION = path.join('targets', 'watch-widgets', 'RetailerLogos')
+const DESTINATION = path.join('targets', 'watch-card', 'RetailerLogos')
 
 /**
  * Converts every `-96.webp` file in `source` to a PNG in a fresh
