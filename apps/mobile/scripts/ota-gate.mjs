@@ -2,7 +2,7 @@
 // channel (the release standard, ADR 0044). Run from the repo root by
 // mobile-update.yml and mobile-update-production.yml:
 //
-//   node apps/mobile/scripts/ota-gate.mjs <preview|production> [--force]
+//   node apps/mobile/scripts/ota-gate.mjs <preview|production> [--force] [--tv] [--dry-run]
 //
 // Writes `platforms=<space-separated list>` to $GITHUB_OUTPUT (empty: publish
 // nothing) and one line per platform to $GITHUB_STEP_SUMMARY. Three gates:
@@ -27,17 +27,18 @@ import { appendFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const appRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
+const tv = process.argv.includes('--tv')
+const appRoot = join(dirname(fileURLToPath(import.meta.url)), '../..', tv ? 'tv' : 'mobile')
 // Android is paused until the repository variable ANDROID_ENABLED is `true`;
 // the workflows pass it in (developer-home standards/releases.md, "Android pause").
-const PLATFORMS = ['ios', 'android'].filter((p) => p !== 'android' || process.env.ANDROID_ENABLED === 'true')
+const PLATFORMS = tv ? ['tvos'] : ['ios', 'android'].filter((p) => p !== 'android' || process.env.ANDROID_ENABLED === 'true')
 // What ends up in the update bundle. `packages/` is @gather/core, bundled into
 // the app; the lockfile and patches change what node_modules bundles.
-const BUNDLED_PATHS = ['apps/mobile', 'packages', 'patches', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
+const BUNDLED_PATHS = [tv ? 'apps/tv' : 'apps/mobile', 'packages', 'patches', 'pnpm-lock.yaml', 'pnpm-workspace.yaml']
 
 const [channel, ...flags] = process.argv.slice(2)
 if (!['preview', 'production'].includes(channel)) {
-  console.error('Usage: ota-gate.mjs <preview|production> [--force]')
+  console.error('Usage: ota-gate.mjs <preview|production> [--force] [--tv] [--dry-run]')
   process.exit(1)
 }
 const force = flags.includes('--force')
@@ -54,7 +55,7 @@ const output = (line) => {
 
 // The channel's builds are its APP_VARIANT (app.config.ts): the bundle ID enters
 // the runtime fingerprint, so resolve it as the variant those builds are.
-const env = { ...process.env, APP_VARIANT: channel }
+const env = { ...process.env, APP_VARIANT: channel, ...(tv && { EXPO_TV: '1' }) }
 
 function run(command, args, cwd = appRoot) {
   const result = spawnSync(command, args, { cwd, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -107,7 +108,9 @@ function channelRuns(platform, runtime) {
 
 const publish = []
 for (const platform of PLATFORMS) {
-  const resolved = run('pnpm', ['exec', 'expo-updates', 'runtimeversion:resolve', '--platform', platform])
+  // expo-updates and EAS both spell tvOS ios. Only the git tag says tvos.
+  const easPlatform = tv ? 'ios' : platform
+  const resolved = run('pnpm', ['exec', 'expo-updates', 'runtimeversion:resolve', '--platform', easPlatform])
   if (!resolved.ok) {
     console.error(resolved.stderr)
     process.exit(1)
@@ -123,7 +126,11 @@ for (const platform of PLATFORMS) {
     summary(`- ${platform}: nothing the app bundles changed since \`${platformTag}\`; skipped`)
     continue
   }
-  if (force || channelRuns(platform, runtime)) {
+  if (flags.includes('--dry-run')) {
+    summary(`- ${platform} ${short}: dry run in ${appRoot} for ${platformTag}, EAS platform ${easPlatform}. No EAS lookup or publish.`)
+    continue
+  }
+  if (force || channelRuns(easPlatform, runtime)) {
     publish.push(platform)
     summary(`- ${platform} ${short}: publishing to \`${channel}\`${force ? ' (forced)' : ''}`)
   } else {

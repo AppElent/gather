@@ -23,7 +23,7 @@
     "plugins": [
       "expo-router",
       "expo-localization",
-      ["@react-native-tvos/config-tv", { "isTV": true }]
+      "@sentry/react-native/expo"
     ],
     "extra": {
       "eas": {

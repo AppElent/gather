@@ -87,9 +87,11 @@ function diff(baseRepo) {
   const lines = [
     '### Mobile runtime',
     '',
+    'Phone only. Apple TV has a separate EAS project and runtime.',
+    '',
     native
-      ? 'This PR changes the native fingerprint. Installed builds will not load its JavaScript as an update: after merging, make a new `preview-internal` build (and a production build when releasing) before the next over-the-air update.'
-      : 'No native changes. Installed builds can take this PR as an over-the-air update (`pnpm mobile:update:preview`).',
+      ? 'This PR changes the native phone fingerprint. Installed builds will not load its JavaScript as an update: after merging, make a new `preview-internal` build (and a production build when releasing) before the next over-the-air update.'
+      : 'No native phone changes. Installed phone builds can take this PR as an over-the-air update (`pnpm mobile:update:preview`).',
     '',
     '| Variant | Platform | Native fingerprint changed | Base | This PR |',
     '| --- | --- | --- | --- | --- |',

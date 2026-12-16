@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ cent": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ cent"
+          }
+        }
+      }
+    },
+    "%@ cents": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ cent"
+          }
+        }
+      }
+    },
     "%@ ct": {
       "comment": "Energy: a price in euro cents per kWh; %@ is the number, with a minus sign when negative.",
       "localizations": {
@@ -308,6 +330,17 @@
         }
       }
     },
+    "All hours": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle uren"
+          }
+        }
+      }
+    },
     "At the shop": {
       "localizations": {
         "nl": {
@@ -384,6 +417,17 @@
         }
       }
     },
+    "cheapest block": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "goedkoopste blok"
+          }
+        }
+      }
+    },
     "Cheapest now, until %@": {
       "comment": "Energy: inside today's cheapest block; %@ is when it ends.",
       "localizations": {
@@ -450,6 +494,28 @@
         }
       }
     },
+    "Clocks go back one hour": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klok een uur terug"
+          }
+        }
+      }
+    },
+    "Clocks go forward one hour": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klok een uur vooruit"
+          }
+        }
+      }
+    },
     "Code of the %@ card": {
       "comment": "VoiceOver label of a card's barcode or QR code; %@ is the store.",
       "localizations": {
@@ -461,6 +527,17 @@
         }
       }
     },
+    "Coming hours": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komende uren"
+          }
+        }
+      }
+    },
     "Copy of %@": {
       "comment": "Under Today when the copy is of an earlier day (offline over midnight). The argument is that day, e.g. Sat 28 Nov.",
       "localizations": {
@@ -468,6 +545,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kopie van %@"
+          }
+        }
+      }
+    },
+    "ct": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ct"
           }
         }
       }
@@ -760,6 +848,17 @@
         }
       }
     },
+    "minus %@": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "min %@"
+          }
+        }
+      }
+    },
     "Most expensive at %@, %@ cents.": {
       "comment": "Energy, VoiceOver: a chart's dearest hour and its price.",
       "localizations": {
@@ -931,6 +1030,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niets meer voor vandaag"
+          }
+        }
+      }
+    },
+    "Now": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu"
           }
         }
       }
@@ -1203,6 +1313,17 @@
         }
       }
     },
+    "Tap for all hours.": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tik voor alle uren."
+          }
+        }
+      }
+    },
     "The first hour appears shortly after %@.": {
       "comment": "Energy usage, just after midnight; %@ is the end of the day's first hour (\"01:00\").",
       "localizations": {
@@ -1254,6 +1375,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Morgen"
+          }
+        }
+      }
+    },
+    "Tomorrow %@": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Morgen %@"
+          }
+        }
+      }
+    },
+    "Tomorrow · %@": {
+      "comment": "Power on Apple Watch, hourly prices.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Morgen · %@"
           }
         }
       }
