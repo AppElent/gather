@@ -267,6 +267,19 @@ test('TV provisioning uses the shared workspace and never writes phone or web se
 const previewWorkflow = fs.readFileSync(path.join(repo, '.github/workflows/mobile-update.yml'), 'utf8')
 const [phonePreview, backend, tvPreview] = previewWorkflow.split(/\n  tv-(?:backend|publish):\n/)
 
+test('Deploy permits the TV backend lookup without granting it to either publisher', () => {
+  const deploy = fs.readFileSync(path.join(repo, '.github/workflows/deploy.yml'), 'utf8')
+  const caller = deploy.split('\n  mobile:\n')[1].split(/\n  \w/)[0]
+  expect(caller).toContain('uses: ./.github/workflows/mobile-update.yml')
+  expect(caller).toMatch(/^      actions: read$/m)
+  expect(caller).toMatch(/^      contents: write$/m)
+  expect(backend).toContain('permissions: { actions: read }')
+  for (const publisher of [phonePreview, tvPreview]) {
+    expect(publisher).toContain('contents: write')
+    expect(publisher).not.toContain('actions: read')
+  }
+})
+
 test('a missing Expo token skips every phone step after the warning, including checkout', () => {
   const [, token, ...steps] = phonePreview.split(/^      - /m)
   expect(token).toContain('echo "ok=false"')

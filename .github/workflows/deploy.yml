@@ -62,6 +62,8 @@ jobs:
     needs: production
     uses: ./.github/workflows/mobile-update.yml
     permissions:
+      # GitHub validates every called job, even the workflow_run-only TV check.
+      actions: read
       # Moves the ota-preview tags.
       contents: write
     secrets: inherit
