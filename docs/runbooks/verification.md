@@ -44,6 +44,18 @@ CI (`.github/workflows/ci.yml`) runs `env:check`,
 `node scripts/check-project.mjs --strict`, `pnpm verify` and `pnpm build` on
 pull requests only; `main` is gated by the same suite in `deploy.yml`'s
 `checks` job.
+`.github/workflows/breaking.yml` adds one advisory comment per pull request: does
+it break the schema, the Convex functions, the MCP tools, required environment
+variables or the installed phone builds? It is not a required check, and
+[a pass is not approval](../standards/baseline.md#compatibility-evidence). It does not see:
+
+- the Apple TV app (`apps/tv`), which has its own runtime;
+- HTTP routes, such as the Apple Watch's [`/watch/v1`](../contracts/watch-api.md);
+- argument types, return values, behavior and auth.
+
+Forks and Dependabot pull requests get no comment. A pull request that changes the
+checker, its workflow or `apps/mobile/scripts/fingerprint.mjs` reads `unknown`.
+
 Toolkit-owned `scripts/` files and `docs/standards/` are excluded from Biome
 and `tsc`. When a gate is already red on `main`, compare against the base
 commit and report the pre-existing failures with evidence.
