@@ -357,7 +357,7 @@ export function startPhone(root, url, spawn = spawnSync) {
   if (!runMobile('backend', 'ignore')) runMobile('down')
   if (!runMobile('up'))
     throw new Error(
-      'The phone app did not start; `node scripts/run-mobile.mjs down` releases the simulator',
+      'The phone app did not start; run `node scripts/run-mobile.mjs down`, then return the simulator with device_close',
     )
 }
 
