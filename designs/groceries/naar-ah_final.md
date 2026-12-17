@@ -250,7 +250,13 @@ keer, {product or Als tekst}`; the picker's radios are a radio group.
 ## As built (APP-1185)
 
 - iOS only, like the first slice: Android shows no Winkel row, no Naar AH and
-  no AH product (APP-1191).
+  no AH product. Decided in APP-1191: no paste-only Android version while
+  Android is paused. When it comes back, 4b, the A-link and copy as text need
+  no `appie://` callback.
+- VoiceOver on Ontkoppelen says what it unlinks: `unlinkLabel`,
+  "AH-account ontkoppelen" / "Unlink AH account" (APP-1191).
+- At the accessibility text sizes the Winkel row puts the store under its
+  title, and the paste page (4b) opens at its top (APP-1191).
 - A grocery list without a Winkel keeps Naar AH in its ⋯ menu and opens the
   same review sheet. Its items have no `AH-product` row of their own.
 - A picker state the study does not have: AH answers, but not with products.

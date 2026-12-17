@@ -253,6 +253,17 @@ describe('Groceries settings', () => {
     view.unmount()
   })
 
+  test('the largest text: the store goes under its title, not beside it', () => {
+    state.retailer = 'albert-heijn'
+    phone.fontScale = 3
+    const view = open()
+    const row = find(view, 'groceries-settings-store')
+    expect(row?.querySelector('b')?.textContent).toBe('Store')
+    expect(row?.querySelector('i')?.textContent).toBe('Albert Heijn')
+    expect(row?.textContent).toBe('StoreAlbert Heijn')
+    view.unmount()
+  })
+
   test('None takes the store off', () => {
     state.retailer = 'albert-heijn'
     const view = open()
@@ -277,8 +288,12 @@ describe('Groceries settings', () => {
       'Nobody else in Thuis sees your AH account.',
     )
     press(view, 'ah-account-link')
+    // The login page left scrolled down to its last button.
+    const scroll = (id: string) =>
+      find(view, id)?.parentElement?.parentElement as HTMLElement
+    scroll('ah-login-trouble').scrollTop = 400
     press(view, 'ah-login-trouble')
-    expect(find(view, 'ah-paste-field')).not.toBeNull()
+    expect(scroll('ah-paste-field').scrollTop).toBe(0)
     press(view, 'sheet-close')
     expect(find(view, 'ah-paste-field')).toBeNull()
 
@@ -288,6 +303,9 @@ describe('Groceries settings', () => {
     expect(find(view, 'sheet')).toBeNull()
     expect(state.stored).toMatchObject({ userId: 'user_1', accessToken: 'a' })
 
+    expect(find(view, 'ah-account-unlink')?.getAttribute('aria-label')).toBe(
+      words.unlinkLabel,
+    )
     press(view, 'ah-account-unlink')
     expect(state.stored).not.toBeNull()
     act(() => state.confirm?.())

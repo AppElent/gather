@@ -82,7 +82,7 @@ export function AhAccountGroup() {
             <InsetRow
               key="unlink"
               testID="ah-account-unlink"
-              accessibilityLabel={words.unlink}
+              accessibilityLabel={words.unlinkLabel}
               onPress={unlink}
             >
               <Text style={[TYPE.body, { color: tokens.danger }]}>
@@ -149,6 +149,9 @@ function AhLinkSheet({
       background="ground"
     >
       <ScrollView
+        // Its own scroll per page: at large text the paste page would
+        // otherwise open where the login page was left, past its steps.
+        key={paste ? 'paste' : 'explain'}
         automaticallyAdjustKeyboardInsets
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"

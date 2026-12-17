@@ -914,6 +914,8 @@ export const tasks = {
         'To AH sends {quantity} × {title}. A weight or volume becomes 1 × the product.',
       unlinkProduct: 'Stop linking',
       unlink: 'Unlink',
+      /** VoiceOver on the Unlink row: what it unlinks. */
+      unlinkLabel: 'Unlink AH account',
       unlinkTitle: 'Unlink AH account?',
       unlinkBody:
         'Gather forgets your AH login on this phone. My list in the AH app and your chosen products stay.',
