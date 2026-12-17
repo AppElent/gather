@@ -70,13 +70,18 @@ vi.mock('@tanstack/react-router', () => ({
   Link: ({
     children,
     to,
+    search,
     className,
   }: {
     children: ReactNode
     to: string
+    search?: { month?: string }
     className?: string
   }) => (
-    <a href={to} className={className}>
+    <a
+      href={search?.month ? `${to}?month=${search.month}` : to}
+      className={className}
+    >
       {children}
     </a>
   ),
@@ -216,9 +221,35 @@ describe('EnergyUsagePage', () => {
     // In the legend and in the facts.
     expect(screen.getAllByText('From solar and battery')).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled()
+  })
+
+  test('the Costs row opens the month of the day, week or month shown (APP-1386)', () => {
+    renderInGroup(<EnergyUsagePage />)
+    const href = () =>
+      screen.getByRole('link', { name: /Costs per month/ }).getAttribute('href')
+    expect(href()).toBe('/energy/costs?month=2026-11')
+    for (let step = 0; step < 20; step++) {
+      fireEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+    }
+    expect(href()).toBe('/energy/costs?month=2026-10')
+    fireEvent.click(screen.getByRole('tab', { name: 'Month' }))
+    expect(href()).toBe('/energy/costs?month=2026-10')
+    fireEvent.click(screen.getByRole('button', { name: 'Previous month' }))
+    expect(href()).toBe('/energy/costs?month=2026-09')
+    fireEvent.click(screen.getByRole('tab', { name: 'Year' }))
+    expect(href()).toBe('/energy/costs')
+  })
+
+  test.each([
+    // Monday 30 March, Thursday 2 April.
+    ['2026-W14', '2026-04'],
+    // Thursday 29 October, Sunday 1 November.
+    ['2026-W44', '2026-10'],
+  ])('the Costs row of week %s opens the month of its Thursday', (week, month) => {
+    renderInGroup(<EnergyUsagePage initialRange="week" initialWeek={week} />)
     expect(screen.getByRole('link', { name: /Costs per month/ })).toHaveAttribute(
       'href',
-      '/energy/costs',
+      `/energy/costs?month=${month}`,
     )
   })
 
