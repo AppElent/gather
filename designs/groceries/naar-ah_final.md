@@ -123,7 +123,8 @@ primary is disabled with `Geen verbinding` and 8's copy row stays available).
   quantity 1), so nothing typed is lost (APP-1092). With a product, AH gets
   the title and 1 × the product (APP-1185).
 - AH merges by description; pushing again sets the same quantities, so a
-  second push does not double them. Items already on Mijn lijst stay there.
+  second push does not double them. Items already on Mijn lijst stay there,
+  unless the Member chose to empty it first (below, APP-1190).
 - Batches of 25 (`PATCH /mobile-services/shoppinglist/v2/items`), in aisle
   order. Stop at the first failing batch and go to 8 with the rest.
 - Route A link: only items with a product, `p=<productId>:<quantity>`, 25 per
@@ -174,7 +175,8 @@ ADR-0017.
 | pushing | Bezig met sturen… | Sending… |
 | pushingPart | Bezig met sturen… {done} van {count} | Sending… {done} of {count} |
 | doneTitle | {count} items staan op Mijn lijst | {count} items are on My list |
-| doneBody | Scan in de winkel je Bonuskaart; de handscanner laadt Mijn lijst. Wat er al op Mijn lijst stond, is gebleven. | In the store, scan your Bonus card; the hand scanner loads My list. What was already on My list is still there. |
+| doneBody | Scan in de winkel je Bonuskaart; de handscanner laadt Mijn lijst. | In the store, scan your Bonus card; the hand scanner loads My list. |
+| doneKept | Wat er al op Mijn lijst stond, is gebleven. | What was already on My list is still there. |
 | openApp | Open de AH-app | Open the AH app |
 | failTitle | AH nam de lijst niet aan. | AH did not accept the list. |
 | failBody | Dit is geen functie van Albert Heijn, en AH heeft iets veranderd of is even niet bereikbaar. Je lijst in Gather is niet veranderd. | This is not an Albert Heijn feature, and AH changed something or cannot be reached right now. Your list in Gather has not changed. |
@@ -261,3 +263,32 @@ keer, {product or Als tekst}`; the picker's radios are a radio group.
   page instead of staying pinned: pinned they left the items no room.
 - Done and Not linked open at a height in points, so on an iPhone SE they take
   more of the screen and nothing is hidden behind the buttons.
+
+## Keep or empty (APP-1190)
+
+Asked for by Eric on 4 December 2026. The review (5) gets a group **Al op Mijn
+lijst** above the aisles, with two radios: `Bestaande items houden` (the default,
+every time the sheet opens) and `Mijn lijst eerst leegmaken`. Hidden offline and
+when there is nothing to send. The exact copy is in the message files
+(`tasks.grocery.ah.existing*`, `empty*`, `done*`).
+
+- **Keep** does what it did: nothing is read and nothing is removed.
+- **Empty**, on the primary: read Mijn lijst (`Mijn lijst bekijken…`), then the
+  native alert with the count, ticked lines included. Cancel changes nothing.
+  Confirm removes exactly the lines that were counted (`Mijn lijst
+  leegmaken…`), reads the list again to see that they are gone, and only then
+  sends. An empty Mijn lijst is not asked about.
+- **The clear fails** (also when AH says yes but a line is still there, or sends
+  a list Gather cannot read): nothing is sent. Screen 8 says `Mijn lijst
+  leegmaken is niet gelukt`, with the same fallbacks, Retry and, after a 401 or
+  403, the new login. Some lines can be gone, so it points at the AH app. Retry
+  reads and asks again.
+- **After a clear, or after part of a push went, the choice is gone** until the
+  sheet closes: emptying again would remove what Gather just sent.
+
+Protocol, from reading ha-ah (confirmed there against the live API) and
+appie-go: `GET /mobile-services/shoppinglist/v2/items` answers `{ items: [{
+description, productId?, quantity, strikedthrough, … }] }`. There is no delete;
+the same `PATCH` as the push removes a line when its `quantity` is `0`. It must
+be sent in the write shape (`originCode: 'PRD'`, `strikeThrough`). Not yet seen
+by Gather on a real AH account.

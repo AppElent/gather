@@ -40,6 +40,7 @@ const state = vi.hoisted(() => ({
   products: [] as Record<string, unknown>[] | undefined,
   writes: [] as unknown[][],
   lastPush: [] as unknown[][],
+  asked: [] as { message?: string; onConfirm: () => void }[],
 }))
 
 vi.mock('@clerk/expo', () => ({ useAuth: () => ({ userId: 'user_1' }) }))
@@ -69,6 +70,10 @@ vi.mock('../../theme/icons', async () => (await import('./ah-stubs')).iconsStub(
 vi.mock('../../feedback/haptics', async () =>
   (await import('./ah-stubs')).hapticsStub(),
 )
+vi.mock('../../feedback/confirmDestructive', () => ({
+  confirmDestructive: (ask: { message?: string; onConfirm: () => void }) =>
+    state.asked.push(ask),
+}))
 vi.mock('../../i18n', async () => (await import('./ah-stubs')).i18nStub())
 vi.mock('../../group/GroupProvider', async () =>
   (await import('./ah-stubs')).groupStub(),
@@ -178,6 +183,7 @@ beforeEach(() => {
   state.products = []
   state.writes = []
   state.lastPush = []
+  state.asked = []
 })
 
 describe('NaarAhSheet', () => {
@@ -715,6 +721,212 @@ describe('NaarAhSheet', () => {
     expect(await pinned()).toBe(true)
     phone.fontScale = 3
     expect(await pinned()).toBe(false)
+  })
+
+  describe('what is already on My list', () => {
+    /** A Mijn lijst that merges by text, as AH does. */
+    const ahList = (
+      lines: string[],
+      refuse: (request: AhRequest, removing: boolean) => AhResponse | null = () =>
+        null,
+    ) => {
+      const list = new Set(lines)
+      state.stored = LINKED
+      state.answer = (request) => {
+        if (request.url.includes('/auth/')) return TOKEN
+        const sent: { description: string; quantity: number }[] =
+          request.method === 'PATCH' ? JSON.parse(request.body ?? '').items : []
+        const refused = refuse(request, sent[0]?.quantity === 0)
+        if (refused) return refused
+        for (const each of sent)
+          if (each.quantity === 0) list.delete(each.description)
+          else list.add(each.description)
+        return {
+          status: 200,
+          body: { items: [...list].map((description) => ({ description })) },
+        }
+      }
+      return list
+    }
+    const old = (count: number) =>
+      Array.from({ length: count }, (_, index) => `old ${index}`)
+    const openEmptying = async (list: readonly NaarAhItem[]) => {
+      const view = open(list)
+      await until(() => find(view, 'ah-empty') !== null)
+      press(view, 'ah-empty')
+      press(view, 'ah-push')
+      return view
+    }
+    const confirm = () => act(async () => state.asked.at(-1)?.onConfirm())
+
+    test('stays by default: nothing is read, asked or removed', async () => {
+      const list = ahList(old(2))
+      const view = open(items(1))
+      await until(() => find(view, 'ah-keep') !== null)
+      expect(find(view, 'ah-keep')?.getAttribute('aria-selected')).toBe('true')
+      press(view, 'ah-push')
+      await until(() => find(view, 'ah-done') !== null)
+      expect([...list]).toEqual(['old 0', 'old 1', 'item 0'])
+      expect(state.requests.map((request) => request.method)).toEqual(['PATCH'])
+      expect(state.asked).toEqual([])
+      expect(view.container.textContent).toContain(words.doneKept)
+      view.unmount()
+    })
+
+    test('empty: asks with the count, then removes, then sends', async () => {
+      const list = ahList(old(30))
+      const view = await openEmptying(items(2))
+      await until(() => state.asked.length === 1)
+      expect(state.asked[0]?.message).toContain('30 items on My list')
+      // Only read so far, and Cancel leaves it there.
+      expect(patches()).toEqual([])
+      expect(find(view, 'ah-review')).not.toBeNull()
+      act(() => state.asked[0]?.onConfirm())
+      // A screen reader can still reach the choice; it no longer changes.
+      press(view, 'ah-keep')
+      await until(() => find(view, 'ah-done') !== null)
+      expect([...list]).toEqual(['item 0', 'item 1'])
+      expect(view.container.textContent).toContain(
+        '30 items were removed from My list first.',
+      )
+      expect(view.container.textContent).not.toContain(words.doneKept)
+      view.unmount()
+    })
+
+    test('empty, with nothing on it: sends without asking', async () => {
+      ahList([])
+      const view = await openEmptying(items(1))
+      await until(() => find(view, 'ah-done') !== null)
+      expect(state.asked).toEqual([])
+      expect(view.container.textContent).not.toContain('removed')
+      view.unmount()
+    })
+
+    test('the list cannot be read: nothing is removed or sent', async () => {
+      ahList(old(2), () => ({ status: 503, body: null }))
+      const view = await openEmptying(items(1))
+      await until(() => find(view, 'ah-failed') !== null)
+      expect(find(view, 'ah-failed')?.textContent).toBe(words.emptyFailTitle)
+      expect(state.asked).toEqual([])
+      expect(patches()).toEqual([])
+      view.unmount()
+    })
+
+    test('the clear fails: nothing is sent, and Retry asks again', async () => {
+      let down = true
+      const list = ahList(old(30), (_request, removing) =>
+        removing && down && patches().length === 2
+          ? { status: 503, body: null }
+          : null,
+      )
+      const view = await openEmptying(items(1))
+      await until(() => state.asked.length === 1)
+      await confirm()
+      await until(() => find(view, 'ah-failed') !== null)
+      expect(find(view, 'ah-failed')?.textContent).toBe(words.emptyFailTitle)
+      expect(view.container.textContent).toContain(words.emptyFailBody)
+      expect(list.has('item 0')).toBe(false)
+      expect(find(view, 'ah-relogin')).toBeNull()
+
+      down = false
+      press(view, 'ah-retry')
+      press(view, 'ah-push')
+      await until(() => state.asked.length === 2)
+      expect(state.asked[1]?.message).toContain('5 items on My list')
+      await confirm()
+      await until(() => find(view, 'ah-done') !== null)
+      expect([...list]).toEqual(['item 0'])
+      view.unmount()
+    })
+
+    test('a 401 while emptying refreshes once, and the push uses that', async () => {
+      const list = ahList(old(1), (request, removing) =>
+        removing && request.headers.Authorization === 'Bearer access-1'
+          ? { status: 401, body: {} }
+          : null,
+      )
+      const view = await openEmptying(items(1))
+      await until(() => state.asked.length === 1)
+      await confirm()
+      await until(() => find(view, 'ah-done') !== null)
+      expect([...list]).toEqual(['item 0'])
+      expect(patches().at(-1)?.headers.Authorization).toBe('Bearer access-2')
+      expect(
+        state.requests.filter((r) => r.url.endsWith('/refresh')),
+      ).toHaveLength(1)
+      expect(state.stored).toMatchObject({ accessToken: 'access-2' })
+      view.unmount()
+    })
+
+    test('a login AH refuses while emptying asks for a new one', async () => {
+      const list = ahList(old(1), (_request, removing) =>
+        removing ? { status: 401, body: {} } : null,
+      )
+      const view = await openEmptying(items(1))
+      await until(() => state.asked.length === 1)
+      await confirm()
+      await until(() => find(view, 'ah-failed') !== null)
+      expect(find(view, 'ah-failed')?.textContent).toBe(words.emptyFailTitle)
+      expect(find(view, 'ah-relogin')).not.toBeNull()
+      expect([...list]).toEqual(['old 0'])
+      view.unmount()
+    })
+
+    test('emptied, then a push part way: Retry never empties what went', async () => {
+      let sends = 0
+      const list = ahList(old(1), (request, removing) =>
+        request.method === 'PATCH' && !removing && ++sends === 2
+          ? { status: 503, body: null }
+          : null,
+      )
+      const view = await openEmptying(items(27))
+      await until(() => state.asked.length === 1)
+      await confirm()
+      await until(() => find(view, 'ah-failed') !== null)
+      expect(find(view, 'ah-failed')?.textContent).toBe(words.failTitle)
+      expect(find(view, 'ah-partial')?.textContent).toBe(
+        '25 of 27 are on My list.',
+      )
+      expect(find(view, 'ah-emptied')?.textContent).toBe(
+        '1 item was removed from My list first.',
+      )
+      press(view, 'ah-retry')
+      expect(find(view, 'ah-empty')).toBeNull()
+      press(view, 'ah-push')
+      await until(() => find(view, 'ah-done') !== null)
+      expect(state.asked).toHaveLength(1)
+      expect(list.size).toBe(27)
+      view.unmount()
+    })
+
+    test('a yes after the sheet closed removes nothing', async () => {
+      ahList(old(1))
+      const view = await openEmptying(items(1))
+      await until(() => state.asked.length === 1)
+      view.unmount()
+      await confirm()
+      await settle()
+      expect(patches()).toEqual([])
+    })
+
+    test('a list that lands after the sheet closed asks nothing', async () => {
+      ahList(old(1))
+      let release: (response: AhResponse) => void = () => {}
+      state.answer = () =>
+        new Promise<AhResponse>((resolve) => {
+          release = resolve
+        }) as unknown as AhResponse
+      const view = await openEmptying(items(1))
+      await until(() => state.requests.length === 1)
+      expect(find(view, 'ah-push')?.textContent).toBe(words.reading)
+      expect(disabled(view, 'sheet-close')).toBe(true)
+      view.unmount()
+      await act(async () =>
+        release({ status: 200, body: { items: [{ description: 'old' }] } }),
+      )
+      await settle()
+      expect(state.asked).toEqual([])
+    })
   })
 
   test('in Dutch', async () => {
