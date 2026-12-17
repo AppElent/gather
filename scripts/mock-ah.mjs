@@ -56,10 +56,11 @@ function search(query) {
   return { products, page: { totalElements: products.length } }
 }
 
+/** The body, or null when it is not JSON or the app hung up halfway. */
 async function readJson(request) {
-  let raw = ''
-  for await (const chunk of request) raw += chunk
   try {
+    let raw = ''
+    for await (const chunk of request) raw += chunk
     return JSON.parse(raw)
   } catch {
     return null
@@ -114,6 +115,7 @@ export function createMockAh({ slowMs = SLOW_MS } = {}) {
       case 'POST /mobile-auth/v1/auth/token/anonymous':
         return send(200, TOKEN)
       case 'GET /mobile-services/product/search/v2':
+        if (!request.headers.authorization) return send(401, {})
         return send(200, search(url.searchParams.get('query') ?? ''))
       case 'PATCH /mobile-services/shoppinglist/v2/items': {
         if (!request.headers.authorization || mode === 'login-expired')

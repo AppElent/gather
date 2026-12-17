@@ -1,4 +1,5 @@
 import { once } from 'node:events'
+import { connect } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   ahAuthorizeUrl,
@@ -82,6 +83,26 @@ describe('mock AH', () => {
     expect(await login()).toEqual({ kind: 'offline' })
     await get('/_mode/login-refused')
     expect(await login()).toEqual({ kind: 'refused', status: 400 })
+  })
+
+  it('a search without a token gets a 401', async () => {
+    const answer = await fetch(
+      `${base}/mobile-services/product/search/v2?query=melk`,
+    )
+    expect(answer.status).toBe(401)
+  })
+
+  it('survives an app that hangs up halfway through a request', async () => {
+    const socket = connect(server.address().port, '127.0.0.1')
+    const received = once(server, 'request')
+    socket.write(
+      'POST /mobile-auth/v1/auth/token HTTP/1.1\r\nHost: mock\r\nContent-Length: 100\r\n\r\n{',
+    )
+    const [request] = await received
+    const closed = new Promise((resolve) => request.once('close', resolve))
+    socket.destroy()
+    await closed
+    expect((await login()).kind).toBe('ok')
   })
 
   it('names its modes when asked for one it does not have', async () => {

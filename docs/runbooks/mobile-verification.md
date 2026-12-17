@@ -149,14 +149,20 @@ running:
 pnpm mock:ah
 ```
 
-Then start the app's Metro with the mock's address (`down` first when it runs):
+Then start the app's Metro with the mock's address. A Metro that already runs
+keeps its old address, so stop it first; `down` also forgets the simulator, so
+name it again:
 
 ```sh
-node scripts/run-mobile.mjs up --clear --env EXPO_PUBLIC_AH_MOCK_URL=http://127.0.0.1:8793
+node scripts/run-mobile.mjs down
+node scripts/run-mobile.mjs up --clear --device <agent-device command from device_open> --env EXPO_PUBLIC_AH_MOCK_URL=http://127.0.0.1:8793
 ```
 
-On a local Convex backend, set it for `pnpm local:phone` instead:
-`EXPO_PUBLIC_AH_MOCK_URL=http://127.0.0.1:8793 pnpm local:phone`.
+On a local Convex backend, replace the second command with:
+
+```sh
+EXPO_PUBLIC_AH_MOCK_URL=http://127.0.0.1:8793 RUN_MOBILE_DEVICE=<agent-device command from device_open> pnpm local:phone
+```
 
 - "Log in to AH" comes back logged in at once: the mock has no login page.
 - `curl http://127.0.0.1:8793/_mode/<mode>` picks a failure: `refused`,
