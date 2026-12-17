@@ -127,6 +127,16 @@ describe('EnergyCostsPage', () => {
     ).not.toBeInTheDocument()
   })
 
+  test('opens on the month the link names, and on this month for a future one', () => {
+    const { unmount } = renderInGroup(<EnergyCostsPage initialMonth="2026-10" />)
+    expect(screen.getByText('October 2026')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next month' })).toBeEnabled()
+    unmount()
+    renderInGroup(<EnergyCostsPage initialMonth="2026-12" />)
+    expect(screen.getByText('November 2026')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled()
+  })
+
   test('the Year link opens the year being viewed', () => {
     state.months['2025-12'] = monthPeriod('2025-12', '2026-11-20')
     renderInGroup(<EnergyCostsPage />)

@@ -60,13 +60,18 @@ type Method = 'with' | 'without'
  * whose costs cannot be worked out says why in words, never with a number
  * that is not one. A month whose usage has no price still shows the fixed
  * costs of its elapsed days, saying it holds only those (APP-741).
+ *
+ * Opens on `initialMonth`, or on this month without one or when it is still to
+ * come.
  */
-export function EnergyCostsPage() {
+export function EnergyCostsPage({ initialMonth }: { initialMonth?: string }) {
   const group = useRequiredCurrentGroup()
   const { messages, locale } = useI18n()
   const copy = messages.energy.costs
   const { today, month: thisMonth } = useEnergyToday()
-  const [month, setMonth] = useState(thisMonth)
+  const [month, setMonth] = useState(
+    initialMonth && initialMonth <= thisMonth ? initialMonth : thisMonth,
+  )
   const [picked, setPicked] = useState<Method>('with')
   const period = useQuery(api.energyUsage.month, {
     groupSlug: group.slug,

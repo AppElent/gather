@@ -188,6 +188,16 @@ export function EnergyUsagePage({
                 }),
         }
 
+  // A week's costs are in the month of its Thursday.
+  const costsMonth =
+    range === 'year'
+      ? undefined
+      : energyMonthOf(
+          range === 'week'
+            ? (energyWeekDays(energyWeekOf(anchor))[3] ?? anchor)
+            : anchor,
+        )
+
   return (
     <div className="mx-auto grid max-w-5xl gap-4">
       <Breadcrumbs trail={energyTrail(messages, copy.title)} className="mb-0" />
@@ -231,7 +241,10 @@ export function EnergyUsagePage({
       )}
       <RowList>
         <NavRow
-          link={linkTo('energyCosts')}
+          link={{
+            ...linkTo('energyCosts'),
+            search: costsMonth ? { month: costsMonth } : {},
+          }}
           label={copy.costsRow}
           sub={range === 'year' ? copy.costsRowYearSub : copy.costsRowSub}
         />
