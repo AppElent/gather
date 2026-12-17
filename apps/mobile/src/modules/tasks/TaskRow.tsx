@@ -241,6 +241,9 @@ export function TaskRow({
         return (
           <View
             style={[styles.completeAction, { backgroundColor: tokens.accent }]}
+            // Drawn under the closed row too; the box is the spoken way to tick.
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
           >
             <TASK_ICONS.CircleCheck
               size={20}
