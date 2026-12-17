@@ -144,15 +144,15 @@ const product = (name: string, productId: number, title: string) => ({
 
 const pushed = vi.fn()
 const closed = vi.fn()
-const open = (list: readonly NaarAhItem[]) =>
-  mount(
-    <NaarAhSheet
-      listId="list-1"
-      items={list}
-      onPushed={pushed}
-      onClose={closed}
-    />,
-  )
+const sheet = (list: readonly NaarAhItem[]) => (
+  <NaarAhSheet
+    listId="list-1"
+    items={list}
+    onPushed={pushed}
+    onClose={closed}
+  />
+)
+const open = (list: readonly NaarAhItem[]) => mount(sheet(list))
 type View = ReturnType<typeof mount>
 /** From "not linked" to the explainer with AH's login. */
 const toLogin = async (view: View) => {
@@ -402,6 +402,27 @@ describe('NaarAhSheet', () => {
     )
     expect(sent.at(-1)).toEqual(['item 25', 'item 26'])
     expect(sent.flat().filter((d: string) => d === 'item 0')).toHaveLength(1)
+    view.unmount()
+  })
+
+  test('Retry leaves out what was checked off after the failure', async () => {
+    state.stored = LINKED
+    state.answer = () => ({ status: 503, body: null })
+    const view = open(items(2))
+    await until(() => find(view, 'ah-push') !== null)
+    press(view, 'ah-push')
+    await until(() => find(view, 'ah-retry') !== null)
+    // Someone else checks off item 0 while the failure is on screen.
+    view.rerender(sheet([item('item 1')]))
+    press(view, 'ah-retry')
+    await until(() => find(view, 'ah-push') !== null)
+    state.answer = () => ({ status: 200, body: {} })
+    press(view, 'ah-push')
+    await until(() => find(view, 'ah-done') !== null)
+    const last = JSON.parse(patches().at(-1)?.body ?? '')
+    expect(last.items.map((i: { description: string }) => i.description)).toEqual([
+      'item 1',
+    ])
     view.unmount()
   })
 

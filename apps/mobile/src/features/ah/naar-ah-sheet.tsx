@@ -224,7 +224,8 @@ export function NaarAhSheet({
         background="ground"
         leading={paste ? undefined : <SheetBack onPress={() => setPage(from)} />}
       >
-        <SheetScroll>
+        {/* Keyed, so the paste page opens at its top (`AhLinkSheet`). */}
+        <SheetScroll key={page.kind}>
           {paste ? (
             <AhPaste
               onLink={login.link}

@@ -7,11 +7,12 @@ import {
   type GroceryRetailer,
   isGroceryRetailer,
 } from '@gather/core/groceries'
-import { StyleSheet, Text } from 'react-native'
+import { StyleSheet, Text, useWindowDimensions } from 'react-native'
 
 import { useI18n } from '../../i18n'
 import { TYPE, useTokens } from '../../theme/tokens'
 import { InsetRow } from '../../ui/inset-list'
+import { isAccessibilityTextSize } from '../../ui/text-scale'
 
 const NONE = 'none'
 /** A name, so the same in every language. */
@@ -29,6 +30,8 @@ export function StoreMenuRow({
   const { t } = useI18n()
   const tokens = useTokens()
   const words = t.tasks.grocery.ah
+  // Beside the title, large text leaves the title no width at all.
+  const large = isAccessibilityTextSize(useWindowDimensions().fontScale)
   const shown = value === 'albert-heijn' ? AH_NAME : words.storeNone
   return (
     <MenuView
@@ -56,8 +59,11 @@ export function StoreMenuRow({
         testID={testID}
         title={words.store}
         accessibilityLabel={`${words.store}, ${shown}`}
+        subtitle={large ? shown : undefined}
         trailing={
-          <Text style={[styles.value, { color: tokens.muted }]}>{shown}</Text>
+          large ? null : (
+            <Text style={[styles.value, { color: tokens.muted }]}>{shown}</Text>
+          )
         }
         chevron
       />

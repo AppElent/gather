@@ -1,7 +1,8 @@
 /**
  * Where Naar AH is offered (APP-1185). iOS only, with the Winkel setting that
- * turns it on: Android hands appie:// to the AH app, so a login never comes
- * back to Gather there (APP-1191).
+ * turns it on: on Android nothing hands appie:// back to Gather, so a login
+ * never finishes there. Decided in APP-1191: it stays off while Android is
+ * paused (docs/runbooks/mobile-releases.md).
  */
 import { Platform } from 'react-native'
 

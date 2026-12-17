@@ -1,7 +1,7 @@
 ---
 type: runbook
-description: Read when building, running, or verifying the phone app on a device or emulator, including the simulator app on a local Convex backend, a Release build on the simulator, the Apple Watch app, store screenshots, a Drop and the quick-actions entry points.
-version: 1.9.0
+description: Read when building, running, or verifying the phone app on a device or emulator, including the simulator app on a local Convex backend, Naar AH on a mock of AH, a Release build on the simulator, the Apple Watch app, store screenshots, a Drop and the quick-actions entry points.
+version: 1.10.0
 ---
 
 # Mobile verification
@@ -138,6 +138,36 @@ RUN_MOBILE_DEVICE=<agent-device command from device_open> pnpm local:phone
 A release never gets the local address. Git ignores the file, so an EAS cloud
 build does not upload it; `pnpm builds build` (developer-home) and
 `eas update --environment` run with `EXPO_NO_DOTENV=1`, so they do not read it.
+
+## Naar AH on a mock of AH
+
+Naar AH (`src/features/ah/`) talks to Albert Heijn with the Member's own login.
+To walk it on a simulator without an AH account, start the mock and keep it
+running:
+
+```sh
+pnpm mock:ah
+```
+
+Then start the app's Metro with the mock's address (`down` first when it runs):
+
+```sh
+node scripts/run-mobile.mjs up --clear --env EXPO_PUBLIC_AH_MOCK_URL=http://127.0.0.1:8793
+```
+
+On a local Convex backend, set it for `pnpm local:phone` instead:
+`EXPO_PUBLIC_AH_MOCK_URL=http://127.0.0.1:8793 pnpm local:phone`.
+
+- "Log in to AH" comes back logged in at once: the mock has no login page.
+- `curl http://127.0.0.1:8793/_mode/<mode>` picks a failure: `refused`,
+  `partial` (needs more than 25 items), `offline`, `slow`, `login-refused` or
+  `login-expired`; `ok` ends it. The start output lists them.
+- `/_list` shows what the pushes put on the list, `/_reset` empties it.
+- Another port: `MOCK_AH_PORT=<port>`.
+- Only a development bundle reads the address (`ah-transport.ts`); a release
+  always talks to AH.
+- What the mock cannot show: AH's captcha, its WAF, and whether AH changed its
+  API. Those need a real account.
 
 ## A Release build on the iOS simulator
 

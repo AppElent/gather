@@ -777,6 +777,7 @@ export const tasks = {
         'Naar AH stuurt {quantity} × {title}. Gewicht of volume wordt 1 × het product.',
       unlinkProduct: 'Niet meer koppelen',
       unlink: 'Ontkoppelen',
+      unlinkLabel: 'AH-account ontkoppelen',
       unlinkTitle: 'AH-account ontkoppelen?',
       unlinkBody:
         'Gather vergeet je AH-login op deze telefoon. Mijn lijst in de AH-app en je gekozen producten blijven.',
