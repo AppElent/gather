@@ -317,7 +317,7 @@ function type(value: string) {
 }
 const text = () => document.body.textContent
 
-test('only the pages with fields follow the keyboard, and without the clamp that slides a short page under the header (APP-1872)', () => {
+test('only the pages with fields ask for keyboard insets, and those opt out of the scroll clamp (APP-1872)', () => {
   const last = () => state.scroll.at(-1)
   view = mount(<KitScreen />)
   expect(last()).toEqual({ keyboard: false, overflow: false })

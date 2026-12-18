@@ -94,7 +94,10 @@ export function Note({
  * `contentInsetAdjustmentBehavior="automatic"` adds. A short page then jumps up
  * by the header's height, and a page still mounted below the editor stays there
  * after Back (APP-1872). `scrollToOverflowEnabled` skips that clamp; the field
- * still scrolls above the keyboard when it would be covered.
+ * still scrolls above the keyboard when it would be covered. It drops the bottom
+ * limit too, so a page scrolled to its end could keep an offset past it as the
+ * keyboard hides; UIKit pulls it back as the inset shrinks (checked on an
+ * iPhone SE, dismissed with the Done bar). No code here scrolls programmatically.
  */
 export function KitPage({
   root = false,
