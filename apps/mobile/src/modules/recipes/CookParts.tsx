@@ -279,14 +279,14 @@ export function CookStepRow({
       </Pressable>
       {durations.length ? (
         <View style={styles.chips}>
-          {durations.map((duration) => {
+          {durations.map((duration, chip) => {
             // One timer per step: it belongs to the chip it was started from.
             const mine = timer?.label === duration.label ? timer : undefined
             const left = mine ? mine.endsAt - now : 0
             return (
               <Pressable
                 key={`${duration.index}-${duration.label}`}
-                testID={`cook-timer-chip-${number}`}
+                testID={`cook-timer-chip-${number}${chip ? `-${chip + 1}` : ''}`}
                 accessibilityRole="button"
                 accessibilityLabel={
                   mine

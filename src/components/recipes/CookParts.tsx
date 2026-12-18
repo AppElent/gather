@@ -15,8 +15,9 @@ import {
   timerClock,
   timersBySoonest,
 } from '@gather/core/recipe-cooking'
-import { Check, Minus, Plus, Timer, X } from 'lucide-react'
+import { Bell, Check, Minus, Plus, Timer, X } from 'lucide-react'
 import { fmt, plural, useI18n } from '../../lib/i18n'
+import type { CookAlerts } from './cookAlerts'
 
 const STEP_BUTTON =
   'grid h-10 w-11 place-items-center rounded-[var(--radius-pill)] text-[var(--ink)] hover:bg-[var(--surface)] disabled:opacity-40'
@@ -242,14 +243,14 @@ export function CookStepRow({
       </button>
       {durations.length ? (
         <div className="-mt-1 flex flex-wrap gap-2 pr-4 pb-3 pl-[56px]">
-          {durations.map((duration) => {
+          {durations.map((duration, chip) => {
             const mine = timer?.label === duration.label ? timer : undefined
             const left = mine ? mine.endsAt - now : 0
             return (
               <button
                 key={`${duration.index}-${duration.label}`}
                 type="button"
-                data-testid={`cook-timer-chip-${number}`}
+                data-testid={`cook-timer-chip-${number}${chip ? `-${chip + 1}` : ''}`}
                 aria-label={
                   mine
                     ? fmt(words.stopTimer, { step: number })
@@ -278,80 +279,149 @@ export function CookStepRow({
 }
 
 /**
- * Running timers, soonest first, fixed to the bottom of the window so they
- * stay in view while the cook scrolls. On a phone they float above the tabs
- * (`MobileDock`: 62 px, 20 px up), as `OutcomeBar` does. A finished one says
- * so and waits for OK.
+ * Running timers, soonest first, kept in view while the cook scrolls. On a
+ * phone they are fixed above the tabs (`MobileDock`: 62 px, 20 px up), as
+ * `OutcomeBar` does; from 768 px they stick to the bottom of the recipe's own
+ * column, so they line up with it beside the sidebar. A finished one says so
+ * and waits for OK.
+ *
+ * While a timer runs and the browser has not been asked, the dock offers a
+ * notification for a timer that ends in a background tab (APP-1827); after
+ * a no it says the tab title will tell instead.
  */
 export function CookTimerDock({
   timers,
   now,
   title,
   onStop,
+  announcement,
+  alerts,
+  onEnableAlerts,
+  onDeclineAlerts,
 }: {
   timers: readonly CookTimer[]
   now: number
   title: string
   onStop: (step: number) => void
+  announcement: string
+  alerts: CookAlerts
+  onEnableAlerts: () => void
+  onDeclineAlerts: () => void
 }) {
   const { messages } = useI18n()
   const words = messages.recipes.cook
-  if (!timers.length) return null
+  const sorted = timersBySoonest(timers)
+  const finished = sorted.filter((timer) => timer.endsAt <= now)
   return (
-    <div className="pointer-events-none fixed inset-x-0 z-30 px-3 pt-2 max-md:bottom-[calc(92px+env(safe-area-inset-bottom))] md:bottom-0 md:pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <section
-        aria-label={words.timers}
-        data-testid="cook-timer-dock"
-        className="pointer-events-auto mx-auto max-w-[560px] overflow-hidden rounded-[26px] border-[0.5px] border-[var(--hair)] bg-[var(--surface)] shadow-lg"
-      >
-        {timersBySoonest(timers).map((timer) => {
-          const left = timer.endsAt - now
-          const finished = left <= 0
-          return (
-            <div
-              key={timer.step}
-              className="flex min-h-[58px] items-center gap-3 py-1.5 pr-1.5 pl-[18px] [&+&]:border-t-[0.5px] [&+&]:border-[var(--hair)]"
-            >
-              <span
-                aria-hidden={!finished}
-                className="min-w-[74px] font-rounded text-title-2 font-bold tabular-nums"
+    <>
+      {/* Always in the page, so a screen reader hears a timer end: a live
+          region that appears with its text already in it is not read. */}
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+      {timers.length ? (
+        <div className="pointer-events-none z-30 px-3 pt-2 max-md:fixed max-md:inset-x-0 max-md:bottom-[calc(92px+env(safe-area-inset-bottom))] md:sticky md:bottom-0 md:px-0 md:pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <section
+            aria-label={words.timers}
+            data-testid="cook-timer-dock"
+            className="pointer-events-auto mx-auto max-w-[560px] overflow-hidden rounded-[26px] border-[0.5px] border-[var(--hair)] bg-[var(--surface)] shadow-lg"
+          >
+            {sorted.map((timer) => {
+              const left = timer.endsAt - now
+              const done = left <= 0
+              return (
+                <div
+                  key={timer.step}
+                  className="flex min-h-[58px] items-center gap-3 py-1.5 pr-1.5 pl-[18px] [&+&]:border-t-[0.5px] [&+&]:border-[var(--hair)]"
+                >
+                  <span
+                    aria-hidden={!done}
+                    className="min-w-[74px] font-rounded text-title-2 font-bold tabular-nums"
+                  >
+                    {done ? '0:00' : timerClock(left)}
+                  </span>
+                  <span className="min-w-0 flex-1 text-subhead">
+                    {done
+                      ? fmt(words.timerDone, { step: timer.step })
+                      : fmt(words.timerStep, { step: timer.step })}
+                    <small className="block truncate text-footnote text-[var(--muted)]">
+                      {title}
+                    </small>
+                  </span>
+                  {done ? (
+                    <button
+                      type="button"
+                      data-testid={`cook-timer-ok-${timer.step}`}
+                      onClick={() => onStop(timer.step)}
+                      className="min-h-11 rounded-[var(--radius-pill)] bg-[var(--accent)] px-[18px] text-subhead font-semibold text-[var(--on-accent)] hover:opacity-90"
+                    >
+                      {words.ok}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid={`cook-timer-stop-${timer.step}`}
+                      aria-label={fmt(words.stopTimer, { step: timer.step })}
+                      onClick={() => onStop(timer.step)}
+                      className="grid size-11 place-items-center rounded-[var(--radius-pill)] text-[var(--muted)] hover:bg-[var(--surface-2)]"
+                    >
+                      <X className="size-[18px]" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+            {alerts === 'ask' && finished.length < timers.length ? (
+              <div
+                data-testid="cook-alerts-ask"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t-[0.5px] border-[var(--hair)] py-1.5 pr-1.5 pl-[18px]"
               >
-                {finished ? '0:00' : timerClock(left)}
-              </span>
-              <span className="min-w-0 flex-1 text-subhead">
-                <span role={finished ? 'status' : undefined}>
-                  {finished
-                    ? fmt(words.timerDone, { step: timer.step })
-                    : fmt(words.timerStep, { step: timer.step })}
+                <span className="flex min-w-0 flex-1 basis-56 items-center gap-2 text-footnote text-[var(--muted)]">
+                  <Bell className="size-[15px] shrink-0" aria-hidden="true" />
+                  {words.alertsAsk}
                 </span>
-                <small className="block truncate text-footnote text-[var(--muted)]">
-                  {title}
-                </small>
-              </span>
-              {finished ? (
-                <button
-                  type="button"
-                  data-testid={`cook-timer-ok-${timer.step}`}
-                  onClick={() => onStop(timer.step)}
-                  className="min-h-11 rounded-[var(--radius-pill)] bg-[var(--accent)] px-[18px] text-subhead font-semibold text-[var(--on-accent)] hover:opacity-90"
-                >
-                  {words.ok}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  data-testid={`cook-timer-stop-${timer.step}`}
-                  aria-label={fmt(words.stopTimer, { step: timer.step })}
-                  onClick={() => onStop(timer.step)}
-                  className="grid size-11 place-items-center rounded-[var(--radius-pill)] text-[var(--muted)] hover:bg-[var(--surface-2)]"
-                >
-                  <X className="size-[18px]" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          )
-        })}
-      </section>
-    </div>
+                <span className="flex gap-1">
+                  <button
+                    type="button"
+                    data-testid="cook-alerts-not-now"
+                    onClick={onDeclineAlerts}
+                    className="min-h-11 rounded-[var(--radius-pill)] px-3 text-subhead text-[var(--muted)] hover:bg-[var(--surface-2)]"
+                  >
+                    {words.alertsNotNow}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="cook-alerts-on"
+                    onClick={onEnableAlerts}
+                    className="min-h-11 rounded-[var(--radius-pill)] bg-[var(--surface-2)] px-4 text-subhead font-semibold text-[var(--ink)] hover:bg-[var(--hair)]"
+                  >
+                    {words.alertsOn}
+                  </button>
+                </span>
+              </div>
+            ) : alerts === 'off' || alerts === 'declined' ? (
+              <div
+                data-testid="cook-alerts-off"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t-[0.5px] border-[var(--hair)] py-1.5 pr-1.5 pl-[18px]"
+              >
+                <p className="min-w-0 flex-1 basis-56 py-1 text-footnote text-[var(--muted)]">
+                  {words.alertsOff}
+                </p>
+                {alerts === 'declined' ? (
+                  <button
+                    type="button"
+                    data-testid="cook-alerts-on"
+                    onClick={onEnableAlerts}
+                    className="min-h-11 rounded-[var(--radius-pill)] bg-[var(--surface-2)] px-4 text-subhead font-semibold text-[var(--ink)] hover:bg-[var(--hair)]"
+                  >
+                    {words.alertsOn}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+        </div>
+      ) : null}
+    </>
   )
 }

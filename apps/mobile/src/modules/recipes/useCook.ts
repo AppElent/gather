@@ -8,6 +8,8 @@
  *
  * A timer starts at once. The notification that ends it in the background is
  * asked for and scheduled after, so iOS's question never delays the clock.
+ * Its id is written to the store as soon as it exists, so Stop can cancel it
+ * even when the screen closed while iOS was asking (APP-1827).
  */
 import {
   type CookMultiplier,
@@ -16,10 +18,11 @@ import {
   isEmptyCookState,
   readCookState,
   toggleDone,
+  withNotificationId,
   writeCookState,
 } from '@gather/core/recipe-cooking'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Platform } from 'react-native'
+import { AccessibilityInfo, Platform } from 'react-native'
 import {
   cancelCookTimer,
   scheduleCookTimer,
@@ -42,7 +45,10 @@ export interface Cook {
   toggle: (key: string) => void
   startTimer: (step: number, label: string, seconds: number) => void
   stopTimer: (step: number) => void
-  /** iOS refused notifications, so a timer ends only in the app. */
+  /**
+   * A timer ends only in the app: iOS refused notifications, or the person
+   * said "Not now" when a timer asked.
+   */
   notificationsOff: boolean
 }
 
@@ -53,6 +59,8 @@ export function useCook(recipe: {
 }): Cook {
   const { t } = useI18n()
   const { ask, permission } = usePushPermission()
+  // A timer asked and got no yes ("Not now", or no answer to give).
+  const [refused, setRefused] = useState(false)
   const key = cookStateKey(recipe.id)
   const [state, setState] = useState(() =>
     readCookState(readPreference(key), Date.now()),
@@ -62,11 +70,16 @@ export function useCook(recipe: {
   // recipe's own state before anything is written under it.
   const [loaded, setLoaded] = useState(state)
   const [loadedKey, setLoadedKey] = useState(key)
+  // Steps whose timer has run out here; one that ended while the recipe
+  // was closed is never buzzed or announced.
+  const ended = useRef(endedSteps(state))
   if (loadedKey !== key) {
     const read = readCookState(readPreference(key), Date.now())
     setLoadedKey(key)
     setLoaded(read)
     setState(read)
+    // The other recipe's timers that ended while it was closed stay quiet.
+    ended.current = endedSteps(read)
   }
   const [now, setNow] = useState(Date.now)
   const latest = useRef(state)
@@ -87,22 +100,18 @@ export function useCook(recipe: {
     return () => clearInterval(id)
   }, [running])
 
-  // A buzz when a timer runs out on screen; not for one that ended while
-  // the recipe was closed.
-  const ended = useRef(
-    new Set(
-      state.timers
-        .filter((timer) => timer.endsAt <= Date.now())
-        .map((timer) => timer.step),
-    ),
-  )
+  // A buzz, and a word for VoiceOver, when a timer runs out on screen; not
+  // for one that ended while the recipe was closed.
   useEffect(() => {
     for (const timer of state.timers) {
       if (timer.endsAt > now || ended.current.has(timer.step)) continue
       ended.current.add(timer.step)
       haptics.itemCompleted()
+      AccessibilityInfo.announceForAccessibility(
+        fmt(t.recipes.cook.timerDone, { step: timer.step }),
+      )
     }
-  }, [now, state.timers])
+  }, [now, state.timers, t])
 
   const setServings = useCallback((servings: number | undefined) => {
     haptics.selectionChanged()
@@ -156,6 +165,7 @@ export function useCook(recipe: {
       if (Platform.OS !== 'ios') return
       void (async () => {
         const allowed = await ask('timer').catch(() => false)
+        if (!allowed) setRefused(true)
         const left = (endsAt - Date.now()) / 1000
         if (!allowed || left < 1) return
         const notificationId = await scheduleCookTimer({
@@ -166,25 +176,28 @@ export function useCook(recipe: {
           recipeId: recipe.id,
         })
         if (!notificationId) return
+        const timer = { step, endsAt }
         // Stopped while iOS was asking: the notification goes too.
-        const live = latest.current.timers.some(
-          (timer) => timer.step === step && timer.endsAt === endsAt,
-        )
-        if (!live) {
+        if (!withNotificationId(latest.current, timer, notificationId)) {
           void cancelCookTimer(notificationId)
           return
         }
-        setState((current) => ({
-          ...current,
-          timers: current.timers.map((timer) =>
-            timer.step === step && timer.endsAt === endsAt
-              ? { ...timer, notificationId }
-              : timer,
-          ),
-        }))
+        // Straight to the store as well as to the screen: if the recipe
+        // closed while iOS was asking, the screen's write never happens and
+        // a later Stop would find no id to cancel.
+        const stored = withNotificationId(
+          readCookState(readPreference(key), Date.now()),
+          timer,
+          notificationId,
+        )
+        if (stored) writePreference(key, writeCookState(stored, Date.now()))
+        setState(
+          (current) =>
+            withNotificationId(current, timer, notificationId) ?? current,
+        )
       })()
     },
-    [ask, recipe.groupSlug, recipe.id, recipe.title, words],
+    [ask, key, recipe.groupSlug, recipe.id, recipe.title, words],
   )
 
   return {
@@ -195,6 +208,18 @@ export function useCook(recipe: {
     toggle,
     startTimer,
     stopTimer,
-    notificationsOff: Platform.OS === 'ios' && permission === 'denied',
+    notificationsOff:
+      Platform.OS === 'ios' &&
+      permission !== 'granted' &&
+      (permission === 'denied' || refused),
   }
+}
+
+/** The steps whose timers have already run out. */
+function endedSteps(state: CookState): Set<number> {
+  return new Set(
+    state.timers
+      .filter((timer) => timer.endsAt <= Date.now())
+      .map((timer) => timer.step),
+  )
 }

@@ -40,6 +40,8 @@ const state = vi.hoisted(() => ({
   ask: vi.fn(),
   schedule: vi.fn(),
   cancel: vi.fn(),
+  announce: vi.fn(),
+  permission: 'granted' as string,
   sheet: null as Record<string, unknown> | null,
 }))
 
@@ -72,6 +74,7 @@ vi.mock('react-native', async () => {
       ),
     StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 },
     Platform: { OS: 'ios' },
+    AccessibilityInfo: { announceForAccessibility: state.announce },
     Linking: { openSettings: async () => {} },
   }
 })
@@ -161,7 +164,7 @@ vi.mock('../../prefs/localPreference', () => ({
   clearPreference: (key: string) => state.prefs.delete(key),
 }))
 vi.mock('../../features/notifications/use-push-permission', () => ({
-  usePushPermission: () => ({ ask: state.ask, permission: 'granted' }),
+  usePushPermission: () => ({ ask: state.ask, permission: state.permission }),
 }))
 vi.mock('../../features/notifications/cook-timer', () => ({
   scheduleCookTimer: state.schedule,
@@ -229,6 +232,8 @@ beforeEach(() => {
   state.mutations = []
   state.sheet = null
   state.ask.mockReset().mockResolvedValue(true)
+  state.announce.mockReset()
+  state.permission = 'granted'
   state.schedule.mockReset().mockResolvedValue('notification-1')
   state.cancel.mockReset()
 })
@@ -408,23 +413,72 @@ describe('Cooking from the recipe page', () => {
   })
 
   test("a step's other duration replaces its timer and cancels the first notification", async () => {
-    state.recipe = { ...SHAKSHUKA, steps: ['Bak 1 uur en 30 minuten.'] }
+    state.recipe = { ...SHAKSHUKA, steps: ['Bak 1 uur, dan nog 30 minuten.'] }
     state.schedule
       .mockResolvedValueOnce('notification-1')
       .mockResolvedValueOnce('notification-2')
     view = mount(<RecipeScreen />)
-    const chips = () =>
-      view?.container.querySelectorAll<HTMLElement>(
-        '[data-testid="cook-timer-chip-1"]',
-      ) ?? []
-    act(() => chips()[0]?.click())
+    act(() => byTestId('cook-timer-chip-1').click())
     await settle()
-    act(() => chips()[1]?.click())
+    act(() => byTestId('cook-timer-chip-1-2').click())
     await settle()
 
     expect(state.cancel).toHaveBeenCalledWith('notification-1')
     expect(state.schedule).toHaveBeenCalledTimes(2)
     expect(Math.round(state.schedule.mock.calls[1][0].seconds)).toBe(1800)
+  })
+
+  test('the notification id is kept when the recipe closes while iOS asks', async () => {
+    let answer: (allowed: boolean) => void = () => {}
+    state.ask.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        answer = resolve
+      }),
+    )
+    state.schedule.mockResolvedValueOnce('notification-1')
+    view = mount(<RecipeScreen />)
+    act(() => byTestId('cook-timer-chip-2').click())
+    view.unmount()
+    view = undefined
+    answer(true)
+    await settle()
+
+    const stored = JSON.parse(
+      state.prefs.get('gather:recipes:cook:recipe-1') ?? '{}',
+    )
+    expect(stored.timers).toMatchObject([
+      { step: 2, notificationId: 'notification-1' },
+    ])
+    // Opened again, Stop cancels it.
+    view = mount(<RecipeScreen />)
+    act(() => byTestId('cook-timer-stop-2').click())
+    expect(state.cancel).toHaveBeenCalledWith('notification-1')
+  })
+
+  test('after "Not now" the dock says the timer ends only in the app', async () => {
+    state.permission = 'undetermined'
+    state.ask.mockResolvedValueOnce(false)
+    view = mount(<RecipeScreen />)
+    act(() => byTestId('cook-timer-chip-1').click())
+    await settle()
+    expect(state.schedule).not.toHaveBeenCalled()
+    expect(byTestId('cook-timer-dock').textContent).toContain(
+      'Meldingen staan uit',
+    )
+  })
+
+  test('VoiceOver hears a timer end on screen', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      view = mount(<RecipeScreen />)
+      act(() => byTestId('cook-timer-chip-1').click())
+      await act(async () => {
+        vi.advanceTimersByTime(600_000)
+      })
+      expect(state.announce).toHaveBeenCalledWith('Stap 1 is klaar')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test('Add to groceries starts at the chosen servings', () => {

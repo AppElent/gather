@@ -230,6 +230,15 @@ export const recipes = {
     /** Phone-only: iOS refused notifications. */
     notificationsOff:
       'Notifications are off. Keep Gather open to see the timer end.',
+    /** Web: in the timer dock, before the browser's own question, once. */
+    alertsAsk: 'Get a notification when a timer ends in another tab?',
+    alertsOn: 'Turn on',
+    alertsNotNow: 'Not now',
+    /** Web: notifications refused or declined; the tab title still says so. */
+    alertsOff:
+      'Notifications are off. This tab’s title shows when a timer ends.',
+    /** Web: the tab title while a finished timer waits in a background tab. */
+    tabTitleDone: '⏰ Step {step} is done',
   },
 
   sharing: {

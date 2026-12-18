@@ -18,6 +18,8 @@ const { count, size, warnings } = await generateSW({
   navigateFallbackDenylist: [/^\/api\//, /^\/convex\//],
   skipWaiting: true,
   clientsClaim: true,
+  // A recipe timer's notification click (APP-1827).
+  importScripts: ['/sw-notifications.js'],
   // No public maps in the shipped artifact (Sentry standard).
   sourcemap: false,
 })

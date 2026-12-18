@@ -76,7 +76,7 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
   const { locale, messages } = useI18n()
   const errorText = useErrorMessage()
   const { detail, form } = messages.recipes
-  const cook = useCook(recipeId)
+  const cook = useCook(recipeId, recipe?.title ?? '')
   const number = useMemo(
     () => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
     [locale],
@@ -483,10 +483,24 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
         now={cook.now}
         title={recipe.title}
         onStop={cook.stopTimer}
+        announcement={cook.announcement}
+        alerts={cook.alerts}
+        onEnableAlerts={cook.enableAlerts}
+        onDeclineAlerts={cook.declineAlerts}
       />
-      {/* Room under the last step, so the dock covers nothing. */}
+      {/* Room under the last step, so the phone-width dock covers nothing.
+          From 768 px the dock is sticky and takes its own room. */}
       {cook.state.timers.length ? (
-        <div aria-hidden="true" style={{ height: cook.state.timers.length * 60 + 24 }} />
+        <div
+          aria-hidden="true"
+          className="md:hidden"
+          style={{
+            height:
+              cook.state.timers.length * 60 +
+              24 +
+              (cook.alerts === 'unsupported' || cook.alerts === 'on' ? 0 : 80),
+          }}
+        />
       ) : null}
     </article>
   )
