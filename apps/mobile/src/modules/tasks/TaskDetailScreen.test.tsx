@@ -25,10 +25,14 @@ vi.mock('react-native', async () => {
   type Props = Record<string, unknown> & { children?: ReactNode }
   const dom =
     (tag: string) =>
-    ({ children, testID, onPress }: Props) =>
+    ({ children, testID, onPress, disabled }: Props) =>
       h(
         tag,
-        { 'data-testid': testID as string | undefined, onClick: onPress },
+        {
+          'data-testid': testID as string | undefined,
+          onClick: disabled ? undefined : onPress,
+          'aria-disabled': disabled ? 'true' : undefined,
+        },
         children,
       )
   return {
@@ -205,5 +209,15 @@ describe('the Time row (APP-1259)', () => {
       expect(timeRow(view)).toBeNull()
       view.unmount()
     }
+  })
+
+  test('a time read from a list Gather cannot write is shown, switched off', () => {
+    state.task = { dueDate: '2026-11-26', dueTime: '09:30' }
+    state.list = { provider: 'notion', writable: false }
+    const view = mount(<TaskDetail taskId="a" />)
+    const row = timeRow(view)
+    expect(row?.textContent).toContain('09:30')
+    expect(row?.getAttribute('aria-disabled')).toBe('true')
+    view.unmount()
   })
 })

@@ -163,6 +163,9 @@ export function TaskDetail({
   const timeable = Boolean(
     task.dueDate && list?.writable && !list.grocery,
   )
+  // A time read from a list Gather cannot write (Notion) is still shown,
+  // with the row switched off.
+  const showTime = timeable || Boolean(task.dueDate && task.dueTime)
   const canRepeat = Boolean(list?.writable && list.provider === 'local')
   // A subtask repeats with its parent, never on its own (APP-304).
   const subtask = Boolean(task.parentTaskId)
@@ -269,7 +272,7 @@ export function TaskDetail({
             disabled={!writable}
             onPress={() => open('due')}
           />
-          {timeable ? (
+          {showTime ? (
             <PropertyRow
               testID="detail-due-time"
               icon={
@@ -282,6 +285,7 @@ export function TaskDetail({
               label={t.tasks.task.dueTime.label}
               value={task.dueTime ?? t.tasks.task.dueTime.add}
               danger={overdue && Boolean(task.dueTime)}
+              disabled={!timeable}
               onPress={() => open('dueTime')}
             />
           ) : null}
