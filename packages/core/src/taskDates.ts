@@ -119,3 +119,18 @@ export function dueLabel(
     month: 'short',
   })
 }
+
+/**
+ * A due date with its time, when it has one (APP-1259): `Today 14:00`,
+ * `Thu 09:30`, `24 Dec`. The time is `HH:MM` as stored, on the Group's clock.
+ */
+export function dueLabelWithTime(
+  due: string,
+  dueTime: string | undefined,
+  today: string,
+  locale: string,
+  words: { today: string; tomorrow: string },
+): string {
+  const day = dueLabel(due, today, locale, words)
+  return dueTime ? `${day} ${dueTime}` : day
+}

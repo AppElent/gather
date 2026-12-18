@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { clockIn } from './civilDate'
-import { byDue, isDueTime, isOverdue, nowIn, taskOverdue } from './taskDates'
+import { byDue, dueLabelWithTime, isDueTime, isOverdue, nowIn, taskOverdue } from './taskDates'
 import { dueClock, isAtDue } from './taskReminders'
 
 describe('isOverdue (APP-1259)', () => {
@@ -88,5 +88,17 @@ describe('At due time', () => {
     const nine = { date: '2026-12-18', time: '09:00', timeZone: 'Europe/Amsterdam' }
     expect(isAtDue(nine, due, 'Europe/Amsterdam')).toBe(false)
     expect(isAtDue(nine, { dueDate: '2026-12-18' }, 'Europe/Amsterdam')).toBe(false)
+  })
+})
+
+describe('dueLabelWithTime', () => {
+  const words = { today: 'Today', tomorrow: 'Tomorrow' }
+  it('adds the time after the day, and nothing for an all-day task', () => {
+    expect(dueLabelWithTime('2026-12-18', '14:00', '2026-12-18', 'en', words)).toBe(
+      'Today 14:00',
+    )
+    expect(dueLabelWithTime('2026-12-19', undefined, '2026-12-18', 'en', words)).toBe(
+      'Tomorrow',
+    )
   })
 })
