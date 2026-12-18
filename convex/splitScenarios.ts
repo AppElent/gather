@@ -16,7 +16,7 @@
  * quietly stop being the thing that was saved.
  *
  * Retiring (APP-328, ADR-0048): every saved split is also a closed pot
- * (`savedSplitPot`, `maintenance:migrateSplitScenarios`), and `save` makes
+ * (`savedSplitPot`, `migrations:migrateSplitScenarios`), and `save` makes
  * that pot at once. These functions stay for the web's calculator and for
  * installed phones until the OTA without `SplitScreen`; then the table goes
  * (docs/migrations/README.md).

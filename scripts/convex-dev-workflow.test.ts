@@ -359,3 +359,66 @@ it('names the series when the first status call stalls', () => {
   expect(result.stdout).toMatch(/::error::.*migrations:runAll/)
   expect(readFileSync(summary, 'utf8')).toContain('migrations:runAll')
 })
+
+it('puts an invalid status response in the run summary too', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'invalid-migrations-'))
+  const summary = join(dir, 'summary.md')
+  writeFileSync(join(dir, 'pnpm'), `#!/usr/bin/env bash\necho '{"private":1}'\n`, {
+    mode: 0o755,
+  })
+  const result = run(read('scripts/run-migrations.sh'), {
+    PATH: `${dir}:${process.env.PATH}`,
+    RUNNER_TEMP: dir,
+    GITHUB_STEP_SUMMARY: summary,
+  })
+  expect(result.status).toBe(1)
+  const report = readFileSync(summary, 'utf8')
+  expect(report).toContain('Invalid migrations:status response')
+  expect(report + result.stdout).not.toContain('private')
+})
+
+describe('migration counts', () => {
+  const statusStub = (report: string) => `#!/usr/bin/env bash
+case "$4" in
+  migrations:runAll) touch "$RUNNER_TEMP/started" ;;
+  migrations:status)
+    state=unknown
+    if [ -f "$RUNNER_TEMP/started" ]; then state=success; fi
+    echo '[{"name":"migrations:backfillExample","state":"'"$state"'","processed":3,"isDone":true}]' ;;
+  migrations:report) ${report} ;;
+  *) exit 9 ;;
+esac
+`
+  function deploy(report: string) {
+    const dir = mkdtempSync(join(tmpdir(), 'migration-counts-'))
+    const summary = join(dir, 'summary.md')
+    writeFileSync(join(dir, 'pnpm'), statusStub(report), { mode: 0o755 })
+    const result = run(read('scripts/run-migrations.sh'), {
+      PATH: `${dir}:${process.env.PATH}`,
+      RUNNER_TEMP: dir,
+      GITHUB_STEP_SUMMARY: summary,
+      MIGRATION_POLL: '0',
+    })
+    return { result, summary: readFileSync(summary, 'utf8') }
+  }
+
+  it('adds the report under the series once it is complete', () => {
+    const { result, summary } = deploy(
+      `echo '[{"migration":"migrations:backfillExample","count":"ambiguous","value":2}]'`,
+    )
+    expect(result.status, result.stderr).toBe(0)
+    expect(summary).toContain('| migrations:backfillExample | success | 3 |')
+    expect(summary).toContain('| migrations:backfillExample | ambiguous | 2 |')
+  })
+
+  it.each([
+    ['fails', 'echo private; exit 1'],
+    ['answers something else', `echo '[{"migration":"private"}]'`],
+  ])('warns and lets the deploy go on when the report %s', (_case, report) => {
+    const { result, summary } = deploy(report)
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout).toContain('::warning::Could not read migrations:report')
+    expect(summary).toContain('Could not read migrations:report')
+    expect(summary + result.stdout).not.toContain('private')
+  })
+})

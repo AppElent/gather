@@ -1,5 +1,6 @@
 import type { WithoutSystemFields } from 'convex/server'
 import { convexTest } from 'convex-test'
+import type { internal } from '../convex/_generated/api'
 import type { Doc, Id } from '../convex/_generated/dataModel'
 import type { MutationCtx } from '../convex/_generated/server'
 import { noteSearchText } from '../convex/lib/noteSearch'
@@ -33,6 +34,37 @@ export function testConvex() {
 /** The same, refusing what is over Convex's limits for one function. */
 export function testConvexWithLimits() {
   return convexTest({ schema, modules, transactionLimits: true })
+}
+
+/**
+ * Runs one migration of `convex/migrations.ts` over its whole table, a batch
+ * at a time, as the deploy's `runAll` series does without the scheduler, and
+ * answers how many rows it read. Run it twice to show a second run changes
+ * nothing.
+ */
+export async function runMigration(
+  t: ReturnType<typeof testConvex>,
+  migration: typeof internal.migrations.backfillDoneAt,
+  batchSize?: number,
+) {
+  let cursor: string | null = null
+  let processed = 0
+  for (;;) {
+    const batch: {
+      continueCursor: string
+      isDone: boolean
+      processed: number
+    } | void = await t.mutation(migration, {
+      cursor,
+      dryRun: false,
+      oneBatchOnly: true,
+      batchSize,
+    })
+    if (!batch) throw new Error('A migration batch answers its progress.')
+    processed += batch.processed
+    if (batch.isDone) return processed
+    cursor = batch.continueCursor
+  }
 }
 
 /** The people tests act as: `t.withIdentity(alice)`. */

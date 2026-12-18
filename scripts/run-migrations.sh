@@ -25,7 +25,7 @@ status() {
     (.name | type == "string" and length > 0) and
     (.state | type == "string") and (.processed | type == "number") and
     (.state != "success" or .isDone == true)))' "$out" > /dev/null 2>&1 || {
-    echo "::error::Invalid migrations:status response for $series."
+    echo "::error::Invalid migrations:status response for $series." | tee -a "$GITHUB_STEP_SUMMARY"
     exit 1
   }
 }
@@ -37,6 +37,27 @@ report() {
     echo "| --- | --- | --- |"
     jq -r '.[] | "| \(.name) | \(.state) | \(.processed) |"' "$out"
   } >> "$GITHUB_STEP_SUMMARY"
+}
+# The counts migrations:report adds under the table, which a batch cannot
+# write here. Only counts the series is done with, so a failure warns and
+# leaves the deploy to go on.
+counts() {
+  local file="$RUNNER_TEMP/migration-counts.json"
+  if ! convex_run migrations:report > "$file" 2>/dev/null ||
+    ! jq -es 'length == 1 and (.[0] | type == "array" and all(.[];
+      (.migration | type == "string") and (.count | type == "string") and
+      (.value | type == "number")))' "$file" > /dev/null 2>&1; then
+    echo "::warning::Could not read migrations:report. Rerun this workflow before the next daily prune to publish its counts." | tee -a "$GITHUB_STEP_SUMMARY"
+    return 0
+  fi
+  if jq -e 'length > 0' "$file" > /dev/null; then
+    {
+      echo
+      echo "| Migration | Count | Value |"
+      echo "| --- | --- | --- |"
+      jq -r '.[] | "| \(.migration) | \(.count) | \(.value) |"' "$file"
+    } >> "$GITHUB_STEP_SUMMARY"
+  fi
 }
 # Each failed or canceled migration, as "name state", whose
 # entry is (stale) or is not (current) what it was before runAll.
@@ -84,6 +105,7 @@ while :; do
   open=$(jq -r '[.[] | select(.state != "success") | .name] | join(", ")' "$out")
   if [ -z "$open" ] && [ "$SECONDS" -lt "$deadline" ]; then
     report
+    counts
     echo "Every migration is complete."
     break
   fi

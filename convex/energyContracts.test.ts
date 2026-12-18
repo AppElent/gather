@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { alice, bob, carol } from '../test/convexHarness'
+import { alice, bob, carol, runMigration } from '../test/convexHarness'
 import {
   DYNAMIC_TERMS,
   FIXED_TERMS,
@@ -328,7 +328,7 @@ describe('list', () => {
 })
 
 describe('backfillExportCreditCharge (APP-634)', () => {
-  test('splits each old fee by its sign, dry first, and leaves split contracts alone', async () => {
+  test('splits each old fee by its sign, leaves split contracts alone, and changes nothing the second time', async () => {
     const { t, homeId, siteId } = await seedSite()
     const ids = await t.run(async (ctx) => ({
       earns: await insertContract(ctx, homeId, siteId, {
@@ -352,25 +352,15 @@ describe('backfillExportCreditCharge (APP-634)', () => {
         exportChargeEurPerKwh: 0.115,
       }),
     }))
-    const run = internal.maintenance.backfillExportCreditCharge
-
-    const dry = await t.mutation(run, {})
-    expect(dry).toMatchObject({ apply: false, scanned: 4, missing: 3, more: false })
+    const contracts = () =>
+      t.run((ctx) => ctx.db.query('energyContracts').collect())
     const untouched = await t.run((ctx) => ctx.db.get(ids.earns))
     expect(untouched?.exportCreditEurPerKwh).toBeUndefined()
 
-    // Pages by cursor.
-    let cursor: string | null = null
-    let more = true
-    while (more) {
-      const page: { more: boolean; cursor: string } = await t.mutation(run, {
-        apply: true,
-        cursor,
-        batch: 2,
-      })
-      more = page.more
-      cursor = page.cursor
-    }
+    // Two rows a batch, so the run resumes from its cursor.
+    expect(
+      await runMigration(t, internal.migrations.backfillExportCreditCharge, 2),
+    ).toBe(4)
 
     const rows = await t.run(async (ctx) => ({
       earns: await ctx.db.get(ids.earns),
@@ -397,6 +387,8 @@ describe('backfillExportCreditCharge (APP-634)', () => {
       exportCreditEurPerKwh: 0.07,
       exportChargeEurPerKwh: 0.115,
     })
-    expect(await t.mutation(run, {})).toMatchObject({ missing: 0 })
+    const once = await contracts()
+    await runMigration(t, internal.migrations.backfillExportCreditCharge)
+    expect(await contracts()).toEqual(once)
   })
 })
