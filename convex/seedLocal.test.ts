@@ -99,10 +99,16 @@ describe('hourly energy', () => {
     expect(left).toEqual([null, null])
   })
 
-  // A few months, as each one reads slowly here: the first meter reading, a
-  // summer of typed readings, the first hour of the grid, two that were empty
-  // while the hours had a gap, and now.
-  test('leaves no month of the Sample household empty (APP-1422)', { timeout: SEED_MS }, async () => {
+  // A few months, as each one reads slowly here (every index range scans the
+  // whole table), and two to a test so each stays well within its limit on CI
+  // (APP-1776): the first meter reading and a summer of typed readings, the
+  // first hour of the grid and now, and two that were empty while the hours
+  // had a gap.
+  test.for([
+    ['2025-01', '2025-06'],
+    ['2025-11', '2026-12'],
+    ['2026-03', '2026-07'],
+  ])('leaves no month of the Sample household empty (APP-1422): %s, %s', { timeout: SEED_MS }, async (months) => {
     vi.stubEnv('CONVEX_CLOUD_URL', LOCAL)
     const t = testConvexWithLimits()
     const { groupSlug } = await t.mutation(api.seed.seedLocal, {})
@@ -113,14 +119,7 @@ describe('hourly energy', () => {
       if (!owner) throw new Error('no Sample household')
       return owner.clerkId
     })
-    for (const month of [
-      '2025-01',
-      '2025-06',
-      '2025-11',
-      '2026-03',
-      '2026-07',
-      '2026-12',
-    ]) {
+    for (const month of months) {
       const usage = await t
         .withIdentity({ subject })
         .query(api.energyUsage.month, { groupSlug, month, today: '2026-12-09' })
