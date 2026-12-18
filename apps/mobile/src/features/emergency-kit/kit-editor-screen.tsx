@@ -621,14 +621,14 @@ function Form({
 }
 export function KitEditorScreen() {
   return (
-    <KitPage>
+    <KitPage fields>
       {(data, today) => <Form data={data} today={today} settings={false} />}
     </KitPage>
   )
 }
 export function KitSettingsScreen() {
   return (
-    <KitPage>
+    <KitPage fields>
       {(data, today) => <Form data={data} today={today} settings />}
     </KitPage>
   )
