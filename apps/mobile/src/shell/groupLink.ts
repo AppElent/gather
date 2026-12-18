@@ -50,6 +50,9 @@ export function nativeDestinationForGroupLink(
     }
   if (record?.type === 'mealPlannerDay')
     return { pathname: '/all/meal-planner', params: { day: record.day } }
+  // A Home Screen widget's list (APP-1256): Groceries opens on the list this
+  // phone last used, the one the widget shows.
+  if (record?.type === 'groceries') return '/all/groceries'
   return null
 }
 

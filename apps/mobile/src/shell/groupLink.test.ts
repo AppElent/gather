@@ -32,6 +32,7 @@ describe('nativeDestinationForGroupLink', () => {
     expect(
       nativeDestinationForGroupLink(['meal-planner', '2026-12-08']),
     ).toEqual({ pathname: '/all/meal-planner', params: { day: '2026-12-08' } })
+    expect(nativeDestinationForGroupLink(['groceries'])).toBe('/all/groceries')
   })
 
   // An old `/g/<slug>/…` link's Module and All addresses are retired (APP-81).
@@ -52,6 +53,7 @@ describe('nativeDestinationForGroupLink', () => {
     [['meal-planner', 'next-week']],
     [['energy', 'prices']],
     [['energy', 'prices', 'tomorrow']],
+    [['groceries', 'list1']],
   ])('refuses %j, so the Group is left alone', (segments) => {
     expect(nativeDestinationForGroupLink(segments)).toBeNull()
   })

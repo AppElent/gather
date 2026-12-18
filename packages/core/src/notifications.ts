@@ -103,6 +103,8 @@ export type NotificationTarget =
   | { type: 'recipe'; id: string }
   /** The Meal planner on this day: tonight without a recipe (APP-1261). */
   | { type: 'mealPlannerDay'; day: string }
+  /** Groceries, on the list this phone last used: a Home Screen widget (APP-1256). */
+  | { type: 'groceries' }
 
 /** Convex ids, and nothing a path segment could be confused by. */
 const RECORD_ID = /^[a-z0-9]{1,64}$/i
@@ -127,6 +129,8 @@ export function notificationPath(
       return `/g/${slug}/recipes/${target.id}`
     case 'mealPlannerDay':
       return `/g/${slug}/meal-planner/${target.day}`
+    case 'groceries':
+      return `/g/${slug}/groceries`
     case 'task':
       return `/g/${slug}/tasks/task/${target.id}`
     case 'event':
@@ -142,6 +146,7 @@ export function recordOfSegments(
   segments: readonly string[],
 ): NotificationTarget | null {
   const [first, second, third] = segments
+  if (segments.length === 1 && first === 'groceries') return { type: 'groceries' }
   if (
     segments.length === 3 &&
     first === 'emergency-kit' &&
