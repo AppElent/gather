@@ -66,7 +66,8 @@ Once the series is complete the step adds the counts `migrations:report`
 answers, such as the channels a backfill left without an asset, as a second
 table: counts and ids only, read straight after the migrations and so before
 the next daily prune. A failed report only warns; rerun the workflow to publish
-it.
+it. A report that fails again reads too much for one query; the migration's
+row in [active migrations](../migrations/README.md) names the hand step.
 
 With nothing in the series the step says so in the summary and starts nothing.
 

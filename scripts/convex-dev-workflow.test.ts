@@ -418,6 +418,7 @@ esac
     const { result, summary } = deploy(report)
     expect(result.status, result.stderr).toBe(0)
     expect(result.stdout).toContain('::warning::Could not read migrations:report')
+    expect(result.stdout).toContain('docs/migrations/README.md')
     expect(summary).toContain('Could not read migrations:report')
     expect(summary + result.stdout).not.toContain('private')
   })
