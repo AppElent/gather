@@ -134,8 +134,18 @@ export function MealPlannerScreen() {
     restInset.current = Math.max(restInset.current, headerHeight)
   const viewport = useRef(screenSize.height)
   // A jump that collapses the large title moves the content by the title's
-  // height; the first scroll event after it puts the day back.
+  // height; the first scroll event after it puts the day back. Should that
+  // event come before the collapse, the header's new height runs the reveal
+  // again.
   const settling = useRef<number | null>(null)
+  // The day a link opened on, kept in view until the reader scrolls or turns
+  // the week: the header reports its full height only after the days are
+  // laid out, and each new height runs the reveal again.
+  const reveal = useRef<{ top: number; bottom: number } | null>(null)
+  const stopReveal = useCallback(() => {
+    reveal.current = null
+    settling.current = null
+  }, [])
   const tile = moduleTile('meal-planner')
   // Eten vanavond opens the planner on tonight (APP-1261): that day's week,
   // scrolled to the day once it is laid out. Home's Tonight adds the meal,
@@ -198,8 +208,12 @@ export function MealPlannerScreen() {
   )
 
   const goWeek = useCallback(
-    (step: number) => setWeekStart((start) => addDays(start, step * 7)),
-    [setWeekStart],
+    (step: number) => {
+      // The revealed day belongs to the week being left.
+      stopReveal()
+      setWeekStart((start) => addDays(start, step * 7))
+    },
+    [setWeekStart, stopReveal],
   )
   // A fling across the week turns it, like the round buttons. Vertical
   // scrolling is untouched: a fling only fires on a horizontal flick.
@@ -224,9 +238,6 @@ export function MealPlannerScreen() {
   // over the screen, because the inset list clips what leaves its corners.
   const rootRef = useRef<HostInstance>(null)
   const scrollRef = useRef<ScrollView>(null)
-  // The day a link opened on, kept in view until the reader scrolls: the
-  // header reports its full height only after the days are laid out.
-  const reveal = useRef<{ top: number; bottom: number } | null>(null)
   const revealed = useRef(false)
   const revealDay = () => {
     const day = reveal.current
@@ -430,8 +441,7 @@ export function MealPlannerScreen() {
     else if (outcome.count === 0) showToast({ message: words.plan.nothingFits })
     else {
       closeProposal()
-      reveal.current = null
-      settling.current = null
+      stopReveal()
       scrollRef.current?.scrollTo({ y: -restInset.current, animated: true })
     }
   }
@@ -497,10 +507,8 @@ export function MealPlannerScreen() {
             if (Math.abs(event.nativeEvent.contentOffset.y - target) > 1)
               scrollRef.current?.scrollTo({ y: target, animated: false })
           }}
-          onScrollBeginDrag={() => {
-            reveal.current = null
-            settling.current = null
-          }}
+          onScrollBeginDrag={stopReveal}
+          onScrollToTop={stopReveal}
           onLayout={(event) => {
             viewport.current = event.nativeEvent.layout.height
           }}
