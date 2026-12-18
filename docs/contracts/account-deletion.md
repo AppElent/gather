@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing Group deletion, account deletion, or any table a Group owns.
-version: 3.10.0
+version: 3.11.0
 status: current
 ---
 
@@ -129,8 +129,7 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   (`convex/lib/purgePage.ts`), then one shared Group per step, and the `users`
   row goes in the step that leaves nothing (APP-843). A `cascade.purgeAccount`
   step that failed is run again by hand with its own arguments and goes on from
-  there, unless one shared Group alone is over the limit; without its
-  `groupIds`, the solo Groups in them would be left, not destroyed. Queued push
+  there, unless one shared Group alone is over the limit. Queued push
   notifications have their scheduled jobs cancelled with them (`cancelJob` in
   `convex/lib/notifications.ts`).
   [Data export](data-export.md) reads the same tables, and its registry fails
@@ -201,13 +200,14 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   resolves a membership first. A step stops when the Group is gone or the
   person is a Member of it again, since what names them then names a
   Member. A step that failed is run again by hand with its own arguments.
-- **Shared is read again when the purge reaches the Group** (APP-882). The
-  solo and shared Groups are split when the purge starts; by the time a
-  shared one's step runs, everybody else in it may be gone or being deleted
-  too, or it may have been made since. Then it has no Member left to leave
-  it to, so the step destroys it instead. A Member being deleted does not
-  count as staying anywhere: not here, and not in `groups.exitsFor`, so the
-  last live Member may delete the Group.
+- **Who else is in a Group is read again when the purge reaches it** (APP-882,
+  APP-1143). The solo and shared Groups are split when the purge starts. If
+  somebody joined a solo one before its step, it is kept and left like any
+  shared Group. By the time a shared one's step runs, everybody else in it may
+  be gone or being deleted too, or it may have been made since. In those cases
+  it has no Member left to leave it to, so the step destroys it instead. A
+  Member being deleted does not count as staying anywhere: not here, and not in
+  `groups.exitsFor`, so the last live Member may delete the Group.
 - **A shared Group keeps an admin** (APP-938). `leaveGroup` refuses the only
   admin (`only-admin`); account deletion cannot be refused for that, so when
   the person going is the Group's only admin, the longest-standing Member

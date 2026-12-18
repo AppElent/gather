@@ -439,3 +439,76 @@ describe('a Group whose only admin deletes their account (APP-938)', () => {
     })
   })
 })
+
+describe('a solo Group somebody joins while the purge runs (APP-1143)', () => {
+  async function twoSoloGroups() {
+    const { t, aliceId, bobId } = await people()
+    const [first, second] = await t.run(async (ctx) => {
+      const ids: Id<'groups'>[] = []
+      for (const slug of ['first', 'second']) {
+        const groupId = await seedGroup(ctx, {
+          name: slug,
+          slug,
+          inviteCode: `join-${slug}`,
+        })
+        await seedMember(ctx, groupId, aliceId, 'admin')
+        await ctx.db.insert('notes', {
+          groupId,
+          title: `Alice in ${slug}`,
+          body: 'hers',
+          createdBy: aliceId,
+          updatedAt: 1,
+        })
+        ids.push(groupId)
+      }
+      return ids
+    })
+    await deleteAccount(t)
+    // The first step: one solo Group goes, the second waits for its own.
+    vi.advanceTimersByTime(1000)
+    await t.finishInProgressScheduledFunctions()
+    expect(await t.run((ctx) => ctx.db.get(first))).toBeNull()
+    expect(await t.run((ctx) => ctx.db.get(second))).not.toBeNull()
+    await t
+      .withIdentity(bob)
+      .mutation(api.groups.joinByInvite, { inviteCode: 'join-second' })
+    await t.withIdentity(bob).mutation(api.notes.create, {
+      groupSlug: 'second',
+      title: 'Bob in second',
+      body: 'his',
+      idempotencyKey: crypto.randomUUID(),
+    })
+    return { t, aliceId, bobId, second }
+  }
+
+  test('stays, with its new Member as admin and everything in it', async () => {
+    const { t, aliceId, bobId, second } = await twoSoloGroups()
+    await settle(t)
+
+    const left = await t.run(async (ctx) => ({
+      groups: (await ctx.db.query('groups').collect()).map((g) => g._id),
+      members: (await ctx.db.query('memberships').collect()).map(
+        ({ groupId, userId, role }) => ({ groupId, userId, role }),
+      ),
+      notes: (await ctx.db.query('notes').collect()).map((n) => n.title),
+      alice: await ctx.db.get(aliceId),
+    }))
+    expect(left).toEqual({
+      groups: [second],
+      members: [{ groupId: second, userId: bobId, role: 'admin' }],
+      notes: ['Alice in second', 'Bob in second'],
+      alice: null,
+    })
+  })
+
+  test('still goes when whoever joined is being deleted too', async () => {
+    const { t } = await twoSoloGroups()
+    await t.withIdentity(bob).mutation(api.accounts.deleteAccount, {})
+    await settle(t)
+
+    expect(await count(t, 'groups')).toBe(0)
+    expect(await count(t, 'memberships')).toBe(0)
+    expect(await count(t, 'notes')).toBe(0)
+    expect(await count(t, 'users')).toBe(0)
+  })
+})

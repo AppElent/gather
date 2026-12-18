@@ -203,18 +203,18 @@ export const purgeAccountPrices = internalMutation({
 
 /**
  * Delete a person's account, one Group per step, then the person
- * (`finishAccount`). A step that failed is run again with its own arguments:
- * without its `groupIds`, the solo Groups in them are left, not destroyed.
+ * (`finishAccount`). A step that failed is run again with its own arguments.
  *
  * The order is the whole design. Their Groups go first — one per invocation,
  * so no single household can be too large — and the `users` row goes *last*,
  * because `users.deletedAt` is the only thing stopping `ensureUser` from
  * handing the account back while the purge is still running.
  *
- * `groupIds` are the Groups they were the only member of. A Group with other
- * people in it is not theirs to destroy: they are removed from it further
- * down, and what they added stays, which is the promise `leaveGroup` already
- * makes.
+ * `groupIds` are the Groups they were the only member of when the purge
+ * started. Somebody may have joined one since, so each is checked again in its
+ * own step (APP-1143). A Group with other people in it is not theirs to
+ * destroy: `finishAccount` takes them out of it, and what was added stays,
+ * which is the promise `leaveGroup` already makes.
  */
 export const purgeAccount = internalMutation({
   args: {
@@ -224,7 +224,9 @@ export const purgeAccount = internalMutation({
   handler: async (ctx, args) => {
     const [next, ...rest] = args.groupIds
     if (next) {
-      await destroyGroup(ctx, next)
+      const membership = await getMembership(ctx, next, args.userId)
+      if (membership && (await othersStaying(ctx, membership)).length === 0)
+        await destroyGroup(ctx, next)
       await ctx.scheduler.runAfter(0, internal.cascade.purgeAccount, {
         userId: args.userId,
         groupIds: rest,
@@ -329,13 +331,14 @@ async function finishAccount(
     return
   }
 
-  // Whatever memberships are left were shared Groups when the purge began —
-  // the solo ones went with their Group. Who else is in one is read again
-  // here, not taken from then (APP-882): when everybody else in it is gone or
-  // being deleted too, or it was made after the purge began (by a request
-  // already in flight; the account is refused since), leaving it would
-  // strand a Group with no Members, so it is destroyed instead. Whichever
-  // purge gets there first does that; the others find the membership gone.
+  // Whatever memberships are left were shared Groups when the purge began, or
+  // solo ones somebody joined since (APP-1143) — the rest went with their
+  // Group. Who else is in one is read again here, not taken from then
+  // (APP-882): when everybody else in it is gone or being deleted too, or it
+  // was made after the purge began (by a request already in flight; the
+  // account is refused since), leaving it would strand a Group with no
+  // Members, so it is destroyed instead. Whichever purge gets there first does
+  // that; the others find the membership gone.
   const membership = await ctx.db
     .query('memberships')
     .withIndex('by_user', (q) => q.eq('userId', userId))
