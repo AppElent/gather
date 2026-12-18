@@ -464,9 +464,10 @@ export function compare(base, head) {
 			const migration = content(join(head, path));
 			if (migration?.trim() && migration !== content(join(base, path)))
 				return pass(path + " changed");
-			return schema.status === "unknown" &&
-				schema.evidence.startsWith("Could not")
-				? unknown("Schema unavailable")
+			return schema.status === "unknown"
+				? unknown(
+						"No migration change, check if one is needed: " + schema.evidence,
+					)
 				: fail("No migration change");
 		}),
 	};
