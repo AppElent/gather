@@ -121,6 +121,32 @@ describe('widgets.snapshot', () => {
     expect(once?.occurrenceDate).toBeNull()
   })
 
+  test('turns a timed task late with its day, as the answer holds no minute', async () => {
+    const { t, today, groupId } = await seed()
+    await t.run(async (ctx) => {
+      const list = await ctx.db
+        .query('taskLists')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId))
+        .filter((q) => q.eq(q.field('name'), 'Huis'))
+        .first()
+      const user = await ctx.db.query('users').first()
+      if (!list || !user) throw new Error('no list')
+      await ctx.db.insert('tasks', {
+        listId: list._id,
+        title: 'Vroeg op pad',
+        done: false,
+        createdBy: user._id,
+        order: 0,
+        dueDate: today,
+        dueTime: '00:01',
+      })
+    })
+    const answer = await t.withIdentity(alice).query(api.widgets.snapshot, { groupSlug: 'jansen', today })
+    const [first, second] = answer?.days ?? []
+    expect(first?.tasks.find((task) => task.title === 'Vroeg op pad')?.overdue).toBe(false)
+    expect(second?.tasks.find((task) => task.title === 'Vroeg op pad')?.overdue).toBe(true)
+  })
+
   test('answers nothing to someone outside the Group, or for no day', async () => {
     const { t, today } = await seed()
     expect(await t.withIdentity(alice).query(api.widgets.snapshot, { groupSlug: 'jansen', today: 'morgen' })).toBeNull()

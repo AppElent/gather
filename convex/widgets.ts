@@ -8,12 +8,9 @@
  * notes, places or photos. Tomorrow rides along so a widget still has the
  * right day after midnight, before the phone has been opened again.
  */
-import {
-  addDays,
-  compareIsoDates,
-  parseIsoDate,
-} from '@gather/core/civil-date'
+import { addDays, parseIsoDate } from '@gather/core/civil-date'
 import { aisleSections } from '@gather/core/grocery-list'
+import { taskOverdue } from '@gather/core/task-dates'
 import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { type QueryCtx, query } from './_generated/server'
@@ -118,13 +115,15 @@ async function dinnerOn(ctx: QueryCtx, group: Doc<'groups'>, date: string) {
 }
 
 async function dayOf(ctx: QueryCtx, reader: DayReader, date: string) {
+  // The answer is drawn for hours and asked with a day, not a minute: a timed
+  // task (APP-1259) turns late with its day here, not at its time.
+  const clock = { today: date, time: '00:00' }
   const [events, { due }, dinner] = await Promise.all([
     occurrencesOn(ctx, reader, date),
-    tasksDue(ctx, reader, date),
+    tasksDue(ctx, reader, clock),
     dinnerOn(ctx, reader.group, date),
   ])
-  const overdue = (task: Doc<'tasks'>) =>
-    task.dueDate !== undefined && compareIsoDates(task.dueDate, date) < 0
+  const overdue = (task: Doc<'tasks'>) => taskOverdue(task, clock)
   return {
     date,
     events: events.slice(0, WIDGET_ROWS).map((event) => ({

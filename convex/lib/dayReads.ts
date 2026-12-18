@@ -11,15 +11,14 @@ import {
   filterCalendarEvents,
   orderForDay,
 } from '@gather/core/calendar'
-import { addDays, clockIn } from '@gather/core/civil-date'
+import { addDays } from '@gather/core/civil-date'
 import { onShoppingList } from '@gather/core/grocery-list'
 import { bySmartOrder, inSmartList } from '@gather/core/smart-lists'
-import { taskOverdue } from '@gather/core/task-dates'
+import { type ClockNow, taskOverdue } from '@gather/core/task-dates'
 import type { Doc } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
 import { clockOnDate, occurrencesIn } from './calendar'
 import { isGroceryList, OPEN_ITEMS_SCAN_LIMIT } from './groceryCategories'
-import { dueTimeZone } from './taskDueTime'
 import { withEverChecked } from './taskRepeat'
 
 /** Events and tasks a day is read with at most. */
@@ -117,15 +116,16 @@ export async function eventsOn(
   }))
 }
 
-/** Open tasks due today or before, as the phone's Today list has them. */
+/**
+ * Open tasks due on the clock's day or before, as the phone's Today list has
+ * them. A timed task is overdue once the clock is past it (APP-1259).
+ */
 export async function tasksDue(
   ctx: QueryCtx,
   caller: DayReader,
-  today: string,
-  now: number,
+  clock: ClockNow,
 ) {
-  // A timed task is overdue once the Group's clock is past it (APP-1259).
-  const clock = { today, time: clockIn(dueTimeZone(caller.group), now) }
+  const { today } = clock
   const { group, user } = caller
   const lists = await ctx.db
     .query('taskLists')
@@ -152,7 +152,6 @@ export async function tasksDue(
     .slice(0, DAY_ROWS)
   return {
     due,
-    clock,
     taskLists: perList
       .filter(({ list }) => !isGroceryList(group, list))
       .sort((a, b) => a.list.order - b.list.order)

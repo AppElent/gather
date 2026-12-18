@@ -8,7 +8,7 @@
  * the app (an aisle, a unit, a meal's slot) travel as their ids and the watch
  * says them in its own language.
  */
-import { addDays } from '@gather/core/civil-date'
+import { addDays, clockIn } from '@gather/core/civil-date'
 import {
   amsterdamDayOf,
   averageEnergyPrice,
@@ -36,6 +36,7 @@ import { priceDay } from './lib/energyPriceDay'
 import { priceFeedOf } from './lib/energyPriceRows'
 import { primarySiteOf } from './lib/energyUsage'
 import { EXCERPT_MAX, takeNotes } from './lib/noteSearch'
+import { dueTimeZone } from './lib/taskDueTime'
 import { completionDay } from './lib/taskRepeat'
 import {
   resolveWatch,
@@ -103,7 +104,12 @@ export const modules = internalQuery({
             id: 'today' as const,
             version: WATCH_MODULES.today,
             events: (await eventsOn(ctx, caller, today)).length,
-            tasks: (await tasksDue(ctx, caller, today, now)).due.length,
+            tasks: (
+              await tasksDue(ctx, caller, {
+                today,
+                time: clockIn(dueTimeZone(caller.group), now),
+              })
+            ).due.length,
           },
           {
             id: 'cards' as const,
@@ -167,7 +173,9 @@ export const today = internalQuery({
     if (!caller.ok) return caller
     const { group } = caller
     const date = completionDay(undefined, group.timeZone, now)
-    const { due, taskLists, clock } = await tasksDue(ctx, caller, date, now)
+    // A timed task is overdue once the Group's clock is past it (APP-1259).
+    const clock = { today: date, time: clockIn(dueTimeZone(group), now) }
+    const { due, taskLists } = await tasksDue(ctx, caller, clock)
     const nextDate = addDays(date, 1)
     const pins = await takeNotes(
       ctx.db
