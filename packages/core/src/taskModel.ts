@@ -115,6 +115,8 @@ export interface Task {
   title: string
   done: boolean
   dueDate?: string
+  /** `HH:MM` on the Group's clock (APP-1259); absent is all-day. */
+  dueTime?: string
   priority?: Priority
   labels: string[]
   notes?: string
@@ -222,6 +224,7 @@ export interface TaskRow {
   title: string
   done: boolean
   dueDate?: string
+  dueTime?: string
   priority?: Priority
   labels?: string[]
   notes?: string
@@ -251,6 +254,7 @@ export function taskFromRow(row: TaskRow): Task {
     title: row.title,
     done: row.done,
     dueDate: row.dueDate,
+    ...(row.dueTime ? { dueTime: row.dueTime } : {}),
     priority: row.priority,
     labels: row.labels ?? [],
     notes: row.notes,

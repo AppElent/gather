@@ -80,7 +80,13 @@ export interface DashboardData {
     items: { id: string; title: string; quantity?: number; unit?: GroceryUnit }[]
     more: number
   } | null
-  tasks: { id: string; title: string; dueDate: string; assignee?: string }[]
+  tasks: {
+    id: string
+    title: string
+    dueDate: string
+    dueTime?: string
+    assignee?: string
+  }[]
   moreTasks: number
 }
 
@@ -401,7 +407,7 @@ export function DashboardView({
               <>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 * u }}>
                   {data.tasks.map((task) => {
-                    const meta = taskMeta(task, today, locale, words)
+                    const meta = taskMeta(task, today, clock.minutes, locale, words)
                     return (
                       <View
                         key={task.id}

@@ -29,6 +29,8 @@ export interface ProviderTask {
   title: string
   done: boolean
   dueDate?: string
+  /** `HH:MM` on the Group's clock (APP-1259); absent is all-day. */
+  dueTime?: string
   priority?: Priority
   labels?: string[]
   url?: string
@@ -52,6 +54,7 @@ export type LinkedTaskWrite =
       title: string
       parentId?: string
       dueDate?: string
+      dueTime?: string
       priority?: Priority
       labels?: string[]
       requestKey?: string
@@ -61,6 +64,7 @@ export type LinkedTaskWrite =
       taskId: string
       title?: string
       dueDate?: string | null
+      dueTime?: string | null
       priority?: Priority | null
       labels?: string[]
       assigneeId?: string | null
@@ -269,6 +273,7 @@ function linkedTask(listId: string, task: ProviderTask, order: number): Task {
     title: task.title,
     done: task.done,
     dueDate: task.dueDate,
+    ...(task.dueTime ? { dueTime: task.dueTime } : {}),
     priority: task.priority,
     labels: task.labels ?? [],
     repeatText: task.repeatText,

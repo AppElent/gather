@@ -578,6 +578,56 @@ describe('Gather MCP endpoint', () => {
     })
   })
 
+  it('creates, lists, clears and refuses a due time (APP-1259)', async () => {
+    const backend = fakeBackend({
+      'tasks:add': () => 'task_1',
+      'tasks:update': () => null,
+      'tasks:listByList': () => [
+        {
+          _id: 'task_1',
+          title: 'Bellen',
+          done: false,
+          dueDate: '2026-11-20',
+          dueTime: '14:00',
+        },
+      ],
+    })
+    await callTool(backend, 'create_task', {
+      groupId: 'group_home',
+      listId: 'list_1',
+      idempotencyKey: KEY,
+      title: 'Bellen',
+      dueDate: '2026-11-20',
+      dueTime: '14:00',
+    })
+    expect(backend.calls.at(-1)).toMatchObject({
+      name: 'tasks:add',
+      args: { dueDate: '2026-11-20', dueTime: '14:00' },
+    })
+    const out = await callTool(backend, 'list_tasks', {
+      groupId: 'group_home',
+      listId: 'list_1',
+    })
+    expect(out.structuredContent).toMatchObject({
+      tasks: [{ id: 'task_1', dueDate: '2026-11-20', dueTime: '14:00' }],
+    })
+    await callTool(backend, 'update_task', {
+      groupId: 'group_home',
+      taskId: 'task_1',
+      dueTime: null,
+    })
+    expect(backend.calls.at(-1)).toMatchObject({
+      name: 'tasks:update',
+      args: { taskId: 'task_1', dueTime: null },
+    })
+    const refused = await callTool(backend, 'update_task', {
+      groupId: 'group_home',
+      taskId: 'task_1',
+      dueTime: '9:00',
+    })
+    expect(refused.isError).toBe(true)
+  })
+
   it('refuses a unit it does not know', async () => {
     const backend = fakeBackend({ 'tasks:add': () => 'task_1' })
     const out = await callTool(backend, 'create_task', {

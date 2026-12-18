@@ -35,7 +35,7 @@ vi.mock('../../convex/queries', () => ({
   useQueries: () => ({}),
 }))
 
-import { useGroupToday, useTaskIndex } from './store'
+import { useGroupToday, useTaskIndex, useTaskOverdue } from './store'
 
 beforeEach(() => {
   asked.openCounts.length = 0
@@ -76,4 +76,25 @@ test('an open screen sees the waiting item come back at midnight', () => {
     today: '2026-11-28',
   })
   screen.unmount()
+})
+
+test('a timed task turns late at its minute on the Group’s clock (APP-1259)', () => {
+  // 10:58 in Amsterdam.
+  vi.setSystemTime(new Date('2026-11-27T09:58:00Z'))
+  const seen: boolean[] = []
+  function Row({ dueTime }: { dueTime?: string }) {
+    seen.push(useTaskOverdue({ dueDate: '2026-11-27', dueTime }, '2026-11-27'))
+    return null
+  }
+  const timed = mount(<Row dueTime="10:59" />)
+  expect(seen.at(-1)).toBe(false)
+  act(() => vi.advanceTimersByTime(60_000))
+  expect(seen.at(-1)).toBe(false)
+  act(() => vi.advanceTimersByTime(60_000))
+  expect(seen.at(-1)).toBe(true)
+  timed.unmount()
+  // All-day, it is late only from tomorrow.
+  const allDay = mount(<Row />)
+  expect(seen.at(-1)).toBe(false)
+  allDay.unmount()
 })

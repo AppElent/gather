@@ -20,6 +20,7 @@ import { useQuery } from 'convex/react'
 import {
   Bell,
   CalendarDays,
+  Clock,
   ExternalLink,
   Flag,
   List,
@@ -39,18 +40,24 @@ import {
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { fmt, useI18n } from '../../lib/i18n'
-import { dateInWords, rowDate } from '../../lib/rowDate'
+import { dateInWords } from '../../lib/rowDate'
 import { RowMenu } from '../app/RowMenu'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { useIsDesktop } from '../app/useMediaQuery'
 import { CheckRing } from './CheckRing'
-import { type TaskState, useGroupToday, useTaskPeople } from './data'
+import {
+  type TaskState,
+  useGroupToday,
+  useTaskLate,
+  useTaskPeople,
+} from './data'
 import { FieldGroup, FieldRow } from './FieldRow'
 import {
   LabelsEditor,
   ListEditor,
   PriorityEditor,
   ReminderEditor,
+  TimeEditor,
   WhenEditor,
   WhoEditor,
 } from './fieldEditors'
@@ -347,13 +354,11 @@ function Fields({
   const today = useGroupToday()
   const local = list.provider === 'local'
   const section = list.sections.find((each) => each.id === task.sectionId)
-  const date = task.dueDate
-    ? rowDate(task.dueDate, today, locale, t.common.overdueOn)
-    : undefined
   const near = task.dueDate
     ? upperFirst(dayWords(task.dueDate, today, locale, t))
     : t.tasks.web.row.noDate
-  const late = Boolean(date?.overdue) && !task.done
+  // Late on the Group's clock, a due time included (APP-1259).
+  const late = useTaskLate(task)
   /** A linked list Gather cannot write shows only what is set. */
   const shown = (set: boolean) => list.writable || set
 
@@ -387,11 +392,31 @@ function Fields({
         <FieldRow
           icon={CalendarDays}
           label={words.when}
-          value={late && date ? date.text : near}
+          value={
+            late && task.dueDate
+              ? fmt(t.common.overdueOn, {
+                  date: dateInWords(task.dueDate, locale),
+                })
+              : near
+          }
           tone={late ? 'danger' : 'muted'}
           editor={
             editable
               ? (close) => <WhenEditor task={task} onClose={close} />
+              : undefined
+          }
+        />
+      ) : null}
+      {/* A due time needs a date; a grocery item never has one (APP-1259). */}
+      {task.dueDate && !list.grocery && shown(Boolean(task.dueTime)) ? (
+        <FieldRow
+          icon={Clock}
+          label={t.tasks.task.dueTime.label}
+          value={task.dueTime ?? t.tasks.task.dueTime.add}
+          tone={late && task.dueTime ? 'danger' : 'muted'}
+          editor={
+            editable
+              ? (close) => <TimeEditor task={task} onClose={close} />
               : undefined
           }
         />

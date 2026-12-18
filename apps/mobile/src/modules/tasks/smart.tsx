@@ -17,8 +17,9 @@ import { fmt, type Messages, useI18n } from '../../i18n'
 import { SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { SectionLabel } from '../../ui/section-label'
 import { TASK_ICONS } from './icons'
+import { useTaskOverdue } from './store'
 import { TaskRow } from './TaskRow'
-import { dueLabel, isOverdue } from './taskDates'
+import { dueLabelWithTime } from './taskDates'
 import type { Task, TaskList } from './types'
 
 /**
@@ -80,8 +81,13 @@ function SmartMeta({
 }) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
-  const late = Boolean(task.dueDate && isOverdue(task.dueDate, today))
-  const day = task.dueDate ? relativeDay(task.dueDate, today, locale, t) : null
+  const late = useTaskOverdue(task, today)
+  const day = task.dueDate
+    ? relativeDay(task.dueDate, task.dueTime, today, locale, t)
+    : null
+  // A due time (APP-1259) is said even where the date goes without saying:
+  // on Today, and under Upcoming's day headings.
+  const time = date === 'late' || date === 'none' ? task.dueTime : undefined
 
   let when: string | null = null
   if (day && late && (date === 'late' || date === 'any')) {
@@ -90,6 +96,10 @@ function SmartMeta({
     when = upperFirst(day)
   } else if (day && date === 'any') {
     when = day
+  } else if (time && late) {
+    when = `${t.tasks.smart.overdue} · ${time}`
+  } else if (time) {
+    when = time
   }
   const repeats = Boolean(task.repeat || task.repeatText)
   // After the list: a parent's progress, or the parent a subtask is a step
@@ -188,15 +198,22 @@ export function SmartEmpty({ text }: { text: string }) {
   )
 }
 
-/** "yesterday", "Today", "Thu", or a date: how near a due date is. */
+/**
+ * "yesterday", "Today", "Thu", or a date: how near a due date is, with its
+ * time when it has one (APP-1259).
+ */
 function relativeDay(
   due: string,
+  dueTime: string | undefined,
   today: string,
   locale: string,
   t: Messages,
 ): string {
-  if (daysBetween(today, due) === -1) return t.tasks.smart.yesterday
-  return dueLabel(due, today, locale, {
+  if (daysBetween(today, due) === -1)
+    return dueTime
+      ? `${t.tasks.smart.yesterday} ${dueTime}`
+      : t.tasks.smart.yesterday
+  return dueLabelWithTime(due, dueTime, today, locale, {
     today: t.tasks.task.today,
     tomorrow: t.tasks.task.tomorrow,
   })

@@ -63,7 +63,7 @@ import {
   headingSection,
   sectionMove,
 } from './sectionArrange'
-import { dueLabel } from './taskDates'
+import { dueLabelWithTime } from './taskDates'
 import type { ListDisplay, Task } from './types'
 
 /** What a grip needs to talk to the list it belongs to. */
@@ -360,7 +360,7 @@ export function ReorderMode({
             headingSection(rows[index + 1]) !== undefined
           const meta = [
             display.due && task.dueDate
-              ? dueLabel(task.dueDate, today, locale, {
+              ? dueLabelWithTime(task.dueDate, task.dueTime, today, locale, {
                   today: t.tasks.task.today,
                   tomorrow: t.tasks.task.tomorrow,
                 })

@@ -54,6 +54,66 @@ final class TodayDayTests: XCTestCase {
     XCTAssertEqual(day.tasks.map { DueWord($0, on: day.date) }, [.yesterday, .none, .overdue])
   }
 
+  // MARK: Due times (APP-1259)
+
+  /// 29 Nov 2026 in Amsterdam (UTC+1), at `hour` on the Group's clock.
+  private func amsterdam(_ hour: Double) -> Date {
+    Date(timeIntervalSince1970: 1_795_906_800 + hour * 3600)
+  }
+
+  func testReadsADueTimeAndACopyWithout() throws {
+    let timed = answer.replacingOccurrences(
+      of: "\"dueDate\": \"2026-11-29\",", with: "\"dueDate\": \"2026-11-29\", \"dueTime\": \"14:30\",")
+    let day = try JSONDecoder().decode(TodayDay.self, from: Data(timed.utf8))
+    XCTAssertEqual(day.tasks[1].dueTime, "14:30")
+    XCTAssertEqual(day.tasks[1].dueMinutes, 870)
+    // An older answer has no `dueTime`, the newer one sends null when all-day.
+    XCTAssertNil(try decoded().tasks[1].dueTime)
+    let null = answer.replacingOccurrences(of: "\"note\": \"Foto mee\"", with: "\"note\": \"Foto mee\", \"dueTime\": null")
+    XCTAssertNil(try JSONDecoder().decode(TodayDay.self, from: Data(null.utf8)).tasks[1].dueTime)
+  }
+
+  func testOnlyAnHourAndMinuteReadAsADueTime() {
+    func minutes(_ time: String?) -> Int? {
+      TodayDay.Task(id: "t", title: "x", listName: "y", dueDate: "2026-11-29", dueTime: time, overdue: false, repeats: false)
+        .dueMinutes
+    }
+    XCTAssertEqual(minutes("00:00"), 0)
+    XCTAssertEqual(minutes("23:59"), 1439)
+    XCTAssertNil(minutes(nil))
+    XCTAssertNil(minutes("24:00"))
+    XCTAssertNil(minutes("9:30"))
+    XCTAssertNil(minutes("09:60"))
+    XCTAssertNil(minutes("0930"))
+  }
+
+  func testATimedTaskIsOverdueOnceTheGroupsClockIsPastItsMinute() {
+    let timed = TodayDay.Task(
+      id: "t", title: "Bellen", listName: "Thuis", dueDate: "2026-11-29", dueTime: "14:30", overdue: false,
+      repeats: false)
+    let allDay = TodayDay.Task(
+      id: "a", title: "Paspoort", listName: "Thuis", dueDate: "2026-11-29", overdue: false, repeats: false)
+    let day = TodayDay(date: "2026-11-29", timeZone: "Europe/Amsterdam", tasks: [timed, allDay])
+    XCTAssertFalse(day.isOverdue(timed, at: amsterdam(14.5)))
+    XCTAssertFalse(day.isOverdue(timed, at: amsterdam(14.5 + 59.0 / 3600)))
+    XCTAssertTrue(day.isOverdue(timed, at: amsterdam(14.5 + 1.0 / 60)))
+    XCTAssertTrue(day.isOverdue(timed, at: amsterdam(25)))
+    // An all-day task keeps the server's answer.
+    XCTAssertFalse(day.isOverdue(allDay, at: amsterdam(23.9)))
+    XCTAssertEqual(DueWord(timed, on: day.date, overdue: day.isOverdue(timed, at: amsterdam(15))), .overdue)
+    XCTAssertEqual(DueWord(timed, on: day.date, overdue: day.isOverdue(timed, at: amsterdam(14))), .none)
+  }
+
+  func testTheDueMinuteIsOnTheGroupsClock() {
+    // 14:30 in Amsterdam is 08:30 in New York.
+    let timed = TodayDay.Task(
+      id: "t", title: "Bellen", listName: "Thuis", dueDate: "2026-11-29", dueTime: "08:45", overdue: false,
+      repeats: false)
+    let day = TodayDay(date: "2026-11-29", timeZone: "America/New_York", tasks: [timed])
+    XCTAssertFalse(day.isOverdue(timed, at: amsterdam(14.5)))
+    XCTAssertTrue(day.isOverdue(timed, at: amsterdam(15)))
+  }
+
   func testYesterdayCrossesMonthsAndYears() {
     XCTAssertEqual(DueWord.dayBefore("2026-12-01"), "2026-11-30")
     XCTAssertEqual(DueWord.dayBefore("2027-01-01"), "2026-12-31")

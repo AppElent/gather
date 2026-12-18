@@ -49,7 +49,13 @@ import { SMART_LIST_GLYPHS, TASK_ICONS } from './icons'
 import { ListTile } from './listFace'
 import { NewListSheet } from './NewListSheet'
 import { SmartEmpty, SmartHeading, SmartTaskRow } from './smart'
-import { type ListCount, useSmartLists, useTaskIndex } from './store'
+import {
+  type ListCount,
+  useGroupClock,
+  useSmartLists,
+  useTaskIndex,
+} from './store'
+import { taskOverdue } from './taskDates'
 import { useTaskSheets } from './taskMenu'
 import type { TaskList } from './types'
 
@@ -75,9 +81,9 @@ export function TaskLists() {
   const { hidden } = useHiddenSmartLists()
   const shown = (id: SmartListId) => !hidden.includes(id)
   const due = smart.byList.today
-  const late = due.filter(
-    (task) => task.dueDate !== undefined && task.dueDate < smart.today,
-  ).length
+  // A timed task is late from its minute on the Group's clock (APP-1259).
+  const clock = useGroupClock()
+  const late = due.filter((task) => taskOverdue(task, clock)).length
   const smartRows = SMART_LISTS.filter((id) => id !== 'today' && shown(id))
   const smartListOf = (id: string) =>
     smart.lists.find((list) => list.id === id)

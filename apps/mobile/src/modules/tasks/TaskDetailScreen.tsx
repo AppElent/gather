@@ -56,8 +56,8 @@ import { TASK_ICONS } from './icons'
 import { providerName } from './providerName'
 import { reminderLabel } from './reminder'
 import { SubtaskSection } from './SubtaskSection'
-import { useTaskActions, useTaskOf } from './store'
-import { dueLabel, isOverdue } from './taskDates'
+import { useTaskActions, useTaskOf, useTaskOverdue } from './store'
+import { dueLabel } from './taskDates'
 import { useTaskSheets } from './taskMenu'
 import { WishlistFields } from './WishlistFields'
 import { useWriteFailed } from './writeFailed'
@@ -76,6 +76,7 @@ export function TaskDetail({
   const router = useRouter()
   // The task's own list only, never every list in the Group (APP-565).
   const state = useTaskOf(taskId, listId)
+  const overdue = useTaskOverdue(state.task, state.today)
   const actions = useTaskActions()
   const writeFailed = useWriteFailed()
   const taskSheets = useTaskSheets({
@@ -101,7 +102,12 @@ export function TaskDetail({
           id: task.id,
           type: 'task',
           title: task.title,
-          detail: [list?.name, task.dueDate].filter(Boolean).join(' · '),
+          detail: [
+            list?.name,
+            task.dueDate && [task.dueDate, task.dueTime].filter(Boolean).join(' '),
+          ]
+            .filter(Boolean)
+            .join(' · '),
         }
       : null,
   )
@@ -145,7 +151,6 @@ export function TaskDetail({
 
   if (!task) return <View style={{ flex: 1, backgroundColor: tokens.ground }} />
 
-  const overdue = Boolean(task.dueDate && isOverdue(task.dueDate, state.today))
   const open = (action: string) => taskSheets.onAction(task, action)
   const repeatWords = t.tasks.repeat
   const words = detailWords(t, Boolean(list?.grocery))
@@ -153,6 +158,14 @@ export function TaskDetail({
   // words, with the row switched off (APP-303).
   // While the list loads, its task is the last one seen: a local one.
   const writable = list ? list.writable : !task.linked
+  // A due time needs a date, and a list that can hold one: never groceries,
+  // and a linked list only when Gather writes to it (Todoist, not Notion).
+  const timeable = Boolean(
+    task.dueDate && list?.writable && !list.grocery,
+  )
+  // A time read from a list Gather cannot write (Notion) is still shown,
+  // with the row switched off.
+  const showTime = timeable || Boolean(task.dueDate && task.dueTime)
   const canRepeat = Boolean(list?.writable && list.provider === 'local')
   // A subtask repeats with its parent, never on its own (APP-304).
   const subtask = Boolean(task.parentTaskId)
@@ -259,6 +272,23 @@ export function TaskDetail({
             disabled={!writable}
             onPress={() => open('due')}
           />
+          {showTime ? (
+            <PropertyRow
+              testID="detail-due-time"
+              icon={
+                <UI_ICONS.Clock
+                  size={18}
+                  color={overdue && task.dueTime ? tokens.danger : tokens.muted}
+                  strokeWidth={2}
+                />
+              }
+              label={t.tasks.task.dueTime.label}
+              value={task.dueTime ?? t.tasks.task.dueTime.add}
+              danger={overdue && Boolean(task.dueTime)}
+              disabled={!timeable}
+              onPress={() => open('dueTime')}
+            />
+          ) : null}
           {list?.provider === 'local' ? (
             <PropertyRow
               testID="detail-reminder"

@@ -119,6 +119,10 @@ choices resolve locally by ID against the paired Group's current copy.
 - `taskLists` contains local non-grocery lists in order, even empty ones,
   with `id`, `name`, `open`, `overdue` and nullable `first` task title.
   These Today counts precede the combined 200-row display limit.
+- Each of `tasks` carries nullable `dueTime` (`HH:MM` on the Group's clock,
+  APP-1259) beside `dueDate`. `overdue`, there and in `taskLists`, counts a
+  timed task once the Group's clock is past its minute, an all-day task from
+  the next day. Older watches ignore `dueTime` and read the server's `overdue`.
 - `nextDinner` gives tomorrow's Group-local `date` and nullable live `title`.
   The dinner widget advances at 20:00. Usage reads the existing Energy
   `usage` field. Widgets never request data or hold a device key.

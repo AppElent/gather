@@ -122,6 +122,7 @@ export function useTaskActions() {
     fields: {
       title?: string
       dueDate?: string | null
+      dueTime?: string | null
       priority?: Priority | null
       labels?: string[]
     },
@@ -134,8 +135,9 @@ export function useTaskActions() {
 
   return {
     /**
-     * A quick-add line onto a list (APP-307). A typed time becomes the
-     * caller's reminder once the task exists; the task stays if that fails.
+     * A quick-add line onto a list (APP-307). A typed time is the task's due
+     * time (APP-1259) and becomes the caller's reminder once the task exists;
+     * the task stays if that fails.
      */
     addParsed: async (
       listId: string,
@@ -149,6 +151,7 @@ export function useTaskActions() {
           title: parsed.title,
           requestKey: saveKey,
           ...(parsed.dueDate ? { dueDate: parsed.dueDate } : {}),
+          ...(parsed.dueTime ? { dueTime: parsed.dueTime } : {}),
           ...(parsed.labels.length > 0 ? { labels: parsed.labels } : {}),
         })
         return { reminderFailed: false }
@@ -161,6 +164,7 @@ export function useTaskActions() {
         today: todayIn(timeZone),
         idempotencyKey: saveKey,
         ...(parsed.dueDate ? { dueDate: parsed.dueDate } : {}),
+        ...(parsed.dueTime ? { dueTime: parsed.dueTime } : {}),
         ...(parsed.repeat ? { repeat: parsed.repeat } : {}),
         ...(assigneeId ? { assigneeId: assigneeId as Id<'users'> } : {}),
         ...(parsed.labels.length > 0 ? { labels: parsed.labels } : {}),
@@ -203,6 +207,7 @@ export function useTaskActions() {
         today: todayIn(timeZone),
         idempotencyKey: saveKey,
         ...(task.dueDate ? { dueDate: task.dueDate } : {}),
+        ...(task.dueDate && task.dueTime ? { dueTime: task.dueTime } : {}),
         ...(task.priority ? { priority: task.priority } : {}),
         ...(task.labels.length > 0 ? { labels: task.labels } : {}),
         ...(task.repeat ? { repeat: task.repeat } : {}),
@@ -268,6 +273,9 @@ export function useTaskActions() {
     rename: (task: TaskRef, title: string) => edit(task, { title }),
     setDue: (task: TaskRef, value: string | undefined) =>
       edit(task, { dueDate: value ?? null }),
+    /** A due time on the Group's clock, or none; it sets no reminder. */
+    setDueTime: (task: TaskRef, value: string | undefined) =>
+      edit(task, { dueTime: value ?? null }),
     setPriority: (task: TaskRef, value: Priority | undefined) =>
       edit(task, { priority: value ?? null }),
     setLabels: (task: TaskRef, labels: string[]) => edit(task, { labels }),

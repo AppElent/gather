@@ -259,6 +259,8 @@ export function readEnergyRefusal(error: unknown): EnergyRefusalCode | null {
  * - `subtask-grocery`: a grocery list holds items, not subtasks.
  * - `subtask-repeat`: a subtask does not repeat on its own; it reopens with
  *   its parent.
+ * - `not-due-time` (APP-1259): a due time that is not `HH:MM`.
+ * - `due-time-without-date` (APP-1259): a due time on a task with no due date.
  */
 export const TASK_REFUSAL_CODES = [
   'assignee-not-member',
@@ -272,6 +274,8 @@ export const TASK_REFUSAL_CODES = [
   'subtask-list',
   'subtask-repeat',
   'subtask-grocery',
+  'not-due-time',
+  'due-time-without-date',
 ] as const
 export type TaskRefusalCode = (typeof TASK_REFUSAL_CODES)[number]
 

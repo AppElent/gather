@@ -81,11 +81,12 @@ export interface TaskDraft {
 
 /** The composed task as a linked list's provider can hold it. */
 export function linkedTask(task: ComposedTask): ComposedTask {
-  const { title, dueDate, labels, priority } = task
+  const { title, dueDate, dueTime, labels, priority } = task
   return {
     title,
     labels,
     ...(dueDate ? { dueDate } : {}),
+    ...(dueDate && dueTime ? { dueTime } : {}),
     ...(priority ? { priority } : {}),
   }
 }
@@ -94,6 +95,8 @@ export function linkedTask(task: ComposedTask): ComposedTask {
 export interface ComposedTask {
   title: string
   dueDate?: string
+  /** `HH:MM` on the Group's clock (APP-1259), only beside `dueDate`. */
+  dueTime?: string
   repeat?: TaskRepeat
   assigneeId?: string
   labels: string[]
@@ -196,6 +199,10 @@ export function composedTask(draft: TaskDraft, parsed: QuickAdd): ComposedTask {
     choices.reminder,
     typedReminder?.date ? typedReminder : undefined,
   )
+  // The typed time is the task's due time too (APP-1259), on whichever day
+  // it is due. Removing or changing the reminder chip leaves it, as the web's
+  // quick add does.
+  const dueTime = dueDate && parsed.time ? parsed.time : undefined
   const labels = Array.from(new Set([...choices.labels, ...parsed.labels]))
   const notes = draft.body.trim()
   const repeat = pick(choices.repeat, readRepeat(parsed, dueDate))
@@ -205,6 +212,7 @@ export function composedTask(draft: TaskDraft, parsed: QuickAdd): ComposedTask {
     title: parsed.title,
     labels,
     ...(dueDate ? { dueDate } : {}),
+    ...(dueTime ? { dueTime } : {}),
     ...(repeat ? { repeat } : {}),
     ...(assigneeId ? { assigneeId } : {}),
     ...(priority ? { priority } : {}),

@@ -99,7 +99,7 @@ import {
   useTaskActions,
   useTaskLists,
 } from './store'
-import { dueLabel, weekendFrom } from './taskDates'
+import { dueLabelWithTime, weekendFrom } from './taskDates'
 import { type Priority, SUGGESTED_LABELS } from './types'
 import { linkedFailureWords } from './writeFailed'
 
@@ -744,7 +744,10 @@ function TaskComposerCard({
       }
     : null
 
-  const dueText = task.dueDate ? dueLabel(task.dueDate, today, locale, dayWords) : undefined
+  // A typed time shows on the date chip too: it is the due time (APP-1259).
+  const dueText = task.dueDate
+    ? dueLabelWithTime(task.dueDate, task.dueTime, today, locale, dayWords)
+    : undefined
   const reminderText = task.reminder
     ? reminderLabel(task.reminder, localIsoDate(), locale, {
         ...dayWords,

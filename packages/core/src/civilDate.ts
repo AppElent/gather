@@ -161,6 +161,46 @@ export function hourIn(
   return at.getHours()
 }
 
+/**
+ * The minute it is in a zone, `HH:MM` on the 24-hour clock, falling back as
+ * `dayIn` does: a due time is on the Group's clock (APP-1259).
+ */
+export function clockIn(
+  timeZone: string | undefined,
+  at: Date | number = new Date(),
+): string {
+  const date = new Date(at)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  if (timeZone !== undefined) {
+    const runtime = resolveRuntimeZone(timeZone)
+    if (runtime !== null) {
+      try {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+          timeZone: runtime,
+          hourCycle: 'h23',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).formatToParts(date)
+        const raw = Number(parts.find((part) => part.type === 'hour')?.value)
+        const hour = raw === 24 ? 0 : raw
+        const minute = Number(parts.find((part) => part.type === 'minute')?.value)
+        if (
+          Number.isInteger(hour) &&
+          hour >= 0 &&
+          hour < 24 &&
+          Number.isInteger(minute) &&
+          minute >= 0 &&
+          minute < 60
+        )
+          return `${pad(hour)}:${pad(minute)}`
+      } catch {
+        // Not a zone here: the device's own clock, below.
+      }
+    }
+  }
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 /** Local midnight on the day named, for handing to a locale formatter. */
 export function localMidnight(value: string): Date {
   const parsed = parseIsoDate(value)

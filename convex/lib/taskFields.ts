@@ -83,6 +83,7 @@ export const linkedTaskWriteValidator = v.union(
     title: v.string(),
     parentId: v.optional(v.string()),
     dueDate: v.optional(v.string()),
+    dueTime: v.optional(v.string()), // HH:MM (APP-1259)
     priority: v.optional(taskPriorityValidator),
     labels: v.optional(v.array(v.string())),
     /** The same key makes one task, however often it is sent. */
@@ -93,6 +94,8 @@ export const linkedTaskWriteValidator = v.union(
     taskId: v.string(),
     title: v.optional(v.string()),
     dueDate: v.optional(v.union(v.string(), v.null())),
+    /** HH:MM, or null for all-day; a cleared date clears it (APP-1259). */
+    dueTime: v.optional(v.union(v.string(), v.null())),
     priority: v.optional(v.union(taskPriorityValidator, v.null())),
     labels: v.optional(v.array(v.string())),
     /** A Member who is in the provider's project, or nobody (APP-405). */

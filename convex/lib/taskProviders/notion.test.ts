@@ -27,7 +27,7 @@ describe('mapNotionPage', () => {
         properties: {
           Name: { type: 'title', title: [{ plain_text: 'Buy milk' }] },
           Done: { type: 'checkbox', checkbox: true },
-          Due: { type: 'date', date: { start: '2026-07-20T00:00:00Z' } },
+          Due: { type: 'date', date: { start: '2026-07-20' } },
           Priority: { type: 'select', select: { name: 'P2' } },
           Tags: { type: 'multi_select', multi_select: [{ name: 'home' }] },
         },
@@ -49,6 +49,24 @@ describe('mapNotionPage', () => {
       labels: ['home'],
       url: 'https://notion.so/page-1',
     })
+  })
+
+  test('reads a date with a time as date and time (APP-1259)', () => {
+    const task = mapNotionPage(
+      {
+        id: 'p3',
+        properties: {
+          Name: { type: 'title', title: [{ plain_text: 'Call' }] },
+          Done: { type: 'checkbox', checkbox: false },
+          Due: {
+            type: 'date',
+            date: { start: '2026-12-18T14:30:00.000+01:00' },
+          },
+        },
+      },
+      { ...minimalMapping, dueDate: 'Due' },
+    )
+    expect(task).toMatchObject({ dueDate: '2026-12-18', dueTime: '14:30' })
   })
 
   test('treats a status named Done/Complete/Completed as done', () => {

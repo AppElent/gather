@@ -17,6 +17,7 @@ import {
 } from '@gather/core/groceries'
 import { fmt, plural } from '@gather/core/i18n'
 import type { Messages } from '@gather/core/messages'
+import { isOverdue } from '@gather/core/task-dates'
 import { runtimeTimeZone } from '@gather/core/time-zones'
 
 type Words = Messages['tv']['dashboard']
@@ -207,10 +208,15 @@ export function groceryAmount(
   return formatGroceryAmount(item.quantity, item.unit, locale, units) ?? ''
 }
 
-/** What trails a task: how late it is, else whose it is, else "today". */
+/**
+ * What trails a task: how many days late it is, else whose it is and its due
+ * time, else "today". A timed task due today (APP-1259) is late once the
+ * Group's clock, `minutes` after midnight, is past its minute.
+ */
 export function taskMeta(
-  task: { dueDate: string; assignee?: string },
+  task: { dueDate: string; dueTime?: string; assignee?: string },
   today: string,
+  minutes: number,
   locale: string,
   words: Words,
 ): { text: string; late: boolean } {
@@ -219,7 +225,13 @@ export function taskMeta(
       text: plural(locale, daysBetween(task.dueDate, today), words.late),
       late: true,
     }
-  return { text: task.assignee ?? words.dueToday, late: false }
+  const late = isOverdue(task.dueDate, today, task.dueTime, minutesToClock(minutes))
+  if (task.dueTime === undefined)
+    return { text: task.assignee ?? words.dueToday, late }
+  return {
+    text: task.assignee ? `${task.assignee} · ${task.dueTime}` : task.dueTime,
+    late,
+  }
 }
 
 /**

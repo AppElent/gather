@@ -1,6 +1,6 @@
 /** What each row of a task's Details opens: the phone's own choices. */
 import { addDays, localIsoDate } from '@gather/core/civil-date'
-import { weekendFrom } from '@gather/core/task-dates'
+import { isDueTime, weekendFrom } from '@gather/core/task-dates'
 import { assignablePeople, chosenAssignee } from '@gather/core/task-lists'
 import type { Task, TaskList } from '@gather/core/task-model'
 import {
@@ -9,7 +9,13 @@ import {
   dateOfClock,
   initialPick,
 } from '@gather/core/task-reminder-pick'
-import { presetClock, type ReminderPreset } from '@gather/core/task-reminders'
+import {
+  clockMoment,
+  dueClock,
+  isAtDue,
+  presetClock,
+  type ReminderPreset,
+} from '@gather/core/task-reminders'
 import { deviceTimeZone } from '@gather/core/time-zones'
 import { useQuery } from 'convex/react'
 import { X } from 'lucide-react'
@@ -19,6 +25,7 @@ import { fmt, useI18n } from '../../lib/i18n'
 import { dateInWords } from '../../lib/rowDate'
 import { buttonClass } from '../app/buttons'
 import { RowMenu } from '../app/RowMenu'
+import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { inputClass } from '../recipes/fields'
 import { ChoiceList } from './ChoiceList'
 import { useGroupLabels, useGroupToday, useTaskLists, useTaskPeople } from './data'
@@ -28,6 +35,15 @@ import { useWorkspace } from './TasksWorkspace'
 interface EditorProps {
   task: Task
   onClose: () => void
+}
+
+/** When a reminder's clock is, in its own zone; never for one that is not. */
+function momentOf(clock: Parameters<typeof clockMoment>[0]): number {
+  try {
+    return clockMoment(clock)
+  } catch {
+    return Number.NEGATIVE_INFINITY
+  }
 }
 
 const NOTE = 'm-0 px-1 text-footnote text-[var(--muted)]'
@@ -104,6 +120,62 @@ export function WhenEditor({ task, onClose }: EditorProps) {
   )
 }
 
+/**
+ * A due time on the Group's clock (APP-1259), once the task has a date. It
+ * sets no reminder; "No time" makes the task all-day again.
+ */
+export function TimeEditor({ task, onClose }: EditorProps) {
+  const { messages: t } = useI18n()
+  const words = t.tasks.task.dueTime
+  const { actions, fail } = useWorkspace()
+  const [picked, setPicked] = useState(task.dueTime ?? '')
+  const fieldId = useId()
+  const set = (time: string | undefined) => {
+    onClose()
+    if (time !== task.dueTime) actions.setDueTime(task, time).catch(fail)
+  }
+  return (
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (isDueTime(picked)) set(picked)
+        }}
+        className="grid gap-1.5"
+      >
+        <label htmlFor={fieldId} className={HEADING}>
+          {words.label}
+        </label>
+        <div className="flex gap-2">
+          <input
+            id={fieldId}
+            type="time"
+            value={picked}
+            onChange={(event) => setPicked(event.target.value)}
+            className={`${inputClass} min-h-[var(--size-control-min)] min-w-0 flex-1 text-[var(--ink)]`}
+          />
+          <button
+            type="submit"
+            disabled={!isDueTime(picked)}
+            className={buttonClass.secondary}
+          >
+            {t.common.actions.save}
+          </button>
+        </div>
+      </form>
+      {task.dueTime ? (
+        <button
+          type="button"
+          onClick={() => set(undefined)}
+          className={buttonClass.secondary}
+        >
+          {words.clear}
+        </button>
+      ) : null}
+    </>
+  )
+}
+
 export function WhoEditor({
   task,
   list,
@@ -166,6 +238,7 @@ export function ReminderEditor({ task, onClose }: EditorProps) {
   const words = t.tasks.task.reminderSheet
   const panel = t.tasks.web.panel
   const { actions, fail } = useWorkspace()
+  const { timeZone } = useRequiredCurrentGroup()
   const me = useQuery(api.users.me, {})
   const [now] = useState(() => new Date())
   const [draft, setDraft] = useState(() =>
@@ -177,6 +250,16 @@ export function ReminderEditor({ task, onClose }: EditorProps) {
     dueDay: words.dueDay,
     eveningBefore: words.eveningBefore,
   }
+  // "At due time" (APP-1259): the task's own minute, on the Group's clock.
+  const dueZone = timeZone ?? deviceTimeZone()
+  const atDue =
+    task.dueDate && task.dueTime
+      ? dueClock(task.dueDate, task.dueTime, dueZone)
+      : null
+  const atDueAhead = atDue !== null && momentOf(atDue) > now.getTime()
+  const atDueChosen = Boolean(
+    atDue && task.reminder && isAtDue(task.reminder, task, dueZone),
+  )
   const someoneElse = Boolean(
     task.reminder && me && task.reminder.userId !== me._id,
   )
@@ -197,13 +280,26 @@ export function ReminderEditor({ task, onClose }: EditorProps) {
 
   return (
     <>
-      {presets.length > 0 ? (
-        <ChoiceList<ReminderPreset | null>
+      {presets.length > 0 || atDueAhead || atDueChosen ? (
+        <ChoiceList<ReminderPreset | 'atDue' | null>
           label={t.tasks.task.reminder}
-          current={null}
-          options={presets.map((id) => ({ id, label: presetLabel[id] }))}
+          current={atDueChosen ? 'atDue' : null}
+          options={[
+            ...(atDue && (atDueAhead || atDueChosen)
+              ? [
+                  {
+                    id: 'atDue' as const,
+                    label: fmt(words.atDue, { time: atDue.time }),
+                  },
+                ]
+              : []),
+            ...presets.map((id) => ({ id, label: presetLabel[id] })),
+          ]}
           onChoose={(id) => {
-            if (id && task.dueDate)
+            if (id === 'atDue') {
+              if (atDue && !atDueChosen) save(atDue)
+              else onClose()
+            } else if (id && task.dueDate)
               save(presetClock(id, task.dueDate, deviceTimeZone()))
           }}
         />

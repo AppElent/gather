@@ -83,9 +83,14 @@ import { ReorderMode } from './ReorderMode'
 import { SuggestionOrigin, useSuggestionOrigin } from './SuggestionOrigin'
 import { SectionHeading, SectionsSheet } from './sections'
 import { RenameSheet } from './sheets'
-import { taskSections, useTaskActions, useTaskList } from './store'
+import {
+  taskSections,
+  useTaskActions,
+  useTaskList,
+  useTaskOverdue,
+} from './store'
 import { TaskRow } from './TaskRow'
-import { dueLabel, isOverdue } from './taskDates'
+import { dueLabelWithTime } from './taskDates'
 import { useTaskSheets } from './taskMenu'
 import type { ListDisplay, Task, TaskList as TaskListModel } from './types'
 import { useLingering } from './useLingering'
@@ -864,6 +869,7 @@ function TaskMeta({
 }) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
+  const overdue = useTaskOverdue(task, today)
   const buy = wishlist
     ? [
         task.url ? taskUrlHost(task.url) : null,
@@ -890,7 +896,6 @@ function TaskMeta({
     task.subtasks
   if (!shown) return null
 
-  const overdue = Boolean(task.dueDate && isOverdue(task.dueDate, today))
   const flag = priorityColor(task.priority, tokens) ?? tokens.muted
 
   return (
@@ -916,7 +921,7 @@ function TaskMeta({
               { color: overdue ? tokens.danger : tokens.muted },
             ]}
           >
-            {dueLabel(task.dueDate, today, locale, {
+            {dueLabelWithTime(task.dueDate, task.dueTime, today, locale, {
               today: t.tasks.task.today,
               tomorrow: t.tasks.task.tomorrow,
             })}

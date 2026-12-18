@@ -6,6 +6,7 @@ export interface UnifiedTask {
   title: string
   done: boolean
   dueDate?: string // ISO date, YYYY-MM-DD
+  dueTime?: string // HH:MM beside dueDate; absent is all-day (APP-1259)
   priority?: 1 | 2 | 3 | 4 // 1 = most urgent (Todoist "p1")
   labels?: string[]
   url?: string // link-out to the item in its source app (external only)
@@ -94,6 +95,8 @@ export class ProviderTaskNotFoundError extends Error {
 export interface TaskFieldChanges {
   title?: string
   dueDate?: string | null
+  /** HH:MM, or null for all-day; a cleared date clears it too. */
+  dueTime?: string | null
   priority?: 1 | 2 | 3 | 4 | null
   labels?: string[]
 }

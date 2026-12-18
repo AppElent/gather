@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
+  atDueClock,
   availablePresets,
   clockOfDate,
   dateOfClock,
@@ -75,5 +76,28 @@ describe('the row', () => {
     expect(reminderLabel({ date: '2026-12-01', time: '09:00' }, today, 'nl', words)).toBe(
       '1 dec 09:00',
     )
+  })
+})
+
+describe('At due time (APP-1259)', () => {
+  test('a timed task’s own minute, in the Group’s zone', () => {
+    expect(
+      atDueClock(
+        { dueDate: '2026-11-21', dueTime: '14:00' },
+        'Europe/Amsterdam',
+        now,
+      ),
+    ).toEqual({ date: '2026-11-21', time: '14:00', timeZone: 'Europe/Amsterdam' })
+  })
+
+  test('not for an all-day task, nor once the minute has gone', () => {
+    expect(atDueClock({ dueDate: '2026-11-21' }, 'Europe/Amsterdam', now)).toBeNull()
+    expect(
+      atDueClock(
+        { dueDate: '2026-11-18', dueTime: '14:00' },
+        'Europe/Amsterdam',
+        now,
+      ),
+    ).toBeNull()
   })
 })

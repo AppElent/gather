@@ -21,6 +21,14 @@ import {
 } from './define'
 import { day, groupId, idempotencyKey } from './shared'
 
+// A due time (APP-1259): HH:MM on the Group's clock, beside a dueDate.
+const dueTime = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+  .describe(
+    "Time of day it is due, HH:MM 24-hour on the Group's clock. Needs a dueDate; left out the task is due all day. Not on grocery lists. A timed task is overdue once that minute has passed. Setting it sets no reminder.",
+  )
+
 const priority = z
   .union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
   .describe('1 is the highest priority, 4 the lowest')
@@ -193,6 +201,7 @@ export const taskTools = [
               title: t.title,
               done: t.done,
               dueDate: t.dueDate,
+              dueTime: t.dueTime,
               priority: t.priority,
               labels: t.labels,
               notes: t.notes,
@@ -235,6 +244,7 @@ export const taskTools = [
       idempotencyKey,
       title: z.string().min(1).max(500),
       dueDate: day.optional(),
+      dueTime: dueTime.optional(),
       priority: priority.optional(),
       labels: labels.optional(),
       quantity: quantity.optional(),
@@ -266,7 +276,7 @@ export const taskTools = [
     name: 'update_task',
     title: 'Update task',
     description:
-      'Change a task, or mark it done or open again. Only the fields you pass change; dueDate, priority, labels, notes, quantity, unit, repeat or assignee set to null are cleared. quantity, unit and category apply to grocery lists only and are ignored on other lists. On a repeating task, done true completes the open occurrence: dueDate moves to the next one and the task stays open. Pass occurrence, the dueDate you read, so a retry does not complete it twice. done true leaves the open subtasks of the task open unless withSubtasks is true. parentTaskId makes it a subtask of another task on the same list; null makes it a task of its own again.',
+      'Change a task, or mark it done or open again. Only the fields you pass change; dueDate, dueTime, priority, labels, notes, quantity, unit, repeat or assignee set to null are cleared, and a cleared dueDate clears dueTime too. quantity, unit and category apply to grocery lists only and are ignored on other lists. On a repeating task, done true completes the open occurrence: dueDate moves to the next one and the task stays open. Pass occurrence, the dueDate you read, so a retry does not complete it twice. done true leaves the open subtasks of the task open unless withSubtasks is true. parentTaskId makes it a subtask of another task on the same list; null makes it a task of its own again.',
     access: 'write',
     // Not idempotent: done true on a repeating task without occurrence
     // completes it again on every retry.
@@ -277,6 +287,7 @@ export const taskTools = [
       title: z.string().min(1).max(500).optional(),
       done: z.boolean().optional(),
       dueDate: day.nullable().optional(),
+      dueTime: dueTime.nullable().optional(),
       priority: priority.nullable().optional(),
       labels: labels.nullable().optional(),
       notes: z.string().max(5000).nullable().optional(),

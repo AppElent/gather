@@ -64,7 +64,11 @@ export function CalendarOverlayCard({
       ),
     })
   }
-  for (const task of day.tasks)
+  for (const task of day.tasks) {
+    // A timed task says its time before the tag (APP-1259).
+    const tag = task.dueTime
+      ? `${task.dueTime} · ${t.calendar.overlay.tasksTag}`
+      : t.calendar.overlay.tasksTag
     rows.push({
       key: `task:${task.id}`,
       node: (
@@ -93,7 +97,7 @@ export function CalendarOverlayCard({
           <Pressable
             testID={`calendar-overlay-task-${task.id}`}
             accessibilityRole="button"
-            accessibilityLabel={`${task.title}, ${t.calendar.overlay.tasksTag}`}
+            accessibilityLabel={`${task.title}, ${tag}`}
             onPress={() => onTask(task)}
             style={({ pressed }) => [styles.open, pressed && styles.pressed]}
           >
@@ -107,13 +111,12 @@ export function CalendarOverlayCard({
             >
               {task.title}
             </Text>
-            <Text style={[styles.tag, { color: tokens.muted }]}>
-              {t.calendar.overlay.tasksTag}
-            </Text>
+            <Text style={[styles.tag, { color: tokens.muted }]}>{tag}</Text>
           </Pressable>
         </View>
       ),
     })
+  }
   if (rows.length === 0) return null
   return (
     <View

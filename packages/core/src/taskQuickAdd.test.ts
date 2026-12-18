@@ -73,13 +73,18 @@ const cases: [string, Expected][] = [
   ['Concert 5th of June 2027', { title: 'Concert', dueDate: '2027-06-05' }],
   ['Leap 29 feb', { title: 'Leap', dueDate: '2028-02-29' }],
   // ---- times
-  ['Call Anna at 15:30', { title: 'Call Anna', dueDate: '2026-11-18', time: '15:30' }],
-  ['Bel Anna om 9:15', { title: 'Bel Anna', dueDate: '2026-11-19', time: '09:15' }],
-  ['Medicijnen om 20 uur', { title: 'Medicijnen', dueDate: '2026-11-18', time: '20:00' }],
-  ['Pills 8pm', { title: 'Pills', dueDate: '2026-11-18', time: '20:00' }],
-  ['Meeting tomorrow at 9am', { title: 'Meeting', dueDate: '2026-11-19', time: '09:00' }],
-  ['Vergadering morgen om 14.30', { title: 'Vergadering', dueDate: '2026-11-19', time: '14:30' }],
-  ['Oppas vrijdag 18u', { title: 'Oppas', dueDate: '2026-11-20', time: '18:00' }],
+  ['Call Anna at 15:30', { title: 'Call Anna', dueDate: '2026-11-18', time: '15:30', dueTime: '15:30' }],
+  ['Bel Anna om 9:15', { title: 'Bel Anna', dueDate: '2026-11-19', time: '09:15', dueTime: '09:15' }],
+  ['Medicijnen om 20 uur', { title: 'Medicijnen', dueDate: '2026-11-18', time: '20:00', dueTime: '20:00' }],
+  ['Pills 8pm', { title: 'Pills', dueDate: '2026-11-18', time: '20:00', dueTime: '20:00' }],
+  ['Meeting tomorrow at 9am', { title: 'Meeting', dueDate: '2026-11-19', time: '09:00', dueTime: '09:00' }],
+  ['Vergadering morgen om 14.30', { title: 'Vergadering', dueDate: '2026-11-19', time: '14:30', dueTime: '14:30' }],
+  ['Oppas vrijdag 18u', { title: 'Oppas', dueDate: '2026-11-20', time: '18:00', dueTime: '18:00' }],
+  // The time is the due time too (APP-1259).
+  ['Bellen morgen 14:00', { title: 'Bellen', dueDate: '2026-11-19', time: '14:00', dueTime: '14:00' }],
+  ['Bellen morgen om 14u', { title: 'Bellen', dueDate: '2026-11-19', time: '14:00', dueTime: '14:00' }],
+  ['Call tomorrow at 2pm', { title: 'Call', dueDate: '2026-11-19', time: '14:00', dueTime: '14:00' }],
+  ['Call tomorrow 14:00', { title: 'Call', dueDate: '2026-11-19', time: '14:00', dueTime: '14:00' }],
   // ---- repeats
   ['Vacuum every week', { title: 'Vacuum', dueDate: '2026-11-18', repeat: { mode: 'fixed', unit: 'week', every: 1, weekdays: [3] } }],
   ['Water geven dagelijks', { title: 'Water geven', dueDate: '2026-11-18', repeat: { mode: 'fixed', unit: 'day', every: 1 } }],
@@ -101,8 +106,8 @@ const cases: [string, Expected][] = [
   ['Order #12 for the shop', { title: 'Order #12 for the shop' }],
   ['Box #3a #2026q1', { title: 'Box', labels: ['3a', '2026q1'] }],
   // A weekday repeat with only a time is due on its first day, not today.
-  ['Vuilnis elke dinsdag om 19:30', { title: 'Vuilnis', dueDate: '2026-11-24', time: '19:30', repeat: { mode: 'fixed', unit: 'week', every: 1, weekdays: [2] } }],
-  ['Gym every Wednesday at 8:00', { title: 'Gym', dueDate: '2026-11-25', time: '08:00', repeat: { mode: 'fixed', unit: 'week', every: 1, weekdays: [3] } }],
+  ['Vuilnis elke dinsdag om 19:30', { title: 'Vuilnis', dueDate: '2026-11-24', time: '19:30', dueTime: '19:30', repeat: { mode: 'fixed', unit: 'week', every: 1, weekdays: [2] } }],
+  ['Gym every Wednesday at 8:00', { title: 'Gym', dueDate: '2026-11-25', time: '08:00', dueTime: '08:00', repeat: { mode: 'fixed', unit: 'week', every: 1, weekdays: [3] } }],
   // A date anchors the repeat: tomorrow is a Thursday.
   ['Bins tomorrow weekly', { title: 'Bins', dueDate: '2026-11-19', repeat: { mode: 'fixed', unit: 'week', every: 1, weekdays: [4] } }],
   ['Huur 1/12 elke maand', { title: 'Huur', dueDate: '2026-12-01', repeat: { mode: 'fixed', unit: 'month', every: 1, monthDay: 1 } }],
@@ -126,7 +131,7 @@ const cases: [string, Expected][] = [
     {
       title: 'Gras maaien',
       dueDate: '2026-11-21',
-      time: '10:00',
+      time: '10:00', dueTime: '10:00',
       repeat: { mode: 'fixed', unit: 'week', every: 2, weekdays: [6] },
       assigneeId: 'u-daan',
       labels: ['tuin'],

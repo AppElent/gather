@@ -9,6 +9,7 @@
  */
 import { compareIsoDates } from './civilDate'
 import type { SubtaskProgress } from './subtasks'
+import { byDue } from './taskDates'
 
 export interface CalendarOverlays {
   meals: boolean
@@ -46,6 +47,8 @@ export interface OverlayTask {
   listId: string
   title: string
   dueDate: string
+  /** `HH:MM` on the Group's clock (APP-1259); absent is all-day. */
+  dueTime?: string
   done: boolean
   /** Whether it repeats; a repeating task's tick never asks about subtasks. */
   repeats?: boolean
@@ -62,7 +65,8 @@ export interface OverlayDay {
 /**
  * The meals and tasks of each day that has any, for the agenda's day cards.
  * A day has at most one dinner (the planner keeps one per slot); tasks keep
- * open ones first, then by title, so the order does not jump as data lands.
+ * open ones first, then the timed ones by time before the all-day ones
+ * (APP-1259), then by title, so the order does not jump as data lands.
  */
 export function overlayDays(
   meals: readonly OverlayMeal[],
@@ -86,6 +90,7 @@ export function overlayDays(
     day.tasks.sort(
       (a, b) =>
         Number(a.done) - Number(b.done) ||
+        byDue(a, b) ||
         a.title.localeCompare(b.title) ||
         (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     )

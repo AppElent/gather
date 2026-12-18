@@ -487,6 +487,9 @@ export async function applySample(
             task.dueInDays === undefined
               ? undefined
               : isoDate(now, -task.dueInDays),
+          ...(task.dueInDays !== undefined && task.dueTime
+            ? { dueTime: task.dueTime }
+            : {}),
           priority: task.priority,
           labels: task.labels,
           createdBy: authors[task.author],

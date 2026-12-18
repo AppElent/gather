@@ -129,7 +129,18 @@ export const tasks = {
     reminder: 'Reminder',
     /** The row's value: `{day}` is Today, Tomorrow, a weekday or a date. */
     reminderAt: '{day} {time}',
+    /**
+     * A task's optional due time (APP-1259), shown once it has a due date.
+     * A time alone sets no reminder.
+     */
+    dueTime: {
+      label: 'Time',
+      add: 'Add time',
+      clear: 'No time',
+    },
     reminderSheet: {
+      /** First option on a timed task: the reminder on its own minute. */
+      atDue: 'At due time ({time})',
       dueDay: 'On the day at 9:00',
       eveningBefore: 'The evening before at 19:00',
       remove: 'No reminder',
@@ -973,6 +984,8 @@ export const tasks = {
     },
     refusals: {
       'assignee-not-member': 'That person is not in this group any more.',
+      'not-due-time': 'That is not a time of day.',
+      'due-time-without-date': 'A time needs a due date.',
     },
   },
 

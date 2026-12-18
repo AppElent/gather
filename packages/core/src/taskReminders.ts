@@ -79,6 +79,38 @@ export function presetClock(
   return { date: addDays(dueDate, -daysBefore), time, timeZone }
 }
 
+/**
+ * "At due time" (APP-1259): a reminder on a timed task's own minute, on the
+ * Group's clock. Stored as an ordinary reminder, so a task still has one.
+ */
+export function dueClock(
+  dueDate: string,
+  dueTime: string,
+  timeZone: string,
+): ReminderClock {
+  return { date: dueDate, time: dueTime, timeZone }
+}
+
+/** Whether a reminder is on a task's due minute: "At due time". */
+export function isAtDue(
+  clock: ReminderClock,
+  due: { dueDate?: string; dueTime?: string },
+  timeZone: string,
+): boolean {
+  if (!due.dueDate || !due.dueTime) return false
+  if (clock.date === due.dueDate && clock.time === due.dueTime) {
+    if (clock.timeZone === timeZone) return true
+  }
+  try {
+    return (
+      clockMoment(clock) ===
+      clockMoment(dueClock(due.dueDate, due.dueTime, timeZone))
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Which preset a clock is, for this due date; null for a custom moment. */
 export function presetOf(
   clock: Pick<ReminderClock, 'date' | 'time'>,

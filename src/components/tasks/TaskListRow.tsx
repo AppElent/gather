@@ -5,11 +5,11 @@ import { formatPrice } from '@gather/core/wishlist'
 import type { ReactNode } from 'react'
 import { fmt, useI18n } from '../../lib/i18n'
 import type { AppLink } from '../../lib/links'
-import { rowDate } from '../../lib/rowDate'
+import { dateInWords } from '../../lib/rowDate'
 import { InsetRow } from '../app/InsetList'
 import { RowMenu, type RowMenuAction } from '../app/RowMenu'
 import { CheckRing } from './CheckRing'
-import type { TaskPerson } from './data'
+import { type TaskPerson, useTaskLate } from './data'
 import { Coin } from './ListTile'
 import { useWorkspace } from './TasksWorkspace'
 import { relativeDay, repeatWords, upperFirst } from './words'
@@ -17,6 +17,7 @@ import { relativeDay, repeatWords, upperFirst } from './words'
 /**
  * Which date a smart row names: `late` only a missed one, `any` whichever it
  * has, `past` the missed day alone, `none` no date at all (its heading is it).
+ * A due time (APP-1259) follows the day; `late` and `none` show it alone.
  */
 export type SmartDate = 'late' | 'any' | 'past' | 'none'
 
@@ -47,6 +48,7 @@ export function TaskListRow({
   const { complete } = useWorkspace()
   const assignee = task.assigneeId ? people.get(task.assigneeId) : undefined
   const progress = task.subtasks
+  const late = useTaskLate(task)
 
   return (
     <InsetRow
@@ -73,9 +75,10 @@ export function TaskListRow({
             listName={list?.name}
             today={today}
             date={smart}
+            late={late}
           />
         ) : (
-          footnoteOf(task, list, today, locale, t)
+          footnoteOf(task, list, today, late, locale, t)
         )
       }
       leading={
@@ -119,24 +122,31 @@ export function TaskListRow({
   )
 }
 
-/** Date, repeat, priority, labels, price: what the list shows on its rows. */
+/**
+ * Date, repeat, priority, labels, price: what the list shows on its rows. A
+ * due time follows its date (APP-1259); `late` is on the Group's clock.
+ */
 function footnoteOf(
   task: Task,
   list: TaskList | undefined,
   today: string,
+  late: boolean,
   locale: string,
   t: ReturnType<typeof useI18n>['messages'],
 ): ReactNode {
   const parts: { key: string; node: ReactNode }[] = []
   if (task.dueDate && (list?.display.due ?? true)) {
-    const date = rowDate(task.dueDate, today, locale, t.common.overdueOn)
-    const late = date.overdue && !task.done
+    const date = withTime(dateInWords(task.dueDate, locale), task.dueTime)
+    const text =
+      late || isOverdue(task.dueDate, today)
+        ? fmt(t.common.overdueOn, { date })
+        : date
     parts.push({
       key: 'date',
       node: late ? (
-        <span className="font-semibold text-[var(--danger)]">{date.text}</span>
+        <span className="font-semibold text-[var(--danger)]">{text}</span>
       ) : (
-        date.text
+        text
       ),
     })
   }
@@ -174,20 +184,29 @@ function footnoteOf(
   ))
 }
 
+/** A day in words with the task's due time after it, when it has one. */
+function withTime(day: string, dueTime: string | undefined): string {
+  return dueTime ? `${day} ${dueTime}` : day
+}
+
 function SmartFootnote({
   task,
   listName,
   today,
   date,
+  late,
 }: {
   task: Task
   listName: string | undefined
   today: string
   date: SmartDate
+  /** Late on the Group's clock, its due time included (APP-1259). */
+  late: boolean
 }) {
   const { locale, messages: t } = useI18n()
-  const late = Boolean(task.dueDate && isOverdue(task.dueDate, today))
-  const day = task.dueDate ? relativeDay(task.dueDate, today, locale, t) : null
+  const day = task.dueDate
+    ? withTime(relativeDay(task.dueDate, today, locale, t), task.dueTime)
+    : null
   let when: string | null = null
   if (day && late && (date === 'late' || date === 'any')) {
     when = `${t.tasks.smart.overdue} · ${day}`
@@ -195,6 +214,12 @@ function SmartFootnote({
     when = upperFirst(day)
   } else if (day && date === 'any') {
     when = upperFirst(day)
+  } else if (date === 'none' && task.dueTime) {
+    // Under its day's heading: the time, and whether it has gone.
+    when = late ? `${t.tasks.smart.overdue} · ${task.dueTime}` : task.dueTime
+  } else if (date === 'late' && task.dueTime) {
+    // Due later today: its time is what a person acts on.
+    when = task.dueTime
   }
   const step = task.parentTitle
     ? fmt(t.tasks.subtasks.stepOf, { title: task.parentTitle })

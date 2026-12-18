@@ -6,15 +6,16 @@
  * Pure, and messages arrive as parameters (ADR-0011's third rule), so a test
  * can hold every rule at a fixed instant. Nothing here reads the clock.
  *
- * Only what has data is built. Tasks carry a date and no time, so they are
- * never on the rail; baby log entries are the only timed items, and all of
- * them are in the past, so the rail has no upcoming section.
+ * Only what has data is built. Baby log entries are the rail's only items, and
+ * all of them are in the past, so the rail has no upcoming section. A task's
+ * due time (APP-1259) orders "Anytime today" and makes it late once gone.
  */
 import { summarizeBabyEvent } from './babyEvents'
 import { localMidnight } from './civilDate'
 import type { BabyEventType } from './domain'
 import { fmt } from './i18n'
 import type { Messages } from './messages'
+import { byDue, isOverdue } from './taskDates'
 import { resolveRuntimeZone } from './zoneAliases'
 
 type BabyLogMessages = Parameters<typeof summarizeBabyEvent>[1]
@@ -23,24 +24,44 @@ type TodayWords = Messages['shell']['today']
 interface DatedTask {
   done: boolean
   dueDate?: string
+  /** `HH:MM` on the Group's clock (APP-1259). */
+  dueTime?: string
 }
 
-/** Open tasks whose due date has gone by. */
+/**
+ * Open tasks whose due date has gone by, or whose due time today has
+ * (APP-1259). Without `now`, only whole days count.
+ */
 export function overdueTasks<T extends DatedTask>(
   tasks: readonly T[],
   today: string,
+  now?: string,
 ): T[] {
   return tasks.filter(
-    (task) => !task.done && task.dueDate !== undefined && task.dueDate < today,
+    (task) =>
+      !task.done &&
+      task.dueDate !== undefined &&
+      isOverdue(task.dueDate, today, task.dueTime, now),
   )
 }
 
-/** Open tasks due today: the "Anytime today" list. */
+/**
+ * Open tasks due today and not yet late: the "Anytime today" list, the timed
+ * ones first by their time.
+ */
 export function dueTodayTasks<T extends DatedTask>(
   tasks: readonly T[],
   today: string,
+  now?: string,
 ): T[] {
-  return tasks.filter((task) => !task.done && task.dueDate === today)
+  return tasks
+    .filter(
+      (task) =>
+        !task.done &&
+        task.dueDate === today &&
+        !isOverdue(today, today, task.dueTime, now),
+    )
+    .sort(byDue)
 }
 
 /**

@@ -210,6 +210,7 @@ export const overlay = query({
         listId: v.id('taskLists'),
         title: v.string(),
         dueDate: v.string(),
+        dueTime: v.optional(v.string()), // HH:MM (APP-1259)
         done: v.boolean(),
         repeats: v.boolean(),
         subtasks: v.optional(v.object({ done: v.number(), total: v.number() })),
@@ -247,6 +248,7 @@ export const overlay = query({
       listId: Id<'taskLists'>
       title: string
       dueDate: string
+      dueTime?: string
       done: boolean
       repeats: boolean
       subtasks?: { done: number; total: number }
@@ -288,6 +290,7 @@ export const overlay = query({
           listId: task.listId,
           title: task.title,
           dueDate: task.dueDate,
+          ...(task.dueTime ? { dueTime: task.dueTime } : {}),
           done: task.done,
           repeats,
           ...(children.length > 0

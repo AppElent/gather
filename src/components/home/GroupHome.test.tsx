@@ -130,7 +130,7 @@ const WEEKEND = { _id: 'list_weekend', name: 'Weekend', provider: 'local' }
 const task = (
   id: string,
   listId: string,
-  fields: { dueDate?: string; done?: boolean } = {},
+  fields: { dueDate?: string; dueTime?: string; done?: boolean } = {},
 ) => ({ _id: id, listId, title: id, done: false, ...fields })
 
 type RecipeEntry = Extract<GroupActivityEntry, { kind: 'recipe' }>
@@ -264,6 +264,29 @@ describe('the Now card', () => {
     const anytime = screen.getByRole('region', { name: 'Anytime today' })
     expect(within(anytime).getByText('Due today')).toBeDefined()
     expect(within(anytime).getByText('in House')).toBeDefined()
+  })
+
+  test('a task past its due time today is overdue; a later one says its time (APP-1259)', () => {
+    state.lists = [HOUSE]
+    state.tasks = {
+      list_house: [
+        task('Morning call', 'list_house', {
+          dueDate: '2026-11-23',
+          dueTime: '09:00',
+        }),
+        task('Evening call', 'list_house', {
+          dueDate: '2026-11-23',
+          dueTime: '18:00',
+        }),
+      ],
+    }
+    renderInGroup(<GroupHome />, { group: HOUSEHOLD })
+
+    expect(within(screen.getByTestId('start-now')).getByText('1')).toBeDefined()
+    const anytime = screen.getByRole('region', { name: 'Anytime today' })
+    expect(within(anytime).queryByText('Morning call')).toBeNull()
+    expect(within(anytime).getByText('Evening call')).toBeDefined()
+    expect(within(anytime).getByText('18:00 · in House')).toBeDefined()
   })
 
   test('spread over lists, it opens Tasks itself', () => {

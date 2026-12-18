@@ -82,7 +82,13 @@ export const tasks = {
     overdue: 'Te laat',
     reminder: 'Herinnering',
     reminderAt: '{day} {time}',
+    dueTime: {
+      label: 'Tijd',
+      add: 'Tijd toevoegen',
+      clear: 'Geen tijd',
+    },
     reminderSheet: {
+      atDue: 'Op het tijdstip ({time})',
       dueDay: 'Op de dag om 9:00',
       eveningBefore: 'De avond ervoor om 19:00',
       remove: 'Geen herinnering',
@@ -827,6 +833,8 @@ export const tasks = {
     },
     refusals: {
       'assignee-not-member': 'Die persoon zit niet meer in deze groep.',
+      'not-due-time': 'Dat is geen tijdstip.',
+      'due-time-without-date': 'Een tijd heeft een datum nodig.',
     },
   },
 

@@ -796,6 +796,24 @@ describe('reading', () => {
     })
   })
 
+  test('a timed task is overdue once the Group clock is past it (APP-1259)', async () => {
+    // 13:30 in Amsterdam, the clock of a Group without a time zone.
+    vi.useFakeTimers({ now: Date.parse('2026-12-18T12:30:00Z'), toFake: ['Date'] })
+    const { t, chores } = await setup()
+    await task(t, chores, 'Al geweest', { dueDate: '2026-12-18', dueTime: '13:00' })
+    await task(t, chores, 'Straks', { dueDate: '2026-12-18', dueTime: '14:00' })
+    await task(t, chores, 'Vandaag', { dueDate: '2026-12-18' })
+    const { key } = await pair(t)
+    expect(await (await get(t, 'today', key)).json()).toMatchObject({
+      tasks: [
+        { title: 'Al geweest', dueTime: '13:00', overdue: true },
+        { title: 'Straks', dueTime: '14:00', overdue: false },
+        { title: 'Vandaag', dueTime: null, overdue: false },
+      ],
+      taskLists: [{ id: chores, open: 3, overdue: 1 }],
+    })
+  })
+
   test('removes unpinned and deleted notes and never sends the body', async () => {
     const { t, a, home } = await setup()
     const { key, deviceId } = await pair(t)
