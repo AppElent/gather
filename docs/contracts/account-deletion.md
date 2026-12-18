@@ -181,6 +181,12 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   APP-1185). Deleting a grocery list keeps those products: they belong to the
   name, for every list of the Group. The AH login never reaches Convex; the
   phone forgets it when the person signs out or deletes their account.
+- **The iPhone widgets forget with the phone** (APP-1256). Their snapshot is
+  a file in the App Group (`widgets/snapshot.json`), never in Convex.
+  `useForgetAccount` deletes it on sign-out and on both kinds of deletion,
+  the root layout on any confirmed sign-out (another device, an expired
+  session), and the app when the person has no Group or switches Group,
+  so a widget shows its neutral state, never another Group's records.
 - **Account deletion is Convex first, Clerk second**, in scheduled steps, one
   Group per step (`convex/accounts.ts`, `convex/cascade.ts`).
 - **A solo Group dies with the person; a shared Group they only leave.** What

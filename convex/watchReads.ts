@@ -8,10 +8,6 @@
  * the app (an aisle, a unit, a meal's slot) travel as their ids and the watch
  * says them in its own language.
  */
-import {
-  filterCalendarEvents,
-  orderForDay,
-} from '@gather/core/calendar'
 import { addDays, clockIn } from '@gather/core/civil-date'
 import {
   amsterdamDayOf,
@@ -25,35 +21,31 @@ import {
   aisleSections,
   checkedOncePerName,
   inCheckedSection,
-  onShoppingList,
 } from '@gather/core/grocery-list'
 import { compareLoyaltyCards } from '@gather/core/loyalty-cards'
 import { MEAL_SLOTS } from '@gather/core/meal-planner'
 import { noteMarkdownText } from '@gather/core/note-markdown'
 import { retailerCardName } from '@gather/core/retailer-card-names'
-import { bySmartOrder, inSmartList } from '@gather/core/smart-lists'
 import { taskOverdue } from '@gather/core/task-dates'
 import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { internalQuery, type QueryCtx } from './_generated/server'
-import { clockOnDate, occurrencesIn } from './lib/calendar'
+import { DAY_ROWS, eventsOn, onGroceryList, tasksDue } from './lib/dayReads'
 import { computeEnergyDay, importSourceOf } from './lib/energyDay'
 import { priceDay } from './lib/energyPriceDay'
 import { priceFeedOf } from './lib/energyPriceRows'
 import { primarySiteOf } from './lib/energyUsage'
-import { isGroceryList, OPEN_ITEMS_SCAN_LIMIT } from './lib/groceryCategories'
 import { EXCERPT_MAX, takeNotes } from './lib/noteSearch'
 import { dueTimeZone } from './lib/taskDueTime'
-import { completionDay, withEverChecked } from './lib/taskRepeat'
+import { completionDay } from './lib/taskRepeat'
 import {
   resolveWatch,
-  type WatchCaller,
   watchGroceryList,
 } from './lib/watchAccess'
 import { withLiveRecipe } from './mealPlan'
 
 /** Checked items, tasks and cards a watch is sent at most. */
-export const WATCH_ROWS = 200
+export const WATCH_ROWS = DAY_ROWS
 
 const args = { keyHash: v.string() }
 
@@ -72,29 +64,6 @@ export const WATCH_MODULES = {
   energy: 1,
 } as const
 
-async function openGroceries(ctx: QueryCtx, list: Doc<'taskLists'>) {
-  return await ctx.db
-    .query('tasks')
-    .withIndex('by_list_and_done', (q) =>
-      q.eq('listId', list._id).eq('done', false),
-    )
-    .take(OPEN_ITEMS_SCAN_LIMIT)
-}
-
-/**
- * The open items the grocery list shows: a repeating item checked off waits
- * for its next due date off the list (APP-520).
- */
-async function onGroceryList(
-  ctx: QueryCtx,
-  list: Doc<'taskLists'>,
-  today: string,
-) {
-  return (await withEverChecked(ctx, await openGroceries(ctx, list))).filter(
-    (task) => onShoppingList(task, today),
-  )
-}
-
 async function checkedGroceries(ctx: QueryCtx, list: Doc<'taskLists'>) {
   const clearedAt = list.checkedClearedAt ?? null
   const rows = await ctx.db
@@ -106,100 +75,6 @@ async function checkedGroceries(ctx: QueryCtx, list: Doc<'taskLists'>) {
     .order('desc')
     .take(WATCH_ROWS)
   return rows.filter((task) => inCheckedSection(task, clearedAt))
-}
-
-/** The caller's calendars' events on a day, as their own agenda shows them. */
-async function eventsOn(
-  ctx: QueryCtx,
-  { group, membership }: WatchCaller,
-  date: string,
-) {
-  const calendars = await ctx.db
-    .query('calendars')
-    .withIndex('by_group', (q) => q.eq('groupId', group._id))
-    .collect()
-  // Repeating events on that day and multi-day ones that run through it
-  // (APP-330, 331), each with its times on that day.
-  const perCalendar = await Promise.all(
-    calendars.map((calendar) =>
-      occurrencesIn(ctx, calendar, date, addDays(date, 1)),
-    ),
-  )
-  return orderForDay(
-    filterCalendarEvents(
-      perCalendar.flat(),
-      membership.hiddenCalendarIds ?? [],
-      membership.calendarPeopleFilter ?? null,
-    ),
-    date,
-  )
-    .slice(0, WATCH_ROWS)
-    .map((event) => {
-      const times = clockOnDate(event, date)
-      return {
-        id: event.id,
-        title: event.title,
-        allDay: event.allDay,
-        startMinutes: times?.startMinutes,
-        endMinutes:
-          times?.endMinutes === undefined
-            ? undefined
-            : Math.min(times.endMinutes, 1439),
-        location: event.location,
-        color: event.color,
-        /** A tapped event shows its time, place and calendar (APP-656). */
-        calendarName: event.calendarName,
-      }
-    })
-}
-
-/** Open tasks due today or before, as the phone's Today list has them. */
-async function tasksDue(
-  ctx: QueryCtx,
-  caller: WatchCaller,
-  today: string,
-  now: number,
-) {
-  // A timed task is overdue once the Group's clock is past it (APP-1259).
-  const clock = { today, time: clockIn(dueTimeZone(caller.group), now) }
-  const { group, user } = caller
-  const lists = await ctx.db
-    .query('taskLists')
-    .withIndex('by_group', (q) => q.eq('groupId', group._id))
-    .collect()
-  const scope = { today, me: user._id as string }
-  const perList = await Promise.all(
-    lists
-      .filter((list) => list.provider === 'local')
-      .map(async (list) => {
-        const of = {
-          kind: list.kind ?? ('plain' as const),
-          grocery: isGroceryList(group, list),
-        }
-        const tasks = (await openGroceries(ctx, list))
-          .filter((task) => inSmartList('today', task, of, scope))
-          .sort(bySmartOrder)
-        return { list, tasks }
-      }),
-  )
-  const due = perList
-    .flatMap(({ tasks, list }) => tasks.map((task) => ({ task, list })))
-    .sort((a, b) => bySmartOrder(a.task, b.task))
-    .slice(0, WATCH_ROWS)
-  return {
-    due,
-    clock,
-    taskLists: perList
-      .filter(({ list }) => !isGroceryList(group, list))
-      .sort((a, b) => a.list.order - b.list.order)
-      .map(({ list, tasks }) => ({
-        id: list._id,
-        name: list.name,
-        open: tasks.length,
-        overdue: tasks.filter((task) => taskOverdue(task, clock)).length,
-        first: tasks[0]?.title ?? null,
-      })),
-  }
 }
 
 /** What each Module holds, for the watch's start list. */
@@ -229,7 +104,12 @@ export const modules = internalQuery({
             id: 'today' as const,
             version: WATCH_MODULES.today,
             events: (await eventsOn(ctx, caller, today)).length,
-            tasks: (await tasksDue(ctx, caller, today, now)).due.length,
+            tasks: (
+              await tasksDue(ctx, caller, {
+                today,
+                time: clockIn(dueTimeZone(caller.group), now),
+              })
+            ).due.length,
           },
           {
             id: 'cards' as const,
@@ -293,7 +173,9 @@ export const today = internalQuery({
     if (!caller.ok) return caller
     const { group } = caller
     const date = completionDay(undefined, group.timeZone, now)
-    const { due, taskLists, clock } = await tasksDue(ctx, caller, date, now)
+    // A timed task is overdue once the Group's clock is past it (APP-1259).
+    const clock = { today: date, time: clockIn(dueTimeZone(group), now) }
+    const { due, taskLists } = await tasksDue(ctx, caller, clock)
     const nextDate = addDays(date, 1)
     const pins = await takeNotes(
       ctx.db

@@ -37,6 +37,11 @@ export function nativeDestinationForGroupLink(
       pathname: '/all/calendar/[eventId]',
       params: { eventId: record.id },
     }
+  if (record?.type === 'occurrence')
+    return {
+      pathname: '/all/calendar/[eventId]',
+      params: { eventId: record.id, occurrenceDate: record.day },
+    }
   if (record?.type === 'energyPrices')
     return { pathname: '/all/energy/prices', params: { day: record.day } }
   // The daily pushes (APP-1261): Calendar or the Meal planner on a day, or
@@ -50,6 +55,9 @@ export function nativeDestinationForGroupLink(
     }
   if (record?.type === 'mealPlannerDay')
     return { pathname: '/all/meal-planner', params: { day: record.day } }
+  // A Home Screen widget's list (APP-1256): Groceries opens on the list this
+  // phone last used, the one the widget shows.
+  if (record?.type === 'groceries') return '/all/groceries'
   return null
 }
 

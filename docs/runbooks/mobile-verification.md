@@ -235,6 +235,9 @@ It runs `swift test` with its build output in `node_modules/.cache/`, outside
 `targets/`: the folder is a fingerprint source,
 and build output there would change the local fingerprint. CI does not run
 these (it has no Xcode); run them for every change to `targets/watch-core/`.
+The same package holds the iPhone widgets' snapshot rules
+(`targets/widgets/core/`, tests in `targets/home-widgets-tests/`, APP-1256);
+run it for every change there too.
 
 ### On a watch simulator
 
@@ -429,3 +432,24 @@ defaults as a plist `<real>`, in milliseconds:
 Not `-float`: it stores a 32-bit float, which rounds the time by up to about a
 minute, often into the future, so the app drops the request as not fresh and
 opens on Home (APP-459).
+
+## Verifying the iPhone widgets
+
+Tonight, Groceries and Today (APP-1256) draw only the snapshot the app writes
+to the App Group (`widgets/snapshot.json`, written by the local module
+`modules/home-widgets/`). They never fetch, so the app must have run signed in
+with a Group once. Add them from the Home Screen's edit mode ("Edit" → "Add
+Widget", search for the app's name) and from the Lock Screen's customize
+screen, in a development build with the widget extension.
+
+Check the states, not only the full one:
+
+- **Signed out, no Group, or just after a Group switch**: the neutral card,
+  never "0 items".
+- **Stale**: the footer turns bold with a clock after 6 hours. Move the
+  simulator's clock, or leave the app closed, to see it.
+- **Tinted and dark**: Home Screen "Customize" → Dark or Tinted.
+- **A tap** opens the record in the widget's own Group, also from a cold start
+  and while another Group is current. The link is
+  `<scheme>://widget/g/<slug>/…`, so the handoff is checked with the link too:
+  `agent-device open "gather-dev://widget/g/<slug>/groceries" --platform ios`.

@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Groceries": {
+      "comment": "The Groceries widget's name in the widget gallery (APP-1256).",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Boodschappen"
+          }
+        }
+      }
+    },
     "Open your card, or quickly add something": {
       "comment": "The control's description in the gallery: it opens the Loyalty card that was open, or else the quick-actions sheet (APP-443).",
       "localizations": {
@@ -30,6 +41,61 @@
           "stringUnit": {
             "state": "translated",
             "value": "Snelle acties (%@)"
+          }
+        }
+      }
+    },
+    "Today": {
+      "comment": "The Today widget's name in the widget gallery (APP-1256).",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vandaag"
+          }
+        }
+      }
+    },
+    "Tonight": {
+      "comment": "The Tonight widget's name in the widget gallery (APP-1256).",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vanavond"
+          }
+        }
+      }
+    },
+    "What is for dinner tonight, and tomorrow.": {
+      "comment": "The Tonight widget's description in the gallery.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wat we vanavond eten, en morgen."
+          }
+        }
+      }
+    },
+    "What is still on your grocery list.": {
+      "comment": "The Groceries widget's description in the gallery.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wat er nog op je boodschappenlijst staat."
+          }
+        }
+      }
+    },
+    "Your next appointments and tasks.": {
+      "comment": "The Today widget's description in the gallery.",
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je volgende afspraken en taken."
           }
         }
       }

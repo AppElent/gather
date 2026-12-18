@@ -16,6 +16,10 @@
  *   it opens at `/`, which is Home for a signed-in person and the welcome
  *   screen otherwise, and the current Group stays as it was.
  *
+ * A Home Screen widget's `<scheme>://widget/g/<slug>/…` (APP-1256) is the
+ * exception to the second: it goes to the notification handoff, which switches
+ * to its Group and opens its record (`src/shell/widgetLink.ts`).
+ *
  * A claimed web link (`https://gather.appelent.nl/join?code=…`, APP-84) opens
  * its route with only the valid parameters, and any other web link opens `/`
  * (`src/lib/app-links.ts`).
@@ -29,6 +33,11 @@ import { getShareExtensionKey } from 'expo-share-intent'
 import { appLinks } from '../src/lib/app-links'
 import { dropHeldLink, linkAfterSheets } from '../src/shell/linkAfterSheets'
 import { isOldGroupLink } from '../src/shell/oldGroupLink'
+import {
+  isWidgetLink,
+  openWidgetLink,
+  widgetGroupLink,
+} from '../src/shell/widgetLink'
 
 export function redirectSystemPath({
   path,
@@ -41,6 +50,8 @@ export function redirectSystemPath({
     dropHeldLink()
     return initial ? '/' : null
   }
-  const address = isOldGroupLink(path) ? '/' : appLinks.systemPath(path)
+  const widget = isWidgetLink(path) ? widgetGroupLink(path) : null
+  if (widget) return openWidgetLink(widget, initial)
+  const address = isOldGroupLink(path) || isWidgetLink(path) ? '/' : appLinks.systemPath(path)
   return initial ? address : linkAfterSheets(address)
 }

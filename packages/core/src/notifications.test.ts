@@ -55,6 +55,10 @@ describe('notification links', () => {
       { type: 'calendarDay', day: '2026-12-09' },
       { type: 'recipe', id: 'r42' },
       { type: 'mealPlannerDay', day: '2026-12-08' },
+      // APP-1256: a Home Screen widget's grocery list.
+      { type: 'groceries' },
+      // APP-1256: a widget's row for one day of a repeating event.
+      { type: 'occurrence', id: 'e7', day: '2026-12-18' },
     ] as const) {
       const link = notificationLink({ url: notificationPath('home', target) })
       expect(link?.groupSlug).toBe('home')
@@ -94,6 +98,9 @@ describe('notification links', () => {
     { url: '/g/home/recipes/r42/edit' },
     { url: '/g/home/meal-planner/2026-12-08/x' },
     { url: '/g/home/meal-planner/next-week' },
+    { url: '/g/home/groceries/list1' },
+    { url: '/g/home/calendar/e7:2026-12-18' },
+    { url: '/g/home/calendar/e7/tomorrow' },
   ])('refuses %j', (data) => {
     expect(notificationLink(data)).toBeNull()
   })
