@@ -18,7 +18,7 @@ now owns foods, nutrition logging and estimates.
 The owner retired the Module rather than keep two apps that log the same meals.
 Gather removes its routes, components, Convex functions and messages, and the
 `foods`, `consumptionEntries`, `combos` and `comboItems` tables.
-`maintenance:retireNutrition` empties those tables, deletes the product photos
+Migration 0008 empties those tables, deletes the product photos
 `foods.imageId` held, and unsets `users.nutritionTargets` in every deployment
 ([active migrations](../migrations/README.md)).
 

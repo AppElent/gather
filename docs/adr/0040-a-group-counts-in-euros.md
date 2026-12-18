@@ -29,7 +29,7 @@ the rest of ADR-0026 stands.
   euros. One that does not trade in euros has no rate: the Portfolio overview
   counts it one-to-one and marks it as a Stale valuation, so the total never
   hides that it is unconverted.
-- `financeSettings` is retired: `maintenance:deleteFinanceSettings` empties it
+- `financeSettings` is retired: `migrations:deleteFinanceSettings` empties it
   in every deployment, after which the table is dropped
   ([active migrations](../migrations/README.md)).
 

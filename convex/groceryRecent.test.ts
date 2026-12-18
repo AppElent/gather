@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import {
   alice,
   bob,
+  runMigration,
   seedGroup,
   seedMember,
   testConvex,
@@ -237,15 +238,10 @@ describe('Recent', () => {
 
 describe('backfillDoneAt (APP-445)', () => {
   /** Every task's stamp, in insertion order. */
-  const stamps = ({ t }: Seeded) =>
-    t.run(async (ctx) =>
-      (await ctx.db.query('tasks').collect()).map((task) => [
-        task.title,
-        task.doneAt ?? null,
-      ]),
-    )
+  const rows = ({ t }: Seeded) =>
+    t.run((ctx) => ctx.db.query('tasks').collect())
 
-  test('dry by default, then stamps checked items from when they were added, once', async () => {
+  test('stamps checked items from when they were added, and nothing the second time', async () => {
     const s = await seed()
     await checked(s, s.groceries, 'oude kaas', undefined)
     await checked(s, s.chores, 'oud klusje', undefined)
@@ -255,21 +251,18 @@ describe('backfillDoneAt (APP-445)', () => {
       listId: s.groceries,
       title: 'appels',
     })
-    const before = await stamps(s)
-    expect(
-      await s.t.mutation(internal.maintenance.backfillDoneAt, {}),
-    ).toMatchObject({ apply: false, scanned: 4, missing: 2, more: false })
-    expect(await stamps(s)).toEqual(before)
+    const before = await rows(s)
+    expect(before.find((row) => row.title === 'oude kaas')?.doneAt).toBeUndefined()
 
-    await s.t.mutation(internal.maintenance.backfillDoneAt, { apply: true })
-    const rows = await s.t.run((ctx) => ctx.db.query('tasks').collect())
-    for (const row of rows.filter((row) => row.title.startsWith('oud')))
+    await runMigration(s.t, internal.migrations.backfillDoneAt)
+    const once = await rows(s)
+    for (const row of once.filter((row) => row.title.startsWith('oud')))
       expect(row.doneAt).toBe(row._creationTime)
-    expect(rows.find((row) => row._id === stamped)?.doneAt).toBe(100)
-    expect(rows.find((row) => row._id === open)?.doneAt).toBeUndefined()
-    expect(
-      await s.t.mutation(internal.maintenance.backfillDoneAt, {}),
-    ).toMatchObject({ missing: 0, more: false })
+    expect(once.find((row) => row._id === stamped)?.doneAt).toBe(100)
+    expect(once.find((row) => row._id === open)?.doneAt).toBeUndefined()
+
+    await runMigration(s.t, internal.migrations.backfillDoneAt)
+    expect(await rows(s)).toEqual(once)
   })
 
   test('Recent and the habits answer the same before and after', async () => {
@@ -300,28 +293,17 @@ describe('backfillDoneAt (APP-445)', () => {
       'oude appels',
       'oude kaas',
     ])
-    await s.t.mutation(internal.maintenance.backfillDoneAt, { apply: true })
+    await runMigration(s.t, internal.migrations.backfillDoneAt)
     expect(await read()).toEqual(before)
   })
 
-  test('pages by cursor until more is false', async () => {
+  test('resumes batch by batch', async () => {
     const s = await seed()
     for (const title of ['a', 'b', 'c'])
       await checked(s, s.groceries, `oud ${title}`, undefined)
-    const first = await s.t.mutation(internal.maintenance.backfillDoneAt, {
-      apply: true,
-      batch: 2,
-    })
-    expect(first).toMatchObject({ scanned: 2, missing: 2, more: true })
-    const second = await s.t.mutation(internal.maintenance.backfillDoneAt, {
-      apply: true,
-      batch: 2,
-      cursor: first.cursor,
-    })
-    expect(second).toMatchObject({ scanned: 1, missing: 1, more: false })
-    expect(
-      await s.t.mutation(internal.maintenance.backfillDoneAt, {}),
-    ).toMatchObject({ scanned: 3, missing: 0, more: false })
+    expect(await runMigration(s.t, internal.migrations.backfillDoneAt, 2)).toBe(3)
+    for (const row of await rows(s))
+      expect(row.doneAt).toBe(row._creationTime)
   })
 })
 

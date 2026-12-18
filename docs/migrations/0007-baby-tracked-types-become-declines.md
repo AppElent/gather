@@ -1,6 +1,6 @@
 # 0007 — A Child's tracked types become declines
 
-**Status:** run on dev; production outstanding
+**Status:** run on dev by hand; production runs on the next deploy (APP-1744)
 **Code:** `convex/migrations.ts` → `declineByOmission`, plus the
 `babies.trackedTypes` column in `convex/schema.ts`
 
@@ -30,17 +30,15 @@ choices were made*, frozen inside the migration rather than read from
 
 ## Running it
 
-```bash
-npx convex run migrations:declineByOmission          # dev
-npx convex run migrations:declineByOmission --prod   # production
-```
-
-It returns `{ total, migrated, skipped }`. Preview deployments seed their own
-household and do not need it.
+Since APP-1744 it is a migration of the `runAll` series, so the next deploy of
+dev and of production runs it; nobody runs it by hand. The run summary's
+Migrations table shows `migrations:declineByOmission` with its state and the
+rows it read. On dev it finds nothing left to convert. Preview deployments seed
+their own household and do not need it.
 
 ## Retiring it
 
-When the table below records a successful production run, delete
+When the table below links a production deploy run that shows it `success`, delete
 `declineByOmission`, `OFFERED_BEFORE_MEMORY`, the `trackedTypes` schema column,
 and their tests. Archive this record with the result and removal commit.
 

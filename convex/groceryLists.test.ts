@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import {
   alice,
   bob,
+  runMigration,
   seedGroup,
   seedMember,
   testConvex,
@@ -54,7 +55,7 @@ async function seed() {
 }
 
 describe('backfillGroceryListKind', () => {
-  test('dry by default, then makes each named grocery list kind groceries once', async () => {
+  test('makes each named grocery list kind groceries, and nothing the second time', async () => {
     const { t, as, ah, market, chores } = await seed()
     const kinds = () =>
       t.run(async (ctx) =>
@@ -65,33 +66,29 @@ describe('backfillGroceryListKind', () => {
         ),
       )
 
-    expect(
-      await t.mutation(internal.maintenance.backfillGroceryListKind, {}),
-    ).toMatchObject({ apply: false, scanned: 1, missing: 1, more: false })
     expect(await kinds()).toEqual([null, 'groceries', null])
+    const lists = () => t.run((ctx) => ctx.db.query('taskLists').collect())
 
-    await t.mutation(internal.maintenance.backfillGroceryListKind, {
-      apply: true,
-    })
+    await runMigration(t, internal.migrations.backfillGroceryListKind)
     expect(await kinds()).toEqual(['groceries', 'groceries', null])
-    expect(
-      await t.mutation(internal.maintenance.backfillGroceryListKind, {}),
-    ).toMatchObject({ missing: 0, more: false })
+    const once = await lists()
+    await runMigration(t, internal.migrations.backfillGroceryListKind)
+    expect(await lists()).toEqual(once)
 
     // The legacy field stays, and installed phones read it as before.
     expect(await as.query(api.kitchen.groceries, { groupSlug: SLUG })).toEqual({
       groceryListId: ah,
     })
     // Both are grocery lists to every reader; the chores list is not.
-    const lists = await as.query(api.taskLists.list, { groupSlug: SLUG })
-    expect(lists.map((list) => [list.name, list.grocery])).toEqual([
+    const read = await as.query(api.taskLists.list, { groupSlug: SLUG })
+    expect(read.map((list) => [list.name, list.grocery])).toEqual([
       ['Albert Heijn', true],
       ['Markt zaterdag', true],
       ['Klusjes', false],
     ])
   })
 
-  test('pages by cursor and leaves a pointer at another Group alone', async () => {
+  test('resumes batch by batch and leaves a pointer at another Group alone', async () => {
     const t = testConvex()
     const ids = await t.run(async (ctx) => {
       const made = []
@@ -111,19 +108,10 @@ describe('backfillGroceryListKind', () => {
       await ctx.db.patch(made[2].groupId, { groceryListId: made[0].listId })
       return made
     })
-    const first = await t.mutation(
-      internal.maintenance.backfillGroceryListKind,
-      { apply: true, batch: 2 },
-    )
-    expect(first).toMatchObject({ scanned: 2, missing: 2, more: true })
-    const second = await t.mutation(
-      internal.maintenance.backfillGroceryListKind,
-      { apply: true, batch: 2, cursor: first.cursor },
-    )
-    expect(second).toMatchObject({ scanned: 1, missing: 0, more: false })
+    // Two Groups a batch, so the run resumes from its cursor.
     expect(
-      await t.mutation(internal.maintenance.backfillGroceryListKind, {}),
-    ).toMatchObject({ scanned: 3, missing: 0, more: false })
+      await runMigration(t, internal.migrations.backfillGroceryListKind, 2),
+    ).toBe(3)
     const kinds = await t.run(async (ctx) =>
       Promise.all(
         ids.map(async ({ listId }) => (await ctx.db.get(listId))?.kind ?? null),

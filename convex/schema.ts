@@ -125,7 +125,7 @@ export default defineSchema({
     deletedAt: v.optional(v.number()),
     // Retired with the Nutrition Module (ADR-0041): read and written by
     // nothing. It stays declared only so a deployment whose users still carry
-    // it accepts the schema; `maintenance:retireNutrition` unsets it, and
+    // it accepts the schema; `migrations:retireNutritionTargets` unsets it, and
     // docs/migrations/0008 says when this line goes.
     nutritionTargets: v.optional(nutritionValidator),
     // Where Pins used to live, back when one person had one set of them for
@@ -1249,9 +1249,9 @@ export default defineSchema({
 
   // Retired: a Group counts in euros only, and `holdings.settings` no longer
   // reads this. Nothing writes it. Kept only because existing rows would block
-  // a deploy that dropped it: run `maintenance:deleteFinanceSettings` with
-  // `{"apply":true}` in every deployment, then delete this table, its
-  // `GROUP_CONTENT` entry and that mutation (docs/migrations/README.md).
+  // a deploy that dropped it: `migrations:deleteFinanceSettings` empties it on
+  // each deploy; once dev and production show it `success`, delete this table,
+  // its `GROUP_CONTENT` entry and that migration (docs/migrations/README.md).
   financeSettings: defineTable({
     groupId: v.id('groups'),
     homeCurrency: v.string(),

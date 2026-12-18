@@ -1,7 +1,8 @@
 # 0008 — Retire the Nutrition Module's data
 
-**Status:** run on dev; production outstanding
-**Code:** `convex/maintenance.ts` → `retireNutrition`, plus the legacy
+**Status:** run on dev by hand; production runs on the next deploy (APP-1744)
+**Code:** `convex/migrations.ts` → `retireNutritionTargets`, `retireComboItems`,
+`retireCombos`, `retireConsumptionEntries` and `retireFoods`, plus the legacy
 `users.nutritionTargets` field in `convex/schema.ts`
 
 ## Why
@@ -14,40 +15,35 @@ shows, the data export leaves out and account deletion no longer reaches.
 
 ## What it does
 
-Each run deletes up to 200 rows across `comboItems`, `combos`,
-`consumptionEntries` and `foods` (in that order), deletes the product photo of
-every deleted food that had one unless a surviving record (a recipe handed the
-same id) still shows it, and unsets `nutritionTargets` on every user.
-It is dry unless called with `{"apply":true}`, and returns
-`{ apply, deleted, images, nutritionTargets, more }`. A dry run counts only the
-batch it would delete; `more: true` means there are more rows than that. On a deployment that never
-had the tables it reads as empty.
+Five migrations of the `runAll` series, in this order: `retireNutritionTargets`
+unsets `nutritionTargets` on every user, then `retireComboItems`,
+`retireCombos`, `retireConsumptionEntries` and `retireFoods` delete every row
+of their table. `retireFoods` also deletes the product photo of each food that
+had one, unless a surviving record (a recipe handed the same id) still shows
+it. On a deployment that never had the tables they read as empty.
+
+Until APP-1744 this was the hand-run `maintenance:retireNutrition`, which dev
+ran on 2026-11-09 (below).
 
 ## Running it
 
-Production order. Merging changes nothing on the backend: staging is a frontend
-on the production deployment (ADR-0039).
-
-1. Deploy production (the **Deploy production** workflow). The schema drops the
-   four tables; their rows stay until step 3.
-2. `pnpm exec convex run maintenance:retireNutrition --prod`: the dry run.
-3. `pnpm exec convex run maintenance:retireNutrition '{"apply":true}' --prod`,
-   repeated while `more` is true.
-4. Run step 3 once more and confirm every count is zero.
-5. Record the dry run and the zero run below.
+The next deploy of dev and of production runs them; nobody runs them by hand.
+The run summary's Migrations table shows each with its state and the rows it
+read, which for a deleting migration is the rows it deleted.
 
 Migrations 0005 and 0006 (the `foods` search-text and servings backfills)
 were never run on production and are withdrawn with this one: it empties the
 table they would have backfilled.
 
-Until step 3 runs, deleting an account leaves that person's diary rows behind;
-this run removes them. Preview deployments seed their own household and start
-without the tables.
+Until production runs them, deleting an account leaves that person's diary
+rows behind; the run removes them. Preview deployments seed their own household
+and start without the tables.
 
 ## Retiring it
 
-When the table below records a zero run on production, delete
-`retireNutrition`, its test and `users.nutritionTargets`, and delete this file.
+When the table below links a production deploy run that shows all five
+`success`, delete them, their tests and `users.nutritionTargets`, and delete
+this file.
 
 | Deployment | Run on | Dry run | Final run |
 | ---------- | ------ | ------- | --------- |

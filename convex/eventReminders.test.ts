@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   alice as asAlice,
   bob as asBob,
+  runMigration,
   seedGroup,
   seedMember,
   testConvex,
@@ -749,31 +750,17 @@ describe('backfillEventReminders', () => {
       for (const row of await ctx.db.query('scheduledNotifications').collect())
         await ctx.db.delete(row._id)
     })
-    const run = (args: { apply?: boolean; cursor?: string | null }) =>
-      t.mutation(internal.maintenance.backfillEventReminders, {
-        ...args,
-        batch: 1,
-      })
-    const dry = await run({})
-    expect(dry).toMatchObject({ apply: false, scanned: 1, more: true })
-    const dryNext = await run({ cursor: dry.cursor })
-    expect(dry.missing + dryNext.missing).toBe(1)
     expect(await queued(t)).toHaveLength(0)
 
-    let cursor: string | null = null
-    let total = 0
-    for (;;) {
-      const page = await run({ apply: true, cursor })
-      total += page.queued
-      if (!page.more) break
-      cursor = page.cursor
-    }
-    expect(total).toBe(1)
+    // One event a batch, so the run resumes from its cursor.
+    expect(
+      await runMigration(t, internal.migrations.backfillEventReminders, 1),
+    ).toBe(2)
     expect((await queued(t)).map((row) => row.at)).toEqual([
       Date.parse('2026-11-21T09:15:00Z'),
     ])
-    const again = await run({})
-    const againNext = await run({ cursor: again.cursor })
-    expect(again.missing + againNext.missing).toBe(0)
+    const once = await queued(t)
+    await runMigration(t, internal.migrations.backfillEventReminders)
+    expect(await queued(t)).toEqual(once)
   })
 })

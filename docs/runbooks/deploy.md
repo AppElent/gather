@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when deploying gather, changing deploy.yml or the deploy scripts, or adding reference data a deploy must seed.
-version: 6.0.0
+version: 6.1.0
 ---
 
 # Deploy
@@ -61,6 +61,13 @@ the run summary shows each migration's state and processed count. If a batch fai
 is canceled or times out, the old Worker keeps serving against the new
 backend. Fix the cause and rerun the workflow on current main. The component
 resumes from its cursor and skips completed migrations.
+
+Once the series is complete the step adds the counts `migrations:report`
+answers, such as the channels a backfill left without an asset, as a second
+table: counts and ids only, read straight after the migrations and so before
+the next daily prune. A failed report only warns; rerun the workflow to publish
+it. A report that fails again reads too much for one query; the migration's
+row in [active migrations](../migrations/README.md) names the hand step.
 
 With nothing in the series the step says so in the summary and starts nothing.
 

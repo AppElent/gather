@@ -1,6 +1,12 @@
 import { DAY_MS } from '@gather/core/groceries'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { alice, seedGroup, seedMember, testConvex } from '../test/convexHarness'
+import {
+  alice,
+  runMigration,
+  seedGroup,
+  seedMember,
+  testConvex,
+} from '../test/convexHarness'
 import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { CHECKED_GROCERIES_KEPT } from './groceryPrune'
@@ -225,19 +231,26 @@ describe('pruning checked groceries', { timeout: 30_000 }, () => {
     const stampedBefore = (await rows(s, s.groceries)).all
       .filter((row) => row.doneAt !== undefined)
       .map((row) => row._id)
-    let cursor: string | null = null
-    do {
-      const page: { more: boolean; cursor: string } = await s.t.mutation(
-        internal.maintenance.backfillDoneAt,
-        { apply: true, cursor },
-      )
-      cursor = page.more ? page.cursor : null
-    } while (cursor)
+    await runMigration(s.t, internal.migrations.backfillDoneAt)
     const before = await readers(s)
+    const count = (await s.t.query(internal.migrations.report, {})).filter(
+      (row) => row.migration === 'migrations:backfillDoneAt',
+    )
 
     await prune(s)
 
     const after = await rows(s, s.groceries)
+    // The report said beforehand what this run deletes, per list.
+    const removed = CHECKED_GROCERIES_KEPT + 85 - after.all.length
+    expect(removed).toBeGreaterThan(0)
+    expect(count).toEqual([
+      { migration: 'migrations:backfillDoneAt', count: 'wouldRemove', value: removed },
+      {
+        migration: 'migrations:backfillDoneAt',
+        count: `wouldRemove ${s.groceries}`,
+        value: removed,
+      },
+    ])
     expect(after.all.length).toBeLessThan(CHECKED_GROCERIES_KEPT + 85)
     expect(after.stamped).toBeGreaterThanOrEqual(CHECKED_GROCERIES_KEPT)
     expect(after.open).toBe(5)

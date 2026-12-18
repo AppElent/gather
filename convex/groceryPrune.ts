@@ -54,6 +54,49 @@ async function inSubtaskTree(ctx: QueryCtx, task: Doc<'tasks'>) {
 }
 
 /**
+ * What the next prune would delete, per local grocery list that has any, by
+ * the rules of `pruneCheckedGroceryList` below, in one read: the count a
+ * `dryRun` logs. Read by `migrations:report` after `backfillDoneAt`, which
+ * changes what the next run deletes (APP-445). Reads every checked grocery
+ * item, which is fine at Gather's size.
+ */
+export async function wouldPruneCheckedGroceries(ctx: QueryCtx) {
+  const counts: { listId: Id<'taskLists'>; wouldRemove: number }[] = []
+  for await (const list of ctx.db.query('taskLists')) {
+    if (list.provider !== 'local') continue
+    const group = await ctx.db.get(list.groupId)
+    if (!group || !isGroceryList(group, list)) continue
+    const newest = await recentListItems(ctx, list._id)
+    if (newest.length < GROCERY_HISTORY_WINDOW) continue
+    const protectFrom = newest[newest.length - 1]._creationTime
+    let wouldRemove = 0
+    for (const range of ['stamped', 'unstamped'] as const) {
+      let kept = 0
+      const tasks = ctx.db
+        .query('tasks')
+        .withIndex('by_list_and_done_at', (q) =>
+          range === 'stamped'
+            ? q.eq('listId', list._id).gt('doneAt', 0)
+            : q.eq('listId', list._id).eq('doneAt', undefined),
+        )
+        .order('desc')
+      for await (const task of tasks) {
+        if (!task.done) continue
+        if (kept < CHECKED_GROCERIES_KEPT) {
+          kept++
+          continue
+        }
+        if (task._creationTime >= protectFrom) continue
+        if (await inSubtaskTree(ctx, task)) continue
+        wouldRemove++
+      }
+    }
+    if (wouldRemove) counts.push({ listId: list._id, wouldRemove })
+  }
+  return counts
+}
+
+/**
  * The daily prune of checked grocery items (APP-404), run by `crons.ts`:
  * every local grocery list gets its own prune, a page of lists at a time.
  * Only grocery lists (`isGroceryList`); other lists keep every row.

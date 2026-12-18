@@ -5,6 +5,7 @@ import {
   alice,
   bob,
   carol,
+  runMigration,
   seedGroup,
   seedMember,
   testConvex,
@@ -19,7 +20,6 @@ import type { Id } from './_generated/dataModel'
  */
 
 type Harness = ReturnType<typeof testConvex>
-const migrate = internal.maintenance.migrateSplitScenarios
 
 /**
  * Alice and Carol share the Jansen household; Dirk was in it and left. Bob is
@@ -107,16 +107,20 @@ async function seed() {
   return { t, ...ids }
 }
 
-async function migrateAll(t: Harness, batch = 1) {
-  const pages: { created: number; more: boolean; cursor: string }[] = []
-  let cursor: string | null = null
-  for (;;) {
-    const page: { created: number; more: boolean; cursor: string } =
-      await t.mutation(migrate, { apply: true, cursor, batch })
-    pages.push(page)
-    if (!page.more) return pages
-    cursor = page.cursor
-  }
+/** One saved split a batch by default, so the run resumes from its cursor. */
+function migrateAll(t: Harness, batchSize = 1) {
+  return runMigration(t, internal.migrations.migrateSplitScenarios, batchSize)
+}
+
+/** Every row the migration writes or reads. */
+function snapshot(t: Harness) {
+  return t.run(async (ctx) => ({
+    scenarios: await ctx.db.query('splitScenarios').collect(),
+    pots: await ctx.db.query('expensePots').collect(),
+    participants: await ctx.db.query('potParticipants').collect(),
+    expenses: await ctx.db.query('potExpenses').collect(),
+    settlements: await ctx.db.query('potSettlements').collect(),
+  }))
 }
 
 async function potOf(t: Harness, scenarioId: Id<'splitScenarios'>) {
@@ -141,32 +145,34 @@ function exportFor(t: Harness) {
 }
 
 describe('migrateSplitScenarios', () => {
-  test('is dry by default and counts what it would convert', async () => {
+  test('converts each scenario once, and a second run changes nothing', async () => {
     const { t } = await seed()
-    const dry = await t.mutation(migrate, {})
-    expect(dry).toMatchObject({
-      apply: false,
-      scanned: 3,
-      missing: 3,
-      created: 0,
-      unbalanced: 0,
-      more: false,
-    })
-    const pots = await t.run((ctx) => ctx.db.query('expensePots').collect())
-    expect(pots).toHaveLength(0)
+    const before = await snapshot(t)
+    expect(before.pots).toHaveLength(0)
+    expect(before.scenarios.every((s) => s.potId === undefined)).toBe(true)
+
+    expect(await migrateAll(t)).toBe(3)
+    const once = await snapshot(t)
+    expect(once.pots).toHaveLength(3)
+    expect(once.expenses.length).toBeGreaterThan(0)
+    expect(once.scenarios.every((s) => s.potId !== undefined)).toBe(true)
+
+    await migrateAll(t, 50)
+    expect(await snapshot(t)).toEqual(once)
   })
 
-  test('pages, converts each scenario once, and a rerun finds nothing', async () => {
-    const { t } = await seed()
-    const pages = await migrateAll(t)
-    expect(pages.reduce((sum, p) => sum + p.created, 0)).toBe(3)
-    expect(await t.run((ctx) => ctx.db.query('expensePots').collect())).toHaveLength(3)
-
-    const again = await migrateAll(t, 50)
-    expect(again).toEqual([
-      expect.objectContaining({ scanned: 3, missing: 0, created: 0 }),
-    ])
-    expect(await t.run((ctx) => ctx.db.query('expensePots').collect())).toHaveLength(3)
+  test('the report counts saved splits whose figures never added up', async () => {
+    const { t, weekend } = await seed()
+    const unbalanced = async () =>
+      (await t.query(internal.migrations.report, {})).find(
+        (row) => row.count === 'unbalanced',
+      )?.value
+    expect(await unbalanced()).toBe(0)
+    await t.run(async (ctx) => {
+      await ctx.db.patch(weekend, { transfers: [] })
+    })
+    await migrateAll(t)
+    expect(await unbalanced()).toBe(1)
   })
 
   test('makes a closed pot with the payments as expenses and the frozen result', async () => {
@@ -337,9 +343,9 @@ describe('saving a split', () => {
       .mutation(api.splitScenarios.save, split(aliceId, carolId))
     const pot = await potOf(t, id)
     expect(pot).toMatchObject({ name: 'Pizza', status: 'closed' })
-    const dry = await t.mutation(migrate, {})
-    // The three seeded scenarios remain; the one just saved has its pot.
-    expect(dry.missing).toBe(3)
+    // The three seeded scenarios remain unconverted; the one just saved has its pot.
+    const scenarios = await t.run((ctx) => ctx.db.query('splitScenarios').collect())
+    expect(scenarios.filter((s) => s.potId === undefined)).toHaveLength(3)
   })
 
   test('through pots.saveSplit makes only the pot, with names from the accounts', async () => {
