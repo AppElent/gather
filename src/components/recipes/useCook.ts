@@ -45,6 +45,8 @@ export interface Cook {
   toggle: (key: string) => void
   startTimer: (step: number, label: string, seconds: number) => void
   stopTimer: (step: number) => void
+  /** What a screen reader hears when a timer ends; empty until one does. */
+  announcement: string
   /** Whether a timer that ends in a background tab can notify. */
   alerts: CookAlerts
   enableAlerts: () => void
@@ -123,12 +125,14 @@ export function useCook(recipeId: string, recipeTitle: string): Cook {
   // The step whose timer last ended while the tab was hidden, until the
   // person comes back to it.
   const [away, setAway] = useState<number>()
+  const [announcement, setAnnouncement] = useState('')
 
   useEffect(() => {
     for (const timer of state.timers) {
       const id = `${timer.step}:${timer.endsAt}`
       if (timer.endsAt > now || ended.current.has(id)) continue
       ended.current.add(id)
+      setAnnouncement(fmt(words.timerDone, { step: timer.step }))
       if (document.visibilityState !== 'hidden') continue
       setAway(timer.step)
       void showCookAlert({
@@ -137,7 +141,8 @@ export function useCook(recipeId: string, recipeTitle: string): Cook {
           step: timer.step,
           title: recipeTitle,
         }),
-        tag: `cook-timer:${recipeId}:${timer.step}`,
+        // One per ending: a restarted step's second end is its own banner.
+        tag: `cook-timer:${recipeId}:${timer.step}:${timer.endsAt}`,
         url: window.location.pathname + window.location.search,
       })
     }
@@ -197,6 +202,8 @@ export function useCook(recipeId: string, recipeTitle: string): Cook {
   )
 
   const stopTimer = useCallback((step: number) => {
+    // Dismissing is not news: the next timer to end announces itself.
+    setAnnouncement('')
     setState((current) => ({
       ...current,
       timers: current.timers.filter((timer) => timer.step !== step),
@@ -211,6 +218,7 @@ export function useCook(recipeId: string, recipeTitle: string): Cook {
     toggle,
     startTimer,
     stopTimer,
+    announcement,
     alerts,
     enableAlerts,
     declineAlerts,

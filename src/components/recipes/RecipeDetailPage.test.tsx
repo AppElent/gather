@@ -387,6 +387,9 @@ describe('cooking from the recipe page', () => {
       renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
       expect(screen.queryByTestId('cook-alerts-ask')).toBeNull()
       expect(screen.getByTestId('cook-alerts-off')).toBeTruthy()
+      // The browser could still ask, so the cook can change their mind.
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on' }))
+      expect(requestPermission).toHaveBeenCalledTimes(1)
     })
 
     test('it notifies and retitles the tab until the cook comes back', async () => {
@@ -403,8 +406,9 @@ describe('cooking from the recipe page', () => {
       await waitFor(() => expect(notifications).toHaveLength(1))
       expect(notifications[0]).toMatchObject({
         title: 'Timer done',
-        options: { body: 'Step 1 of Shakshuka', tag: 'cook-timer:rec_1:1' },
+        options: { body: 'Step 1 of Shakshuka' },
       })
+      expect(notifications[0].options.tag).toMatch(/^cook-timer:rec_1:1:\d+$/)
       expect(document.title).toBe('⏰ Step 1 is done')
       expect(screen.getByRole('status').textContent).toBe('Step 1 is done')
 
@@ -425,6 +429,10 @@ describe('cooking from the recipe page', () => {
       )
       expect(notifications).toHaveLength(0)
       expect(document.title).toBe('Shakshuka · Gather')
+      expect(screen.getByRole('status').textContent).toBe('Step 1 is done')
+      // Dismissing is not announced as news.
+      fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+      expect(screen.getByRole('status').textContent).toBe('')
     })
   })
 

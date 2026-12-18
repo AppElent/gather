@@ -12,10 +12,11 @@
 const DECLINED_KEY = 'gather:recipes:cook:alerts-declined'
 
 /**
- * `ask` until the person answered, `on` once allowed, `off` when the browser
- * refused or they said "Not now", `unsupported` without the Notification API.
+ * `ask` until the person answered, `on` once allowed, `declined` after "Not
+ * now" (the browser could still ask, so the dock keeps a "Turn on"), `off`
+ * when the browser refused, `unsupported` without the Notification API.
  */
-export type CookAlerts = 'ask' | 'on' | 'off' | 'unsupported'
+export type CookAlerts = 'ask' | 'on' | 'declined' | 'off' | 'unsupported'
 
 function notificationApi(): typeof Notification | null {
   return typeof window !== 'undefined' && 'Notification' in window
@@ -35,8 +36,8 @@ export function readCookAlerts(): CookAlerts {
   const api = notificationApi()
   if (!api) return 'unsupported'
   if (api.permission === 'granted') return 'on'
-  if (api.permission === 'denied' || declined()) return 'off'
-  return 'ask'
+  if (api.permission === 'denied') return 'off'
+  return declined() ? 'declined' : 'ask'
 }
 
 /** Asks the browser; call from a click. */
@@ -76,16 +77,20 @@ export async function showCookAlert({
   const options = { body, tag, data: { url }, icon: '/pwa-192x192.png' }
   try {
     const registration = await navigator.serviceWorker?.getRegistration()
-    if (registration) {
+    if (registration?.active) {
       await registration.showNotification(title, options)
       return
     }
+  } catch {
+    // No worker to show it (not yet active): try the page's own below.
+  }
+  try {
     const notification = new api(title, options)
     notification.onclick = () => {
       window.focus()
       notification.close()
     }
   } catch {
-    // The browser refused after all: the tab title still says so.
+    // Chrome on Android has no constructor: the tab title still says so.
   }
 }

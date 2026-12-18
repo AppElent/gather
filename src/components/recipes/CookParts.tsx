@@ -294,6 +294,7 @@ export function CookTimerDock({
   now,
   title,
   onStop,
+  announcement,
   alerts,
   onEnableAlerts,
   onDeclineAlerts,
@@ -302,6 +303,7 @@ export function CookTimerDock({
   now: number
   title: string
   onStop: (step: number) => void
+  announcement: string
   alerts: CookAlerts
   onEnableAlerts: () => void
   onDeclineAlerts: () => void
@@ -315,9 +317,7 @@ export function CookTimerDock({
       {/* Always in the page, so a screen reader hears a timer end: a live
           region that appears with its text already in it is not read. */}
       <p role="status" className="sr-only">
-        {finished.length
-          ? fmt(words.timerDone, { step: finished[finished.length - 1].step })
-          : ''}
+        {announcement}
       </p>
       {timers.length ? (
         <div className="pointer-events-none z-30 px-3 pt-2 max-md:fixed max-md:inset-x-0 max-md:bottom-[calc(92px+env(safe-area-inset-bottom))] md:sticky md:bottom-0 md:px-0 md:pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -399,13 +399,25 @@ export function CookTimerDock({
                   </button>
                 </span>
               </div>
-            ) : alerts === 'off' ? (
-              <p
+            ) : alerts === 'off' || alerts === 'declined' ? (
+              <div
                 data-testid="cook-alerts-off"
-                className="border-t-[0.5px] border-[var(--hair)] px-[18px] py-2.5 text-footnote text-[var(--muted)]"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t-[0.5px] border-[var(--hair)] py-1.5 pr-1.5 pl-[18px]"
               >
-                {words.alertsOff}
-              </p>
+                <p className="min-w-0 flex-1 basis-56 py-1 text-footnote text-[var(--muted)]">
+                  {words.alertsOff}
+                </p>
+                {alerts === 'declined' ? (
+                  <button
+                    type="button"
+                    data-testid="cook-alerts-on"
+                    onClick={onEnableAlerts}
+                    className="min-h-11 rounded-[var(--radius-pill)] bg-[var(--surface-2)] px-4 text-subhead font-semibold text-[var(--ink)] hover:bg-[var(--hair)]"
+                  >
+                    {words.alertsOn}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </section>
         </div>

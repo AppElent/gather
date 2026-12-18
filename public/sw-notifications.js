@@ -10,10 +10,16 @@ self.addEventListener('notificationclick', (event) => {
     self.clients
       .matchAll({ type: 'window', includeUncontrolled: true })
       .then((windows) => {
-        const target = new URL(url, self.location.origin).href
-        const open = windows.find((client) => client.url === target)
+        const target = new URL(url, self.location.origin)
+        const page = (href) => {
+          const { pathname, search } = new URL(href)
+          return pathname + search
+        }
+        const open = windows.find(
+          (client) => page(client.url) === target.pathname + target.search,
+        )
         if (open) return open.focus()
-        return self.clients.openWindow(target)
+        return self.clients.openWindow(target.href)
       }),
   )
 })

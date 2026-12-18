@@ -483,6 +483,7 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
         now={cook.now}
         title={recipe.title}
         onStop={cook.stopTimer}
+        announcement={cook.announcement}
         alerts={cook.alerts}
         onEnableAlerts={cook.enableAlerts}
         onDeclineAlerts={cook.declineAlerts}
@@ -497,7 +498,7 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
             height:
               cook.state.timers.length * 60 +
               24 +
-              (cook.alerts === 'ask' || cook.alerts === 'off' ? 80 : 0),
+              (cook.alerts === 'unsupported' || cook.alerts === 'on' ? 0 : 80),
           }}
         />
       ) : null}

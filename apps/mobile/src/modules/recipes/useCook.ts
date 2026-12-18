@@ -70,11 +70,16 @@ export function useCook(recipe: {
   // recipe's own state before anything is written under it.
   const [loaded, setLoaded] = useState(state)
   const [loadedKey, setLoadedKey] = useState(key)
+  // Steps whose timer has run out here; one that ended while the recipe
+  // was closed is never buzzed or announced.
+  const ended = useRef(endedSteps(state))
   if (loadedKey !== key) {
     const read = readCookState(readPreference(key), Date.now())
     setLoadedKey(key)
     setLoaded(read)
     setState(read)
+    // The other recipe's timers that ended while it was closed stay quiet.
+    ended.current = endedSteps(read)
   }
   const [now, setNow] = useState(Date.now)
   const latest = useRef(state)
@@ -97,13 +102,6 @@ export function useCook(recipe: {
 
   // A buzz, and a word for VoiceOver, when a timer runs out on screen; not
   // for one that ended while the recipe was closed.
-  const ended = useRef(
-    new Set(
-      state.timers
-        .filter((timer) => timer.endsAt <= Date.now())
-        .map((timer) => timer.step),
-    ),
-  )
   useEffect(() => {
     for (const timer of state.timers) {
       if (timer.endsAt > now || ended.current.has(timer.step)) continue
@@ -215,4 +213,13 @@ export function useCook(recipe: {
       permission !== 'granted' &&
       (permission === 'denied' || refused),
   }
+}
+
+/** The steps whose timers have already run out. */
+function endedSteps(state: CookState): Set<number> {
+  return new Set(
+    state.timers
+      .filter((timer) => timer.endsAt <= Date.now())
+      .map((timer) => timer.step),
+  )
 }
