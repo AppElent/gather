@@ -16,10 +16,12 @@ import { busyEvent, clock, daySlots, dinnersPlanned, eatersOf, eatingLabel, meal
 import { draftIn, storedWishes } from '@gather/core/week-menu-plan'
 import { useAction, useMutation } from 'convex/react'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useHeaderHeight } from 'expo-router/react-navigation'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Animated,
   type HostInstance,
+  Platform,
   Pressable,
   Share,
   StyleSheet,
@@ -53,6 +55,7 @@ import { InsetList, InsetRow } from '../../../ui/inset-list'
 import { ModuleHeaderButtons } from '../../../ui/module-header-buttons'
 import { moduleTile } from '../../../ui/module-tile'
 import { washScreenOptions } from '../../../ui/screen-header'
+import { revealOffset } from '../../../ui/scroll-to-view'
 import { isAccessibilityTextSize } from '../../../ui/text-scale'
 import { useUndoToast } from '../../../ui/undo-toast'
 import { WashHeader } from '../../../ui/wash-header'
@@ -118,8 +121,21 @@ export function MealPlannerScreen() {
   const words = t.mealPlanner
   const tokens = useTokens('kitchen')
   // At the accessibility sizes the words need the whole row.
-  const bare = isAccessibilityTextSize(useWindowDimensions().fontScale)
+  const screenSize = useWindowDimensions()
+  const bare = isAccessibilityTextSize(screenSize.fontScale)
   const insets = useSafeAreaInsets()
+  // iOS rests the content below the see-through header and its expanded large
+  // title, at offset -restInset: offset 0 already hides the content's top
+  // under the header (APP-1871). The header shrinks as the title collapses,
+  // so the tallest height it reported is the rest.
+  const headerHeight = useHeaderHeight()
+  const restInset = useRef(0)
+  if (Platform.OS === 'ios')
+    restInset.current = Math.max(restInset.current, headerHeight)
+  const viewport = useRef(screenSize.height)
+  // A jump that collapses the large title moves the content by the title's
+  // height; the first scroll event after it puts the day back.
+  const settling = useRef<number | null>(null)
   const tile = moduleTile('meal-planner')
   // Eten vanavond opens the planner on tonight (APP-1261): that day's week,
   // scrolled to the day once it is laid out. Home's Tonight adds the meal,
@@ -208,6 +224,29 @@ export function MealPlannerScreen() {
   // over the screen, because the inset list clips what leaves its corners.
   const rootRef = useRef<HostInstance>(null)
   const scrollRef = useRef<ScrollView>(null)
+  // The day a link opened on, kept in view until the reader scrolls: the
+  // header reports its full height only after the days are laid out.
+  const reveal = useRef<{ top: number; bottom: number } | null>(null)
+  const revealed = useRef(false)
+  const revealDay = () => {
+    const day = reveal.current
+    if (!day) return
+    const offset = revealOffset({
+      ...day,
+      viewport: viewport.current,
+      header: restInset.current,
+      // Inside the tabs the bottom inset is the tab bar.
+      footer: insets.bottom,
+    })
+    // In view at rest: undo a jump made with a header still too short.
+    if (offset === null && !revealed.current) return
+    const y = offset ?? -restInset.current
+    revealed.current = offset !== null
+    settling.current = y
+    scrollRef.current?.scrollTo({ y, animated: false })
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the header's height arriving is the trigger
+  useEffect(revealDay, [headerHeight])
   const dayRefs = useRef(new Map<string, HostInstance | null>())
   const rowRefs = useRef(new Map<string, HostInstance | null>())
   const lift = useRef(new Animated.Value(0)).current
@@ -391,7 +430,9 @@ export function MealPlannerScreen() {
     else if (outcome.count === 0) showToast({ message: words.plan.nothingFits })
     else {
       closeProposal()
-      scrollRef.current?.scrollTo({ y: 0, animated: true })
+      reveal.current = null
+      settling.current = null
+      scrollRef.current?.scrollTo({ y: -restInset.current, animated: true })
     }
   }
 
@@ -446,6 +487,23 @@ export function MealPlannerScreen() {
           testID="meal-planner-scroll"
           contentInsetAdjustmentBehavior="automatic"
           scrollEnabled={drag === null}
+          // The rest position sits above offset 0 (`restInset`).
+          scrollToOverflowEnabled
+          scrollEventThrottle={16}
+          onScroll={(event) => {
+            const target = settling.current
+            if (target === null) return
+            settling.current = null
+            if (Math.abs(event.nativeEvent.contentOffset.y - target) > 1)
+              scrollRef.current?.scrollTo({ y: target, animated: false })
+          }}
+          onScrollBeginDrag={() => {
+            reveal.current = null
+            settling.current = null
+          }}
+          onLayout={(event) => {
+            viewport.current = event.nativeEvent.layout.height
+          }}
           style={{ backgroundColor: tokens.ground }}
           contentContainerStyle={{
             paddingBottom: insets.bottom + (showBar ? 168 : 72),
@@ -569,10 +627,10 @@ export function MealPlannerScreen() {
                     onLayout={(event) => {
                       if (pendingDay.current !== date) return
                       pendingDay.current = undefined
-                      scrollRef.current?.scrollTo({
-                        y: contentTop.current + event.nativeEvent.layout.y,
-                        animated: false,
-                      })
+                      const { y, height } = event.nativeEvent.layout
+                      const top = contentTop.current + y
+                      reveal.current = { top, bottom: top + height }
+                      revealDay()
                     }}
                   >
                     <Day
