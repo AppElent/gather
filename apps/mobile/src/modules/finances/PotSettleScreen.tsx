@@ -9,7 +9,7 @@
  */
 
 import { dayIn } from '@gather/core/civil-date'
-import { paymentLinkOrNull } from '@gather/core/finance'
+import { paymentLinkOrNull, shortLink, transferOffer } from '@gather/core/finance'
 import { useMutation } from 'convex/react'
 import { Stack } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
@@ -26,7 +26,6 @@ import { TYPE } from '../../theme/tokens'
 import { useSheetResume } from '../../ui/sheet-drafts'
 import { useUndoToast } from '../../ui/undo-toast'
 import { TransferButton, TransferRow } from './potUi'
-import { shortLink, transferOffer } from './potView'
 import {
   Card,
   Field,

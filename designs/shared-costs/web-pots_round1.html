@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kosten delen: potten op het web, ronde 1 (APP-1254)</title>
+<meta name="claude:search" content="Design study for Shared costs pots in the Gather web and phone app: pot list, pot page, expense panel, receipt reading, settling up, and spend per category and month. Static screens in light and dark, Dutch copy.">
+<style>
+.t{--ground:#f2f3f1;--surface:#fff;--surface2:#e9ebe8;--ink:#1a1f1d;--muted:#5e6764;--hair:#dfe2de;--edge:#5e6764;--danger:#a4372c;--onInk:#fff;--fill:#2f6bd8;--on:#fff;--text:#2459bd;--wash:#e1eafb;--kit:#0b7c75;--home:#f2b233;--homeOn:#2b1f06}
+.t.dark{--ground:#0f1110;--surface:#1b1e1d;--surface2:#262a28;--ink:#f1f3f1;--muted:#a0a8a4;--hair:#2e3331;--edge:#a0a8a4;--danger:#f0917f;--onInk:#0f1110;--text:#8fb4f5;--wash:#16223a;--home:#d99b2b}
+*{box-sizing:border-box}
+body{margin:0;background:#d9dcd7;color:#1a1f1d;font:16px/22px -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;text-align:left}
+.page{padding:32px}
+.page>h1{font:700 30px/36px ui-rounded,"SF Pro Rounded",system-ui;margin:0 0 6px}
+.page>p{max-width:860px;margin:4px 0;color:#48504d}
+.page h2.sec{font:700 22px/28px ui-rounded,"SF Pro Rounded",system-ui;margin:40px 0 12px}
+.boards{display:flex;flex-wrap:wrap;gap:32px 28px;align-items:flex-start}
+figure{margin:0}
+figcaption{margin:0 0 8px;font-weight:600;max-width:900px}
+figcaption span{display:block;font-weight:400;font-size:14px;line-height:19px;color:#48504d}
+.t{background:var(--ground);color:var(--ink);position:relative;overflow:hidden}
+.web{width:1280px;border-radius:12px;display:flex;min-height:800px}
+.narrow{width:390px;border-radius:28px;min-height:800px;padding:14px 14px 96px}
+.phone{width:390px;border-radius:40px;min-height:844px;padding-bottom:40px}
+.r{font-family:ui-rounded,"SF Pro Rounded",Nunito,system-ui;font-weight:700}
+.side{width:248px;flex:none;padding:16px 12px;display:flex;flex-direction:column;gap:4px}
+.srow{height:44px;display:flex;align-items:center;gap:12px;padding:0 10px;border-radius:12px;font-size:15px}
+.srow.cur{background:var(--surface);font-weight:600}
+.tile{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;flex:none;background:var(--surface2)}
+.tile svg{width:16px;height:16px}
+.tile.l{width:56px;height:56px;border-radius:17px;background:var(--fill);color:var(--on)}
+.tile.l svg{width:28px;height:28px}
+.tile.money{background:var(--fill);color:var(--on)}.tile.kit{background:var(--kit);color:#fff}.tile.home{background:var(--home);color:var(--homeOn)}
+.main{flex:1;min-width:0;padding:20px 28px 32px;display:grid;gap:16px;align-content:start}
+.washh{background:var(--wash);border-radius:22px;padding:20px 20px 20px 24px;display:flex;align-items:center;gap:16px}
+.washh .tt{flex:1;min-width:0}
+.washh .big{font-size:34px;line-height:41px}
+.btn{min-height:44px;border-radius:999px;padding:0 20px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:17px;font-weight:600;white-space:nowrap}
+.pri{background:var(--fill);color:var(--on)}.sec{background:var(--surface2)}.onw{background:var(--surface)}.dng{color:var(--danger);padding:0 12px}
+.off{opacity:.6}
+.round{width:44px;height:44px;border-radius:999px;background:var(--surface);display:grid;place-items:center;flex:none}
+.round.s{width:32px;height:32px;background:var(--surface2)}
+svg{display:block;flex:none}
+.crumb{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--muted)}.crumb b{color:var(--ink);font-weight:600}
+.lab{font-size:13px;line-height:18px;font-weight:600;color:var(--muted);margin:0 16px 6px}
+.card{background:var(--surface);border-radius:22px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 16px;position:relative;width:100%}
+.row+.row::before{content:"";position:absolute;left:var(--in,16px);right:0;top:0;border-top:1px solid var(--hair)}
+.row.sel{background:var(--surface2)}
+.g{flex:1;min-width:0}
+.sub{display:block;font-size:13px;line-height:18px;color:var(--muted)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.b{font-weight:600}.neg{color:var(--danger)}.mut{color:var(--muted)}.lnk{color:var(--text);font-weight:600}
+.foot{font-size:13px;line-height:18px;color:var(--muted);margin:8px 16px 0}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}
+.stack{display:grid;gap:16px;align-content:start;min-width:0}
+.hero{padding:16px 18px;display:grid;gap:2px}
+.hero .n{font-size:34px;line-height:41px}
+.bal{display:grid;grid-template-columns:104px 1fr 86px;gap:10px;align-items:center;min-height:44px;padding:0 16px;font-size:15px;position:relative}
+.bal+.bal::before{content:"";position:absolute;left:16px;right:0;top:0;border-top:1px solid var(--hair)}
+.trk{position:relative;height:8px}.trk::before{content:"";position:absolute;left:50%;top:-5px;bottom:-5px;width:1px;background:var(--hair)}
+.trk i{position:absolute;top:0;bottom:0;border-radius:4px}
+.where{padding:14px 16px 16px;display:grid;gap:14px}
+.where h3{margin:0;font-size:13px;line-height:18px;color:var(--muted);font-weight:600}
+.where .hd{display:flex;justify-content:space-between;align-items:baseline}
+.bars{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.bars .ln{display:flex;align-items:center;gap:8px;font-size:15px;line-height:20px}
+.bars .ln svg{width:16px;height:16px;color:var(--muted)}
+.bars .bt{height:8px;border-radius:4px;background:var(--surface2);margin-top:5px;overflow:hidden}
+.bars .bt i{display:block;height:100%;border-radius:4px;background:var(--text)}
+.rule{border-top:1px solid var(--hair)}
+.f{display:grid;gap:6px;font-size:13px;line-height:18px;font-weight:600;color:var(--muted)}
+.inp{min-height:44px;border-radius:12px;background:var(--ground);border:1px solid transparent;padding:0 12px;display:flex;align-items:center;font-size:16px;font-weight:400;color:var(--ink);gap:8px}
+.inp.focus{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.inp.err{border-color:var(--danger)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:36px;border-radius:999px;background:var(--surface2);padding:0 12px;display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:400;color:var(--ink)}
+.chip.on{background:var(--ink);color:var(--onInk)}
+.chip svg{width:16px;height:16px}
+.seg{display:flex;background:var(--surface2);border-radius:999px;padding:2px}
+.seg span{flex:1;min-height:36px;border-radius:999px;display:grid;place-items:center;font-size:14px;font-weight:600;color:var(--muted)}
+.seg .on{background:var(--surface);color:var(--ink)}
+.box{background:var(--ground);border-radius:12px}
+.tick{width:24px;height:24px;border-radius:99px;background:var(--text);color:var(--surface);display:grid;place-items:center;flex:none}.tick.no{background:none;border:1.5px solid var(--edge)}
+.tick svg{width:14px;height:14px}
+.step{display:flex;align-items:center;gap:10px}.step span{min-width:16px;text-align:center;font-weight:600}
+.step i{width:32px;height:32px;border-radius:99px;background:var(--surface2);display:grid;place-items:center;font-style:normal}
+.panel{background:var(--surface);border-radius:22px;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.panel .acts .btn{padding-inline:14px}.panel .acts .dng{padding-inline:0}
+.panel .ph{display:flex;align-items:center;gap:10px}.panel .ph .r{flex:1;font-size:22px;line-height:28px}
+.acts{display:flex;gap:8px;align-items:center;justify-content:flex-end}
+.receipt{display:flex;gap:12px;align-items:center}
+.photo{width:64px;height:80px;border-radius:13px;background:#f7f5ef;border:1px solid var(--hair);flex:none;padding:9px 8px;display:grid;gap:4px;align-content:start}
+.photo i{height:3px;background:#b9b5aa;display:block;border-radius:2px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.4);display:grid;place-items:center;z-index:5}
+.dlg{width:480px;background:var(--surface);border-radius:22px;padding:20px;display:grid;gap:14px}
+.pill{font-size:12px;line-height:18px;font-weight:600;background:var(--surface2);border-radius:99px;padding:1px 8px;color:var(--muted);white-space:nowrap}
+.toast{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--onInk);border-radius:999px;padding:0 8px 0 20px;min-height:48px;display:flex;align-items:center;gap:14px;z-index:6;white-space:nowrap}
+.toast b{padding:8px 12px}
+.sk{background:var(--surface2);border-radius:8px;height:14px}
+.empty{text-align:center;padding:44px 24px;display:grid;gap:8px;justify-items:center}
+.status{height:54px;display:flex;justify-content:space-between;align-items:center;padding:0 30px 0 38px;font-weight:600}
+.nav{display:flex;align-items:center;gap:10px;padding:0 14px 8px}.nav .r{flex:1;text-align:center;font-size:17px}
+.pb{padding:0 16px;display:grid;gap:10px}
+.notice{background:var(--surface);border-radius:16px;padding:12px 16px;font-size:15px;line-height:20px;color:var(--muted);display:flex;align-items:center;gap:12px}
+.inp.mut{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Kosten delen: potten op het web</h1>
+<p>APP-1254, ronde 1. Bouwt op de goedgekeurde <b>P6-Web</b> en <b>A5-Web</b> (27 nov 2026) en de web-look van APP-636. Nieuw en ter goedkeuring: de pottenlijst, het uitgavepaneel en "Waar het naartoe ging" op telefoon en web. Geen wijziging aan het datamodel.</p>
+<div id="out"></div>
+<p>Bronnen: <a href="https://mobbin.com/screens/80886a8b-5741-42c2-ba43-feecdd5fa422">Bonsai</a> (bedrag per categorie met dunne balk), <a href="https://mobbin.com/screens/51527f45-6904-459c-bb96-1c244b9f23fb">Revolut</a> (lijst met detailpaneel rechts), <a href="https://mobbin.com/screens/c15a8a82-db46-4b6b-85f9-a355ca20b9ab">Neo Financial</a> en <a href="https://mobbin.com/screens/8fcfa6a7-f247-4a53-ab29-bab4255199bd">Copilot</a> (categorierijen).</p>
+</div>
+<script>
+const P={users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',plus:'<path d="M5 12h14M12 5v14"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',chev:'<path d="m9 18 6-6-6-6"/>',back:'<path d="m15 18-6-6 6-6"/>',dots:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',hist:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>',check:'<path d="M20 6 9 17l-5-5"/>',food:'<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',groceries:'<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.7 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L22 7H5"/>',transport:'<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L16 10l-2.700-3.300A2 2 0 0 0 11.800 6H5a2 2 0 0 0-1.800 1.100L2 10v6c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',stay:'<path d="M15 21v-8H9v8"/><path d="M3 10a2 2 0 0 1 .7-1.500l7-6a2 2 0 0 1 2.600 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',outings:'<path d="m12 2 3.100 6.300 6.900 1-5 4.900 1.200 6.900L12 17.800 5.800 21l1.200-6.900-5-4.900 6.900-1z"/>',other:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/>',calc:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h4"/>',pot:'<path d="M19 5c-1.500 0-2.800 1.400-3 2-3.500-1.500-11-.3-11 5 0 1.800 0 3 2 4.500V20h4v-2h3v2h4v-4c1-.5 1.700-1 2-2h2v-4h-2c0-1-.5-1.500-1-2z"/><path d="M2 9v1c0 1.100.9 2 2 2"/>',spark:'<path d="M12 3l1.900 5.800a2 2 0 0 0 1.300 1.300L21 12l-5.800 1.900a2 2 0 0 0-1.300 1.300L12 21l-1.900-5.800a2 2 0 0 0-1.300-1.300L3 12l5.800-1.900a2 2 0 0 0 1.300-1.300z"/>',home:'<path d="M3 10l9-8 9 8v11H3z"/>',tasks:'<path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/>',down:'<path d="m6 9 6 6 6-6"/>',cal:'<path d="M8 2v4M16 2v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="2"/>'};
+const i=(n,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+const eur=(c,s)=>{const a=Math.abs(c),e=String(Math.floor(a/100)).replace(/\B(?=(\d{3})+$)/g,'.');return (c<0?'−':s&&c>0?'+':'')+'€ '+e+','+String(a%100).padStart(2,'0')};
+const CAT={food:'Eten en drinken',groceries:'Boodschappen',transport:'Vervoer',stay:'Verblijf',outings:'Uitjes',other:'Overig'};
+const side=`<aside class="side"><div class="srow b"><span class="tile" style="background:var(--ink);color:var(--onInk)">W</span><span class="g">Willow Street<span class="sub">4 leden</span></span></div><div class="srow mut" style="background:var(--surface2);border-radius:99px;margin:8px 0">Zoeken in Gather</div><div class="srow"><span class="tile">${i('home')}</span>Start</div><div class="srow"><span class="tile">${i('plus')}</span>Toevoegen</div><div class="lab" style="margin:14px 10px 4px">Vastgezet</div><div class="srow"><span class="tile home">${i('tasks')}</span>Taken</div><div class="srow"><span class="tile kit">${i('groceries')}</span>Boodschappen</div><div class="srow cur"><span class="tile money">${i('users')}</span>Kosten delen</div><div class="srow"><span class="tile">${i('other')}</span>Alle modules</div></aside>`;
+const wash=(title,sum,btns,icon='users')=>`<header class="washh"><span class="tile l">${i(icon)}</span><div class="tt"><div class="r big">${title}</div><div>${sum}</div></div>${btns}</header>`;
+const pri=(l,c='')=>`<span class="btn pri ${c}">${i('plus',18)}${l}</span>`;
+const row=(ic,t,sub,v,o={})=>`<div class="row ${o.sel?'sel':''}" style="--in:${ic?48:16}px">${ic?`<span class="mut">${i(ic)}</span>`:''}<span class="g"><span class="${o.b?'b':''}">${t}</span>${o.pill?` <span class="pill">${o.pill}</span>`:''}<span class="sub">${sub}</span></span><span class="num b ${o.neg?'neg':''} ${o.mut?'mut':''}" style="${o.mut?'font-weight:400;font-size:15px':''}">${v}</span>${o.nochev?'':`<span class="mut">${i('chev',16)}</span>`}</div>`;
+const pots=()=>`<section><div class="lab">Open</div><div class="card">${row('pot','Weekend Texel','4 personen · 4 uitgaven','−€ 95,20',{neg:1})}${row('pot','Huishouden','2 personen · 38 uitgaven','+€ 42,10')}${row('pot','Cadeau Oma','3 personen · 1 uitgave','Jij doet niet mee',{mut:1})}</div><p class="foot">Rechts staat wat jij nog krijgt (+) of betaalt (−).</p></section><section><div class="lab">Gesloten</div><div class="card">${row('pot','Skiën 2026','5 personen · 21 uitgaven','€ 0,00',{mut:1})}${row('pot','Etentje Nora','3 personen · 2 uitgaven','€ 0,00',{mut:1})}</div></section>`;
+const quick=`<section><div class="lab">Snel rekenen</div><div class="card">${row('calc','Eenmalig verdelen','Rekenen zonder pot. Bewaar je het, dan wordt het een gesloten pot.','')}</div></section>`;
+const bars=(list,ic)=>{const m=Math.max(...list.map(x=>x[1]));return `<ul class="bars">${list.map(([k,v])=>`<li><div class="ln">${ic?i(k,16):''}<span class="g">${ic?CAT[k]:k}</span><span class="num b">${eur(v)}</span></div><div class="bt"><i style="width:${Math.max(2,v/m*100)}%"></i></div></li>`).join('')}</ul>`};
+const texel=[['stay',48000],['food',18400],['groceries',12640],['transport',9600]];
+const hh=[['groceries',164230],['other',43800],['food',21265],['outings',9400],['transport',3120]];
+const months=[['december 2026',28410],['november 2026',32980],['oktober 2026',27115],['september 2026',25260],['augustus 2026',18800],['juli 2026',24250]];
+const where=(cats,mon,o={})=>`<section><div class="lab">Waar het naartoe ging</div><div class="card where"><div class="hd"><h3>Per categorie</h3></div>${bars(cats,1)}${mon?`<div class="rule"></div><h3>Per maand</h3>${bars(mon)}${o.more?`<span class="lnk" style="font-size:15px">Alle 11 maanden tonen</span>`:''}`:''}</div><p class="foot">Alleen uitgaven. Verrekeningen tellen niet mee.</p></section>`;
+const bal=(list)=>{const m=Math.max(...list.map(x=>Math.abs(x[1])));return `<section><div class="lab">Saldo per persoon</div><div class="card" style="padding:4px 0">${list.map(([n,v])=>{const w=Math.abs(v)/m*50;return `<div class="bal"><span>${n}</span><span class="trk"><i style="left:${v<0?50-w:50}%;width:${w}%;background:var(--${v<0?'danger':'text'})"></i></span><span class="num b ${v<0?'neg':''}" style="text-align:right">${eur(v,1)}</span></div>`}).join('')}</div><p class="foot">Saldo = betaald min aandeel. Iedereen in de pot ziet dit live.</p></section>`};
+const balT=bal([['Anne',21480],['Bram (jij)',-9520],['Sam',-12560],['Noor (gast)',600]]);
+const ex=(sel)=>[['zo 15 nov',[['food','Diner Paal 17','Noor betaalde · gelijk over 4',18400]]],['za 14 nov',[['transport','Fietshuur','Sam betaalde · exacte bedragen',9600],['groceries','Boodschappen AH','Bram betaalde · naar delen 2:1:1',12640]]],['vr 13 nov',[['stay','Huisje, 3 nachten','Anne betaalde · gelijk over 4',48000]]]].map(([d,l])=>`<section><div class="lab">${d}</div><div class="card">${l.map(([c,t,s,a])=>row(c,t,s,eur(a),{sel:sel===t,pill:t==='Boodschappen AH'?'Bon':''})).join('')}</div></section>`).join('');
+const hero=(l,n,s,neg,btn=1)=>`<div class="card hero"><span class="sub">${l}</span><span class="r n num ${neg?'neg':''}">${n}</span><span class="sub">${s}</span>${btn?`<span class="btn pri" style="margin-top:12px">Afrekenen</span>`:''}</div>`;
+const heroT=hero('Jij betaalt nog','€ 95,20','Totaal € 886,40 · 4 uitgaven',1);
+const crumb=(n)=>`<nav class="crumb">Kosten delen ${i('chev',14)} <b>${n}</b></nav>`;
+const potHead=(t,s,a=pri('Uitgave toevoegen'))=>wash(t,s,`<span class="round">${i('hist')}</span><span class="round">${i('dots')}</span>${a}`,'pot');
+const cats=(on)=>`<div class="f">Categorie<div class="chips">${Object.keys(CAT).map(k=>`<span class="chip ${k===on?'on':''}">${i(k,16)}${CAT[k]}</span>`).join('')}</div></div>`;
+const person=(n,s,r,on=1)=>`<div class="row" style="--in:48px;padding:6px 12px"><span class="tick ${on?'':'no'}">${on?i('check',14):''}</span><span class="g ${on?'':'mut'}">${n}${s?`<span class="sub">${s}</span>`:''}</span>${r||''}</div>`;
+const step=n=>`<span class="step"><i>−</i><span>${n}</span><i>+</i></span>`;
+const rec=`<div class="f">Bon<div class="receipt"><span class="photo"><i></i><i style="width:70%"></i><i></i><i style="width:80%"></i><i style="width:50%"></i><i></i></span><div class="chips"><span class="chip lnk" style="font-weight:600;color:var(--text)">${i('spark',16)}Bon lezen</span><span class="chip">Vervangen</span><span class="chip">Verwijderen</span></div></div></div>`;
+const editor=(o={})=>`<aside class="panel">${o.page?'':`<div class="ph"><span class="r">${o.new?'Nieuwe uitgave':'Uitgave'}</span><span class="round s">${i('x',14)}</span></div>`}
+<div class="two"><label class="f">Bedrag<span class="inp ${o.new?'focus':''}"><span class="mut">€</span><span class="num b">${o.new?'46,00':'126,40'}</span></span></label><label class="f">Datum<span class="inp"><span class="g">${o.new?'16-12-2026':'14-11-2026'}</span>${i('cal',16)}</span></label></div>
+<label class="f">Omschrijving<span class="inp">${o.new?'Pannenkoeken':'Boodschappen AH'}</span></label>
+${o.new?`<div class="f">Bon<div class="chips"><span class="chip">${i('plus',16)}Foto kiezen</span></div></div>`:rec}
+${cats(o.new?'food':'groceries')}
+<label class="f">Betaald door<span class="inp"><span class="g">Bram (jij)</span>${i('down',16)}</span></label>
+<div class="f">Verdelen<div class="seg"><span>Gelijk</span><span class="${o.new?'':'on'}">Naar delen</span><span class="${o.new?'on':''}">Bedragen</span></div><div class="box" style="color:var(--ink);font-size:16px;line-height:22px;font-weight:400">${o.new?[['Anne','12,40'],['Bram','11,50'],['Sam','17,70']].map(([n,v])=>person(n,'',`<span class="inp num" style="background:var(--surface);width:96px;min-height:40px;justify-content:flex-end">${v}</span>`)).join('')+person('Noor (gast)','','',0):person('Anne',eur(6320),step(2))+person('Bram',eur(3160),step(1))+person('Sam',eur(3160),step(1))+person('Noor (gast)','','',0)}</div><span style="font-weight:400" class="${o.new?'neg':''}">${o.new?'Nog € 4,40 te verdelen. Bewaren kan pas als het klopt.':'Klopt: € 126,40 verdeeld over 4 delen. Afrondingscenten gaan naar wie betaalde.'}</span></div>
+<div class="acts">${o.new?'':'<span class="btn dng" style="margin-right:auto">Verwijderen</span>'}<span class="btn sec">Annuleren</span><span class="btn pri ${o.new?'off':''}">Bewaren</span></div></aside>`;
+const web=(body,o={})=>`<div class="t web ${o.dark?'dark':''}">${side}<main class="main">${body}</main>${o.over||''}</div>`;
+const nar=(body,o={})=>`<div class="t narrow ${o.dark?'dark':''}"><div class="stack">${body}</div>${o.over||''}</div>`;
+const nwash=(t,s,ic,btn)=>`<header class="washh" style="display:grid;gap:10px;padding:12px 16px 16px"><div style="display:flex;gap:8px;justify-content:flex-end">${btn}</div><div class="r big">${t}</div><div style="display:flex;gap:12px;align-items:center"><span class="tile l">${i(ic)}</span><span>${s}</span></div></header>`;
+const rp=`<span class="round" style="background:var(--fill);color:var(--on)">${i('plus')}</span>`;
+const ph=(title,body,o={})=>`<div class="t phone ${o.dark?'dark':''}"><div class="status"><span>9:41</span><span></span></div><div class="nav"><span class="round">${i('back')}</span><span class="r">${title}</span><span class="round">${i('plus')}</span><span class="round">${i('dots')}</span></div><div class="pb">${body}</div></div>`;
+const fig=(id,t,s,h)=>`<figure id="${id}"><figcaption>${t}<span>${s}</span></figcaption>${h}</figure>`;
+const sec=(t,...f)=>`<h2 class="sec">${t}</h2><div class="boards">${f.join('')}</div>`;
+const dlg=(t,b,a)=>`<div class="scrim"><div class="dlg" role="dialog" aria-label="${t}"><div style="display:flex;align-items:center"><span class="r g" style="font-size:22px;line-height:28px">${t}</span><span class="round s">${i('x',14)}</span></div>${b}<div class="acts">${a}</div></div></div>`;
+const listHead=wash('Kosten delen','<b>3 open potten</b> <span class="mut">· Willow Street</span>',pri('Nieuwe pot'));
+const potT=(right,noSel)=>crumb('Weekend Texel')+potHead('Weekend Texel','<b>4 uitgaven</b> <span class="mut">· Anne, Bram (jij), Sam, Noor (gast)</span>')+`<div class="cols"><div class="stack">${ex(right&&!noSel?'Boodschappen AH':'')}</div><div class="stack">${right||heroT+balT+where(texel)}</div></div>`;
+const hhBody=heroH=>hero('Jij krijgt nog','€ 42,10','Totaal € 2.418,15 · 38 uitgaven',0)+bal([['Bram (jij)',4210],['Anne',-4210]]);
+const readDlg=dlg('Dit staat op de bon',`<span class="mut">Kies wat je overneemt. Je kunt alles daarna nog aanpassen.</span><div class="box">${[['€ 126,40','Bedrag'],['za 14 nov','Datum'],['Albert Heijn Den Burg','Winkel, als omschrijving']].map(([a,b])=>person(a,b)).join('')}${person('Boodschappen','Categorie',`<span class="lnk" style="display:flex;align-items:center;gap:4px">Wijzig ${i('down',16)}</span>`)}</div><span class="sub">Gelezen met AI: telt als 1 AI-verzoek vandaag (nog 19). Controleer het bedrag voor je bewaart.</span>`,'<span class="btn sec">Zelf invullen</span><span class="btn pri">Overnemen</span>');
+const tr=(a,s,v,btn)=>`<div class="row"><span class="g b">${a}<span class="sub" style="font-weight:400">${s}</span></span><span class="num b">${v}</span>${btn}</div>`;
+const small=(l,c='sec')=>`<span class="btn ${c}" style="min-height:36px;padding:0 14px;font-size:15px">${l}</span>`;
+const settle=dlg('Afrekenen',`<span class="mut">2 overboekingen en iedereen staat op nul.</span><div class="box">${tr('Bram (jij) → Anne','Betaal opent de link van Anne','€ 89,20',small('Betaal','pri')+small('Betaald','onw'))}${tr('Bram (jij) → Noor','Noor heeft nog geen betaallink','€ 6,00',small('Betaald','onw'))}</div><div><div class="lab" style="margin-left:0">Verrekend</div><div class="box">${tr('<span class="mut">Sam → Anne</span>','Vandaag 14:20 · door jou','€ 125,60',small('Ongedaan maken','onw'))}</div></div><span class="sub">Zo min mogelijk overboekingen. ‘Betaald’ bewaart een verrekening; die kun je ongedaan maken. Gather betaalt zelf niets.</span>`,'<span class="btn sec">Sluiten</span>');
+const newPot=dlg('Nieuwe pot',`<label class="f">Naam<span class="inp focus mut">Weekendje weg</span></label><div class="f">Wie doet mee<div class="box" style="color:var(--ink);font-size:16px;font-weight:400">${person('Bram (jij)')}${person('Anne')}${person('Sam')}${person('Noor','gast')}</div></div><div class="f">Gast toevoegen<div style="display:flex;gap:8px"><span class="inp g mut">Naam van de gast</span><span class="round" style="background:var(--surface2)">${i('plus')}</span></div></div>`,'<span class="btn sec">Annuleren</span><span class="btn pri off">Pot maken</span>');
+const del=dlg('‘Boodschappen AH’ verwijderen?','<span class="mut">De saldi worden opnieuw berekend zonder deze uitgave.</span>','<span class="btn sec">Annuleren</span><span class="btn sec neg">Verwijderen</span>');
+const disc=dlg('Wijzigingen weggooien?','<span class="mut">Wat je in deze uitgave hebt veranderd, is nog niet bewaard.</span>','<span class="btn sec">Verder bewerken</span><span class="btn sec neg">Weggooien</span>');
+const skel=`<div class="card">${[200,150,180].map(w=>`<div class="row" style="--in:48px"><span class="sk" style="width:20px;height:20px"></span><span class="g"><span class="sk" style="display:block;width:${w}px"></span><span class="sk" style="display:block;width:${w-60}px;height:10px;margin-top:8px"></span></span><span class="sk" style="width:70px"></span></div>`).join('')}</div>`;
+const mini=(t,b)=>`<div class="t web" style="width:620px;min-height:0;padding:20px;display:block">${b}</div>`;
+document.getElementById('out').innerHTML=
+sec('1. Pottenlijst (nieuw)',
+ fig('list','Lijst · /shared-costs','Opent op de potten: eerst open, dan gesloten, met jouw saldo. "Eenmalig verdelen" staat rechts. Een pot opent op een eigen pagina met kruimelpad. De potten-zijbalk uit P6-Web vervalt: de zijbalk van de app staat daar nu.',web(listHead+`<div class="cols"><div class="stack">${pots()}</div><div class="stack">${quick}</div></div>`)),
+ fig('new','Nieuwe pot','Dezelfde keuzes als op de telefoon, in een dialoog.',web(listHead+`<div class="cols"><div class="stack">${pots()}</div><div class="stack">${quick}</div></div>`,{over:newPot})),
+ fig('empty','Leeg','Eén knop begint de eerste pot. Eenmalig verdelen blijft bereikbaar.',mini('',`<div class="card empty"><span class="tile l">${i('pot')}</span><span class="r" style="font-size:22px">Nog geen potten</span><span class="mut" style="max-width:420px">Begin een pot voor een reis of voor het huishouden, en Gather houdt voor iedereen erin het saldo bij.</span>${pri('Nieuwe pot')}</div><div style="height:16px"></div>${quick}`)),
+ fig('load','Laden en fout','Skelet in de vorm van de lijst; bij een fout kun je opnieuw proberen.',mini('',skel+`<div style="height:16px"></div><div class="card empty"><span class="r" style="font-size:22px">Kosten delen kon niet worden geladen</span><span class="mut">Controleer je verbinding en probeer het opnieuw.</span><span class="btn sec">Opnieuw proberen</span></div>`)))
++sec('2. De pot, met "Waar het naartoe ging" (nieuw blok)',
+ fig('pot','Pot · /shared-costs/{pot}','Uitgaven links, per dag zoals op de telefoon (P6-Web had een tabel). Rechts jouw stand, het saldo en het nieuwe blok. Alles in één maand: dan alleen per categorie.',web(potT())),
+ fig('potdark','Pot over meerdere maanden · donker','Nieuwste maand boven, zes zichtbaar. Grootste categorie boven; categorieën zonder uitgaven staan er niet bij.',web(crumb('Huishouden')+potHead('Huishouden','<b>38 uitgaven</b> <span class="mut">· Bram (jij), Anne</span>')+`<div class="cols"><div class="stack"><section><div class="lab">di 15 dec</div><div class="card">${row('groceries','Weekboodschappen','Bram betaalde · gelijk over 2','€ 92,35')}${row('food','Pizza','Anne betaalde · gelijk over 2','€ 31,50')}</div></section><section><div class="lab">di 1 dec</div><div class="card">${row('other','Internet · december','Anne betaalde · gelijk over 2','€ 54,75',{pill:'Automatisch'})}${row('groceries','Albert Heijn Den Burg met een heel lange omschrijving die over twee regels loopt omdat hij niet past','Bram betaalde · gelijk over 2','€ 205,50')}</div></section></div><div class="stack">${hhBody()}${where(hh,months,{more:1})}</div></div>`,{dark:1})),
+ fig('closed','Gesloten pot','Alleen lezen, met Heropenen. "Waar het naartoe ging" blijft staan.',mini('',`${crumb('Skiën 2026')}<div style="height:12px"></div><div class="notice"><span class="g">Deze pot is gesloten. Heropen hem om iets te wijzigen.</span>${small('Pot heropenen')}</div><div style="height:16px"></div>${where([['stay',210000],['outings',128500],['food',64320]],[['februari 2026',318820],['januari 2026',84000]])}`)))
++sec('3. Uitgave toevoegen en wijzigen (nieuw)',
+ fig('edit','Wijzigen · paneel rechts','De uitgave opent naast de lijst, in plaats van de saldokolom. De rij blijft geselecteerd en het adres onthoudt de uitgave. Esc sluit.',web(potT(editor()))),
+ fig('exact','Nieuw · bedragen kloppen nog niet','Bewaren kan pas als de verdeling klopt. Bij Annuleren of Esc met wijzigingen vraagt Gather eerst.',web(potT(editor({new:1}),1))),
+ fig('read','Bon lezen, nu met categorie','De categorie is een voorstel met een vinkje, zoals bedrag en datum. Je kunt hem hier of daarna wijzigen. Kan Gather hem niet bepalen, dan wordt het Overig.',web(potT(editor()),{over:readDlg})),
+ fig('del','Verwijderen bevestigen','',web(potT(editor()),{over:del})),
+ fig('disc','Niet-bewaarde wijzigingen','',web(potT(editor()),{over:disc})))
++sec('4. Afrekenen (goedgekeurd als A5-Web, hier met Ongedaan maken)',
+ fig('settle','Afrekenen','Na "Betaald" staat de overboeking onder Verrekend, met Ongedaan maken.',web(potT(heroT+bal([['Anne',8920],['Bram (jij)',-9520],['Sam',0],['Noor (gast)',600]])+where(texel),1),{over:settle})))
++sec('5. Smal scherm in de browser (390 px)',
+ fig('nlist','Lijst','',nar(nwash('Kosten delen','<b>3 open potten</b>','users',rp)+pots()+quick)),
+ fig('npot','Pot','Stand, saldo, waar het naartoe ging en dan de uitgaven, zoals op de telefoon.',nar(nwash('Weekend Texel','<b>4 uitgaven</b> <span class="mut">· 4 personen</span>','pot',`<span class="round" style="margin-right:auto">${i('back')}</span><span class="round">${i('hist')}</span><span class="round">${i('dots')}</span>${rp}`)+heroT+balT+where(texel)+ex())),
+ fig('nedit','Uitgave als eigen pagina','',nar(`<span class="crumb">${i('back',16)} <b>Weekend Texel</b></span><span class="r" style="font-size:34px;line-height:41px">Uitgave</span>`+editor({page:1}),{dark:1})))
++sec('6. Telefoon-app: "Waar het naartoe ging" (nieuw blok op de bestaande potpagina)',
+ fig('p1','Eén maand','Tussen het saldo en de uitgaven.',ph('Weekend Texel',heroT+balT+where(texel)+ex())),
+ fig('p2','Meerdere maanden','Zes maanden zichtbaar, met een knop voor de rest.',ph('Huishouden',hhBody()+where(hh,months,{more:1}))),
+ fig('p3','Donker','',ph('Huishouden',hhBody()+where(hh,months,{more:1}),{dark:1})));
+</script>
+</body>
+</html>

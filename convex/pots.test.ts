@@ -364,4 +364,65 @@ describe('pots', () => {
     }))
     expect(left).toEqual({ pots: 0, participants: 0, expenses: 0, history: 0 })
   })
+
+  test('"Where it went" counts expenses, never settlements', async () => {
+    const { t, potId, a, c } = await withPot()
+    const as = t.withIdentity(alice)
+    const everyone = {
+      mode: 'equal' as const,
+      parts: [{ participantId: a }, { participantId: c }],
+    }
+    await as.mutation(api.pots.addExpense, {
+      ...expense(potId, a, 6000, everyone),
+      date: '2026-11-14',
+      category: 'groceries',
+    })
+    await as.mutation(api.pots.addExpense, {
+      ...expense(potId, a, 2500, everyone),
+      date: '2026-12-02',
+      category: 'food',
+    })
+    const get = () => as.query(api.pots.get, { groupSlug: 'jansen', potId })
+    const expected = {
+      categories: [
+        { key: 'groceries', cents: 6000 },
+        { key: 'food', cents: 2500 },
+      ],
+      months: [
+        { key: '2026-12', cents: 2500 },
+        { key: '2026-11', cents: 6000 },
+      ],
+    }
+    expect((await get())?.spend).toEqual(expected)
+    await t.withIdentity(carol).mutation(api.pots.settle, {
+      groupSlug: 'jansen',
+      potId,
+      from: c,
+      to: a,
+      amountCents: 4250,
+    })
+    const settled = await get()
+    expect(settled?.settlements).toHaveLength(1)
+    expect(settled?.spend).toEqual(expected)
+  })
+
+  test('"Where it went" has no months when every expense is in one month', async () => {
+    const { t, potId, a } = await withPot()
+    const as = t.withIdentity(alice)
+    const mine = { mode: 'equal' as const, parts: [{ participantId: a }] }
+    await as.mutation(api.pots.addExpense, expense(potId, a, 1000, mine))
+    await as.mutation(api.pots.addExpense, {
+      ...expense(potId, a, 500, mine),
+      date: '2026-11-30',
+      category: 'transport',
+    })
+    const pot = await as.query(api.pots.get, { groupSlug: 'jansen', potId })
+    expect(pot?.spend).toEqual({
+      categories: [
+        { key: 'groceries', cents: 1000 },
+        { key: 'transport', cents: 500 },
+      ],
+      months: [],
+    })
+  })
 })
