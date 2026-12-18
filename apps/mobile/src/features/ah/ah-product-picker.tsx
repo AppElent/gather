@@ -13,7 +13,7 @@ import {
   ahShoppingItem,
 } from '@gather/core/grocery-ah'
 import { useConvexConnectionState } from 'convex/react'
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import {
   Pressable,
   ScrollView,
@@ -33,9 +33,9 @@ import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
 import { InsetList, InsetRow, useInsetSeparator } from '../../ui/inset-list'
-import { radioProps } from '../../ui/radio-props'
 import { SectionLabel } from '../../ui/section-label'
 import { isAccessibilityTextSize } from '../../ui/text-scale'
+import { AhChoiceRow } from './ah-choice-row'
 import { type ChosenAhProduct, useChooseAhProduct } from './ah-products'
 import { AhThumb } from './ah-thumb'
 import { useAhSearch } from './use-ah-search'
@@ -198,7 +198,7 @@ export function AhProductPicker({
             >
               <InsetList>
                 {products.map((each) => (
-                  <ChoiceRow
+                  <AhChoiceRow
                     key={each.productId}
                     testID={`ah-product-${each.productId}`}
                     leading={<AhThumb kind="product" uri={each.imageUrl} />}
@@ -259,7 +259,7 @@ export function AhProductPicker({
         </View>
 
         <InsetList>
-          <ChoiceRow
+          <AhChoiceRow
             testID="ah-picker-text"
             title={words.sendAsText}
             meta={fmt(words.sendAsTextSub, { name: asText })}
@@ -324,69 +324,6 @@ function productMeta(product: AhProduct, locale: string): string {
   ]
     .filter(Boolean)
     .join(' · ')
-}
-
-function ChoiceRow({
-  testID,
-  leading,
-  title,
-  meta,
-  tag,
-  selected,
-  onPress,
-}: {
-  testID: string
-  leading?: ReactNode
-  title: string
-  meta: string
-  tag?: string
-  selected: boolean
-  onPress: () => void
-}) {
-  const tokens = useTokens('kitchen')
-  const { t } = useI18n()
-  const separator = useInsetSeparator()
-  return (
-    <Pressable
-      testID={testID}
-      {...radioProps(selected, t.a11y.radioButton)}
-      accessibilityLabel={[title, meta, tag].filter(Boolean).join(', ')}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        pressed && { backgroundColor: tokens.surface2 },
-      ]}
-    >
-      {leading}
-      <View style={[styles.rowContent, separator]}>
-        <View style={styles.rowText}>
-          <Text style={[TYPE.body, { color: tokens.ink }]}>{title}</Text>
-          <View style={styles.meta}>
-            {meta ? (
-              <Text style={[TYPE.footnote, TABULAR, { color: tokens.muted }]}>
-                {meta}
-              </Text>
-            ) : null}
-            {tag ? (
-              <View style={[styles.tag, { backgroundColor: tokens.surface2 }]}>
-                <Text style={[TYPE.footnoteStrong, { color: tokens.ink }]}>
-                  {tag}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        </View>
-        <View
-          style={[
-            styles.radio,
-            selected
-              ? { borderWidth: 7, borderColor: tokens.accentText }
-              : { borderWidth: 2, borderColor: tokens.muted },
-          ]}
-        />
-      </View>
-    </Pressable>
-  )
 }
 
 /** A word that acts at the end of a row: Clear, Try again. */
@@ -483,19 +420,6 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE[2],
     paddingRight: SPACE[4],
   },
-  rowText: { flex: 1, gap: 2 },
-  meta: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: SPACE[2],
-  },
-  tag: {
-    borderRadius: RADIUS.pill,
-    paddingHorizontal: SPACE[2],
-    paddingVertical: 1,
-  },
-  radio: { width: 22, height: 22, borderRadius: 11 },
   action: { minHeight: 44, justifyContent: 'center' },
   back: {
     width: 32,

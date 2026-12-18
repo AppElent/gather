@@ -175,7 +175,7 @@ export interface AhShoppingItem {
   quantity: number
   type: 'SHOPPABLE'
   originCode: 'PRD'
-  strikeThrough: false
+  strikeThrough: boolean
 }
 
 /** Units AH counts: two "pak" is quantity 2. A weight or volume is not. */
@@ -286,6 +286,11 @@ export function ahCopyText(
     .join('\n')
 }
 
+const record = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' ? (value as Record<string, unknown>) : null
+const positive = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+
 // ---------- The push ----------
 
 /** What the transport answered: a status, or no answer at all. */
@@ -300,17 +305,21 @@ export type AhPushResult =
   /** Anything else: the WAF, a 5xx, no connection. */
   | { kind: 'failed'; sent: number; rest: AhListItem[] }
 
-export interface AhPushOptions {
-  items: readonly AhListItem[]
+/** What every call with the Member's own AH login needs. */
+export interface AhCallOptions {
   session: AhSession
   installationId: string
   transport: AhTransport
   now: () => number
   /** Called with every new session, so a rotated refresh token is kept. */
   onSession: (session: AhSession) => Promise<void> | void
+  hosts?: AhHosts
+}
+
+export interface AhPushOptions extends AhCallOptions {
+  items: readonly AhListItem[]
   /** Items on Mijn lijst so far, after each batch. */
   onProgress?: (sent: number) => void
-  hosts?: AhHosts
 }
 
 const isAuthFailure = (response: AhResponse) =>
@@ -321,18 +330,22 @@ const isOk = (response: AhResponse) =>
   response.status >= 200 &&
   response.status < 300
 
+/** An answer AH gave, or why there is none: a new login, or anything else. */
+type AhAnswer = { kind: 'ok'; body: unknown } | { kind: 'login' | 'failed' }
+
 /**
- * Every item onto Mijn lijst, `AH_BATCH_SIZE` at a time, stopping at the first
- * batch AH does not take. The token is refreshed before the push when it is
- * close to running out, and once on the first 401 or 403 of the push; a
- * refusal after that asks for a new login. The session is never deleted here.
+ * Calls AH with the Member's token. It is refreshed before the first call when
+ * it is close to running out, and once on the first 401 or 403; a refusal
+ * after that asks for a new login. The session is never deleted here.
  */
-export async function pushToAh(options: AhPushOptions): Promise<AhPushResult> {
-  const { items, installationId, transport, now, onSession, onProgress } =
-    options
+function ahCaller(
+  options: AhCallOptions,
+): (build: (accessToken: string) => AhRequest) => Promise<AhAnswer> {
+  const { installationId, transport, now, onSession } = options
   const hosts = options.hosts ?? AH_HOSTS
   let session = options.session
-  // The early refresh and the one after a refused batch are separate: an
+  let started = false
+  // The early refresh and the one after a refused call are separate: an
   // early rotation does not use up the retry a 401 gets.
   let retried = false
 
@@ -350,38 +363,160 @@ export async function pushToAh(options: AhPushOptions): Promise<AhPushResult> {
     return 'ok'
   }
 
-  if (ahNeedsRefresh(session, now())) {
-    const answer = await refresh()
-    // A token that has run out cannot push; one that is only close still can.
-    if (answer !== 'ok' && session.expiresAt <= now()) {
-      return { kind: answer, sent: 0, rest: [...items] }
+  return async (build) => {
+    if (!started && ahNeedsRefresh(session, now())) {
+      const answer = await refresh()
+      // A token that has run out cannot call; one that is only close still can.
+      if (answer !== 'ok' && session.expiresAt <= now()) return { kind: answer }
     }
-  }
-
-  const batches = ahBatches(items)
-  let sent = 0
-  for (const batch of batches) {
-    const body = batch.map(ahShoppingItem)
-    let response = await transport(
-      ahListPatchRequest(body, session.accessToken, installationId, hosts),
-    )
+    started = true
+    let response = await transport(build(session.accessToken))
     if (isAuthFailure(response) && !retried) {
       retried = true
       const answer = await refresh()
-      if (answer !== 'ok')
-        return { kind: answer, sent, rest: items.slice(sent) }
-      response = await transport(
-        ahListPatchRequest(body, session.accessToken, installationId, hosts),
-      )
+      if (answer !== 'ok') return { kind: answer }
+      response = await transport(build(session.accessToken))
     }
-    if (isAuthFailure(response))
-      return { kind: 'login', sent, rest: items.slice(sent) }
-    if (!isOk(response))
-      return { kind: 'failed', sent, rest: items.slice(sent) }
+    if (isAuthFailure(response)) return { kind: 'login' }
+    if (response.status === 'offline' || !isOk(response))
+      return { kind: 'failed' }
+    return { kind: 'ok', body: response.body }
+  }
+}
+
+/**
+ * Every item onto Mijn lijst, `AH_BATCH_SIZE` at a time, stopping at the first
+ * batch AH does not take.
+ */
+export async function pushToAh(options: AhPushOptions): Promise<AhPushResult> {
+  const { items, installationId, hosts, onProgress } = options
+  const call = ahCaller(options)
+  let sent = 0
+  for (const batch of ahBatches(items)) {
+    const body = batch.map(ahShoppingItem)
+    const answer = await call((token) =>
+      ahListPatchRequest(body, token, installationId, hosts),
+    )
+    if (answer.kind !== 'ok')
+      return { kind: answer.kind, sent, rest: items.slice(sent) }
     sent += batch.length
     onProgress?.(sent)
   }
   return { kind: 'done', sent }
+}
+
+// ---------- What is already on Mijn lijst ----------
+
+/** A line that is on Mijn lijst now, as much of it as removing it needs. */
+export interface AhListEntry {
+  /** Empty when AH sends a product without one. */
+  description: string
+  productId?: number
+  /** Ticked off in the AH app. */
+  checked: boolean
+}
+
+export function ahListRequest(
+  accessToken: string,
+  installationId: string,
+  hosts: AhHosts = AH_HOSTS,
+): AhRequest {
+  return {
+    method: 'GET',
+    url: `${hosts.api}/mobile-services/shoppinglist/v2/items`,
+    headers: ahHeaders(installationId, accessToken),
+  }
+}
+
+/**
+ * Everything on Mijn lijst, or null when the answer is not a list or holds a
+ * line that cannot be named back to AH. The count the Member confirms comes
+ * from this, so a line is never skipped in silence.
+ */
+export function readAhList(body: unknown): AhListEntry[] | null {
+  const lines = record(body)?.items
+  if (!Array.isArray(lines)) return null
+  const entries: AhListEntry[] = []
+  for (const each of lines) {
+    const line = record(each)
+    const description =
+      typeof line?.description === 'string' ? line.description : ''
+    const productId = positive(line?.productId) ? line.productId : undefined
+    if (!description && productId === undefined) return null
+    entries.push({
+      description,
+      ...(productId !== undefined ? { productId } : {}),
+      // AH reads it as `strikedthrough` and writes it as `strikeThrough`.
+      checked: line?.strikedthrough === true,
+    })
+  }
+  return entries
+}
+
+export type AhListResult =
+  | { kind: 'ok'; entries: AhListEntry[] }
+  | { kind: 'login' | 'failed' }
+
+const fetchAhList = async (
+  call: ReturnType<typeof ahCaller>,
+  { installationId, hosts }: AhCallOptions,
+): Promise<AhListResult> => {
+  const answer = await call((token) =>
+    ahListRequest(token, installationId, hosts),
+  )
+  if (answer.kind !== 'ok') return answer
+  const entries = readAhList(answer.body)
+  return entries ? { kind: 'ok', entries } : { kind: 'failed' }
+}
+
+/** What is on Mijn lijst now. */
+export const loadAhList = (options: AhCallOptions): Promise<AhListResult> =>
+  fetchAhList(ahCaller(options), options)
+
+export interface AhClearOptions extends AhCallOptions {
+  /** The lines the Member agreed to lose: only these are removed. */
+  entries: readonly AhListEntry[]
+}
+
+/** Not `done`: some of the lines may be gone already. */
+export type AhClearResult = { kind: 'done' | 'login' | 'failed' }
+
+const entryKey = (entry: AhListEntry) =>
+  `${entry.productId ?? ''}|${entry.description}`
+
+/**
+ * Takes lines off Mijn lijst. AH has no delete: the write it merges by text
+ * and product removes a line when its quantity is 0. AH does not promise that,
+ * so the list is read again, and a line that is still there is a failure.
+ */
+export async function clearAhList(
+  options: AhClearOptions,
+): Promise<AhClearResult> {
+  const { entries, installationId, hosts } = options
+  const call = ahCaller(options)
+  if (entries.length === 0) return { kind: 'done' }
+  for (const batch of ahBatches(entries)) {
+    const lines = batch.map(
+      ({ description, productId, checked }): AhShoppingItem => ({
+        ...(productId !== undefined ? { productId } : {}),
+        description,
+        quantity: 0,
+        type: 'SHOPPABLE',
+        originCode: 'PRD',
+        strikeThrough: checked,
+      }),
+    )
+    const answer = await call((token) =>
+      ahListPatchRequest(lines, token, installationId, hosts),
+    )
+    if (answer.kind !== 'ok') return { kind: answer.kind }
+  }
+  const after = await fetchAhList(call, options)
+  if (after.kind !== 'ok') return { kind: after.kind }
+  const asked = new Set(entries.map(entryKey))
+  return after.entries.some((entry) => asked.has(entryKey(entry)))
+    ? { kind: 'failed' }
+    : { kind: 'done' }
 }
 
 /**
@@ -474,11 +609,6 @@ export function ahSearchRequest(
     headers: ahHeaders(installationId, accessToken),
   }
 }
-
-const record = (value: unknown): Record<string, unknown> | null =>
-  value && typeof value === 'object' ? (value as Record<string, unknown>) : null
-const positive = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0
 
 /** Wide enough for the picker's thumb on a 3x screen. */
 const THUMB_PIXELS = 132
