@@ -46,14 +46,7 @@ import {
 import { useAction, useMutation } from 'convex/react'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { api, type Id } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
@@ -62,6 +55,7 @@ import { useBackToChooser } from '../../drop/useBackToChooser'
 import { haptics } from '../../feedback/haptics'
 import { fmt, useI18n } from '../../i18n'
 import { RADIUS, TYPE, useTokens } from '../../theme/tokens'
+import { FieldsScrollView } from '../../ui/fields-scroll-view'
 import { moduleHref } from '../moduleDestination'
 import { RecipeFields, SaveRecipeButton } from './RecipeFields'
 import {
@@ -247,17 +241,13 @@ export function ComposeRecipeScreen({ mode }: ComposeRecipeScreenProps) {
           screen's first scroll view, and a `KeyboardAvoidingView` in between
           left the title expanded (APP-963). The keyboard is kept off the form
           by the scroll view's own insets instead. */}
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        automaticallyAdjustKeyboardInsets
+      <FieldsScrollView
         // Solid, or the collection behind shows through above the keyboard.
         style={[styles.fill, { backgroundColor: tokens.ground }]}
         contentContainerStyle={[
           styles.content,
           { paddingBottom: insets.bottom + 32 },
         ]}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
       >
         {mode === 'import' ? (
           <View style={styles.field}>
@@ -375,7 +365,7 @@ export function ComposeRecipeScreen({ mode }: ComposeRecipeScreenProps) {
           saving={saving}
           onPress={save}
         />
-      </ScrollView>
+      </FieldsScrollView>
     </>
   )
 }

@@ -21,6 +21,7 @@ import { useMinuteClock } from '../../modules/baby/clock'
 import { moduleSettingsRoute } from '../../settings/module-pages'
 import { SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
+import { fieldsScrollProps } from '../../ui/fields-scroll-view'
 import { ModuleHeaderButtons } from '../../ui/module-header-buttons'
 import { moduleTile } from '../../ui/module-tile'
 import { washScreenOptions } from '../../ui/screen-header'
@@ -88,16 +89,7 @@ export function Note({
 
 /**
  * `fields` marks a page with text fields (the editor and settings). Only those
- * follow the keyboard on iOS. React Native 0.88 handles every keyboard change
- * in each mounted scroll view that asks for keyboard insets, and clamps the new
- * offset to `contentInset.top`, which leaves out the header inset that
- * `contentInsetAdjustmentBehavior="automatic"` adds. A short page then jumps up
- * by the header's height, and a page still mounted below the editor stays there
- * after Back (APP-1872). `scrollToOverflowEnabled` skips that clamp; the field
- * still scrolls above the keyboard when it would be covered. It drops the bottom
- * limit too, so a page scrolled to its end could keep an offset past it as the
- * keyboard hides; UIKit pulls it back as the inset shrinks (checked on an
- * iPhone SE, dismissed with the Done bar). No code here scrolls programmatically.
+ * follow the keyboard, through `fieldsScrollProps` (APP-1872, APP-1881).
  */
 export function KitPage({
   root = false,
@@ -165,8 +157,7 @@ export function KitPage({
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets={fields}
-        scrollToOverflowEnabled={fields}
+        {...(fields ? fieldsScrollProps : null)}
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={{ paddingBottom: insets.bottom + SPACE[6] }}
       >

@@ -14,9 +14,8 @@ import { readEnergyRefusal } from '@gather/core/refusals'
 import { useMutation } from 'convex/react'
 import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { DateTimeChip, DateTimeWheel } from '../../components/DateTimeField'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { Segmented } from '../../components/Segmented'
@@ -28,6 +27,7 @@ import { useGroup } from '../../group/GroupProvider'
 import { fmt, useI18n } from '../../i18n'
 import { SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
+import { FieldsScrollView } from '../../ui/fields-scroll-view'
 import { InsetList, InsetRow } from '../../ui/inset-list'
 import { EnergyNumberRow } from './components/energy-number-row'
 import { decimalsOf, editableNumber } from './energy-number-text'
@@ -55,11 +55,7 @@ export function EnergyAssetScreen({ assetId }: { assetId?: string }) {
           headerLargeTitle: false,
         }}
       />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets
+      <FieldsScrollView
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={[
           styles.content,
@@ -80,7 +76,7 @@ export function EnergyAssetScreen({ assetId }: { assetId?: string }) {
             today={today}
           />
         )}
-      </ScrollView>
+      </FieldsScrollView>
     </>
   )
 }
