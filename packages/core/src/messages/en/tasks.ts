@@ -963,6 +963,8 @@ export const tasks = {
     },
     refusals: {
       'assignee-not-member': 'That person is not in this group any more.',
+      'not-due-time': 'That is not a time of day.',
+      'due-time-without-date': 'A time needs a due date.',
     },
   },
 

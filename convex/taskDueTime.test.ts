@@ -84,7 +84,7 @@ describe('adding a task with a due time', () => {
         title: 'Bellen',
         dueTime: '14:00',
       }),
-    ).rejects.toThrow('A due time needs a due date')
+    ).rejects.toMatchObject({ data: { kind: 'tasks:due-time-without-date' } })
     await expect(
       as.mutation(api.tasks.add, {
         listId,
@@ -93,7 +93,7 @@ describe('adding a task with a due time', () => {
         dueDate: '2026-11-20',
         dueTime: '24:00',
       }),
-    ).rejects.toThrow('That is not a due time')
+    ).rejects.toMatchObject({ data: { kind: 'tasks:not-due-time' } })
   })
 
   test('drops the time on a grocery list', async () => {
@@ -175,7 +175,7 @@ describe('changing a task', () => {
         groupSlug: SLUG,
         dueTime: '10:00',
       }),
-    ).rejects.toThrow('A due time needs a due date')
+    ).rejects.toMatchObject({ data: { kind: 'tasks:due-time-without-date' } })
   })
 
   test('moving it to a grocery list drops the time', async () => {

@@ -200,12 +200,9 @@ export function composedTask(draft: TaskDraft, parsed: QuickAdd): ComposedTask {
     typedReminder?.date ? typedReminder : undefined,
   )
   // The typed time is the task's due time too (APP-1259), on whichever day
-  // it is due; a reminder tapped or removed instead takes the time's words
-  // out of the line, and with them the due time.
-  const dueTime =
-    dueDate && parsed.time && choices.reminder === undefined
-      ? parsed.time
-      : undefined
+  // it is due. Removing or changing the reminder chip leaves it, as the web's
+  // quick add does.
+  const dueTime = dueDate && parsed.time ? parsed.time : undefined
   const labels = Array.from(new Set([...choices.labels, ...parsed.labels]))
   const notes = draft.body.trim()
   const repeat = pick(choices.repeat, readRepeat(parsed, dueDate))

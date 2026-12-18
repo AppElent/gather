@@ -113,15 +113,18 @@ export function ReminderSheet({
         testID: 'reminder-save',
       }}
     >
-      {presets.length > 0 || atDue ? (
+      {presets.length > 0 || atDue || onDue ? (
         <View style={styles.shortcuts}>
-          {atDue && task.dueTime ? (
+          {/* Still shown as chosen once the due minute has passed, as on the
+              web; only a moment still ahead can be picked. */}
+          {(atDue || onDue) && task.dueTime ? (
             <Pressable
               testID="reminder-atDue"
               accessibilityRole="button"
               accessibilityLabel={fmt(words.atDue, { time: task.dueTime })}
-              accessibilityState={{ selected: onDue }}
-              onPress={() => save(atDue)}
+              accessibilityState={{ selected: onDue, disabled: !atDue }}
+              disabled={!atDue}
+              onPress={() => atDue && save(atDue)}
               style={({ pressed }) => [
                 styles.shortcut,
                 onDue

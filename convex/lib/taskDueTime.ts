@@ -1,3 +1,4 @@
+import { taskRefusal } from '@gather/core/refusals'
 import { isDueTime } from '@gather/core/task-dates'
 import { dueClock, isAtDue } from '@gather/core/task-reminders'
 import { ConvexError } from 'convex/values'
@@ -13,8 +14,8 @@ export function dueTimeZone(group: Pick<Doc<'groups'>, 'timeZone'>): string {
   return group.timeZone ?? 'Europe/Amsterdam'
 }
 
-export const NOT_A_DUE_TIME = 'That is not a due time'
-export const DUE_TIME_WITHOUT_DATE = 'A due time needs a due date'
+export const NOT_A_DUE_TIME = taskRefusal('not-due-time')
+export const DUE_TIME_WITHOUT_DATE = taskRefusal('due-time-without-date')
 
 /** A time for a new task: none on a grocery list, refused without a date. */
 export function newDueTime(

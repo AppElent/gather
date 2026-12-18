@@ -812,6 +812,8 @@ export const tasks = {
     },
     refusals: {
       'assignee-not-member': 'Die persoon zit niet meer in deze groep.',
+      'not-due-time': 'Dat is geen tijdstip.',
+      'due-time-without-date': 'Een tijd heeft een datum nodig.',
     },
   },
 

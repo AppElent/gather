@@ -80,7 +80,7 @@ describe('the task a draft saves', () => {
     expect(moved).toMatchObject({ dueDate: '2026-11-25', dueTime: '14:00' })
   })
 
-  test('no date, or no reminder chosen, is no due time', () => {
+  test('no date is no due time; a removed reminder keeps it', () => {
     const line = 'Bellen morgen 14:00'
     const undated = composedTask(
       drafted(line, { choices: { dueDate: null, labels: [] } }),
@@ -91,7 +91,8 @@ describe('the task a draft saves', () => {
       drafted(line, { choices: { reminder: null, labels: [] } }),
       parse(line),
     )
-    expect(unreminded.dueTime).toBeUndefined()
+    expect(unreminded).toMatchObject({ dueTime: '14:00' })
+    expect(unreminded.reminder).toBeUndefined()
     expect(composedTask(drafted('Bellen morgen'), parse('Bellen morgen')).dueTime)
       .toBeUndefined()
   })
