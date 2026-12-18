@@ -7,6 +7,7 @@
  */
 import { type ReactNode, useRef } from 'react'
 import {
+  type AccessibilityActionEvent,
   Platform,
   Pressable,
   StyleSheet,
@@ -19,6 +20,7 @@ import ReanimatedSwipeable, {
 } from 'react-native-gesture-handler/ReanimatedSwipeable'
 
 import { NativeContextMenu } from '../../components/NativeContextMenu'
+import { useTrailingPanel } from '../../components/SwipeableRow'
 import { haptics } from '../../feedback/haptics'
 import { fmt, useI18n } from '../../i18n'
 import { showAlert } from '../../observability/native-presentation'
@@ -86,6 +88,7 @@ export function TaskRow({
   const tokens = useTokens('home')
   const { t } = useI18n()
   const swipe = useRef<SwipeableMethods | null>(null)
+  const deletePanel = useTrailingPanel()
   // Rows sit in an `InsetList`: the hairline starts at the text column.
   const separator = useInsetSeparator()
   // The responsible Member's coin, trailing (APP-302); VoiceOver hears it in
@@ -116,6 +119,21 @@ export function TaskRow({
   )
 
   const box = <Checkbox checked={task.done} />
+
+  // The swiped-open Delete is hidden from VoiceOver while the row is closed,
+  // so the row's own element offers it (APP-1793).
+  const deleteAction =
+    menu && writable
+      ? {
+          accessibilityActions: [
+            { name: 'delete', label: t.common.actions.delete },
+          ],
+          onAccessibilityAction: (event: AccessibilityActionEvent) => {
+            if (event.nativeEvent.actionName === 'delete')
+              menu.onAction('delete')
+          },
+        }
+      : {}
 
   // Just saved from the keyboard composer: a moment on the wash (APP-587).
   const fresh = useFresh(task.id)
@@ -151,6 +169,7 @@ export function TaskRow({
             testID={`task-${task.id}`}
             accessibilityRole="button"
             accessibilityLabel={spoken}
+            {...deleteAction}
             android_ripple={{ color: tokens.surface2 }}
             onPress={onOpen}
             style={({ pressed }) => [
@@ -185,6 +204,7 @@ export function TaskRow({
           accessibilityRole="checkbox"
           accessibilityState={{ checked: task.done, disabled: !writable }}
           accessibilityLabel={label ?? task.title}
+          {...deleteAction}
           disabled={!writable}
           onPress={toggle}
           style={({ pressed }) => [styles.whole, pressed && styles.pressed]}
@@ -234,8 +254,10 @@ export function TaskRow({
           swipe.current?.close()
         } else {
           haptics.swipeThresholdPassed()
+          deletePanel.opened()
         }
       }}
+      onSwipeableClose={deletePanel.closed}
       renderLeftActions={(_progress, _translation, methods) => {
         swipe.current = methods
         return (
@@ -257,7 +279,10 @@ export function TaskRow({
         )
       }}
       renderRightActions={(_progress, _translation, methods) => (
-        <View style={[styles.deleteAction, { backgroundColor: tokens.danger }]}>
+        <View
+          style={[styles.deleteAction, { backgroundColor: tokens.danger }]}
+          {...deletePanel.hidden}
+        >
           <Pressable
             testID={`delete-${task.id}`}
             accessibilityRole="button"

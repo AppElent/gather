@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import {
   Pressable,
   StyleSheet,
@@ -14,7 +14,34 @@ import ReanimatedSwipeable, {
 import { haptics } from '../feedback/haptics'
 import { TYPE, useTokens } from '../theme/tokens'
 
-/** Swipe-left exposes, but never immediately performs, a permanent delete. */
+/**
+ * A trailing Delete that only a screen reader can reach while it is open.
+ *
+ * The swipeable draws its panel under the closed row too, so VoiceOver would
+ * land on a Delete nobody can see and that does not name the row (APP-1793).
+ * Spread `hidden` on the panel and call `opened` / `closed` from the
+ * swipeable; the row's own element carries a Delete action for VoiceOver.
+ */
+export function useTrailingPanel() {
+  const [open, setOpen] = useState(false)
+  return {
+    opened: () => setOpen(true),
+    closed: () => setOpen(false),
+    hidden: open
+      ? {}
+      : {
+          accessibilityElementsHidden: true,
+          importantForAccessibility: 'no-hide-descendants' as const,
+        },
+  }
+}
+
+/**
+ * Swipe-left exposes, but never immediately performs, a permanent delete.
+ *
+ * The caller gives the row's spoken element a `delete` accessibility action,
+ * since the panel is hidden from VoiceOver while the row is closed.
+ */
 export function SwipeableRow({
   children,
   deleteLabel,
@@ -25,6 +52,7 @@ export function SwipeableRow({
   onDelete: () => void
 }) {
   const tokens = useTokens('home')
+  const panel = useTrailingPanel()
 
   return (
     <ReanimatedSwipeable
@@ -32,9 +60,14 @@ export function SwipeableRow({
       overshootRight={false}
       onSwipeableWillOpen={(direction) => {
         if (direction === SwipeDirection.RIGHT) haptics.swipeThresholdPassed()
+        panel.opened()
       }}
+      onSwipeableClose={panel.closed}
       renderRightActions={(_progress, _translation, swipeable) => (
-        <View style={[styles.actionWrap, { backgroundColor: tokens.danger }]}>
+        <View
+          style={[styles.actionWrap, { backgroundColor: tokens.danger }]}
+          {...panel.hidden}
+        >
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={deleteLabel}

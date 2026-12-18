@@ -14,6 +14,7 @@ import type {
 import { addMonths, minutesToClock } from '@gather/core/civil-date'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  type AccessibilityActionEvent,
   FlatList,
   type FlatListProps,
   type NativeScrollEvent,
@@ -307,6 +308,16 @@ export function CalendarAgenda({
         ]
           .filter(Boolean)
           .join(', ')}
+        // The swiped-open Delete is hidden from VoiceOver while the card is
+        // closed, so the card offers it (APP-1793).
+        accessibilityActions={
+          event.readOnly
+            ? undefined
+            : [{ name: 'delete', label: t.calendar.deleteEvent }]
+        }
+        onAccessibilityAction={(action: AccessibilityActionEvent) => {
+          if (action.nativeEvent.actionName === 'delete') onDeleteEvent?.(event)
+        }}
         onPress={() => onEvent(event)}
         style={({ pressed }) => [
           styles.event,
