@@ -15,6 +15,7 @@ import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import { internalMutation } from './_generated/server'
+import { dropFeedKey } from './energyPrices'
 import { disconnectSource } from './energySources'
 import { writePauseMs } from './lib/energyWritePace'
 import { getMembership } from './lib/groupAccess'
@@ -254,8 +255,8 @@ export const purgeAccount = internalMutation({
  * access, so a dangling one costs nothing and the household keeps what it was
  * given. The exceptions are handled here because they are not attribution: a
  * cost split naming somebody who is gone would go on allocating a share to
- * nobody, and a connection they made opens their own account elsewhere
- * (`dropConnection`).
+ * nobody, and a connection or price key they added opens their own account
+ * elsewhere (`dropConnection`), in whichever Group it is.
  */
 async function finishAccount(
   ctx: MutationCtx,
@@ -334,6 +335,15 @@ async function finishAccount(
     return
   }
 
+  // Then their connections, in every Group, one a step (APP-1754, APP-1775).
+  if (await dropConnection(ctx, userId)) {
+    await ctx.scheduler.runAfter(0, internal.cascade.purgeAccount, {
+      userId,
+      groupIds: [],
+    })
+    return
+  }
+
   // Whatever memberships are left were shared Groups when the purge began, or
   // solo ones somebody joined since (APP-1143) — the rest went with their
   // Group. Who else is in one is read again here, not taken from then
@@ -349,12 +359,9 @@ async function finishAccount(
   if (membership) {
     const staying = await othersStaying(ctx, membership)
     if (staying.length > 0) {
-      // A connection dropped is a step of its own; they leave once none is left.
-      if (!(await dropConnection(ctx, userId, membership.groupId))) {
-        await keepAnAdmin(ctx, membership, staying)
-        await detachFromGroup(ctx, userId, membership.groupId)
-        await ctx.db.delete(membership._id)
-      }
+      await keepAnAdmin(ctx, membership, staying)
+      await detachFromGroup(ctx, userId, membership.groupId)
+      await ctx.db.delete(membership._id)
     } else {
       await destroyGroup(ctx, membership.groupId)
       // A Group already gone, or one whose memberships wait for a later page.
@@ -371,41 +378,45 @@ async function finishAccount(
 }
 
 /**
- * Drop one connection this person made in a Group that stays, as disconnecting
- * it would, and say whether there was one (APP-1754). Its credentials open
- * their own Todoist, Notion or energy account, so they do not outlive the
+ * Drop one connection or price key this person added, as disconnecting it
+ * would, and say whether there was one (APP-1754). Its credentials open their
+ * own Todoist, Notion, energy or price account, so they do not outlive the
  * Gather account; what was read through it stays with the Group.
  *
- * One per step, because dropping an energy source reads the scheduled jobs of
- * the last hours to find its imports. Leaving a Group does not come here:
- * whoever leaves still has an account and can disconnect first.
+ * Every Group, not only the ones they are still in (APP-1775): leaving keeps a
+ * connection, because whoever leaves can still disconnect it, but once the
+ * account is gone nobody can. One per step, because dropping an energy
+ * source reads the scheduled jobs of the last hours to find its imports.
+ * A price key saved before Gather recorded who saved it stays.
  */
-async function dropConnection(
+export async function dropConnection(
   ctx: MutationCtx,
   userId: Id<'users'>,
-  groupId: Id<'groups'>,
 ): Promise<boolean> {
-  // A Group has one connection per provider.
-  const connections = await ctx.db
+  const connection = await ctx.db
     .query('integrationConnections')
-    .withIndex('by_group_provider', (q) => q.eq('groupId', groupId))
-    .collect()
-  const connection = connections.find((each) => each.connectedBy === userId)
+    .withIndex('by_connected_by', (q) => q.eq('connectedBy', userId))
+    .first()
   if (connection) {
     await ctx.db.delete(connection._id)
     await revokeAfterCommit(ctx, connection.provider, connection.accessToken)
     return true
   }
-  // And one source per kind and address. Typed readings have no secret.
-  const sources = await ctx.db
+  // A disconnected source keeps naming them, and typed readings have no
+  // secret: both are passed over. A person connects a handful at most.
+  for await (const source of ctx.db
     .query('energySources')
-    .withIndex('by_group', (q) => q.eq('groupId', groupId))
-    .collect()
-  const source = sources.find(
-    (each) => each.secret && each.connectedByUserId === userId,
-  )
-  if (!source) return false
-  await disconnectSource(ctx, source)
+    .withIndex('by_connected_by', (q) => q.eq('connectedByUserId', userId))) {
+    if (!source.secret) continue
+    await disconnectSource(ctx, source)
+    return true
+  }
+  const feed = await ctx.db
+    .query('energyPriceFeeds')
+    .withIndex('by_key_entered_by', (q) => q.eq('keyEnteredByUserId', userId))
+    .first()
+  if (!feed) return false
+  await dropFeedKey(ctx, feed)
   return true
 }
 

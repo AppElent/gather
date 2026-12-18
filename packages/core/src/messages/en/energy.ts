@@ -849,6 +849,7 @@ export const energy = {
       unreachable: '{provider} does not answer.',
       badAnswer: '{provider} gives an answer Gather cannot read.',
       keyRejected: '{provider} refuses the key. Save a new one.',
+      keyRemoved: 'The {provider} key went with the account that saved it. Save a new one.',
       noSubscription: 'There is no running {provider} contract behind this key.',
       late: '{provider} has not given all prices yet.',
     },

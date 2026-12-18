@@ -15,6 +15,7 @@ import {
   completeElectricityDay,
   completeGasDay,
   DEFAULT_ENERGY_PRICE_PROVIDER,
+  type EnergyPriceProblem,
   type EnergyPriceProvider,
   type EnergyPriceSlot,
   energyContractOn,
@@ -215,7 +216,7 @@ export const saveFeed = mutation({
   handler: async (ctx, args) => {
     // Stays in the app (ADR-0046).
     await rejectConnectedApps(ctx)
-    const { group, role } = await requireGroupBySlug(ctx, args.groupSlug)
+    const { user, group, role } = await requireGroupBySlug(ctx, args.groupSlug)
     if (role !== 'admin') throw new ConvexError(energyRefusal('adminOnly'))
     const site = await primarySiteOf(ctx, group._id)
     if (!site) throw new ConvexError(energyRefusal('notFound'))
@@ -241,6 +242,8 @@ export const saveFeed = mutation({
       provider: args.provider,
       scope: energyPriceScope(args.provider),
       secret,
+      // Whose key it is, so it goes with their account (APP-1775).
+      keyEnteredByUserId: secret ? user._id : undefined,
       includesTaxes: energyPriceScope(args.provider) === 'account',
       status: 'ok' as const,
       lastFetchedAt: undefined,
@@ -270,7 +273,12 @@ export const saveFeed = mutation({
     if (existing && !returns) {
       await ctx.db.patch(existing._id, connection)
     } else {
-      if (existing) await ctx.db.patch(existing._id, { secret: undefined })
+      if (existing) {
+        await ctx.db.patch(existing._id, {
+          secret: undefined,
+          keyEnteredByUserId: undefined,
+        })
+      }
       feedId = await ctx.db.insert('energyPriceFeeds', {
         groupId: group._id,
         siteId: site._id,
@@ -285,6 +293,27 @@ export const saveFeed = mutation({
     return null
   },
 })
+
+/**
+ * Forget a feed's key because the account that saved it is deleted
+ * (APP-1775). Fetches stop: a fetch under way finds its key gone and stores
+ * nothing. Prices already fetched stay. The feed asks an admin for a new key,
+ * keeping when it last worked, as a failed fetch does.
+ */
+export async function dropFeedKey(
+  ctx: MutationCtx,
+  feed: Doc<'energyPriceFeeds'>,
+) {
+  await ctx.db.patch(feed._id, {
+    secret: undefined,
+    keyEnteredByUserId: undefined,
+    status: 'needsKey',
+    lastError: 'keyRemoved' satisfies EnergyPriceProblem,
+    ...(feed.status === 'ok' && feed.lastFetchedAt !== undefined
+      ? { lastFetchedAt: (await lastGoodFetch(ctx, feed)) ?? feed.lastFetchedAt }
+      : {}),
+  })
+}
 
 // -- The daily fetch ------------------------------------------------------------------
 

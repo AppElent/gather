@@ -72,12 +72,19 @@ export const ENERGY_PRICE_PROBLEMS = [
   'badAnswer',
   /** It refuses the key. */
   'keyRejected',
+  /**
+   * The key went with the account of whoever saved it (APP-1775). The feed
+   * stops until an admin saves one of their own.
+   */
+  'keyRemoved',
   /** The key works, but there is no contract behind it. */
   'noSubscription',
   /** Prices that should be out by now are not. */
   'late',
 ] as const
 export type EnergyPriceProblem = (typeof ENERGY_PRICE_PROBLEMS)[number]
+/** What a fetch can come to; a removed key is no fetch's doing. */
+export type EnergyPriceFetchProblem = Exclude<EnergyPriceProblem, 'keyRemoved'>
 
 /** Reads a stored `lastError`; an unknown value reads as `unreachable`. */
 export function readEnergyPriceProblem(
@@ -167,7 +174,7 @@ export function completeGasDay(
 
 /** An answer that is not what the provider documents. */
 export class EnergyPriceAnswerError extends Error {
-  constructor(readonly problem: EnergyPriceProblem) {
+  constructor(readonly problem: EnergyPriceFetchProblem) {
     super(problem)
   }
 }

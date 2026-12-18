@@ -1,6 +1,7 @@
 /**
- * Deleting an account drops the connections that person made in the Groups
- * that stay (APP-1754): their credentials open their own account elsewhere.
+ * Deleting an account drops the connections and price keys that person added,
+ * in every Group (APP-1754, APP-1775): their credentials open their own
+ * account elsewhere. Leaving a Group keeps them.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
@@ -175,18 +176,161 @@ describe('Todoist and Notion', () => {
     expect(list?.providerConfig?.connectionId).toBe(connection?._id)
   })
 
-  test('another Member’s stays, and so does one in a Group left before', async () => {
+  test('another Member’s stays', async () => {
     const { t, aliceId, bobId, home } = await seed()
     await t.run(async (ctx) => {
       await connect(ctx, home, aliceId, 'notion', 'alice-notion')
       await connect(ctx, home, bobId, 'todoist', 'bob-todoist')
-      const club = await seedGroup(ctx, { name: 'Club', slug: 'club' })
-      await seedMember(ctx, club, bobId, 'admin')
-      await connect(ctx, club, aliceId, 'notion', 'alice-club')
     })
     await deleteAlice(t)
-    expect(await tokens(t)).toEqual(['alice-club', 'bob-todoist'])
+    expect(await tokens(t)).toEqual(['bob-todoist'])
     expect(revoked).toEqual(['alice-notion'])
+  })
+})
+
+describe('a Group left before (APP-1775)', () => {
+  test('loses what the deleted person connected there; leaving alone kept it', async () => {
+    const { t, aliceId, bobId } = await seed()
+    const { club, sourceId } = await t.run(async (ctx) => {
+      const club = await seedGroup(ctx, { name: 'Club', slug: 'club' })
+      await seedMember(ctx, club, aliceId, 'member')
+      await seedMember(ctx, club, bobId, 'admin')
+      await connect(ctx, club, aliceId, 'notion', 'alice-club')
+      await connect(ctx, club, bobId, 'todoist', 'bob-club')
+      const siteId = await ctx.db.insert('energySites', {
+        groupId: club,
+        name: 'Clubhouse',
+        createdByUserId: bobId,
+        order: 0,
+      })
+      const sourceId = await addSource(
+        ctx,
+        { groupId: club, siteId },
+        aliceId,
+        'enelogic',
+      )
+      return { club, sourceId }
+    })
+    await t.withIdentity(alice).mutation(api.groups.leaveGroup, { groupId: club })
+    await settle(t)
+    expect(await tokens(t)).toEqual(['alice-club', 'bob-club'])
+
+    await deleteAlice(t)
+
+    expect(await tokens(t)).toEqual(['bob-club'])
+    expect(revoked).toEqual(['alice-club'])
+    const source = await t.run((ctx) => ctx.db.get(sourceId))
+    expect(source?.secret).toBeUndefined()
+    expect(source).toMatchObject({
+      status: 'needsReconnect',
+      lastError: 'disconnected',
+    })
+    expect(
+      await t.run((ctx) => ctx.db.query('energyIntervals').collect()),
+    ).toHaveLength(1)
+  })
+})
+
+describe('price feed keys (APP-1775)', () => {
+  const KEY = 'tibber-key'
+  const saveKey = (t: Harness, as: typeof alice) =>
+    t.withIdentity(as).mutation(api.energyPrices.saveFeed, {
+      groupSlug: HOME,
+      provider: 'tibber',
+      key: KEY,
+    })
+  // The home address's feed; a test may add one elsewhere.
+  const feed = (t: Harness) =>
+    t.run(async (ctx) => {
+      const home = await ctx.db
+        .query('groups')
+        .withIndex('by_slug', (q) => q.eq('slug', HOME))
+        .unique()
+      return await ctx.db
+        .query('energyPriceFeeds')
+        .withIndex('by_group', (q) => q.eq('groupId', home!._id))
+        .unique()
+    })
+  const keyOf = (row: Doc<'energyPriceFeeds'> | null) => ({
+    secret: row?.secret,
+    keyEnteredByUserId: row?.keyEnteredByUserId,
+    status: row?.status,
+    lastError: row?.lastError,
+  })
+
+  test('record who saved the key, and a replacement records the new person', async () => {
+    const { t, aliceId, bobId } = await seed()
+    await saveKey(t, alice)
+    expect((await feed(t))?.keyEnteredByUserId).toBe(aliceId)
+    await saveKey(t, bob)
+    expect((await feed(t))?.keyEnteredByUserId).toBe(bobId)
+    // A source without a key records nobody.
+    await t.withIdentity(bob).mutation(api.energyPrices.saveFeed, {
+      groupSlug: HOME,
+      provider: 'energyzero',
+    })
+    expect(keyOf(await feed(t))).toMatchObject({
+      secret: undefined,
+      keyEnteredByUserId: undefined,
+    })
+  })
+
+  test('go with that account; fetching stops and fetched prices stay', async () => {
+    const { t } = await seed()
+    await saveKey(t, alice)
+    const feedId = (await feed(t))!._id
+    await t.run((ctx) =>
+      ctx.db.insert('energyPrices', {
+        provider: 'tibber',
+        feedId,
+        carrier: 'electricity',
+        start: 0,
+        minutes: 15,
+        eurPerUnit: 0.3,
+      }),
+    )
+
+    await deleteAlice(t)
+
+    expect(keyOf(await feed(t))).toEqual({
+      secret: undefined,
+      keyEnteredByUserId: undefined,
+      status: 'needsKey',
+      lastError: 'keyRemoved',
+    })
+    expect(
+      await t.run((ctx) => ctx.db.query('energyPrices').collect()),
+    ).toHaveLength(1)
+    expect(
+      await t.query(internal.energyPrices.feedKey, { feedId }),
+    ).toBeNull()
+  })
+
+  test('another Member’s key, and one saved before Gather recorded who, stay', async () => {
+    const { t, bobId } = await seed()
+    await saveKey(t, bob)
+    const legacy = await t.run(async (ctx) => {
+      const club = await seedGroup(ctx, { name: 'Club', slug: 'club' })
+      const siteId = await ctx.db.insert('energySites', {
+        groupId: club,
+        name: 'Clubhouse',
+        createdByUserId: bobId,
+        order: 0,
+      })
+      return await ctx.db.insert('energyPriceFeeds', {
+        groupId: club,
+        siteId,
+        provider: 'entsoe',
+        scope: 'market',
+        secret: 'legacy-key',
+        includesTaxes: false,
+        status: 'ok',
+      })
+    })
+    const before = await t.run((ctx) => ctx.db.get(legacy))
+    await deleteAlice(t)
+    expect((await feed(t))?.secret).toBe(KEY)
+    expect(await t.run((ctx) => ctx.db.get(legacy))).toEqual(before)
   })
 })
 
