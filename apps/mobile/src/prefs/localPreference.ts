@@ -24,6 +24,7 @@
  * there is no handler that could catch that — **the dev client has to be
  * rebuilt for this dependency**, exactly as it did for `expo-secure-store`.
  */
+import type { cookStateKey } from '@gather/core/recipe-cooking'
 import Storage from 'expo-sqlite/kv-store'
 
 /**
@@ -105,6 +106,8 @@ export type PreferenceKey =
   | ReturnType<typeof allArrangementKey>
   | ReturnType<typeof lastGroceryListKey>
   | ReturnType<typeof recipeGroceryLinesKey>
+  /** A recipe's check-offs, servings and timers on this phone (APP-1257). */
+  | ReturnType<typeof cookStateKey>
 
 /** What was stored under this key, or null if nothing readable was. */
 export function readPreference(key: PreferenceKey): string | null {

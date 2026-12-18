@@ -50,7 +50,7 @@ import {
 } from './push-device'
 
 /** What the person just did, which picks the line before iOS's sheet. */
-export type PushAskReason = 'reminder' | 'assignment'
+export type PushAskReason = 'reminder' | 'assignment' | 'timer'
 
 export interface PushPermissionValue {
   /** What iOS says now; `null` until it has been read. */

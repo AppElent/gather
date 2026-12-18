@@ -7,6 +7,7 @@ import ChefHat from 'lucide-react-native/icons/chef-hat'
 import ExternalLink from 'lucide-react-native/icons/external-link'
 import Plus from 'lucide-react-native/icons/plus'
 import Star from 'lucide-react-native/icons/star'
+import Timer from 'lucide-react-native/icons/timer'
 import Trash2 from 'lucide-react-native/icons/trash-2'
 
 import { type Glyph, glyph } from '../../theme/glyph'
@@ -22,5 +23,7 @@ export const RECIPE_UI_ICONS = {
    */
   Star: glyph(Star, 'star'),
   StarFilled: glyph(Star, 'star.fill'),
+  /** A step's timer chip (APP-1257). */
+  Timer: glyph(Timer, 'timer'),
   Trash2: glyph(Trash2, 'trash'),
 } satisfies Record<string, Glyph>

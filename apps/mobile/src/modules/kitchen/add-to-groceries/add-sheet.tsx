@@ -107,8 +107,12 @@ export function AddToGroceriesSheet({
    * being read apart from the item it merges into (APP-479).
    */
   lines: readonly SourceLine[] | ((touched: ReadonlySet<string>) => readonly SourceLine[])
-  /** The stepper, when the source scales (a recipe; not the week menu). */
-  servings?: { value: number; onChange: (value: number) => void }
+  /**
+   * The servings the lines are wanted for, when the source scales (a recipe;
+   * not the week menu). A stepper when it has `onChange`; without one the
+   * amount is fixed, as a recipe scaled ½× or 2× on its page is (APP-1257).
+   */
+  servings?: { value: number; onChange?: (value: number) => void }
   aiCount: AiCount | null
   /**
    * Whether a line still being read may go on as text, so the button need not
@@ -133,6 +137,11 @@ export function AddToGroceriesSheet({
   onClose: () => void
 }) {
   const tokens = useTokens('kitchen')
+  const onServingsChange = servings?.onChange
+  const stepper =
+    servings && onServingsChange
+      ? { value: servings.value, onChange: onServingsChange }
+      : undefined
   const kitchen = tokens.tintOf('kitchen')
   const { t, locale } = useI18n()
   const showPrompt = usePrompt()
@@ -480,7 +489,7 @@ export function AddToGroceriesSheet({
               </Text>
             </View>
           </View>
-          {servings ? (
+          {stepper ? (
             <View style={[styles.cardRow, styles.separated, separator]}>
               <Text style={[styles.body, styles.grow, { color: tokens.ink }]}>
                 {words.servings}
@@ -488,7 +497,7 @@ export function AddToGroceriesSheet({
               <View
                 accessibilityRole="adjustable"
                 accessibilityLabel={words.servings}
-                accessibilityValue={{ text: String(servings.value) }}
+                accessibilityValue={{ text: String(stepper.value) }}
                 accessibilityActions={[
                   { name: 'increment' },
                   { name: 'decrement' },
@@ -496,7 +505,7 @@ export function AddToGroceriesSheet({
                 onAccessibilityAction={(event) => {
                   if (busy) return
                   const step = event.nativeEvent.actionName === 'increment' ? 1 : -1
-                  servings.onChange(Math.max(1, servings.value + step))
+                  stepper.onChange(Math.max(1, stepper.value + step))
                 }}
                 style={[styles.stepper, { backgroundColor: tokens.surface2 }]}
               >
@@ -504,26 +513,26 @@ export function AddToGroceriesSheet({
                   testID="servings-fewer"
                   label={words.fewer}
                   glyph="minus"
-                  disabled={busy || servings.value <= 1}
+                  disabled={busy || stepper.value <= 1}
                   onPress={() => {
                     haptics.selectionChanged()
-                    servings.onChange(Math.max(1, servings.value - 1))
+                    stepper.onChange(Math.max(1, stepper.value - 1))
                   }}
                 />
                 <Text
                   testID="servings-value"
                   style={[styles.servings, { color: tokens.ink }]}
                 >
-                  {servings.value}
+                  {stepper.value}
                 </Text>
                 <StepButton
                   testID="servings-more"
                   label={words.more}
                   glyph="plus"
-                  disabled={busy || servings.value >= 99}
+                  disabled={busy || stepper.value >= 99}
                   onPress={() => {
                     haptics.selectionChanged()
-                    servings.onChange(Math.min(99, servings.value + 1))
+                    stepper.onChange(Math.min(99, stepper.value + 1))
                   }}
                 />
               </View>

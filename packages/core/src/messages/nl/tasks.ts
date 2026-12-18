@@ -501,6 +501,7 @@ export const tasks = {
         one: 'Recept · voor {count} persoon',
         other: 'Recept · voor {count} personen',
       },
+      recipeTimes: 'Recept · {factor}',
       servings: 'Personen',
       fewer: 'Minder personen',
       more: 'Meer personen',

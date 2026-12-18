@@ -12,20 +12,23 @@
 import Constants from 'expo-constants'
 import * as Notifications from 'expo-notifications'
 import { Platform } from 'react-native'
-
 import {
   clearPreference,
   PREFERENCE_KEYS,
   readPreference,
   writePreference,
 } from '../../../prefs/localPreference'
+import { isCookTimerNotification } from '../cook-timer'
 
 export type PushPermission = 'granted' | 'undetermined' | 'denied' | 'unavailable'
 
-/** Notifications that arrive while Gather is open still show as a banner. */
+/**
+ * Notifications that arrive while Gather is open still show as a banner,
+ * except a recipe timer's (APP-1257): the recipe page says it ended itself.
+ */
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
+  handleNotification: async (notification) => ({
+    shouldShowBanner: !isCookTimerNotification(notification.request.content.data),
     shouldShowList: true,
     shouldPlaySound: false,
     shouldSetBadge: false,

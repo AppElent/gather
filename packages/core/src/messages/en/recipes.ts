@@ -198,6 +198,40 @@ export const recipes = {
     openSource: 'Open the original',
   },
 
+  /**
+   * Cooking from the recipe page (APP-1257): servings or a multiplier,
+   * check-offs and step timers, all kept on this device.
+   */
+  cook: {
+    servings: { one: '{count} serving', other: '{count} servings' },
+    servingsLabel: 'Servings',
+    fewer: 'Fewer servings',
+    more: 'More servings',
+    /** The multiplier's group, for a recipe that does not say how many it serves. */
+    amount: 'Amount',
+    half: 'Half the recipe',
+    asWritten: 'As written',
+    double: 'Double the recipe',
+    writtenFor: 'Recipe serves {count}.',
+    reset: 'Reset',
+    /** A step row's accessible name. */
+    step: 'Step {step}. {text}',
+    startTimer: 'Start timer for {duration}',
+    stopTimer: 'Stop timer step {step}',
+    timers: 'Timers',
+    timerStep: 'Step {step}',
+    timerDone: 'Step {step} is done',
+    /** On a step's chip once its timer has run out. */
+    chipDone: 'Done',
+    ok: 'OK',
+    /** The local notification when a timer ends while Gather is away. */
+    notificationTitle: 'Timer done',
+    notificationBody: 'Step {step} of {title}',
+    /** Phone-only: iOS refused notifications. */
+    notificationsOff:
+      'Notifications are off. Keep Gather open to see the timer end.',
+  },
+
   sharing: {
     livesIn: 'Lives in',
     unknownGroup: 'a group you are in',

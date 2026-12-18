@@ -987,6 +987,7 @@ export const nl = {
         reminder: 'Gather stuurt je herinnering als melding naar deze telefoon.',
         assignment:
           'Gather laat je op deze telefoon weten wanneer iemand je iets te doen geeft.',
+        timer: 'Gather laat je weten wanneer een timer afloopt, ook als de app dicht is.',
       },
       notNow: 'Niet nu',
       continue: 'Doorgaan',

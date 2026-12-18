@@ -1,0 +1,200 @@
+/**
+ * What this phone remembers of cooking one recipe (APP-1257): the servings or
+ * multiplier, the check-offs and the running step timers.
+ *
+ * Kept in the preference store under `cookStateKey`, so a relaunch finds
+ * them, and forgotten 12 hours after the last change (`readCookState`). Never
+ * synced and never written to the recipe: scaling is a view.
+ *
+ * A timer starts at once. The notification that ends it in the background is
+ * asked for and scheduled after, so iOS's question never delays the clock.
+ */
+import {
+  type CookMultiplier,
+  type CookState,
+  cookStateKey,
+  isEmptyCookState,
+  readCookState,
+  toggleDone,
+  writeCookState,
+} from '@gather/core/recipe-cooking'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Platform } from 'react-native'
+import {
+  cancelCookTimer,
+  scheduleCookTimer,
+} from '../../features/notifications/cook-timer'
+import { usePushPermission } from '../../features/notifications/use-push-permission'
+import { haptics } from '../../feedback/haptics'
+import { fmt, useI18n } from '../../i18n'
+import {
+  clearPreference,
+  readPreference,
+  writePreference,
+} from '../../prefs/localPreference'
+
+export interface Cook {
+  state: CookState
+  /** Now, to the second while a timer runs. */
+  now: number
+  setServings: (servings: number | undefined) => void
+  setMultiplier: (multiplier: CookMultiplier) => void
+  toggle: (key: string) => void
+  startTimer: (step: number, label: string, seconds: number) => void
+  stopTimer: (step: number) => void
+  /** iOS refused notifications, so a timer ends only in the app. */
+  notificationsOff: boolean
+}
+
+export function useCook(recipe: {
+  id: string
+  title: string
+  groupSlug: string
+}): Cook {
+  const { t } = useI18n()
+  const { ask, permission } = usePushPermission()
+  const key = cookStateKey(recipe.id)
+  const [state, setState] = useState(() =>
+    readCookState(readPreference(key), Date.now()),
+  )
+  // The state as read back, and the key it belongs to. The router keeps this
+  // screen mounted when a link opens another recipe, so a new key reads that
+  // recipe's own state before anything is written under it.
+  const [loaded, setLoaded] = useState(state)
+  const [loadedKey, setLoadedKey] = useState(key)
+  if (loadedKey !== key) {
+    const read = readCookState(readPreference(key), Date.now())
+    setLoadedKey(key)
+    setLoaded(read)
+    setState(read)
+  }
+  const [now, setNow] = useState(Date.now)
+  const latest = useRef(state)
+  latest.current = state
+
+  // Written on every change, not on the first read: opening the recipe again
+  // does not restart its 12 hours.
+  useEffect(() => {
+    if (loadedKey !== key || state === loaded) return
+    if (isEmptyCookState(state)) clearPreference(key)
+    else writePreference(key, writeCookState(state, Date.now()))
+  }, [key, loadedKey, loaded, state])
+
+  const running = state.timers.some((timer) => timer.endsAt > now)
+  useEffect(() => {
+    if (!running) return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [running])
+
+  // A buzz when a timer runs out on screen; not for one that ended while
+  // the recipe was closed.
+  const ended = useRef(
+    new Set(
+      state.timers
+        .filter((timer) => timer.endsAt <= Date.now())
+        .map((timer) => timer.step),
+    ),
+  )
+  useEffect(() => {
+    for (const timer of state.timers) {
+      if (timer.endsAt > now || ended.current.has(timer.step)) continue
+      ended.current.add(timer.step)
+      haptics.itemCompleted()
+    }
+  }, [now, state.timers])
+
+  const setServings = useCallback((servings: number | undefined) => {
+    haptics.selectionChanged()
+    setState((current) => {
+      const { servings: _, ...rest } = current
+      return servings ? { ...rest, servings } : rest
+    })
+  }, [])
+
+  const setMultiplier = useCallback((multiplier: CookMultiplier) => {
+    haptics.selectionChanged()
+    setState((current) => {
+      const { multiplier: _, ...rest } = current
+      return multiplier === 1 ? rest : { ...rest, multiplier }
+    })
+  }, [])
+
+  const toggle = useCallback((key: string) => {
+    haptics.selectionChanged()
+    setState((current) => toggleDone(current, key))
+  }, [])
+
+  const stopTimer = useCallback((step: number) => {
+    const timer = latest.current.timers.find((t) => t.step === step)
+    void cancelCookTimer(timer?.notificationId)
+    setState((current) => ({
+      ...current,
+      timers: current.timers.filter((t) => t.step !== step),
+    }))
+  }, [])
+
+  const words = t.recipes.cook
+  const startTimer = useCallback(
+    (step: number, label: string, seconds: number) => {
+      haptics.selectionChanged()
+      // One timer per step: a step's other duration replaces the running
+      // one, and its notification goes with it.
+      const replaced = latest.current.timers.find((t) => t.step === step)
+      void cancelCookTimer(replaced?.notificationId)
+      const startedAt = Date.now()
+      const endsAt = startedAt + seconds * 1000
+      ended.current.delete(step)
+      setNow(startedAt)
+      setState((current) => ({
+        ...current,
+        timers: [
+          ...current.timers.filter((timer) => timer.step !== step),
+          { step, label, endsAt },
+        ],
+      }))
+      if (Platform.OS !== 'ios') return
+      void (async () => {
+        const allowed = await ask('timer').catch(() => false)
+        const left = (endsAt - Date.now()) / 1000
+        if (!allowed || left < 1) return
+        const notificationId = await scheduleCookTimer({
+          seconds: left,
+          title: words.notificationTitle,
+          body: fmt(words.notificationBody, { step, title: recipe.title }),
+          groupSlug: recipe.groupSlug,
+          recipeId: recipe.id,
+        })
+        if (!notificationId) return
+        // Stopped while iOS was asking: the notification goes too.
+        const live = latest.current.timers.some(
+          (timer) => timer.step === step && timer.endsAt === endsAt,
+        )
+        if (!live) {
+          void cancelCookTimer(notificationId)
+          return
+        }
+        setState((current) => ({
+          ...current,
+          timers: current.timers.map((timer) =>
+            timer.step === step && timer.endsAt === endsAt
+              ? { ...timer, notificationId }
+              : timer,
+          ),
+        }))
+      })()
+    },
+    [ask, recipe.groupSlug, recipe.id, recipe.title, words],
+  )
+
+  return {
+    state,
+    now,
+    setServings,
+    setMultiplier,
+    toggle,
+    startTimer,
+    stopTimer,
+    notificationsOff: Platform.OS === 'ios' && permission === 'denied',
+  }
+}

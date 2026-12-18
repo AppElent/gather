@@ -4,9 +4,19 @@
  * Everything on one scroll, in cooking order (APP-1258): the picture, the
  * facts (time, servings), stars and tags, the ingredients, the steps, the
  * nutrition folded to one row, and last what the recipe is about, who added
- * it and where it came from. No tabs and no stepper — a cook with wet hands
- * wants to look, not to navigate — and no paging, because a recipe is short
- * enough to be one page.
+ * it and where it came from. No tabs and no step-by-step pager — a cook with
+ * wet hands wants to look, not to navigate — and no paging, because a recipe
+ * is short enough to be one page.
+ *
+ * ## Cooking from it (APP-1257)
+ *
+ * The servings stepper beside the Ingredients heading scales the lines that
+ * start with an amount; a recipe that does not say how many it serves offers
+ * ½× · 1× · 2× instead. Ingredients and steps check off where they stand. A
+ * duration in a step is a chip that starts a timer; running timers stay in a
+ * dock at the bottom. All of it is this phone's (`useCook`), kept 12 hours,
+ * and none of it writes to the recipe. Add to groceries starts at what is
+ * chosen here.
  *
  * ## The screen stays lit
  *
@@ -35,11 +45,18 @@
  */
 import { isAiLimitReached } from '@gather/core/ai-limit'
 import { AI_RECIPE_TAG, isAiRecipe } from '@gather/core/meal-ideas'
+import {
+  cookFactor,
+  findDurations,
+  ingredientKey,
+  scaleIngredient,
+  stepKey,
+} from '@gather/core/recipe-cooking'
 import { recipeInitial } from '@gather/core/recipe-look'
 import { useAction, useMutation } from 'convex/react'
 import { useKeepAwake } from 'expo-keep-awake'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
@@ -51,11 +68,11 @@ import { openWebPage } from '../../feedback/openWebPage'
 import { fmt, plural, useI18n } from '../../i18n'
 import { useRecordRecent } from '../../search/recentRecordsStore'
 import { MODULE_ICONS, UI_ICONS } from '../../theme/icons'
-import { RADIUS, SIZE, SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
+import { RADIUS, SIZE, SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
 import { FactsStrip } from '../../ui/facts-strip'
 import { InitialTile } from '../../ui/initial-tile'
-import { InsetList, InsetRow } from '../../ui/inset-list'
+import { InsetList } from '../../ui/inset-list'
 import { PhotoHeader, usePhotoTitle } from '../../ui/photo-header'
 import {
   pendingScreenOptions,
@@ -66,9 +83,18 @@ import { SectionLabel } from '../../ui/section-label'
 import { WashHeader } from '../../ui/wash-header'
 import { RecipeToGroceriesSheet } from '../kitchen/add-to-groceries/recipe-sheet'
 import { moduleHref } from '../moduleDestination'
+import {
+  CookIngredientRow,
+  CookStepRow,
+  CookTimerDock,
+  MultiplierPicker,
+  ServingsStepper,
+  WrittenFor,
+} from './CookParts'
 import { RECIPE_UI_ICONS } from './icons'
 import { NutritionFacts } from './NutritionFacts'
 import { StarRating } from './StarRating'
+import { useCook } from './useCook'
 import { useRecipes } from './useRecipes'
 
 export function RecipeScreen() {
@@ -123,6 +149,15 @@ export function RecipeScreen() {
   const [problem, setProblem] = useState<string | null>(null)
   const [estimating, setEstimating] = useState(false)
   const [addingToGroceries, setAddingToGroceries] = useState(false)
+  const cook = useCook({
+    id: recipeId ?? '',
+    title: recipe?.title ?? '',
+    groupSlug,
+  })
+  const number = useMemo(
+    () => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
+    [locale],
+  )
 
   useRecordRecent(
     recipe && recipe !== null
@@ -213,6 +248,14 @@ export function RecipeScreen() {
   }
 
   const photo = recipe.imageUrl
+  const servings = recipe.servings
+    ? (cook.state.servings ?? recipe.servings)
+    : undefined
+  const factor = cookFactor(recipe.servings, cook.state)
+  // Room under the last step for the dock, so nothing ends up behind it.
+  const dockSpace = cook.state.timers.length
+    ? cook.state.timers.length * 68 + (cook.notificationsOff ? 80 : 0)
+    : 0
   // The AI marker is a tag (APP-320); it shows as a line, not a chip.
   const shownTags = recipe.tags.filter((tag) => tag !== AI_RECIPE_TAG)
   const byLine = recipe.addedByName
@@ -286,7 +329,7 @@ export function RecipeScreen() {
         onScroll={photo ? photoTitle.onScroll : undefined}
         scrollEventThrottle={16}
         style={{ backgroundColor: tokens.ground }}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 32 + dockSpace }}
       >
         {photo ? (
           <PhotoHeader
@@ -388,10 +431,43 @@ export function RecipeScreen() {
 
           {recipe.ingredients.length ? (
             <View style={styles.section}>
-              <SectionLabel>{text.form.ingredients}</SectionLabel>
+              <View style={styles.heading}>
+                <View style={styles.grow}>
+                  <SectionLabel>{text.form.ingredients}</SectionLabel>
+                </View>
+                {recipe.servings ? (
+                  <ServingsStepper
+                    value={servings ?? recipe.servings}
+                    onChange={(value) =>
+                      cook.setServings(
+                        value === recipe.servings ? undefined : value,
+                      )
+                    }
+                  />
+                ) : (
+                  <MultiplierPicker
+                    value={cook.state.multiplier ?? 1}
+                    onChange={cook.setMultiplier}
+                  />
+                )}
+              </View>
+              {recipe.servings && servings && servings !== recipe.servings ? (
+                <WrittenFor
+                  servings={recipe.servings}
+                  onReset={() => cook.setServings(undefined)}
+                />
+              ) : null}
               <InsetList>
                 {recipe.ingredients.map((ingredient, index) => (
-                  <InsetRow key={`${index}-${ingredient}`} title={ingredient} />
+                  <CookIngredientRow
+                    key={`${index}-${ingredient}`}
+                    testID={`cook-ingredient-${index}`}
+                    text={scaleIngredient(ingredient, factor, (value) =>
+                      number.format(value),
+                    )}
+                    done={cook.state.done.includes(ingredientKey(index))}
+                    onPress={() => cook.toggle(ingredientKey(index))}
+                  />
                 ))}
               </InsetList>
               <Button
@@ -415,6 +491,8 @@ export function RecipeScreen() {
           {addingToGroceries ? (
             <RecipeToGroceriesSheet
               recipe={recipe}
+              startServings={servings}
+              multiplier={recipe.servings ? undefined : cook.state.multiplier}
               onClose={() => setAddingToGroceries(false)}
             />
           ) : null}
@@ -423,19 +501,31 @@ export function RecipeScreen() {
             <View style={styles.section}>
               <SectionLabel>{text.form.steps}</SectionLabel>
               <InsetList>
-                {recipe.steps.map((step, index) => (
-                  <InsetRow
-                    key={`${index}-${step}`}
-                    leading={
-                      <Text
-                        style={[styles.stepNumber, { color: tokens.muted }]}
-                      >
-                        {index + 1}
-                      </Text>
-                    }
-                    title={step}
-                  />
-                ))}
+                {recipe.steps.map((step, index) => {
+                  const stepNumber = index + 1
+                  return (
+                    <CookStepRow
+                      key={`${index}-${step}`}
+                      number={stepNumber}
+                      text={step}
+                      done={cook.state.done.includes(stepKey(index))}
+                      durations={findDurations(step)}
+                      timer={cook.state.timers.find(
+                        (timer) => timer.step === stepNumber,
+                      )}
+                      now={cook.now}
+                      onPress={() => cook.toggle(stepKey(index))}
+                      onStart={(duration) =>
+                        cook.startTimer(
+                          stepNumber,
+                          duration.label,
+                          duration.seconds,
+                        )
+                      }
+                      onStop={() => cook.stopTimer(stepNumber)}
+                    />
+                  )
+                })}
               </InsetList>
             </View>
           ) : null}
@@ -567,6 +657,14 @@ export function RecipeScreen() {
           ) : null}
         </View>
       </ScrollView>
+      <CookTimerDock
+        timers={cook.state.timers}
+        now={cook.now}
+        title={recipe.title}
+        bottom={insets.bottom + SPACE[2]}
+        notificationsOff={cook.notificationsOff}
+        onStop={cook.stopTimer}
+      />
     </>
   )
 }
@@ -653,7 +751,8 @@ const styles = StyleSheet.create({
   },
   secondaryLabel: { ...TYPE.bodyStrong },
   section: { gap: SPACE[2], marginTop: SPACE[2] },
-  stepNumber: { ...TYPE.bodyStrong, ...TABULAR, minWidth: 18 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: SPACE[2] },
+  grow: { flex: 1, minWidth: 0 },
   headerActions: { flexDirection: 'row', gap: 4 },
   headerButton: { padding: 6 },
   missing: { ...TYPE.subhead, textAlign: 'center', paddingVertical: 40 },

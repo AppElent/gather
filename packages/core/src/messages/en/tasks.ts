@@ -634,6 +634,8 @@ export const tasks = {
         one: 'Recipe · serves {count}',
         other: 'Recipe · serves {count}',
       },
+      /** A recipe without servings, scaled on its page (APP-1257). */
+      recipeTimes: 'Recipe · {factor}',
       servings: 'Servings',
       fewer: 'Fewer servings',
       more: 'More servings',

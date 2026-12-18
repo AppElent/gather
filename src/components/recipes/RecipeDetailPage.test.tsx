@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { ConvexError } from 'convex/values'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { renderInGroup } from '../app/testing'
 import { RecipeDetailPage } from './RecipeDetailPage'
 
@@ -10,11 +10,18 @@ import { RecipeDetailPage } from './RecipeDetailPage'
  * The button used to delete on click, so a stray tap took somebody's recipe
  * with it. It now asks in the app's own dialog, and a refusal is shown there
  * rather than swallowed.
+ *
+ * Cooking from the page (APP-1257): the stepper scales without writing,
+ * check-offs survive a reload, a timer runs and holds the screen awake, and
+ * groceries start at the chosen servings.
  */
 
 const removeResult = vi.hoisted(() => ({ error: null as unknown }))
 const calls = vi.hoisted(() => ({ value: [] as Array<[string, unknown]> }))
 const navigated = vi.hoisted(() => ({ value: [] as unknown[] }))
+const current = vi.hoisted(() => ({
+  sheet: null as Record<string, unknown> | null,
+}))
 
 const BASE = {
   _id: 'rec_1',
@@ -53,6 +60,13 @@ vi.mock('../../../convex/_generated/api', () => ({
 vi.mock('./RecipeSharingPanel', () => ({
   RecipeSharingPanel: () => <p>sharing panel</p>,
 }))
+// So does the groceries dialog; here only where it starts matters.
+vi.mock('../groceries/AddToGroceriesDialog', () => ({
+  RecipeToGroceriesDialog: (props: Record<string, unknown>) => {
+    current.sheet = props
+    return null
+  },
+}))
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => async (link: unknown) => {
@@ -73,6 +87,8 @@ beforeEach(() => {
   removeResult.error = null
   calls.value = []
   navigated.value = []
+  current.sheet = null
+  window.localStorage.clear()
 })
 
 function openDelete() {
@@ -171,5 +187,133 @@ describe('reading a recipe (APP-1258)', () => {
 
     expect(screen.queryByRole('button', { name: 'Actions for Stamppot' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull()
+  })
+})
+
+const SHAKSHUKA = {
+  ...BASE,
+  title: 'Shakshuka',
+  servings: 4,
+  ingredients: ['2 tbsp olive oil', '400 g tomatoes', 'Parsley'],
+  steps: ['Fry the onion for 10 min.', 'Simmer 10–15 minutes.', 'Serve.'],
+}
+
+describe('cooking from the recipe page', () => {
+  beforeEach(() => {
+    shown.recipe = SHAKSHUKA
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    Reflect.deleteProperty(navigator, 'wakeLock')
+  })
+
+  const more = () => screen.getByRole('button', { name: 'More servings' })
+  const ingredient = (index: number) =>
+    screen.getByTestId(`cook-ingredient-${index}`)
+
+  test('the stepper scales the amounts and writes nothing', () => {
+    renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+    expect(screen.getByTestId('cook-servings-value').textContent).toBe(
+      '4 servings',
+    )
+    for (let i = 0; i < 4; i++) fireEvent.click(more())
+    expect(screen.getByTestId('cook-servings-value').textContent).toBe(
+      '8 servings',
+    )
+    expect(ingredient(0).textContent).toBe('4 tbsp olive oil')
+    expect(ingredient(1).textContent).toBe('800 g tomatoes')
+    expect(ingredient(2).textContent).toBe('Parsley')
+    expect(screen.getByText(/Recipe serves 4\./)).toBeTruthy()
+    expect(calls.value).toEqual([])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(ingredient(1).textContent).toBe('400 g tomatoes')
+  })
+
+  test('a recipe without servings offers ½× · 1× · 2×', () => {
+    shown.recipe = { ...SHAKSHUKA, servings: undefined }
+    renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+    expect(screen.queryByTestId('cook-servings')).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Double the recipe' }))
+    expect(ingredient(1).textContent).toBe('800 g tomatoes')
+    fireEvent.click(screen.getByRole('button', { name: 'Add to groceries' }))
+    expect(current.sheet).toMatchObject({ multiplier: 2 })
+  })
+
+  test('check-offs and servings survive a reload', () => {
+    const first = renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+    fireEvent.click(ingredient(1))
+    fireEvent.click(screen.getByTestId('cook-step-2'))
+    fireEvent.click(more())
+    first.unmount()
+
+    renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+    expect(ingredient(1).getAttribute('aria-checked')).toBe('true')
+    expect(ingredient(0).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByTestId('cook-step-2').getAttribute('aria-checked')).toBe(
+      'true',
+    )
+    expect(screen.getByTestId('cook-servings-value').textContent).toBe(
+      '5 servings',
+    )
+  })
+
+  test('opening the recipe again does not wipe what was kept', () => {
+    const first = renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+    fireEvent.click(ingredient(1))
+    first.unmount()
+    renderInGroup(<RecipeDetailPage recipeId="rec_1" />).unmount()
+
+    renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+    expect(ingredient(1).getAttribute('aria-checked')).toBe('true')
+  })
+
+  test('a timer counts down, holds the screen awake and lets go when done', async () => {
+    const release = vi.fn(async () => {})
+    const request = vi.fn(async () => ({ released: false, release }))
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: { request },
+    })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+
+    const chip = screen.getByRole('button', {
+      name: 'Start timer for 10–15 minutes',
+    })
+    fireEvent.click(chip)
+    expect(screen.getByTestId('cook-step-2').getAttribute('aria-checked')).toBe(
+      'false',
+    )
+    expect(screen.getByTestId('cook-timer-dock').textContent).toContain('10:00')
+    await waitFor(() => expect(request).toHaveBeenCalledWith('screen'))
+
+    await act(async () => {
+      vi.advanceTimersByTime(600_000)
+    })
+    expect(screen.getByTestId('cook-timer-dock').textContent).toContain(
+      'Step 2 is done',
+    )
+    await waitFor(() => expect(release).toHaveBeenCalled())
+
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }))
+    expect(screen.queryByTestId('cook-timer-dock')).toBeNull()
+  })
+
+  test('a timer runs where the browser has no wake lock', () => {
+    renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Start timer for 10 min' }),
+    )
+    expect(screen.getByTestId('cook-timer-dock').textContent).toContain('Step 1')
+    fireEvent.click(screen.getByTestId('cook-timer-stop-1'))
+    expect(screen.queryByTestId('cook-timer-dock')).toBeNull()
+  })
+
+  test('Add to groceries starts at the chosen servings', () => {
+    renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+    fireEvent.click(more())
+    fireEvent.click(screen.getByRole('button', { name: 'Add to groceries' }))
+    expect(current.sheet).toMatchObject({ startServings: 5 })
   })
 })
