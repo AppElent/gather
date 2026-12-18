@@ -1877,20 +1877,36 @@ describe('the most channels a connection may have', () => {
     return { ...seeded, channel }
   }
 
-  test('a month and its days stay within Convex limits', async () => {
-    const { t, channel } = await seedFullSite()
+  // Each check reads the full site once, in a test of its own: here every
+  // index range scans the whole table, so one read takes seconds, and several
+  // in one test came close to its limit on CI (APP-1776). Seeding is cheap.
+  test('a month stays within Convex limits', async () => {
+    const { t } = await seedFullSite()
     const month = await t.withIdentity(bob).query(api.energyUsage.month, OCTOBER)
     expect(month?.totals.importKwh).toBe(MAX_CHANNELS * 745)
     expect(month?.totals.costStatus).toBe('ok')
+  }, 60_000)
+
+  test('a day of that month stays within Convex limits', async () => {
+    const { t } = await seedFullSite()
     const day = await t.withIdentity(bob).query(api.energyUsage.day, {
       ...HOME,
       day: '2026-10-25',
       today: '2026-11-20',
     })
     expect(day?.hours).toHaveLength(25)
-    expect(day?.days).toEqual(month?.days.filter((each) => each.day === '2026-10-25'))
+    expect(day?.days).toEqual([
+      expect.objectContaining({
+        day: '2026-10-25',
+        importKwh: MAX_CHANNELS * 25,
+        costStatus: 'ok',
+        cost: expect.anything(),
+      }),
+    ])
+  }, 60_000)
 
-    // Proof that the limits are on: four channels more are too many.
+  test('four channels more are over the limits, so the limits are on', async () => {
+    const { t, channel } = await seedFullSite()
     for (let more = 0; more < 4; more += 1) {
       await channel(hours, { kind: 'solar' })
     }
