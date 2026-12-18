@@ -9,9 +9,8 @@
 import { useMutation } from 'convex/react'
 import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { LoadingSkeleton } from '../../../components/LoadingSkeleton'
 import { api, type Id } from '../../../convex/api'
 import { useQuery } from '../../../convex/queries'
@@ -19,6 +18,7 @@ import { haptics } from '../../../feedback/haptics'
 import { useGroup } from '../../../group/GroupProvider'
 import { fmt, useI18n } from '../../../i18n'
 import { TYPE, useTokens } from '../../../theme/tokens'
+import { FieldsScrollView } from '../../../ui/fields-scroll-view'
 import { cardSaveProblem } from '../components/card-save-problem'
 import {
   type CardSubmission,
@@ -119,11 +119,7 @@ export function LoyaltyCardEditScreen({
           title: fmt(words.form.editTitle, { store: card.storeName }),
         }}
       />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets
+      <FieldsScrollView
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={[
           styles.content,
@@ -148,7 +144,7 @@ export function LoyaltyCardEditScreen({
           problem={problem}
           onSubmit={save}
         />
-      </ScrollView>
+      </FieldsScrollView>
     </>
   )
 }

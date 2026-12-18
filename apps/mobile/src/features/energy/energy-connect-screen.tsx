@@ -15,18 +15,8 @@ import { useAction, useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Stack, useNavigation, useRouter } from 'expo-router'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import {
-  Keyboard,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  type TextInputInstance,
-  View,
-} from 'react-native'
+import { Keyboard, Pressable, StyleSheet, Switch, Text, type TextInputInstance, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { api } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
@@ -39,6 +29,7 @@ import { UI_ICONS } from '../../theme/icons'
 import { SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
 import { Field } from '../../ui/field'
+import { FieldsScrollView } from '../../ui/fields-scroll-view'
 import { InsetList, InsetRow } from '../../ui/inset-list'
 import { moduleTile } from '../../ui/module-tile'
 import { washScreenOptions } from '../../ui/screen-header'
@@ -68,11 +59,7 @@ export function EnergyConnectScreen() {
   return (
     <>
       <Stack.Screen options={washScreenOptions(words.connect.title)} />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets
+      <FieldsScrollView
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
       >
@@ -101,7 +88,7 @@ export function EnergyConnectScreen() {
             </Text>
           )}
         </View>
-      </ScrollView>
+      </FieldsScrollView>
     </>
   )
 }

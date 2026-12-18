@@ -320,10 +320,10 @@ const text = () => document.body.textContent
 test('only the pages with fields ask for keyboard insets, and those opt out of the scroll clamp (APP-1872)', () => {
   const last = () => state.scroll.at(-1)
   view = mount(<KitScreen />)
-  expect(last()).toEqual({ keyboard: false, overflow: false })
+  expect(last()).toEqual({ keyboard: undefined, overflow: undefined })
   for (const page of [<KitItemScreen key="i" />, <KitBatchScreen key="b" />, <KitDatesScreen key="d" />]) {
     view.rerender(page)
-    expect(last()).toEqual({ keyboard: false, overflow: false })
+    expect(last()).toEqual({ keyboard: undefined, overflow: undefined })
   }
   view.rerender(<KitEditorScreen />)
   expect(last()).toEqual({ keyboard: true, overflow: true })

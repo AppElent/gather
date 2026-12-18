@@ -35,16 +35,8 @@ import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Stack, useRouter } from 'expo-router'
 import { useRef, useState } from 'react'
-import {
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  type TextInputInstance,
-  View,
-} from 'react-native'
+import { StyleSheet, Switch, Text, type TextInputInstance, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { DateTimeChip, DateTimeWheel } from '../../components/DateTimeField'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { api } from '../../convex/api'
@@ -56,6 +48,7 @@ import { fmt, useI18n } from '../../i18n'
 import { SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
 import { Card } from '../../ui/card'
+import { FieldsScrollView } from '../../ui/fields-scroll-view'
 import { InsetList, InsetRow } from '../../ui/inset-list'
 import { SectionLabel } from '../../ui/section-label'
 import { EnergyNumberRow } from './components/energy-number-row'
@@ -92,11 +85,7 @@ export function EnergyReadingsScreen() {
           headerLargeTitle: false,
         }}
       />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets
+      <FieldsScrollView
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={[
           styles.content,
@@ -130,7 +119,7 @@ export function EnergyReadingsScreen() {
             <RecentReadings groupSlug={group.slug} />
           </>
         )}
-      </ScrollView>
+      </FieldsScrollView>
     </>
   )
 }

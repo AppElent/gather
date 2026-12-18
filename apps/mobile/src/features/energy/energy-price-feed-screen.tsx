@@ -18,7 +18,7 @@ import { readEnergyRefusal } from '@gather/core/refusals'
 import { useMutation } from 'convex/react'
 import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { api } from '../../convex/api'
@@ -30,6 +30,7 @@ import { moduleHref } from '../../modules/moduleDestination'
 import { RADIUS, SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
 import { Field } from '../../ui/field'
+import { FieldsScrollView } from '../../ui/fields-scroll-view'
 import { InsetList, InsetRow } from '../../ui/inset-list'
 import { moduleTile } from '../../ui/module-tile'
 import { radioProps } from '../../ui/radio-props'
@@ -54,11 +55,7 @@ export function EnergyPriceFeedScreen() {
   return (
     <>
       <Stack.Screen options={washScreenOptions(words.feed.title)} />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets
+      <FieldsScrollView
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
       >
@@ -86,7 +83,7 @@ export function EnergyPriceFeedScreen() {
             />
           )}
         </View>
-      </ScrollView>
+      </FieldsScrollView>
     </>
   )
 }

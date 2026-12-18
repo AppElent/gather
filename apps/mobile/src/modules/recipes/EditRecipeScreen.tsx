@@ -18,7 +18,7 @@ import {
 import { useAction, useMutation } from 'convex/react'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { ScrollView, StyleSheet, Text } from 'react-native'
+import { StyleSheet, Text } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { api, type Id } from '../../convex/api'
@@ -26,6 +26,7 @@ import { useQuery } from '../../convex/queries'
 import { haptics } from '../../feedback/haptics'
 import { useI18n } from '../../i18n'
 import { TYPE, useTokens } from '../../theme/tokens'
+import { FieldsScrollView } from '../../ui/fields-scroll-view'
 import { clearCachedLines } from '../kitchen/add-to-groceries/line-cache'
 import { RecipeFields, SaveRecipeButton } from './RecipeFields'
 import {
@@ -125,16 +126,12 @@ export function EditRecipeScreen() {
       {/* The scroll view is the root, with no keyboard wrapper around it:
           iOS collapses the large title only while it tracks the screen's
           first scroll view (APP-971, as APP-963 found on New recipe). */}
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        automaticallyAdjustKeyboardInsets
+      <FieldsScrollView
         style={[styles.fill, { backgroundColor: tokens.ground }]}
         contentContainerStyle={[
           styles.content,
           { paddingBottom: insets.bottom + 32 },
         ]}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
       >
         <RecipeFields
           values={values}
@@ -165,7 +162,7 @@ export function EditRecipeScreen() {
           saving={saving}
           onPress={save}
         />
-      </ScrollView>
+      </FieldsScrollView>
     </>
   )
 }

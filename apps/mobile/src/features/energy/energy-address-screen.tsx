@@ -11,9 +11,8 @@ import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
 import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { api, type Id } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
@@ -25,6 +24,7 @@ import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
 import { Field } from '../../ui/field'
+import { FieldsScrollView } from '../../ui/fields-scroll-view'
 import { SectionLabel } from '../../ui/section-label'
 
 type Address = NonNullable<FunctionReturnType<typeof api.energy.address>>
@@ -46,11 +46,7 @@ export function EnergyAddressScreen() {
           headerLargeTitle: false,
         }}
       />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets
+      <FieldsScrollView
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={[
           styles.content,
@@ -71,7 +67,7 @@ export function EnergyAddressScreen() {
             address={address}
           />
         )}
-      </ScrollView>
+      </FieldsScrollView>
     </>
   )
 }

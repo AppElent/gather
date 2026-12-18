@@ -17,16 +17,8 @@
 import { useMutation } from 'convex/react'
 import { Stack, useIsFocused, useNavigation, useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import {
-  BackHandler,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { api, type Id } from '../../../convex/api'
 import { useQuery } from '../../../convex/queries'
 import { haptics } from '../../../feedback/haptics'
@@ -38,6 +30,7 @@ import {
 } from '../../../modules/moduleDestination'
 import { UI_ICONS } from '../../../theme/icons'
 import { RADIUS, TYPE, useTokens } from '../../../theme/tokens'
+import { FieldsScrollView } from '../../../ui/fields-scroll-view'
 import { HeaderIconButton } from '../../../ui/header-icon-button'
 import { cardSaveProblem } from '../components/card-save-problem'
 import {
@@ -191,11 +184,7 @@ export function LoyaltyCardAddScreen() {
         />
       ) : null}
       {chosen ? (
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          automaticallyAdjustKeyboardInsets
+        <FieldsScrollView
           testID="loyalty-card-fields"
           style={[
             { backgroundColor: tokens.ground },
@@ -266,7 +255,7 @@ export function LoyaltyCardAddScreen() {
             problem={problem}
             onSubmit={save}
           />
-        </ScrollView>
+        </FieldsScrollView>
       ) : null}
     </>
   )

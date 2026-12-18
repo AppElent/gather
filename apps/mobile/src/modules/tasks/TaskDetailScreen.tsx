@@ -45,6 +45,7 @@ import { useRecordRecent } from '../../search/recentRecordsStore'
 import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { Card } from '../../ui/card'
+import { fieldsScrollProps } from '../../ui/fields-scroll-view'
 import { useDebouncedText } from '../../ui/use-debounced-text'
 import { AssigneeRow } from './assignee'
 import { Checkbox, Chip, priorityColor } from './components'
@@ -181,17 +182,15 @@ export function TaskDetail({
       <ScrollView
         ref={scrollRef}
         scrollEnabled={!dragging}
-        contentInsetAdjustmentBehavior="automatic"
-        style={{ backgroundColor: tokens.ground }}
-        keyboardShouldPersistTaps="handled"
         // The notes field is the last thing on a long screen, so an open
         // keyboard covers Delete and everything below it. iOS insets the
         // scroll view for the keyboard (Android's `adjustResize` already
         // does), and dragging the list puts the keyboard away — the only
         // dismissal either platform offers a multiline field, where Return
         // means a new line rather than done.
-        automaticallyAdjustKeyboardInsets
+        {...fieldsScrollProps}
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={[
           styles.content,
           { paddingBottom: insets.bottom + 32 },
