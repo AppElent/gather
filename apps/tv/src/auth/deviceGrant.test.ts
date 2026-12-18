@@ -5,6 +5,7 @@ import {
   type GrantConfig,
   pollDeviceToken,
   refreshClerkTokens,
+  revokeClerkToken,
   startDeviceAuthorization,
   TV_SCOPE,
   waitForApproval,
@@ -12,7 +13,12 @@ import {
 
 const ISSUER = 'https://clerk.example'
 
-type Call = { url: string; body: URLSearchParams; headers: Headers }
+type Call = {
+  url: string
+  body: URLSearchParams
+  headers: Headers
+  credentials?: RequestCredentials
+}
 
 /** A Clerk that answers each request with the next scripted reply. */
 function scripted(...replies: Array<[number, unknown, Record<string, string>?]>) {
@@ -31,6 +37,7 @@ function scripted(...replies: Array<[number, unknown, Record<string, string>?]>)
         url: String(input),
         body: new URLSearchParams(String(init?.body ?? '')),
         headers: new Headers(init?.headers),
+        credentials: init?.credentials,
       })
       const next = replies.shift()
       if (!next) throw new Error('offline')
@@ -72,6 +79,20 @@ describe('the device grant', () => {
     expect(calls[0].body.get('scope')).toBe(TV_SCOPE)
     expect(TV_SCOPE.split(' ')).toContain('gather:read')
     expect(TV_SCOPE).not.toContain('gather:write')
+  })
+
+  test('sends Clerk no cookies, which its development instance refuses (APP-1761)', async () => {
+    const { config, calls } = scripted(
+      [200, { device_code: 'd', user_code: 'u', verification_uri: 'https://x/device' }],
+      [400, { error: 'authorization_pending' }],
+      [400, { error: 'invalid_grant' }],
+      [200, {}],
+    )
+    await startDeviceAuthorization(config)
+    await pollDeviceToken(config, code())
+    await refreshClerkTokens(config, 'refresh')
+    await revokeClerkToken(config, 'token')
+    expect(calls.map((call) => call.credentials)).toEqual(Array(4).fill('omit'))
   })
 
   test('falls back to the short address and five seconds', async () => {
