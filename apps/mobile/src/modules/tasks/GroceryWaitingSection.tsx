@@ -25,6 +25,7 @@ import ReanimatedSwipeable, {
 } from 'react-native-gesture-handler/ReanimatedSwipeable'
 
 import { NativeContextMenu } from '../../components/NativeContextMenu'
+import { useTrailingPanel } from '../../components/SwipeableRow'
 import { haptics } from '../../feedback/haptics'
 import { fmt, useI18n } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
@@ -128,6 +129,7 @@ function WaitingRow({
   const amountText = useGroceryAmountText()
   const { fontScale } = useWindowDimensions()
   const swipe = useRef<SwipeableMethods | null>(null)
+  const deletePanel = useTrailingPanel()
   const large = fontScale >= LARGE_TEXT
   const plusSize = large ? PLUS_LARGE : PLUS
 
@@ -205,6 +207,8 @@ function WaitingRow({
               ? [
                   { name: 'bring-back', label: w.bringBack },
                   { name: 'stop', label: w.stop },
+                  // The swiped-open Delete is hidden while closed (APP-1793).
+                  { name: 'delete', label: t.common.actions.delete },
                 ]
               : []),
             { name: 'open', label: w.open },
@@ -276,8 +280,10 @@ function WaitingRow({
           swipe.current?.close()
         } else {
           haptics.swipeThresholdPassed()
+          deletePanel.opened()
         }
       }}
+      onSwipeableClose={deletePanel.closed}
       renderLeftActions={(_progress, _translation, methods) => {
         swipe.current = methods
         return (
@@ -294,7 +300,10 @@ function WaitingRow({
         )
       }}
       renderRightActions={(_progress, _translation, methods) => (
-        <View style={[styles.deleteAction, { backgroundColor: tokens.danger }]}>
+        <View
+          style={[styles.deleteAction, { backgroundColor: tokens.danger }]}
+          {...deletePanel.hidden}
+        >
           <Pressable
             testID={`waiting-delete-${task.id}`}
             accessibilityRole="button"

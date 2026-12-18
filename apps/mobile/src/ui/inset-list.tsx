@@ -25,6 +25,7 @@ import {
   use,
 } from 'react'
 import {
+  type AccessibilityActionEvent,
   Platform,
   Pressable,
   type StyleProp,
@@ -173,6 +174,17 @@ export function InsetRow({
   const tokens = useTokens()
   const separator = useInsetSeparator()
   const hasSubtitle = Boolean(subtitle)
+  // The swiped-open Delete is hidden from VoiceOver while the row is closed,
+  // so the row's own element offers it (APP-1793).
+  const deleteAction =
+    onDelete && deleteLabel
+      ? {
+          accessibilityActions: [{ name: 'delete', label: deleteLabel }],
+          onAccessibilityAction: (event: AccessibilityActionEvent) => {
+            if (event.nativeEvent.actionName === 'delete') onDelete()
+          },
+        }
+      : {}
 
   const content = (
     <>
@@ -226,6 +238,7 @@ export function InsetRow({
         // The subtitle is part of what the row says (due, author, count).
         ([title, subtitle].filter(Boolean).join(', ') || undefined)
       }
+      {...deleteAction}
       android_ripple={{ color: tokens.surface2 }}
       onPress={onPress}
       style={({ pressed }) => [
@@ -243,6 +256,8 @@ export function InsetRow({
       testID={testID}
       accessible={Boolean(accessibilityLabel)}
       accessibilityLabel={accessibilityLabel}
+      // Only an element VoiceOver can focus offers an action.
+      {...(accessibilityLabel ? deleteAction : {})}
       style={[styles.row, { backgroundColor: tokens.surface }]}
     >
       {content}
