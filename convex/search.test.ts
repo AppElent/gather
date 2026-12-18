@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { seedGroup, seedMember, testConvex } from '../test/convexHarness'
-import { api } from './_generated/api'
+import { api, internal } from './_generated/api'
 
 const alice = {
   subject: 'search_alice',
@@ -1283,5 +1283,44 @@ describe('Group search past the first 20 lists and calendars (APP-786)', () => {
       })
     })
     expect(await search('synced')).toEqual([])
+  })
+})
+
+describe('Group search recipe photos (APP-1258)', () => {
+  test('a recipe result carries its photo address, one without has none', async () => {
+    const t = testConvex()
+    await t.run(async (ctx) => {
+      const aliceId = await ctx.db.insert('users', {
+        clerkId: alice.subject,
+        name: alice.name,
+        email: alice.email,
+      })
+      const groupId = await seedGroup(ctx, {
+        name: 'Home',
+        slug: 'search-photos',
+        inviteCode: 'search-photos',
+      })
+      await seedMember(ctx, groupId, aliceId, 'admin')
+      const imageId = await ctx.storage.store(new Blob(['jpeg']))
+      const recipe = {
+        groupId,
+        sharedGroupIds: [],
+        createdByUserId: aliceId,
+        ingredients: [],
+        steps: [],
+        tags: [],
+      }
+      await ctx.db.insert('recipes', { ...recipe, title: 'Soup with photo', imageId })
+      await ctx.db.insert('recipes', { ...recipe, title: 'Soup without photo' })
+    })
+    await t.action(internal.photoAddressKeys.rotate, {})
+
+    const results = await t
+      .withIdentity(alice)
+      .query(api.search.group, { groupSlug: 'search-photos', query: 'soup' })
+
+    const byTitle = new Map(results.map((result) => [result.title, result]))
+    expect(byTitle.get('Soup with photo')?.imageUrl).toMatch(/^\/recipes\/photo\?/)
+    expect(byTitle.get('Soup without photo')).not.toHaveProperty('imageUrl')
   })
 })

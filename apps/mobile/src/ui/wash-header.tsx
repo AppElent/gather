@@ -44,10 +44,13 @@ export function WashHeader({
   glyph,
   summary,
   accessory,
+  tile,
 }: {
   group: ModuleGroup
   glyph: Glyph
   summary: WashSummary
+  /** In place of the Module's tile: a recipe's letter (APP-1258). */
+  tile?: ReactNode
   /** Under the summary: the grocery list's store pill (APP-313). */
   accessory?: ReactNode
 }) {
@@ -61,7 +64,7 @@ export function WashHeader({
         style={[styles.wash, { backgroundColor: tint.wash }]}
       />
       <View style={styles.row}>
-        <ModuleTile group={group} glyph={glyph} size="l" />
+        {tile ?? <ModuleTile group={group} glyph={glyph} size="l" />}
         <View style={styles.side}>
           <View style={styles.lines}>
             <Text

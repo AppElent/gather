@@ -3,9 +3,10 @@
  * (4.5:1) there, in both themes.
  *
  * The pairs are the colour rules in the design system's README. `*-text` on
- * `*-wash` is deliberately absent: the rules forbid it (Kitchen light measures
- * 4.24:1), so a screen that needs group-coloured text on a wash is wrong, not
- * this test.
+ * `*-wash` is deliberately absent: the rules forbid it for running text
+ * (Kitchen light measures 4.24:1), so a screen that needs group-coloured text
+ * on a wash is wrong, not this test. The one exception is a recipe's large
+ * letter (`ui/initial-tile`, APP-1258): large text needs 3:1, checked below.
  */
 import { MODULE_TINTS } from '@gather/core/module-tints'
 import { MODULE_GROUPS } from '@gather/core/modules'
@@ -74,4 +75,17 @@ describe('the forbidden pair stays forbidden', () => {
     const k = MODULE_TINTS.light.kitchen
     expect(contrast(k.text, k.wash)).toBeLessThan(4.5)
   })
+})
+
+describe("a recipe's letter on the kitchen wash (APP-1258)", () => {
+  it.each(['light', 'dark'] as const)(
+    'reaches the 3:1 large text needs in %s',
+    (scheme) => {
+      const k = MODULE_TINTS[scheme].kitchen
+      expect(contrast(k.text, k.wash)).toBeGreaterThanOrEqual(3)
+      expect(contrast(k.text, NEUTRALS[scheme].surface)).toBeGreaterThanOrEqual(
+        3,
+      )
+    },
+  )
 })

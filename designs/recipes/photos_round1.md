@@ -2,7 +2,7 @@
 
 [Issue](https://linear.app/appelent/issue/APP-1258) · [Studie](photos_round1.html) (download en open in een browser)
 
-**Status: wacht op goedkeuring.** Geen datamodelwijziging. De gerechten zijn getekende plaatshouders voor echte foto's.
+**Status: goedgekeurd, variant A (18 dec 2026).** Zie [photos_final.md](photos_final.md). Geen datamodelwijziging. De gerechten zijn getekende plaatshouders voor echte foto's.
 
 ## De keuze: wat toont een recept zonder foto?
 

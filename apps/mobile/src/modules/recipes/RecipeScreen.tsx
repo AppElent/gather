@@ -1,10 +1,12 @@
 /**
  * One recipe, whole, and the screen you actually cook from.
  *
- * Everything on one scroll: the picture, the description, who added it, where
- * it came from, its nutrition, its ingredients and its steps. No tabs and no
- * stepper — a cook with wet hands wants to look, not to navigate — and no
- * paging, because a recipe is short enough to be one page.
+ * Everything on one scroll, in cooking order (APP-1258): the picture, the
+ * facts (time, servings), stars and tags, the ingredients, the steps, the
+ * nutrition folded to one row, and last what the recipe is about, who added
+ * it and where it came from. No tabs and no stepper — a cook with wet hands
+ * wants to look, not to navigate — and no paging, because a recipe is short
+ * enough to be one page.
  *
  * ## The screen stays lit
  *
@@ -33,6 +35,7 @@
  */
 import { isAiLimitReached } from '@gather/core/ai-limit'
 import { AI_RECIPE_TAG, isAiRecipe } from '@gather/core/meal-ideas'
+import { recipeInitial } from '@gather/core/recipe-look'
 import { useAction, useMutation } from 'convex/react'
 import { useKeepAwake } from 'expo-keep-awake'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
@@ -51,6 +54,7 @@ import { MODULE_ICONS, UI_ICONS } from '../../theme/icons'
 import { RADIUS, SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
 import { FactsStrip } from '../../ui/facts-strip'
+import { InitialTile } from '../../ui/initial-tile'
 import { InsetList, InsetRow } from '../../ui/inset-list'
 import { PhotoHeader, usePhotoTitle } from '../../ui/photo-header'
 import {
@@ -215,6 +219,13 @@ export function RecipeScreen() {
     ? fmt(text.detail.byLine, { name: recipe.addedByName })
     : undefined
   const moduleLabel = t.modules.byId.recipes.label
+  const initial = recipeInitial(recipe.title)
+  const sourceUrl = recipe.sourceUrl
+  const hasAbout =
+    Boolean(recipe.description) ||
+    Boolean(recipe.addedByName) ||
+    Boolean(sourceUrl) ||
+    isAiRecipe(recipe)
   const fact = (
     count: number | undefined,
     unit: { one: string; other: string },
@@ -290,18 +301,6 @@ export function RecipeScreen() {
               title={recipe.title}
               onTitleBottom={photoTitle.onTitleBottom}
             />
-            <View style={styles.facts}>
-              <FactsStrip
-                facts={[
-                  fact(recipe.servings, text.detail.facts.servings),
-                  fact(
-                    recipe.ingredients.length,
-                    text.detail.facts.ingredients,
-                  ),
-                  fact(recipe.steps.length, text.detail.facts.steps),
-                ]}
-              />
-            </View>
           </>
         ) : (
           <WashHeader
@@ -315,49 +314,59 @@ export function RecipeScreen() {
               ),
               scope: byLine,
             }}
-          />
-        )}
-
-        <View style={styles.content}>
-          <StarRating
-            value={recipe.rating}
-            testID="recipe-rating"
-            accessibilityLabel={fmt(text.detail.rate, { title: recipe.title })}
-            onChange={
-              recipe.canEdit
-                ? (rating) => {
-                    haptics.selectionChanged()
-                    setProblem(null)
-                    rate({ id, rating: rating ?? null }).catch(() => {
-                      haptics.actionFailed()
-                      setProblem(text.detail.rateFailed)
-                    })
-                  }
-                : undefined
+            tile={
+              initial ? (
+                <InitialTile initial={initial} group="kitchen" size="l" onWash />
+              ) : undefined
             }
           />
+        )}
+        <View style={styles.facts}>
+          <FactsStrip
+            facts={[
+              fact(recipe.prepMinutes, text.detail.facts.minutes),
+              fact(recipe.servings, text.detail.facts.servings),
+              fact(recipe.ingredients.length, text.detail.facts.ingredients),
+              fact(recipe.steps.length, text.detail.facts.steps),
+            ]}
+          />
+        </View>
 
-          {recipe.description ? (
-            <Text style={[styles.body, { color: tokens.ink }]}>
-              {recipe.description}
-            </Text>
-          ) : null}
-
-          {shownTags.length ? (
-            <View style={styles.tags}>
-              {shownTags.map((tag) => (
-                <Text
-                  key={tag}
-                  style={[
-                    styles.tag,
-                    { color: tokens.ink, backgroundColor: tokens.surface2 },
-                  ]}
-                >
-                  {tag}
-                </Text>
-              ))}
-            </View>
-          ) : null}
+        <View style={styles.content}>
+          <View style={styles.ratingRow}>
+            <StarRating
+              value={recipe.rating}
+              testID="recipe-rating"
+              accessibilityLabel={fmt(text.detail.rate, { title: recipe.title })}
+              onChange={
+                recipe.canEdit
+                  ? (rating) => {
+                      haptics.selectionChanged()
+                      setProblem(null)
+                      rate({ id, rating: rating ?? null }).catch(() => {
+                        haptics.actionFailed()
+                        setProblem(text.detail.rateFailed)
+                      })
+                    }
+                  : undefined
+              }
+            />
+            {shownTags.length ? (
+              <View style={styles.tags}>
+                {shownTags.map((tag) => (
+                  <Text
+                    key={tag}
+                    style={[
+                      styles.tag,
+                      { color: tokens.ink, backgroundColor: tokens.surface2 },
+                    ]}
+                  >
+                    {tag}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+          </View>
 
           {/* Where it lives, said only when that is somewhere else. This is the
             reason the stars above are inert and Edit is not in the bar. */}
@@ -370,40 +379,6 @@ export function RecipeScreen() {
             </Text>
           ) : null}
 
-          {isAiRecipe(recipe) ? (
-            <Text
-              testID="recipe-made-by-ai"
-              style={[styles.meta, { color: tokens.muted }]}
-            >
-              {text.detail.madeByAi}
-            </Text>
-          ) : null}
-
-          {recipe.sourceUrl ? (
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={text.detail.openSource}
-              testID="recipe-source"
-              onPress={() => {
-                const url = recipe.sourceUrl
-                if (url) void openWebPage(url, t.errors.openPageFailed)
-              }}
-              style={({ pressed }) => [
-                styles.source,
-                pressed && styles.pressed,
-              ]}
-            >
-              <RECIPE_UI_ICONS.ExternalLink
-                size={15}
-                color={tint.text}
-                strokeWidth={1.9}
-              />
-              <Text style={[styles.sourceLabel, { color: tint.text }]}>
-                {`${text.detail.importedFrom} ${hostOf(recipe.sourceUrl)}`}
-              </Text>
-            </Pressable>
-          ) : null}
-
           {problem ? (
             <Text
               testID="recipe-problem"
@@ -411,6 +386,60 @@ export function RecipeScreen() {
             >
               {problem}
             </Text>
+          ) : null}
+
+          {recipe.ingredients.length ? (
+            <View style={styles.section}>
+              <SectionLabel>{text.form.ingredients}</SectionLabel>
+              <InsetList>
+                {recipe.ingredients.map((ingredient, index) => (
+                  <InsetRow key={`${index}-${ingredient}`} title={ingredient} />
+                ))}
+              </InsetList>
+              <Button
+                testID="recipe-add-to-groceries"
+                variant="secondary"
+                group="kitchen"
+                label={t.tasks.grocery.addLines.title}
+                icon={
+                  <UI_ICONS.Cart
+                    size={18}
+                    color={tokens.ink}
+                    strokeWidth={2.2}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                  />
+                }
+                onPress={() => setAddingToGroceries(true)}
+              />
+            </View>
+          ) : null}
+          {addingToGroceries ? (
+            <RecipeToGroceriesSheet
+              recipe={recipe}
+              onClose={() => setAddingToGroceries(false)}
+            />
+          ) : null}
+
+          {recipe.steps.length ? (
+            <View style={styles.section}>
+              <SectionLabel>{text.form.steps}</SectionLabel>
+              <InsetList>
+                {recipe.steps.map((step, index) => (
+                  <InsetRow
+                    key={`${index}-${step}`}
+                    leading={
+                      <Text
+                        style={[styles.stepNumber, { color: tokens.muted }]}
+                      >
+                        {index + 1}
+                      </Text>
+                    }
+                    title={step}
+                  />
+                ))}
+              </InsetList>
+            </View>
           ) : null}
 
           {/* Offered to whoever may change the recipe, which is every Member of
@@ -483,57 +512,56 @@ export function RecipeScreen() {
             />
           ) : null}
 
-          {recipe.ingredients.length ? (
+          {hasAbout ? (
             <View style={styles.section}>
-              <SectionLabel>{text.form.ingredients}</SectionLabel>
-              <InsetList>
-                {recipe.ingredients.map((ingredient, index) => (
-                  <InsetRow key={`${index}-${ingredient}`} title={ingredient} />
-                ))}
-              </InsetList>
-              <Button
-                testID="recipe-add-to-groceries"
-                variant="secondary"
-                group="kitchen"
-                label={t.tasks.grocery.addLines.title}
-                icon={
-                  <UI_ICONS.Cart
-                    size={18}
-                    color={tokens.ink}
-                    strokeWidth={2.2}
-                    accessibilityElementsHidden
-                    importantForAccessibility="no"
-                  />
-                }
-                onPress={() => setAddingToGroceries(true)}
-              />
-            </View>
-          ) : null}
-          {addingToGroceries ? (
-            <RecipeToGroceriesSheet
-              recipe={recipe}
-              onClose={() => setAddingToGroceries(false)}
-            />
-          ) : null}
-
-          {recipe.steps.length ? (
-            <View style={styles.section}>
-              <SectionLabel>{text.form.steps}</SectionLabel>
-              <InsetList>
-                {recipe.steps.map((step, index) => (
-                  <InsetRow
-                    key={`${index}-${step}`}
-                    leading={
-                      <Text
-                        style={[styles.stepNumber, { color: tokens.muted }]}
-                      >
-                        {index + 1}
+              <SectionLabel>{text.detail.about}</SectionLabel>
+              <View
+                testID="recipe-about"
+                style={[
+                  styles.about,
+                  { backgroundColor: tokens.surface, borderColor: tokens.hair },
+                ]}
+              >
+                {recipe.description ? (
+                  <Text style={[styles.body, { color: tokens.ink }]}>
+                    {recipe.description}
+                  </Text>
+                ) : null}
+                {isAiRecipe(recipe) ? (
+                  <Text
+                    testID="recipe-made-by-ai"
+                    style={[styles.meta, { color: tokens.muted }]}
+                  >
+                    {text.detail.madeByAi}
+                  </Text>
+                ) : null}
+                {recipe.addedByName || sourceUrl ? (
+                  <View style={styles.byline}>
+                    {recipe.addedByName ? (
+                      <Text style={[styles.meta, { color: tokens.muted }]}>
+                        {fmt(text.detail.addedBy, { name: recipe.addedByName })}
+                        {sourceUrl ? ' · ' : ''}
                       </Text>
-                    }
-                    title={step}
-                  />
-                ))}
-              </InsetList>
+                    ) : null}
+                    {sourceUrl ? (
+                      <Pressable
+                        accessibilityRole="link"
+                        accessibilityLabel={text.detail.openSource}
+                        testID="recipe-source"
+                        hitSlop={8}
+                        onPress={() =>
+                          void openWebPage(sourceUrl, t.errors.openPageFailed)
+                        }
+                        style={({ pressed }) => pressed && styles.pressed}
+                      >
+                        <Text style={[styles.sourceLabel, { color: tint.text }]}>
+                          {hostOf(sourceUrl)}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
             </View>
           ) : null}
         </View>
@@ -592,7 +620,19 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     overflow: 'hidden',
   },
-  source: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 },
+  ratingRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: SPACE[3],
+  },
+  about: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: RADIUS.card,
+    padding: 14,
+    gap: SPACE[2],
+  },
+  byline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   sourceLabel: { ...TYPE.footnoteStrong },
   stale: {
     borderWidth: StyleSheet.hairlineWidth,

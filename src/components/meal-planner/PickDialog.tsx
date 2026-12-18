@@ -292,7 +292,11 @@ export function PickDialog({
                         : 'muted'
                     }
                     leading={
-                      <MealThumb imageUrl={recipe.imageUrl} quick={false} />
+                      <MealThumb
+                        imageUrl={recipe.imageUrl}
+                        quick={false}
+                        title={recipe.title}
+                      />
                     }
                     onClick={() => choose({ recipeId: recipe._id })}
                   />

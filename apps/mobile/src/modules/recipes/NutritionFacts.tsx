@@ -7,14 +7,19 @@
  * problem is the estimate button rather than a smaller grid. What lands here
  * came from an import or from an estimate somebody asked for, and the badge
  * says which (ADR-0011's `nutrients.sources`).
+ *
+ * Folded by default (APP-1258): the cook reads ingredients and steps, and the
+ * eight figures wait behind one row that already says the calories.
  */
 import {
   type NutritionFacts as Facts,
   NUTRIENT_KEYS,
 } from '@gather/core/domain'
-import { StyleSheet, Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 
-import { useI18n } from '../../i18n'
+import { fmt, useI18n } from '../../i18n'
+import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 
 export interface NutritionFactsProps {
@@ -31,8 +36,13 @@ export function NutritionFacts({
 }: NutritionFactsProps) {
   const tokens = useTokens('kitchen')
   const { t } = useI18n()
+  const [open, setOpen] = useState(false)
   const present = NUTRIENT_KEYS.filter((key) => nutrition[key] !== undefined)
   if (present.length === 0) return null
+  const kcal =
+    nutrition.calories !== undefined
+      ? fmt(t.recipes.detail.caloriesPerServing, { kcal: nutrition.calories })
+      : null
 
   return (
     <View
@@ -41,14 +51,31 @@ export function NutritionFacts({
         { backgroundColor: tokens.surface, borderColor: tokens.hair },
       ]}
     >
-      <View style={styles.head}>
-        <Text
-          accessibilityRole="header"
-          style={[styles.title, { color: tokens.ink }]}
-        >
+      <Pressable
+        testID="nutrition-toggle"
+        accessibilityRole="button"
+        accessibilityLabel={
+          kcal ? `${t.recipes.detail.nutrition}, ${kcal}` : t.recipes.detail.nutrition
+        }
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((was) => !was)}
+        style={({ pressed }) => [styles.head, pressed && styles.pressed]}
+      >
+        <Text style={[styles.title, { color: tokens.ink }]}>
           {t.recipes.detail.nutrition}
         </Text>
-        {source ? (
+        {kcal ? (
+          <Text style={[styles.kcal, { color: tokens.muted }]}>{kcal}</Text>
+        ) : null}
+        {open ? (
+          <UI_ICONS.ChevronUp size={18} color={tokens.muted} strokeWidth={2} />
+        ) : (
+          <UI_ICONS.ChevronDown size={18} color={tokens.muted} strokeWidth={2} />
+        )}
+      </Pressable>
+      {open ? (
+        <View testID="nutrition-figures" style={styles.body}>
+          {source ? (
           <Text
             style={[
               styles.badge,
@@ -58,7 +85,6 @@ export function NutritionFacts({
             {t.nutrients.sources[source]}
           </Text>
         ) : null}
-      </View>
       <Text style={[styles.unit, { color: tokens.muted }]}>{unitLabel}</Text>
       <View style={styles.grid}>
         {present.map((key) => (
@@ -72,6 +98,8 @@ export function NutritionFacts({
           </View>
         ))}
       </View>
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -83,9 +111,13 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 4,
   },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
+  kcal: { ...TYPE.subhead, ...TABULAR },
+  pressed: { opacity: 0.6 },
+  body: { gap: 4, paddingTop: 6 },
   title: { ...TYPE.bodyStrong, flex: 1, letterSpacing: -0.2 },
   badge: {
+    alignSelf: 'flex-start',
     ...TYPE.footnote,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADIUS.pill,

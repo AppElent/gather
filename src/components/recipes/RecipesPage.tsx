@@ -1,3 +1,4 @@
+import { formatRecipeTime } from '@gather/core/recipe-look'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import { Search, X } from 'lucide-react'
@@ -6,13 +7,12 @@ import { api } from '../../../convex/_generated/api'
 import { fmt, plural, useI18n } from '../../lib/i18n'
 import { linkTo } from '../../lib/links'
 import { EmptyState } from '../app/EmptyState'
-import { InsetList, InsetRow, RowThumb } from '../app/InsetList'
-import { ModuleTile } from '../app/ModuleTile'
+import { InsetList, InsetRow } from '../app/InsetList'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { useIsDesktop } from '../app/useMediaQuery'
 import { WashHeader } from '../app/WashHeader'
 import { RecipeCard } from './RecipeCard'
-import { RECIPES_ICON, RecipeStars } from './RecipeThumbnail'
+import { RECIPES_ICON, RecipeStars, RecipeThumbnail } from './RecipeThumbnail'
 import { filterRecipes, recipeTags, sameTag } from './recipeFilter'
 import { useRecipeViewMode } from './useRecipeViewMode'
 import { ViewModeToggle } from './ViewModeToggle'
@@ -177,15 +177,16 @@ export function RecipesPage() {
                       title={recipe.title}
                       link={linkTo('recipe', { recipeId: recipe._id })}
                       leading={
-                        <RowThumb
+                        <RecipeThumbnail
                           src={recipe.imageUrl}
-                          fallback={
-                            <ModuleTile group="kitchen" icon={RECIPES_ICON} />
-                          }
+                          title={recipe.title}
+                          className="size-[46px] shrink-0"
                         />
                       }
                       footnote={
-                        recipe.rating != null || recipe.tags.length ? (
+                        recipe.rating != null ||
+                        recipe.prepMinutes ||
+                        recipe.tags.length ? (
                           <>
                             <RecipeStars
                               rating={recipe.rating}
@@ -199,10 +200,17 @@ export function RecipesPage() {
                                   : undefined
                               }
                             />
-                            {recipe.rating != null && recipe.tags.length
-                              ? ' · '
-                              : null}
-                            {recipe.tags.join(', ')}
+                            {/* The empty first part stands for the stars
+                                drawn just before, so the separator follows them. */}
+                            {[
+                              recipe.rating != null ? '' : null,
+                              formatRecipeTime(recipe.prepMinutes, list.time),
+                              recipe.tags.length
+                                ? recipe.tags.join(', ')
+                                : null,
+                            ]
+                              .filter((part) => part != null)
+                              .join(' · ')}
                           </>
                         ) : undefined
                       }
@@ -225,7 +233,13 @@ export function RecipesPage() {
                   {...linkTo('recipe', { recipeId: r._id })}
                   className="block text-[var(--ink)] no-underline transition hover:opacity-90"
                 >
-                  <RecipeCard recipe={r} mode={viewMode} />
+                  <RecipeCard
+                    recipe={{
+                      ...r,
+                      time: formatRecipeTime(r.prepMinutes, list.time),
+                    }}
+                    mode={viewMode}
+                  />
                 </Link>
               ))}
             </div>

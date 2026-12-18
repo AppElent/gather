@@ -17,7 +17,8 @@ export interface RecipeSharingPanelProps {
 
 /**
  * Where a recipe lives, who else can see it, and the two verbs that change
- * either (GLOSSARY.md's Move and Share).
+ * either (GLOSSARY.md's Move and Share), as the recipe page's `⋯` menu opens
+ * them in a dialog.
  *
  * Rendered only where `recipes.get` says `canEdit` — a Group that was merely
  * shared the recipe reads it and no more, so offering it these controls would
@@ -65,8 +66,9 @@ export function RecipeSharingPanel({
   }
 
   return (
-    <section className="rounded-[var(--radius-card)] bg-[var(--surface)] p-4 text-subhead">
-      <h2 className="mt-0 mb-2 text-subhead font-semibold">{sharing.title}</h2>
+    // The body of the recipe page's "Move or share" dialog, which brings the
+    // card and the title (APP-1258).
+    <section className="text-subhead">
 
       <p className="mt-0 mb-1">
         {sharing.livesIn}{' '}

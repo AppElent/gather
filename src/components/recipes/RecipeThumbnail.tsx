@@ -1,12 +1,15 @@
 import { moduleById } from '@gather/core/modules'
+import { recipeInitial } from '@gather/core/recipe-look'
 import { ModuleTile, type TileSize } from '../app/ModuleTile'
 
 /** The Recipes Module's glyph, from the shared catalogue. */
 export const RECIPES_ICON = moduleById('recipes')?.icon ?? 'ChefHat'
 
 /**
- * The picture on a recipe, or the Kitchen tile where there is none — never a
- * placeholder picture (web-shell_final.md, "Records without a photo").
+ * The picture on a recipe: its photo, or its first letter in the Kitchen
+ * group's `text` on its `wash` (APP-1258, `designs/recipes/photos_final.md`).
+ * A title with no letter gets the Kitchen tile. On a `wash` ground the letter
+ * sits on `surface` instead, so group text never lands on its own wash twice.
  *
  * Always occupies the same box, picture or no picture: a row that collapses
  * to the left when a recipe has no image makes a list harder to read than one
@@ -15,21 +18,34 @@ export const RECIPES_ICON = moduleById('recipes')?.icon ?? 'ChefHat'
  */
 export function RecipeThumbnail({
   src,
+  title,
   className = 'h-11 w-11 shrink-0',
   tileSize = 's',
+  onWash = false,
 }: {
   src?: string | null
+  /** The recipe's title, which the letter comes from. */
+  title: string
   /** The box's outer layout and dimensions. */
   className?: string
-  /** How large the tile is in a box with no picture. */
+  /** How large the tile is for a title with no letter. */
   tileSize?: TileSize
+  /** True where the box stands on a `wash` ground. */
+  onWash?: boolean
 }) {
+  const initial = src ? null : recipeInitial(title)
+  const ground = src
+    ? ''
+    : initial
+      ? onWash
+        ? 'bg-[var(--surface)]'
+        : 'bg-[var(--kitchen-wash)]'
+      : 'bg-[var(--surface-2)]'
   return (
     <span
       aria-hidden="true"
-      className={`flex items-center justify-center overflow-hidden rounded-[var(--radius-thumb)] ${
-        src ? '' : 'bg-[var(--surface-2)]'
-      } ${className}`}
+      data-initial={initial ?? undefined}
+      className={`flex items-center justify-center overflow-hidden rounded-[var(--radius-thumb)] [container-type:size] ${ground} ${className}`}
     >
       {src ? (
         <img
@@ -38,6 +54,10 @@ export function RecipeThumbnail({
           loading="lazy"
           className="h-full w-full object-cover"
         />
+      ) : initial ? (
+        <span className="font-rounded text-[min(45cqmin,96px)] leading-none font-bold text-[var(--kitchen-text)] select-none">
+          {initial}
+        </span>
       ) : (
         <ModuleTile group="kitchen" icon={RECIPES_ICON} size={tileSize} />
       )}

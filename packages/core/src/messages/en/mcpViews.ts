@@ -45,7 +45,12 @@ export const mcpViews = {
     fewer: 'Fewer servings',
     more: 'More servings',
     scaled: 'Scaled from {count}',
-    prep: '{minutes} min',
+    /** The cooking time, written by `formatRecipeTime`. */
+    time: {
+      minutes: '{minutes} min',
+      hours: '{hours} h',
+      hoursMinutes: '{hours} h {minutes} min',
+    },
     source: 'Source',
     sharedFrom: 'From {group}',
     noIngredients: 'No ingredients listed.',

@@ -47,7 +47,11 @@ export const mcpViews = {
     fewer: 'Minder porties',
     more: 'Meer porties',
     scaled: 'Omgerekend van {count}',
-    prep: '{minutes} min',
+    time: {
+      minutes: '{minutes} min',
+      hours: '{hours} u',
+      hoursMinutes: '{hours} u {minutes} min',
+    },
     source: 'Bron',
     sharedFrom: 'Van {group}',
     noIngredients: 'Geen ingrediënten opgegeven.',

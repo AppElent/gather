@@ -264,7 +264,13 @@ export function PickSheet({
                   title={recipe.title}
                   subtitle={clash ?? (facts.join(' · ') || undefined)}
                   subtitleTone={certainClash ? 'danger' : 'muted'}
-                  leading={<MealThumb imageUrl={recipe.imageUrl} quick={false} />}
+                  leading={
+                    <MealThumb
+                      imageUrl={recipe.imageUrl}
+                      quick={false}
+                      title={recipe.title}
+                    />
+                  }
                   onPress={() => choose({ recipeId: recipe._id })}
                 />
               )

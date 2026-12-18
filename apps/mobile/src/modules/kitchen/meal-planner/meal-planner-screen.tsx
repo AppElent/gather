@@ -621,6 +621,7 @@ export function MealPlannerScreen() {
             <MealThumb
               imageUrl={drag.meal.imageUrl}
               quick={!drag.meal.recipeId}
+              title={drag.meal.title}
             />
           )}
           <View style={styles.ghostText}>
@@ -957,7 +958,11 @@ function MealRow({
           accessibilityLabel={`${words.slots[meal.slot]}, ${meal.title}, ${meta}`}
           leading={
             bare ? undefined : (
-              <MealThumb imageUrl={meal.imageUrl} quick={!meal.recipeId} />
+              <MealThumb
+                imageUrl={meal.imageUrl}
+                quick={!meal.recipeId}
+                title={meal.title}
+              />
             )
           }
           chevron
