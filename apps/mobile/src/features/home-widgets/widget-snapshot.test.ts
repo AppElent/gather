@@ -6,7 +6,6 @@ import { homeSnapshot, type WidgetAnswer } from './widget-snapshot'
 
 const answer: WidgetAnswer = {
   version: 1,
-  timeZone: 'Europe/Amsterdam',
   days: [
     {
       date: '2026-12-18',
@@ -34,7 +33,7 @@ const answer: WidgetAnswer = {
 
 const input = {
   answer,
-  group: { slug: 'jansen', name: 'Familie Jansen' },
+  group: { slug: 'jansen', name: 'Familie Jansen', timeZone: 'Europe/Amsterdam' },
   groupCount: 1,
   locale: 'nl' as const,
   scheme: 'gather-dev',
@@ -73,4 +72,9 @@ test('carries no ids beyond its links, and names the Group only with two or more
   expect(one.days[0]?.dinner).toEqual({ title: 'Pasta pesto' })
   expect(homeSnapshot({ ...input, groupCount: 2 }).group.showName).toBe(true)
   expect(one).toMatchObject({ version: 1, locale: 'nl', fetchedAt: input.fetchedAt, timeZone: 'Europe/Amsterdam' })
+})
+
+test('a Group with no zone counts its day in the phone’s, as useGroupToday does', () => {
+  const snapshot = homeSnapshot({ ...input, group: { slug: 'jansen', name: 'Familie Jansen' } })
+  expect(snapshot.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone)
 })

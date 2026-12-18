@@ -13,6 +13,7 @@ import {
   type NotificationTarget,
   notificationPath,
 } from '@gather/core/notifications'
+import { deviceTimeZone } from '@gather/core/time-zones'
 import type { FunctionReturnType } from 'convex/server'
 
 import type { api } from '../../convex/api'
@@ -26,7 +27,11 @@ export const HOME_SNAPSHOT_VERSION = 1
 
 export interface HomeSnapshotInput {
   answer: WidgetAnswer
-  group: { slug: string; name: string }
+  /**
+   * The Group's zone, absent for the phone's own: the zone `useGroupToday`
+   * counts the day in, so the widget's "today" is the snapshot's.
+   */
+  group: { slug: string; name: string; timeZone?: string }
   /** How many Groups the Member is in: the name shows only with two or more. */
   groupCount: number
   locale: Locale
@@ -50,7 +55,7 @@ export function homeSnapshot({
     version: HOME_SNAPSHOT_VERSION,
     fetchedAt,
     locale,
-    timeZone: answer.timeZone,
+    timeZone: group.timeZone ?? deviceTimeZone(),
     group: { name: group.name, showName: groupCount > 1 },
     days: answer.days.map((day) => ({
       date: day.date,

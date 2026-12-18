@@ -67,7 +67,6 @@ const dayOutput = v.object({
 const snapshotOutput = v.union(
   v.object({
     version: v.number(),
-    timeZone: v.string(),
     days: v.array(dayOutput),
     groceries: v.union(
       v.object({
@@ -185,7 +184,6 @@ export const snapshot = query({
     const open = list ? await onGroceryList(ctx, list, today) : []
     return {
       version: WIDGET_SNAPSHOT_VERSION,
-      timeZone: group.timeZone ?? 'Europe/Amsterdam',
       days,
       groceries: list
         ? {

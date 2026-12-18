@@ -63,7 +63,6 @@ describe('widgets.snapshot', () => {
     const { t, today, tomorrow, recipe } = await seed()
     const answer = await t.withIdentity(alice).query(api.widgets.snapshot, { groupSlug: 'jansen', today })
 
-    expect(answer?.timeZone).toBe(ZONE)
     expect(answer?.days.map((day) => day.date)).toEqual([today, tomorrow])
     const [first, second] = answer?.days ?? []
     expect(first?.events).toEqual([

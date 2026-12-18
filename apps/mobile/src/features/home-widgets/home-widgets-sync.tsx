@@ -11,7 +11,7 @@
  *
  * Mounted inside `GroupProvider`, so there always is a Current Group.
  */
-import { useConvexConnectionState } from 'convex/react'
+import { useConvexAuth, useConvexConnectionState } from 'convex/react'
 import Constants from 'expo-constants'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
@@ -70,11 +70,15 @@ function Sync() {
     () => readPreference(lastGroceryListKey(group.slug)) ?? undefined,
     [group.slug, comings],
   )
-  const answer = useLiveQuery(api.widgets.snapshot, {
-    groupSlug: group.slug,
-    today,
-    groceryListId,
-  })
+  // While a token is recovered, Convex would answer as nobody: the null
+  // that clears the widgets is kept for a real refusal (as `GroupProvider`).
+  const { isAuthenticated } = useConvexAuth()
+  const answer = useLiveQuery(
+    api.widgets.snapshot,
+    isAuthenticated
+      ? { groupSlug: group.slug, today, groceryListId }
+      : 'skip',
+  )
 
   // Another Group's day never stays up while this one's is on its way.
   useEffect(() => {
