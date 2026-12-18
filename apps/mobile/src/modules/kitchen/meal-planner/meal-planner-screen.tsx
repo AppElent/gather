@@ -60,6 +60,7 @@ import { isAccessibilityTextSize } from '../../../ui/text-scale'
 import { useUndoToast } from '../../../ui/undo-toast'
 import { WashHeader } from '../../../ui/wash-header'
 import { type ModulePath, moduleHref } from '../../moduleDestination'
+import { useDayLink } from './day-link'
 import { MealGroceriesSheet } from './meal-groceries-sheet'
 import { MealSheet } from './meal-sheet'
 import { EmptyThumb, GroceriesPill, MealThumb, MemberCoins } from './parts'
@@ -153,14 +154,10 @@ export function MealPlannerScreen() {
   const { day, meal } = useLocalSearchParams<{ day?: string; meal?: string }>()
   const openDay = typeof day === 'string' && parseIsoDate(day) ? day : undefined
   const [weekStart, setWeekStart] = useGroupWeek(openDay)
-  const pendingDay = useRef(openDay)
   const [seenDay, setSeenDay] = useState(openDay)
   if (seenDay !== openDay) {
     setSeenDay(openDay)
-    if (openDay) {
-      pendingDay.current = openDay
-      setWeekStart(mondayStart(openDay))
-    }
+    if (openDay) setWeekStart(mondayStart(openDay))
   }
   const contentTop = useRef(0)
   const [sheet, setSheet] = useState<Sheet | null>(null)
@@ -239,6 +236,8 @@ export function MealPlannerScreen() {
   const rootRef = useRef<HostInstance>(null)
   const scrollRef = useRef<ScrollView>(null)
   const revealed = useRef(false)
+  // The list's offset once it has scrolled; none yet on a fresh open.
+  const scrollY = useRef<number | null>(null)
   const revealDay = () => {
     const day = reveal.current
     if (!day) return
@@ -258,6 +257,15 @@ export function MealPlannerScreen() {
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: the header's height arriving is the trigger
   useEffect(revealDay, [headerHeight])
+  const dayLayout = useDayLink(openDay, weekStart, ({ y, height }) => {
+    const top = contentTop.current + y
+    reveal.current = { top, bottom: top + height }
+    // A day in view at rest needs no jump when the list rests, and a jump
+    // back to rest when the reader had scrolled away (APP-1880).
+    const y0 = scrollY.current
+    revealed.current = y0 !== null && Math.abs(y0 + restInset.current) > 1
+    revealDay()
+  })
   const dayRefs = useRef(new Map<string, HostInstance | null>())
   const rowRefs = useRef(new Map<string, HostInstance | null>())
   const lift = useRef(new Animated.Value(0)).current
@@ -501,6 +509,7 @@ export function MealPlannerScreen() {
           scrollToOverflowEnabled
           scrollEventThrottle={16}
           onScroll={(event) => {
+            scrollY.current = event.nativeEvent.contentOffset.y
             const target = settling.current
             if (target === null) return
             settling.current = null
@@ -633,12 +642,8 @@ export function MealPlannerScreen() {
                     }}
                     collapsable={false}
                     onLayout={(event) => {
-                      if (pendingDay.current !== date) return
-                      pendingDay.current = undefined
                       const { y, height } = event.nativeEvent.layout
-                      const top = contentTop.current + y
-                      reveal.current = { top, bottom: top + height }
-                      revealDay()
+                      dayLayout(date, { y, height })
                     }}
                   >
                     <Day
