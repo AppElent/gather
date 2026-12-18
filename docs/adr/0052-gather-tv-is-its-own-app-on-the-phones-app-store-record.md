@@ -1,7 +1,7 @@
 ---
 type: decision
-description: Read before changing the Apple TV app's dependencies, bundle ID or EAS profiles, or moving the phone to a newer Expo patch.
-version: 1.1.0
+description: Read before changing the Apple TV app's dependencies, bundle ID or EAS profiles, or moving either app to a newer Expo patch.
+version: 1.2.0
 status: accepted
 date: 2026-11-24
 ---
@@ -28,22 +28,27 @@ One bundle ID on two platforms makes the TV app a tvOS version on the iPhone
 app's App Store record: one listing, one purchase, one set of users. It cannot
 be moved to a record of its own once shipped.
 
-The TV app stays one Expo patch ahead of the phone: `expo` 58.0.22, exactly.
-Xcode 27.2 crashes compiling `expo-modules-core` 58.0.28 for tvOS; 58.0.29 and
-later hold the fix. A `pnpm patch` was rejected: it applies to every workspace
-package that resolves 58.0.28, and pnpm puts the patch hash in the directory
-name, so it would change the phone's native input and fingerprint (ADR-0029).
+Both apps use the same Expo versions (`expo` ~58.1.3 since APP-857, December
+2026), so pnpm resolves one version of each Expo package. Upgrade them in one pull
+request. A TV-only bump can hand the phone a newer auto-installed peer, as
+`@expo/log-box` did, and move its fingerprint (ADR-0029).
 
-`@expo/log-box` is pinned to 58.0.13 for the whole workspace. It is an
-auto-installed peer of the phone's `expo-router`, and pnpm gives the phone the
-newest copy in the graph, so the TV's newer copy moved the phone's fingerprint.
+Only React Native may differ, by a patch: the phone follows Expo's recommended
+version (0.88.2) and the TV the fork's newest release for that minor
+(0.88.1-0), so the TV excludes `react-native` from `expo install --check`.
+pnpm shares a package that names only `expo` as a peer, and the shared copy
+brings the phone's `react-native` into the TV app. `packageExtensions` in
+`pnpm-workspace.yaml` gives those packages an optional `react-native` peer, and
+`scripts/tv-isolation.test.ts` fails when a new one needs it.
+
+Until December 2026 the TV ran one Expo patch ahead, with `@expo/log-box`
+pinned, because Xcode 27.2 crashed compiling `expo-modules-core` 58.0.28 for
+tvOS. 58.0.29 and later hold the fix.
 
 ## Consequences
 
-- The phone keeps its runtime version, and its installed builds keep taking
-  updates.
-- When the phone moves to `expo` 58.0.22 or later, align both apps and remove
-  the `@expo/log-box` override.
+- An Expo upgrade changes both apps' runtime versions, so both need a new native
+  build before they take updates again.
 - The TV app has its own EAS project, `@appelent/gather-tv`, with its own update
   URL, channels and remote build number (Eric, 25 November 2026, APP-860).
   expo-updates reports tvOS as `ios`, so in the phone's project only the channel
@@ -52,7 +57,7 @@ newest copy in the graph, so the TV's newer copy moved the phone's fingerprint.
 ## Enforcement
 
 `scripts/tv-isolation.test.ts` reads the lockfile: the phone resolves stock
-`react-native` 0.88.1 and the TV resolves the fork. It also checks that the TV
+`react-native` 0.88.2 and the TV resolves the fork. It also checks that the TV
 app's EAS project and update URL differ from the phone's. The `Mobile runtime`
 workflow compares the phone's fingerprint on every pull request that touches the
 lockfile, but it is informational: read its comment before merging.

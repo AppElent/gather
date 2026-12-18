@@ -52,11 +52,6 @@ overrides:
   # ^1.9.18: with 1.9.19 still inside minimumReleaseAge, a range left 1.9.15 in
   # place. Remove once the lockfile resolves solid-js >=1.9.18 without this entry.
   "solid-js@<1.9.18": "1.9.18"
-  # APP-643, ADR-0052: @expo/log-box is an auto-installed peer of the phone's
-  # expo-router, and pnpm would give the phone the newer copy that apps/tv's expo
-  # 58.0.22 asks for, which moves the phone's runtime fingerprint. 58.0.14 only
-  # drops an unused Android dependency. Remove when the phone's expo is >=58.0.22.
-  "@expo/log-box": "58.0.13"
   # APP-740: @tailwindcss/typography pins 6.0.10 exactly (Dependabot alert 163).
   # Remove once it depends on >=6.1.5.
   "postcss-selector-parser@<6.1.5": "^6.1.5"
@@ -108,6 +103,22 @@ packageExtensions:
   "@clerk/expo@^4.10.1":
     dependencies:
       "@expo/config-plugins": "~58.0.11"
+  # These name only expo as a peer, so once both apps use the same expo version
+  # pnpm shares one copy and the Apple TV app gets the phone's react-native through
+  # it (APP-857). The optional peer gives each app its own copy. Retire this when
+  # both apps use the same react-native or these packages declare the peer.
+  "@expo/metro-config": &react-native-peer
+    peerDependencies:
+      react-native: "*"
+    peerDependenciesMeta:
+      react-native:
+        optional: true
+  expo-dev-menu-interface: *react-native-peer
+  expo-keep-awake: *react-native-peer
+  expo-localization: *react-native-peer
+  expo-manifests: *react-native-peer
+  expo-secure-store: *react-native-peer
+  expo-updates-interface: *react-native-peer
 
 # pnpm truncates the names of directories inside node_modules/.pnpm, and the
 # default length is platform-dependent: 60 on Windows (MAX_PATH), 120 on Linux
