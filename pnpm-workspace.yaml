@@ -95,6 +95,11 @@ overrides:
   # inside major 3. The app never calls jspdf's .html(), the only path that loads
   # dompurify. Remove once jspdf depends on dompurify >=3.5.0.
   "dompurify@>=3 <3.5.0": "^3.5.0"
+  # APP-1807: security floor for Dependabot alert 237 (medium,
+  # GHSA-rfgr-cjwv-66j6): semver >=7.0.0 <7.8.6 can spend excessive CPU on a
+  # crafted range. eas-cli 27.11.0 pins 7.5.4 and @expo/eas-json 27.11.0 pins
+  # 7.5.2; 7.8.6 keeps the same API. Remove once neither resolves below 7.8.6.
+  "semver@>=7 <7.8.6": "^7.8.6"
 
 # @clerk/expo's config plugin imports @expo/config-plugins at runtime but only
 # declares it as a devDependency. EAS loads the plugin without pnpm's NODE_PATH
