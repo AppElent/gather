@@ -21,10 +21,13 @@ export type Pot = NonNullable<FunctionReturnType<typeof api.pots.get>>
 export function PotSettleDialog({
   pot,
   groupSlug,
+  note,
   onClose,
 }: {
   pot: Pot
   groupSlug: string
+  /** Why Settle up opened, when Close pot sent the Member here. */
+  note?: string
   onClose: () => void
 }) {
   const { locale, messages } = useI18n()
@@ -89,6 +92,7 @@ export function PotSettleDialog({
       }
     >
       <div className="grid gap-4">
+        {note ? <p className="m-0 text-body font-semibold">{note}</p> : null}
         <p className="m-0 text-body text-[var(--muted)]">
           {pot.transfers.length === 0
             ? words.nothingToSettle

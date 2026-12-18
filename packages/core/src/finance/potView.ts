@@ -182,6 +182,17 @@ export function receiptFields(reading: ReceiptReading): ReceiptField[] {
 }
 
 /**
+ * The suggestions ticked when the "found" sheet opens. "other" is what the
+ * reader answers when it could not tell the category, so it starts unticked:
+ * Use these never replaces a category the Member picked with a guess.
+ */
+export function receiptFieldsTicked(reading: ReceiptReading): ReceiptField[] {
+  return receiptFields(reading).filter(
+    (field) => field !== 'category' || reading.category !== 'other',
+  )
+}
+
+/**
  * The form values the ticked suggestions fill in. An unticked one, or one the
  * receipt did not show, changes nothing: the Member confirms every field.
  */

@@ -376,6 +376,7 @@ function WhereItWent({
               {months.total !== null ? (
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityState={{ expanded: allMonths }}
                   onPress={() => setAllMonths((shown) => !shown)}
                   hitSlop={12}
                   testID="pot-where-months"

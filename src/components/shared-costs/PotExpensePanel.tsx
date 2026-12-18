@@ -8,6 +8,7 @@ import {
   type ReceiptField,
   type ReceiptReading,
   receiptFields,
+  receiptFieldsTicked,
   type SplitDraft,
 } from '@gather/core/finance'
 import { useAction, useMutation } from 'convex/react'
@@ -341,6 +342,9 @@ export function PotExpensePanel({
               placeholder={words.descriptionPlaceholder}
               autoComplete="off"
               aria-invalid={error === finances.errors.name}
+              aria-describedby={
+                error === finances.errors.name ? `${formId}-error` : undefined
+              }
               className={field}
             />
           </label>
@@ -563,6 +567,7 @@ export function PotExpensePanel({
 
         {error ? (
           <p
+            id={`${formId}-error`}
             role="alert"
             className="m-0 text-footnote font-semibold text-[var(--danger)]"
           >
@@ -660,7 +665,9 @@ function ReceiptFoundDialog({
   const words = messages.finances.pots
   const money = useMoney()
   const fields = receiptFields(reading)
-  const [ticked, setTicked] = useState<Set<ReceiptField>>(() => new Set(fields))
+  const [ticked, setTicked] = useState<Set<ReceiptField>>(
+    () => new Set(receiptFieldsTicked(reading)),
+  )
   const [category, setCategory] = useState<PotCategory>(
     reading.category ?? 'other',
   )

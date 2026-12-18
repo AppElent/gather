@@ -589,10 +589,7 @@ export const finances = {
       missingTitle: 'Not found',
       expenseMissing: 'This expense is not in this pot.',
       backToPots: 'Back to Shared costs',
-      settledError: 'This has already been settled.',
       closed: 'Closed',
-      noReceipt: 'No receipt',
-      addReceipt: 'Add receipt',
       receiptSaved: 'A receipt is saved with this expense. Open the expense on your phone to see it.',
     },
     historyFoot:

@@ -5,6 +5,7 @@ import {
   byDate,
   draftResult,
   receiptFields,
+  receiptFieldsTicked,
   type SplitDraft,
   shortLink,
   spendMonthsShown,
@@ -184,6 +185,13 @@ describe('receipt suggestions (APP-326)', () => {
     expect(applyReceipt(withCategory, new Set(['shop']), 'en')).toEqual({
       description: 'Albert Heijn Den Burg',
     })
+  })
+
+  it('starts a guessed "other" category unticked, so it never replaces a picked one', () => {
+    expect(
+      receiptFieldsTicked({ amountCents: 1250, category: 'other' }),
+    ).toEqual(['amount'])
+    expect(receiptFieldsTicked({ category: 'stay' })).toEqual(['category'])
   })
 })
 

@@ -505,10 +505,7 @@ export const finances = {
       missingTitle: 'Niet gevonden',
       expenseMissing: 'Deze uitgave staat niet in deze pot.',
       backToPots: 'Terug naar Kosten delen',
-      settledError: 'Dit is al verrekend.',
       closed: 'Gesloten',
-      noReceipt: 'Geen bon',
-      addReceipt: 'Bon toevoegen',
       receiptSaved: 'Bij deze uitgave is een bon bewaard. Open de uitgave op je telefoon om hem te zien.',
     },
     historyFoot:

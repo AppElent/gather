@@ -117,7 +117,9 @@ function LoadedPot({
   const close = useMutation(api.pots.close)
   const reopen = useMutation(api.pots.reopen)
   const remove = useMutation(api.pots.remove)
-  const [sheet, setSheet] = useState<'settle' | 'history' | null>(null)
+  const [sheet, setSheet] = useState<
+    'settle' | 'settle-first' | 'history' | null
+  >(null)
   const guardedClose = useRef<(() => void) | null>(null)
 
   const closed = pot.status === 'closed'
@@ -153,22 +155,14 @@ function LoadedPot({
     ...pot.participants.map((p) => Math.abs(p.balanceCents)),
   )
 
+  // Closing is undone by Reopen, so it asks nothing. A pot that is not
+  // square opens Settle up instead, with the reason on top.
   function askClose() {
     if (!allZero) {
-      confirm({
-        title: words.closePot,
-        body: words.web.closeBlocked,
-        confirmLabel: words.settleUp,
-        run: () => setSheet('settle'),
-      })
+      setSheet('settle-first')
       return
     }
-    confirm({
-      title: words.closePot,
-      body: words.closeFoot,
-      confirmLabel: words.closePot,
-      run: () => close({ groupSlug: group.slug, potId: pot._id }),
-    })
+    void close({ groupSlug: group.slug, potId: pot._id })
   }
 
   function askDelete() {
@@ -280,7 +274,11 @@ function LoadedPot({
         kind={closed ? 'nothing-for-you' : 'nothing-yet'}
         title={words.noExpenses}
         tile={{ group: 'money', icon: 'PiggyBank' }}
-        action={{ label: words.addExpense, onClick: () => openExpense('new') }}
+        action={
+          closed
+            ? undefined
+            : { label: words.addExpense, onClick: () => openExpense('new') }
+        }
       />
     ) : (
       <>
@@ -468,10 +466,11 @@ function LoadedPot({
         onCloseRecord={requestClose}
         bare={open === undefined}
       />
-      {sheet === 'settle' ? (
+      {sheet === 'settle' || sheet === 'settle-first' ? (
         <PotSettleDialog
           pot={pot}
           groupSlug={group.slug}
+          note={sheet === 'settle-first' ? words.web.closeBlocked : undefined}
           onClose={() => setSheet(null)}
         />
       ) : null}

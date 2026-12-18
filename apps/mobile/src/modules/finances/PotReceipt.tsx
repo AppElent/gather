@@ -18,6 +18,7 @@ import {
   type ReceiptField,
   type ReceiptReading,
   receiptFields,
+  receiptFieldsTicked,
 } from '@gather/core/finance'
 import { useAction, useMutation } from 'convex/react'
 import { useState } from 'react'
@@ -95,7 +96,7 @@ export function PotReceipt({
           shop: result.shop,
           category: result.category,
         }
-        setTicked(new Set(receiptFields(reading)))
+        setTicked(new Set(receiptFieldsTicked(reading)))
         setAnswer({
           kind: 'read',
           reading,

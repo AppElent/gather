@@ -7,8 +7,9 @@
  * so this only keeps what is plausible and drops the rest: an amount that is
  * not a positive number of euros, a date that is not a real calendar day, a
  * shop name that is empty. A category is always answered: one the model left
- * out or made up is "other", the same default a new expense has. Nothing here is trusted as instructions; the text on
- * a receipt is data.
+ * out or made up is "other", which the apps show unticked so it never replaces
+ * a category the Member picked. Nothing here is trusted as instructions; the
+ * text on a receipt is data.
  */
 
 import { POT_CATEGORIES, type PotCategory } from '@gather/core/finance'

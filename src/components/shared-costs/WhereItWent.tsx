@@ -65,7 +65,7 @@ export function WhereItWent({
                 type="button"
                 aria-expanded={expanded}
                 onClick={() => setExpanded((open) => !open)}
-                className="justify-self-start rounded-[var(--radius-pill)] text-subhead font-semibold text-[var(--money-text)] underline-offset-2 hover:underline"
+                className="min-h-9 justify-self-start rounded-[var(--radius-pill)] text-subhead pointer-coarse:min-h-[var(--size-control-min)] font-semibold text-[var(--money-text)] underline-offset-2 hover:underline"
               >
                 {expanded
                   ? words.where.fewerMonths
