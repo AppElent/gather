@@ -486,7 +486,7 @@ export const FEATURES = defineFeatures([
     status: 'parity',
     platforms: ['web', 'mobile'],
     routes: {
-      web: ['_app/shared-costs'],
+      web: ['_app/shared-costs/**'],
       mobile: ['(app)/(tabs)/all/shared-costs/**'],
     },
   },

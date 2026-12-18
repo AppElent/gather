@@ -45,6 +45,11 @@ export interface ListDetailLayoutProps {
   wide?: 'list' | 'panel'
   /** The page's `max-w-*` utility. Replaces the default: two would conflict. */
   maxWidth?: string
+  /**
+   * Draws the panel on `ground` rather than as a `surface` card, for default
+   * content made of cards of its own (a pot's summary).
+   */
+  bare?: boolean
 }
 
 export function ListDetailLayout({
@@ -57,6 +62,7 @@ export function ListDetailLayout({
   width = 380,
   wide = 'list',
   maxWidth = 'max-w-6xl',
+  bare = false,
 }: ListDetailLayoutProps) {
   const listRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLElement>(null)
@@ -142,7 +148,7 @@ export function ListDetailLayout({
             ref={panelRef}
             tabIndex={-1}
             aria-label={panelLabel}
-            className={`min-w-0 rounded-[var(--radius-card)] bg-[var(--surface)] outline-none lg:sticky lg:top-5 lg:max-h-[calc(100dvh-40px)] lg:overflow-y-auto ${
+            className={`min-w-0 rounded-[var(--radius-card)] ${bare ? '' : 'bg-[var(--surface)]'} outline-none lg:sticky lg:top-5 lg:max-h-[calc(100dvh-40px)] lg:overflow-y-auto ${
               recordKey ? '' : 'max-lg:hidden'
             }`.trim()}
           >

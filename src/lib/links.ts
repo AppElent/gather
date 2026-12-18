@@ -67,6 +67,9 @@ export const ROUTES = {
 
   note: '/notes/$noteId',
 
+  pot: '/shared-costs/$potId',
+  splitOnce: '/shared-costs/split',
+
   mealPlannerSettings: '/meal-planner/settings',
   plannedMeal: '/meal-planner/meal/$mealId',
   mealProposal: '/meal-planner/proposal/$draftId',

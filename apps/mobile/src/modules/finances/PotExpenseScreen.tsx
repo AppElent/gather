@@ -12,10 +12,15 @@
 
 import { localIsoDate, localMidnight } from '@gather/core/civil-date'
 import {
+  applyReceipt,
+  centsToInput,
+  type DraftStatus,
+  draftResult,
   MAX_POT_SHARES,
   POT_CATEGORIES,
   type PotCategory,
   type PotSplitMode,
+  type SplitDraft,
 } from '@gather/core/finance'
 import { useMutation } from 'convex/react'
 import type { FunctionReturnType } from 'convex/server'
@@ -34,13 +39,6 @@ import { RADIUS, TABULAR, TYPE } from '../../theme/tokens'
 import { POT_CATEGORY_ICONS } from './icons'
 import { PotReceipt } from './PotReceipt'
 import { CheckRow } from './potUi'
-import {
-  applyReceipt,
-  centsToInput,
-  type DraftStatus,
-  draftResult,
-  type SplitDraft,
-} from './potView'
 import {
   Card,
   Chip,
@@ -270,6 +268,7 @@ function Editor({ pot, expense }: { pot: Pot; expense?: Expense }) {
             if (filled.date !== undefined) setDate(filled.date)
             if (filled.description !== undefined)
               setDescription(filled.description)
+            if (filled.category !== undefined) setCategory(filled.category)
           }}
         />
 

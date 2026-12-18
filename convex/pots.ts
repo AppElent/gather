@@ -45,6 +45,7 @@ import {
   postedSplit,
   potBalances,
   potCategoryForCost,
+  potSpend,
   potSplitProblem,
   settledBalances,
   splitPotExpense,
@@ -76,6 +77,7 @@ import {
   requireInGroup,
 } from './lib/groupAccess'
 import {
+  potCategoryValidator,
   potExpenseInputFields,
   potHistoryKindValidator,
 } from './lib/pots'
@@ -241,8 +243,9 @@ export const list = query({
 
 /**
  * One pot: its participants with their balances and payment links, its
- * expenses newest first, the transfers that would settle it, and the
- * settlements recorded so far.
+ * expenses newest first, the transfers that would settle it, the
+ * settlements recorded so far, and "Where it went" (`spend`, APP-1254), which
+ * counts expenses only.
  */
 export const get = query({
   args: { groupSlug: v.string(), potId: v.id('expensePots') },
@@ -275,6 +278,13 @@ export const get = query({
       closedAt: pot.closedAt ?? null,
       createdAt: pot.createdAt,
       totalCents: expenses.reduce((sum, e) => sum + e.amountCents, 0),
+      spend: potSpend(
+        expenses.map((e) => ({
+          amountCents: e.amountCents,
+          date: e.date,
+          category: e.category,
+        })),
+      ),
       myParticipantId:
         participants.find((p) => p.party.userId === user._id)?._id ?? null,
       participants: participants.map((p) => ({
@@ -1088,6 +1098,7 @@ const readReceiptResult = v.union(
     amountCents: v.optional(v.number()),
     date: v.optional(v.string()),
     shop: v.optional(v.string()),
+    category: potCategoryValidator,
   }),
   v.object({ status: v.literal('limit'), limit: v.number() }),
   v.object({ status: v.literal('unreadable') }),
@@ -1095,8 +1106,8 @@ const readReceiptResult = v.union(
 
 /**
  * "Read receipt": one AI call, counted against the person's daily cap, that
- * reads the total, date and shop off the photo. Suggestions only: nothing is
- * written. Without an answer, or with nothing usable in it, the Member fills
+ * reads the total, date, shop and category off the photo. Suggestions only:
+ * nothing is written. Without an answer, or with nothing usable in it, the Member fills
  * the expense in themselves ("Kon de bon niet lezen").
  */
 export const readReceipt = action({
@@ -1127,6 +1138,7 @@ export const readReceipt = action({
       },
       apiKey,
     )
+    // A category alone is not a reading: it is always answered.
     if (
       !reading ||
       (reading.amountCents === undefined &&

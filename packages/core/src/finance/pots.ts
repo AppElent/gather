@@ -326,3 +326,54 @@ export function paymentLinkOrNull(text: string): string | null {
   if (link.length === 0 || link.length > MAX_PAYMENT_LINK) return null
   return PAYMENT_LINK.test(link) ? link : null
 }
+
+/** What "Where it went" needs of an expense. Settlements are never expenses. */
+export interface PotSpendExpense {
+  amountCents: Cents
+  /** `YYYY-MM-DD`. */
+  date: string
+  category: PotCategory
+}
+
+/** One bar of "Where it went": a category or a month and what went to it. */
+export interface PotSpendBar<K extends string> {
+  key: K
+  cents: Cents
+}
+
+/**
+ * "Where it went" (APP-1254): a pot's spend per category, largest first, and
+ * per month, newest first. Only expenses count: a settlement moves money
+ * between people and is never spend, so callers pass the expenses alone.
+ *
+ * A category nobody spent on is left out. `months` is empty when every expense
+ * falls in one month, because one bar says nothing the total does not.
+ */
+export function potSpend(expenses: readonly PotSpendExpense[]): {
+  categories: PotSpendBar<PotCategory>[]
+  months: PotSpendBar<string>[]
+} {
+  const byCategory = new Map<PotCategory, Cents>()
+  const byMonth = new Map<string, Cents>()
+  for (const expense of expenses) {
+    byCategory.set(
+      expense.category,
+      (byCategory.get(expense.category) ?? 0) + expense.amountCents,
+    )
+    const month = expense.date.slice(0, 7)
+    byMonth.set(month, (byMonth.get(month) ?? 0) + expense.amountCents)
+  }
+  const categories = POT_CATEGORIES.filter(
+    (category) => (byCategory.get(category) ?? 0) > 0,
+  )
+    .map((key) => ({ key, cents: byCategory.get(key) ?? 0 }))
+    // Stable: equal amounts keep the order of POT_CATEGORIES.
+    .sort((a, b) => b.cents - a.cents)
+  const months =
+    byMonth.size < 2
+      ? []
+      : [...byMonth]
+          .map(([key, cents]) => ({ key, cents }))
+          .sort((a, b) => b.key.localeCompare(a.key))
+  return { categories, months }
+}

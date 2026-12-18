@@ -101,7 +101,7 @@ export function SaveDialog({
           </p>
         ) : null}
         <p className="m-0 text-footnote text-[var(--muted)]">
-          {words.immutable}
+          {words.keptAsPot}
         </p>
       </form>
     </Dialog>

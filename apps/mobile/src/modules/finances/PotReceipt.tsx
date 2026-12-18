@@ -1,7 +1,9 @@
 /**
  * The receipt on a pot's expense (APP-326, artboards B1–B2): one photo, from
  * the camera or the library, and "Read receipt", which asks the AI once (one
- * request against the daily cap) for the amount, the date and the shop.
+ * request against the daily cap) for the amount, the date, the shop and the
+ * category (APP-1254). The category is a suggestion like the others, with a
+ * "Change" menu to pick another before it is used.
  *
  * What it read opens as suggestions in a sheet, each with a tick. Nothing
  * reaches the form until the Member taps "Use these", and only what is ticked
@@ -9,23 +11,26 @@
  * other, so the Member can still change every field before Save.
  */
 
+import { MenuView } from '@expo/ui/community/menu'
+import {
+  POT_CATEGORIES,
+  type PotCategory,
+  type ReceiptField,
+  type ReceiptReading,
+  receiptFields,
+} from '@gather/core/finance'
 import { useAction, useMutation } from 'convex/react'
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-
 import { NativeSheet } from '../../components/NativeSheet'
 import { PhotoField } from '../../components/PhotoField'
 import { api, type Id } from '../../convex/api'
 import { useConvexToken } from '../../convex/ClerkConvexAuth'
+import { haptics } from '../../feedback/haptics'
 import { fmt } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, TYPE } from '../../theme/tokens'
 import { CheckRow } from './potUi'
-import {
-  type ReceiptField,
-  type ReceiptReading,
-  receiptFields,
-} from './potView'
 import { Card, Notice, PrimaryButton, useMoneyTokens } from './ui'
 import { useFinances } from './useFinances'
 
@@ -88,6 +93,7 @@ export function PotReceipt({
           amountCents: result.amountCents,
           date: result.date,
           shop: result.shop,
+          category: result.category,
         }
         setTicked(new Set(receiptFields(reading)))
         setAnswer({
@@ -117,6 +123,16 @@ export function PotReceipt({
     })
   }
 
+  function pickCategory(category: PotCategory) {
+    setAnswer((current) =>
+      current.kind === 'read'
+        ? { ...current, reading: { ...current.reading, category } }
+        : current,
+    )
+    // Choosing one means using it.
+    setTicked((current) => new Set(current).add('category'))
+  }
+
   const Sparkle = UI_ICONS.Spark
   const reading = answer.kind === 'reading'
   const canRead = Boolean(target) && !uploading && !disabled && !reading
@@ -131,7 +147,9 @@ export function PotReceipt({
               ? format.money(answer.reading.amountCents ?? 0)
               : field === 'date'
                 ? format.date(answer.reading.date ?? '')
-                : (answer.reading.shop ?? ''),
+                : field === 'category'
+                  ? text.pots.categories[answer.reading.category ?? 'other']
+                  : (answer.reading.shop ?? ''),
         }))
       : []
 
@@ -236,6 +254,14 @@ export function PotReceipt({
                 checked={ticked.has(row.field)}
                 onToggle={() => toggle(row.field)}
                 toggleLabel={fmt(words.use, { what: row.label })}
+                trailing={
+                  row.field === 'category' && answer.kind === 'read' ? (
+                    <CategoryMenu
+                      value={answer.reading.category ?? 'other'}
+                      onChange={pickCategory}
+                    />
+                  ) : undefined
+                }
                 last={index === rows.length - 1}
               />
             ))}
@@ -249,7 +275,63 @@ export function PotReceipt({
   )
 }
 
+/**
+ * "Change": the platform menu of categories, opened by a tap, the current one
+ * marked. The menu's iOS host sizes itself to this small label.
+ */
+function CategoryMenu({
+  value,
+  onChange,
+}: {
+  value: PotCategory
+  onChange: (category: PotCategory) => void
+}) {
+  const tokens = useMoneyTokens()
+  const { text } = useFinances()
+  const words = text.pots.receipt
+  return (
+    <MenuView
+      testID="pot-receipt-category-menu"
+      title={words.category}
+      shouldOpenOnLongPress={false}
+      onOpenMenu={() => haptics.menuOpened()}
+      actions={POT_CATEGORIES.map((category) => ({
+        id: category,
+        title: text.pots.categories[category],
+        state: value === category ? ('on' as const) : ('off' as const),
+      }))}
+      onPressAction={({ nativeEvent }) => {
+        const picked = POT_CATEGORIES.find(
+          (category) => category === nativeEvent.event,
+        )
+        if (picked) onChange(picked)
+      }}
+    >
+      <View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={words.changeCategory}
+        testID="pot-receipt-category-change"
+        style={styles.change}
+      >
+        <Text style={[styles.changeLabel, { color: tokens.accentText }]}>
+          {words.change}
+        </Text>
+        <UI_ICONS.ChevronDown size={16} color={tokens.accentText} />
+      </View>
+    </MenuView>
+  )
+}
+
 const styles = StyleSheet.create({
+  change: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 44,
+    paddingLeft: 12,
+  },
+  changeLabel: { ...TYPE.bodyStrong },
   wrap: { gap: 8 },
   read: {
     alignSelf: 'flex-start',

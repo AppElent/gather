@@ -1,21 +1,22 @@
 /**
  * The words and the live result of a pot's screens, kept out of the
- * components so they can be tested without rendering one (APP-324).
+ * components so they can be tested without rendering one (APP-324), and
+ * shared by the phone and the web (APP-1254).
  *
  * The maths itself is `@gather/core/finance`; this only decides what the
  * editor sends and what a row says about it.
  */
 
+import { fmt } from '../i18n'
+import { parseCents } from './money'
 import {
   exactRemainder,
+  type PotCategory,
   type PotSplitMode,
   type PotSplitPart,
-  parseCents,
   potSplitProblem,
   splitPotExpense,
-} from '@gather/core/finance'
-
-import { fmt } from '@gather/core/i18n'
+} from './pots'
 
 interface SplitWords {
   equallyOver: string
@@ -157,14 +158,18 @@ export function shortLink(link: string): string {
   return bare.length <= 28 ? bare : `${bare.slice(0, 20)}…${bare.slice(-4)}`
 }
 
-/** What "Read receipt" answered (APP-326): each field only when it was read. */
+/**
+ * What "Read receipt" answered (APP-326): each field only when it was read.
+ * The server always answers a category (APP-1254), "other" when unsure.
+ */
 export interface ReceiptReading {
   amountCents?: number
   date?: string
   shop?: string
+  category?: PotCategory
 }
 
-export type ReceiptField = 'amount' | 'date' | 'shop'
+export type ReceiptField = 'amount' | 'date' | 'shop' | 'category'
 
 /** The fields a reading has, in the order the sheet lists them. */
 export function receiptFields(reading: ReceiptReading): ReceiptField[] {
@@ -172,6 +177,7 @@ export function receiptFields(reading: ReceiptReading): ReceiptField[] {
   if (reading.amountCents !== undefined) fields.push('amount')
   if (reading.date !== undefined) fields.push('date')
   if (reading.shop !== undefined) fields.push('shop')
+  if (reading.category !== undefined) fields.push('category')
   return fields
 }
 
@@ -183,7 +189,12 @@ export function applyReceipt(
   reading: ReceiptReading,
   ticked: ReadonlySet<ReceiptField>,
   locale: string,
-): { amount?: string; date?: string; description?: string } {
+): {
+  amount?: string
+  date?: string
+  description?: string
+  category?: PotCategory
+} {
   return {
     ...(ticked.has('amount') && reading.amountCents !== undefined
       ? { amount: centsToInput(reading.amountCents, locale) }
@@ -194,5 +205,30 @@ export function applyReceipt(
     ...(ticked.has('shop') && reading.shop !== undefined
       ? { description: reading.shop }
       : {}),
+    ...(ticked.has('category') && reading.category !== undefined
+      ? { category: reading.category }
+      : {}),
+  }
+}
+
+/** How many months "Where it went" shows before "Show all {count} months". */
+export const SPEND_MONTHS_SHOWN = 6
+
+/**
+ * The months "Where it went" lists (APP-1254): the newest six, or all of them
+ * once expanded, and how many there are when some are hidden (the count on
+ * "Show all"). `months` comes newest first from the server. `largestCents` is
+ * the largest of every month, not only the ones shown, so a bar keeps its
+ * width when the list expands.
+ */
+export function spendMonthsShown<M extends { cents: number }>(
+  months: readonly M[],
+  expanded: boolean,
+): { shown: M[]; total: number | null; largestCents: number } {
+  const folds = months.length > SPEND_MONTHS_SHOWN
+  return {
+    shown: folds && !expanded ? months.slice(0, SPEND_MONTHS_SHOWN) : [...months],
+    total: folds ? months.length : null,
+    largestCents: Math.max(0, ...months.map((month) => month.cents)),
   }
 }

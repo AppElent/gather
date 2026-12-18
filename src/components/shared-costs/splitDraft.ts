@@ -3,7 +3,8 @@
  *
  * The arithmetic is `@gather/core/finance`'s, shared with the phone; here is
  * only the draft around it. It lives in component state and nowhere else: not
- * in the URL, not in storage (ADR-0025).
+ * in the URL, not in storage (ADR-0025). Saving keeps it as a closed pot
+ * (`pots.saveSplit`, APP-328).
  */
 
 import {
@@ -16,11 +17,9 @@ import {
 } from '@gather/core/finance'
 import type { FunctionArgs } from 'convex/server'
 import type { api } from '../../../convex/_generated/api'
-import type { Doc, Id } from '../../../convex/_generated/dataModel'
+import type { Id } from '../../../convex/_generated/dataModel'
 
-export type SavedSplit = Doc<'splitScenarios'>
-type SaveArgs = FunctionArgs<typeof api.splitScenarios.save>
-type Party = SavedSplit['participants'][number]
+type SaveArgs = FunctionArgs<typeof api.pots.saveSplit>
 
 /** Someone a split can be about: a Member, or a name a saved split kept. */
 export interface Person {
@@ -163,7 +162,7 @@ export function savePayload(
   outcome: Outcome,
   people: readonly Person[],
 ): SaveArgs {
-  const party = (id: string): Party => {
+  const party = (id: string): SaveArgs['participants'][number] => {
     const person = people.find((each) => each.id === id)
     return { userId: person?.userId, name: person?.name ?? '' }
   }
@@ -188,62 +187,5 @@ export function savePayload(
       amountCents: transfer.amountCents,
     })),
     totalCents: result.totalCents,
-  }
-}
-
-/**
- * A saved split's inputs, back in the calculator. Somebody who has left keeps
- * their part under the name the split kept, so the figures do not change.
- */
-export function duplicateOf(
-  split: SavedSplit,
-  members: readonly Person[],
-  locale: string,
-): SplitDraft {
-  const names: Record<string, string> = {}
-  const name = (id: string, party: Party) => {
-    names[id] = party.name
-    return id
-  }
-  /**
-   * Leaving the Group takes the id off a party and keeps the name, so two who
-   * left can share one: `participants` and `owed` list the same people in the
-   * same order, and a repeat is told apart by its turn.
-   */
-  const idsOf = (parties: readonly Party[]): string[] => {
-    const turns = new Map<string, number>()
-    return parties.map((party) => {
-      const id = idOf(party)
-      const turn = (turns.get(id) ?? 0) + 1
-      turns.set(id, turn)
-      return name(turn === 1 ? id : `${id}#${turn}`, party)
-    })
-  }
-  const idOf = (party: Party): string =>
-    members.find((each) => party.userId && each.userId === party.userId)?.id ??
-    `former:${party.userId ?? party.name}`
-
-  const participantIds = idsOf(split.participants)
-  const owedIds = idsOf(split.owed.map((owed) => owed.party))
-  return {
-    what: split.name,
-    payments: split.payments.map((payment, index) => ({
-      key: index + 1,
-      personId: name(idOf(payment.party), payment.party),
-      amountCents: payment.amountCents,
-      label: payment.label,
-    })),
-    participantIds,
-    mode: split.mode,
-    customAmounts:
-      split.mode === 'custom'
-        ? Object.fromEntries(
-            split.owed.map((owed, index) => [
-              owedIds[index],
-              amountText(owed.amountCents, locale),
-            ]),
-          )
-        : {},
-    names,
   }
 }

@@ -398,7 +398,7 @@ export const finances = {
     expenses: { one: '{count} expense', other: '{count} expenses' },
     notIn: 'You are not in it',
     splitOnce: 'Split once',
-    splitOnceSub: 'Maths without a pot, as before',
+    splitOnceSub: 'Maths without a pot. Save it and it becomes a closed pot.',
     emptyTitle: 'No pots yet',
     emptyBody:
       'Start a pot for a trip or for the household, and Gather keeps a running balance for everyone in it.',
@@ -492,6 +492,10 @@ export const finances = {
       unreadable: 'Could not read the receipt. Fill it in yourself.',
       limit: 'You have used today’s {limit} AI requests. Fill it in yourself, or read it tomorrow.',
       waiting: 'Waiting for the photo…',
+      /** The category the receipt suggests (APP-1254). */
+      category: 'Category',
+      change: 'Change',
+      changeCategory: 'Change the category',
     },
     historyEmpty: 'Nothing has happened in this pot yet.',
     /** `{by}` is who did it, `{what}` the expense, person or pot it was about. */
@@ -557,6 +561,40 @@ export const finances = {
     closeFoot: 'A closed pot moves to Closed and can always be reopened.',
     closedNotice: 'This pot is closed. Reopen it to change it.',
     reopenPot: 'Reopen pot',
+    /** "Where it went" (APP-1254): spend per category and per month. */
+    where: {
+      title: 'Where it went',
+      byCategory: 'By category',
+      byMonth: 'By month',
+      allMonths: 'Show all {count} months',
+      fewerMonths: 'Show fewer months',
+      foot: 'Expenses only. Settlements do not count.',
+    },
+    /** The web's own words (APP-1254). */
+    web: {
+      openPots: { one: '{count} open pot', other: '{count} open pots' },
+      noOpenPots: 'No open pots',
+      newPotError: 'The pot was not created. Try again.',
+      saveError: 'Not saved. Try again.',
+      closeEditor: 'Close',
+      discardTitle: 'Discard changes?',
+      discardBody: 'What you changed in this expense has not been saved.',
+      discard: 'Discard',
+      keepEditing: 'Keep editing',
+      /** `{name}` is the expense's description. */
+      deleteExpenseTitle: 'Delete ‘{name}’?',
+      /** `{name}` is the pot's name. */
+      deletePotTitle: 'Delete ‘{name}’?',
+      closeBlocked: 'Settle up first: not everyone is at zero.',
+      missingTitle: 'Not found',
+      expenseMissing: 'This expense is not in this pot.',
+      backToPots: 'Back to Shared costs',
+      settledError: 'This has already been settled.',
+      closed: 'Closed',
+      noReceipt: 'No receipt',
+      addReceipt: 'Add receipt',
+      receiptSaved: 'A receipt is saved with this expense. Open the expense on your phone to see it.',
+    },
     historyFoot:
       'A guest has no account: a Member adds on their behalf, and the line names who.',
     categories: {
@@ -586,24 +624,21 @@ export const finances = {
     barEach: 'each',
     /** `{total}` across `{count}` people. */
     barSub: '{total} across {count} people',
-    saved: 'Saved splits',
     saveThis: 'Save this',
     saveName: 'What to call it',
     emptyTitle: 'Nothing to divide yet',
     emptyBody:
-      'Add what each of you paid for one thing, and Gather says who owes whom. It keeps nothing unless you save it.',
-    immutable:
-      'A saved split keeps the figures that produced it. Duplicate it to change anything.',
+      'Add what each of you paid for one thing, and Gather says who owes whom. Save it and it becomes a closed pot under Shared costs.',
     /** The phone's save sheet: a kept split is a closed pot (APP-328). */
     keptAsPot:
       'It is kept as a closed pot under Shared costs, with these figures as they are.',
     notice:
-      'Gather does not keep this. Settle it between yourselves — no balances, no history.',
+      'Maths without a pot. Save it and it becomes a closed pot under Shared costs, with these figures.',
     /** The web's own words (APP-329). */
     web: {
       newSplit: 'New split',
       summary: 'Calculator',
-      summaryScope: 'nothing is kept unless you choose',
+      summaryScope: 'saved as a closed pot',
       /** `{total}` across one person. */
       barSubOne: '{total} across 1 person',
       payer: 'Who paid',
@@ -615,9 +650,6 @@ export const finances = {
       loadErrorTitle: 'Shared costs could not be loaded',
       loadErrorBody: 'Check your connection and try again.',
       saveError: 'The split was not saved. Try again.',
-      missingTitle: 'Not found',
-      missingBody: 'This split is not in this group.',
-      toCalculator: 'Back to Shared costs',
       replaceTitle: 'Replace what you have filled in?',
       replaceBody: 'The calculation on this page has not been saved.',
       replace: 'Replace',
