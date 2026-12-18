@@ -259,6 +259,40 @@ export const shell = {
     now: 'Nu \u00b7 {time}',
     open: 'Openen',
     unpin: 'Losmaken',
+    tonight: {
+      heading: 'Vanavond',
+      nothing: 'Nog niets gepland',
+      choose: 'Eten kiezen',
+      everyone: 'iedereen eet mee',
+      eaters: { one: '{names} eet mee', other: '{names} eten mee' },
+    },
+    allDay: 'Hele dag: {event}',
+    quiet: 'Verder staat er vandaag niets gepland.',
+    quietDay: 'Er staat vandaag niets gepland.',
+    groceries: {
+      items: { one: '{count} boodschap', other: '{count} boodschappen' },
+      onList: 'op {list}',
+      onLists: 'op {count} lijsten',
+    },
+    setup: {
+      title: '{group} inrichten',
+      progress: '{done} van {total} gedaan',
+      hide: 'Verbergen',
+      hideLabel: '{group} inrichten verbergen',
+      done: 'Gedaan',
+      invite: {
+        title: 'Nodig iemand uit',
+        detail: 'Deel de uitnodigingslink van deze Groep',
+      },
+      dinner: {
+        title: 'Plan het eerste avondeten',
+        detail: 'Kies een recept of typ een maaltijd',
+      },
+      calendar: {
+        title: 'Voeg een agenda toe',
+        detail: 'Een eigen agenda of een iCal-link',
+      },
+    },
   },
 
   home: {

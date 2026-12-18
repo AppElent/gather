@@ -5,13 +5,20 @@
  * - **Header.** The Group's name is the native large title, with the date and
  *   the Member count under it. Switch Group and Settings are bar buttons, so
  *   the platform draws them in glass.
+ * - **Setup card,** for a new Group's first 14 days until its steps are done
+ *   or this Member hides it (APP-1253).
  * - **Now card,** only while a local task is past its due date.
- * - **Today rail:** today's baby log entries, then the Now capsule. Nothing
- *   upcoming has a time on a live Module, so there is no upcoming section.
+ * - **Tonight:** the planned dinner, or "Choose dinner". Absent when the
+ *   Group's week has no dinner slot.
+ * - **Today rail:** today's events and baby log entries around the Now
+ *   capsule, all-day events on one line above it.
  * - **Anytime today:** local tasks due today, tickable where they stand.
+ * - **Groceries:** one row with what is still on the grocery lists.
  * - **Pinned:** this phone's Pins (ADR-0033), as group-fill cards.
  *
- * A part with nothing to show is absent, never an empty state.
+ * A part with nothing to show is absent, never an empty state; a day with
+ * nothing on it says so in one sentence. The daily-push offer waits until
+ * the setup card has gone, so a new Group is never offered both at once.
  *
  * ADR-0015 still holds: there is no Group line in chrome, so naming the Group
  * and switching it are Home's job. The switch is a bar button now that the
@@ -21,6 +28,15 @@
  * first screen mounted.
  */
 
+import { minutesToClock } from '@gather/core/civil-date'
+import {
+  clockMinutes,
+  groceriesLine,
+  SETUP_STEPS,
+  setupDone,
+  splitDayEvents,
+  tonightMeta,
+} from '@gather/core/home-day'
 import {
   clockTime,
   overdueListCount,
@@ -28,13 +44,21 @@ import {
   spelledDate,
 } from '@gather/core/home-today'
 import { moduleText } from '@gather/core/modules'
+import { useMutation } from 'convex/react'
 import { router, Stack } from 'expo-router'
 import { useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAvailability } from '../../../../src/availability/AvailabilityProvider'
+import { api } from '../../../../src/convex/api'
 import { DailyPushOfferCard } from '../../../../src/features/notifications/daily-push-offer-card'
 import { useGroup } from '../../../../src/group/GroupProvider'
+import { useShareInvite } from '../../../../src/group/useShareInvite'
+import {
+  SetupCard,
+  TonightCard,
+  TonightEmpty,
+} from '../../../../src/home/day-cards'
 import { useToday } from '../../../../src/home/use-today'
 import { fmt, plural, useI18n } from '../../../../src/i18n'
 import { EVENT_ICONS } from '../../../../src/modules/baby/icons'
@@ -46,12 +70,12 @@ import { GroupSwitcherSheet } from '../../../../src/shell/GroupSwitcherSheet'
 import { UI_ICONS } from '../../../../src/theme/icons'
 import { SPACE, TYPE, useTokens } from '../../../../src/theme/tokens'
 import { HeaderIconButton } from '../../../../src/ui/header-icon-button'
-import { InsetList } from '../../../../src/ui/inset-list'
-import { moduleTile } from '../../../../src/ui/module-tile'
+import { InsetList, InsetRow } from '../../../../src/ui/inset-list'
+import { ModuleTile, moduleTile } from '../../../../src/ui/module-tile'
 import { NowCard } from '../../../../src/ui/now-card'
 import { PinnedCard, PinnedRow } from '../../../../src/ui/pinned-card'
 import { washScreenOptions } from '../../../../src/ui/screen-header'
-import { TodayRail } from '../../../../src/ui/today-rail'
+import { type RailItem, TodayRail } from '../../../../src/ui/today-rail'
 import { useHideSplash } from '../../../../src/useHideSplash'
 
 export default function Home() {
@@ -65,10 +89,30 @@ export default function Home() {
   const today = useToday()
   const arrangement = useModuleArrangement(group.slug)
   const taskSheets = useTaskSheets({ tasks: today.tasks })
+  const { share: shareInvite } = useShareInvite()
   const words = t.shell.home.today
 
   const listOf = (id: string) => today.lists.find((list) => list.id === id)
   const tasksTile = moduleTile('tasks')
+  const babyTile = moduleTile('baby-log')
+  const groceriesTile = moduleTile('groceries')
+  const home = today.day
+  const date = home?.date
+  const hideSetup = useMutation(api.home.hideSetup).withOptimisticUpdate(
+    (store, args) => {
+      if (!date) return
+      const current = store.getQuery(api.home.day, {
+        groupSlug: args.groupSlug,
+        date,
+      })
+      if (current)
+        store.setQuery(
+          api.home.day,
+          { groupSlug: args.groupSlug, date },
+          { ...current, setup: null },
+        )
+    },
+  )
 
   const byline = [
     spelledDate(today.today, locale, words.date),
@@ -114,6 +158,133 @@ export default function Home() {
       />
     )
   })()
+
+  const openEvent = (eventId: string) =>
+    router.push(
+      { pathname: '/all/calendar/[eventId]', params: { eventId } },
+      { withAnchor: true },
+    )
+
+  const events = splitDayEvents(home?.events ?? [])
+  const railItems: RailItem[] = [
+    ...(babyTile
+      ? today.rail.map((entry) => {
+          const time = clockTime(entry.timestamp, group.timeZone)
+          return {
+            id: entry.id,
+            minutes: clockMinutes(time),
+            time,
+            tile: { group: babyTile.group, glyph: EVENT_ICONS[entry.type] },
+            title: entry.line,
+          }
+        })
+      : []),
+    ...events.timed.map((event) => ({
+      id: event.id,
+      minutes: event.startMinutes ?? 0,
+      time: minutesToClock(event.startMinutes ?? 0),
+      bar: event.color ?? 'home',
+      title: event.title,
+      detail: event.location ?? undefined,
+      onPress: () => openEvent(event.id),
+    })),
+  ]
+
+  const tonightMeal = home?.tonight?.meal
+  const tonight = !home?.tonight ? null : (
+    <View style={[styles.section, styles.gutter]}>
+      <Heading>{words.tonight.heading}</Heading>
+      {tonightMeal ? (
+        <TonightCard
+          title={tonightMeal.title}
+          meta={tonightMeta(
+            { ...tonightMeal, members: home.members },
+            words.tonight,
+            t.mealPlanner,
+            locale,
+          )}
+          imageUrl={tonightMeal.imageUrl}
+          onPress={() =>
+            router.push(
+              tonightMeal.recipeId
+                ? {
+                    pathname: '/all/recipes/recipe',
+                    params: { recipeId: tonightMeal.recipeId },
+                  }
+                : {
+                    pathname: '/all/meal-planner',
+                    params: { day: home.date, meal: tonightMeal.id },
+                  },
+              { withAnchor: true },
+            )
+          }
+        />
+      ) : (
+        <TonightEmpty
+          label={words.tonight.nothing}
+          action={{
+            label: words.tonight.choose,
+            onPress: () =>
+              router.push(
+                { pathname: '/all/meal-planner', params: { day: home.date } },
+                { withAnchor: true },
+              ),
+          }}
+        />
+      )}
+    </View>
+  )
+
+  const groceries = home
+    ? groceriesLine(home.groceries, words.groceries, locale)
+    : null
+
+  const setupSteps = home?.setup
+  const setupDate = home?.date ?? today.today
+  const setup = setupSteps ? (
+    <SetupCard
+      title={fmt(words.setup.title, { group: group.name })}
+      progress={fmt(words.setup.progress, {
+        done: setupDone(setupSteps),
+        total: SETUP_STEPS.length,
+      })}
+      doneLabel={words.setup.done}
+      hide={{
+        label: words.setup.hide,
+        accessibleLabel: fmt(words.setup.hideLabel, { group: group.name }),
+        onHide: () => void hideSetup({ groupSlug: group.slug }),
+      }}
+      rows={SETUP_STEPS.map((step) => ({
+        id: step,
+        title: words.setup[step].title,
+        detail: words.setup[step].detail,
+        done: setupSteps[step],
+        onPress:
+          step === 'invite'
+            ? shareInvite
+            : step === 'dinner'
+              ? () =>
+                  router.push(
+                    {
+                      pathname: '/all/meal-planner',
+                      params: { day: setupDate },
+                    },
+                    { withAnchor: true },
+                  )
+              : () =>
+                  router.push('/all/calendar/settings', { withAnchor: true }),
+      }))}
+    />
+  ) : null
+
+  // A day with nothing on it says so once. It waits for `home.day`, so it
+  // never flashes before the events arrive.
+  const quiet =
+    home !== undefined &&
+    railItems.length === 0 &&
+    events.allDay.length === 0 &&
+    today.dueToday.length === 0 &&
+    groceries === null
 
   const pinned = arrangement.arrangement.pinned.flatMap((module) => {
     const tile = moduleTile(module.id)
@@ -167,27 +338,36 @@ export default function Home() {
           {byline}
         </Text>
 
+        {setup ? <View style={styles.gutter}>{setup}</View> : null}
+
         {nowCard ? <View style={styles.gutter}>{nowCard}</View> : null}
 
         {/* Avondoverzicht and Eten vanavond, offered once per Group
-            (APP-1261). It renders nothing once answered. */}
-        <DailyPushOfferCard key={group._id} style={styles.gutter} />
+            (APP-1261). It renders nothing once answered, and waits until
+            the setup card has gone (APP-1253). */}
+        {home && home.setup === null ? (
+          <DailyPushOfferCard key={group._id} style={styles.gutter} />
+        ) : null}
 
-        {today.rail.length > 0 ? (
+        {tonight}
+
+        {railItems.length > 0 || events.allDay.length > 0 ? (
           <View style={[styles.section, styles.gutter]}>
             <Heading>{words.heading}</Heading>
             <TodayRail
               testID="home-rail"
-              items={today.rail.map((entry) => ({
-                id: entry.id,
-                time: clockTime(entry.timestamp, group.timeZone),
-                group: 'home',
-                glyph: EVENT_ICONS[entry.type],
-                title: entry.line,
-              }))}
+              items={railItems}
+              nowMinutes={clockMinutes(clockTime(today.now, group.timeZone))}
               now={fmt(words.now, {
                 time: clockTime(today.now, group.timeZone),
               })}
+              allDay={events.allDay.map((event) => ({
+                id: event.id,
+                title: event.title,
+                label: fmt(words.allDay, { event: event.title }),
+                bar: event.color ?? 'home',
+                onPress: () => openEvent(event.id),
+              }))}
             />
           </View>
         ) : null}
@@ -229,6 +409,39 @@ export default function Home() {
               })}
             </InsetList>
           </View>
+        ) : null}
+
+        {groceries && groceriesTile ? (
+          <View style={styles.gutter}>
+            <InsetList testID="home-groceries">
+              <InsetRow
+                leading={
+                  <ModuleTile
+                    group={groceriesTile.group}
+                    glyph={groceriesTile.glyph}
+                    size="s"
+                  />
+                }
+                title={groceries.title}
+                subtitle={groceries.detail}
+                chevron
+                onPress={() =>
+                  router.push(moduleDestination('groceries'), {
+                    withAnchor: true,
+                  })
+                }
+              />
+            </InsetList>
+          </View>
+        ) : null}
+
+        {quiet ? (
+          <Text
+            testID="home-quiet"
+            style={[styles.quiet, styles.gutter, { color: tokens.muted }]}
+          >
+            {tonight ? words.quiet : words.quietDay}
+          </Text>
         ) : null}
 
         {pinned.length > 0 ? (
@@ -293,4 +506,5 @@ const styles = StyleSheet.create({
   section: { gap: SPACE[2] },
   heading: { ...TYPE.title2, paddingHorizontal: SPACE[1] },
   meta: { ...TYPE.footnote },
+  quiet: { ...TYPE.subhead },
 })

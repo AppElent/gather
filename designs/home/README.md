@@ -7,9 +7,9 @@ Phone and web Home (`apps/mobile/app/(app)/(tabs)/home/index.tsx`,
 
 | File | What | Issue |
 | --- | --- | --- |
-| `home-day_round1.html`, screenshots in `home-day_round1/`, data model [`APP-1253-data-model.md`](APP-1253-data-model.md) | The household's day: Tonight, events on the Today rail, the groceries line and the setup card of a new Group. Round 1, proposed 16 Dec 2026, not yet approved | APP-1253 |
+| `home-day_round1.html`, screenshots in `home-day_round1/`, `home-day_final.html`, screenshots in `home-day_final/`, companion [`home-day_final.md`](home-day_final.md), data model [`APP-1253-data-model.md`](APP-1253-data-model.md) | The household's day: Tonight, events on the Today rail, the groceries line and the setup card of a new Group. Round 1 approved unchanged 18 Dec 2026 | APP-1253 |
 
-## Proposed in round 1
+## Decided in round 1
 
 - **Order:** setup card, Now card, Tonight, Today, Anytime today, groceries,
   Pinned, and Recent activity on the web only. From 1024 px the web's right

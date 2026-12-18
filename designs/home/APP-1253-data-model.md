@@ -1,6 +1,7 @@
 # APP-1253 data model: the setup card's dismissal
 
-Proposed, not yet approved. One new optional field; no new table or index and
+Approved with the design on 18 Dec 2026 ([`home-day_final.md`](home-day_final.md)).
+Built in APP-1253. One new optional field; no new table or index and
 no backfill.
 
 ## `memberships` (changed)
