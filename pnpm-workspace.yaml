@@ -103,6 +103,12 @@ packageExtensions:
   "@clerk/expo@^4.10.1":
     dependencies:
       "@expo/config-plugins": "~58.0.11"
+  # Same for @bacons/apple-targets: its widget icon step requires
+  # @expo/image-utils, a devDependency. It resolved through a hoisted copy until
+  # the Expo 58.1 alignment (APP-857) moved it, and every iOS build then failed.
+  "@bacons/apple-targets@5.0.0":
+    dependencies:
+      "@expo/image-utils": "^0.12.7"
   # These name only expo as a peer, so once both apps use the same expo version
   # pnpm shares one copy and the Apple TV app gets the phone's react-native through
   # it (APP-857). The optional peer gives each app its own copy. Retire this when

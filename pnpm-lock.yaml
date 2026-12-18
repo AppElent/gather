@@ -15,7 +15,7 @@ overrides:
   tar@>=7 <7.5.24: ^7.5.24
   dompurify@>=3 <3.5.0: ^3.5.0
 
-packageExtensionsChecksum: sha256-9IbZ563QnvE3EqhKYPVTTBI0BkGMgZchAShFZ5dMNEg=
+packageExtensionsChecksum: sha256-2i+C2oDn0va7gLMNUfM2Z2EkxzPwv+BPTjZSbolLl/g=
 
 patchedDependencies:
   '@bacons/apple-targets@5.0.0': 749c002a63570f547e62715d0386da596fc89f832e7b42250473ad94ef91332a
@@ -10818,6 +10818,7 @@ snapshots:
   '@bacons/apple-targets@5.0.0(patch_hash=749c002a63570f547e62715d0386da596fc89f832e7b42250473ad94ef91332a)(expo@58.1.3)(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
       '@bacons/xcode': 1.0.0-alpha.32(supports-color@8.1.1)
+      '@expo/image-utils': 0.12.7(typescript@6.0.3)
       '@expo/prebuild-config': 55.0.22(expo@58.1.3)(supports-color@8.1.1)(typescript@6.0.3)
       '@react-native/normalize-colors': 0.79.6
       debug: 4.4.3(supports-color@8.1.1)
