@@ -43,3 +43,31 @@ export function useScrollToView(above = 16) {
     }
   }, [above])
 }
+
+/**
+ * Where a `ScrollView` scrolls to bring a part of its content into view when
+ * the screen opens, or `null` when it is in view already (APP-1871).
+ *
+ * `top` and `bottom` are the part's edges in the content. `header` is the
+ * room over the content at rest: on iOS a see-through header with
+ * `contentInsetAdjustmentBehavior="automatic"` rests the content at offset
+ * `-header`, so offset 0 already hides its top under the header. `viewport`
+ * is the scroll view's height and `footer` the room the tab bar covers.
+ *
+ * It scrolls as little as it can: just far enough for the part's bottom to
+ * clear the tab bar, and never so far that its top goes under the header.
+ * The answer can be below 0, so the `ScrollView` needs
+ * `scrollToOverflowEnabled`.
+ */
+export function revealOffset(part: {
+  top: number
+  bottom: number
+  viewport: number
+  header: number
+  footer: number
+}): number | null {
+  const { top, bottom, viewport, header, footer } = part
+  const visibleBottom = viewport - footer
+  if (bottom + header <= visibleBottom) return null
+  return Math.min(bottom - visibleBottom, top - header)
+}

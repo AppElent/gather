@@ -22,9 +22,11 @@ vi.mock('react-native', () => ({
   ScrollView: nothing,
   Text: nothing,
   TextInput: nothing,
+  Platform: { OS: 'ios' },
   View: nothing,
-  useWindowDimensions: () => ({ fontScale: 1 }),
+  useWindowDimensions: () => ({ fontScale: 1, height: 800 }),
 }))
+vi.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 100 }))
 vi.mock('react-native-gesture-handler', () => {
   const gesture: unknown = new Proxy(() => gesture, { get: () => () => gesture })
   return {
