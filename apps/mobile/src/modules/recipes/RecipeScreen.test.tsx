@@ -407,6 +407,26 @@ describe('Cooking from the recipe page', () => {
     expect(() => byTestId('cook-timer-dock')).toThrow()
   })
 
+  test("a step's other duration replaces its timer and cancels the first notification", async () => {
+    state.recipe = { ...SHAKSHUKA, steps: ['Bak 1 uur en 30 minuten.'] }
+    state.schedule
+      .mockResolvedValueOnce('notification-1')
+      .mockResolvedValueOnce('notification-2')
+    view = mount(<RecipeScreen />)
+    const chips = () =>
+      view?.container.querySelectorAll<HTMLElement>(
+        '[data-testid="cook-timer-chip-1"]',
+      ) ?? []
+    act(() => chips()[0]?.click())
+    await settle()
+    act(() => chips()[1]?.click())
+    await settle()
+
+    expect(state.cancel).toHaveBeenCalledWith('notification-1')
+    expect(state.schedule).toHaveBeenCalledTimes(2)
+    expect(Math.round(state.schedule.mock.calls[1][0].seconds)).toBe(1800)
+  })
+
   test('Add to groceries starts at the chosen servings', () => {
     view = mount(<RecipeScreen />)
     act(() => byTestId('cook-servings-more').click())

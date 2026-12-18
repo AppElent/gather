@@ -302,7 +302,7 @@ export function CookTimerDock({
       <section
         aria-label={words.timers}
         data-testid="cook-timer-dock"
-        className="pointer-events-auto mx-auto max-w-[560px] overflow-hidden rounded-[26px] border-[0.5px] border-[var(--hair)] bg-[var(--surface)] shadow-[0_6px_28px_#0003]"
+        className="pointer-events-auto mx-auto max-w-[560px] overflow-hidden rounded-[26px] border-[0.5px] border-[var(--hair)] bg-[var(--surface)] shadow-lg"
       >
         {timersBySoonest(timers).map((timer) => {
           const left = timer.endsAt - now

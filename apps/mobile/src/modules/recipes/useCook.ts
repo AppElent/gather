@@ -138,6 +138,10 @@ export function useCook(recipe: {
   const startTimer = useCallback(
     (step: number, label: string, seconds: number) => {
       haptics.selectionChanged()
+      // One timer per step: a step's other duration replaces the running
+      // one, and its notification goes with it.
+      const replaced = latest.current.timers.find((t) => t.step === step)
+      void cancelCookTimer(replaced?.notificationId)
       const startedAt = Date.now()
       const endsAt = startedAt + seconds * 1000
       ended.current.delete(step)
