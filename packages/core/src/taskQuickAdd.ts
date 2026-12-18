@@ -19,7 +19,8 @@
  *   the coming one, today included; "next Monday" is the first after today.
  * - Numeric dates are day first: 12/3 is 12 March.
  * - A time is a 24-hour clock unless it says am or pm. A time without a date
- *   is today while it is still ahead, otherwise tomorrow.
+ *   is today while it is still ahead, otherwise tomorrow. It is the task's
+ *   due time and its reminder (APP-1259).
  * - "@Name" is a Member whose first name or full name it is, ignoring case and
  *   accents. A first name two Members share needs the full name.
  *
@@ -106,6 +107,11 @@ export interface QuickAdd {
   reminderDate?: string
   /** `HH:MM`, when a time was typed: the task's reminder. */
   time?: string
+  /**
+   * `HH:MM`, when a time was typed: the task's due time too (APP-1259), on
+   * the Group's clock. Always beside `dueDate`.
+   */
+  dueTime?: string
   repeat?: TaskRepeat
   assigneeId?: string
   labels: string[]
@@ -661,6 +667,7 @@ export function parseQuickAdd(text: string, ctx: QuickAddContext): QuickAdd {
     ...(dueDate ? { dueDate } : {}),
     ...(reminderDate ? { reminderDate } : {}),
     ...(time ? { time: time.time } : {}),
+    ...(time && dueDate ? { dueTime: time.time } : {}),
     ...(repeat ? { repeat: anchored(repeat.repeat, dueDate ?? first) } : {}),
     ...(member ? { assigneeId: member.memberId } : {}),
     labels: parts.flatMap((p) => (p.kind === 'label' ? [p.label] : [])),

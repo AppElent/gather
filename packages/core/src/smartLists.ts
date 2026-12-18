@@ -17,6 +17,7 @@
  * trees under `tasks.smart`.
  */
 import { addDays, compareIsoDates } from './civilDate'
+import { byDue } from './taskDates'
 import type { TaskListKind } from './taskLists'
 
 export const SMART_LISTS = ['today', 'mine', 'upcoming', 'unassigned'] as const
@@ -59,6 +60,8 @@ export interface SmartTask {
   done: boolean
   /** ISO date, YYYY-MM-DD. */
   dueDate?: string
+  /** `HH:MM` on the Group's clock (APP-1259); absent is all-day. */
+  dueTime?: string
   assigneeId?: string
   /** Someone has it who is no Member (a linked task). */
   assigneeName?: string
@@ -126,20 +129,15 @@ export function inAnySmartList(
   return SMART_LISTS.some((id) => inSmartList(id, task, list, scope))
 }
 
+type Dated = { dueDate?: string; dueTime?: string; title: string }
+
 /**
- * Sorted for a smart list: by due date, undated last, then by title so the
- * order does not shuffle between lists that share a date.
+ * Sorted for a smart list: by due date, undated last; on a day the timed tasks
+ * by time before the all-day ones (APP-1259); then by title so the order does
+ * not shuffle between lists that share a date.
  */
-export function bySmartOrder<T extends { dueDate?: string; title: string }>(
-  a: T,
-  b: T,
-): number {
-  if (a.dueDate !== b.dueDate) {
-    if (a.dueDate === undefined) return 1
-    if (b.dueDate === undefined) return -1
-    return compareIsoDates(a.dueDate, b.dueDate)
-  }
-  return a.title.localeCompare(b.title)
+export function bySmartOrder<T extends Dated>(a: T, b: T): number {
+  return byDue(a, b) || a.title.localeCompare(b.title)
 }
 
 /** One day of Upcoming: `overdue` gathers every day before today. */
@@ -152,9 +150,10 @@ export interface UpcomingDay<T> {
 
 /**
  * Upcoming in days: overdue first, then each day from today that has tasks.
- * Days without tasks are left out.
+ * Days without tasks are left out. A timed task today stays under today once
+ * its time has gone: the row says it is late.
  */
-export function upcomingDays<T extends { dueDate?: string; title: string }>(
+export function upcomingDays<T extends Dated>(
   tasks: readonly T[],
   today: string,
 ): UpcomingDay<T>[] {

@@ -2,7 +2,14 @@
  * What Tasks means by a date: the weekend shortcut and how a due date reads.
  * The date arithmetic itself is `@gather/core/civil-date`.
  */
-import { addDays, daysBetween, localMidnight } from './civilDate'
+import {
+  addDays,
+  clockIn,
+  compareIsoDates,
+  daysBetween,
+  localMidnight,
+  todayIn,
+} from './civilDate'
 
 /**
  * The coming Saturday — and today, if today *is* Saturday.
@@ -16,8 +23,72 @@ export function weekendFrom(iso: string): string {
   return addDays(iso, 6 - weekday)
 }
 
-export function isOverdue(due: string, today: string): boolean {
-  return daysBetween(today, due) < 0
+const DUE_TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+
+/** Whether a value is a due time: `HH:MM` on the 24-hour clock (APP-1259). */
+export function isDueTime(value: string): boolean {
+  return DUE_TIME.test(value)
+}
+
+/** Where a Group's clock is: its day and its minute, `HH:MM`. */
+export interface ClockNow {
+  today: string
+  time: string
+}
+
+/** The Group's day and minute at `at`, falling back as `todayIn` does. */
+export function nowIn(
+  timeZone: string | undefined,
+  at: Date | number = new Date(),
+): ClockNow {
+  return { today: todayIn(timeZone, at), time: clockIn(timeZone, at) }
+}
+
+/**
+ * Whether a task is overdue. An all-day task is overdue from the day after its
+ * due date. A timed one (APP-1259) also once the Group's clock is past its
+ * minute on that day; without `now`, it is read as all-day.
+ */
+export function isOverdue(
+  due: string,
+  today: string,
+  dueTime?: string,
+  now?: string,
+): boolean {
+  const days = daysBetween(today, due)
+  if (days !== 0) return days < 0
+  return dueTime !== undefined && now !== undefined && now > dueTime
+}
+
+/** `isOverdue` for a task and the Group's clock. */
+export function taskOverdue(
+  task: { dueDate?: string; dueTime?: string },
+  now: ClockNow,
+): boolean {
+  return (
+    task.dueDate !== undefined &&
+    isOverdue(task.dueDate, now.today, task.dueTime, now.time)
+  )
+}
+
+/**
+ * Two tasks by when they are due: the earlier day first, undated last, and on
+ * one day the timed ones by their time before the all-day ones. Zero when
+ * they are due alike, for the caller's own tie-break.
+ */
+export function byDue(
+  a: { dueDate?: string; dueTime?: string },
+  b: { dueDate?: string; dueTime?: string },
+): number {
+  if (a.dueDate !== b.dueDate) {
+    if (a.dueDate === undefined) return 1
+    if (b.dueDate === undefined) return -1
+    return compareIsoDates(a.dueDate, b.dueDate)
+  }
+  if (a.dueTime === b.dueTime) return 0
+  if (a.dueTime === undefined) return 1
+  if (b.dueTime === undefined) return -1
+  return a.dueTime < b.dueTime ? -1 : 1
 }
 
 /**

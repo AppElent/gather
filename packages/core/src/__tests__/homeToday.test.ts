@@ -16,7 +16,12 @@ const TODAY = '2026-11-16'
 
 const task = (
   id: string,
-  fields: { done?: boolean; dueDate?: string; listId?: string } = {},
+  fields: {
+    done?: boolean
+    dueDate?: string
+    dueTime?: string
+    listId?: string
+  } = {},
 ) => ({ id, done: false, listId: 'a', ...fields })
 
 describe('overdueTasks', () => {
@@ -41,6 +46,32 @@ describe('dueTodayTasks', () => {
       task('undated'),
     ]
     expect(dueTodayTasks(tasks, TODAY).map((t) => t.id)).toEqual(['today'])
+  })
+})
+
+describe('a due time (APP-1259)', () => {
+  const tasks = [
+    task('gone', { dueDate: TODAY, dueTime: '09:00' }),
+    task('ahead', { dueDate: TODAY, dueTime: '17:00' }),
+    task('all-day', { dueDate: TODAY }),
+    task('early', { dueDate: TODAY, dueTime: '12:30' }),
+  ]
+
+  it('makes a task late once its time has gone on the Group clock', () => {
+    expect(overdueTasks(tasks, TODAY, '12:00').map((t) => t.id)).toEqual(['gone'])
+  })
+
+  it('lists the rest of today with the timed ones first, by time', () => {
+    expect(dueTodayTasks(tasks, TODAY, '12:00').map((t) => t.id)).toEqual([
+      'early',
+      'ahead',
+      'all-day',
+    ])
+  })
+
+  it('reads whole days without the clock, as before', () => {
+    expect(overdueTasks(tasks, TODAY)).toEqual([])
+    expect(dueTodayTasks(tasks, TODAY)).toHaveLength(4)
   })
 })
 

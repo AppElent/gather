@@ -101,6 +101,19 @@ describe('Upcoming by day', () => {
     ])
   })
 
+  test('a day lists its timed tasks by time before its all-day ones (APP-1259)', () => {
+    const tasks = [
+      { title: 'All day', dueDate: today },
+      { title: 'Evening', dueDate: today, dueTime: '19:00' },
+      { title: 'Morning', dueDate: today, dueTime: '08:30' },
+    ]
+    expect(upcomingDays(tasks, today)[0]?.tasks.map((t) => t.title)).toEqual([
+      'Morning',
+      'Evening',
+      'All day',
+    ])
+  })
+
   test('no tasks, no days', () => {
     expect(upcomingDays([], today)).toEqual([])
   })
