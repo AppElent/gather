@@ -1,4 +1,4 @@
-import { dayStartIn, todayIn } from '@gather/core/civil-date'
+import { clockIn, dayStartIn, todayIn } from '@gather/core/civil-date'
 import {
   dueTodayTasks,
   overdueTasks,
@@ -30,6 +30,8 @@ export function useStartDay(groupSlug: string, timeZone: string | undefined) {
   const messages = useMessages()
   const now = useMinuteClock()
   const today = todayIn(timeZone, now)
+  // A timed task is late once the Group's clock is past it (APP-1259).
+  const clock = clockIn(timeZone, now)
   const dayStart = useMemo(() => dayStartIn(timeZone, now), [timeZone, now])
 
   const lists = useQuery(api.taskLists.list, { groupSlug })
@@ -105,8 +107,8 @@ export function useStartDay(groupSlug: string, timeZone: string | undefined) {
     today,
     memberCount: members?.length,
     lists: localLists,
-    overdue: overdueTasks(tasks, today),
-    dueToday: dueTodayTasks(tasks, today),
+    overdue: overdueTasks(tasks, today, clock),
+    dueToday: dueTodayTasks(tasks, today, clock),
     rail,
     /** The cutoff `rail` was chosen with: where the Now capsule sits. */
     railNow,

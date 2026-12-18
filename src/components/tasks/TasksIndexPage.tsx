@@ -1,3 +1,4 @@
+import { taskOverdue } from '@gather/core/task-dates'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { fmt, plural, useI18n } from '../../lib/i18n'
@@ -14,7 +15,12 @@ import { ModuleTile } from '../app/ModuleTile'
 import { useIsDesktop } from '../app/useMediaQuery'
 import { type StartCreatingProps, useStartCreating } from '../app/useStartCreating'
 import { WashHeader } from '../app/WashHeader'
-import { useSmartLists, useTaskIndex, useTaskPeople } from './data'
+import {
+  useGroupNow,
+  useSmartLists,
+  useTaskIndex,
+  useTaskPeople,
+} from './data'
 import { SMART_LIST_ROWS, useHiddenSmartLists } from './hiddenSmartLists'
 import { Coin, ListTile } from './ListTile'
 import { NewListDialog } from './NewListDialog'
@@ -39,6 +45,7 @@ function TasksIndex(props: StartCreatingProps) {
   const { locale, messages: t } = useI18n()
   const index = useTaskIndex()
   const smart = useSmartLists()
+  const now = useGroupNow()
   const { hidden } = useHiddenSmartLists()
   const smartRows = SMART_LIST_ROWS.filter((id) => !hidden.includes(id))
   const { byId } = useTaskPeople()
@@ -50,9 +57,8 @@ function TasksIndex(props: StartCreatingProps) {
 
   const lists = [...index.lists].sort((a, b) => a.order - b.order)
   const due = smart.byList.today
-  const late = due.filter(
-    (task) => task.dueDate !== undefined && task.dueDate < smart.today,
-  ).length
+  // A timed task is late once its minute has gone (APP-1259).
+  const late = due.filter((task) => taskOverdue(task, now)).length
   // Tasks someone else gave you that you have not opened yet (APP-302).
   const notices = smart.tasks
     .filter(

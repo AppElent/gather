@@ -1115,3 +1115,171 @@ describe('the other pages', () => {
     expect(screen.queryByRole('button', { name: 'Close panel' })).toBeNull()
   })
 })
+
+// A due time on the Group's clock (APP-1259): 14:00 in Amsterdam here.
+describe('a due time', () => {
+  const amsterdam: ShellGroup = { ...TEST_GROUP, timeZone: 'Europe/Amsterdam' }
+  const DAY = '2026-11-20'
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 10, 20, 13) })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  test('a row says its time, and is late once the time has gone', () => {
+    state.queries['tasks:listByList'] = [
+      task('t1', 'Call plumber', { dueDate: DAY, dueTime: '13:30' }),
+      task('t2', 'Pick up parcel', { dueDate: DAY, dueTime: '15:00', order: 2 }),
+    ]
+    renderTasks(<TaskListPage listId="l1" />, amsterdam)
+    const late = screen.getByText(/^Overdue · .* 13:30$/)
+    expect(late.className).toContain('danger')
+    const later = screen.getByText(/15:00$/)
+    expect(later.textContent).not.toContain('Overdue')
+  })
+
+  test('Today counts a task past its time as late, and says the time of a later one', () => {
+    state.queries['tasks:smartLists'] = {
+      me: 'u1',
+      tasks: [
+        task('t1', 'Call plumber', { dueDate: DAY, dueTime: '13:30' }),
+        task('t2', 'Pick up parcel', { dueDate: DAY, dueTime: '15:00' }),
+      ],
+    }
+    renderTasks(<TasksIndexPage />, amsterdam)
+    expect(screen.getByText('1 overdue')).toBeTruthy()
+    expect(screen.getByText(/^Overdue · Today 13:30$/)).toBeTruthy()
+    expect(screen.getByText('15:00')).toBeTruthy()
+  })
+
+  test('the panel adds a time to a dated task and takes it away', async () => {
+    state.queries['tasks:listByList'] = [
+      task('t1', 'Call plumber', { dueDate: DAY }),
+      task('t2', 'Pick up parcel', { dueDate: DAY, dueTime: '15:00' }),
+      task('t3', 'Someday', {}),
+    ]
+    const { goTo } = renderTasks(
+      <TaskListPage listId="l1" selectedTaskId="t1" />,
+      amsterdam,
+    )
+    fireEvent.click(
+      within(panel()).getByRole('button', { name: /^Time.*Add time/ }),
+    )
+    fireEvent.change(screen.getByLabelText('Time', { selector: 'input' }), {
+      target: { value: '16:30' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(calls('tasks:update')).toContainEqual(
+        expect.objectContaining({ taskId: 't1', dueTime: '16:30' }),
+      ),
+    )
+    // A time alone sets no reminder.
+    expect(calls('tasks:setReminder')).toEqual([])
+
+    goTo(<TaskListPage listId="l1" selectedTaskId="t2" />)
+    fireEvent.click(within(panel()).getByRole('button', { name: /^Time/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'No time' }))
+    await waitFor(() =>
+      expect(calls('tasks:update')).toContainEqual(
+        expect.objectContaining({ taskId: 't2', dueTime: null }),
+      ),
+    )
+
+    goTo(<TaskListPage listId="l1" selectedTaskId="t3" />)
+    expect(within(panel()).queryByRole('button', { name: /^Time/ })).toBeNull()
+  })
+
+  test('"At due time" comes first on a timed task, and is chosen once set', async () => {
+    const reminder = {
+      date: DAY,
+      time: '15:00',
+      timeZone: 'Europe/Amsterdam',
+      userId: 'u1',
+    }
+    state.queries['tasks:listByList'] = [
+      task('t1', 'Call plumber', { dueDate: DAY, dueTime: '15:00' }),
+      task('t2', 'Pick up parcel', { dueDate: DAY, dueTime: '15:00', reminder }),
+    ]
+    const { goTo } = renderTasks(
+      <TaskListPage listId="l1" selectedTaskId="t1" />,
+      amsterdam,
+    )
+    fireEvent.click(within(panel()).getByRole('button', { name: /^Reminder/ }))
+    const options = within(screen.getByRole('list', { name: 'Reminder' }))
+      .getAllByRole('button')
+      .map((each) => each.textContent)
+    expect(options[0]).toBe('At due time (15:00)')
+    fireEvent.click(screen.getByRole('button', { name: 'At due time (15:00)' }))
+    await waitFor(() => expect(calls('tasks:setReminder')).toHaveLength(1))
+    expect(calls('tasks:setReminder')[0]).toMatchObject({
+      taskId: 't1',
+      reminder: { date: DAY, time: '15:00', timeZone: 'Europe/Amsterdam' },
+    })
+
+    goTo(<TaskListPage listId="l1" selectedTaskId="t2" />)
+    fireEvent.click(within(panel()).getByRole('button', { name: /^Reminder/ }))
+    expect(
+      screen.getByRole('button', { name: 'At due time (15:00)' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('a typed time in quick add is the due time and still the reminder', async () => {
+    renderTasks(<TaskListPage listId="l1" />, amsterdam)
+    const field = screen.getByRole('textbox', { name: 'New task' })
+    fireEvent.change(field, { target: { value: 'Call plumber tomorrow 14:00' } })
+    fireEvent.submit(field.closest('form') as HTMLFormElement)
+    await waitFor(() => expect(calls('tasks:add')).toHaveLength(1))
+    expect(calls('tasks:add')[0]).toMatchObject({
+      dueDate: '2026-11-21',
+      dueTime: '14:00',
+    })
+    await waitFor(() => expect(calls('tasks:setReminder')).toHaveLength(1))
+  })
+
+  test('a Notion list shows no time to add; a Todoist one writes it', async () => {
+    state.queries['tasks:listOf'] = null
+    state.queries['taskLists:list'] = [
+      list('ln', 'Notion', { provider: 'notion', capabilities: { write: false } }),
+      list('lt', 'Todoist', { provider: 'todoist', capabilities: { write: true } }),
+    ]
+    const row = {
+      externalId: 'x1',
+      title: 'Call plumber',
+      done: false,
+      dueDate: DAY,
+      labels: [],
+      url: 'https://example.com/x1',
+    }
+    state.linked = { status: 'ok', writable: false, tasks: [row] }
+    const { unmount } = renderTasks(
+      <TaskListPage listId="ln" selectedTaskId="x1" />,
+      amsterdam,
+    )
+    await waitFor(() =>
+      expect(within(panel()).getByText('Call plumber')).toBeTruthy(),
+    )
+    expect(within(panel()).queryByText('Time')).toBeNull()
+    unmount()
+
+    state.linked = { status: 'ok', writable: true, tasks: [row] }
+    state.written = { status: 'ok', tasks: [row], refresh: false }
+    renderTasks(<TaskListPage listId="lt" selectedTaskId="x1" />, amsterdam)
+    fireEvent.click(
+      await within(panel()).findByRole('button', { name: /^Time/ }),
+    )
+    fireEvent.change(screen.getByLabelText('Time', { selector: 'input' }), {
+      target: { value: '09:15' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(calls('taskLists:writeTask')).toContainEqual(
+        expect.objectContaining({
+          listId: 'lt',
+          write: expect.objectContaining({ kind: 'update', dueTime: '09:15' }),
+        }),
+      ),
+    )
+  })
+})

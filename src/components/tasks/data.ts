@@ -12,6 +12,11 @@ import {
   syncExternalList,
 } from '@gather/core/linked-lists'
 import {
+  type ClockNow,
+  nowIn,
+  taskOverdue,
+} from '@gather/core/task-dates'
+import {
   indexModel,
   type ListRow,
   linkedHomeOf,
@@ -34,7 +39,7 @@ import {
 } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
-import { useDayIn } from '../../lib/useDayIn'
+import { useClockIn, useDayIn, useEveryMinute } from '../../lib/useDayIn'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 
 export type TaskListRow = FunctionReturnType<typeof api.taskLists.list>[number]
@@ -57,6 +62,30 @@ function useExternal() {
 export function useGroupToday(): string {
   const { timeZone } = useRequiredCurrentGroup()
   return useDayIn(timeZone)
+}
+
+/** The Current Group's day and minute, moving on each minute (APP-1259). */
+export function useGroupNow(): ClockNow {
+  const { timeZone } = useRequiredCurrentGroup()
+  return useClockIn(timeZone)
+}
+
+/**
+ * Whether an open task is late on the Group's clock: an all-day one from the
+ * next day, a timed one once its minute has gone (APP-1259). Read again each
+ * minute; a row re-renders only when the answer changes.
+ */
+export function useTaskLate(
+  task: Pick<Task, 'done' | 'dueDate' | 'dueTime'>,
+): boolean {
+  const { timeZone } = useRequiredCurrentGroup()
+  const { done, dueDate, dueTime } = task
+  return useEveryMinute(
+    useCallback(
+      () => !done && taskOverdue({ dueDate, dueTime }, nowIn(timeZone)),
+      [done, dueDate, dueTime, timeZone],
+    ),
+  )
 }
 
 /** The Current Group's lists, without their tasks. */

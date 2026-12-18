@@ -147,7 +147,14 @@ export function GroupHome() {
                   TASKS ? <Tile group={TASKS.group} icon={TASKS.icon} /> : null
                 }
                 title={task.title}
-                meta={list ? fmt(words.overdue.inList, { list }) : undefined}
+                meta={
+                  [
+                    task.dueTime,
+                    list ? fmt(words.overdue.inList, { list }) : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || undefined
+                }
               />
             )
           })}
