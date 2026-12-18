@@ -28,6 +28,7 @@ import { InsetList, InsetRow } from '../app/InsetList'
 import { ModuleTile } from '../app/ModuleTile'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { fieldClass } from '../recipes/fields'
+import { RecipeThumbnail } from '../recipes/RecipeThumbnail'
 import { readLastGroceryList, writeLastGroceryList } from './preferences'
 import { useAisleOf, useRecipeLines } from './useRecipeLines'
 
@@ -561,7 +562,11 @@ export function FromRecipeDialog({
                       )
                 }
                 leading={
-                  <ModuleTile group="kitchen" icon="ChefHat" size="s" />
+                  <RecipeThumbnail
+                    src={recipe.imageUrl}
+                    title={recipe.title}
+                    className="size-[var(--size-tile-s)] shrink-0"
+                  />
                 }
                 chevron
                 onClick={() => setPickedId(recipe._id)}

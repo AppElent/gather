@@ -121,7 +121,6 @@ export const recipes = {
     },
     servingCount: { one: '{count} portie', other: '{count} porties' },
     ingredientCount: { one: '{count} ingrediënt', other: '{count} ingrediënten' },
-    importedFrom: 'Geïmporteerd van',
     madeByAi: 'Bedacht door Gather (AI). Controleer zelf op allergieën.',
     staleNutrition:
       'De ingrediënten zijn gewijzigd sinds de voedingswaarde is berekend — opnieuw schatten?',

@@ -119,6 +119,7 @@ vi.mock('../../theme/tokens', () => {
   const any = new Proxy({}, { get: () => ({}) })
   return {
     RADIUS: any,
+    SIZE: any,
     SPACE: any,
     TABULAR: {},
     TYPE: any,

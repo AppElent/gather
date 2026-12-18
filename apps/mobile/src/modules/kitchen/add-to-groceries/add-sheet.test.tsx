@@ -179,6 +179,7 @@ vi.mock('../../../ui/modal', async () => {
   }
 })
 vi.mock('../../../ui/module-tile', () => ({ ModuleTile: () => null }))
+vi.mock('../../../ui/record-thumb', () => ({ RecordThumb: () => null }))
 vi.mock('../../../ui/section-label', () => ({ SectionLabel: () => null }))
 vi.mock('../../tasks/store', () => ({
   useTaskList: () => ({ tasks: [] }),

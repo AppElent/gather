@@ -13,6 +13,8 @@ export interface RecipeSharingPanelProps {
   homeGroupSlug: string | null
   /** The further Groups it is visible in. */
   sharedGroups: Array<{ _id: Id<'groups'>; name: string; slug: string }>
+  /** Called once the recipe has moved, so the dialog it sits in can close. */
+  onMoved?: () => void
 }
 
 /**
@@ -34,6 +36,7 @@ export function RecipeSharingPanel({
   homeGroupName,
   homeGroupSlug,
   sharedGroups,
+  onMoved,
 }: RecipeSharingPanelProps) {
   const myGroups = useQuery(api.groups.myGroups)
   const move = useMutation(api.recipes.move)
@@ -140,6 +143,7 @@ export function RecipeSharingPanel({
                   // leaving a "not found" behind.
                   const destination = others.find((g) => g.slug === moveTo)
                   if (destination) setCurrentGroup(destination._id)
+                  onMoved?.()
                 })
               }
             >

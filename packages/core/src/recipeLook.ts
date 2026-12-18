@@ -21,7 +21,9 @@ export function recipeInitial(title: string): string | null {
   const next = title[match.index + 1]
   if ((letter === 'i' || letter === 'I') && (next === 'j' || next === 'J'))
     return 'IJ'
-  return letter.toLocaleUpperCase()
+  // Not toLocaleUpperCase: a Turkish phone would draw "İ" where every
+  // other client draws "I".
+  return letter.toUpperCase()
 }
 
 /** The words a cooking time is written with, from `recipes.list.time`. */

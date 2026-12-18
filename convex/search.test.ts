@@ -1320,7 +1320,7 @@ describe('Group search recipe photos (APP-1258)', () => {
       .query(api.search.group, { groupSlug: 'search-photos', query: 'soup' })
 
     const byTitle = new Map(results.map((result) => [result.title, result]))
-    expect(byTitle.get('Soup with photo')?.imageUrl).toMatch(/^\/recipes\/photo\?/)
+    expect(byTitle.get('Soup with photo')?.imageUrl).toMatch(/\/recipes\/photo\?id=.+&k=.+&s=/)
     expect(byTitle.get('Soup without photo')).not.toHaveProperty('imageUrl')
   })
 })

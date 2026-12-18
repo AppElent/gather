@@ -51,7 +51,7 @@ import { openWebPage } from '../../feedback/openWebPage'
 import { fmt, plural, useI18n } from '../../i18n'
 import { useRecordRecent } from '../../search/recentRecordsStore'
 import { MODULE_ICONS, UI_ICONS } from '../../theme/icons'
-import { RADIUS, SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
+import { RADIUS, SIZE, SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
 import { FactsStrip } from '../../ui/facts-strip'
 import { InitialTile } from '../../ui/initial-tile'
@@ -289,19 +289,17 @@ export function RecipeScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
       >
         {photo ? (
-          <>
-            <PhotoHeader
-              photo={{
-                uri: photo,
-                alt: fmt(text.form.photoOf, { title: recipe.title }),
-              }}
-              group="kitchen"
-              glyph={MODULE_ICONS.ChefHat}
-              eyebrow={byLine ? `${moduleLabel} · ${byLine}` : moduleLabel}
-              title={recipe.title}
-              onTitleBottom={photoTitle.onTitleBottom}
-            />
-          </>
+          <PhotoHeader
+            photo={{
+              uri: photo,
+              alt: fmt(text.form.photoOf, { title: recipe.title }),
+            }}
+            group="kitchen"
+            glyph={MODULE_ICONS.ChefHat}
+            eyebrow={byLine ? `${moduleLabel} · ${byLine}` : moduleLabel}
+            title={recipe.title}
+            onTitleBottom={photoTitle.onTitleBottom}
+          />
         ) : (
           <WashHeader
             group="kitchen"
@@ -552,7 +550,10 @@ export function RecipeScreen() {
                         onPress={() =>
                           void openWebPage(sourceUrl, t.errors.openPageFailed)
                         }
-                        style={({ pressed }) => pressed && styles.pressed}
+                        style={({ pressed }) => [
+                          styles.sourceLink,
+                          pressed && styles.pressed,
+                        ]}
                       >
                         <Text style={[styles.sourceLabel, { color: tint.text }]}>
                           {hostOf(sourceUrl)}
@@ -634,6 +635,7 @@ const styles = StyleSheet.create({
   },
   byline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
   sourceLabel: { ...TYPE.footnoteStrong },
+  sourceLink: { minHeight: SIZE.hitMin, justifyContent: 'center' },
   stale: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: RADIUS.card,

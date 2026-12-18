@@ -399,6 +399,7 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
         >
           <RecipeSharingPanel
             recipeId={recipe._id}
+            onMoved={() => setSharingOpen(false)}
             homeGroupName={recipe.homeGroupName}
             homeGroupSlug={recipe.homeGroupSlug}
             sharedGroups={recipe.sharedGroups}

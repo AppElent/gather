@@ -3,6 +3,7 @@
  * locally and by the AI where needed, in the source-agnostic sheet with a
  * servings stepper that starts at the recipe's own servings.
  */
+import { recipeInitial } from '@gather/core/recipe-look'
 import { useState } from 'react'
 import { plural, useI18n } from '../../../i18n'
 import { UI_ICONS } from '../../../theme/icons'
@@ -20,6 +21,7 @@ export function RecipeToGroceriesSheet({
     title: string
     ingredients: readonly string[]
     servings?: number
+    imageUrl?: string | null
   }
   /** The servings the stepper starts at, when not the recipe's own (a meal's). */
   startServings?: number
@@ -56,6 +58,10 @@ export function RecipeToGroceriesSheet({
           ? plural(locale, recipe.servings, words.recipeServes)
           : words.recipe,
         glyph: UI_ICONS.BookOpen,
+        picture: {
+          uri: recipe.imageUrl,
+          initial: recipeInitial(recipe.title),
+        },
       }}
       lines={lines}
       // A recipe that does not say how many it serves cannot scale.
