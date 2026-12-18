@@ -102,7 +102,7 @@ struct TodayScreen: View {
       .task { await model.load(store, module: module) }
       .onChange(of: store.updatedAt) { _, _ in Task { await model.load(store, module: module) } }
       .navigationDestination(item: $openTask) { task in
-        TaskDetail(task: task, date: model.day?.date ?? "") {
+        TaskDetail(task: task, day: model.day) {
           openTask = nil
           model.markDone(task, store: store, module: module)
         }
@@ -144,7 +144,7 @@ struct TodayScreen: View {
         Button {
           openTask = task
         } label: {
-          TaskRow(task: task, date: day.date)
+          TaskRow(task: task, day: day)
         }
         .listRowBackground(RoundedRectangle(cornerRadius: 14).fill(Theme.row))
       }
@@ -182,7 +182,7 @@ private struct EventRow: View {
 
 private struct TaskRow: View {
   let task: TodayDay.Task
-  let date: String
+  let day: TodayDay
 
   var body: some View {
     HStack(spacing: 8) {
@@ -190,8 +190,11 @@ private struct TaskRow: View {
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 0) {
         Text(task.title).lineLimit(1)
-        if let word = DueText.word(DueWord(task, on: date)) {
-          Text(word).font(.system(size: 12)).foregroundStyle(TodayTheme.danger).lineLimit(1)
+        // Every minute, so a timed task turns overdue at its minute (APP-1259).
+        TimelineView(.everyMinute) { context in
+          if let due = DueText.line(task, day: day, at: context.date) {
+            due.font(.system(size: 12)).lineLimit(1)
+          }
         }
       }
     }
@@ -257,7 +260,7 @@ private struct StaleLine: View {
 
 private struct TaskDetail: View {
   let task: TodayDay.Task
-  let date: String
+  let day: TodayDay?
   let onDone: () -> Void
 
   var body: some View {
@@ -284,14 +287,15 @@ private struct TaskDetail: View {
     }
   }
 
-  /// "Yesterday · Repeats · Chores": the due word in danger, then the rest.
+  /// "Yesterday · 14:00 · Repeats · Chores": the due word in danger and the
+  /// due time, then the rest.
   private var subline: Text {
     var parts: [String] = []
     if task.repeats { parts.append(String(localized: "Repeats")) }
     parts.append(task.listName)
     let rest = Text(parts.joined(separator: " · "))
-    guard let word = DueText.word(DueWord(task, on: date)) else { return rest }
-    return Text(word).foregroundColor(TodayTheme.danger) + Text(" · ") + rest
+    guard let day, let due = DueText.line(task, day: day, at: Date()) else { return rest }
+    return due + Text(" · ") + rest
   }
 }
 
@@ -342,6 +346,20 @@ private enum DueText {
     case .none: nil
     case .yesterday: String(localized: "Yesterday")
     case .overdue: String(localized: "Overdue")
+    }
+  }
+
+  /// "Overdue · 14:00", "Overdue", "14:00", or nil: the due word in danger and
+  /// a timed task's time (APP-1259), with the word as of `now`.
+  static func line(_ task: TodayDay.Task, day: TodayDay, at now: Date) -> Text? {
+    let word = Self.word(DueWord(task, on: day.date, overdue: day.isOverdue(task, at: now)))
+    let time = task.dueMinutes.map { ClockTime.text($0) }
+    switch (word, time) {
+    case let (word?, time?):
+      return Text(word).foregroundColor(TodayTheme.danger) + Text(verbatim: " · \(time)").foregroundColor(Theme.muted)
+    case let (word?, nil): return Text(word).foregroundColor(TodayTheme.danger)
+    case let (nil, time?): return Text(verbatim: time).foregroundColor(Theme.muted)
+    case (nil, nil): return nil
     }
   }
 

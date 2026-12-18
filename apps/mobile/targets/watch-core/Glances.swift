@@ -77,7 +77,7 @@ public struct TodayGlance: Equatable, Sendable {
     selectedList = day.taskLists?.first { $0.id == listID }
     missingList = listID != nil && selectedList == nil
     tasks = listID == nil ? day.tasks.count : selectedList?.open ?? 0
-    overdue = listID == nil ? day.tasks.filter(\.overdue).count : selectedList?.overdue ?? 0
+    overdue = Self.overdue(day, at: now, list: listID == nil ? nil : selectedList)
     firstTask = listID == nil ? day.tasks.first?.title : selectedList?.first
     dinner = day.meals.first { $0.slot == "dinner" }?.title
     if let event = timed.first, let start = event.startMinutes {
@@ -91,14 +91,28 @@ public struct TodayGlance: Equatable, Sendable {
     }
   }
 
+  /// Overdue tasks at `now`, of the day or of one list. A timed task the
+  /// server sent as not yet overdue counts once its minute has passed
+  /// (APP-1259). A list's tasks are known by its name, so when two lists share
+  /// it, the list keeps the server's count.
+  static func overdue(_ day: TodayDay, at now: Date, list: TodayDay.ListSummary?) -> Int {
+    guard let list else { return day.tasks.filter { day.isOverdue($0, at: now) }.count }
+    guard day.taskLists?.filter({ $0.name == list.name }).count == 1 else { return list.overdue }
+    let since = day.tasks.filter { $0.listName == list.name && !$0.overdue && day.isOverdue($0, at: now) }
+    return list.overdue + since.count
+  }
+
   /// The moments the Today widgets change: now, each start and end still
-  /// ahead today, midnight, when the copy goes stale, and the end of
+  /// ahead today, the minute after each timed task falls due (it is overdue
+  /// from then), midnight, when the copy goes stale, and the end of
   /// tomorrow's first appointment, which the Next widget keeps after midnight.
   public static func timeline(from now: Date, day: TodayDay?) -> [Date] {
     guard let day, let midnight = moment(day.date, minutes: 24 * 60, timeZone: day.timeZone) else { return [now] }
     let carried = carriedUntil(day).flatMap { $0 > now && $0 > midnight ? [$0] : nil } ?? []
     guard day.isCurrent(now: now) else { return [now] + carried }
-    let edges = day.events.filter { !$0.allDay }.flatMap { [$0.startMinutes, $0.endMinutes].compactMap { $0 } }
+    let events = day.events.filter { !$0.allDay }.flatMap { [$0.startMinutes, $0.endMinutes].compactMap { $0 } }
+    let due = day.tasks.filter { $0.dueDate == day.date && !$0.overdue }.compactMap { $0.dueMinutes.map { $0 + 1 } }
+    let edges = events + due
     let ahead = Set(edges.compactMap { moment(day.date, minutes: $0, timeZone: day.timeZone) }).filter {
       $0 > now && $0 < midnight
     }

@@ -34,21 +34,38 @@ public struct TodayDay: Codable, Equatable, Sendable {
     public let listName: String
     /// Sent back as `occurrence` with `task.done` when the task repeats.
     public let dueDate: String?
+    /// `HH:MM` on the Group's clock, or nil for an all-day task (APP-1259).
+    /// Absent in copies from before due times.
+    public let dueTime: String?
+    /// The server's answer as it was fetched; `TodayDay.isOverdue` also
+    /// counts a timed task whose minute has passed since.
     public let overdue: Bool
     public let repeats: Bool
     public let note: String?
 
     public init(
-      id: String, title: String, listName: String, dueDate: String?, overdue: Bool, repeats: Bool,
-      note: String? = nil
+      id: String, title: String, listName: String, dueDate: String?, dueTime: String? = nil, overdue: Bool,
+      repeats: Bool, note: String? = nil
     ) {
       self.id = id
       self.title = title
       self.listName = listName
       self.dueDate = dueDate
+      self.dueTime = dueTime
       self.overdue = overdue
       self.repeats = repeats
       self.note = note
+    }
+
+    /// The due time as minutes after midnight on the Group's clock; nil for
+    /// an all-day task, or a time that does not read as `HH:MM`.
+    public var dueMinutes: Int? {
+      guard let dueTime, dueTime.count == 5 else { return nil }
+      let parts = dueTime.split(separator: ":", omittingEmptySubsequences: false)
+      guard parts.count == 2, parts.allSatisfy({ $0.count == 2 }), let hour = Int(parts[0]),
+        let minute = Int(parts[1]), (0..<24).contains(hour), (0..<60).contains(minute)
+      else { return nil }
+      return hour * 60 + minute
     }
   }
 
@@ -124,6 +141,26 @@ public struct TodayDay: Codable, Equatable, Sendable {
     Self.isoDate(now, timeZone: timeZone) == date
   }
 
+  /// Whether a task is overdue at `now`: as the server said, or, for a timed
+  /// task, once the Group's clock is past its minute (APP-1259), so it turns
+  /// overdue without a fetch. An all-day task keeps the server's answer.
+  public func isOverdue(_ task: Task, at now: Date) -> Bool {
+    if task.overdue { return true }
+    guard let due = task.dueDate, let minutes = task.dueMinutes else { return false }
+    let today = Self.isoDate(now, timeZone: timeZone)
+    if today != due { return today > due }
+    return Self.minutes(now, timeZone: timeZone) > minutes
+  }
+
+  /// Minutes after midnight of a moment on a time zone's clock; the Group's,
+  /// else the watch's.
+  public static func minutes(_ moment: Date, timeZone: String?) -> Int {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone.flatMap(TimeZone.init(identifier:)) ?? .current
+    let parts = calendar.dateComponents([.hour, .minute], from: moment)
+    return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+  }
+
   /// `YYYY-MM-DD` of a moment in a time zone; the Group's, else the watch's.
   public static func isoDate(_ moment: Date, timeZone: String?) -> String {
     var calendar = Calendar(identifier: .gregorian)
@@ -141,8 +178,9 @@ public enum DueWord: Equatable, Sendable {
   /// Due earlier than that.
   case overdue
 
-  public init(_ task: TodayDay.Task, on date: String) {
-    guard task.overdue, let due = task.dueDate else {
+  /// `overdue` is the server's unless given: `TodayDay.isOverdue` at a moment.
+  public init(_ task: TodayDay.Task, on date: String, overdue: Bool? = nil) {
+    guard overdue ?? task.overdue, let due = task.dueDate else {
       self = .none
       return
     }

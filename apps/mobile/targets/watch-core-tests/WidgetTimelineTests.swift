@@ -332,6 +332,57 @@ final class WidgetTimelineTests: XCTestCase {
     XCTAssertEqual(unpaired.compactMap(\.carried), [])
   }
 
+  /// The day with "Paspoort" due at 16:30 and a timed task already overdue.
+  private func timedDay() throws -> TodayDay {
+    var copy = try day()
+    copy = TodayDay(
+      date: copy.date, timeZone: copy.timeZone, events: copy.events,
+      tasks: [
+        copy.tasks[0],
+        TodayDay.Task(
+          id: "t2", title: "Paspoort", listName: "Klusjes", dueDate: "2026-11-23", dueTime: "16:30", overdue: false,
+          repeats: false),
+        TodayDay.Task(
+          id: "t3", title: "Bellen", listName: "Thuis", dueDate: "2026-11-23", dueTime: "08:00", overdue: true,
+          repeats: false),
+      ],
+      meals: copy.meals, tomorrow: copy.tomorrow)
+    copy.taskLists = [
+      .init(id: "a", name: "Klusjes", open: 2, overdue: 1, first: "Vuilnis buiten zetten"),
+      .init(id: "b", name: "Thuis", open: 1, overdue: 1, first: "Bellen"),
+    ]
+    return copy
+  }
+
+  func testATimedTaskTurnsOverdueAtItsMinuteWithoutAFetch() throws {
+    let copy = try timedDay()
+    XCTAssertEqual(TodayGlance(copy, at: at(16.5))?.overdue, 2)
+    XCTAssertEqual(TodayGlance(copy, at: at(16.5 + 1.0 / 60))?.overdue, 3)
+    XCTAssertEqual(TodayGlance(copy, at: at(16.5), listID: "a")?.overdue, 1)
+    XCTAssertEqual(TodayGlance(copy, at: at(16.5 + 1.0 / 60), listID: "a")?.overdue, 2)
+    // The server already counted the one it sent as overdue.
+    XCTAssertEqual(TodayGlance(copy, at: at(17), listID: "b")?.overdue, 1)
+  }
+
+  func testTheTodayTimelineChangesTheMinuteAfterATaskFallsDue() throws {
+    let dates = TodayGlance.timeline(from: at(14.75), day: try timedDay())
+    XCTAssertEqual(dates, [at(14.75), at(15), at(16.5 + 1.0 / 60), at(19.5), at(21), at(24), at(33)])
+    let entries = TodayGlance.entries(from: at(14.75), day: try timedDay(), paired: true)
+    guard case .ready(let before) = entries[1].glance, case .ready(let after) = entries[2].glance else {
+      return XCTFail("expected glances")
+    }
+    XCTAssertEqual([before.overdue, after.overdue], [2, 3])
+  }
+
+  func testAListNameTwoListsShareKeepsTheServersCount() throws {
+    var copy = try timedDay()
+    copy.taskLists = [
+      .init(id: "a", name: "Klusjes", open: 2, overdue: 1, first: nil),
+      .init(id: "c", name: "Klusjes", open: 0, overdue: 0, first: nil),
+    ]
+    XCTAssertEqual(TodayGlance(copy, at: at(17), listID: "a")?.overdue, 1)
+  }
+
   func testAMidnightAppointmentAddsNoSecondMidnight() throws {
     let copy = TodayDay(
       date: "2026-11-23", timeZone: "Europe/Amsterdam",

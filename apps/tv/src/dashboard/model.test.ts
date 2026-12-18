@@ -131,15 +131,31 @@ describe('groceries and tasks', () => {
 
   test('a late task says how late, else whose, else today', () => {
     const words = nl.tv.dashboard
-    expect(taskMeta({ dueDate: '2026-11-21' }, TODAY, 'nl', words)).toEqual({
+    expect(taskMeta({ dueDate: '2026-11-21' }, TODAY, at(9), 'nl', words)).toEqual({
       text: '2 dagen te laat',
       late: true,
     })
-    expect(taskMeta({ dueDate: TODAY, assignee: 'Sam' }, TODAY, 'nl', words)).toEqual({
+    expect(taskMeta({ dueDate: TODAY, assignee: 'Sam' }, TODAY, at(23, 59), 'nl', words)).toEqual({
       text: 'Sam',
       late: false,
     })
-    expect(taskMeta({ dueDate: TODAY }, TODAY, 'en', en.tv.dashboard).text).toBe('today')
+    expect(taskMeta({ dueDate: TODAY }, TODAY, at(9), 'en', en.tv.dashboard).text).toBe('today')
+  })
+
+  test('a timed task shows its time and is late once the clock is past its minute', () => {
+    const words = nl.tv.dashboard
+    const task = { dueDate: TODAY, dueTime: '14:30' }
+    expect(taskMeta(task, TODAY, at(14, 30), 'nl', words)).toEqual({ text: '14:30', late: false })
+    expect(taskMeta(task, TODAY, at(14, 31), 'nl', words)).toEqual({ text: '14:30', late: true })
+    expect(taskMeta({ ...task, assignee: 'Sam' }, TODAY, at(9), 'nl', words)).toEqual({
+      text: 'Sam · 14:30',
+      late: false,
+    })
+    // From the next day it says how many days, as an all-day task does.
+    expect(taskMeta({ dueDate: '2026-11-22', dueTime: '14:30' }, TODAY, at(9), 'nl', words)).toEqual({
+      text: '1 dag te laat',
+      late: true,
+    })
   })
 })
 
