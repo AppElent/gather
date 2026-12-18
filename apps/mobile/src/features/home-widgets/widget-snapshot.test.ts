@@ -10,7 +10,11 @@ const answer: WidgetAnswer = {
   days: [
     {
       date: '2026-12-18',
-      events: [{ id: 'ev1', title: 'Zwemles', allDay: false, startMinutes: 930, endMinutes: 990, color: 'home' }],
+      events: [
+        { id: 'ev1', occurrenceDate: null, title: 'Zwemles', allDay: false, startMinutes: 930, endMinutes: 990, color: 'home' },
+        // One day of a repeating series.
+        { id: 'ev2', occurrenceDate: '2026-12-18', title: 'Ochtendloop', allDay: false, startMinutes: 420, endMinutes: 450, color: 'money' },
+      ],
       tasks: [{ id: 'tk1' as never, title: 'Kliko', overdue: true }],
       taskCount: 3,
       overdueCount: 1,
@@ -42,6 +46,7 @@ test('every tap is a widget link the app opens in the Group', () => {
   const [today, tomorrow] = snapshot.days
   const links = [
     today?.events[0]?.link,
+    today?.events[1]?.link,
     today?.tasks[0]?.link,
     today?.dinnerLink,
     today?.calendarLink,
@@ -50,6 +55,7 @@ test('every tap is a widget link the app opens in the Group', () => {
   ]
   expect(links).toEqual([
     'gather-dev://widget/g/jansen/calendar/ev1',
+    'gather-dev://widget/g/jansen/calendar/ev2/2026-12-18',
     'gather-dev://widget/g/jansen/tasks/task/tk1',
     'gather-dev://widget/g/jansen/recipes/rc1',
     'gather-dev://widget/g/jansen/calendar/day/2026-12-18',

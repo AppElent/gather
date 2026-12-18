@@ -11,11 +11,15 @@
  *
  * Mounted inside `GroupProvider`, so there always is a Current Group.
  */
+import { useConvexConnectionState } from 'convex/react'
 import Constants from 'expo-constants'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
-import { writeWidgetSnapshot } from '../../../modules/home-widgets'
+import {
+  homeWidgetsSupported,
+  writeWidgetSnapshot,
+} from '../../../modules/home-widgets'
 import { api } from '../../convex/api'
 import { useLiveQuery } from '../../convex/queries'
 import { useGroup } from '../../group/GroupProvider'
@@ -36,28 +40,35 @@ function appScheme(): string {
   return (Array.isArray(scheme) ? scheme[0] : scheme) ?? 'gather'
 }
 
-/** Counts the app's returns to the foreground. */
-function useForegrounds(): number {
+/** Counts the app's comings and goings: to the foreground and away from it. */
+function useAppStateChanges(): number {
   const [count, setCount] = useState(0)
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setCount((n) => n + 1)
+    const subscription = AppState.addEventListener('change', () => {
+      setCount((n) => n + 1)
     })
     return () => subscription.remove()
   }, [])
   return count
 }
 
+/** Only where a widget can draw it: elsewhere the read would feed nothing. */
 export function HomeWidgetsSync() {
+  return homeWidgetsSupported ? <Sync /> : null
+}
+
+function Sync() {
   const { group, groups } = useGroup()
   const { locale } = useI18n()
   const today = useGroupToday()
-  const foregrounds = useForegrounds()
-  // Groceries opens on the list last used here; read again on each return.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a return to the foreground re-reads it
+  const comings = useAppStateChanges()
+  const online = useConvexConnectionState().isWebSocketConnected
+  // Groceries opens on the list last used here; read again on each coming and
+  // going, so a list picked in the app is the one the Home Screen shows.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change of app state re-reads it
   const groceryListId = useMemo(
     () => readPreference(lastGroceryListKey(group.slug)) ?? undefined,
-    [group.slug, foregrounds],
+    [group.slug, comings],
   )
   const answer = useLiveQuery(api.widgets.snapshot, {
     groupSlug: group.slug,
@@ -71,13 +82,26 @@ export function HomeWidgetsSync() {
       forgetHomeWidgets()
   }, [group.slug])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a return to the foreground writes a fresh "Updated" time
+  // "Updated" is when the day was last known current: while connected, or
+  // when the answer changed since the last write (the app's own write offline).
+  // Data shown offline keeps its time, so it can go stale; a launch offline
+  // leaves the widgets on the snapshot they already have.
+  const stamp = useRef<{
+    slug: string
+    answer: typeof answer
+    at: number
+  } | null>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a change of app state writes a fresh "Updated" time
   useEffect(() => {
     if (answer === undefined) return
     if (answer === null) {
       forgetHomeWidgets()
       return
     }
+    const mine = stamp.current?.slug === group.slug ? stamp.current : null
+    if (online || (mine && mine.answer !== answer))
+      stamp.current = { slug: group.slug, answer, at: Date.now() }
+    else if (!mine) return
     writePreference(PREFERENCE_KEYS.widgetsGroup, group.slug)
     void writeWidgetSnapshot(
       homeSnapshot({
@@ -86,10 +110,10 @@ export function HomeWidgetsSync() {
         groupCount: groups.length,
         locale,
         scheme: appScheme(),
-        fetchedAt: Date.now(),
+        fetchedAt: (stamp.current as { at: number }).at,
       }),
     )
-  }, [answer, group, groups.length, locale, foregrounds])
+  }, [answer, group, groups.length, locale, comings, online])
 
   return null
 }

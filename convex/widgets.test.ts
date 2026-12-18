@@ -96,11 +96,38 @@ describe('widgets.snapshot', () => {
     expect(unknown?.groceries?.name).toBe('Albert Heijn')
   })
 
+  test('names the series and the day of a repeating event, so a tap opens it', async () => {
+    const { t, today, groupId } = await seed()
+    const yesterday = addDays(today, -1)
+    const series = await t.run(async (ctx) => {
+      const calendar = await ctx.db
+        .query('calendars')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId))
+        .first()
+      if (!calendar) throw new Error('no calendar')
+      return await ctx.db.insert('calendarEvents', {
+        calendarId: calendar._id,
+        title: 'Ochtendloop',
+        date: yesterday,
+        startMinutes: 420,
+        endMinutes: 450,
+        createdBy: calendar.createdBy,
+        repeat: { ends: { never: true }, every: 1, unit: 'day' },
+      })
+    })
+    const answer = await t.withIdentity(alice).query(api.widgets.snapshot, { groupSlug: 'jansen', today })
+    const run = answer?.days[0]?.events.find((event) => event.title === 'Ochtendloop')
+    expect(run).toMatchObject({ id: series, occurrenceDate: today })
+    const once = answer?.days[0]?.events.find((event) => event.title === 'Zwemles')
+    expect(once?.occurrenceDate).toBeNull()
+  })
+
   test('answers nothing to someone outside the Group, or for no day', async () => {
     const { t, today } = await seed()
     expect(await t.withIdentity(alice).query(api.widgets.snapshot, { groupSlug: 'jansen', today: 'morgen' })).toBeNull()
     expect(await t.withIdentity(bob).query(api.widgets.snapshot, { groupSlug: 'jansen', today })).toBeNull()
     expect(await t.query(api.widgets.snapshot, { groupSlug: 'jansen', today })).toBeNull()
     expect(await t.withIdentity(alice).query(api.widgets.snapshot, { groupSlug: 'nergens', today })).toBeNull()
+    expect(await t.withIdentity(alice).query(api.widgets.snapshot, { groupSlug: 'x'.repeat(500), today })).toBeNull()
   })
 })

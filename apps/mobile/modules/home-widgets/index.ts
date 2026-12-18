@@ -12,6 +12,9 @@ declare class GatherHomeWidgets {
 
 const native = requireOptionalNativeModule<GatherHomeWidgets>('GatherHomeWidgets')
 
+/** Whether this build has widgets to feed: iOS with the module. */
+export const homeWidgetsSupported = native !== null
+
 /** Replaces what the widgets draw and asks them to draw again. */
 export async function writeWidgetSnapshot(snapshot: object): Promise<boolean> {
   if (!native) return false

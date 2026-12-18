@@ -37,6 +37,11 @@ export function nativeDestinationForGroupLink(
       pathname: '/all/calendar/[eventId]',
       params: { eventId: record.id },
     }
+  if (record?.type === 'occurrence')
+    return {
+      pathname: '/all/calendar/[eventId]',
+      params: { eventId: record.id, occurrenceDate: record.day },
+    }
   if (record?.type === 'energyPrices')
     return { pathname: '/all/energy/prices', params: { day: record.day } }
   // The daily pushes (APP-1261): Calendar or the Meal planner on a day, or

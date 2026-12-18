@@ -50,6 +50,7 @@ import { ConnectionLostBanner } from '../src/components/ConnectionLostBanner'
 import { clearLastKnown } from '../src/convex/lastKnown'
 import { AppConvexProvider } from '../src/convex/provider'
 import { DropProvider } from '../src/drop/DropProvider'
+import { forgetHomeWidgets } from '../src/features/home-widgets/forget-home-widgets'
 import {
   OfflineCopyBoundary,
   OfflineLoyaltyCards,
@@ -160,13 +161,14 @@ function RootNavigator() {
   }, [locale])
 
   // Confirmed sign-out, however it happened (here, another device, an expired
-  // session): the saved copy, the confirmed-account marker and an unused
-  // invite go with it.
+  // session): the saved copy, the confirmed-account marker, an unused invite
+  // and the iPhone widgets' day (APP-1256) go with it.
   const signedOut = mode === 'signed-out' && status === 'ready'
   useEffect(() => {
     if (!signedOut) return
     clearLastKnown()
     forgetInvite()
+    forgetHomeWidgets()
   }, [signedOut])
 
   // The offline fallback's cards, held through a Try again (APP-143).

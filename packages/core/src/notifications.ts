@@ -105,6 +105,11 @@ export type NotificationTarget =
   | { type: 'mealPlannerDay'; day: string }
   /** Groceries, on the list this phone last used: a Home Screen widget (APP-1256). */
   | { type: 'groceries' }
+  /**
+   * One day of a repeating event: a Home Screen widget's row (APP-1256). A
+   * push names its occurrence in its data instead, so `event` keeps its path.
+   */
+  | { type: 'occurrence'; id: string; day: string }
 
 /** Convex ids, and nothing a path segment could be confused by. */
 const RECORD_ID = /^[a-z0-9]{1,64}$/i
@@ -135,6 +140,8 @@ export function notificationPath(
       return `/g/${slug}/tasks/task/${target.id}`
     case 'event':
       return `/g/${slug}/calendar/${target.id}`
+    case 'occurrence':
+      return `/g/${slug}/calendar/${target.id}/${target.day}`
   }
 }
 
@@ -186,6 +193,15 @@ export function recordOfSegments(
     parseIsoDate(third)
   )
     return { type: 'calendarDay', day: third }
+  if (
+    segments.length === 3 &&
+    first === 'calendar' &&
+    second &&
+    RECORD_ID.test(second) &&
+    third &&
+    parseIsoDate(third)
+  )
+    return { type: 'occurrence', id: second, day: third }
   if (
     segments.length === 2 &&
     first === 'recipes' &&

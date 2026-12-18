@@ -55,8 +55,12 @@ export async function onGroceryList(
   )
 }
 
-/** The caller's calendars' events on a day, as their own agenda shows them. */
-export async function eventsOn(
+/**
+ * The caller's calendars' occurrences on a day, as their own agenda orders
+ * them, each with its times on that day. A repeating event's occurrence
+ * keeps its series in `eventId` and its day in `occurrenceDate`.
+ */
+export async function occurrencesOn(
   ctx: QueryCtx,
   { group, membership }: DayReader,
   date: string,
@@ -84,20 +88,33 @@ export async function eventsOn(
     .map((event) => {
       const times = clockOnDate(event, date)
       return {
-        id: event.id,
-        title: event.title,
-        allDay: event.allDay,
+        ...event,
         startMinutes: times?.startMinutes,
         endMinutes:
           times?.endMinutes === undefined
             ? undefined
             : Math.min(times.endMinutes, 1439),
-        location: event.location,
-        color: event.color,
-        /** A tapped event shows its time, place and calendar (APP-656). */
-        calendarName: event.calendarName,
       }
     })
+}
+
+/** The caller's calendars' events on a day, as their own agenda shows them. */
+export async function eventsOn(
+  ctx: QueryCtx,
+  reader: DayReader,
+  date: string,
+) {
+  return (await occurrencesOn(ctx, reader, date)).map((event) => ({
+    id: event.id,
+    title: event.title,
+    allDay: event.allDay,
+    startMinutes: event.startMinutes,
+    endMinutes: event.endMinutes,
+    location: event.location,
+    color: event.color,
+    /** A tapped event shows its time, place and calendar (APP-656). */
+    calendarName: event.calendarName,
+  }))
 }
 
 /** Open tasks due today or before, as the phone's Today list has them. */

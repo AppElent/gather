@@ -19,7 +19,7 @@ import type { Doc } from './_generated/dataModel'
 import { type QueryCtx, query } from './_generated/server'
 import {
   type DayReader,
-  eventsOn,
+  occurrencesOn,
   onGroceryList,
   tasksDue,
 } from './lib/dayReads'
@@ -33,6 +33,53 @@ export const WIDGET_ROWS = 8
 
 /** The version of the answer's shape; the widgets read only the ones they know. */
 export const WIDGET_SNAPSHOT_VERSION = 1
+
+/** Longer than any slug, day or Convex id the phone sends. */
+const MAX_ARG = 128
+
+const dayOutput = v.object({
+  date: v.string(),
+  events: v.array(
+    v.object({
+      id: v.string(),
+      occurrenceDate: v.union(v.string(), v.null()),
+      title: v.string(),
+      allDay: v.boolean(),
+      startMinutes: v.union(v.number(), v.null()),
+      endMinutes: v.union(v.number(), v.null()),
+      color: v.union(v.string(), v.null()),
+    }),
+  ),
+  tasks: v.array(
+    v.object({ id: v.id('tasks'), title: v.string(), overdue: v.boolean() }),
+  ),
+  taskCount: v.number(),
+  overdueCount: v.number(),
+  dinner: v.union(
+    v.object({
+      title: v.string(),
+      recipeId: v.union(v.id('recipes'), v.null()),
+    }),
+    v.null(),
+  ),
+})
+
+const snapshotOutput = v.union(
+  v.object({
+    version: v.number(),
+    timeZone: v.string(),
+    days: v.array(dayOutput),
+    groceries: v.union(
+      v.object({
+        name: v.string(),
+        open: v.number(),
+        items: v.array(v.string()),
+      }),
+      v.null(),
+    ),
+  }),
+  v.null(),
+)
 
 /**
  * The list Groceries opens on: the one this phone last used, else the Group's
@@ -73,7 +120,7 @@ async function dinnerOn(ctx: QueryCtx, group: Doc<'groups'>, date: string) {
 
 async function dayOf(ctx: QueryCtx, reader: DayReader, date: string) {
   const [events, { due }, dinner] = await Promise.all([
-    eventsOn(ctx, reader, date),
+    occurrencesOn(ctx, reader, date),
     tasksDue(ctx, reader, date),
     dinnerOn(ctx, reader.group, date),
   ])
@@ -82,7 +129,9 @@ async function dayOf(ctx: QueryCtx, reader: DayReader, date: string) {
   return {
     date,
     events: events.slice(0, WIDGET_ROWS).map((event) => ({
-      id: event.id,
+      // The series, and the day of a repeating one, so a tap opens it.
+      id: event.eventId ?? event.id,
+      occurrenceDate: event.occurrenceDate ?? null,
       title: event.title,
       allDay: event.allDay,
       startMinutes: event.startMinutes ?? null,
@@ -117,7 +166,12 @@ export const snapshot = query({
     today: v.string(),
     groceryListId: v.optional(v.string()),
   },
+  returns: snapshotOutput,
   handler: async (ctx, { groupSlug, today, groceryListId }) => {
+    if (
+      [groupSlug, today, groceryListId ?? ''].some((arg) => arg.length > MAX_ARG)
+    )
+      return null
     if (!parseIsoDate(today)) return null
     const resolved = await resolveGroupBySlug(ctx, groupSlug)
     if (!resolved.ok) return null

@@ -60,7 +60,11 @@ export function homeSnapshot({
         startMinutes: event.startMinutes,
         endMinutes: event.endMinutes,
         color: event.color,
-        link: link({ type: 'event', id: event.id }),
+        link: link(
+          event.occurrenceDate
+            ? { type: 'occurrence', id: event.id, day: event.occurrenceDate }
+            : { type: 'event', id: event.id },
+        ),
       })),
       tasks: day.tasks.map((task) => ({
         title: task.title,
