@@ -42,10 +42,10 @@
     "mobile:update:production": "node scripts/env.mjs exec production --only eas -- node apps/mobile/scripts/publish-update.mjs production"
   },
   "dependencies": {
-    "@clerk/react": "^6.21.0",
+    "@clerk/react": "^6.22.1",
     "@cloudflare/vite-plugin": "^1.72.2",
     "@convex-dev/migrations": "0.3.9",
-    "@convex-dev/rate-limiter": "0.4.3",
+    "@convex-dev/rate-limiter": "0.5.0",
     "@gather/core": "workspace:*",
     "@modelcontextprotocol/client": "2.5.0",
     "@modelcontextprotocol/core": "2.5.0",
@@ -61,7 +61,7 @@
     "bwip-js": "4.11.4",
     "clsx": "^2.1.1",
     "convex": "^1.51.2",
-    "convex-helpers": "0.1.138",
+    "convex-helpers": "0.1.140",
     "jose": "6.3.1",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
