@@ -987,17 +987,6 @@ const GROUP_CONTENT: {
         .withIndex('by_group', (q) => q.eq('groupId', groupId)),
     ),
 
-  // Retired table; this entry goes with it (see the schema).
-  financeSettings: (ctx, groupId, page) =>
-    drain(
-      ctx,
-      page,
-      'financeSettings',
-      ctx.db
-        .query('financeSettings')
-        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
-    ),
-
   netWorthEntries: (ctx, groupId, page) =>
     drain(
       ctx,

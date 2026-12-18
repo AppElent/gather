@@ -223,7 +223,6 @@ export const verifyBabyLogScope = internalQuery({
         const held = babies.filter((b) => b.groupId === group._id)
         return {
           slug: group.slug,
-          isPersonal: group.isPersonal,
           members: membersOf.get(group._id) ?? 0,
           babies: held.length,
           babyNames: held.map((b) => b.name).sort(),
@@ -273,7 +272,6 @@ async function groupSummary(ctx: MutationCtx, groupId: Id<'groups'>) {
   return {
     slug: group.slug,
     name: group.name,
-    isPersonal: group.isPersonal,
     members: members.length,
   }
 }

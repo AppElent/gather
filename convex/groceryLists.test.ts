@@ -3,12 +3,11 @@ import { describe, expect, test } from 'vitest'
 import {
   alice,
   bob,
-  runMigration,
   seedGroup,
   seedMember,
   testConvex,
 } from '../test/convexHarness'
-import { api, internal } from './_generated/api'
+import { api } from './_generated/api'
 
 /**
  * Several grocery lists per Group, one per store, each with its own aisle
@@ -53,73 +52,6 @@ async function seed() {
   })
   return { t, as: t.withIdentity(alice), ...ids }
 }
-
-describe('backfillGroceryListKind', () => {
-  test('makes each named grocery list kind groceries, and nothing the second time', async () => {
-    const { t, as, ah, market, chores } = await seed()
-    const kinds = () =>
-      t.run(async (ctx) =>
-        Promise.all(
-          [ah, market, chores].map(
-            async (id) => (await ctx.db.get(id))?.kind ?? null,
-          ),
-        ),
-      )
-
-    expect(await kinds()).toEqual([null, 'groceries', null])
-    const lists = () => t.run((ctx) => ctx.db.query('taskLists').collect())
-
-    await runMigration(t, internal.migrations.backfillGroceryListKind)
-    expect(await kinds()).toEqual(['groceries', 'groceries', null])
-    const once = await lists()
-    await runMigration(t, internal.migrations.backfillGroceryListKind)
-    expect(await lists()).toEqual(once)
-
-    // The legacy field stays, and installed phones read it as before.
-    expect(await as.query(api.kitchen.groceries, { groupSlug: SLUG })).toEqual({
-      groceryListId: ah,
-    })
-    // Both are grocery lists to every reader; the chores list is not.
-    const read = await as.query(api.taskLists.list, { groupSlug: SLUG })
-    expect(read.map((list) => [list.name, list.grocery])).toEqual([
-      ['Albert Heijn', true],
-      ['Markt zaterdag', true],
-      ['Klusjes', false],
-    ])
-  })
-
-  test('resumes batch by batch and leaves a pointer at another Group alone', async () => {
-    const t = testConvex()
-    const ids = await t.run(async (ctx) => {
-      const made = []
-      for (const slug of ['a', 'b', 'c']) {
-        const groupId = await seedGroup(ctx, { name: slug, slug })
-        const listId = await ctx.db.insert('taskLists', {
-          groupId,
-          name: 'Boodschappen',
-          provider: 'local',
-          order: 0,
-        })
-        made.push({ groupId, listId })
-      }
-      // Group c names Group a's list: never readable, so never converted.
-      await ctx.db.patch(made[0].groupId, { groceryListId: made[0].listId })
-      await ctx.db.patch(made[1].groupId, { groceryListId: made[1].listId })
-      await ctx.db.patch(made[2].groupId, { groceryListId: made[0].listId })
-      return made
-    })
-    // Two Groups a batch, so the run resumes from its cursor.
-    expect(
-      await runMigration(t, internal.migrations.backfillGroceryListKind, 2),
-    ).toBe(3)
-    const kinds = await t.run(async (ctx) =>
-      Promise.all(
-        ids.map(async ({ listId }) => (await ctx.db.get(listId))?.kind ?? null),
-      ),
-    )
-    expect(kinds).toEqual(['groceries', 'groceries', null])
-  })
-})
 
 describe('installed phones', () => {
   test('setGroceryList still points the Group, and the list becomes a grocery list', async () => {

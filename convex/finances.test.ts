@@ -537,15 +537,8 @@ describe('holdings', () => {
     ).toBe(0)
   })
 
-  test('every Group counts in euros, whatever a retired row still says', async () => {
-    const { t, jansen } = await seed()
-    await t.run(async (ctx) => {
-      await ctx.db.insert('financeSettings', {
-        groupId: jansen,
-        homeCurrency: 'USD',
-        rates: [{ currency: 'GBP', rate: 1.2, asOf: 0 }],
-      })
-    })
+  test('every Group counts in euros', async () => {
+    const { t } = await seed()
     const value = await t
       .withIdentity(alice)
       .query(api.holdings.settings, { groupSlug: 'jansen' })

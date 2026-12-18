@@ -90,7 +90,6 @@ export const COUNTED = [
       'potExpenses',
       'holdings',
       'holdingTransactions',
-      'financeSettings',
       'netWorthEntries',
       'netWorthSnapshots',
     ],
@@ -130,8 +129,8 @@ export const ROW_BYTES = 1024 * 1024 + 64 * 1024
  * lists, calendars, babies) that their children are counted under.
  *
  * Index ranges: 1 for the caller, 1 for the memberships, 1 `get` per Group,
- * then up to 32 tables + 3 parents per Group and 1 per parent row. That is 36
- * per Group before parent rows, past 4,096 at 114 Groups.
+ * then up to 31 tables + 3 parents per Group and 1 per parent row. That is 35
+ * per Group before parent rows, past 4,096 at 117 Groups.
  *
  * Bytes: the 13,013 capped rows fit up to about 1.2 KiB each.
  */

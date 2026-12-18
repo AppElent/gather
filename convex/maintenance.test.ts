@@ -45,13 +45,11 @@ async function seedBabyLog() {
       name: 'Alice things',
       inviteCode: 'me-alice-code',
       slug: 'me-alice',
-      isPersonal: true,
     })
     const household = await ctx.db.insert('groups', {
       name: 'Jansen Household',
       inviteCode: 'jansen-code',
       slug: 'jansen-household',
-      isPersonal: false,
     })
     await ctx.db.patch(aliceId, { defaultGroupId: meAlice })
 
@@ -170,7 +168,6 @@ describe('verifyBabyLogScope', () => {
     expect(report.groups).toEqual([
       {
         slug: 'jansen-household',
-        isPersonal: false,
         members: 2,
         babies: 0,
         babyNames: [],
@@ -178,7 +175,6 @@ describe('verifyBabyLogScope', () => {
       },
       {
         slug: 'me-alice',
-        isPersonal: true,
         members: 1,
         babies: 1,
         babyNames: ['Noor'],
@@ -267,18 +263,16 @@ describe('moveBabyToGroup', () => {
     expect(summary.from).toEqual({
       slug: 'me-alice',
       name: 'Alice things',
-      isPersonal: true,
       members: 1,
     })
     expect(summary.to).toEqual({
       slug: 'jansen-household',
       name: 'Jansen Household',
-      isPersonal: false,
       members: 2,
     })
   })
 
-  test('reports a Personal target rather than deciding for the operator', async () => {
+  test('moves a child into a Group of one Member', async () => {
     const { t, noor, household } = await seedBabyLog()
     await t.run(async (ctx) => {
       await ctx.db.patch(noor, { groupId: household })
@@ -289,7 +283,7 @@ describe('moveBabyToGroup', () => {
       toGroupSlug: 'me-alice',
     })
 
-    expect(summary.to).toMatchObject({ isPersonal: true, members: 1 })
+    expect(summary.to).toMatchObject({ slug: 'me-alice', members: 1 })
     expect(summary.babiesMoved).toBe(1)
   })
 
@@ -426,7 +420,6 @@ describe('moveBabyToGroup', () => {
         name: 'Abandoned',
         inviteCode: 'abandoned-code',
         slug: 'abandoned',
-        isPersonal: false,
       })
     })
 
@@ -518,7 +511,6 @@ describe('cleanUserDocuments', () => {
           name: 'Alice',
           email: 'a@example.com',
           deletedAt: 123,
-          nutritionTargets: { calories: 2000 },
           pinnedModuleIds: ['recipes'],
           removedExperiment: 'stray',
         }),
@@ -530,7 +522,6 @@ describe('cleanUserDocuments', () => {
     expect(user).toMatchObject({
       clerkId: 'clerk_alice',
       deletedAt: 123,
-      nutritionTargets: { calories: 2000 },
       pinnedModuleIds: ['recipes'],
     })
     expect(user).not.toHaveProperty('removedExperiment')

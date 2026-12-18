@@ -201,7 +201,6 @@ async function fillModules(t: Harness, { userId, groupId }: Who) {
       kind: 'buy',
       date: '2026-02-01',
     })
-    await ctx.db.insert('financeSettings', { groupId, homeCurrency: 'EUR' })
     await ctx.db.insert('netWorthEntries', {
       ...by,
       kind: 'asset',
@@ -555,7 +554,7 @@ describe('House, Finance and Energy', () => {
     const summary = await summaryOf(t, asAlice)
     expect(summary.counts.slice(-3)).toEqual([
       { key: 'houseRecords', count: 4, more: false },
-      { key: 'financeRecords', count: 8, more: false },
+      { key: 'financeRecords', count: 7, more: false },
       { key: 'energyRecords', count: energy, more: false },
     ])
     expect(summary.counts.map((c) => c.key)).toEqual([
@@ -599,7 +598,7 @@ describe('House, Finance and Energy', () => {
     // The cap is per key.
     expect(countOf(summary, 'financeRecords')).toEqual({
       key: 'financeRecords',
-      count: 16,
+      count: 14,
       more: false,
     })
   })
@@ -653,7 +652,7 @@ describe('the read limits of one query', () => {
     expect(DOCUMENTS - documents).toBe(16_984)
 
     const tables = COUNTED.flatMap((c) => c.tables as readonly string[])
-    expect(tables).toHaveLength(32)
+    expect(tables).toHaveLength(31)
     // Counted tables without a `groupId` are read under a parent.
     const parents = tables.filter(
       (name) =>
@@ -661,9 +660,9 @@ describe('the read limits of one query', () => {
     ).length
     expect(parents).toBe(3)
     const perGroup = 1 + tables.length + parents
-    expect(perGroup).toBe(36)
-    expect(2 + perGroup * 113).toBeLessThanOrEqual(RANGES)
-    expect(2 + perGroup * 114).toBeGreaterThan(RANGES)
+    expect(perGroup).toBe(35)
+    expect(2 + perGroup * 116).toBeLessThanOrEqual(RANGES)
+    expect(2 + perGroup * 117).toBeGreaterThan(RANGES)
 
     // Capped keys fit at 1 KiB a row, and a row is let in only with room for
     // the largest document.

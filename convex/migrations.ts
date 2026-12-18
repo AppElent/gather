@@ -11,83 +11,15 @@ import {
   type MigrationFunctionReference,
   Migrations,
 } from '@convex-dev/migrations'
-import type { BabyEventType } from '@gather/core/domain'
 import { ENERGY_ASSET_KIND_OF, energyExportTerms } from '@gather/core/energy'
-import type { AnyDataModel } from 'convex/server'
 import { components, internal } from './_generated/api'
-import type { Doc, Id } from './_generated/dataModel'
-import {
-  internalQuery,
-  type MutationCtx,
-  type QueryCtx,
-} from './_generated/server'
+import type { Doc } from './_generated/dataModel'
+import { internalQuery, type QueryCtx } from './_generated/server'
 import { wouldPruneCheckedGroceries } from './groceryPrune'
-import { missingEventReminders, syncEventReminder } from './lib/eventReminders'
 import { savedSplitPot, savedSplitSettles } from './lib/savedSplitPot'
-import { deleteStoredFile } from './lib/storedFiles'
 import schema from './schema'
 
 const migrations = new Migrations(components.migrations, { schema })
-
-/**
- * For the Nutrition Module's tables, which left the schema (ADR-0041): Convex
- * keeps a dropped table's rows until something deletes them. Without a schema
- * the component pages them by creation time; a deployment that never had the
- * table reads it as empty.
- */
-const retired = new Migrations<AnyDataModel>(components.migrations)
-
-/**
- * Removes the former Personal-group marker (`groups.isPersonal`) and nothing
- * else: each Group keeps its row, name, members, content and invite code.
- * Retire with `groups.isPersonal` in a later narrow PR.
- */
-export const removePersonalGroupSemantics = migrations.define({
-  table: 'groups',
-  migrateOne: (_ctx, group) =>
-    group.isPersonal === undefined ? undefined : { isPersonal: undefined },
-})
-
-/**
- * Makes the list a Group names in `groups.groceryListId` a list of kind
- * `groceries` (APP-313), so the field can later be dropped. A pointer at a
- * missing list, or at another Group's list, was never readable as one and is
- * left alone. Retire with the `groups.groceryListId` narrow step.
- */
-export const backfillGroceryListKind = migrations.define({
-  table: 'groups',
-  migrateOne: async (ctx, group) => {
-    if (!group.groceryListId) return
-    const list = await ctx.db.get(group.groceryListId)
-    if (!list || list.groupId !== group._id || list.kind === 'groceries') return
-    await ctx.db.patch(list._id, { kind: 'groceries' })
-  },
-})
-
-/**
- * Gives an admin back to a Group with live Members and no live admin
- * (APP-944): the longest-standing live Member, as `keepAnAdmin` in
- * `cascade.ts` chooses. Live means the user exists and is not being deleted,
- * as in `groups.liveOthersIn`. A Group with no live Member is left alone.
- * Retire once dev and production show it `success`.
- */
-export const repairAdminlessGroups = migrations.define({
-  table: 'groups',
-  migrateOne: async (ctx, group) => {
-    const memberships = await ctx.db
-      .query('memberships')
-      .withIndex('by_group', (q) => q.eq('groupId', group._id))
-      .collect()
-    const live: Doc<'memberships'>[] = []
-    for (const membership of memberships) {
-      const user = await ctx.db.get(membership.userId)
-      if (user && !user.deletedAt) live.push(membership)
-    }
-    if (live.length === 0 || live.some((m) => m.role === 'admin')) return
-    const [longest] = live.sort((a, b) => a._creationTime - b._creationTime)
-    await ctx.db.patch(longest._id, { role: 'admin' })
-  },
-})
 
 /**
  * Splits each energy contract's signed export fee into export credit and
@@ -159,22 +91,6 @@ export const migrateSplitScenarios = migrations.define({
 })
 
 /**
- * Queues the reminders of events stored before APP-333: everybody on an event
- * whose next reminder has no queued send. Events written since queue their
- * own. Retire, with `missingEventReminders`, once dev and production show it
- * `success`.
- */
-export const backfillEventReminders = migrations.define({
-  table: 'calendarEvents',
-  // An event can queue a reminder for every Member of its Group.
-  batchSize: 25,
-  migrateOne: async (ctx, event) => {
-    for (const userId of await missingEventReminders(ctx, event))
-      await syncEventReminder(ctx, event._id, userId)
-  },
-})
-
-/**
  * Stamps `doneAt` on every task checked before it existed (APP-445), with
  * when it was added. Every such item was added before any stamp was written,
  * so the readers' order is unchanged. The daily prune then keeps one window of
@@ -190,121 +106,13 @@ export const backfillDoneAt = migrations.define({
       : undefined,
 })
 
-/**
- * The event catalogue as it stood when `trackedTypes` was the field.
- *
- * This is the load-bearing part of the migration and the reason it cannot be
- * a one-liner. A child's `trackedTypes` is a list of acceptances, so the
- * refusals are "everything that was on offer, minus what they accepted" — and
- * *what was on offer* is this list, not today's catalogue. Deriving the
- * refusals from `BABY_EVENT_TYPES` instead would record Memory as refused by
- * every household on the deployment, which is precisely the bug the new field
- * exists to fix.
- *
- * So it is written down, frozen, and dies with this migration.
- */
-const OFFERED_BEFORE_MEMORY = [
-  'temperature',
-  'feeding',
-  'diaper',
-  'sleep',
-  'growth',
-  'medication',
-  'vaccination',
-  'note',
-] as const satisfies readonly BabyEventType[]
-
-/**
- * Turns every child's accepted types into the types they refused, and clears
- * `trackedTypes` (0007). A child that already has `untrackedTypes` is left
- * alone, and one that never had `trackedTypes` never made a choice.
- *
- * **Retire this**, `OFFERED_BEFORE_MEMORY` and `babies.trackedTypes` once
- * dev and production show it `success`.
- */
-export const declineByOmission = migrations.define({
-  table: 'babies',
-  migrateOne: (_ctx, baby) => {
-    if (baby.untrackedTypes !== undefined || baby.trackedTypes === undefined)
-      return
-    const accepted = baby.trackedTypes
-    return {
-      untrackedTypes: OFFERED_BEFORE_MEMORY.filter(
-        (type) => !accepted.includes(type),
-      ),
-      trackedTypes: undefined,
-    }
-  },
-})
-
-/**
- * Migration 0008, which retires what the Nutrition Module left behind: the
- * targets on each user, then the rows of its four tables, children first so an
- * interrupted run never leaves a Combo's items without their Combo. A food's
- * product picture goes with it unless a surviving record (a recipe handed the
- * same id) still shows it. Retire these, and `users.nutritionTargets`, once
- * production shows them `success`.
- */
-export const retireNutritionTargets = migrations.define({
-  table: 'users',
-  migrateOne: (_ctx, user) =>
-    user.nutritionTargets === undefined
-      ? undefined
-      : { nutritionTargets: undefined },
-})
-
-export const retireComboItems = retired.define({
-  table: 'comboItems',
-  migrateOne: (ctx, row) => ctx.db.delete(row._id),
-})
-export const retireCombos = retired.define({
-  table: 'combos',
-  migrateOne: (ctx, row) => ctx.db.delete(row._id),
-})
-export const retireConsumptionEntries = retired.define({
-  table: 'consumptionEntries',
-  migrateOne: (ctx, row) => ctx.db.delete(row._id),
-})
-export const retireFoods = retired.define({
-  table: 'foods',
-  migrateOne: async (ctx, row) => {
-    await ctx.db.delete(row._id)
-    // After the row lets go, so the check sees only the records that remain.
-    await deleteStoredFile(
-      ctx as unknown as MutationCtx,
-      (row as { imageId?: Id<'_storage'> }).imageId,
-    )
-  },
-})
-
-/**
- * Deletes every `financeSettings` row: a Group counts in euros only
- * (ADR-0040), `holdings.settings` answers without the table, and nothing
- * writes it. Retire with the table and its `GROUP_CONTENT` entry.
- */
-export const deleteFinanceSettings = migrations.define({
-  table: 'financeSettings',
-  migrateOne: (ctx, row) => ctx.db.delete(row._id),
-})
-
 // The migrations each deploy runs, in order: what fills or converts first,
 // then what deletes or clears, so a failure stops before data goes.
 const series: MigrationFunctionReference[] = [
-  internal.migrations.removePersonalGroupSemantics,
-  internal.migrations.backfillGroceryListKind,
-  internal.migrations.repairAdminlessGroups,
   internal.migrations.backfillExportCreditCharge,
   internal.migrations.backfillChannelAssetIds,
   internal.migrations.migrateSplitScenarios,
-  internal.migrations.backfillEventReminders,
   internal.migrations.backfillDoneAt,
-  internal.migrations.declineByOmission,
-  internal.migrations.retireNutritionTargets,
-  internal.migrations.retireComboItems,
-  internal.migrations.retireCombos,
-  internal.migrations.retireConsumptionEntries,
-  internal.migrations.retireFoods,
-  internal.migrations.deleteFinanceSettings,
 ]
 export const runAll = migrations.runner(series)
 export const status = internalQuery({

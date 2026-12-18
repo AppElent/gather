@@ -121,7 +121,6 @@ side effect:
   actual defect: a shipped feature that every existing household had to go
   and find.
 
-`convex/migrations.ts` converts the stored acceptances, subtracting them from
-the catalogue *as it stood before Memory* rather than from today's — see
-`docs/migrations/0007-baby-tracked-types-become-declines.md`, which is also
-what retires that code.
+A migration converted the stored acceptances, subtracting them from the
+catalogue *as it stood before Memory* rather than from today's — see
+[its record](../records/2026-12-18-migration-0007-tracked-types-become-declines.md).
