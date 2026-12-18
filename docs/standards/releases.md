@@ -2,7 +2,7 @@
 type: standard
 kind: capability
 description: Read when deciding when a change ships where (web, preview app, production app, store build), or when versioning, tagging, or rolling back a release.
-version: 3.0.0
+version: 3.0.1
 applies_to: [web, backend, mobile]
 ---
 

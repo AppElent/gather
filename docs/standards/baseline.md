@@ -2,7 +2,7 @@
 type: standard
 kind: platform
 description: Read when setting up or changing repository, package-manager, formatter, type, test, or CI configuration, or when installing or updating the toolkit.
-version: 2.7.0
+version: 2.8.0
 applies_to: [all]
 ---
 
@@ -43,7 +43,7 @@ Use the [compatibility workflow](baseline/templates/breaking.yml) for advisory e
 | `no_api_removal` | Public Convex module exports and registered MCP tools retain their names and argument keys. New required arguments fail. Review argument types, returns and behavior separately. |
 | `no_required_env_added` | New entries must be optional. Existing entries cannot become required or acquire destinations. |
 | `no_native_change` | The mobile fingerprint matches per variant and platform. |
-| `migration_present` | Schema is additive or `convex/migrations.ts` changed, including component migrations. Verify the migration covers the change in review. |
+| `migration_present` | Schema is additive or `convex/migrations.ts` changed, including component migrations. Without a migration change, a failed schema fails and an unknown schema, such as a wider union, is unknown: decide in review whether existing data needs a migration. Verify the migration covers the change in review. |
 
 Missing components pass with evidence. Read failures and unsupported layouts give unknown. Editing the checker, its workflow or the fingerprint helper invalidates the report. Forks and Dependabot get no write job.
 
@@ -92,6 +92,8 @@ Run from the repository root.
 - Install, check, typecheck, test, and build pass for every target.
 
 ## Migration
+
+From 2.7: sync the toolkit. `migration_present` now reports unknown instead of fail when the schema result is unknown and no migration changed. Update project notes that describe the old result. The PR that syncs the checker reports its own comparison as unavailable.
 
 From 2.6.1: sync the toolkit first, so `scripts/breaking.mjs` on the base exports `reported`. Then, in a separate PR, update an existing `.github/workflows/breaking.yml` from the [template](baseline/templates/breaking.yml): the `edited` trigger, the concurrency group, both job conditions, the `base` output, the two checkouts in `compare`, the `merge` step that replaces `parents`, and the `BASE` variable and script in `comment`. Change `steps.parents.outputs.match` to `steps.merge.outputs.clean` in every step, including steps the app added. Pin each action to a commit with a version comment, with `pnpm/action-setup` at v5.0.0 or newer. Keep app-owned pins and build steps.
 

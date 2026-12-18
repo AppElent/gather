@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// The Convex dev push (APP-1126, deployments standard 1.5.0): main's functions
+// The Convex dev push (APP-1126, APP-1770, deployments standard 3.2.0): main's functions
 // reach the shared dev deployment after each backend merge, on their own queue,
 // with a dev: key that only the `dev` GitHub Environment holds
 // (src/lib/__tests__/envManifest.test.ts pins that landing).
@@ -85,13 +85,15 @@ describe('convex-dev.yml', () => {
     }
   })
 
-  it('checks the key before checkout and accepts only a dev: key', () => {
+  it('checks the key before checkout and accepts only the shared dev key', () => {
     expect(workflow.indexOf('- name: Check dev key')).toBeLessThan(
       workflow.indexOf('actions/checkout@'),
     )
     const script = stepScript('Check dev key')
     const cases: { key: string | undefined; ok: boolean }[] = [
       { key: 'dev:basic-ibex-235|secret', ok: true },
+      { key: 'dev:personal-otter-123|secret', ok: false },
+      { key: 'dev:basic-ibex-2350|secret', ok: false },
       { key: undefined, ok: false },
       { key: '', ok: false },
       { key: 'prod:limitless-bulldog-972|secret', ok: false },
@@ -103,11 +105,54 @@ describe('convex-dev.yml', () => {
       expect(result.status === 0, `key ${JSON.stringify(key)}: ${result.stdout}`).toBe(ok)
       if (!ok) {
         expect(result.stdout).toMatch(
-          /^::error::CONVEX_DEPLOY_KEY in the dev Environment is missing or not a dev: key\.$/m,
+          /^::error::CONVEX_DEPLOY_KEY in the dev Environment is missing or not a dev: key for basic-ibex-235\.$/m,
         )
         if (key) expect(result.stdout).not.toContain(key)
       }
     }
+  })
+
+  it('scopes the deploy key to the steps that use it and bounds the run', () => {
+    const job = workflow.slice(workflow.indexOf('  push-dev:'), workflow.indexOf('    steps:'))
+    expect(job).not.toMatch(/^ {4}env:/m)
+    expect(job).toMatch(/^ {4}timeout-minutes: 25$/m)
+    const keyed = [
+      ...code.matchAll(
+        /\n {6}- name: ([^\n]+)\n(?:(?! {6}- )[^\n]*\n)*? {10}CONVEX_DEPLOY_KEY: \$\{\{ secrets\.CONVEX_DEPLOY_KEY \}\}/g,
+      ),
+    ].map(match => match[1])
+    expect(keyed).toEqual(['Check dev key', 'Push functions to dev', 'Run migrations', 'Function spec'])
+    expect(workflow.match(/secrets\.CONVEX_DEPLOY_KEY/g)).toHaveLength(keyed.length)
+    expect(code).toMatch(/- name: Push functions to dev\n {8}timeout-minutes: 10\n/)
+  })
+
+  it('blocks a re-run of an older commit, after checkout and before install and push', () => {
+    const checkout = code.indexOf('actions/checkout@')
+    const guard = code.indexOf('- name: Guard stale re-run')
+    expect(checkout).toBeGreaterThan(-1)
+    expect(guard).toBeGreaterThan(checkout)
+    expect(guard).toBeLessThan(code.indexOf('pnpm/action-setup@'))
+    expect(guard).toBeLessThan(code.indexOf('run: pnpm exec convex deploy'))
+    expect(code).toMatch(/- name: Guard stale re-run\n {8}if: github\.run_attempt != '1'\n/)
+    const script = stepScript('Guard stale re-run')
+    const dir = mkdtempSync(join(tmpdir(), 'stale-rerun-'))
+    writeFileSync(
+      join(dir, 'git'),
+      `#!/usr/bin/env bash
+case "$*" in
+  "fetch -q origin main") ;;
+  "rev-parse FETCH_HEAD") echo "$MAIN_HEAD" ;;
+  *) exit 9 ;;
+esac
+`,
+      { mode: 0o755 },
+    )
+    const path = `${dir}:${process.env.PATH}`
+    const current = run(script, { PATH: path, MAIN_HEAD: 'aaa', GITHUB_SHA: 'aaa' })
+    expect(current.status, current.stdout + current.stderr).toBe(0)
+    const stale = run(script, { PATH: path, MAIN_HEAD: 'bbb', GITHUB_SHA: 'aaa' })
+    expect(stale.status).toBe(1)
+    expect(stale.stdout).toMatch(/^::error::This run pushes aaa but main is at bbb\./m)
   })
 
   it('refuses any ref but main', () => {
@@ -126,6 +171,7 @@ describe('convex-dev.yml', () => {
       functions: [
         { identifier: 'tasks.js:list', functionType: 'Query' },
         { identifier: 'groups.js:mine', functionType: 'Query' },
+        { functionType: 'HttpAction', method: 'POST', path: '/clerk/webhook' },
       ],
     }
     writeFileSync(
@@ -141,9 +187,29 @@ describe('convex-dev.yml', () => {
     })
     expect(result.status, result.stderr).toBe(0)
     expect(readFileSync(summary, 'utf8')).toBe(
-      '### Functions on dev: 2\n```\ngroups.js:mine\ntasks.js:list\n```\n',
+      '### Functions on dev: 3\n```\nPOST /clerk/webhook\ngroups.js:mine\ntasks.js:list\n```\n',
     )
   })
+
+  it.each(['not-json', '{"functions":[{"functionType":"Query"}]}'])(
+    'fails the function summary on output it cannot read: %s',
+    output => {
+      expect(workflow).toMatch(/- name: Function spec\n {8}shell: bash\n/)
+      const dir = mkdtempSync(join(tmpdir(), 'convex-dev-bad-'))
+      writeFileSync(join(dir, 'pnpm'), `#!/usr/bin/env bash\necho '${output}'\n`, { mode: 0o755 })
+      // `shell: bash` runs the step with -eo pipefail.
+      const env = {
+        PATH: `${dir}:${process.env.PATH}`,
+        RUNNER_TEMP: dir,
+        GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
+      } as unknown as NodeJS.ProcessEnv
+      const result = spawnSync('bash', ['-eo', 'pipefail', '-c', stepScript('Function spec')], {
+        env,
+        encoding: 'utf8',
+      })
+      expect(result.status).not.toBe(0)
+    },
+  )
 })
 
 describe('deploy migrations', () => {
