@@ -11,6 +11,10 @@
  * While a timer runs the page holds a Screen Wake Lock, so the screen does
  * not dim mid-simmer, and lets it go once none does. A browser without the
  * API just dims as it always did.
+ *
+ * A timer that ends while the tab is in the background says so (APP-1827):
+ * a notification once the person allowed it (`cookAlerts`), and the tab's
+ * title until they come back, which needs no permission at all.
  */
 import {
   type CookMultiplier,
@@ -23,6 +27,14 @@ import {
   writeCookState,
 } from '@gather/core/recipe-cooking'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { fmt, useI18n } from '../../lib/i18n'
+import {
+  type CookAlerts,
+  declineCookAlerts,
+  readCookAlerts,
+  requestCookAlerts,
+  showCookAlert,
+} from './cookAlerts'
 
 export interface Cook {
   state: CookState
@@ -33,6 +45,10 @@ export interface Cook {
   toggle: (key: string) => void
   startTimer: (step: number, label: string, seconds: number) => void
   stopTimer: (step: number) => void
+  /** Whether a timer that ends in a background tab can notify. */
+  alerts: CookAlerts
+  enableAlerts: () => void
+  declineAlerts: () => void
 }
 
 function storage(): Storage | null {
@@ -43,7 +59,9 @@ function storage(): Storage | null {
   }
 }
 
-export function useCook(recipeId: string): Cook {
+export function useCook(recipeId: string, recipeTitle: string): Cook {
+  const { messages } = useI18n()
+  const words = messages.recipes.cook
   const key = cookStateKey(recipeId)
   const [state, setState] = useState<CookState>(EMPTY_COOK_STATE)
   const [now, setNow] = useState(() => Date.now())
@@ -52,9 +70,17 @@ export function useCook(recipeId: string): Cook {
   // the empty first one and must not be written over what is stored.
   const loaded = useRef<CookState | null>(null)
   const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  // Timers already seen to end, as `step:endsAt`: one that ended while the
+  // page was closed is not announced when it opens.
+  const ended = useRef(new Set<string>())
 
   useEffect(() => {
     const read = readCookState(storage()?.getItem(key) ?? null, Date.now())
+    ended.current = new Set(
+      read.timers
+        .filter((timer) => timer.endsAt <= Date.now())
+        .map((timer) => `${timer.step}:${timer.endsAt}`),
+    )
     loaded.current = read
     setState(read)
     setLoadedKey(key)
@@ -78,6 +104,64 @@ export function useCook(recipeId: string): Cook {
     return () => clearInterval(id)
   }, [running])
   useWakeLock(running)
+
+  // A background tab runs the one-second tick late (Chrome: once a minute
+  // after five), so each timer also wakes the page at its own end.
+  useEffect(() => {
+    const timeouts = state.timers
+      .filter((timer) => timer.endsAt > Date.now())
+      .map((timer) =>
+        setTimeout(() => setNow(Date.now()), timer.endsAt - Date.now()),
+      )
+    return () => {
+      for (const id of timeouts) clearTimeout(id)
+    }
+  }, [state.timers])
+
+  const [alerts, setAlerts] = useState<CookAlerts>('unsupported')
+  useEffect(() => setAlerts(readCookAlerts()), [])
+  // The step whose timer last ended while the tab was hidden, until the
+  // person comes back to it.
+  const [away, setAway] = useState<number>()
+
+  useEffect(() => {
+    for (const timer of state.timers) {
+      const id = `${timer.step}:${timer.endsAt}`
+      if (timer.endsAt > now || ended.current.has(id)) continue
+      ended.current.add(id)
+      if (document.visibilityState !== 'hidden') continue
+      setAway(timer.step)
+      void showCookAlert({
+        title: words.notificationTitle,
+        body: fmt(words.notificationBody, {
+          step: timer.step,
+          title: recipeTitle,
+        }),
+        tag: `cook-timer:${recipeId}:${timer.step}`,
+        url: window.location.pathname + window.location.search,
+      })
+    }
+  }, [now, state.timers, words, recipeId, recipeTitle])
+
+  useEffect(() => {
+    if (away === undefined) return
+    const back = () => {
+      if (document.visibilityState === 'visible') setAway(undefined)
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [away])
+  useTabTitle(
+    away === undefined ? undefined : fmt(words.tabTitleDone, { step: away }),
+  )
+
+  const enableAlerts = useCallback(() => {
+    void requestCookAlerts().then(setAlerts)
+  }, [])
+  const declineAlerts = useCallback(() => {
+    declineCookAlerts()
+    setAlerts('off')
+  }, [])
 
   const setServings = useCallback((servings: number | undefined) => {
     setState((current) => {
@@ -127,7 +211,22 @@ export function useCook(recipeId: string): Cook {
     toggle,
     startTimer,
     stopTimer,
+    alerts,
+    enableAlerts,
+    declineAlerts,
   }
+}
+
+/** Shows `title` in the tab while set, and puts the page's own back after. */
+function useTabTitle(title: string | undefined) {
+  useEffect(() => {
+    if (title === undefined) return
+    const original = document.title
+    document.title = title
+    return () => {
+      if (document.title === title) document.title = original
+    }
+  }, [title])
 }
 
 interface WakeLockSentinelLike {

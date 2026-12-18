@@ -310,6 +310,124 @@ describe('cooking from the recipe page', () => {
     expect(screen.queryByTestId('cook-timer-dock')).toBeNull()
   })
 
+  describe('a timer that ends in a background tab', () => {
+    const notifications: { title: string; options: NotificationOptions }[] = []
+    const requestPermission = vi.fn()
+    let visibility: DocumentVisibilityState = 'visible'
+    function stubNotification(permission: NotificationPermission) {
+      class FakeNotification {
+        static permission = permission
+        static requestPermission = requestPermission
+        onclick: (() => void) | null = null
+        constructor(title: string, options: NotificationOptions) {
+          notifications.push({ title, options })
+        }
+        close() {}
+      }
+      Object.defineProperty(window, 'Notification', {
+        configurable: true,
+        value: FakeNotification,
+      })
+      return FakeNotification
+    }
+    function setVisibility(next: DocumentVisibilityState) {
+      visibility = next
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    beforeEach(() => {
+      notifications.length = 0
+      requestPermission.mockReset()
+      visibility = 'visible'
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => visibility,
+      })
+      document.title = 'Shakshuka · Gather'
+    })
+    afterEach(() => {
+      Reflect.deleteProperty(window, 'Notification')
+      Reflect.deleteProperty(document, 'visibilityState')
+    })
+
+    const startTenMinutes = () =>
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Start timer for 10 min' }),
+      )
+
+    test('the dock asks once, and the browser only on "Turn on"', async () => {
+      const api = stubNotification('default')
+      requestPermission.mockImplementation(async () => {
+        api.permission = 'granted'
+        return 'granted'
+      })
+      renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+      startTenMinutes()
+      expect(requestPermission).not.toHaveBeenCalled()
+      expect(screen.getByTestId('cook-alerts-ask').textContent).toContain(
+        'Get a notification when a timer ends in another tab?',
+      )
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Turn on' }))
+      })
+      expect(requestPermission).toHaveBeenCalledTimes(1)
+      expect(screen.queryByTestId('cook-alerts-ask')).toBeNull()
+      expect(screen.queryByTestId('cook-alerts-off')).toBeNull()
+    })
+
+    test('"Not now" is remembered, and the dock says the tab title will tell', () => {
+      stubNotification('default')
+      const first = renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+      startTenMinutes()
+      fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+      expect(requestPermission).not.toHaveBeenCalled()
+      expect(screen.getByTestId('cook-alerts-off').textContent).toContain(
+        'title shows when a timer ends',
+      )
+      first.unmount()
+      renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+      expect(screen.queryByTestId('cook-alerts-ask')).toBeNull()
+      expect(screen.getByTestId('cook-alerts-off')).toBeTruthy()
+    })
+
+    test('it notifies and retitles the tab until the cook comes back', async () => {
+      stubNotification('granted')
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+      startTenMinutes()
+      expect(screen.queryByTestId('cook-alerts-ask')).toBeNull()
+      act(() => setVisibility('hidden'))
+
+      await act(async () => {
+        vi.advanceTimersByTime(600_000)
+      })
+      await waitFor(() => expect(notifications).toHaveLength(1))
+      expect(notifications[0]).toMatchObject({
+        title: 'Timer done',
+        options: { body: 'Step 1 of Shakshuka', tag: 'cook-timer:rec_1:1' },
+      })
+      expect(document.title).toBe('⏰ Step 1 is done')
+      expect(screen.getByRole('status').textContent).toBe('Step 1 is done')
+
+      act(() => setVisibility('visible'))
+      expect(document.title).toBe('Shakshuka · Gather')
+    })
+
+    test('a timer that ends on screen neither notifies nor retitles', async () => {
+      stubNotification('granted')
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+      startTenMinutes()
+      await act(async () => {
+        vi.advanceTimersByTime(600_000)
+      })
+      expect(screen.getByTestId('cook-timer-dock').textContent).toContain(
+        'Step 1 is done',
+      )
+      expect(notifications).toHaveLength(0)
+      expect(document.title).toBe('Shakshuka · Gather')
+    })
+  })
+
   test('Add to groceries starts at the chosen servings', () => {
     renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
     fireEvent.click(more())

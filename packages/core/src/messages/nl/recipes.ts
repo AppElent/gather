@@ -164,6 +164,12 @@ export const recipes = {
     notificationBody: 'Stap {step} van {title}',
     notificationsOff:
       'Meldingen staan uit. Houd Gather open om de timer te zien aflopen.',
+    alertsAsk: 'Een melding krijgen als een timer afloopt in een ander tabblad?',
+    alertsOn: 'Aanzetten',
+    alertsNotNow: 'Niet nu',
+    alertsOff:
+      'Meldingen staan uit. De titel van dit tabblad laat zien wanneer een timer afloopt.',
+    tabTitleDone: '⏰ Stap {step} is klaar',
   },
 
   sharing: {

@@ -83,8 +83,18 @@ const DURATION = new RegExp(
   'giu',
 )
 
-/** One day: a longer "duration" is a misread, not a timer. */
-const LONGEST_TIMER = 24 * 3600
+/** How long a device keeps a recipe's check-offs, servings and timers. */
+export const COOK_STATE_HOURS = 12
+
+/**
+ * The longest timer: the time a device keeps cook state, so a timer never
+ * outlives the state that can stop it (and cancel its notification). A
+ * longer "duration" is a rise or a marinade, not something to watch.
+ */
+const LONGEST_TIMER = COOK_STATE_HOURS * 3600
+
+/** Between two parts of one duration: "1 uur en 30 minuten", "1 h 30 min". */
+const JOINS_PARTS = /^\s*(?:en|and|&)?\s*$/i
 
 function durationNumber(text: string): number {
   const trimmed = text.replace(/\s/g, '')
@@ -100,20 +110,48 @@ function durationNumber(text: string): number {
  * checks early rather than late.
  */
 export function findDurations(step: string): StepDuration[] {
-  const found: StepDuration[] = []
+  // Each match with its unit's size; a range is never joined to another part.
+  const parts: (StepDuration & { scale: number; range: boolean })[] = []
   for (const match of step.matchAll(DURATION)) {
-    const [whole, low, , unit] = match
+    const [whole, low, high, unit] = match
     const scale = DURATION_UNITS.find(([pattern]) => pattern.test(unit))?.[1]
     const seconds = Math.round(durationNumber(low) * (scale ?? 0))
-    if (!scale || !Number.isFinite(seconds)) continue
-    if (seconds <= 0 || seconds > LONGEST_TIMER) continue
-    found.push({
+    if (!scale || !Number.isFinite(seconds) || seconds <= 0) continue
+    parts.push({
       label: whole.replace(/\.$/, '').trim(),
       seconds,
       index: match.index ?? 0,
+      scale,
+      range: high !== undefined,
     })
   }
-  return found
+  // "1 uur en 30 minuten" is one 90-minute timer: a part joins the one
+  // before it when its unit is smaller and only "en", "and" or a space sits
+  // between them.
+  const joined: typeof parts = []
+  for (const part of parts) {
+    const previous = joined.at(-1)
+    const gap = previous
+      ? step.slice(previous.index + previous.label.length, part.index)
+      : ''
+    if (
+      previous &&
+      !previous.range &&
+      !part.range &&
+      part.scale < previous.scale &&
+      JOINS_PARTS.test(gap)
+    ) {
+      joined[joined.length - 1] = {
+        ...previous,
+        label: step.slice(previous.index, part.index + part.label.length),
+        seconds: previous.seconds + part.seconds,
+        scale: part.scale,
+      }
+    } else joined.push(part)
+  }
+  return joined
+    .filter((part) => part.seconds <= LONGEST_TIMER)
+    .map(({ label, seconds, index }) => ({ label, seconds, index }))
 }
 
 /** A running timer's clock: "4:05", or "1:04:05" from an hour. */
@@ -132,9 +170,6 @@ export const MAX_SERVINGS = 24
 /** A recipe that does not say how many it serves offers these instead. */
 export const COOK_MULTIPLIERS = [0.5, 1, 2] as const
 export type CookMultiplier = (typeof COOK_MULTIPLIERS)[number]
-
-/** How long a device keeps a recipe's check-offs, servings and timers. */
-export const COOK_STATE_HOURS = 12
 
 /** A timer started from a step. */
 export interface CookTimer {
@@ -264,6 +299,24 @@ export function toggleDone(state: CookState, key: string): CookState {
     done: state.done.includes(key)
       ? state.done.filter((done) => done !== key)
       : [...state.done, key],
+  }
+}
+
+/**
+ * The state with a phone's notification id on the timer it belongs to, or
+ * undefined when that timer is no longer there (stopped or replaced).
+ */
+export function withNotificationId(
+  state: CookState,
+  timer: { step: number; endsAt: number },
+  notificationId: string,
+): CookState | undefined {
+  const matches = (t: CookTimer) =>
+    t.step === timer.step && t.endsAt === timer.endsAt
+  if (!state.timers.some(matches)) return undefined
+  return {
+    ...state,
+    timers: state.timers.map((t) => (matches(t) ? { ...t, notificationId } : t)),
   }
 }
 

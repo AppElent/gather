@@ -11,6 +11,7 @@ import {
   timerClock,
   timersBySoonest,
   toggleDone,
+  withNotificationId,
   writeCookState,
 } from './recipeCooking'
 
@@ -81,9 +82,24 @@ describe('findDurations', () => {
     expect(seconds('Een step zonder tijd')).toEqual([])
   })
 
-  it('refuses a duration of nothing or of more than a day', () => {
+  it('refuses a duration of nothing or longer than cook state is kept', () => {
     expect(seconds('0 min')).toEqual([])
     expect(seconds('Marinate 48 hours')).toEqual([])
+    expect(seconds('Laat 24 uur marineren')).toEqual([])
+    expect(seconds('Laat 12 uur trekken')).toEqual([12 * 3600])
+  })
+
+  it('reads hours and minutes written together as one timer', () => {
+    expect(findDurations('Laat 1 uur en 30 minuten rijzen.')).toEqual([
+      { label: '1 uur en 30 minuten', seconds: 5400, index: 5 },
+    ])
+    expect(seconds('Bake 1 h 30 min')).toEqual([5400])
+    expect(seconds('Roast 2 hours and 15 minutes')).toEqual([8100])
+    expect(seconds('Kook 5 minuten en 30 seconden')).toEqual([330])
+    // Not one duration: a connector other than "and", a range, or a larger unit second.
+    expect(seconds('Rest 2 hours, then 10 mins more')).toEqual([7200, 600])
+    expect(seconds('Bak 10–15 minuten en 30 seconden')).toEqual([600, 30])
+    expect(seconds('Kook 5 min en 1 uur')).toEqual([300, 3600])
   })
 })
 
@@ -166,5 +182,27 @@ describe('cook state', () => {
       { step: 2, label: 'b', endsAt: 10 },
     ]
     expect(timersBySoonest(timers).map((t) => t.step)).toEqual([2, 1])
+  })
+})
+
+describe('withNotificationId', () => {
+  const state = {
+    done: [],
+    timers: [{ step: 2, label: '10 min', endsAt: 1000 }],
+  }
+
+  it('puts the id on the matching timer', () => {
+    expect(
+      withNotificationId(state, { step: 2, endsAt: 1000 }, 'n1')?.timers,
+    ).toEqual([{ step: 2, label: '10 min', endsAt: 1000, notificationId: 'n1' }])
+  })
+
+  it('finds nothing for a stopped or restarted timer', () => {
+    expect(withNotificationId(state, { step: 2, endsAt: 2000 }, 'n1')).toBe(
+      undefined,
+    )
+    expect(withNotificationId(state, { step: 3, endsAt: 1000 }, 'n1')).toBe(
+      undefined,
+    )
   })
 })
