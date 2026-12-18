@@ -15,7 +15,11 @@
 import { filterCalendarEvents, orderForDay } from '@gather/core/calendar'
 import { addDays, dayIn, isIsoDate } from '@gather/core/civil-date'
 import { onShoppingList } from '@gather/core/grocery-list'
-import { type SetupSteps, showsSetup } from '@gather/core/home-day'
+import {
+  type SetupSteps,
+  setupWindowOpen,
+  showsSetup,
+} from '@gather/core/home-day'
 import { daySlots, eatersOf, mealIn, shortNames } from '@gather/core/week-menu'
 import { ConvexError, v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
@@ -59,6 +63,10 @@ async function eventsOn(
       const times = event.allDay ? undefined : clockOnDate(event, date)
       return {
         id: event.id,
+        // The stored event and, for a repeating one, which day of it: what
+        // the phone's event page asks for (the web reads `id`).
+        eventId: event.eventId ?? event.id,
+        occurrenceDate: event.occurrenceDate ?? null,
         title: event.title,
         allDay: event.allDay || times === undefined,
         startMinutes: times?.startMinutes,
@@ -102,20 +110,32 @@ export const day = query({
   handler: async (ctx, { groupSlug, date }) => {
     if (!isIsoDate(date)) throw new ConvexError('Use a YYYY-MM-DD day')
     const { group, membership } = await requireGroupBySlug(ctx, groupSlug)
+    const setupWindow = {
+      createdDay: dayIn(group.timeZone)(group._creationTime),
+      today: date,
+      dismissed: membership.homeSetupDismissedAt !== undefined,
+    }
+    // The steps are read only while the card could show, so an older Group
+    // neither scans its meal history nor re-runs on every meal-plan write.
+    const mayShowSetup = setupWindowOpen(setupWindow)
 
     const [events, week, groceries, dinner, calendar] = await Promise.all([
       eventsOn(ctx, group, membership, date),
       weekOf(ctx, group._id, date, date),
       groceriesOn(ctx, group, date),
-      ctx.db
-        .query('plannedDinners')
-        .withIndex('by_group', (q) => q.eq('groupId', group._id))
-        .filter((q) => q.eq(q.field('slot'), 'dinner'))
-        .first(),
-      ctx.db
-        .query('calendars')
-        .withIndex('by_group', (q) => q.eq('groupId', group._id))
-        .first(),
+      mayShowSetup
+        ? ctx.db
+            .query('plannedDinners')
+            .withIndex('by_group', (q) => q.eq('groupId', group._id))
+            .filter((q) => q.eq(q.field('slot'), 'dinner'))
+            .first()
+        : null,
+      mayShowSetup
+        ? ctx.db
+            .query('calendars')
+            .withIndex('by_group', (q) => q.eq('groupId', group._id))
+            .first()
+        : null,
     ])
 
     const meal = mealIn(week.meals, date, 'dinner')
@@ -144,14 +164,8 @@ export const day = query({
       dinner: dinner !== null,
       calendar: calendar !== null,
     }
-    const setup = showsSetup({
-      createdDay: dayIn(group.timeZone)(group._creationTime),
-      today: date,
-      steps,
-      dismissed: membership.homeSetupDismissedAt !== undefined,
-    })
-      ? steps
-      : null
+    const setup =
+      mayShowSetup && showsSetup({ ...setupWindow, steps }) ? steps : null
 
     return {
       date,

@@ -38,9 +38,28 @@ export function showsSetup({
   steps: SetupSteps
   dismissed: boolean
 }): boolean {
+  return (
+    setupWindowOpen({ createdDay, today, dismissed }) &&
+    SETUP_STEPS.some((step) => !steps[step])
+  )
+}
+
+/**
+ * Whether the setup card could show at all, before its steps are known: the
+ * Group is younger than `SETUP_DAYS` and this Member has not hidden it. The
+ * server skips reading the steps when it could not.
+ */
+export function setupWindowOpen({
+  createdDay,
+  today,
+  dismissed,
+}: {
+  createdDay: string
+  today: string
+  dismissed: boolean
+}): boolean {
   if (dismissed) return false
-  if (compareIsoDates(today, addDays(createdDay, SETUP_DAYS)) >= 0) return false
-  return SETUP_STEPS.some((step) => !steps[step])
+  return compareIsoDates(today, addDays(createdDay, SETUP_DAYS)) < 0
 }
 
 /** How many of the setup card's steps are done. */

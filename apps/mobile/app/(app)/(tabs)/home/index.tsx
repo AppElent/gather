@@ -33,6 +33,7 @@ import {
   clockMinutes,
   groceriesLine,
   SETUP_STEPS,
+  type SetupSteps,
   setupDone,
   splitDayEvents,
   tonightMeta,
@@ -89,7 +90,6 @@ export default function Home() {
   const today = useToday()
   const arrangement = useModuleArrangement(group.slug)
   const taskSheets = useTaskSheets({ tasks: today.tasks })
-  const { share: shareInvite } = useShareInvite()
   const words = t.shell.home.today
 
   const listOf = (id: string) => today.lists.find((list) => list.id === id)
@@ -159,9 +159,22 @@ export default function Home() {
     )
   })()
 
-  const openEvent = (eventId: string) =>
+  // A repeating event's occurrence opens on its own day, as the calendar
+  // opens it.
+  const openEvent = (event: {
+    eventId: string
+    occurrenceDate: string | null
+  }) =>
     router.push(
-      { pathname: '/all/calendar/[eventId]', params: { eventId } },
+      {
+        pathname: '/all/calendar/[eventId]',
+        params: {
+          eventId: event.eventId,
+          ...(event.occurrenceDate
+            ? { occurrenceDate: event.occurrenceDate }
+            : {}),
+        },
+      },
       { withAnchor: true },
     )
 
@@ -186,7 +199,7 @@ export default function Home() {
       bar: event.color ?? 'home',
       title: event.title,
       detail: event.location ?? undefined,
-      onPress: () => openEvent(event.id),
+      onPress: () => openEvent(event),
     })),
   ]
 
@@ -240,40 +253,11 @@ export default function Home() {
     : null
 
   const setupSteps = home?.setup
-  const setupDate = home?.date ?? today.today
   const setup = setupSteps ? (
-    <SetupCard
-      title={fmt(words.setup.title, { group: group.name })}
-      progress={fmt(words.setup.progress, {
-        done: setupDone(setupSteps),
-        total: SETUP_STEPS.length,
-      })}
-      doneLabel={words.setup.done}
-      hide={{
-        label: words.setup.hide,
-        accessibleLabel: fmt(words.setup.hideLabel, { group: group.name }),
-        onHide: () => void hideSetup({ groupSlug: group.slug }),
-      }}
-      rows={SETUP_STEPS.map((step) => ({
-        id: step,
-        title: words.setup[step].title,
-        detail: words.setup[step].detail,
-        done: setupSteps[step],
-        onPress:
-          step === 'invite'
-            ? shareInvite
-            : step === 'dinner'
-              ? () =>
-                  router.push(
-                    {
-                      pathname: '/all/meal-planner',
-                      params: { day: setupDate },
-                    },
-                    { withAnchor: true },
-                  )
-              : () =>
-                  router.push('/all/calendar/settings', { withAnchor: true }),
-      }))}
+    <HomeSetup
+      steps={setupSteps}
+      date={home?.date ?? today.today}
+      onHide={() => void hideSetup({ groupSlug: group.slug })}
     />
   ) : null
 
@@ -366,7 +350,7 @@ export default function Home() {
                 title: event.title,
                 label: fmt(words.allDay, { event: event.title }),
                 bar: event.color ?? 'home',
-                onPress: () => openEvent(event.id),
+                onPress: () => openEvent(event),
               }))}
             />
           </View>
@@ -487,6 +471,65 @@ export default function Home() {
         <GroupSwitcherSheet onClose={() => setSwitching(false)} />
       ) : null}
     </>
+  )
+}
+
+/**
+ * The setup card (APP-1253). The invite code is its own query, so it is asked
+ * for only while this card is on screen; until it has loaded, the invite step
+ * opens Groups, where the invite card shows the code.
+ */
+function HomeSetup({
+  steps,
+  date,
+  onHide,
+}: {
+  steps: SetupSteps
+  date: string
+  onHide: () => void
+}) {
+  const { t } = useI18n()
+  const { group } = useGroup()
+  const { code, share } = useShareInvite()
+  const words = t.shell.home.today
+  const shareInvite =
+    code === undefined
+      ? () => router.push('/settings/groups', { withAnchor: true })
+      : share
+  return (
+    <SetupCard
+      title={fmt(words.setup.title, { group: group.name })}
+      progress={fmt(words.setup.progress, {
+        done: setupDone(steps),
+        total: SETUP_STEPS.length,
+      })}
+      doneLabel={words.setup.done}
+      hide={{
+        label: words.setup.hide,
+        accessibleLabel: fmt(words.setup.hideLabel, { group: group.name }),
+        onHide,
+      }}
+      rows={SETUP_STEPS.map((step) => ({
+        id: step,
+        title: words.setup[step].title,
+        detail: words.setup[step].detail,
+        done: steps[step],
+        onPress:
+          step === 'invite'
+            ? shareInvite
+            : step === 'dinner'
+              ? () =>
+                  router.push(
+                    {
+                      pathname: '/all/meal-planner',
+                      params: { day: date },
+                    },
+                    { withAnchor: true },
+                  )
+              : () =>
+                  router.push('/all/calendar/settings', { withAnchor: true }),
+      }))}
+    />
   )
 }
 

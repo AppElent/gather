@@ -130,6 +130,36 @@ describe('home.day events', () => {
     const bobs = await read(asBob)
     expect(bobs.events.map((event) => event.title)).toContain('Standup')
   })
+
+  test("a repeating event's occurrence names its stored event and day", async () => {
+    const { t, alice, read } = await world()
+    const stored = await t.run(async (ctx) => {
+      const groupId = (await ctx.db.query('groups').first())?._id as Id<'groups'>
+      const calendarId = await ctx.db.insert('calendars', {
+        groupId,
+        name: 'Family',
+        source: 'local',
+        createdBy: alice,
+      })
+      return await ctx.db.insert('calendarEvents', {
+        calendarId,
+        title: 'School run',
+        date: '2026-12-14',
+        startMinutes: 8 * 60,
+        endMinutes: 8 * 60 + 30,
+        repeat: { unit: 'day', every: 1, ends: { never: true } },
+        createdBy: alice,
+      })
+    })
+
+    const [event] = (await read()).events
+    expect(event).toMatchObject({
+      title: 'School run',
+      eventId: stored,
+      occurrenceDate: TODAY,
+    })
+    expect(event?.id).not.toBe(stored)
+  })
 })
 
 describe('home.day tonight', () => {
