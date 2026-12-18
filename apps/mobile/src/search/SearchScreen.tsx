@@ -7,6 +7,7 @@
  * the keyboard dance and Dynamic Type are not.
  */
 
+import { recipeInitial } from '@gather/core/recipe-look'
 import { STATUS_VALUES, WHEN_VALUES } from '@gather/core/search-filters'
 import { deviceTimeZone } from '@gather/core/time-zones'
 import {
@@ -37,6 +38,7 @@ import { useHideTabBarWhile } from '../shell/tabBarVisibility'
 import { UI_ICONS } from '../theme/icons'
 import { RADIUS, TYPE, useTokens } from '../theme/tokens'
 import { ModuleTile, moduleTile } from '../ui/module-tile'
+import { RecordThumb } from '../ui/record-thumb'
 import { SectionLabel } from '../ui/section-label'
 import { useDebouncedQuery } from '../ui/use-debounced-query'
 import { FilterChipRow, MenuChip, type MenuChoice, ModuleChip } from './FilterChips'
@@ -333,7 +335,15 @@ export function SearchScreen({
             pressed && { backgroundColor: tokens.surface2 },
           ]}
         >
-          {tile ? (
+          {tile && record.type === 'recipe' ? (
+            // A recipe shows its photo or its letter, as in Recipes (APP-1258).
+            <RecordThumb
+              uri={photoOf.get(record.id)}
+              group={tile.group}
+              glyph={tile.glyph}
+              initial={recipeInitial(record.title)}
+            />
+          ) : tile ? (
             <ModuleTile group={tile.group} glyph={tile.glyph} size="s" />
           ) : null}
           <View style={styles.rowText}>
@@ -376,6 +386,9 @@ export function SearchScreen({
     result,
     record: toRecent(result, t),
   }))
+  const photoOf = new Map(
+    (filtered ?? []).map((result) => [result.id, result.imageUrl]),
+  )
   const answered = ready && settled && results !== undefined
   const canExpand = groupRecents.length > COLLAPSED_RECENTS
   const visibleRecents =

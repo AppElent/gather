@@ -22,6 +22,7 @@ import { EmptyState } from '../app/EmptyState'
 import { DetailPanelHeader, ListLoadingState } from '../app/ListDetailLayout'
 import { ModuleTile } from '../app/ModuleTile'
 import { fieldClass } from '../recipes/fields'
+import { RecipeThumbnail } from '../recipes/RecipeThumbnail'
 import {
   canMoveTo,
   type Draft,
@@ -127,8 +128,28 @@ export function RecordPanel({
   )
 }
 
-/** The photo, or the kitchen tile. */
-function Photo({ imageUrl, quick }: { imageUrl?: string | null; quick: boolean }) {
+/**
+ * A recipe's photo or first letter (APP-1258); a quick meal keeps the
+ * utensils tile, since it is no recipe.
+ */
+function Photo({
+  imageUrl,
+  quick,
+  title,
+}: {
+  imageUrl?: string | null
+  quick: boolean
+  title: string
+}) {
+  if (!quick)
+    return (
+      <RecipeThumbnail
+        src={imageUrl}
+        title={title}
+        className="h-[132px] w-full rounded-2xl"
+        tileSize="l"
+      />
+    )
   return (
     <div className="grid h-[132px] place-items-center overflow-hidden rounded-2xl bg-[var(--kitchen-wash)]">
       {imageUrl ? (
@@ -212,7 +233,7 @@ function MealPanel({
 
   return (
     <Frame>
-      <Photo imageUrl={meal.imageUrl} quick={!recipeId} />
+      <Photo imageUrl={meal.imageUrl} quick={!recipeId} title={meal.title} />
       <DetailPanelHeader
         title={meal.title}
         level={page ? 1 : 2}
@@ -495,7 +516,11 @@ function DraftPanel({
 
   return (
     <Frame>
-      <Photo imageUrl={draft.imageUrl} quick={!recipeId} />
+      <Photo
+        imageUrl={draft.imageUrl}
+        quick={!recipeId}
+        title={draft.title}
+      />
       <DetailPanelHeader
         title={draft.title}
         level={page ? 1 : 2}

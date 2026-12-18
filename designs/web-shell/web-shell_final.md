@@ -34,7 +34,7 @@ The web wore two older looks at once: the `--app-*` shell (grey-blue, a blue acc
 - **List and detail (≥ 1024 px):** the APP-316/APP-300 layout (list, 340 px panel, selection in the URL) with the panel as a 22 px `surface` card: ring and title, a grouped field list on `ground`, notes, then the primary action and a text-style destructive action.
 - **Add:** a single field at the top of a list ("Taak toevoegen, bijv. ‘Bel de loodgieter vrijdag’", Enter adds) with the group-fill plus disc. Details go through the dialog below, not an inline form.
 - **Dialogs:** centred, 480 px, 22 px radius, on a scrim. Below 1024 px the same content is a bottom sheet (top corners 22 px, grabber). A new task: one field, chips for list (with its `tile-xs`), Wanneer, Wie, Herhalen, then "Meer details", Annuleren and the group-fill primary.
-- **Records without a photo** show their group tile, never a placeholder picture (recipes today show a bowl).
+- **Records without a photo** show their group tile, never a placeholder picture. Recipes show their first letter instead ([APP-1258](../recipes/photos_final.md)).
 - **Empty states:** the phone's three kinds (nothing yet with one add button in the group fill; nothing found with a way to clear; nothing here for you, no action).
 
 ## Start (`D-Start`, `P-Start`)

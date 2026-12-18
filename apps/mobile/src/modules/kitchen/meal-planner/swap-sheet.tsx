@@ -509,7 +509,7 @@ export function SwapSheet({
                           },
                         ]}
                       >
-                        <MealThumb imageUrl={alt.imageUrl} quick={!alt.recipeId} />
+                        <MealThumb imageUrl={alt.imageUrl} quick={!alt.recipeId} title={alt.title} />
                         <View style={styles.altText}>
                           <Text style={[styles.altTitle, { color: tokens.ink }]}>{alt.title}</Text>
                           {meta ? (

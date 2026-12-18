@@ -83,7 +83,11 @@ export function DraftCard({
           .join(', ')}
         style={styles.draftHead}
       >
-        <MealThumb imageUrl={draft.imageUrl} quick={!draft.recipeId} />
+        <MealThumb
+          imageUrl={draft.imageUrl}
+          quick={!draft.recipeId}
+          title={draft.title}
+        />
         <View style={styles.draftText}>
           <View style={styles.eyebrow}>
             <UI_ICONS.Spark size={12} color={tint.text} strokeWidth={2.4} />

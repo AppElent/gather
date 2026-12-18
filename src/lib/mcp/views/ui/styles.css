@@ -376,6 +376,25 @@ a {
 }
 
 /* Recipe card */
+.toolbar-title {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A recipe without a photo: its first letter in Gather's kitchen colours. */
+.recipe-initial {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius);
+  background: light-dark(#ddefec, #133230);
+  color: light-dark(#0b7c75, #6fd6cd);
+  font-size: 20px;
+  font-weight: 700;
+}
+
 .recipe-photo {
   display: block;
   width: 100%;

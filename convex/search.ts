@@ -7,6 +7,7 @@ import { matchesRowFilters } from '@gather/core/search-filters'
 import { isTimeZone } from '@gather/core/task-reminders'
 import { ConvexError, type Infer, v } from 'convex/values'
 
+import type { Id } from './_generated/dataModel'
 import { query } from './_generated/server'
 import {
   getMembership,
@@ -14,6 +15,7 @@ import {
   requireGroupBySlug,
 } from './lib/groupAccess'
 import { findNotes, noteExcerpt } from './lib/noteSearch'
+import { recipePhotoSigner } from './lib/photoAddresses'
 import { indexSearch, normalized } from './lib/searchText'
 import { tastingKindValidator } from './lib/tastings'
 
@@ -103,6 +105,11 @@ const resultValidator = v.object({
    */
   createdBy: v.optional(v.string()),
   creationTime: v.number(),
+  /**
+   * A recipe's photo address, so a result shows the same picture as Recipes
+   * (APP-1258). Signed only for the results returned; absent without a photo.
+   */
+  imageUrl: v.optional(v.string()),
 })
 
 /** The rows of several reads, each once. */
@@ -500,7 +507,7 @@ export const group = query({
       status: args.status,
     }
 
-    return results
+    const shown = results
       .filter(
         (result) =>
           accepts.has(result.type) &&
@@ -513,6 +520,17 @@ export const group = query({
           a.title.localeCompare(b.title),
       )
       .slice(0, RESULT_LIMIT)
-      .map(({ rank: _rank, ...result }) => result)
+
+    const photos = new Map<string, Id<'_storage'>>()
+    for (const recipe of [...recipes, ...sharedIn])
+      if (recipe.imageId) photos.set(recipe._id, recipe.imageId)
+    const sign = photos.size ? await recipePhotoSigner(ctx) : null
+    return Promise.all(
+      shown.map(async ({ rank: _rank, ...result }) => {
+        const imageId = result.type === 'recipe' ? photos.get(result.id) : null
+        const imageUrl = imageId && sign ? await sign(imageId) : null
+        return imageUrl ? { ...result, imageUrl } : result
+      }),
+    )
   },
 })

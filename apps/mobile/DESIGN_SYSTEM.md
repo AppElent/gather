@@ -28,7 +28,8 @@ anywhere outside `src/theme/`. Group colour goes only on tiles, a photo-less
 pinned card and a Module's primary button (`Button` with `group`); never on
 rows, lists, selected states or the tab bar. Group-coloured text (`accentText`,
 a group's `text`) and check rings sit on `ground` or `surface`, never on a
-wash. Section labels are sentence case, never uppercased.
+wash. The one exception is a recipe's large letter where it has no photo
+(`ui/initial-tile.tsx`, `designs/recipes/photos_final.md`). Section labels are sentence case, never uppercased.
 
 A task list may wear one of the four group colours and an icon of its own
 (`@gather/core/task-lists`). The same rule holds: that colour goes only on the

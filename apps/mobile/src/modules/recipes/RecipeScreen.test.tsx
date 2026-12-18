@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The recipe source link opens in the in-app browser and alerts when the
- * browser cannot open it (APP-846).
+ * browser cannot open it (APP-846). The page reads in cooking order, with
+ * what the recipe is about last (APP-1258).
  */
 import { act, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -22,7 +23,8 @@ const state = vi.hoisted(() => ({
 vi.mock('react-native', async () => {
   const React = await import('react')
   const h = React.createElement
-  const box = ({ children }: Props) => h('div', null, children)
+  const box = ({ children, testID }: Props) =>
+    h('div', { 'data-testid': testID as string | undefined }, children)
   return {
     View: box,
     Text: box,
@@ -81,6 +83,8 @@ vi.mock('../../convex/queries', () => ({
           steps: ['Boil'],
           canEdit: true,
           sourceUrl: SOURCE_URL,
+          description: 'Quick and filling.',
+          addedByName: 'Sanne',
         }
       : false,
 }))
@@ -115,6 +119,7 @@ vi.mock('../../theme/tokens', () => {
   const any = new Proxy({}, { get: () => ({}) })
   return {
     RADIUS: any,
+    SIZE: any,
     SPACE: any,
     TABULAR: {},
     TYPE: any,
@@ -123,6 +128,7 @@ vi.mock('../../theme/tokens', () => {
 })
 vi.mock('../../ui/button', () => ({ Button: () => null }))
 vi.mock('../../ui/facts-strip', () => ({ FactsStrip: () => null }))
+vi.mock('../../ui/initial-tile', () => ({ InitialTile: () => null }))
 vi.mock('../../ui/inset-list', () => ({
   InsetList: ({ children }: Props) => children ?? null,
   InsetRow: () => null,
@@ -141,7 +147,11 @@ vi.mock('../../ui/screen-header', () => ({
   photoScreenOptions: () => ({}),
   washScreenOptions: () => ({}),
 }))
-vi.mock('../../ui/section-label', () => ({ SectionLabel: () => null }))
+vi.mock('../../ui/section-label', () => ({
+  SectionLabel: ({ children }: Props) => (
+    <span data-section-label="">{children}</span>
+  ),
+}))
 vi.mock('../../ui/wash-header', () => ({ WashHeader: () => null }))
 vi.mock('../kitchen/add-to-groceries/recipe-sheet', () => ({
   RecipeToGroceriesSheet: () => null,
@@ -191,5 +201,23 @@ describe.each([
     await settle()
     expect(state.openBrowser).toHaveBeenCalledTimes(2)
     expect(state.alert).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Recipe reading order (APP-1258)', () => {
+  beforeEach(() => {
+    state.locale = 'en'
+  })
+
+  test('ingredients, then steps, then what the recipe is about', () => {
+    view = mount(<RecipeScreen />)
+    const labels = [
+      ...view.container.querySelectorAll('[data-section-label]'),
+    ].map((label) => label.textContent)
+    expect(labels).toEqual(['Ingredients', 'Steps', 'About this recipe'])
+
+    const about = view.container.querySelector('[data-testid="recipe-about"]')
+    expect(about?.textContent).toContain('Quick and filling.')
+    expect(about?.textContent).toContain('Added by Sanne · bbcgoodfood.com')
   })
 })

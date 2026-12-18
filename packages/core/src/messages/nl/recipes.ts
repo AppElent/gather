@@ -3,6 +3,7 @@ import type { recipes as enRecipes } from '../en/recipes'
 export const recipes = {
   list: {
     count: { one: '{count} recept', other: '{count} recepten' },
+    countOf: { one: '{shown} van {count} recept', other: '{shown} van {count} recepten' },
     subtitle: 'Bewaar en beoordeel de gerechten die deze Groep kookt.',
     add: 'Recept toevoegen',
     emptyTitle: 'Nog geen recepten',
@@ -19,6 +20,13 @@ export const recipes = {
     noResultsTaggedBody:
       'Geen recept met het label "{tag}" komt overeen met "{query}".',
     clearFilters: 'Filters wissen',
+    clearTags: 'Wis',
+    noResultsAllTags: 'Geen recept heeft al deze labels.',
+    time: {
+      minutes: '{minutes} min',
+      hours: '{hours} u',
+      hoursMinutes: '{hours} u {minutes} min',
+    },
     livesIn: 'Van {group}',
     openRecipe: '{title} openen',
   },
@@ -106,12 +114,13 @@ export const recipes = {
     addedBy: 'Toegevoegd door {name}',
     byLine: 'toegevoegd door {name}',
     facts: {
+      minutes: { one: 'minuut', other: 'minuten' },
       servings: { one: 'portie', other: 'porties' },
       ingredients: { one: 'ingrediënt', other: 'ingrediënten' },
       steps: { one: 'stap', other: 'stappen' },
     },
+    servingCount: { one: '{count} portie', other: '{count} porties' },
     ingredientCount: { one: '{count} ingrediënt', other: '{count} ingrediënten' },
-    importedFrom: 'Geïmporteerd van',
     madeByAi: 'Bedacht door Gather (AI). Controleer zelf op allergieën.',
     staleNutrition:
       'De ingrediënten zijn gewijzigd sinds de voedingswaarde is berekend — opnieuw schatten?',
@@ -120,6 +129,11 @@ export const recipes = {
     perServing: 'per portie',
     perServingOf: 'per portie · {count} porties',
     nutrition: 'Voedingswaarde',
+    caloriesPerServing: '{kcal} kcal per portie',
+    about: 'Over dit recept',
+    moreActions: 'Meer acties',
+    moveOrShare: 'Verplaatsen of delen…',
+    moveOrShareTitle: 'Verplaatsen of delen',
 
     rate: '{title} beoordelen',
     rateFailed: 'Die beoordeling kon niet worden opgeslagen.',
@@ -128,7 +142,6 @@ export const recipes = {
   },
 
   sharing: {
-    title: 'Groepen',
     livesIn: 'Hoort bij',
     unknownGroup: 'een Groep waar je in zit',
     notShared: 'Niet gedeeld met een andere Groep.',

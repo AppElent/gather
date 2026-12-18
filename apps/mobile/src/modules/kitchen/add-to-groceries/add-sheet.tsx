@@ -63,6 +63,7 @@ import {
 } from '../../../theme/tokens'
 import { Button } from '../../../ui/button'
 import { ModuleTile } from '../../../ui/module-tile'
+import { RecordThumb } from '../../../ui/record-thumb'
 import { SectionLabel } from '../../../ui/section-label'
 import { useSheetDraft } from '../../../ui/sheet-drafts'
 import { useTaskList, useTaskLists } from '../../tasks/store'
@@ -75,6 +76,11 @@ export interface AddSheetSource {
   title: string
   subtitle: string
   glyph: Glyph
+  /**
+   * A recipe's picture: its photo, or its letter when it has none (APP-1258).
+   * Left out for a source that is not one recipe, such as the week menu.
+   */
+  picture?: { uri?: string | null; initial: string | null }
 }
 
 export function AddToGroceriesSheet({
@@ -455,7 +461,16 @@ export function AddToGroceriesSheet({
       >
         <View style={[styles.card, { backgroundColor: tokens.surface }]}>
           <View style={styles.sourceRow}>
-            <ModuleTile group="kitchen" glyph={source.glyph} size="m" />
+            {source.picture ? (
+              <RecordThumb
+                uri={source.picture.uri}
+                group="kitchen"
+                glyph={source.glyph}
+                initial={source.picture.initial}
+              />
+            ) : (
+              <ModuleTile group="kitchen" glyph={source.glyph} size="m" />
+            )}
             <View style={styles.grow}>
               <Text style={[styles.sourceTitle, { color: tokens.ink }]}>
                 {source.title}

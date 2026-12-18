@@ -8,6 +8,9 @@
  *   which; a phone is one column wide, so the choice does not exist and the
  *   toggle would be chrome that only ever says the same thing. Full-width rows
  *   carrying a thumbnail, the title, its stars and its tags.
+ * - **Tags are chips under the summary** (APP-1258), most used first. Choosing
+ *   more than one narrows to recipes that carry them all; "Clear" lets go of
+ *   every one.
  * - **Search is the header's magnifying glass**, not a field over the list:
  *   the one search screen with Recipes preset (APP-613), the same one the
  *   Search tab and every other Module open.
@@ -28,10 +31,24 @@
  * answers `canEdit` per row, so a Group that was merely shared a recipe is
  * never handed a Delete that could only be refused.
  */
+import { AI_RECIPE_TAG } from '@gather/core/meal-ideas'
+import {
+  formatRecipeTime,
+  hasAllTags,
+  recipeInitial,
+  tagsByUse,
+} from '@gather/core/recipe-look'
 import { useMutation } from 'convex/react'
 import { Stack, useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
+import {
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { api, type Id } from '../../convex/api'
@@ -62,12 +79,32 @@ export function CollectionScreen() {
   const remove = useMutation(api.recipes.remove)
 
   const [adding, setAdding] = useState(false)
+  const [chosenTags, setChosenTags] = useState<readonly string[]>([])
 
-  const shown = useMemo(
-    () =>
-      [...(recipes ?? [])].sort((a, b) => a.title.localeCompare(b.title)),
+  const tags = useMemo(
+    () => tagsByUse(recipes ?? [], [AI_RECIPE_TAG]),
     [recipes],
   )
+  // A tag nobody carries any more (its last recipe was deleted) stops
+  // filtering instead of leaving the list empty for no visible reason.
+  const activeTags = useMemo(
+    () => chosenTags.filter((tag) => tags.includes(tag)),
+    [chosenTags, tags],
+  )
+  const shown = useMemo(
+    () =>
+      (recipes ?? [])
+        .filter((recipe) => hasAllTags(recipe, activeTags))
+        .sort((a, b) => a.title.localeCompare(b.title)),
+    [recipes, activeTags],
+  )
+  const toggleTag = (tag: string) => {
+    haptics.selectionChanged()
+    setChosenTags((was) =>
+      was.includes(tag) ? was.filter((t) => t !== tag) : [...was, tag],
+    )
+  }
+  const clearTags = () => setChosenTags([])
 
   const text = t.recipes.list
 
@@ -154,16 +191,30 @@ export function CollectionScreen() {
         data={shown}
         keyExtractor={(item) => item._id}
         ListHeaderComponent={
-          tile ? (
-            <WashHeader
-              group={tile.group}
-              glyph={tile.glyph}
-              summary={{
-                count: plural(locale, (recipes ?? []).length, text.count),
-                scope: group.name,
-              }}
-            />
-          ) : undefined
+          <>
+            {tile ? (
+              <WashHeader
+                group={tile.group}
+                glyph={tile.glyph}
+                summary={{
+                  count: activeTags.length
+                    ? fmt(plural(locale, (recipes ?? []).length, text.countOf), {
+                        shown: shown.length,
+                      })
+                    : plural(locale, (recipes ?? []).length, text.count),
+                  scope: group.name,
+                }}
+              />
+            ) : null}
+            {tags.length ? (
+              <TagChips
+                tags={tags}
+                chosen={activeTags}
+                onToggle={toggleTag}
+                onClear={clearTags}
+              />
+            ) : null}
+          </>
         }
         ListEmptyComponent={
           collectionIsEmpty ? (
@@ -194,7 +245,30 @@ export function CollectionScreen() {
                 </Text>
               </Pressable>
             </View>
-          ) : undefined
+          ) : (
+            // Tags that no recipe carries together: one sentence and the way
+            // back, never an empty page.
+            <View style={styles.empty} testID="recipes-no-match">
+              <Text style={[styles.emptyBody, { color: tokens.muted }]}>
+                {text.noResultsAllTags}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={text.clearFilters}
+                testID="recipes-clear-filters"
+                onPress={clearTags}
+                style={({ pressed }) => [
+                  styles.emptyButton,
+                  { borderColor: tokens.hair, borderWidth: 1 },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.emptyButtonLabel, { color: tokens.ink }]}>
+                  {text.clearFilters}
+                </Text>
+              </Pressable>
+            </View>
+          )
         }
         renderItem={({ item, index }) => (
           <InsetListItem index={index} count={shown.length}>
@@ -241,6 +315,8 @@ function RecipeRow({
   const tokens = useTokens('kitchen')
   const { t } = useI18n()
   const tile = moduleTile('recipes')
+  const time = formatRecipeTime(recipe.prepMinutes, t.recipes.list.time)
+  const rowTags = recipe.tags.filter((tag) => tag !== AI_RECIPE_TAG)
 
   // A recipe you may only read has neither gesture: both of them end in a
   // write, and offering one that can only be refused is worse than not.
@@ -273,24 +349,34 @@ function RecipeRow({
       })}
       onPress={onOpen}
       chevron
-      // #114: a recipe with no picture gets the Module's tile rather than an
-      // empty block, so a row is never a hole in the list.
+      // #114, APP-1258: a recipe with no picture shows its first letter, so a
+      // row is never a hole in the list and two rows are still told apart.
       leading={
         tile ? (
           <RecordThumb
             uri={recipe.imageUrl}
             group={tile.group}
             glyph={tile.glyph}
+            initial={recipeInitial(recipe.title)}
           />
         ) : null
       }
       title={recipe.title}
       {...writes}
     >
-      {recipe.rating != null ? (
-        <StarRating value={recipe.rating} size={14} />
+      {recipe.rating != null || time ? (
+        <View style={styles.rateLine}>
+          {recipe.rating != null ? (
+            <StarRating value={recipe.rating} size={14} />
+          ) : null}
+          {time ? (
+            <Text style={[styles.time, { color: tokens.muted }]}>
+              {recipe.rating != null ? `· ${time}` : time}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
-      {recipe.homeGroupName || recipe.tags.length ? (
+      {recipe.homeGroupName || rowTags.length ? (
         <View style={styles.rowMeta}>
           {/* Whose collection this came from, said only when it is not this
               one — the cue an ambient Group takes away (ADR-0015). */}
@@ -305,7 +391,7 @@ function RecipeRow({
               {fmt(t.recipes.list.livesIn, { group: recipe.homeGroupName })}
             </Text>
           ) : null}
-          {recipe.tags.slice(0, 3).map((tag) => (
+          {rowTags.slice(0, 3).map((tag) => (
             <Text
               key={tag}
               style={[
@@ -322,8 +408,99 @@ function RecipeRow({
   )
 }
 
+/**
+ * The tag chips (APP-1258): the search filters' chip, toggled in place rather
+ * than opening a menu. "Clear" leads the row once anything is chosen.
+ */
+function TagChips({
+  tags,
+  chosen,
+  onToggle,
+  onClear,
+}: {
+  tags: readonly string[]
+  chosen: readonly string[]
+  onToggle: (tag: string) => void
+  onClear: () => void
+}) {
+  const tokens = useTokens('kitchen')
+  const { t } = useI18n()
+  const text = t.recipes.list
+  return (
+    <ScrollView
+      horizontal
+      testID="recipes-tags"
+      showsHorizontalScrollIndicator={false}
+      accessibilityLabel={text.allTags}
+      style={styles.chipRow}
+      contentContainerStyle={styles.chipRowContent}
+    >
+      {chosen.length ? (
+        <Pressable
+          testID="recipes-tags-clear"
+          accessibilityRole="button"
+          accessibilityLabel={text.clearTags}
+          onPress={onClear}
+          style={({ pressed }) => [styles.chipHit, pressed && styles.pressed]}
+        >
+          <Text style={[styles.clear, { color: tokens.accentText }]}>
+            {text.clearTags}
+          </Text>
+        </Pressable>
+      ) : null}
+      {tags.map((tag) => {
+        const on = chosen.includes(tag)
+        return (
+          <Pressable
+            key={tag}
+            testID={`recipes-tag-${tag}`}
+            accessibilityRole="button"
+            accessibilityLabel={tag}
+            accessibilityState={{ selected: on }}
+            onPress={() => onToggle(tag)}
+            style={({ pressed }) => [styles.chipHit, pressed && styles.pressed]}
+          >
+            <View
+              style={[
+                styles.chip,
+                on
+                  ? { backgroundColor: tokens.ink, borderColor: tokens.ink }
+                  : { backgroundColor: tokens.surface, borderColor: tokens.hair },
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.chipLabel,
+                  { color: on ? tokens.onInk : tokens.ink },
+                ]}
+              >
+                {tag}
+              </Text>
+            </View>
+          </Pressable>
+        )
+      })}
+    </ScrollView>
+  )
+}
+
 const styles = StyleSheet.create({
   content: {},
+  chipRow: { flexGrow: 0, marginTop: 12, marginBottom: 4 },
+  chipRowContent: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
+  chipHit: { minHeight: 44, justifyContent: 'center' },
+  chip: {
+    minHeight: 36,
+    borderRadius: RADIUS.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+  },
+  chipLabel: { ...TYPE.subhead, fontWeight: '600' },
+  clear: { ...TYPE.subhead, fontWeight: '600', paddingHorizontal: 4 },
+  rateLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  time: { ...TYPE.footnote },
   headerButton: { padding: 6 },
   rowMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   badge: {

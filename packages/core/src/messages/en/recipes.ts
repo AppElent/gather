@@ -9,6 +9,7 @@ export const recipes = {
   list: {
     /** The summary under the recipe index's large title. */
     count: { one: '{count} recipe', other: '{count} recipes' },
+    countOf: { one: '{shown} of {count} recipe', other: '{shown} of {count} recipes' },
     subtitle: 'Keep and rate the dishes this group cooks.',
     add: 'Add recipe',
     emptyTitle: 'No recipes yet',
@@ -29,6 +30,18 @@ export const recipes = {
     allTags: 'All tags',
     noResultsTaggedBody: 'No recipe tagged "{tag}" matches "{query}".',
     clearFilters: 'Clear filters',
+    /**
+     * The phone list's row of tag chips (APP-1258). More than one may be on:
+     * the list keeps the recipes that carry every chosen tag.
+     */
+    clearTags: 'Clear',
+    noResultsAllTags: 'No recipe has all these tags.',
+    /** A recipe's cooking time, from `prepMinutes` (`formatRecipeTime`). */
+    time: {
+      minutes: '{minutes} min',
+      hours: '{hours} h',
+      hoursMinutes: '{hours} h {minutes} min',
+    },
     /** The badge on a row that lives in another Group and was shared into this one. */
     livesIn: 'From {group}',
     /** The accessible name of a row; `{title}` is the recipe's own words. */
@@ -148,13 +161,15 @@ export const recipes = {
     byLine: 'added by {name}',
     /** The facts strip's unit words, under each number. */
     facts: {
+      minutes: { one: 'minute', other: 'minutes' },
       servings: { one: 'serving', other: 'servings' },
       ingredients: { one: 'ingredient', other: 'ingredients' },
       steps: { one: 'step', other: 'steps' },
     },
+    /** The web recipe page's facts row, beside the time. */
+    servingCount: { one: '{count} serving', other: '{count} servings' },
     /** The summary under a recipe without a photo. */
     ingredientCount: { one: '{count} ingredient', other: '{count} ingredients' },
-    importedFrom: 'Imported from',
     madeByAi: 'Made up by Gather (AI). Check for allergies yourself.',
     staleNutrition:
       'Ingredients changed since nutrition was calculated — re-estimate?',
@@ -163,6 +178,14 @@ export const recipes = {
     perServing: 'per serving',
     perServingOf: 'per serving · {count} servings',
     nutrition: 'Nutrition',
+    /** The calories beside a folded Nutrition panel. */
+    caloriesPerServing: '{kcal} kcal per serving',
+    /** The end of the recipe page: its description, who added it, its source. */
+    about: 'About this recipe',
+    /** The web's `⋯` menu on a recipe page. */
+    moreActions: 'More actions',
+    moveOrShare: 'Move or share…',
+    moveOrShareTitle: 'Move or share',
 
     /**
      * Phone-only. The web puts Edit and Delete in a row of buttons and the
@@ -176,7 +199,6 @@ export const recipes = {
   },
 
   sharing: {
-    title: 'Groups',
     livesIn: 'Lives in',
     unknownGroup: 'a group you are in',
     notShared: 'Not shared with any other group.',

@@ -1,3 +1,4 @@
+import { formatRecipeTime, recipeInitial } from '@gather/core/recipe-look'
 import { type ReactNode, useState } from 'react'
 import type { RecipeCardResult } from '../types'
 import { scaleIngredient } from './scale'
@@ -23,11 +24,11 @@ export function RecipeCard({
   const [servings, setServings] = useState(base ?? 0)
   const factor = base ? servings / base : 1
   const meta: { key: string; node: ReactNode }[] = []
-  if (recipe.prepMinutes)
-    meta.push({
-      key: 'prep',
-      node: text.fmt(t.recipe.prep, { minutes: recipe.prepMinutes }),
-    })
+  const time = formatRecipeTime(recipe.prepMinutes, t.recipe.time)
+  if (time) meta.push({ key: 'prep', node: time })
+  // Without a photo, the recipe's letter sits small beside its title, as it
+  // does in Gather's lists (APP-1258); a chat has no room for a large one.
+  const initial = recipe.imageUrl ? null : recipeInitial(recipe.title)
   if (recipe.rating)
     meta.push({
       key: 'rating',
@@ -45,7 +46,12 @@ export function RecipeCard({
   return (
     <article className="recipe">
       <header className="toolbar">
-        <div>
+        {initial ? (
+          <span className="recipe-initial" aria-hidden="true">
+            {initial}
+          </span>
+        ) : null}
+        <div className="toolbar-title">
           <p className="eyebrow">{result.groupName}</p>
           <h2>{recipe.title}</h2>
           {meta.length > 0 && (

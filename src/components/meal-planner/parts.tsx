@@ -4,6 +4,7 @@ import { fmt, useMessages } from '../../lib/i18n'
 import { buttonClass } from '../app/buttons'
 import { RowThumb } from '../app/InsetList'
 import { ModuleTile } from '../app/ModuleTile'
+import { RecipeThumbnail } from '../recipes/RecipeThumbnail'
 
 /** A small heading over a block of controls. */
 export const labelClass = 'm-0 text-footnote font-semibold text-[var(--muted)]'
@@ -140,14 +141,29 @@ export function DayCell({
   )
 }
 
-/** A meal's photo, or the kitchen's tile: never a placeholder picture. */
+/**
+ * A meal's picture. A recipe shows what it shows everywhere: its photo or its
+ * first letter (`RecipeThumbnail`, APP-1258). A quick meal is no recipe and
+ * keeps its own utensils tile.
+ */
 export function MealThumb({
   imageUrl,
   quick,
+  title,
 }: {
   imageUrl?: string | null
   quick: boolean
+  /** The recipe's title, for its letter; a quick meal needs none. */
+  title?: string
 }) {
+  if (!quick && title !== undefined)
+    return (
+      <RecipeThumbnail
+        src={imageUrl}
+        title={title}
+        className="size-[46px] shrink-0"
+      />
+    )
   return (
     <RowThumb
       src={imageUrl}
