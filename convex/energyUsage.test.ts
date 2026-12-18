@@ -1900,6 +1900,7 @@ describe('the most channels a connection may have', () => {
         day: '2026-10-25',
         importKwh: MAX_CHANNELS * 25,
         costStatus: 'ok',
+        cost: expect.anything(),
       }),
     ])
   }, 60_000)
