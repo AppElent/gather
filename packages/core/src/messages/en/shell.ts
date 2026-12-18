@@ -321,6 +321,46 @@ export const shell = {
     now: 'Now \u00b7 {time}',
     open: 'Open',
     unpin: 'Unpin',
+    /** Tonight's dinner (APP-1253). Hidden on a day whose dinner is off. */
+    tonight: {
+      heading: 'Tonight',
+      nothing: 'Nothing planned tonight',
+      choose: 'Choose dinner',
+      everyone: 'everyone eats',
+      eaters: { one: '{names} eats', other: '{names} eat' },
+    },
+    /** The rail's all-day line, for a screen reader. */
+    allDay: 'All day: {event}',
+    /** Under Tonight when the rest of the day is empty. */
+    quiet: 'Nothing else is planned today.',
+    /** When Tonight is hidden too. */
+    quietDay: 'Nothing is planned today.',
+    /** The groceries line: one list is named, more are counted. */
+    groceries: {
+      items: { one: '{count} grocery item', other: '{count} grocery items' },
+      onList: 'on {list}',
+      onLists: 'on {count} lists',
+    },
+    /** A new Group's setup card, for its first 14 days. */
+    setup: {
+      title: 'Set up {group}',
+      progress: '{done} of {total} done',
+      hide: 'Hide',
+      hideLabel: 'Hide setting up {group}',
+      done: 'Done',
+      invite: {
+        title: 'Invite someone',
+        detail: "Share this Group's invite link",
+      },
+      dinner: {
+        title: 'Plan the first dinner',
+        detail: 'Choose a recipe or type a meal',
+      },
+      calendar: {
+        title: 'Add a calendar',
+        detail: 'Your own, or an iCal link',
+      },
+    },
   },
 
   home: {

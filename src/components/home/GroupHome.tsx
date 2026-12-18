@@ -1,3 +1,12 @@
+import { minutesToClock, mondayStart } from '@gather/core/civil-date'
+import {
+  clockMinutes,
+  groceriesLine,
+  SETUP_STEPS,
+  setupDone,
+  splitDayEvents,
+  tonightMeta,
+} from '@gather/core/home-day'
 import {
   clockTime,
   overdueListCount,
@@ -6,7 +15,7 @@ import {
 } from '@gather/core/home-today'
 import { MODULES, moduleById, moduleText } from '@gather/core/modules'
 import { Link } from '@tanstack/react-router'
-import { useQuery } from 'convex/react'
+import { useMutation, useQuery } from 'convex/react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { GroupActivityEntry } from '../../../convex/activity'
@@ -22,11 +31,13 @@ import { linkTo, moduleLink } from '../../lib/links'
 import { Icon } from '../app/Icon'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { EVENT_TYPE_ICONS } from '../baby/babyEventFields'
+import { SetupCard, TonightCard, TonightEmpty } from './DayParts'
 import {
   InsetList,
   LinkRow,
   NowCard,
   PinnedCard,
+  type RailItem,
   StartHeading,
   Tile,
   TodayRail,
@@ -39,15 +50,22 @@ import { useStartDay } from './useStartDay'
  *
  * - **Header.** The Group's name as the large title, the date and the Member
  *   count under it. The Members themselves live on the Group page.
+ * - **Setup card,** for a new Group's first 14 days until its steps are done
+ *   or this Member hides it (APP-1253).
  * - **Now card,** only while a local task is past its due date.
- * - **Today rail:** today's baby log entries, then the Now capsule.
+ * - **Tonight:** the planned dinner, or "Choose dinner". Absent when the
+ *   Group's week has no dinner slot.
+ * - **Today rail:** today's events and baby log entries around the Now
+ *   capsule, all-day events on one line above it.
  * - **Anytime today:** local tasks due today.
+ * - **Groceries:** one line with what is still on the grocery lists.
  * - **Pinned:** this Member's Pins as group-fill cards.
  * - **Recent activity:** the five newest entries, the rest behind "See all".
  *
  * A part with nothing to show is absent, never an empty state, as on the
- * phone. From 1024 px the day is the left column and Pinned and activity the
- * right; below that they stack.
+ * phone; a day with nothing on it says so in one sentence. From 1024 px the
+ * day is the left column and groceries, Pinned and activity the right; below
+ * that they stack.
  *
  * Still deliberately not configurable: no widget registry, no stored layout,
  * no editor (the closed #10 branch shipped one that showed nothing).
@@ -61,6 +79,7 @@ const STARTERS = MODULES.filter((module) => module.status === 'live')
 
 const TASKS = moduleById('tasks')
 const BABY = moduleById('baby-log')
+const GROCERIES = moduleById('groceries')
 
 export function GroupHome() {
   const {
@@ -71,6 +90,21 @@ export function GroupHome() {
   const { locale, messages } = useI18n()
   const words = messages.shell.today
   const day = useStartDay(groupSlug, timeZone)
+  const hideSetup = useMutation(api.home.hideSetup).withOptimisticUpdate(
+    (store, args) => {
+      const date = day.today
+      const current = store.getQuery(api.home.day, {
+        groupSlug: args.groupSlug,
+        date,
+      })
+      if (current)
+        store.setQuery(
+          api.home.day,
+          { groupSlug: args.groupSlug, date },
+          { ...current, setup: null },
+        )
+    },
+  )
 
   const byline = [
     spelledDate(day.today, locale, words.date),
@@ -113,24 +147,132 @@ export function GroupHome() {
     )
   })()
 
+  const home = day.day
+  const events = splitDayEvents(home?.events ?? [])
+  const railItems: RailItem[] = [
+    ...(BABY
+      ? day.rail.map((entry) => {
+          const time = clockTime(entry.timestamp, timeZone)
+          return {
+            id: entry.id,
+            minutes: clockMinutes(time),
+            time,
+            tile: {
+              group: BABY.group,
+              icon: EVENT_TYPE_ICONS[entry.type] ?? BABY.icon,
+            },
+            title: entry.line,
+          }
+        })
+      : []),
+    ...events.timed.map((event) => ({
+      id: event.id,
+      minutes: event.startMinutes ?? 0,
+      time: minutesToClock(event.startMinutes ?? 0),
+      bar: event.color ?? 'home',
+      title: event.title,
+      detail: event.location ?? undefined,
+      link: linkTo('calendarEvent', { eventId: event.id }),
+    })),
+  ]
+
   const rail =
-    day.rail.length > 0 && BABY ? (
+    railItems.length > 0 || events.allDay.length > 0 ? (
       <section aria-labelledby="start-today" className="grid gap-2">
         <StartHeading id="start-today">{words.heading}</StartHeading>
         <TodayRail
-          now={day.railNow}
+          now={clockMinutes(clockTime(day.railNow, timeZone))}
           nowLabel={fmt(words.now, { time: clockTime(day.now, timeZone) })}
-          items={day.rail.map((entry) => ({
-            id: entry.id,
-            timestamp: entry.timestamp,
-            time: clockTime(entry.timestamp, timeZone),
-            group: BABY.group,
-            icon: EVENT_TYPE_ICONS[entry.type] ?? BABY.icon,
-            title: entry.line,
+          items={railItems}
+          allDay={events.allDay.map((event) => ({
+            id: event.id,
+            title: event.title,
+            label: fmt(words.allDay, { event: event.title }),
+            bar: event.color ?? 'home',
+            link: linkTo('calendarEvent', { eventId: event.id }),
           }))}
         />
       </section>
     ) : null
+
+  const plannerWeek = {
+    ...linkTo('meal-planner'),
+    search: { week: mondayStart(day.today) },
+  }
+
+  const tonight = home?.tonight ? (
+    <section aria-labelledby="start-tonight" className="grid gap-2">
+      <StartHeading id="start-tonight">{words.tonight.heading}</StartHeading>
+      {home.tonight.meal ? (
+        <TonightCard
+          title={home.tonight.meal.title}
+          meta={tonightMeta(
+            { ...home.tonight.meal, members: home.members },
+            words.tonight,
+            messages.mealPlanner,
+            locale,
+          )}
+          imageUrl={home.tonight.meal.imageUrl}
+          link={
+            home.tonight.meal.recipeId
+              ? linkTo('recipe', { recipeId: home.tonight.meal.recipeId })
+              : linkTo('plannedMeal', { mealId: home.tonight.meal.id })
+          }
+        />
+      ) : (
+        <TonightEmpty
+          label={words.tonight.nothing}
+          action={{ label: words.tonight.choose, link: plannerWeek }}
+        />
+      )}
+    </section>
+  ) : null
+
+  const groceryLine = home
+    ? groceriesLine(home.groceries, words.groceries, locale)
+    : null
+  const groceries =
+    groceryLine && GROCERIES ? (
+      <InsetList label={GROCERIES ? moduleText(GROCERIES, messages).label : ''}>
+        <LinkRow
+          link={{
+            ...linkTo('groceries'),
+            search: groceryLine.listId ? { list: groceryLine.listId } : {},
+          }}
+          leading={<Tile group={GROCERIES.group} icon={GROCERIES.icon} />}
+          title={groceryLine.title}
+          meta={groceryLine.detail}
+        />
+      </InsetList>
+    ) : null
+
+  const setup = home?.setup ? (
+    <SetupCard
+      title={fmt(words.setup.title, { group: groupName })}
+      progress={fmt(words.setup.progress, {
+        done: setupDone(home.setup),
+        total: SETUP_STEPS.length,
+      })}
+      doneLabel={words.setup.done}
+      hide={{
+        label: words.setup.hide,
+        accessibleLabel: fmt(words.setup.hideLabel, { group: groupName }),
+        onHide: () => void hideSetup({ groupSlug }),
+      }}
+      rows={SETUP_STEPS.map((step) => ({
+        id: step,
+        title: words.setup[step].title,
+        detail: words.setup[step].detail,
+        done: home.setup?.[step] ?? false,
+        link:
+          step === 'invite'
+            ? linkTo('groupSettings')
+            : step === 'dinner'
+              ? plannerWeek
+              : linkTo('calendar'),
+      }))}
+    />
+  ) : null
 
   const anytime =
     day.dueToday.length > 0 ? (
@@ -173,6 +315,18 @@ export function GroupHome() {
       </section>
     ) : null
 
+  // A day with nothing on it says so once, rather than showing nothing. It
+  // waits for `home.day`, so it never flashes before the events arrive.
+  const quiet =
+    home && !rail && !anytime && !groceries ? (
+      <p
+        data-testid="start-quiet"
+        className="m-0 px-1 text-subhead text-[var(--muted)]"
+      >
+        {tonight ? words.quiet : words.quietDay}
+      </p>
+    ) : null
+
   return (
     // `grid-cols-[minmax(0,1fr)]` rather than a bare `grid`: an implicit track
     // is sized `auto`, whose floor is the widest thing in it, so one unbreakable
@@ -200,11 +354,15 @@ export function GroupHome() {
           data-testid="start-day"
           className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 empty:hidden lg:empty:block"
         >
+          {setup}
           {nowCard}
+          {tonight}
           {rail}
           {anytime}
+          {quiet}
         </div>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+          {groceries}
           {pinned}
           <RecentActivity groupSlug={groupSlug} groupName={groupName} />
         </div>

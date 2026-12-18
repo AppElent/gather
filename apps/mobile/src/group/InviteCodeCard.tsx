@@ -10,36 +10,18 @@
  * screen, because holding it lets somebody in. When it cannot load, the card
  * says so and offers Retry in place of Share (`useInviteCode`).
  */
-import { inviteUrl } from '@gather/core/groups'
-import { Share, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { AuthError } from '../components/AuthError'
-import { fmt, useI18n } from '../i18n'
-import { APP_LINK_HOST } from '../lib/app-links'
+import { useI18n } from '../i18n'
 import { RADIUS, TYPE, useTokens } from '../theme/tokens'
 import { Button } from '../ui/button'
-import { useGroup } from './GroupProvider'
-import { useInviteCode } from './useInviteCode'
+import { useShareInvite } from './useShareInvite'
 
 export function InviteCodeCard() {
   const tokens = useTokens()
   const { t } = useI18n()
   const text = t.shell.groups.invite
-  const { group } = useGroup()
-  const invite = useInviteCode(group.slug)
-  const code = invite.state === 'ready' ? invite.code : undefined
-
-  function share() {
-    if (code === undefined) return
-    // The sheet's own Cancel is not a failure, and there is nothing to retry
-    // when the sheet cannot open, so neither is reported.
-    void Share.share({
-      message: fmt(text.shareMessage, {
-        group: group.name,
-        link: inviteUrl(`https://${APP_LINK_HOST}`, code),
-        code,
-      }),
-    }).catch((error) => console.warn('[gather] share invite failed', error))
-  }
+  const { invite, code, share } = useShareInvite()
 
   return (
     <View

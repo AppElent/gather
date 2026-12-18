@@ -1,9 +1,12 @@
+import type { CalendarColor } from '@gather/core/calendar'
+import { splitAtNow } from '@gather/core/home-day'
 import type { ModuleGroup } from '@gather/core/modules'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { AppLink } from '../../lib/links'
 import { Icon } from '../app/Icon'
+import { COLOR_BAR } from '../calendar/colors'
 
 /**
  * The pieces of Start, drawn from the phone's Home components
@@ -157,12 +160,19 @@ export function NowCard({
 
 export interface RailItem {
   id: string
-  timestamp: number
+  /** Minutes after midnight in the Group's zone: where it sits on the rail. */
+  minutes: number
   /** `HH:MM`, 24-hour. */
   time: string
-  group: ModuleGroup
-  icon: string
   title: string
+  /** A second line: an event's place. */
+  detail?: string
+  /** A logged entry's Module tile. */
+  tile?: { group: ModuleGroup; icon: string }
+  /** An event's calendar colour, drawn as a bar in place of a tile. */
+  bar?: CalendarColor
+  /** Where the row opens: an event's page. */
+  link?: AppLink
 }
 
 export type RailRow =
@@ -170,14 +180,13 @@ export type RailRow =
   | { kind: 'now' }
 
 /**
- * The rail's order: everything oldest first, past items before the Now
- * capsule and upcoming items after it. The capsule is always there, even on a
- * rail with nothing before it, because it is where the reader stands.
+ * The rail's order: everything earliest first, past items before the Now
+ * capsule and upcoming items after it. Something at the current minute is
+ * past. The capsule is always there, even on a rail with nothing before it,
+ * because it is where the reader stands.
  */
 export function railRows(items: readonly RailItem[], now: number): RailRow[] {
-  const sorted = [...items].sort((a, b) => a.timestamp - b.timestamp)
-  const past = sorted.filter((item) => item.timestamp <= now)
-  const upcoming = sorted.filter((item) => item.timestamp > now)
+  const { past, upcoming } = splitAtNow(items, now)
   return [
     ...past.map((item): RailRow => ({ kind: 'item', item, past: true })),
     { kind: 'now' },
@@ -186,65 +195,128 @@ export function railRows(items: readonly RailItem[], now: number): RailRow[] {
 }
 
 /**
- * Today's timed events on one axis: past items muted on quiet tiles, the
- * "Now · HH:MM" ink capsule, then upcoming items in ink 600 on their group's
- * tile. The capsule is decorative for a screen reader: the header already
- * says what day it is.
+ * Today's timed events on one axis: past items muted, the "Now · HH:MM" ink
+ * capsule, then upcoming items in ink 600. A logged entry sits on its
+ * Module's tile; a calendar event on its calendar's colour bar, with its
+ * place under it, and opens its page. All-day events are one line above the
+ * axis (`allDay`). The capsule is decorative for a screen reader: the header
+ * already says what day it is.
  */
 export function TodayRail({
   items,
   now,
   nowLabel,
+  allDay,
 }: {
   items: readonly RailItem[]
+  /** Minutes after midnight, as `RailItem.minutes`. */
   now: number
   nowLabel: string
+  /** All-day events; `label` is the chip's name for a screen reader. */
+  allDay?: readonly {
+    id: string
+    title: string
+    label: string
+    bar: CalendarColor
+    link: AppLink
+  }[]
 }) {
   return (
-    <ol
+    <div
       data-testid="start-rail"
-      className="m-0 list-none rounded-[var(--radius-card)] bg-[var(--surface)] px-0 py-1.5"
+      className="overflow-hidden rounded-[var(--radius-card)] bg-[var(--surface)]"
     >
-      {railRows(items, now).map((row) =>
-        row.kind === 'now' ? (
-          <li
-            key="now"
-            aria-hidden="true"
-            data-rail="now"
-            className="px-4 py-1.5"
-          >
-            <span className="inline-block rounded-[var(--radius-pill)] bg-[var(--ink)] px-2.5 py-[3px] text-footnote font-bold text-[var(--on-ink)] tabular-nums">
-              {nowLabel}
-            </span>
-          </li>
-        ) : (
-          <li
-            key={row.item.id}
-            data-rail={row.past ? 'past' : 'upcoming'}
-            className={`flex min-h-11 items-center gap-3 px-4 ${
-              row.past
-                ? 'text-[var(--muted)]'
-                : 'font-semibold text-[var(--ink)]'
-            }`}
-          >
-            <time
-              dateTime={new Date(row.item.timestamp).toISOString()}
-              className="w-11 shrink-0 text-footnote font-normal text-[var(--muted)] tabular-nums"
+      {allDay && allDay.length > 0 ? (
+        <ul
+          data-testid="start-all-day"
+          className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 border-b border-[var(--hair)] px-4 py-2.5"
+        >
+          {allDay.map((event) => (
+            <li key={event.id} className="min-w-0">
+              <Link
+                {...event.link}
+                aria-label={event.label}
+                className="flex min-h-6 items-center gap-2 text-subhead text-[var(--ink)] no-underline hover:underline"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-4 w-1 shrink-0 rounded-[var(--radius-pill)] ${COLOR_BAR[event.bar]}`}
+                />
+                <span className="wrap-anywhere">{event.title}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <ol className="m-0 list-none px-0 py-1.5">
+        {railRows(items, now).map((row) =>
+          row.kind === 'now' ? (
+            <li
+              key="now"
+              aria-hidden="true"
+              data-rail="now"
+              className="px-4 py-1.5"
             >
-              {row.item.time}
-            </time>
-            <Tile
-              group={row.item.group}
-              icon={row.item.icon}
-              past={row.past}
-            />
-            <span className="min-w-0 py-2 text-subhead wrap-anywhere">
-              {row.item.title}
-            </span>
-          </li>
-        ),
+              <span className="ml-[54px] inline-block rounded-[var(--radius-pill)] bg-[var(--ink)] px-2.5 py-[3px] text-footnote font-bold text-[var(--on-ink)] tabular-nums">
+                {nowLabel}
+              </span>
+            </li>
+          ) : (
+            <RailItemRow key={row.item.id} item={row.item} past={row.past} />
+          ),
+        )}
+      </ol>
+    </div>
+  )
+}
+
+function RailItemRow({ item, past }: { item: RailItem; past: boolean }) {
+  const body = (
+    <>
+      <time
+        dateTime={item.time}
+        className="w-11 shrink-0 text-footnote font-normal text-[var(--muted)] tabular-nums"
+      >
+        {item.time}
+      </time>
+      <span className="grid w-[var(--size-tile-s)] shrink-0 place-items-center self-stretch py-1.5">
+        {item.bar ? (
+          <span
+            aria-hidden="true"
+            className={`h-full min-h-7 w-1 rounded-[var(--radius-pill)] ${COLOR_BAR[item.bar]}`}
+          />
+        ) : item.tile ? (
+          <Tile group={item.tile.group} icon={item.tile.icon} past={past} />
+        ) : null}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col py-2">
+        <span className="text-subhead wrap-anywhere">{item.title}</span>
+        {item.detail ? (
+          <span className="text-footnote font-normal text-[var(--muted)] wrap-anywhere">
+            {item.detail}
+          </span>
+        ) : null}
+      </span>
+    </>
+  )
+  const tone = past
+    ? 'text-[var(--muted)] hover:text-[var(--muted)]'
+    : 'font-semibold text-[var(--ink)] hover:text-[var(--ink)]'
+  return (
+    <li data-rail={past ? 'past' : 'upcoming'}>
+      {item.link ? (
+        <Link
+          {...item.link}
+          className={`flex min-h-11 items-center gap-3 px-4 no-underline hover:bg-[var(--surface-2)] ${tone}`}
+        >
+          {body}
+        </Link>
+      ) : (
+        <div className={`flex min-h-11 items-center gap-3 px-4 ${tone}`}>
+          {body}
+        </div>
       )}
-    </ol>
+    </li>
   )
 }
 
