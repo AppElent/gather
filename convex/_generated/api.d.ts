@@ -128,6 +128,7 @@ import type * as lib_storedFiles from "../lib/storedFiles.js";
 import type * as lib_subtasks from "../lib/subtasks.js";
 import type * as lib_svix from "../lib/svix.js";
 import type * as lib_taskAssignee from "../lib/taskAssignee.js";
+import type * as lib_taskDueTime from "../lib/taskDueTime.js";
 import type * as lib_taskFields from "../lib/taskFields.js";
 import type * as lib_taskLists from "../lib/taskLists.js";
 import type * as lib_taskPeople from "../lib/taskPeople.js";
@@ -312,6 +313,7 @@ declare const fullApi: ApiFromModules<{
   "lib/subtasks": typeof lib_subtasks;
   "lib/svix": typeof lib_svix;
   "lib/taskAssignee": typeof lib_taskAssignee;
+  "lib/taskDueTime": typeof lib_taskDueTime;
   "lib/taskFields": typeof lib_taskFields;
   "lib/taskLists": typeof lib_taskLists;
   "lib/taskPeople": typeof lib_taskPeople;

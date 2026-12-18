@@ -556,6 +556,8 @@ export interface SampleTask {
   checkedDaysAgo?: number
   /** Days from the seed run; negative is overdue. Absent means no due date. */
   dueInDays?: number
+  /** HH:MM beside the due day (APP-1259). */
+  dueTime?: string
   priority?: 1 | 2 | 3 | 4
   labels?: string[]
   author: SampleAuthor
@@ -624,6 +626,7 @@ export const SAMPLE_TASK_LISTS: SampleTaskList[] = [
         title: 'Start the ragù by 2pm',
         done: false,
         dueInDays: 2,
+        dueTime: '14:00',
         priority: 2,
         author: 'nora',
       },

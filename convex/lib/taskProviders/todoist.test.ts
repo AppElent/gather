@@ -238,6 +238,76 @@ describe('Todoist API v1 reads (APP-448)', () => {
   })
 })
 
+describe('Todoist due times (APP-1259)', () => {
+  const base = { id: '1', content: 'x', priority: 1 as const }
+
+  test('reads a floating or fixed due time as date and time', () => {
+    expect(
+      mapTodoistTask({ ...base, due: { date: '2026-12-18T14:00:00' } }),
+    ).toMatchObject({ dueDate: '2026-12-18', dueTime: '14:00' })
+    expect(
+      mapTodoistTask({
+        ...base,
+        due: { date: '2026-07-21T22:30:00Z', timezone: 'Europe/Amsterdam' },
+      }),
+    ).toMatchObject({ dueDate: '2026-07-22', dueTime: '00:30' })
+    expect(
+      mapTodoistTask({ ...base, due: { date: '2026-12-18' } }).dueTime,
+    ).toBeUndefined()
+  })
+
+  test('writes a time on the day, keeping a fixed zone and a repeat', () => {
+    const fixed = {
+      date: '2026-07-21T12:00:00Z',
+      timezone: 'Europe/Amsterdam',
+      is_recurring: true,
+      string: 'every tue at 14:00',
+      lang: 'en',
+    }
+    expect(dueOnDay(fixed, '2026-07-28', '09:15')).toEqual({
+      is_recurring: true,
+      string: 'every tue at 14:00',
+      lang: 'en',
+      timezone: 'Europe/Amsterdam',
+      date: '2026-07-28T07:15:00Z',
+    })
+    expect(dueOnDay({ date: '2026-07-21T14:00:00' }, '2026-07-22', '16:00'))
+      .toEqual({ date: '2026-07-22T16:00:00' })
+    expect(dueOnDay({ date: '2026-07-21T14:00:00' }, '2026-07-22', null))
+      .toEqual({ date: '2026-07-22' })
+    // No time sent keeps the one it has.
+    expect(dueOnDay({ date: '2026-07-21T14:00:00' }, '2026-07-22')).toEqual({
+      date: '2026-07-22T14:00:00',
+    })
+  })
+
+  test('creates with a time and updates only the time on the due day', async () => {
+    const todoist = fakeTodoist({
+      'GET /tasks/t1': apiTask({ due: { date: '2026-11-01' } }),
+      'POST /sync': (call: Call) => ({
+        ...syncOk(call),
+        temp_id_mapping: { [syncCommands(call)[0].temp_id ?? '']: 't1' },
+      }),
+    })
+    await writer.createTask(
+      'tok',
+      config,
+      { title: 'Call', dueDate: '2026-12-01', dueTime: '14:00' },
+      todoist.fetchImpl,
+    )
+    await writer.updateTask(
+      'tok',
+      config,
+      't1',
+      { dueTime: '09:30' },
+      todoist.fetchImpl,
+    )
+    const [create, update] = todoist.writes().map((w) => syncCommands(w)[0])
+    expect(create?.args).toMatchObject({ due: { date: '2026-12-01T14:00:00' } })
+    expect(update?.args).toMatchObject({ due: { date: '2026-11-01T09:30:00' } })
+  })
+})
+
 describe('Todoist writes (APP-448)', () => {
   test('creates on the project, under a parent, with every field and the key', async () => {
     const todoist = fakeTodoist({

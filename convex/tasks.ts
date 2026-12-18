@@ -63,6 +63,12 @@ import {
 } from './lib/subtasks'
 import { assigneeChange, notifyAssignee } from './lib/taskAssignee'
 import {
+  changedDueTime,
+  dueTimeZone,
+  followedReminder,
+  newDueTime,
+} from './lib/taskDueTime'
+import {
   taskAddedViaValidator,
   taskPriorityValidator,
   taskRepeatValidator,
@@ -419,6 +425,9 @@ const addArgs = {
   groupSlug: v.string(),
   title: v.string(),
   dueDate: v.optional(v.string()),
+  // HH:MM on the Group's clock (APP-1259), with a due date only. A grocery
+  // item has none.
+  dueTime: v.optional(v.string()),
   priority: v.optional(taskPriorityValidator),
   labels: v.optional(v.array(v.string())),
   // A grocery item's amount (APP-309), already taken off the title by the
@@ -482,6 +491,7 @@ export async function prepareTask(
   const dueDate = repeat
     ? firstDueDate(repeat, args.dueDate, today)
     : args.dueDate
+  const dueTime = newDueTime(args.dueTime, dueDate, onGroceryList)
   return async () => {
     // An item on a grocery list gets its aisle here, so every client —
     // installed apps that know nothing of aisles too — has it. It is
@@ -509,6 +519,7 @@ export async function prepareTask(
       title,
       done: false,
       dueDate,
+      ...(dueTime ? { dueTime } : {}),
       priority: args.priority,
       labels: args.labels,
       createdBy: user._id,
@@ -722,6 +733,9 @@ const updateArgs = {
   title: v.optional(v.string()),
   // null clears the field (same pattern as recipes.update)
   dueDate: v.optional(v.union(v.string(), v.null())),
+  // HH:MM, or null for all-day (APP-1259). Absent, as installed apps send
+  // it, leaves the time, also when the date moves; a cleared date clears it.
+  dueTime: v.optional(v.union(v.string(), v.null())),
   priority: v.optional(v.union(taskPriorityValidator, v.null())),
   labels: v.optional(v.union(v.array(v.string()), v.null())),
   notes: v.optional(v.union(v.string(), v.null())),
@@ -805,11 +819,27 @@ export async function changeTask(
           current: task.assigneeId,
           next: args.assigneeId,
         })
-  // Moving the due date moves the reminder by the same days (APP-305).
+  const nextDueDate = dueDate === undefined ? task.dueDate : (dueDate ?? undefined)
+  const dueTime = changedDueTime(
+    task.dueTime,
+    args.dueTime,
+    nextDueDate,
+    onGroceryList,
+  )
+  // Moving the due date moves the reminder by the same days (APP-305); one
+  // set "At due time" follows the due time (APP-1259).
+  const followed = followedReminder(
+    task.reminder,
+    task,
+    { dueDate: nextDueDate, dueTime },
+    dueTimeZone(group),
+  )
   const reminder =
-    dueDate === undefined
-      ? task.reminder
-      : shiftedReminder(task.reminder, task.dueDate, dueDate ?? undefined)
+    followed !== task.reminder
+      ? followed
+      : dueDate === undefined
+        ? task.reminder
+        : shiftedReminder(task.reminder, task.dueDate, dueDate ?? undefined)
   // Done on an open repeating task keeps it open; its reminder moves with
   // the occurrence below.
   const completes = done === true && !task.done && willRepeat(task, args.repeat)
@@ -851,6 +881,7 @@ export async function changeTask(
       ? doneFields(done)
       : {}),
     ...(dueDate !== undefined ? { dueDate: dueDate ?? undefined } : {}),
+    ...(dueTime !== task.dueTime ? { dueTime } : {}),
     ...(priority !== undefined ? { priority: priority ?? undefined } : {}),
     ...(labels !== undefined ? { labels: labels ?? undefined } : {}),
     ...(notes !== undefined ? { notes: notes ?? undefined } : {}),
@@ -1332,6 +1363,8 @@ export const moveToList = mutation({
       unit: fields.unit satisfies GroceryUnit | undefined,
       // A section belongs to its list; on another list the task has none.
       sectionId: undefined,
+      // A grocery item has no due time (APP-1259).
+      ...(onGroceryList ? { dueTime: undefined } : {}),
       // A subtask moved on its own leaves its parent behind (APP-304).
       parentTaskId: undefined,
     })

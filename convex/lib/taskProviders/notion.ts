@@ -158,7 +158,10 @@ export function mapNotionPage(
   }
 
   const dueProp = mapping.dueDate ? props[mapping.dueDate] : undefined
-  const dueDate: string | undefined = dueProp?.date?.start?.slice(0, 10)
+  const start: string | undefined = dueProp?.date?.start
+  const dueDate = start?.slice(0, 10)
+  // A date with a time reads as that time, on the clock Notion wrote it in.
+  const dueTime = start && start.length > 10 ? start.slice(11, 16) : undefined
 
   const priorityProp = mapping.priority ? props[mapping.priority] : undefined
   const priorityMatch = /^p?([1-4])$/i.exec(priorityProp?.select?.name ?? '')
@@ -178,6 +181,7 @@ export function mapNotionPage(
     title: title || '(untitled)',
     done,
     dueDate,
+    ...(dueTime ? { dueTime } : {}),
     priority,
     labels,
     url: page.url,

@@ -90,6 +90,7 @@ const resultValidator = v.object({
   excerpt: v.string(),
   listName: v.optional(v.string()),
   dueDate: v.optional(v.string()),
+  dueTime: v.optional(v.string()), // HH:MM (APP-1259)
   kind: v.optional(v.string()),
   calendarName: v.optional(v.string()),
   date: v.optional(v.string()),
@@ -429,6 +430,7 @@ export const group = query({
               excerpt: '',
               listName: list.name,
               dueDate: task.dueDate,
+              ...(task.dueTime ? { dueTime: task.dueTime } : {}),
               done: task.done,
               createdBy: task.createdBy,
               creationTime: task._creationTime,

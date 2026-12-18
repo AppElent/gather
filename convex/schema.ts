@@ -337,6 +337,9 @@ export default defineSchema({
     title: v.string(),
     done: v.boolean(),
     dueDate: v.optional(v.string()), // ISO date, YYYY-MM-DD
+    // HH:MM on the Group's clock (APP-1259); absent is all-day. Never stored
+    // without dueDate.
+    dueTime: v.optional(v.string()),
     priority: v.optional(taskPriorityValidator),
     labels: v.optional(v.array(v.string())),
     notes: v.optional(v.string()),

@@ -2,6 +2,7 @@ import { isIsoDate } from '@gather/core/civil-date'
 import type { ExternalProviderId } from '@gather/core/domain'
 import { aisleOrder, isDefaultAisleOrder } from '@gather/core/groceries'
 import { taskRefusal } from '@gather/core/refusals'
+import { isDueTime } from '@gather/core/task-dates'
 import { ConvexError, type Infer, v } from 'convex/values'
 import { internal } from './_generated/api'
 import type { Doc, Id } from './_generated/dataModel'
@@ -26,6 +27,7 @@ import { requireGroupBySlug, requireInGroup } from './lib/groupAccess'
 import { deleteTaskList } from './lib/groupCascade'
 import { createOnce, IDEMPOTENCY_KEY_REQUIRED, idempotencyKeyValidator } from './lib/idempotency'
 import { nextOrder } from './lib/order'
+import { DUE_TIME_WITHOUT_DATE, NOT_A_DUE_TIME } from './lib/taskDueTime'
 import {
   linkedTaskWriteValidator,
   providerConfigValidator,
@@ -714,6 +716,7 @@ export const getTasks = action({
           title: t.title,
           done: t.done,
           dueDate: t.dueDate,
+          dueTime: t.dueTime,
           priority: t.priority,
           labels: t.labels,
           parentExternalId: t.parentTaskId,
@@ -784,6 +787,13 @@ function checkedWrite(write: LinkedTaskWrite): LinkedTaskWrite {
   if (write.kind === 'create' || write.kind === 'update') {
     if (write.dueDate != null && !isIsoDate(write.dueDate)) {
       throw new ConvexError('Date must be YYYY-MM-DD')
+    }
+    if (write.dueTime != null && !isDueTime(write.dueTime)) {
+      throw new ConvexError(NOT_A_DUE_TIME)
+    }
+    // A time rides on a date (APP-1259); an update sends the date it keeps.
+    if (write.kind === 'create' && write.dueTime && !write.dueDate) {
+      throw new ConvexError(DUE_TIME_WITHOUT_DATE)
     }
     if (write.title !== undefined) {
       const title = write.title.trim()

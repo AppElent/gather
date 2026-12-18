@@ -172,25 +172,51 @@ function dueDay(due: TodoistDue): string {
   return due.date.slice(0, 10)
 }
 
-/** The same due, with its time and repeat, on another day. */
-export function dueOnDay(due: TodoistDue, day: string): TodoistDue {
+/** The time of day a due has, on its own clock; undefined for all day. */
+function dueTimeOf(due: TodoistDue): string | undefined {
+  if (due.date.length <= 10) return undefined
+  if (due.timezone && due.date.endsWith('Z')) {
+    return wallClock(new Date(due.date), due.timezone).slice(11, 16)
+  }
+  return due.date.slice(11, 16)
+}
+
+/**
+ * The same due, with its repeat and fixed zone, on another day. Its time is
+ * kept, or with `time` set to that time (APP-1259); null makes it all day.
+ */
+export function dueOnDay(
+  due: TodoistDue,
+  day: string,
+  time?: string | null,
+): TodoistDue {
   // A one-off due's own words ("nov 24") would be read again over the date.
   const { is_recurring, string, lang, timezone } = due
-  const kept = {
-    ...(is_recurring ? { is_recurring, string, lang } : {}),
-    ...(timezone ? { timezone } : {}),
+  const repeat = is_recurring ? { is_recurring, string, lang } : {}
+  if (time === null) return { ...repeat, date: day }
+  const kept = { ...repeat, ...(timezone ? { timezone } : {}) }
+  const fixed = Boolean(timezone && due.date.endsWith('Z'))
+  if (!fixed) {
+    const clock = time === undefined ? due.date.slice(10) : `T${time}:00`
+    return { ...kept, date: day + clock }
   }
-  if (!(timezone && due.date.endsWith('Z'))) {
-    return { ...kept, date: day + due.date.slice(10) }
-  }
-  const wall = wallClock(new Date(due.date), timezone)
-  const wanted = Date.parse(`${day}${wall.slice(10)}Z`)
+  const zone = timezone as string
+  const wall =
+    time === undefined
+      ? wallClock(new Date(due.date), zone).slice(10)
+      : `T${time}:00`
+  const wanted = Date.parse(`${day}${wall}Z`)
   // Two passes land on the wall clock also across a clock change.
   let at = wanted
   for (let pass = 0; pass < 2; pass++) {
-    at += wanted - Date.parse(`${wallClock(new Date(at), timezone)}Z`)
+    at += wanted - Date.parse(`${wallClock(new Date(at), zone)}Z`)
   }
   return { ...kept, date: new Date(at).toISOString().replace('.000Z', 'Z') }
+}
+
+/** A new due on a day, at a time on the user's clock when it has one. */
+function newDue(day: string, time: string | null | undefined): TodoistDue {
+  return { date: time ? `${day}T${time}:00` : day }
 }
 
 export function mapTodoistTask(t: TodoistApiTask): UnifiedTask {
@@ -199,6 +225,7 @@ export function mapTodoistTask(t: TodoistApiTask): UnifiedTask {
     title: t.content,
     done: t.checked ?? false,
     dueDate: t.due?.date ? dueDay(t.due) : undefined,
+    ...(t.due?.date && dueTimeOf(t.due) ? { dueTime: dueTimeOf(t.due) } : {}),
     priority: (5 - t.priority) as 1 | 2 | 3 | 4,
     labels: t.labels?.length ? t.labels : undefined,
     url: t.url ?? `https://app.todoist.com/app/task/${encodeURIComponent(t.id)}`,
@@ -398,7 +425,7 @@ const writer: TaskProviderWriter = {
             content: task.title,
             project_id: projectId,
             ...(task.parentId ? { parent_id: task.parentId } : {}),
-            ...(task.dueDate ? { due: { date: task.dueDate } } : {}),
+            ...(task.dueDate ? { due: newDue(task.dueDate, task.dueTime) } : {}),
             ...(task.priority ? { priority: apiPriority(task.priority) } : {}),
             ...(task.labels?.length ? { labels: task.labels } : {}),
           },
@@ -575,13 +602,20 @@ function updateArgs(
 ): Record<string, unknown> {
   const args: Record<string, unknown> = {}
   if (changes.title !== undefined) args.content = changes.title
-  if (changes.dueDate !== undefined) {
-    args.due =
-      changes.dueDate === null
-        ? null
-        : task.due
-          ? dueOnDay(task.due, changes.dueDate)
-          : { date: changes.dueDate }
+  if (changes.dueDate !== undefined || changes.dueTime !== undefined) {
+    const day =
+      changes.dueDate === undefined
+        ? task.due?.date
+          ? dueDay(task.due)
+          : undefined
+        : changes.dueDate
+    // A time with no day to be on changes nothing.
+    if (day === null) args.due = null
+    else if (day !== undefined) {
+      args.due = task.due
+        ? dueOnDay(task.due, day, changes.dueTime)
+        : newDue(day, changes.dueTime)
+    }
   }
   if (changes.priority !== undefined) {
     // Todoist has no "none": its lowest is what a task without one has.

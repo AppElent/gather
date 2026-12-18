@@ -12,7 +12,7 @@ import {
   filterCalendarEvents,
   orderForDay,
 } from '@gather/core/calendar'
-import { addDays, compareIsoDates } from '@gather/core/civil-date'
+import { addDays, clockIn } from '@gather/core/civil-date'
 import {
   amsterdamDayOf,
   averageEnergyPrice,
@@ -32,6 +32,7 @@ import { MEAL_SLOTS } from '@gather/core/meal-planner'
 import { noteMarkdownText } from '@gather/core/note-markdown'
 import { retailerCardName } from '@gather/core/retailer-card-names'
 import { bySmartOrder, inSmartList } from '@gather/core/smart-lists'
+import { taskOverdue } from '@gather/core/task-dates'
 import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { internalQuery, type QueryCtx } from './_generated/server'
@@ -42,6 +43,7 @@ import { priceFeedOf } from './lib/energyPriceRows'
 import { primarySiteOf } from './lib/energyUsage'
 import { isGroceryList, OPEN_ITEMS_SCAN_LIMIT } from './lib/groceryCategories'
 import { EXCERPT_MAX, takeNotes } from './lib/noteSearch'
+import { dueTimeZone } from './lib/taskDueTime'
 import { completionDay, withEverChecked } from './lib/taskRepeat'
 import {
   resolveWatch,
@@ -152,7 +154,14 @@ async function eventsOn(
 }
 
 /** Open tasks due today or before, as the phone's Today list has them. */
-async function tasksDue(ctx: QueryCtx, caller: WatchCaller, today: string) {
+async function tasksDue(
+  ctx: QueryCtx,
+  caller: WatchCaller,
+  today: string,
+  now: number,
+) {
+  // A timed task is overdue once the Group's clock is past it (APP-1259).
+  const clock = { today, time: clockIn(dueTimeZone(caller.group), now) }
   const { group, user } = caller
   const lists = await ctx.db
     .query('taskLists')
@@ -179,6 +188,7 @@ async function tasksDue(ctx: QueryCtx, caller: WatchCaller, today: string) {
     .slice(0, WATCH_ROWS)
   return {
     due,
+    clock,
     taskLists: perList
       .filter(({ list }) => !isGroceryList(group, list))
       .sort((a, b) => a.list.order - b.list.order)
@@ -186,9 +196,7 @@ async function tasksDue(ctx: QueryCtx, caller: WatchCaller, today: string) {
         id: list._id,
         name: list.name,
         open: tasks.length,
-        overdue: tasks.filter(
-          (task) => task.dueDate && compareIsoDates(task.dueDate, today) < 0,
-        ).length,
+        overdue: tasks.filter((task) => taskOverdue(task, clock)).length,
         first: tasks[0]?.title ?? null,
       })),
   }
@@ -221,7 +229,7 @@ export const modules = internalQuery({
             id: 'today' as const,
             version: WATCH_MODULES.today,
             events: (await eventsOn(ctx, caller, today)).length,
-            tasks: (await tasksDue(ctx, caller, today)).due.length,
+            tasks: (await tasksDue(ctx, caller, today, now)).due.length,
           },
           {
             id: 'cards' as const,
@@ -285,7 +293,7 @@ export const today = internalQuery({
     if (!caller.ok) return caller
     const { group } = caller
     const date = completionDay(undefined, group.timeZone, now)
-    const { due, taskLists } = await tasksDue(ctx, caller, date)
+    const { due, taskLists, clock } = await tasksDue(ctx, caller, date, now)
     const nextDate = addDays(date, 1)
     const pins = await takeNotes(
       ctx.db
@@ -354,9 +362,9 @@ export const today = internalQuery({
           listName: list.name,
           /** Sent back as `occurrence` with `task.done`. */
           dueDate: task.dueDate ?? null,
-          overdue:
-            task.dueDate !== undefined &&
-            compareIsoDates(task.dueDate, date) < 0,
+          /** HH:MM on the Group's clock, or null for all day (APP-1259). */
+          dueTime: task.dueTime ?? null,
+          overdue: taskOverdue(task, clock),
           repeats: task.repeat !== undefined,
           note: task.notes ?? null,
         })),

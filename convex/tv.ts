@@ -11,6 +11,7 @@ import { addDays, compareIsoDates, isIsoDate } from '@gather/core/civil-date'
 import { aisleSections, onShoppingList } from '@gather/core/grocery-list'
 import { memberFirstNames } from '@gather/core/member-names'
 import { holdsJobs } from '@gather/core/smart-lists'
+import { byDue } from '@gather/core/task-dates'
 import { asTaskListKind } from '@gather/core/task-lists'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
@@ -57,6 +58,7 @@ const taskOutput = v.object({
   id: v.id('tasks'),
   title: v.string(),
   dueDate: v.string(),
+  dueTime: v.optional(v.string()), // HH:MM on the Group's clock (APP-1259)
   assignee: v.optional(v.string()),
 })
 
@@ -254,14 +256,14 @@ async function dueTasks(
     )
     .sort(
       (a, b) =>
-        compareIsoDates(a.dueDate, b.dueDate) ||
-        a.task.title.localeCompare(b.task.title),
+        byDue(a.task, b.task) || a.task.title.localeCompare(b.task.title),
     )
   return {
     tasks: due.slice(0, TV_TASKS).map(({ task, dueDate }) => ({
       id: task._id,
       title: task.title,
       dueDate,
+      ...(task.dueTime ? { dueTime: task.dueTime } : {}),
       assignee: task.assigneeId ? names.get(task.assigneeId) : undefined,
     })),
     moreTasks: Math.max(0, due.length - TV_TASKS),
