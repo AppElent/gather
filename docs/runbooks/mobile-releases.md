@@ -195,6 +195,14 @@ without `--non-interactive`), so EAS can create its ad hoc profile and the
 share extension's app group. The same holds the first time a build carries a
 new extension: the widget extension (`<bundle ID>.widgets`, APP-207) needs its
 own App ID and profile in each variant.
+A new entitlement needs the same step too, once per variant. Associated Domains
+(APP-84) is one example. A non-interactive build cannot sign in to Apple, so it
+cannot turn the capability on for the App ID. It reuses the old profile, and
+Xcode stops with "doesn't include the … entitlement" (APP-1825). Run
+`APP_VARIANT=<variant> EXPO_NO_KEYCHAIN=1 pnpm exec eas credentials:configure-build -p ios -e <profile>`
+in `apps/mobile`. When it is signed in, EAS turns the capability on and
+replaces the profile. `EXPO_NO_KEYCHAIN=1` makes it ask for the Apple password
+instead of reading a stale Keychain entry (APP-1810).
 The Preview variant has one build, the ad hoc `preview-internal`, and no store
 profile ([mobile distribution](../standards/mobile-distribution.md) 3.0): it
 installs only on registered devices and never goes to TestFlight. TestFlight
