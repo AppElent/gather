@@ -235,9 +235,9 @@ export function MealPlannerScreen() {
   // over the screen, because the inset list clips what leaves its corners.
   const rootRef = useRef<HostInstance>(null)
   const scrollRef = useRef<ScrollView>(null)
+  // Whether the list is away from rest, by a reveal or the reader's drag: a
+  // day in view at rest then jumps back to rest (APP-1880).
   const revealed = useRef(false)
-  // The list's offset once it has scrolled; none yet on a fresh open.
-  const scrollY = useRef<number | null>(null)
   const revealDay = () => {
     const day = reveal.current
     if (!day) return
@@ -257,13 +257,9 @@ export function MealPlannerScreen() {
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: the header's height arriving is the trigger
   useEffect(revealDay, [headerHeight])
-  const dayLayout = useDayLink(openDay, weekStart, ({ y, height }) => {
+  const dayLayout = useDayLink(openDay, `${group.slug}/${weekStart}`, ({ y, height }) => {
     const top = contentTop.current + y
     reveal.current = { top, bottom: top + height }
-    // A day in view at rest needs no jump when the list rests, and a jump
-    // back to rest when the reader had scrolled away (APP-1880).
-    const y0 = scrollY.current
-    revealed.current = y0 !== null && Math.abs(y0 + restInset.current) > 1
     revealDay()
   })
   const dayRefs = useRef(new Map<string, HostInstance | null>())
@@ -509,14 +505,16 @@ export function MealPlannerScreen() {
           scrollToOverflowEnabled
           scrollEventThrottle={16}
           onScroll={(event) => {
-            scrollY.current = event.nativeEvent.contentOffset.y
             const target = settling.current
             if (target === null) return
             settling.current = null
             if (Math.abs(event.nativeEvent.contentOffset.y - target) > 1)
               scrollRef.current?.scrollTo({ y: target, animated: false })
           }}
-          onScrollBeginDrag={stopReveal}
+          onScrollBeginDrag={() => {
+            stopReveal()
+            revealed.current = true
+          }}
           onScrollToTop={stopReveal}
           onLayout={(event) => {
             viewport.current = event.nativeEvent.layout.height

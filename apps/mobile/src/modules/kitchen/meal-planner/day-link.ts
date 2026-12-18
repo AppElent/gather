@@ -9,13 +9,14 @@ export type DayLayout = { y: number; height: number }
  *
  * A link that names another day of the week already open lays out no row
  * again, so the hook keeps each row's last layout and shows the new day from
- * it (APP-1880). Turning the week forgets them: the rows are new.
+ * it (APP-1880). New rows (another week or Group) forget them: pass a
+ * `rows` key that changes with them.
  *
  * Pass every row's layout to `layout`; `show` runs once for each link.
  */
 export function useDayLink(
   openDay: string | undefined,
-  weekStart: string,
+  rows: string,
   show: (layout: DayLayout) => void,
 ) {
   const pending = useRef(openDay)
@@ -25,11 +26,11 @@ export function useDayLink(
     setSeen(openDay)
     if (openDay) pending.current = openDay
   }
-  // A layout effect: the new week's rows report their layout after it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new week is the trigger
+  // A layout effect: the new rows report their layout after it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new rows are the trigger
   useLayoutEffect(() => {
     layouts.current.clear()
-  }, [weekStart])
+  }, [rows])
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new link is the trigger
   useEffect(() => {
     const date = pending.current
