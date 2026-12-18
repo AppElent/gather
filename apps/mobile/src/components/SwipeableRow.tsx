@@ -7,9 +7,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native'
-import ReanimatedSwipeable, {
-  SwipeDirection,
-} from 'react-native-gesture-handler/ReanimatedSwipeable'
+import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable'
 
 import { haptics } from '../feedback/haptics'
 import { TYPE, useTokens } from '../theme/tokens'
@@ -58,8 +56,10 @@ export function SwipeableRow({
     <ReanimatedSwipeable
       rightThreshold={72}
       overshootRight={false}
-      onSwipeableWillOpen={(direction) => {
-        if (direction === SwipeDirection.RIGHT) haptics.swipeThresholdPassed()
+      // The row has only the right-hand panel, so every open is the Delete.
+      // (Gesture Handler reports LEFT here: the way the finger went.)
+      onSwipeableWillOpen={() => {
+        haptics.swipeThresholdPassed()
         panel.opened()
       }}
       onSwipeableClose={panel.closed}

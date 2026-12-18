@@ -124,6 +124,8 @@ export function InStockScreen() {
                           name: staple.name,
                         })}
                         onPress={() => toggle(staple)}
+                        deleteLabel={t.common.actions.delete}
+                        onDelete={() => confirmRemove(staple)}
                       />
                     }
                     deleteLabel={t.common.actions.delete}
@@ -161,15 +163,23 @@ export function InStockScreen() {
 /**
  * The trailing toggle: `In stock` on `surface-2` in ink, or `Running low` on
  * the Kitchen fill. One tap flips it.
+ *
+ * It is the row's only element VoiceOver focuses, and its label names the
+ * staple, so it also carries the row's Delete action: the swiped-open Delete
+ * is hidden while the row is closed (APP-1873).
  */
-function StockPill({
+export function StockPill({
   low,
   label,
   onPress,
+  deleteLabel,
+  onDelete,
 }: {
   low: boolean
   label: string
   onPress: () => void
+  deleteLabel: string
+  onDelete: () => void
 }) {
   const tokens = useTokens('kitchen')
   const { t } = useI18n()
@@ -180,6 +190,10 @@ function StockPill({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityActions={[{ name: 'delete', label: deleteLabel }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'delete') onDelete()
+      }}
       hitSlop={{ top: 6, bottom: 6 }}
       onPress={onPress}
       style={styles.pillHit}

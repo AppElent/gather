@@ -14,7 +14,7 @@ type Swipe = {
   onSwipeableClose?: () => void
 }
 
-const state = vi.hoisted(() => ({ swipe: {} as Swipe }))
+const state = vi.hoisted(() => ({ swipe: {} as Swipe, haptics: 0 }))
 
 vi.mock('react-native', () => {
   const box =
@@ -66,7 +66,11 @@ vi.mock('react-native-gesture-handler/ReanimatedSwipeable', () => ({
   },
 }))
 vi.mock('../feedback/haptics', () => ({
-  haptics: { swipeThresholdPassed: () => {} },
+  haptics: {
+    swipeThresholdPassed: () => {
+      state.haptics += 1
+    },
+  },
 }))
 vi.mock('../theme/tokens', () => ({ TYPE: {}, useTokens: () => ({}) }))
 
@@ -97,5 +101,19 @@ describe('SwipeableRow', () => {
 
     act(() => state.swipe.onSwipeableClose?.())
     expect(panel().dataset.hidden).toBe('true')
+  })
+
+  // Gesture Handler reports LEFT when the right-hand panel opens (APP-1873).
+  test('plays the swipe haptic when the Delete opens', () => {
+    const view = mount(
+      <SwipeableRow deleteLabel="Delete" onDelete={() => {}}>
+        <span>Row</span>
+      </SwipeableRow>,
+    )
+    unmount = view.unmount
+    state.haptics = 0
+
+    act(() => state.swipe.onSwipeableWillOpen?.('left'))
+    expect(state.haptics).toBe(1)
   })
 })
