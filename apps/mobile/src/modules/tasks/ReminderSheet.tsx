@@ -7,11 +7,18 @@
  * Under them is iOS's own date-and-time wheel for any other moment, which
  * Save writes. The reminder goes to whoever sets it.
  *
+ * A task with a due time (APP-1259) has "At due time" first: the reminder on
+ * that minute, in the Group's zone, marked while the reminder is on it.
+ *
  * The first reminder is also when Gather asks for notifications
  * (`usePushPermission`): the reminder is saved whatever the answer.
  */
 import { DateTimePicker } from '@expo/ui/community/datetime-picker'
-import { presetClock, type ReminderPreset } from '@gather/core/task-reminders'
+import {
+  isAtDue,
+  presetClock,
+  type ReminderPreset,
+} from '@gather/core/task-reminders'
 import { deviceTimeZone } from '@gather/core/time-zones'
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
@@ -20,11 +27,13 @@ import { api } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
 import { usePushPermission } from '../../features/notifications/use-push-permission'
 import { haptics } from '../../feedback/haptics'
-import { useI18n } from '../../i18n'
+import { useGroup } from '../../group/GroupProvider'
+import { fmt, useI18n } from '../../i18n'
 import { showAlert } from '../../observability/native-presentation'
 import { RADIUS, TYPE, useTokens } from '../../theme/tokens'
 import { useSheetDraft } from '../../ui/sheet-drafts'
 import {
+  atDueClock,
   availablePresets,
   clockOfDate,
   initialPick,
@@ -58,6 +67,10 @@ export function ReminderSheet({
   )
   draft.track({ picked: picked.getTime() })
   const presets = availablePresets(task.dueDate, now)
+  const { group } = useGroup()
+  const zone = group.timeZone ?? deviceTimeZone()
+  const atDue = atDueClock(task, zone, now)
+  const onDue = Boolean(task.reminder && isAtDue(task.reminder, task, zone))
   const someoneElse = Boolean(
     task.reminder && me && task.reminder.userId !== me._id,
   )
@@ -100,8 +113,34 @@ export function ReminderSheet({
         testID: 'reminder-save',
       }}
     >
-      {presets.length > 0 ? (
+      {presets.length > 0 || atDue ? (
         <View style={styles.shortcuts}>
+          {atDue && task.dueTime ? (
+            <Pressable
+              testID="reminder-atDue"
+              accessibilityRole="button"
+              accessibilityLabel={fmt(words.atDue, { time: task.dueTime })}
+              accessibilityState={{ selected: onDue }}
+              onPress={() => save(atDue)}
+              style={({ pressed }) => [
+                styles.shortcut,
+                onDue
+                  ? { borderColor: tokens.ink, backgroundColor: tokens.ink }
+                  : { borderColor: tokens.hair, backgroundColor: tokens.surface },
+                pressed && !onDue && { backgroundColor: tokens.surface2 },
+                pressed && onDue && styles.pressed,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.shortcutText,
+                  { color: onDue ? tokens.onInk : tokens.ink },
+                ]}
+              >
+                {fmt(words.atDue, { time: task.dueTime })}
+              </Text>
+            </Pressable>
+          ) : null}
           {presets.map((preset) => (
             <Pressable
               key={preset}

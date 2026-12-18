@@ -19,6 +19,7 @@ import { useGroup } from '../../group/GroupProvider'
 import { fmt, type Messages, useI18n } from '../../i18n'
 import { useUndoToast } from '../../ui/undo-toast'
 import { useCompleteTask } from './completeTask'
+import { DueTimeSheet } from './DueTimeSheet'
 import { providerName } from './providerName'
 import { ReminderSheet } from './ReminderSheet'
 import { RepeatSheet } from './RepeatSheet'
@@ -162,6 +163,7 @@ export function deleteMessage(
 
 type TaskSheet =
   | 'due'
+  | 'dueTime'
   | 'repeat'
   | 'priority'
   | 'labels'
@@ -270,6 +272,7 @@ export function useTaskSheets({
         break
       case 'rename':
       case 'due':
+      case 'dueTime':
       case 'repeat':
       case 'priority':
       case 'labels':
@@ -317,6 +320,9 @@ export function useTaskSheets({
   ) : (
     <>
       {open.kind === 'due' ? <DueDateSheet task={task} onClose={close} /> : null}
+      {open.kind === 'dueTime' ? (
+        <DueTimeSheet task={task} onClose={close} />
+      ) : null}
       {open.kind === 'repeat' ? (
         <RepeatSheet
           task={task}

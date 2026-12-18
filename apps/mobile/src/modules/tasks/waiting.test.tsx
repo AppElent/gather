@@ -44,6 +44,7 @@ vi.mock('../../ui/undo-toast', () => ({
   useUndoToast: () => ({ show: vi.fn(), toast: null }),
 }))
 vi.mock('./completeTask', () => ({ useCompleteTask: vi.fn() }))
+vi.mock('./DueTimeSheet', () => ({ DueTimeSheet: vi.fn() }))
 vi.mock('./ReminderSheet', () => ({ ReminderSheet: vi.fn() }))
 vi.mock('./RepeatSheet', () => ({
   RepeatSheet: (props: { onNever?: () => void }) => {

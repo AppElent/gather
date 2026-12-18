@@ -44,3 +44,23 @@ test('a search pushed from a Module opens its results on All’s stack', () => {
     params: { kind: 'wine', subjectId: 's-1' },
   })
 })
+
+test('a task says its due time beside its date (APP-1259)', () => {
+  const task = (dueTime?: string) =>
+    toRecent(
+      {
+        id: 'task-1',
+        type: 'task',
+        title: 'Call',
+        tags: [],
+        excerpt: '',
+        listName: 'Home',
+        dueDate: '2026-11-21',
+        ...(dueTime ? { dueTime } : {}),
+        creationTime: 1,
+      },
+      en,
+    ).detail
+  expect(task('14:00')).toBe('Home - 2026-11-21 14:00')
+  expect(task()).toBe('Home - 2026-11-21')
+})

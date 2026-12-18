@@ -11,7 +11,7 @@
  * (ADR-0033), read through `useModuleArrangement`.
  */
 
-import { dayStartIn } from '@gather/core/civil-date'
+import { clockIn, dayStartIn } from '@gather/core/civil-date'
 import {
   dueTodayTasks,
   overdueTasks,
@@ -77,8 +77,9 @@ export function useToday() {
     now,
     today: tasks.today,
     memberCount: members?.length,
-    overdue: overdueTasks(tasks.tasks, tasks.today),
-    dueToday: dueTodayTasks(tasks.tasks, tasks.today),
+    // A timed task is late from its minute on the Group's clock (APP-1259).
+    overdue: overdueTasks(tasks.tasks, tasks.today, clockIn(group.timeZone, now)),
+    dueToday: dueTodayTasks(tasks.tasks, tasks.today, clockIn(group.timeZone, now)),
     lists: tasks.lists,
     tasks: tasks.tasks,
     rail,

@@ -10,6 +10,7 @@ import {
   emptyDraft,
   isDirty,
   lineAfterChoice,
+  linkedTask,
   nextDraft,
   QUICK_REPEATS,
   type TaskDraft,
@@ -64,6 +65,42 @@ describe('the task a draft saves', () => {
     const line = 'Call the vet tomorrow 14:30'
     const task = composedTask(drafted(line), parse(line))
     expect(task.reminder).toEqual({ date: '2026-11-19', time: '14:30' })
+  })
+
+  test('a typed time is the due time too, and keeps its reminder (APP-1259)', () => {
+    const line = 'Bellen morgen 14:00'
+    const task = composedTask(drafted(line), parse(line))
+    expect(task).toMatchObject({ dueDate: '2026-11-19', dueTime: '14:00' })
+    expect(task.reminder).toEqual({ date: '2026-11-19', time: '14:00' })
+    // On the day tapped on the chip instead.
+    const moved = composedTask(
+      drafted(line, { choices: { dueDate: '2026-11-25', labels: [] } }),
+      parse(line),
+    )
+    expect(moved).toMatchObject({ dueDate: '2026-11-25', dueTime: '14:00' })
+  })
+
+  test('no date, or no reminder chosen, is no due time', () => {
+    const line = 'Bellen morgen 14:00'
+    const undated = composedTask(
+      drafted(line, { choices: { dueDate: null, labels: [] } }),
+      parse(line),
+    )
+    expect(undated.dueTime).toBeUndefined()
+    const unreminded = composedTask(
+      drafted(line, { choices: { reminder: null, labels: [] } }),
+      parse(line),
+    )
+    expect(unreminded.dueTime).toBeUndefined()
+    expect(composedTask(drafted('Bellen morgen'), parse('Bellen morgen')).dueTime)
+      .toBeUndefined()
+  })
+
+  test('a linked list keeps the due time but not the reminder', () => {
+    const line = 'Bellen morgen 14:00'
+    const task = linkedTask(composedTask(drafted(line), parse(line)))
+    expect(task).toMatchObject({ dueDate: '2026-11-19', dueTime: '14:00' })
+    expect(task.reminder).toBeUndefined()
   })
 
   test('in a Group a day ahead, a bare time stays due on Group today while reminding on the phone’s day', () => {

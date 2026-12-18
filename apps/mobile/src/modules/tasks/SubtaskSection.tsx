@@ -21,9 +21,9 @@ import { InsetList } from '../../ui/inset-list'
 import { TASK_ICONS } from './icons'
 import { ReorderMode } from './ReorderMode'
 import { SmartHeading } from './smart'
-import { useTaskActions } from './store'
+import { useTaskActions, useTaskOverdue } from './store'
 import { TaskComposer, TaskRow } from './TaskRow'
-import { dueLabel, isOverdue } from './taskDates'
+import { dueLabelWithTime } from './taskDates'
 import type { Task, TaskList } from './types'
 
 export function SubtaskSection({
@@ -151,8 +151,9 @@ export function SubtaskSection({
 function SubtaskDate({ task, today }: { task: Task; today: string }) {
   const tokens = useTokens('home')
   const { t, locale } = useI18n()
+  const overdue = useTaskOverdue(task, today)
   if (!task.dueDate) return null
-  const late = !task.done && isOverdue(task.dueDate, today)
+  const late = !task.done && overdue
   const color = late ? tokens.danger : tokens.muted
   return (
     <View style={styles.meta}>
@@ -164,7 +165,7 @@ function SubtaskDate({ task, today }: { task: Task; today: string }) {
         importantForAccessibility="no"
       />
       <Text style={[styles.metaText, { color }]}>
-        {dueLabel(task.dueDate, today, locale, {
+        {dueLabelWithTime(task.dueDate, task.dueTime, today, locale, {
           today: t.tasks.task.today,
           tomorrow: t.tasks.task.tomorrow,
         })}

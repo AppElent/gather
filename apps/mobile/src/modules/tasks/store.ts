@@ -31,6 +31,12 @@ import {
   syncExternalList,
   writeLinkedTask,
 } from '@gather/core/linked-lists'
+import {
+  type ClockNow,
+  isOverdue,
+  nowIn,
+  taskOverdue,
+} from '@gather/core/task-dates'
 import type {
   TaskListColor,
   TaskListIcon,
@@ -325,6 +331,49 @@ export function useGroupToday(): string {
   const { group } = useGroup()
   const today = () => todayIn(group.timeZone)
   return useSyncExternalStore(everyMinute, today, today)
+}
+
+function never() {
+  return () => {}
+}
+
+/**
+ * Whether a task is late on the Group's clock. An all-day task is late from
+ * the day after; a timed one due today turns late at its minute while it is
+ * on screen (APP-1259), so only those rows watch the clock, and a row
+ * re-renders only when it turns. `today` is the screen's `useGroupToday`.
+ */
+export function useTaskOverdue(
+  task: { dueDate?: string; dueTime?: string } | undefined,
+  today: string,
+): boolean {
+  const { group } = useGroup()
+  const dueDate = task?.dueDate
+  const dueTime = task?.dueTime
+  const ticking = dueTime !== undefined && dueDate === today
+  const read = () =>
+    dueDate !== undefined &&
+    (ticking
+      ? taskOverdue({ dueDate, dueTime }, nowIn(group.timeZone))
+      : isOverdue(dueDate, today))
+  return useSyncExternalStore(ticking ? everyMinute : never, read, read)
+}
+
+/**
+ * The Current Group's day and minute (APP-1259): a timed task turns late at
+ * its minute while a screen stays open. Re-renders once a minute.
+ */
+export function useGroupClock(): ClockNow {
+  const { group } = useGroup()
+  const read = () => {
+    const now = nowIn(group.timeZone)
+    return `${now.today} ${now.time}`
+  }
+  const at = useSyncExternalStore(everyMinute, read, read)
+  return useMemo(() => {
+    const [today = '', time = ''] = at.split(' ')
+    return { today, time }
+  }, [at])
 }
 
 /**
@@ -629,6 +678,8 @@ export function useTaskActions() {
     fields: {
       title?: string
       dueDate?: string | null
+      /** `HH:MM`, or null for all-day again (APP-1259). */
+      dueTime?: string | null
       priority?: Priority | null
       labels?: string[]
     },
@@ -682,6 +733,7 @@ export function useTaskActions() {
         title: task.title,
         ...(saveKey ? { requestKey: saveKey } : {}),
         ...(task.dueDate ? { dueDate: task.dueDate } : {}),
+        ...(task.dueDate && task.dueTime ? { dueTime: task.dueTime } : {}),
         ...(task.labels.length > 0 ? { labels: task.labels } : {}),
         ...(task.priority ? { priority: task.priority } : {}),
       })
@@ -701,6 +753,7 @@ export function useTaskActions() {
       // retry after a lost answer), it still makes one task.
       ...(saveKey ? { idempotencyKey: saveKey } : {}),
       ...(task.dueDate ? { dueDate: task.dueDate } : {}),
+      ...(task.dueDate && task.dueTime ? { dueTime: task.dueTime } : {}),
       ...(task.repeat ? { repeat: task.repeat } : {}),
       ...(task.assigneeId
         ? { assigneeId: task.assigneeId as Id<'users'> }
@@ -840,8 +893,15 @@ export function useTaskActions() {
     setRepeat: (id: string, repeat: TaskRepeat | null) =>
       patch(id, { repeat, today: todayIn(group.timeZone) }),
     renameTask: (task: TaskRef, title: string) => edit(task, { title }),
+    /** No date clears the due time with it, on the server (APP-1259). */
     setDue: (task: TaskRef, value: string | undefined) =>
       edit(task, { dueDate: value ?? null }),
+    /**
+     * A due time, `HH:MM` on the Group's clock, or null for all-day again
+     * (APP-1259). Only beside a due date; it sets no reminder.
+     */
+    setDueTime: (task: TaskRef, value: string | null) =>
+      edit(task, { dueTime: value }),
     setPriority: (task: TaskRef, value: Priority | undefined) =>
       edit(task, { priority: value ?? null }),
     setLabels: (task: TaskRef, labels: string[]) => edit(task, { labels }),

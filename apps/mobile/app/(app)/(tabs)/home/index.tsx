@@ -198,6 +198,13 @@ export default function Home() {
             <InsetList testID="home-anytime">
               {today.dueToday.map((task) => {
                 const list = listOf(task.listId)
+                // Its due time first, when it has one (APP-1259).
+                const meta = [
+                  task.dueTime,
+                  list ? fmt(t.tasks.inList, { list: list.name }) : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
                 return (
                   <TaskRow
                     key={task.id}
@@ -205,9 +212,9 @@ export default function Home() {
                     writable={list?.writable ?? false}
                     chevron
                     meta={
-                      list ? (
+                      meta ? (
                         <Text style={[styles.meta, { color: tokens.muted }]}>
-                          {fmt(t.tasks.inList, { list: list.name })}
+                          {meta}
                         </Text>
                       ) : null
                     }

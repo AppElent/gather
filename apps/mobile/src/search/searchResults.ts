@@ -24,6 +24,8 @@ export type QueryResult = {
   excerpt: string
   listName?: string
   dueDate?: string
+  /** `HH:MM` beside `dueDate` (APP-1259). */
+  dueTime?: string
   kind?: string
   calendarName?: string
   date?: string
@@ -46,7 +48,15 @@ function detailOf(result: QueryResult, t: Messages) {
     case 'recipe':
       return result.tags.join(', ')
     case 'task':
-      return [result.listName, result.dueDate].filter(Boolean).join(' - ')
+      return [
+        result.listName,
+        // A due time beside its date (APP-1259).
+        [result.dueDate, result.dueDate && result.dueTime]
+          .filter(Boolean)
+          .join(' '),
+      ]
+        .filter(Boolean)
+        .join(' - ')
     case 'note':
       return result.excerpt
     case 'tasting':

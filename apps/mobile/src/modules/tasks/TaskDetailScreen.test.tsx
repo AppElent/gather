@@ -1,16 +1,23 @@
 // @vitest-environment jsdom
 /**
  * A linked task's title its provider refused stays in the field, to be sent
- * again (APP-799). React Native is replaced by DOM stand-ins.
+ * again (APP-799), and where a due time is offered (APP-1259). React Native
+ * is replaced by DOM stand-ins.
  */
 import type { ReactNode } from 'react'
 import { act } from 'react'
-import { expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { mount, settle } from '../../testing/dom'
 import { TaskDetail } from './TaskDetailScreen'
 
-const state = vi.hoisted(() => ({ renameTask: vi.fn(), writeFailed: vi.fn() }))
+const state = vi.hoisted(() => ({
+  renameTask: vi.fn(),
+  writeFailed: vi.fn(),
+  onAction: vi.fn(),
+  list: {} as Record<string, unknown>,
+  task: {} as Record<string, unknown>,
+}))
 
 vi.mock('react-native', async () => {
   const React = await import('react')
@@ -18,8 +25,12 @@ vi.mock('react-native', async () => {
   type Props = Record<string, unknown> & { children?: ReactNode }
   const dom =
     (tag: string) =>
-    ({ children, testID }: Props) =>
-      h(tag, { 'data-testid': testID as string | undefined }, children)
+    ({ children, testID, onPress }: Props) =>
+      h(
+        tag,
+        { 'data-testid': testID as string | undefined, onClick: onPress },
+        children,
+      )
   return {
     View: dom('div'),
     Text: dom('span'),
@@ -92,7 +103,14 @@ vi.mock('./store', () => ({
   useTaskOf: () => ({
     today: '2026-11-25',
     lists: [
-      { id: 'one', name: 'One', provider: 'todoist', kind: 'plain', writable: true },
+      {
+        id: 'one',
+        name: 'One',
+        provider: 'todoist',
+        kind: 'plain',
+        writable: true,
+        ...state.list,
+      },
     ],
     tasks: [],
     task: {
@@ -103,11 +121,15 @@ vi.mock('./store', () => ({
       done: false,
       labels: [],
       order: 0,
+      ...state.task,
     },
   }),
   useTaskActions: () => ({ renameTask: state.renameTask }),
+  useTaskOverdue: () => false,
 }))
-vi.mock('./taskMenu', () => ({ useTaskSheets: () => ({ sheets: null }) }))
+vi.mock('./taskMenu', () => ({
+  useTaskSheets: () => ({ sheets: null, onAction: state.onAction }),
+}))
 vi.mock('./WishlistFields', () => ({ WishlistFields: () => null }))
 vi.mock('./writeFailed', () => ({ useWriteFailed: () => state.writeFailed }))
 
@@ -140,4 +162,48 @@ test('a refused title stays in the field and a blur sends it again', async () =>
     'New',
   ])
   view.unmount()
+})
+
+describe('the Time row (APP-1259)', () => {
+  const timeRow = (view: ReturnType<typeof mount>) =>
+    view.container.querySelector('[data-testid="detail-due-time"]')
+
+  afterEach(() => {
+    state.list = {}
+    state.task = {}
+  })
+
+  test('a dated task offers "Add time", and opens the time sheet', () => {
+    state.task = { dueDate: '2026-11-26' }
+    const view = mount(<TaskDetail taskId="a" />)
+    const row = timeRow(view)
+    expect(row?.textContent).toContain('Add time')
+    act(() => (row as HTMLElement).click())
+    expect(state.onAction).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'a' }),
+      'dueTime',
+    )
+    view.unmount()
+  })
+
+  test('a timed task shows its time', () => {
+    state.task = { dueDate: '2026-11-26', dueTime: '14:00' }
+    const view = mount(<TaskDetail taskId="a" />)
+    expect(timeRow(view)?.textContent).toContain('14:00')
+    view.unmount()
+  })
+
+  test('not without a date, on groceries, or on a list Gather cannot write', () => {
+    for (const [task, list] of [
+      [{}, {}],
+      [{ dueDate: '2026-11-26' }, { grocery: true, provider: 'local' }],
+      [{ dueDate: '2026-11-26' }, { provider: 'notion', writable: false }],
+    ]) {
+      state.task = task
+      state.list = list
+      const view = mount(<TaskDetail taskId="a" />)
+      expect(timeRow(view)).toBeNull()
+      view.unmount()
+    }
+  })
 })
