@@ -232,15 +232,9 @@ describe('deploy migrations', () => {
     )
   })
 
-  it.each([
-    ['failed', 0],
-    ['canceled', 0],
-    ['inProgress', 0],
-    ['success', 1],
-    ['success', 0],
-  ] as const)(
-    'handles %s with %i missing notes without printing raw errors',
-    (state, missing) => {
+  it.each(['failed', 'canceled', 'inProgress', 'success'] as const)(
+    'handles %s without printing raw errors',
+    (state) => {
       const dir = mkdtempSync(join(tmpdir(), 'deploy-migrations-'))
       const summary = join(dir, 'summary.md')
       writeFileSync(
@@ -251,13 +245,7 @@ case "$4" in
   migrations:status)
     state=${state === 'inProgress' ? 'inProgress' : 'unknown'}
     if [ -f "$RUNNER_TEMP/started" ]; then state=${state}; fi
-    echo '[{"name":"migrations:backfillNoteSearchText","state":"'"$state"'","processed":7,"isDone":true,"error":"private"}]' ;;
-  migrations:noteSearchReport)
-    case "$5" in
-      '{"cursor":null}') echo '{"missing":0,"cursor":"next","unfillable":["abc123"]}' ;;
-      '{"cursor":"next"}') echo '{"missing":${missing},"cursor":null,"unfillable":["xyz456"]}' ;;
-      *) exit 9 ;;
-    esac ;;
+    echo '[{"name":"migrations:backfillExample","state":"'"$state"'","processed":7,"isDone":true,"error":"private"}]' ;;
   *) exit 9 ;;
 esac
 `,
@@ -270,20 +258,52 @@ esac
         MIGRATION_TIMEOUT: '10',
         MIGRATION_POLL: state === 'inProgress' ? '20' : '0',
       })
-      const ok = state === 'success' && missing === 0
+      const ok = state === 'success'
       expect(result.status, result.stderr).toBe(ok ? 0 : 1)
       const report = readFileSync(summary, 'utf8')
       expect(report + result.stdout + result.stderr).not.toContain('private')
       expect(report).toContain(
-        `migrations:backfillNoteSearchText | ${state} | 7`,
+        `migrations:backfillExample | ${state} | 7`,
       )
-      if (ok) {
-        expect(report).toContain('abc123')
-        expect(report).toContain('xyz456')
-        expect(report).toContain('Total: 2')
-      } else expect(result.stdout).toMatch(/::error::.*backfillNoteSearchText/)
+      if (!ok) expect(result.stdout).toMatch(/::error::.*backfillExample/)
     },
   )
+})
+
+it('starts nothing when the series is empty', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'no-migrations-'))
+  const summary = join(dir, 'summary.md')
+  writeFileSync(
+    join(dir, 'pnpm'),
+    `#!/usr/bin/env bash\n[ "$4" = migrations:status ] || exit 9\necho '[]'\n`,
+    { mode: 0o755 },
+  )
+  const result = run(read('scripts/run-migrations.sh'), {
+    PATH: `${dir}:${process.env.PATH}`,
+    RUNNER_TEMP: dir,
+    GITHUB_STEP_SUMMARY: summary,
+  })
+  expect(result.status, result.stderr).toBe(0)
+  expect(readFileSync(summary, 'utf8')).toContain('None in the series.')
+})
+
+it.each([
+  ['fails after printing an empty series', `echo '[]'; exit 1`],
+  ['prints nothing', 'exit 0'],
+  ['prints null', 'echo null'],
+])('does not take a status call that %s for an empty series', (_case, status) => {
+  const dir = mkdtempSync(join(tmpdir(), 'unread-migrations-'))
+  const summary = join(dir, 'summary.md')
+  writeFileSync(join(dir, 'pnpm'), `#!/usr/bin/env bash\n${status}\n`, { mode: 0o755 })
+  writeFileSync(summary, '')
+  const result = run(read('scripts/run-migrations.sh'), {
+    PATH: `${dir}:${process.env.PATH}`,
+    RUNNER_TEMP: dir,
+    GITHUB_STEP_SUMMARY: summary,
+  })
+  expect(result.status).toBe(1)
+  expect(result.stdout).toContain('::error::')
+  expect(readFileSync(summary, 'utf8')).not.toContain('None in the series.')
 })
 
 describe('migration recovery', () => {
@@ -299,13 +319,12 @@ starts="$RUNNER_TEMP/starts"
 case "$4" in
   migrations:runAll) echo start >> "$starts" ;;
   migrations:status)
-    name=migrations:backfillNoteSearchText
+    name=migrations:backfillExample
     state=${before}
     if [ -f "$starts" ]; then state=${after}; fi
     if [ "$state" = changed ]; then name=migrations:another; fi
     if [ -f "$starts" ] && [ "$(wc -l < "$starts")" -eq 2 ]; then state=success; fi
     echo '[{"name":"'"$name"'","state":"'"$state"'","processed":1,"isDone":true}]' ;;
-  migrations:noteSearchReport) echo '{"missing":0,"cursor":null,"unfillable":[]}' ;;
   *) exit 9 ;;
 esac
 `, { mode: 0o755 })
@@ -324,7 +343,7 @@ esac
   })
 })
 
-it('names the migration when the first status call stalls', () => {
+it('names the series when the first status call stalls', () => {
   const dir = mkdtempSync(join(tmpdir(), 'blocked-migration-'))
   const summary = join(dir, 'summary.md')
   writeFileSync(join(dir, 'pnpm'), '#!/usr/bin/env bash\nexec sleep 30\n', {
@@ -337,6 +356,6 @@ it('names the migration when the first status call stalls', () => {
     MIGRATION_TIMEOUT: '1',
   })
   expect(result.status).toBe(1)
-  expect(result.stdout).toMatch(/::error::.*backfillNoteSearchText/)
-  expect(readFileSync(summary, 'utf8')).toContain('backfillNoteSearchText')
+  expect(result.stdout).toMatch(/::error::.*migrations:runAll/)
+  expect(readFileSync(summary, 'utf8')).toContain('migrations:runAll')
 })

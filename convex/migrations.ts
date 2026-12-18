@@ -6,11 +6,8 @@
  */
 import { type MigrationFunctionReference, Migrations } from '@convex-dev/migrations'
 import type { BabyEventType } from '@gather/core/domain'
-import { getDocumentSize, v } from 'convex/values'
-import { components, internal } from './_generated/api'
-import type { Doc } from './_generated/dataModel'
+import { components } from './_generated/api'
 import { internalMutation, internalQuery } from './_generated/server'
-import { noteSearchText } from './lib/noteSearch'
 import schema from './schema'
 
 /**
@@ -80,57 +77,11 @@ export const declineByOmission = internalMutation({
 
 const migrations = new Migrations(components.migrations, { schema })
 
-// Keep the original 1 KiB margin below the document limit (APP-805).
-function notePatch(note: Doc<'notes'>) {
-  const searchText = noteSearchText(note)
-  if (note.searchText === searchText) return 'current'
-  if (getDocumentSize({ ...note, searchText }) > 1024 * 1024 - 1024)
-    return 'unfillable'
-  return { searchText }
-}
-
-// Retire with the report and tests when APP-804 requires searchText after
-// both deployments have reported zero unfillable notes (docs/migrations).
-export const backfillNoteSearchText = migrations.define({
-  table: 'notes',
-  // Each legacy note can be nearly 1 MiB before the patch.
-  batchSize: 5,
-  migrateOne: async (ctx, note) => {
-    const patch = notePatch(note)
-    if (typeof patch !== 'string') await ctx.db.patch(note._id, patch)
-  },
-})
-
-const series: MigrationFunctionReference[] = [
-  internal.migrations.backfillNoteSearchText,
-]
+// The migrations each deploy runs, in order. Empty: the deploy step
+// (`scripts/run-migrations.sh`) then starts nothing.
+const series: MigrationFunctionReference[] = []
 export const runAll = migrations.runner(series)
 export const status = internalQuery({
   args: {},
   handler: (ctx) => migrations.getStatus(ctx, { migrations: series }),
-})
-
-// Scheduled batches cannot write to the workflow summary. Recheck even on
-// later deploys, since shortening a skipped note makes it searchable again.
-export const noteSearchReport = internalQuery({
-  args: { cursor: v.union(v.string(), v.null()) },
-  handler: async (ctx, { cursor }) => {
-    const page = await ctx.db.query('notes').paginate({
-      cursor,
-      numItems: 100,
-      maximumBytesRead: 4 * 1024 * 1024,
-    })
-    let missing = 0
-    const unfillable = []
-    for (const note of page.page) {
-      const patch = notePatch(note)
-      if (patch === 'unfillable') unfillable.push(note._id)
-      else if (patch !== 'current') missing++
-    }
-    return {
-      missing,
-      unfillable,
-      cursor: page.isDone ? null : page.continueCursor,
-    }
-  },
 })

@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { seedGroup, seedMember, testConvex } from '../test/convexHarness'
+import {
+  seedGroup,
+  seedMember,
+  seedNote,
+  testConvex,
+} from '../test/convexHarness'
 import { api, internal } from './_generated/api'
 
 const alice = {
@@ -38,14 +43,14 @@ describe('Group search', () => {
         steps: [],
         tags: ['dinner'],
       })
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, {
         groupId,
         title: 'Saturday menu',
         body: 'Serve Comté after dinner.',
         createdBy: aliceId,
         updatedAt: 1,
       })
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, {
         groupId: otherGroupId,
         title: 'Comté elsewhere',
         body: '',
@@ -94,7 +99,7 @@ describe('Group search filter fields', () => {
         order: 0,
         createdBy: aliceId,
       })
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, {
         groupId,
         title: 'Milk brands',
         body: '',
@@ -326,14 +331,14 @@ describe('Group search narrowed to one Module (APP-613)', () => {
       })
       await seedMember(ctx, groupId, carolId, 'admin')
       for (let index = 0; index < 220; index += 1)
-        await ctx.db.insert('notes', {
+        await seedNote(ctx, {
           groupId,
           title: `Note ${index}`,
           body: '',
           createdBy: carolId,
           updatedAt: 1,
         })
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, {
         groupId,
         title: 'Boiler manual',
         body: '',
@@ -379,14 +384,14 @@ describe('Group search for notes (APP-348)', () => {
       await seedMember(ctx, groupId, erinId, 'admin')
       await seedMember(ctx, otherGroupId, erinId, 'admin')
       const note = { body: '', createdBy: erinId, updatedAt: 1 }
-      await ctx.db.insert('notes', { ...note, groupId, title: 'Boiler: manual' })
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, { ...note, groupId, title: 'Boiler: manual' })
+      await seedNote(ctx, {
         ...note,
         groupId: otherGroupId,
         title: 'Boiler manual elsewhere',
       })
       for (let index = 0; index < 220; index += 1)
-        await ctx.db.insert('notes', { ...note, groupId, title: `Note ${index}` })
+        await seedNote(ctx, { ...note, groupId, title: `Note ${index}` })
     })
 
     const results = await t.withIdentity(erin).query(api.search.group, {
@@ -420,8 +425,8 @@ describe('Group search for notes inside words (APP-702)', () => {
       })
       await seedMember(ctx, groupId, frankId, 'admin')
       const note = { groupId, createdBy: frankId, updatedAt: 1 }
-      await ctx.db.insert('notes', { ...note, title: 'Menu', body: 'De wijnkaart' })
-      await ctx.db.insert('notes', { ...note, title: 'Talen', body: 'ภาษาไทย हिन्दी' })
+      await seedNote(ctx, { ...note, title: 'Menu', body: 'De wijnkaart' })
+      await seedNote(ctx, { ...note, title: 'Talen', body: 'ภาษาไทย हिन्दी' })
     })
     const titles = async (query: string) =>
       (
@@ -534,7 +539,7 @@ describe('Group search server filters (APP-633)', () => {
     const note = async (title: string, at: string, by = ids.eveId) => {
       vi.setSystemTime(at)
       await t.run(async (ctx) => {
-        await ctx.db.insert('notes', {
+        await seedNote(ctx, {
           groupId: ids.groupId,
           title,
           body: '',

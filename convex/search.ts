@@ -151,7 +151,7 @@ function matched(
  * records in one authorization-aware query so the phone never combines module
  * lists or learns about data it could not otherwise read.
  *
- * Notes come from their search indexes and their newest records (APP-348,
+ * Notes come from their search index and their newest records (APP-348,
  * `lib/noteSearch.ts`). So do recipes, tastings, tasks and calendar events, by
  * title only (APP-758): the newest rows are matched on any substring, tags and
  * notes included, and older ones by whole word or last-word prefix. Every row

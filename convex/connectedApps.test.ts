@@ -4,7 +4,7 @@
  * idempotent creates (ADR-0046).
  */
 import { describe, expect, test } from 'vitest'
-import { seedGroup, seedMember, testConvex } from '../test/convexHarness'
+import { seedGroup, seedMember, seedNote, testConvex } from '../test/convexHarness'
 import { api } from './_generated/api'
 import {
   CONNECTED_APP_NO_ACCESS,
@@ -108,7 +108,7 @@ describe('the connected-app gate', () => {
     const { t, groupId, userId } = await seed()
     await t.run(async (ctx) => {
       for (let index = 1; index <= 5; index += 1)
-        await ctx.db.insert('notes', {
+        await seedNote(ctx, {
           groupId,
           title: `Note ${index}`,
           body: `Body ${index}`,

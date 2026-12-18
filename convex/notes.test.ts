@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { seedGroup, seedMember, testConvex } from '../test/convexHarness'
+import { seedGroup, seedMember, seedNote, testConvex } from '../test/convexHarness'
 import { api } from './_generated/api'
-import { EXCERPT_MAX, noteSearchText } from './lib/noteSearch'
+import { EXCERPT_MAX } from './lib/noteSearch'
 
 const alice = {
   subject: 'notes_alice',
@@ -36,7 +36,7 @@ async function seed() {
     await seedMember(ctx, first, aliceId, 'admin')
     await seedMember(ctx, second, aliceId, 'member')
     await seedMember(ctx, second, bobId, 'admin')
-    const firstNote = await ctx.db.insert('notes', {
+    const firstNote = await seedNote(ctx, {
       groupId: first,
       title: 'First note',
       body: 'Only in the first household',
@@ -44,7 +44,7 @@ async function seed() {
       createdBy: aliceId,
       updatedAt: 1,
     })
-    await ctx.db.insert('notes', {
+    await seedNote(ctx, {
       groupId: second,
       title: 'Second note',
       body: 'Only in the second household',
@@ -356,7 +356,7 @@ describe('searching notes', () => {
         .unique()
       const user = await ctx.db.query('users').first()
       for (let index = 0; index < 150; index += 1)
-        await ctx.db.insert('notes', {
+        await seedNote(ctx, {
           groupId: other!._id,
           title: `Boiler ${index}`,
           body: 'boiler',
@@ -480,20 +480,20 @@ describe('searching notes', () => {
         .unique()
       const user = await ctx.db.query('users').first()
       const note = { groupId: group!._id, createdBy: user!._id }
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, {
         ...note,
         title: 'Old whole',
         body: 'kaart',
         updatedAt: 1,
       })
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, {
         ...note,
         title: 'Old inside',
         body: 'wijnkaart',
         updatedAt: 1,
       })
       for (let index = 0; index < 150; index += 1)
-        await ctx.db.insert('notes', {
+        await seedNote(ctx, {
           ...note,
           title: `Filler ${index}`,
           body: '',
@@ -525,7 +525,7 @@ describe('searching notes', () => {
 
 describe('notes search over title and body together (APP-701)', () => {
   /** Fillers with one word each come before the note asked for, and are newer. */
-  async function crowded(filled: boolean, fillers: number) {
+  async function crowded(fillers: number) {
     const { t } = await seed()
     await t.run(async (ctx) => {
       const group = await ctx.db
@@ -534,11 +534,10 @@ describe('notes search over title and body together (APP-701)', () => {
         .unique()
       const user = await ctx.db.query('users').first()
       const add = async (title: string, body: string, updatedAt: number) =>
-        await ctx.db.insert('notes', {
+        await seedNote(ctx, {
           groupId: group!._id,
           title,
           body,
-          ...(filled ? { searchText: noteSearchText({ title, body }) } : {}),
           createdBy: user!._id,
           updatedAt,
         })
@@ -557,7 +556,7 @@ describe('notes search over title and body together (APP-701)', () => {
   }
 
   test('finds words split over title and body behind 300 notes with one of them', async () => {
-    const titles = await crowded(true, 150)
+    const titles = await crowded(150)
     expect(await titles('boiler manual')).toEqual(['Boiler'])
     expect(await titles('manual boiler')).toEqual(['Boiler'])
   })
@@ -565,38 +564,9 @@ describe('notes search over title and body together (APP-701)', () => {
   test('does not read past the results Convex allows one search', async () => {
     // 1200 candidates; Convex refuses at 1024, and its ranking, which
     // convex-test has none of, puts the note with both words in front.
-    const titles = await crowded(true, 600)
+    const titles = await crowded(600)
     await expect(titles('boiler manual')).resolves.toBeInstanceOf(Array)
     expect((await titles('boiler')).length).toBeGreaterThanOrEqual(100)
-  })
-
-  test('finds a note without searchText until the backfill has run', async () => {
-    const titles = await crowded(false, 10)
-    expect(await titles('boiler manual')).toEqual(['Boiler'])
-    expect(await titles('where')).toEqual(['Boiler'])
-  })
-
-  test('finds an old note without searchText among filled ones', async () => {
-    const { t, firstNote } = await seed()
-    await t.run(async (ctx) => {
-      const note = (await ctx.db.get(firstNote))!
-      for (let index = 0; index < 120; index += 1)
-        await ctx.db.insert('notes', {
-          groupId: note.groupId,
-          title: `Filler ${index}`,
-          body: '',
-          searchText: `Filler ${index}\n`,
-          createdBy: note.createdBy,
-          updatedAt: 1000,
-        })
-    })
-    const found = await t
-      .withIdentity(alice)
-      .query(api.notes.searchNotes, {
-        groupSlug: 'notes-first',
-        query: 'first household',
-      })
-    expect(found.map((note) => note._id)).toEqual([firstNote])
   })
 })
 
@@ -606,7 +576,6 @@ describe('notes whose title has the words come first (APP-806)', () => {
     body: string
     updatedAt: number
     by?: 'bob'
-    unfilled?: true
   }
 
   /** Rows go in as given, so the index reads them in that order. */
@@ -619,12 +588,11 @@ describe('notes whose title has the words come first (APP-806)', () => {
         .unique()
       const alice = await ctx.db.query('users').first()
       const bob = (await ctx.db.query('users').collect())[1]
-      for (const { title, body, updatedAt, by, unfilled } of rows)
-        await ctx.db.insert('notes', {
+      for (const { title, body, updatedAt, by } of rows)
+        await seedNote(ctx, {
           groupId: group!._id,
           title,
           body,
-          ...(unfilled ? {} : { searchText: noteSearchText({ title, body }) }),
           createdBy: (by === 'bob' ? bob : alice)!._id,
           updatedAt,
         })
@@ -734,10 +702,9 @@ describe('notes whose title has the words come first (APP-806)', () => {
   })
 
   test.each([100, 150, 250])(
-    'the newest note and an unfilled note are still answered behind %i title hits (short notes)',
+    'the newest note is still answered behind %i title hits (short notes)',
     async (titleHits) => {
       const { notes, search } = await crowded([
-        { title: 'Cellar', body: 'the week', updatedAt: 1, unfilled: true },
         ...Array.from({ length: titleHits }, (_, index) => ({
           title: `Week ${index}`,
           body: '',
@@ -752,7 +719,6 @@ describe('notes whose title has the words come first (APP-806)', () => {
         title.startsWith('Week'),
       )).toBe(true)
       if (titleHits < 200) {
-        expect(found).toContain('Cellar')
         expect(found).toContain('Fresh')
         expect(await search('week', 'bob')).toEqual(['Fresh'])
       }
@@ -769,8 +735,6 @@ describe('notes whose title has the words come first (APP-806)', () => {
   test.each([
     // The newest note is outside every candidate read, and found by substring.
     ['by substring only', bodyHits(150, 'this week'), { body: 'midweek' }],
-    // Unfilled, and past the 50 notes each old index reads.
-    ['unfilled', bodyHits(150, 'this week'), { body: 'a week', unfilled: true }],
     // Past the 4 MiB `search_text` read, at about the 105th: 130 notes of about
     // 40 000 bytes stored, so 100+ of them are index matches.
     [
@@ -807,15 +771,6 @@ describe('notes whose title has the words come first (APP-806)', () => {
       expect(await search('week', 'bob')).toEqual(['Fresh'])
     },
   )
-
-  test('an unfilled note is found behind 100+ filled matches', async () => {
-    const { notes } = await crowded([
-      // First in the old indexes, which read 50 notes each.
-      { title: 'Cellar', body: 'the boiler', updatedAt: 1, unfilled: true },
-      ...bodyHits(150),
-    ])
-    expect(await notes('boiler')).toContain('Cellar')
-  })
 
   test('a title hit found only by substring still comes first', async () => {
     const { notes } = await crowded([
@@ -863,7 +818,7 @@ describe('the paged notes list', () => {
       const ids = []
       for (let index = 1; index <= count; index += 1)
         ids.push(
-          await ctx.db.insert('notes', {
+          await seedNote(ctx, {
             groupId: group!._id,
             title: `Note ${index}`,
             body: `Body ${index}`,

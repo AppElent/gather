@@ -5,6 +5,7 @@ import {
   bob,
   seedGroup,
   seedMember,
+  seedNote,
   testConvex,
 } from '../test/convexHarness'
 import { api } from './_generated/api'
@@ -105,7 +106,7 @@ async function household(t: Harness) {
     await seedMember(ctx, shared, a, 'admin')
     await seedMember(ctx, shared, b, 'member')
     for (const group of await ctx.db.query('groups').collect())
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, {
         groupId: group._id,
         title: group.name,
         body: '',

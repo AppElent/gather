@@ -8,6 +8,7 @@ import {
   bob,
   seedGroup,
   seedMember,
+  seedNote,
   testConvexWithLimits,
 } from '../test/convexHarness'
 import { api, internal } from './_generated/api'
@@ -276,7 +277,7 @@ describe('the last Members deleting their accounts together (APP-882)', () => {
     return await t.run(async (ctx) => {
       const groupId = await seedGroup(ctx, { name: 'Home', slug: 'home' })
       for (const userId of members) await seedMember(ctx, groupId, userId)
-      await ctx.db.insert('notes', {
+      await seedNote(ctx, {
         groupId,
         title: 'Wifi',
         body: 'hunter2',
@@ -452,7 +453,7 @@ describe('a solo Group somebody joins while the purge runs (APP-1143)', () => {
           inviteCode: `join-${slug}`,
         })
         await seedMember(ctx, groupId, aliceId, 'admin')
-        await ctx.db.insert('notes', {
+        await seedNote(ctx, {
           groupId,
           title: `Alice in ${slug}`,
           body: 'hers',
