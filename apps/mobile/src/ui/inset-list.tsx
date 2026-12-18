@@ -256,7 +256,8 @@ export function InsetRow({
       testID={testID}
       accessible={Boolean(accessibilityLabel)}
       accessibilityLabel={accessibilityLabel}
-      {...deleteAction}
+      // Only an element VoiceOver can focus offers an action.
+      {...(accessibilityLabel ? deleteAction : {})}
       style={[styles.row, { backgroundColor: tokens.surface }]}
     >
       {content}

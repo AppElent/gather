@@ -8,7 +8,16 @@ import { type ReactNode, useEffect } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { mount } from '../testing/dom'
-import { InsetList, useInsetRowFirst } from './inset-list'
+import { InsetList, InsetRow, useInsetRowFirst } from './inset-list'
+
+type Action = { nativeEvent: { actionName: string } }
+const pressables = vi.hoisted(
+  () =>
+    [] as {
+      accessibilityActions?: { name: string; label: string }[]
+      onAccessibilityAction?: (event: Action) => void
+    }[],
+)
 
 vi.mock('react-native', async () => {
   const React = await import('react')
@@ -16,14 +25,19 @@ vi.mock('react-native', async () => {
     React.createElement('div', null, children)
   return {
     Platform: { OS: 'ios' },
-    Pressable: box,
+    Pressable: (props: (typeof pressables)[number] & { children?: ReactNode }) => {
+      pressables.push(props)
+      return box(props)
+    },
     Text: box,
     View: box,
     StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 0.5 },
   }
 })
 vi.mock('../components/NativeContextMenu', () => ({ NativeContextMenu: () => null }))
-vi.mock('../components/SwipeableRow', () => ({ SwipeableRow: () => null }))
+vi.mock('../components/SwipeableRow', () => ({
+  SwipeableRow: ({ children }: { children?: ReactNode }) => children,
+}))
 vi.mock('../theme/icons', () => ({ UI_ICONS: {} }))
 vi.mock('../theme/tokens', () => ({
   RADIUS: { card: 0 },
@@ -50,6 +64,31 @@ afterEach(() => {
   unmount = undefined
   mounts.mockClear()
   firsts.length = 0
+  pressables.length = 0
+})
+
+// The swiped-open Delete is hidden from VoiceOver while the row is closed, so
+// the row itself offers it (APP-1793).
+describe('InsetRow', () => {
+  test('a row with a swipe Delete offers it as an accessibility action', () => {
+    const onDelete = vi.fn()
+    const view = mount(
+      <InsetRow title="Rice" onPress={() => {}} onDelete={onDelete} deleteLabel="Delete" />,
+    )
+    unmount = view.unmount
+    const row = pressables.at(-1)
+
+    expect(row?.accessibilityActions).toEqual([{ name: 'delete', label: 'Delete' }])
+    row?.onAccessibilityAction?.({ nativeEvent: { actionName: 'delete' } })
+    expect(onDelete).toHaveBeenCalledTimes(1)
+  })
+
+  test('a row without a swipe Delete offers no action', () => {
+    const view = mount(<InsetRow title="Rice" onPress={() => {}} />)
+    unmount = view.unmount
+
+    expect(pressables.at(-1)?.accessibilityActions).toBeUndefined()
+  })
 })
 
 describe('InsetList', () => {

@@ -15,7 +15,7 @@ import { haptics } from '../feedback/haptics'
 import { TYPE, useTokens } from '../theme/tokens'
 
 /**
- * A trailing Delete that only a screen reader can reach while it is open.
+ * A trailing Delete that a screen reader reaches only while it is open.
  *
  * The swipeable draws its panel under the closed row too, so VoiceOver would
  * land on a Delete nobody can see and that does not name the row (APP-1793).
