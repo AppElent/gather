@@ -88,6 +88,7 @@ struct HomeHeader: View {
         )
         .widgetAccentable()
       Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(HomeTheme.ink).lineLimit(1)
+        .minimumScaleFactor(0.8)  // "Boodschappen" in a small widget
         .widgetAccentable()
       if let trailing {
         Spacer(minLength: 4)

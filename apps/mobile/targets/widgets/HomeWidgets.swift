@@ -111,11 +111,12 @@ struct GroceriesView: View {
           .containerBackground(for: .widget) { AccessoryWidgetBackground() }
         case .accessoryRectangular:
           VStack(alignment: .leading, spacing: 0) {
-            Label(words.groceries, systemImage: "cart").font(.headline).widgetAccentable()
+            // Three lines fit the Lock Screen: the count, the items, the time.
             if list.open == 0 {
-              Text(words.allInBasket).font(.headline)
+              Label(words.groceries, systemImage: "cart").font(.headline).widgetAccentable()
+              Text(words.allInBasket).lineLimit(1)
             } else {
-              Text("\(list.open) \(words.toGet)").font(.headline)
+              Label("\(list.open) \(words.toGet)" as String, systemImage: "cart").font(.headline).widgetAccentable()
               Text(list.items.prefix(2).joined(separator: ", ")).lineLimit(1)
             }
             LockFooter(moment: moment, now: entry.date)
@@ -217,8 +218,18 @@ struct TodayView: View {
         switch family {
         case .accessoryRectangular:
           VStack(alignment: .leading, spacing: 0) {
+            // Three lines fit the Lock Screen: the label, the next thing, the time.
             Label(words.today, systemImage: "calendar").font(.headline).widgetAccentable()
-            TodaySummary(moment: moment, words: words, lock: true)
+            Group {
+              if let next = moment.upcoming.first {
+                Text("\(next.allDay ? words.allDay : words.clock(next.startMinutes ?? 0)) \(next.title)")
+              } else if let task = moment.day.tasks.first {
+                Text(task.title)
+              } else {
+                Text(words.nothingLeft)
+              }
+            }
+            .lineLimit(1)
             LockFooter(moment: moment, now: entry.date)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -242,10 +253,12 @@ struct TodayView: View {
                 }
               }
             } else {
-              ForEach(Array(moment.todayRows(limit: size.isAccessibilitySize ? 2 : 3).enumerated()), id: \.offset) {
-                index, row in
+              let rows = moment.todayRows(limit: size.isAccessibilitySize ? 2 : 3)
+              // Tasks line up under the event times only when there are times.
+              let timed = rows.contains { if case .event = $0 { true } else { false } }
+              ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if index > 0 { Divider().overlay(HomeTheme.hair) }
-                HomeRowLink(link: row.link) { TodayRowView(row: row, words: words) }
+                HomeRowLink(link: row.link) { TodayRowView(row: row, words: words, timed: timed) }
               }
             }
             Spacer(minLength: 0)
@@ -255,7 +268,7 @@ struct TodayView: View {
           VStack(alignment: .leading, spacing: 2) {
             HomeHeader(title: words.today, icon: "calendar", module: .home)
             Spacer(minLength: 0)
-            TodaySummary(moment: moment, words: words, lock: false)
+            TodaySummary(moment: moment, words: words)
             Spacer(minLength: 0)
             HomeFooter(moment: moment, now: entry.date)
           }
@@ -275,18 +288,13 @@ struct TodayView: View {
 struct TodaySummary: View {
   let moment: HomeMoment
   let words: HomeWords
-  let lock: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       if let next = moment.upcoming.first {
         let time = next.allDay ? words.allDay : words.clock(next.startMinutes ?? 0)
-        if lock {
-          Text("\(time) \(next.title)").font(.headline).lineLimit(1)
-        } else {
-          Text(time).font(.subheadline).foregroundStyle(HomeTheme.muted)
-          Text(next.title).font(.headline.weight(.bold)).foregroundStyle(HomeTheme.ink).lineLimit(2)
-        }
+        Text(time).font(.subheadline).foregroundStyle(HomeTheme.muted)
+        Text(next.title).font(.headline.weight(.bold)).foregroundStyle(HomeTheme.ink).lineLimit(2)
       } else if moment.day.taskCount == 0 {
         Text(words.nothingLeft).font(.headline.weight(.bold)).foregroundStyle(HomeTheme.ink).lineLimit(2)
         if let first = moment.tomorrowFirst {
@@ -299,9 +307,9 @@ struct TodaySummary: View {
       if moment.day.taskCount > 0 {
         (Text(words.tasks(moment.day.taskCount))
           + (moment.day.overdueCount > 0
-            ? Text(", ") + Text(words.overdueCount(moment.day.overdueCount)).foregroundColor(lock ? nil : HomeTheme.danger)
+            ? Text(", ") + Text(words.overdueCount(moment.day.overdueCount)).foregroundColor(HomeTheme.danger)
             : Text("")))
-          .font(lock ? .body : .subheadline).foregroundStyle(HomeTheme.ink).lineLimit(1)
+          .font(.subheadline).foregroundStyle(HomeTheme.ink).lineLimit(1)
       }
     }
   }
@@ -310,6 +318,7 @@ struct TodaySummary: View {
 struct TodayRowView: View {
   let row: HomeMoment.TodayRow
   let words: HomeWords
+  var timed = true
 
   var body: some View {
     HStack(spacing: 10) {
@@ -320,7 +329,8 @@ struct TodayRowView: View {
         Text(event.title).foregroundStyle(HomeTheme.ink).lineLimit(1)
         Spacer(minLength: 0)
       case .task(let task):
-        Image(systemName: "circle").foregroundStyle(HomeTheme.strong).frame(minWidth: 44, alignment: .leading)
+        Image(systemName: "circle").foregroundStyle(HomeTheme.strong)
+          .frame(minWidth: timed ? 44 : nil, alignment: .leading)
         Text(task.title).foregroundStyle(HomeTheme.ink).lineLimit(1)
         Spacer(minLength: 4)
         if task.overdue { Text(words.overdue).foregroundStyle(HomeTheme.danger) }
