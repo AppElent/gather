@@ -86,12 +86,24 @@ export function Note({
   )
 }
 
+/**
+ * `fields` marks a page with text fields (the editor and settings). Only those
+ * follow the keyboard on iOS. React Native 0.88 handles every keyboard change
+ * in each mounted scroll view that asks for keyboard insets, and clamps the new
+ * offset to `contentInset.top`, which leaves out the header inset that
+ * `contentInsetAdjustmentBehavior="automatic"` adds. A short page then jumps up
+ * by the header's height, and a page still mounted below the editor stays there
+ * after Back (APP-1872). `scrollToOverflowEnabled` skips that clamp; the field
+ * still scrolls above the keyboard when it would be covered.
+ */
 export function KitPage({
   root = false,
+  fields = false,
   title,
   children,
 }: {
   root?: boolean
+  fields?: boolean
   title?: string
   children: (data: Overview, today: string) => ReactNode
 }) {
@@ -150,7 +162,8 @@ export function KitPage({
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
-        automaticallyAdjustKeyboardInsets
+        automaticallyAdjustKeyboardInsets={fields}
+        scrollToOverflowEnabled={fields}
         style={{ backgroundColor: tokens.ground }}
         contentContainerStyle={{ paddingBottom: insets.bottom + SPACE[6] }}
       >

@@ -28,6 +28,7 @@ const state = vi.hoisted(() => ({
   header: vi.fn(),
   platform: 'ios',
   announce: vi.fn(),
+  scroll: [] as { keyboard?: boolean; overflow?: boolean }[],
   prevented: undefined as undefined | ((event: { repeat: () => void }) => void),
 }))
 vi.mock('expo-secure-store', () => ({
@@ -59,7 +60,21 @@ vi.mock('expo-router', () => ({
 vi.mock('react-native', () => ({
   Platform: { get OS() { return state.platform } },
   AccessibilityInfo: { announceForAccessibility: state.announce },
-  ScrollView: 'div',
+  ScrollView: ({
+    automaticallyAdjustKeyboardInsets,
+    scrollToOverflowEnabled,
+    children,
+  }: {
+    automaticallyAdjustKeyboardInsets?: boolean
+    scrollToOverflowEnabled?: boolean
+    children: ReactNode
+  }) => {
+    state.scroll.push({
+      keyboard: automaticallyAdjustKeyboardInsets,
+      overflow: scrollToOverflowEnabled,
+    })
+    return <div>{children}</div>
+  },
   View: 'div',
   Text: 'span',
   Keyboard: { dismiss: () => {} },
@@ -270,6 +285,7 @@ beforeEach(() => {
   state.platform = 'ios'
   state.header.mockClear()
   state.announce.mockClear()
+  state.scroll = []
   state.leave.mockClear()
   state.drafts.clear()
   state.locale = 'en'
@@ -300,6 +316,21 @@ function type(value: string) {
   })
 }
 const text = () => document.body.textContent
+
+test('only the pages with fields follow the keyboard, and without the clamp that slides a short page under the header (APP-1872)', () => {
+  const last = () => state.scroll.at(-1)
+  view = mount(<KitScreen />)
+  expect(last()).toEqual({ keyboard: false, overflow: false })
+  for (const page of [<KitItemScreen key="i" />, <KitBatchScreen key="b" />, <KitDatesScreen key="d" />]) {
+    view.rerender(page)
+    expect(last()).toEqual({ keyboard: false, overflow: false })
+  }
+  view.rerender(<KitEditorScreen />)
+  expect(last()).toEqual({ keyboard: true, overflow: true })
+  state.params = {}
+  view.rerender(<KitSettingsScreen />)
+  expect(last()).toEqual({ keyboard: true, overflow: true })
+})
 
 test('taking water opens the item with a shortfall; listing is explicit and leaves the same balance', async () => {
   view = mount(<KitEditorScreen />)
