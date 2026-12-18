@@ -2,8 +2,9 @@
 # worktree's .env.local names) on main's functions, so dev clients, simulators
 # and local web never run older functions than main (APP-1126). From the
 # deployments standard's template (docs/standards/deployments/templates/
-# convex-dev.yml, deployments 3.2.0); the backend is `convex/` plus `@gather/core`, which Convex
-# bundles from source, so there is no build step before `convex deploy`.
+# convex-dev.yml, deployments 3.2.0); the backend is `convex/` plus
+# `@gather/core`, which Convex bundles from source, so there is no build step
+# before `convex deploy`.
 #
 # The `dev` GitHub Environment holds a Convex dev deploy key as
 # CONVEX_DEPLOY_KEY, written by `pnpm env:apply dev --only github`

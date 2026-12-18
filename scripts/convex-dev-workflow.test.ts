@@ -122,6 +122,7 @@ describe('convex-dev.yml', () => {
       ),
     ].map(match => match[1])
     expect(keyed).toEqual(['Check dev key', 'Push functions to dev', 'Run migrations', 'Function spec'])
+    expect(workflow.match(/secrets\.CONVEX_DEPLOY_KEY/g)).toHaveLength(keyed.length)
     expect(code).toMatch(/- name: Push functions to dev\n {8}timeout-minutes: 10\n/)
   })
 
@@ -190,17 +191,25 @@ esac
     )
   })
 
-  it('fails the function summary on output it cannot read', () => {
-    expect(workflow).toMatch(/- name: Function spec\n {8}shell: bash\n/)
-    const dir = mkdtempSync(join(tmpdir(), 'convex-dev-bad-'))
-    writeFileSync(join(dir, 'pnpm'), '#!/usr/bin/env bash\necho not-json\n', { mode: 0o755 })
-    const result = run(stepScript('Function spec'), {
-      PATH: `${dir}:${process.env.PATH}`,
-      RUNNER_TEMP: dir,
-      GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
-    })
-    expect(result.status).not.toBe(0)
-  })
+  it.each(['not-json', '{"functions":[{"functionType":"Query"}]}'])(
+    'fails the function summary on output it cannot read: %s',
+    output => {
+      expect(workflow).toMatch(/- name: Function spec\n {8}shell: bash\n/)
+      const dir = mkdtempSync(join(tmpdir(), 'convex-dev-bad-'))
+      writeFileSync(join(dir, 'pnpm'), `#!/usr/bin/env bash\necho '${output}'\n`, { mode: 0o755 })
+      // `shell: bash` runs the step with -eo pipefail.
+      const env = {
+        PATH: `${dir}:${process.env.PATH}`,
+        RUNNER_TEMP: dir,
+        GITHUB_STEP_SUMMARY: join(dir, 'summary.md'),
+      } as unknown as NodeJS.ProcessEnv
+      const result = spawnSync('bash', ['-eo', 'pipefail', '-c', stepScript('Function spec')], {
+        env,
+        encoding: 'utf8',
+      })
+      expect(result.status).not.toBe(0)
+    },
+  )
 })
 
 describe('deploy migrations', () => {
