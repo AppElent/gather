@@ -59,6 +59,7 @@ import type * as lib_connectedApps from "../lib/connectedApps.js";
 import type * as lib_dailyPushContent from "../lib/dailyPushContent.js";
 import type * as lib_dailyPushes from "../lib/dailyPushes.js";
 import type * as lib_dataExport from "../lib/dataExport.js";
+import type * as lib_dayReads from "../lib/dayReads.js";
 import type * as lib_displayName from "../lib/displayName.js";
 import type * as lib_energy from "../lib/energy.js";
 import type * as lib_energyAssetLinks from "../lib/energyAssetLinks.js";
@@ -186,6 +187,7 @@ import type * as users from "../users.js";
 import type * as watch from "../watch.js";
 import type * as watchChanges from "../watchChanges.js";
 import type * as watchReads from "../watchReads.js";
+import type * as widgets from "../widgets.js";
 
 import type {
   ApiFromModules,
@@ -245,6 +247,7 @@ declare const fullApi: ApiFromModules<{
   "lib/dailyPushContent": typeof lib_dailyPushContent;
   "lib/dailyPushes": typeof lib_dailyPushes;
   "lib/dataExport": typeof lib_dataExport;
+  "lib/dayReads": typeof lib_dayReads;
   "lib/displayName": typeof lib_displayName;
   "lib/energy": typeof lib_energy;
   "lib/energyAssetLinks": typeof lib_energyAssetLinks;
@@ -372,6 +375,7 @@ declare const fullApi: ApiFromModules<{
   watch: typeof watch;
   watchChanges: typeof watchChanges;
   watchReads: typeof watchReads;
+  widgets: typeof widgets;
 }>;
 
 /**
