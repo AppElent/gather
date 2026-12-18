@@ -5,6 +5,7 @@ import type {
   WithoutSystemFields,
 } from 'convex/server'
 import { v } from 'convex/values'
+import { internal } from './_generated/api'
 import type { Doc, Id, TableNames } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import { internalMutation, internalQuery } from './_generated/server'
@@ -940,8 +941,11 @@ const ORPHAN_TABLES = [
   'energyPriceFeeds',
 ] as const
 type OrphanTable = (typeof ORPHAN_TABLES)[number]
-// Disconnecting a source reads the scheduled jobs of the last hours.
-const ORPHAN_BATCH = { integrationConnections: 100, energySources: 20, energyPriceFeeds: 100 }
+const ORPHAN_BATCH = {
+  integrationConnections: 100,
+  energySources: 100,
+  energyPriceFeeds: 100,
+}
 
 export const dropOrphanedConnections = internalMutation({
   args: {
@@ -954,7 +958,10 @@ export const dropOrphanedConnections = internalMutation({
   handler: async (ctx, args) => {
     const apply = args.apply ?? false
     const table: OrphanTable = args.table ?? ORPHAN_TABLES[0]
-    const numItems = Math.min(args.batch ?? ORPHAN_BATCH[table], ORPHAN_BATCH[table])
+    const numItems = Math.max(
+      1,
+      Math.min(args.batch ?? ORPHAN_BATCH[table], ORPHAN_BATCH[table]),
+    )
     const gone = async (userId: Id<'users'> | undefined) =>
       userId !== undefined && (await ctx.db.get(userId)) === null
     const orphaned: Record<string, number> = {}
@@ -980,7 +987,15 @@ export const dropOrphanedConnections = internalMutation({
       for (const row of result.page) {
         if (!row.secret || !(await gone(row.connectedByUserId))) continue
         count(row.kind)
-        if (apply) await disconnectSource(ctx, row)
+        // Disconnecting reads the scheduled jobs of the last hours, so each
+        // source is a step of its own.
+        if (apply) {
+          await ctx.scheduler.runAfter(
+            0,
+            internal.maintenance.disconnectOrphanedSource,
+            { sourceId: row._id },
+          )
+        }
       }
       page = { ...result, scanned: result.page.length }
     } else {
@@ -1005,6 +1020,19 @@ export const dropOrphanedConnections = internalMutation({
           ? { table: following, cursor: null }
           : null,
     }
+  },
+})
+
+/** One source `dropOrphanedConnections` found, checked again when its turn comes. */
+export const disconnectOrphanedSource = internalMutation({
+  args: { sourceId: v.id('energySources') },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const source = await ctx.db.get(args.sourceId)
+    if (!source?.secret) return null
+    if (await ctx.db.get(source.connectedByUserId)) return null
+    await disconnectSource(ctx, source)
+    return null
   },
 })
 
