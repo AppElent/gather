@@ -1,7 +1,7 @@
 # APP-1259 data model: an optional due time on tasks
 
-**Status:** proposed on 16 December 2026, waiting for Eric's approval. Nothing
-is built yet.
+Approved on 18 December 2026 by Eric ("Akkoord", Helm), including the quick
+add reminder. Built in APP-1259.
 
 One new optional field on `tasks`. No new table, index, migration or backfill.
 
