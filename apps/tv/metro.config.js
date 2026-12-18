@@ -24,6 +24,10 @@ const HMR_CLIENT_PROD_SHIM = HMR_CLIENT.replace(/\.js$/, 'ProdShim.js')
 const ASSET_REGISTRY =
   /^(@react-native\/assets-registry\/registry|react-native\/Libraries\/Image\/AssetRegistry)(\.js)?$/
 
+// expo-router asks for the phone's version of this helper, which the fork also
+// depends on, so the bundle would hold it twice (APP-857).
+const FORK_DEPENDENCY = /^@react-native\/normalize-colors(\/|$)/
+
 const { resolveRequest } = config.resolver
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {
@@ -35,7 +39,9 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
         name.replace('react-native', 'react-native-tvos'),
         platform,
       )
-    : resolve(context, name, platform)
+    : FORK_DEPENDENCY.test(name)
+      ? resolve({ ...context, originModulePath: forkOrigin }, name, platform)
+      : resolve(context, name, platform)
   if (result.type !== 'sourceFile' || result.filePath !== HMR_CLIENT) return result
   // Expo swaps React Native's Fast Refresh client for its own, or for a stub in
   // production, but recognises it only in a folder named `react-native`.
