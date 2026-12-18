@@ -57,6 +57,7 @@ import {
 import { useOfflineCards } from '../src/features/loyalty-cards/offline/use-offline-cards'
 import { PushReleaseRetry } from '../src/features/notifications/push/push-release-retry'
 import { PushTapLinks } from '../src/features/notifications/push/push-tap-links'
+import { forgetInvite } from '../src/group/inviteLink'
 import { LocaleProvider, useI18n } from '../src/i18n'
 import { sentryEnabled, setFeedbackLocale } from '../src/observability/init'
 import { useNavigationBreadcrumbs } from '../src/observability/navigation'
@@ -159,10 +160,13 @@ function RootNavigator() {
   }, [locale])
 
   // Confirmed sign-out, however it happened (here, another device, an expired
-  // session): the saved copy and the confirmed-account marker go with it.
+  // session): the saved copy, the confirmed-account marker and an unused
+  // invite go with it.
   const signedOut = mode === 'signed-out' && status === 'ready'
   useEffect(() => {
-    if (signedOut) clearLastKnown()
+    if (!signedOut) return
+    clearLastKnown()
+    forgetInvite()
   }, [signedOut])
 
   // The offline fallback's cards, held through a Try again (APP-143).

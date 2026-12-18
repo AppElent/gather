@@ -20,9 +20,11 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useAvailability } from '../availability/AvailabilityProvider'
+import { markInviteWithoutGroup } from '../group/inviteLink'
 import { useI18n } from '../i18n'
 import { TYPE, useTokens } from '../theme/tokens'
 import { Button } from '../ui/button'
+import { useScrollToView } from '../ui/scroll-to-view'
 import { useHideSplash } from '../useHideSplash'
 import { GroupForms } from './GroupForms'
 
@@ -32,9 +34,11 @@ export function NoGroup({ onSignOut }: { onSignOut: () => void }) {
   const { serviceActionsEnabled } = useAvailability()
   const insets = useSafeAreaInsets()
   const onLayout = useHideSplash()
+  const { scrollProps, show } = useScrollToView(insets.top + 16)
 
   return (
     <ScrollView
+      {...scrollProps}
       onLayout={onLayout}
       style={{ backgroundColor: tokens.ground }}
       contentContainerStyle={[
@@ -55,7 +59,12 @@ export function NoGroup({ onSignOut }: { onSignOut: () => void }) {
         </Text>
       </View>
 
-      <GroupForms />
+      <GroupForms
+        onInvited={(joinCard) => {
+          markInviteWithoutGroup()
+          show(joinCard)
+        }}
+      />
 
       <Button
         variant="secondary"

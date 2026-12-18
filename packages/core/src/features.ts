@@ -177,17 +177,21 @@ export const FEATURES = defineFeatures([
 
   // -- Share targets ---------------------------------------------------------
   {
-    // An invite is a Group's invite code (ADR-0006). Someone without the app
-    // signs up on the web and enters it on /groups.
+    // An invite is a Group's invite code (ADR-0006), as a /join link the phone
+    // claims (APP-84) or typed in. Someone without the app signs up on the web
+    // and joins on /groups.
     id: 'group-join',
     kind: 'share-target',
     status: 'parity',
     platforms: ['web', 'mobile'],
-    routes: { web: ['_app/groups'], mobile: ['(app)/(tabs)/settings/groups'] },
+    routes: {
+      web: ['join', '_app/groups'],
+      mobile: ['(app)/join', '(app)/(tabs)/settings/groups'],
+    },
   },
   {
-    // Any Member may invite (ADR-0006). The phone hands the code to the share
-    // sheet; it is a code, not a link (links are APP-84).
+    // Any Member may invite (ADR-0006). The phone hands the link and the code
+    // to the share sheet; the web copies the link.
     id: 'group-invite',
     kind: 'share-target',
     status: 'parity',

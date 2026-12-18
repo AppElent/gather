@@ -9,6 +9,7 @@ import { LeaveOrDeleteGroupSection } from '../../../../src/group/LeaveOrDeleteGr
 import { useI18n } from '../../../../src/i18n'
 import { UI_ICONS } from '../../../../src/theme/icons'
 import { RADIUS, TYPE, useTokens } from '../../../../src/theme/tokens'
+import { useScrollToView } from '../../../../src/ui/scroll-to-view'
 
 export default function Groups() {
   const tokens = useTokens()
@@ -16,10 +17,12 @@ export default function Groups() {
   const { group: current, groups } = useGroup()
   const insets = useSafeAreaInsets()
   const text = t.shell.groups
+  const { scrollProps, show } = useScrollToView()
   const Check = UI_ICONS.Check
 
   return (
     <ScrollView
+      {...scrollProps}
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: tokens.ground }}
       contentContainerStyle={[
@@ -68,7 +71,7 @@ export default function Groups() {
       {/* Inviting is about the Current Group, so it sits right under the list. */}
       <InviteCodeCard />
       <GroupTimeZoneCard />
-      <GroupForms />
+      <GroupForms onInvited={show} />
       {/* The ways out, so last: below everything that adds somebody. */}
       <LeaveOrDeleteGroupSection />
     </ScrollView>

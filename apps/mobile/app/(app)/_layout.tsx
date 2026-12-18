@@ -12,8 +12,14 @@
  * running (`AccountDeleteProvider`).
  */
 import { useAuth } from '@clerk/expo'
-import { Redirect, Stack, useNavigationContainerRef } from 'expo-router'
-import { type ReactNode, useCallback } from 'react'
+import {
+  Redirect,
+  Stack,
+  useGlobalSearchParams,
+  useNavigationContainerRef,
+  usePathname,
+} from 'expo-router'
+import { type ReactNode, useCallback, useState } from 'react'
 
 import { ConvexSessionGate } from '../../src/auth/ConvexSessionGate'
 import { useSignOut } from '../../src/auth/useSignOut'
@@ -29,7 +35,10 @@ import { PushTaskDone } from '../../src/features/notifications/push/push-task-do
 import { WatchPairingProvider } from '../../src/features/watch/pairing/watch-pairing-provider'
 import { GroupProvider } from '../../src/group/GroupProvider'
 import { groupUnwindActions, type NavState } from '../../src/group/groupUnwind'
+import { InviteLinkCapture } from '../../src/group/InviteLinkCapture'
 import { useI18n } from '../../src/i18n'
+import { appLinks } from '../../src/lib/app-links'
+import { rememberPendingLink } from '../../src/lib/pending-link'
 import { showAlert } from '../../src/observability/native-presentation'
 import {
   hasPresentedRoute,
@@ -51,8 +60,24 @@ function ShakeToReportGate({
   return children
 }
 
+/**
+ * Out to the welcome screen, remembering a claimed link so `(auth)` can come
+ * back to it. Its own component, so only it follows the address. After a
+ * sign-out the address is the last account's, so nothing is remembered.
+ */
+function SignedOutRedirect({ afterSignOut }: { afterSignOut: boolean }) {
+  const route = appLinks.routeFromPathname(
+    usePathname(),
+    useGlobalSearchParams(),
+  )
+  rememberPendingLink(afterSignOut ? null : route)
+  return <Redirect href="/" />
+}
+
 export default function AppLayout() {
   const { isSignedIn } = useAuth()
+  const [wasSignedIn, setWasSignedIn] = useState(false)
+  if (isSignedIn && !wasSignedIn) setWasSignedIn(true)
   const tokens = useTokens()
   const signOut = useSignOut()
   const { t } = useI18n()
@@ -94,7 +119,7 @@ export default function AppLayout() {
     [t],
   )
 
-  if (!isSignedIn) return <Redirect href="/" />
+  if (!isSignedIn) return <SignedOutRedirect afterSignOut={wasSignedIn} />
 
   return (
     <AccountDeleteProvider
@@ -116,6 +141,8 @@ export default function AppLayout() {
         {/* Once per account with no name (APP-665); outside the Group gate,
             so a new account with no Group yet is asked too. */}
         <NamePromptSheet />
+        {/* Outside the Group gate too: an invite is for somebody with no Group. */}
+        <InviteLinkCapture />
         <GroupProvider
           pending={<GroupPending />}
           none={<NoGroup onSignOut={signOut} />}
@@ -145,6 +172,7 @@ export default function AppLayout() {
           >
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="open-notification" />
+            <Stack.Screen name="join" />
             <Stack.Screen name="drop" />
           </Stack>
           </WatchPairingProvider>

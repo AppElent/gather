@@ -34,8 +34,10 @@ _Avoid_: Owner, Participant. (A *user* is a person; a Member is a person
 The code that admits somebody to a Group. Any Member may read it and pass it on
 — inviting a housemate is not an administrative act. It is a capability rather
 than a property of the Group: it is asked for by name, and it changes whenever
-somebody is removed, because a code that outlives a removal undoes it.
-_Avoid_: Invite link, Token, Join key
+somebody is removed, because a code that outlives a removal undoes it. An
+**invite link** is the address that carries the code
+(`https://gather.appelent.nl/join?code=…`), not a second kind of invite.
+_Avoid_: Token, Join key
 
 **Slug**:
 Legacy short, readable identifier used by the old Group-addressed web URLs. It

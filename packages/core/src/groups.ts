@@ -13,6 +13,17 @@
 /** The Sample household's Group. Its name is how the seed finds it again. */
 export const SAMPLE_GROUP_NAME = 'Willow Street'
 
+/** An invite code: what `convex/groups.ts` generates for a Group. */
+export const INVITE_CODE = /^[0-9a-f]{8}$/
+
+/**
+ * The link that opens the join form with `code` filled in, on the web or in
+ * the phone app that claims it (APP-84). `origin` is the web app's.
+ */
+export function inviteUrl(origin: string, code: string): string {
+  return `${origin}/join?code=${encodeURIComponent(code)}`
+}
+
 /** Enough of a Group to choose one. */
 export interface LandingGroup {
   _id: string

@@ -266,9 +266,9 @@ export const nl = {
         title: coreNl.settings.group.inviteCode,
         note: coreNl.settings.group.inviteCodeNote,
         failed: coreNl.settings.group.inviteCodeFailed,
-        share: 'Code delen',
+        share: 'Uitnodiging delen',
         shareMessage:
-          'Doe mee met {group} in Gather: kies onder Groepen voor ‘{join}’ en vul {code} in.',
+          'Doe mee met {group} in Gather: {link}\n\nOf vul onder Groepen de code {code} in.',
       },
       /** The zone of the Current Group's "today", in the web's words. */
       timeZone: {

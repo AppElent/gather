@@ -2,17 +2,19 @@
  * The Current Group's invite code, with the native share sheet, on the Groups
  * screen. Any Member may invite (ADR-0006), so every Member sees it.
  *
- * A code, not a link: the person it reaches opens Groups and joins with it, in
- * the app or on the web. Invite links wait for the app-links work (APP-84), so
- * nothing here builds a URL.
+ * The share sheet gets the invite link and the code in one text (APP-84). The
+ * link opens the join form with the code filled in, in the app or on the web;
+ * the code is there for someone who would rather type it.
  *
  * The code is its own query (`groups.inviteCode`), asked for the one Group on
  * screen, because holding it lets somebody in. When it cannot load, the card
  * says so and offers Retry in place of Share (`useInviteCode`).
  */
+import { inviteUrl } from '@gather/core/groups'
 import { Share, StyleSheet, Text, View } from 'react-native'
 import { AuthError } from '../components/AuthError'
 import { fmt, useI18n } from '../i18n'
+import { APP_LINK_HOST } from '../lib/app-links'
 import { RADIUS, TYPE, useTokens } from '../theme/tokens'
 import { Button } from '../ui/button'
 import { useGroup } from './GroupProvider'
@@ -33,7 +35,7 @@ export function InviteCodeCard() {
     void Share.share({
       message: fmt(text.shareMessage, {
         group: group.name,
-        join: t.shell.groups.joinTitle,
+        link: inviteUrl(`https://${APP_LINK_HOST}`, code),
         code,
       }),
     }).catch((error) => console.warn('[gather] share invite failed', error))

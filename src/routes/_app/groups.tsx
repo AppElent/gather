@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import { ChevronRight } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { Icon } from '../../components/app/Icon'
 import { SurfaceCard } from '../../components/app/ShellPrimitives'
@@ -9,6 +9,7 @@ import { useCurrentGroup } from '../../components/app/useCurrentGroup'
 import { useErrorMessage } from '../../lib/errorMessage'
 import { useMessages } from '../../lib/i18n'
 import { linkTo } from '../../lib/links'
+import { clearInvite, heldInvite } from '../../lib/pendingInvite'
 
 export const Route = createFileRoute('/_app/groups')({ component: GroupsPage })
 
@@ -26,17 +27,27 @@ const INPUT =
  * explaining what it does. Joining with somebody else's is here, because that
  * is not about a Group you are already in.
  */
-function GroupsPage() {
+export function GroupsPage() {
   const groups = useQuery(api.groups.myGroups)
   const createGroup = useMutation(api.groups.createGroup)
   const joinByInvite = useMutation(api.groups.joinByInvite)
   const navigate = useNavigate()
   const { setCurrentGroup } = useCurrentGroup()
   const [name, setName] = useState('')
-  const [code, setCode] = useState('')
+  // An invite link's code fills the form in; joining is still a click.
+  const [invited] = useState(heldInvite)
+  const [code, setCode] = useState(invited ?? '')
+  const codeField = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
   const { groups: text } = useMessages().shell
   const errorText = useErrorMessage()
+
+  useEffect(() => {
+    if (!invited) return
+    clearInvite()
+    // Below the other forms on a narrow screen, so focus brings it into view.
+    codeField.current?.focus()
+  }, [invited])
 
   return (
     <div className="mx-auto grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-4">
@@ -162,6 +173,7 @@ function GroupsPage() {
               {text.joinBody}
             </p>
             <input
+              ref={codeField}
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder={text.joinPlaceholder}

@@ -37,6 +37,7 @@ import {
   moveRegistrationToRelease,
 } from '../features/notifications/push/push-device'
 import { forgetWatchOnThisPhone } from '../features/watch/pairing/watch-pairing-provider'
+import { forgetInvite } from '../group/inviteLink'
 import { clearRetainedGroup } from '../group/retainedGroup'
 import { forgetHeldNotes } from '../modules/notes/heldText'
 
@@ -47,6 +48,8 @@ export function useForgetAccount(): () => void {
 
   return useCallback(() => {
     clearRetainedGroup()
+    // An invite link not yet used (APP-84).
+    forgetInvite()
     forgetOpenCard()
     // The saved query copy and the confirmed-account marker (APP-143), before
     // the session ends, so a relaunch offline shows nothing of this account.

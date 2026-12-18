@@ -93,7 +93,9 @@ vi.mock('expo-router', () => {
   return {
     Redirect: () => <p>redirect</p>,
     Stack,
+    useGlobalSearchParams: () => ({}),
     useNavigationContainerRef: () => ({}),
+    usePathname: () => '/account',
   }
 })
 vi.mock('../../../convex/api', () => ({

@@ -45,3 +45,15 @@ test('opens onboarding when there are no memberships', () => {
     replace: true,
   })
 })
+
+test('opens the join form after signing in from an invite link', () => {
+  sessionStorage.setItem('gather.invite.code', '3fa9c01e')
+  currentGroup.value = { current: { _id: 'g1' }, groups: [{}] }
+  render(<LandingRedirect />)
+  sessionStorage.clear()
+  expect(navigate).toHaveBeenCalledWith({
+    to: '/groups',
+    params: {},
+    replace: true,
+  })
+})

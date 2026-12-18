@@ -257,8 +257,11 @@ export const settings = {
     appearanceFailed: 'Kon het icoon en de foto niet opslaan.',
     inviteCode: 'Uitnodigingscode',
     inviteCodeNote:
-      'Iedereen met deze code kan zich aanmelden via Groepen — deel hem alleen met mensen die je erbij wilt hebben.',
+      'Iedereen met deze code, of de link ermee, kan meedoen — deel hem alleen met mensen die je erbij wilt hebben.',
     inviteCodeFailed: 'Kon de uitnodigingscode niet laden.',
+    inviteCopyLink: 'Uitnodigingslink kopiëren',
+    inviteLinkCopied: 'Link gekopieerd.',
+    inviteLinkCopyFailed: 'Kopiëren lukte niet. Dit is de link: {link}',
     leave: 'Vertrekken',
     leaveButton: 'Deze Groep verlaten',
     leaveTitle: '{group} verlaten?',

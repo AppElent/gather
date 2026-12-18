@@ -7,6 +7,7 @@ const clerk = vi.hoisted(() => ({
 }))
 vi.mock('@clerk/react', () => ({ useClerk: () => clerk }))
 
+import { heldInvite, holdInvite } from '../pendingInvite'
 import { endSession, useSignOut } from './useSignOut'
 
 beforeEach(() => {
@@ -26,6 +27,12 @@ describe('ending one Clerk session (APP-872)', () => {
       sessionId: 'sess_a',
       redirectUrl: '/sign-in?deleted=gather',
     })
+  })
+
+  it('forgets an unused invite link, which the next account must not get (APP-84)', async () => {
+    holdInvite('3fa9c01e')
+    await endSession(clerk, 'sess_a')
+    expect(heldInvite()).toBeNull()
   })
 
   it('never calls Clerk without a session, which would end them all', async () => {

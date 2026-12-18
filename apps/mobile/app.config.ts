@@ -12,13 +12,11 @@
  */
 import type { ConfigContext, ExpoConfig } from 'expo/config'
 
-/**
- * The Apple Developer team that signs every variant: the team in the Gather
- * Preview build's provisioning profiles. `@bacons/apple-targets` signs the
- * widget extension with it; without it the plugin warns and the extension's
- * target has no team.
- */
-const APPLE_TEAM_ID = 'D8AMB5N29A'
+import {
+  APP_LINK_HOST,
+  APPLE_TEAM_ID,
+  iosAssociatedDomains,
+} from './src/lib/app-links.ts'
 
 /** Every build this app has; also its EAS Update channel. */
 const APP_VARIANTS = {
@@ -50,7 +48,8 @@ function withVariantAppGroup(plugins: PluginEntry[] | undefined, suffix: string)
 }
 
 export default ({ config }: ConfigContext): ExpoConfig => {
-  const { suffix, name, scheme, icon } = APP_VARIANTS[appVariant()]
+  const variant = appVariant()
+  const { suffix, name, scheme, icon } = APP_VARIANTS[variant]
   const id = `com.appelent.gather${suffix}`
   return {
     ...config,
@@ -63,6 +62,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...config.ios,
       bundleIdentifier: id,
       appleTeamId: APPLE_TEAM_ID,
+      // Development claims nothing: it would take the web app's links.
+      ...iosAssociatedDomains(
+        APP_LINK_HOST,
+        variant === 'production' || variant === 'preview',
+      ),
       infoPlist: {
         ...config.ios?.infoPlist,
         NSLocationWhenInUseUsageDescription:

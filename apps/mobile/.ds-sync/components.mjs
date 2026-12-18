@@ -521,7 +521,10 @@ export function Welcome() {
       'The two ways into a Group you are not in yet: start one, or use an invite code.',
     pad: 20,
     specimen: `G.h(G.GroupForms, null)`,
-    types: `export declare function GroupForms(): JSX.Element
+    types: `export declare function GroupForms(props: {
+  /** An invite link filled in the join card: bring it into view. */
+  onInvited?: (joinCard: unknown) => void
+}): JSX.Element
 `,
     prompt: `# GroupForms
 
@@ -533,7 +536,7 @@ Two cards — create a Group, or join one with an invite code.
 
 ## Rules
 
-- **Takes no props, and owns its own submission.** It calls the \`groups\`
+- **Owns its own submission.** It calls the \`groups\`
   mutations directly and holds its own busy/failed state per form.
 - **Use the same component in both places** it is needed — the Groups screen and
   the no-Group state. A second create surface is a second thing to keep in step.
