@@ -15,7 +15,7 @@ import {
   amsterdamDayStart,
   completeElectricityDay,
   EnergyPriceAnswerError,
-  type EnergyPriceProblem,
+  type EnergyPriceFetchProblem,
   type EnergyPriceSlot,
   energyTomorrowDue,
   readEnergyZeroPrices,
@@ -91,7 +91,7 @@ function json(text: string): unknown {
   }
 }
 
-function problemOf(error: unknown): EnergyPriceProblem {
+function problemOf(error: unknown): EnergyPriceFetchProblem {
   return error instanceof EnergyPriceAnswerError ? error.problem : 'badAnswer'
 }
 
@@ -181,7 +181,7 @@ async function storeElectricity(
   },
   slots: readonly EnergyPriceSlot[],
   now: number,
-): Promise<{ problem: EnergyPriceProblem | null; whole: boolean }> {
+): Promise<{ problem: EnergyPriceFetchProblem | null; whole: boolean }> {
   const { today, tomorrow } = days(now)
   const stored = { [today]: false, [tomorrow]: false }
   for (const day of [today, tomorrow]) {
@@ -272,7 +272,7 @@ export const fetchEntsoe = internalAction({
       provider: 'entsoe',
     })
     if (keys.length === 0) return null
-    let problem: EnergyPriceProblem | null = 'keyRejected'
+    let problem: EnergyPriceFetchProblem | null = 'keyRejected'
     let whole = false
     for (const key of keys) {
       try {
@@ -335,7 +335,7 @@ export const fetchFeed = internalAction({
     if (!key || key.provider === 'energyzero') return null
     const now = Date.now()
     const { today, tomorrow } = days(now)
-    let problem: EnergyPriceProblem | null
+    let problem: EnergyPriceFetchProblem | null
     let whole = false
     try {
       if (key.provider === 'tibber') {

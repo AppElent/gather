@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing Group deletion, account deletion, or any table a Group owns.
-version: 3.12.0
+version: 3.13.0
 status: current
 ---
 
@@ -196,22 +196,34 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   without their id, a calendar event drops them from its assignees, and a
   staple they kept (`groceryStaples.keptBy`, APP-681) no longer names them.
 - **A connection goes with the account that made it, not with leaving**
-  (APP-1754). Its credentials open that person's own account elsewhere. In
-  every Group the deleted person leaves behind, a Todoist or Notion connection
-  they made (`connectedBy`) is deleted and its token revoked, and a Home
-  Assistant, Enelogic or HomeWizard source they connected
+  (APP-1754, APP-1775). Its credentials open that person's own account
+  elsewhere. In every Group, including Groups they left earlier, a Todoist or
+  Notion connection they made (`connectedBy`) is deleted and its token
+  revoked, and a Home Assistant, Enelogic or HomeWizard source they connected
   (`connectedByUserId`) is disconnected: no `secret`, imports cancelled,
-  `needsReconnect`. One per step (`dropConnection` in `convex/cascade.ts`),
-  before the membership goes. Everything already read stays, linked lists ask
-  to reconnect, and whoever connects again becomes the one who made it.
+  `needsReconnect`. The rows are found through `by_connected_by`, not through
+  memberships. One per step (`dropConnection` in `convex/cascade.ts`), before
+  the memberships go. Everything already read stays, linked lists ask to
+  reconnect, and whoever connects again becomes the one who made it.
   Editing Home Assistant with the stored token does not: the token stays its
   first person's. A HomeWizard source belongs to whoever paired last, with
   every meter in it, since one `secret` holds them all.
-  Leaving a Group keeps the connection: that person still has an account and
-  can disconnect first. If they delete the account later, a connection in a
-  Group they had already left stays.
-  An energy price feed's key also stays, because `energyPriceFeeds` does not
-  record who added it; an admin can replace it or choose another provider.
+  Leaving a Group, or being removed from it, keeps the connection: that person
+  still has an account and can disconnect it.
+- **A price feed's key goes with the account that saved it** (APP-1775).
+  Saving or replacing a key records who did (`energyPriceFeeds.keyEnteredByUserId`);
+  choosing a provider without a key clears it. Account deletion forgets the
+  key in step with the connections: no `secret`, `needsKey` with `lastError`
+  `keyRemoved`, so fetching stops (a fetch under way finds its key gone and
+  stores nothing) and an admin is asked for a new key. Prices already fetched
+  stay. A key saved before APP-1775 records nobody and stays; an admin can
+  replace it or choose another provider.
+- **Credentials of accounts deleted earlier** are dropped once by
+  `maintenance:dropOrphanedConnections` ([active migrations](../migrations/README.md)):
+  connections, sources with a secret and recorded price keys whose `users` row
+  is gone, the same way deletion drops them. It cannot recognise a deleted
+  person's Home Assistant token on a source another Member edited before
+  APP-1754, which moved `connectedByUserId` to the editor.
 - **Leaving goes at once; the rows that name them follow** (APP-881). The
   membership goes in the leaving transaction (or in the account's step for
   that Group), with the Group's watches and meal-preference default and a
@@ -398,8 +410,9 @@ subscribes `user.created` and `user.updated` and delivers (Clerk → Webhooks
 - Deleting a Group leaves no row with its `groupId` and no blob only it held,
   once its scheduled steps have run.
 - Deleting an account removes its solo Groups, leaves shared Groups intact
-  without the person, without the connections they made and with an admin, and
-  finally removes the Clerk user.
+  without the person, without the connections and price keys they added (in
+  any Group, also one they left earlier) and with an admin, and finally
+  removes the Clerk user.
 - Leaving a shared Group, or deleting an account in one, works however many
   rows the Group holds, and touches nobody else's.
 - On the phone and the web, a Clerk refusal after the purge has started stays

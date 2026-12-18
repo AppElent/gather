@@ -818,7 +818,10 @@ export default defineSchema({
      * of those reads and writes but may not delete until it is reconnected.
      */
     scopes: v.optional(v.array(v.string())),
-  }).index('by_group_provider', ['groupId', 'provider']),
+  })
+    .index('by_group_provider', ['groupId', 'provider'])
+    /** Account deletion finds what a person connected, in any Group (APP-1775). */
+    .index('by_connected_by', ['connectedBy']),
 
   /**
    * How many AI calls a person has made on a UTC day — the one counter behind
@@ -1514,6 +1517,8 @@ export default defineSchema({
   })
     .index('by_group', ['groupId'])
     .index('by_site', ['siteId'])
+    /** Account deletion finds what a person connected, in any Group (APP-1775). */
+    .index('by_connected_by', ['connectedByUserId'])
     /**
      * A site's typed-readings source alone, so reading it never subscribes to
      * the Home Assistant source every hourly sync patches (APP-921).
@@ -1639,6 +1644,11 @@ export default defineSchema({
     scope: energyPriceScopeValidator,
     /** The Member's API key or token. Server-only: never returned or exported. */
     secret: v.optional(v.string()),
+    /**
+     * Who saved `secret` (APP-1775): their account's deletion removes it. Absent
+     * on a key saved before Gather recorded this, which no deletion touches.
+     */
+    keyEnteredByUserId: v.optional(v.id('users')),
     /** All-in account prices skip the contract's markup and taxes. */
     includesTaxes: v.boolean(),
     status: energyPriceFeedStatusValidator,
@@ -1647,7 +1657,8 @@ export default defineSchema({
   })
     .index('by_group', ['groupId'])
     .index('by_site', ['siteId'])
-    .index('by_provider', ['provider']),
+    .index('by_provider', ['provider'])
+    .index('by_key_entered_by', ['keyEnteredByUserId']),
 
   /**
    * Prices per slot. A market price (no `feedId`) is the same for every Group

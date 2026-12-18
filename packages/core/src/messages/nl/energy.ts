@@ -806,6 +806,7 @@ export const energy = {
       unreachable: '{provider} antwoordt niet.',
       badAnswer: '{provider} geeft een antwoord dat Gather niet kan lezen.',
       keyRejected: '{provider} weigert de sleutel. Bewaar een nieuwe.',
+      keyRemoved: 'De sleutel voor {provider} is verwijderd met het account dat hem bewaarde. Bewaar een nieuwe.',
       noSubscription: 'Bij deze sleutel hoort geen lopend contract van {provider}.',
       late: '{provider} heeft nog niet alle prijzen gegeven.',
     },
