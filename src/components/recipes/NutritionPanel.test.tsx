@@ -30,3 +30,11 @@ test('renders nothing for empty nutrition', () => {
   const { container } = renderWithI18n(<NutritionPanel nutrition={{}} />)
   expect(container.innerHTML).toBe('')
 })
+
+test('starts folded, with the calories beside its name', () => {
+  const { container } = renderWithI18n(
+    <NutritionPanel nutrition={{ calories: 320, protein: 12 }} />,
+  )
+  expect(container.querySelector('details')).not.toHaveAttribute('open')
+  expect(screen.getByText('320 kcal per serving')).toBeDefined()
+})

@@ -245,6 +245,9 @@ export default defineSchema({
     // When this person answered Home's one-time offer of the two in this
     // Group. Absent: not yet offered.
     dailyPushOfferedAt: v.optional(v.number()),
+    // When this person hid Home's setup card in this Group (APP-1253).
+    // Absent: not hidden. Only they write it, and only for their own row.
+    homeSetupDismissedAt: v.optional(v.number()),
   })
     .index('by_user', ['userId'])
     .index('by_group', ['groupId']),

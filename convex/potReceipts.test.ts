@@ -276,7 +276,12 @@ describe('reading a receipt', () => {
   test('answers suggestions from one AI call against the cap, and saves nothing', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key')
     const fetchMock = vi.fn().mockResolvedValue(
-      aiReply({ total: 126.4, date: '2026-11-14', shop: 'Albert Heijn Den Burg' }),
+      aiReply({
+        total: 126.4,
+        date: '2026-11-14',
+        shop: 'Albert Heijn Den Burg',
+        category: 'groceries',
+      }),
     )
     vi.stubGlobal('fetch', fetchMock)
     const { t, potId, a } = await seed()
@@ -293,6 +298,7 @@ describe('reading a receipt', () => {
       amountCents: 12640,
       date: '2026-11-14',
       shop: 'Albert Heijn Den Burg',
+      category: 'groceries',
     })
     expect(fetchMock).toHaveBeenCalledOnce()
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
@@ -346,7 +352,11 @@ describe('reading a receipt', () => {
 
   test('an answer with nothing usable is unreadable, and still counted', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key')
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(aiReply({ total: -1 })))
+    // A category alone is not a reading: one is always answered.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(aiReply({ total: -1, category: 'food' })),
+    )
     const { t } = await seed()
     const receiptId = await storeReceipt(t)
     expect(

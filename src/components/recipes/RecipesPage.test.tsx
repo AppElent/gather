@@ -186,10 +186,18 @@ describe('RecipesPage filtering', () => {
     expect(document.activeElement).toBe(search())
   })
 
-  test('a recipe without a photo shows the Kitchen tile, never a placeholder picture', () => {
+  test('a recipe without a photo shows its first letter (APP-1258)', () => {
     const { container } = renderInGroup(<RecipesPage />)
-    expect(container.querySelectorAll('[data-tile][data-group="kitchen"]').length).toBeGreaterThanOrEqual(3)
-    expect(screen.queryByText('🍲')).toBeNull()
+    const letters = [...container.querySelectorAll('[data-initial]')].map(
+      (box) => box.getAttribute('data-initial'),
+    )
+    expect(letters).toEqual(expect.arrayContaining(['S', 'P', 'G']))
+  })
+
+  test('a row shows the cooking time, hours included', () => {
+    loaded.value = [{ ...RECIPES[0], prepMinutes: 90 }, ...RECIPES.slice(1)]
+    renderInGroup(<RecipesPage />)
+    expect(screen.getByText(/1 h 30 min · winter/)).toBeInTheDocument()
   })
 
   test('the controls are translated', () => {

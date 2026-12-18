@@ -122,8 +122,9 @@ export function MealPlannerScreen() {
   const insets = useSafeAreaInsets()
   const tile = moduleTile('meal-planner')
   // Eten vanavond opens the planner on tonight (APP-1261): that day's week,
-  // scrolled to the day once it is laid out.
-  const { day } = useLocalSearchParams<{ day?: string }>()
+  // scrolled to the day once it is laid out. Home's Tonight adds the meal,
+  // whose sheet then opens over it (APP-1253).
+  const { day, meal } = useLocalSearchParams<{ day?: string; meal?: string }>()
   const openDay = typeof day === 'string' && parseIsoDate(day) ? day : undefined
   const [weekStart, setWeekStart] = useGroupWeek(openDay)
   const pendingDay = useRef(openDay)
@@ -137,6 +138,13 @@ export function MealPlannerScreen() {
   }
   const contentTop = useRef(0)
   const [sheet, setSheet] = useState<Sheet | null>(null)
+  const openMeal = typeof meal === 'string' && meal ? meal : undefined
+  const [seenMeal, setSeenMeal] = useState<string | undefined>(undefined)
+  if (openMeal !== seenMeal) {
+    setSeenMeal(openMeal)
+    if (openMeal)
+      setSheet({ kind: 'meal', id: openMeal as Id<'plannedDinners'> })
+  }
   const from = weekStart
   const to = addDays(weekStart, 6)
   const data = useQuery(api.mealPlan.week, {
@@ -621,6 +629,7 @@ export function MealPlannerScreen() {
             <MealThumb
               imageUrl={drag.meal.imageUrl}
               quick={!drag.meal.recipeId}
+              title={drag.meal.title}
             />
           )}
           <View style={styles.ghostText}>
@@ -957,7 +966,11 @@ function MealRow({
           accessibilityLabel={`${words.slots[meal.slot]}, ${meal.title}, ${meta}`}
           leading={
             bare ? undefined : (
-              <MealThumb imageUrl={meal.imageUrl} quick={!meal.recipeId} />
+              <MealThumb
+                imageUrl={meal.imageUrl}
+                quick={!meal.recipeId}
+                title={meal.title}
+              />
             )
           }
           chevron

@@ -535,7 +535,11 @@ export function SwapDialog({
                         : 'border-transparent'
                     }`}
                   >
-                    <MealThumb imageUrl={alt.imageUrl} quick={!alt.recipeId} />
+                    <MealThumb
+                      imageUrl={alt.imageUrl}
+                      quick={!alt.recipeId}
+                      title={alt.title}
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="block text-body font-semibold break-words">
                         {alt.title}

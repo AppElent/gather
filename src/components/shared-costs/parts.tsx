@@ -2,9 +2,7 @@ import { formatMoney } from '@gather/core/finance'
 import { type ReactNode, useCallback } from 'react'
 import { fmt, useI18n } from '../../lib/i18n'
 import { initialsOf } from '../app/AccountMenu'
-
-/** Every Group counts in euros; there is no setting and no conversion. */
-const CURRENCY = 'EUR'
+import { CURRENCY } from './money'
 
 export function useMoney(): (cents: number) => string {
   const { locale } = useI18n()

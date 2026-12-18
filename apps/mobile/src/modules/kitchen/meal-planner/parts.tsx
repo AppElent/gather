@@ -3,24 +3,30 @@
  * meal's 46 pt thumb, the empty slot's dashed tile, the row of Member coins,
  * the toggle chip, and the week's Boodschappen pill.
  */
+import { recipeInitial } from '@gather/core/recipe-look'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { haptics } from '../../../feedback/haptics'
 import { UI_ICONS } from '../../../theme/icons'
 import { RADIUS, SIZE, SPACE, TYPE, useTokens } from '../../../theme/tokens'
+import { InitialTile } from '../../../ui/initial-tile'
 import { RecordThumb } from '../../../ui/record-thumb'
 import type { Member } from './week'
 
 /**
- * A recipe's photo; a recipe without one is `kitchen-wash` with a book; a
- * quick meal is `surface-2` with a bolt.
+ * A recipe's photo; a recipe without one shows its first letter on
+ * `kitchen-wash` (APP-1258), the same letter as in Recipes; a quick meal is
+ * `surface-2` with a bolt.
  */
 export function MealThumb({
   imageUrl,
   quick,
+  title,
 }: {
   imageUrl?: string | null
   quick: boolean
+  /** The recipe's title, whose letter stands in for a missing photo. */
+  title?: string
 }) {
   const tokens = useTokens()
   const tint = tokens.tintOf('kitchen')
@@ -28,6 +34,8 @@ export function MealThumb({
     return (
       <RecordThumb uri={imageUrl} group="kitchen" glyph={UI_ICONS.BookOpen} />
     )
+  const initial = !quick && title ? recipeInitial(title) : null
+  if (initial) return <InitialTile initial={initial} group="kitchen" />
   const Icon = quick ? UI_ICONS.Bolt : UI_ICONS.BookOpen
   return (
     <View

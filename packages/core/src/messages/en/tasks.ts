@@ -858,6 +858,20 @@ export const tasks = {
         other:
           '{count} items to My list · {products} with a product · {texts} as text',
       },
+      existing: 'Already on My list',
+      existingKeep: 'Keep existing items',
+      existingEmpty: 'Empty My list first',
+      reading: 'Checking My list…',
+      emptying: 'Emptying My list…',
+      emptyTitle: 'Empty My list?',
+      emptyBody: {
+        one: '{count} item on My list will be removed. This cannot be undone.',
+        other: '{count} items on My list will be removed. This cannot be undone.',
+      },
+      emptyConfirm: 'Empty and send',
+      emptyFailTitle: 'My list could not be emptied.',
+      emptyFailBody:
+        'Nothing was sent. Check in the AH app what is still on My list. Your list in Gather has not changed.',
       asText: 'As text',
       pickProduct: 'Choose product',
       rowLabel: '{name}, quantity {quantity}, {product}',
@@ -870,7 +884,12 @@ export const tasks = {
         other: '{count} items are on My list',
       },
       doneBody:
-        'In the store, scan your Bonus card; the hand scanner loads My list. What was already on My list is still there.',
+        'In the store, scan your Bonus card; the hand scanner loads My list.',
+      doneKept: 'What was already on My list is still there.',
+      doneEmptied: {
+        one: '{count} item was removed from My list first.',
+        other: '{count} items were removed from My list first.',
+      },
       openApp: 'Open the AH app',
       failTitle: 'AH did not accept the list.',
       failBody:

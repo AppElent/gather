@@ -39,7 +39,8 @@ pnpm build
 ```
 
 `pnpm test` runs the `web`, `convex`, `core`, `mobile`, `tv` and `scripts` Vitest
-projects; `scripts` holds the feature-manifest route-drift check.
+projects; `scripts` holds the feature-manifest route-drift check and exports the
+Apple TV bundle to check which React Native is in it.
 CI (`.github/workflows/ci.yml`) runs `env:check`,
 `node scripts/check-project.mjs --strict`, `pnpm verify` and `pnpm build` on
 pull requests only; `main` is gated by the same suite in `deploy.yml`'s

@@ -1,7 +1,8 @@
 import { AI_LIMIT_KIND } from '@gather/core/ai-limit'
+import { formatRecipeTime } from '@gather/core/recipe-look'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useAction, useMutation, useQuery } from 'convex/react'
-import { Pencil, ShoppingCart, Trash2 } from 'lucide-react'
+import { Pencil, Share, ShoppingCart, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -11,13 +12,15 @@ import { linkTo } from '../../lib/links'
 import { Breadcrumbs, type Crumb } from '../app/Breadcrumbs'
 import { buttonClass } from '../app/buttons'
 import { useConfirmAction } from '../app/ConfirmAction'
+import { Dialog } from '../app/Dialog'
 import { InsetList, InsetRow, SectionLabel } from '../app/InsetList'
+import { RowMenu } from '../app/RowMenu'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { WashHeader } from '../app/WashHeader'
 import { RecipeToGroceriesDialog } from '../groceries/AddToGroceriesDialog'
 import { NutritionPanel } from './NutritionPanel'
 import { RecipeSharingPanel } from './RecipeSharingPanel'
-import { RECIPES_ICON } from './RecipeThumbnail'
+import { RECIPES_ICON, RecipeThumbnail } from './RecipeThumbnail'
 
 export interface RecipeDetailPageProps {
   recipeId: string
@@ -46,6 +49,7 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
   const setNutrition = useMutation(api.recipes.setNutrition)
   const [estimating, setEstimating] = useState(false)
   const [groceriesOpen, setGroceriesOpen] = useState(false)
+  const [sharingOpen, setSharingOpen] = useState(false)
   const [addedToList, setAddedToList] = useState<string | null>(null)
   const { locale, messages } = useI18n()
   const errorText = useErrorMessage()
@@ -88,6 +92,12 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
       },
     })
 
+  const time = formatRecipeTime(recipe.prepMinutes, messages.recipes.list.time)
+  const servings = recipe.servings
+    ? plural(locale, recipe.servings, detail.servingCount)
+    : null
+  const sourceHost = recipe.sourceUrl ? hostOf(recipe.sourceUrl) : null
+
   return (
     <article className="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-5">
       <Breadcrumbs trail={trail} className="-mb-2" backInHeader />
@@ -95,6 +105,18 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
         group="kitchen"
         icon={RECIPES_ICON}
         title={recipe.title}
+        // With a photo the photo below is the picture and the tile stays the
+        // Module's; without one the header carries the recipe's letter.
+        tile={
+          recipe.imageUrl ? undefined : (
+            <RecipeThumbnail
+              title={recipe.title}
+              tileSize="l"
+              onWash
+              className="size-[var(--size-tile-l)] rounded-[var(--radius-tile-l)]!"
+            />
+          )
+        }
         summary={{
           count:
             recipe.rating != null
@@ -110,30 +132,56 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
           label: messages.modules.byId.recipes.label,
           link: linkTo('recipes'),
         }}
+        extra={
+          <>
+            {recipe.ingredients.length > 0 ? (
+              <button
+                type="button"
+                aria-label={messages.tasks.grocery.addLines.title}
+                onClick={() => setGroceriesOpen(true)}
+                className={`${buttonClass.onWash} max-lg:w-[var(--size-control-min)] max-lg:px-0`}
+              >
+                <ShoppingCart className="size-[18px]" aria-hidden="true" />
+                <span className="hidden lg:inline">
+                  {messages.tasks.grocery.addLines.title}
+                </span>
+              </button>
+            ) : null}
+            {/* Moving, sharing and deleting follow the home Group, as Edit
+                does: a Group the recipe was only shared into reads it. */}
+            {recipe.canEdit ? (
+              <RowMenu
+                item={recipe.title}
+                alwaysVisible
+                actions={[
+                  {
+                    id: 'move-or-share',
+                    label: detail.moveOrShare,
+                    icon: <Share className="size-4" aria-hidden="true" />,
+                    onSelect: () => setSharingOpen(true),
+                  },
+                  {
+                    id: 'delete',
+                    label: messages.common.actions.delete,
+                    icon: <Trash2 className="size-4" aria-hidden="true" />,
+                    danger: true,
+                    onSelect: confirmDelete,
+                  },
+                ]}
+              />
+            ) : null}
+          </>
+        }
         // A recipe reaches a Group it was only shared into as something to
         // read: writing follows the home Group. Offering Edit anyway would be
         // an action that can only fail on click.
-        extra={
-          recipe.ingredients.length > 0 ? (
-            <button
-              type="button"
-              aria-label={messages.tasks.grocery.addLines.title}
-              onClick={() => setGroceriesOpen(true)}
-              className={`${buttonClass.onWash} max-lg:w-[var(--size-control-min)] max-lg:px-0`}
-            >
-              <ShoppingCart className="size-[18px]" aria-hidden="true" />
-              <span className="hidden lg:inline">
-                {messages.tasks.grocery.addLines.title}
-              </span>
-            </button>
-          ) : undefined
-        }
         primary={
           recipe.canEdit
             ? {
                 label: messages.common.actions.edit,
                 link: linkTo('editRecipe', { recipeId }),
                 icon: <Pencil className="size-[18px]" aria-hidden="true" />,
+                iconOnly: true,
               }
             : undefined
         }
@@ -165,7 +213,9 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
         </p>
       )}
 
-      {/* No photo, no picture: the header's tile already says what this is. */}
+      {/* Cooking first (APP-1258): photo, the facts, ingredients, steps; then
+          nutrition, folded, and what the recipe is about. No photo, no
+          picture: the header's tile already says what this is. */}
       {recipe.imageUrl ? (
         <img
           src={recipe.imageUrl}
@@ -173,27 +223,75 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
           className="h-64 w-full rounded-[var(--radius-card)] object-cover lg:h-80"
         />
       ) : null}
-      {recipe.description || recipe.sourceUrl ? (
-        <div className="grid gap-2">
-          {recipe.description && (
-            <p className="m-0 text-body">{recipe.description}</p>
-          )}
-          {recipe.sourceUrl && (
-            <p className="m-0 text-footnote text-[var(--muted)]">
-              {detail.importedFrom}{' '}
-              <a href={recipe.sourceUrl} target="_blank" rel="noreferrer">
-                {new URL(recipe.sourceUrl).hostname.replace(/^www\./, '')}
-              </a>
-            </p>
-          )}
+
+      {time || servings || recipe.tags.length > 0 ? (
+        <div
+          data-testid="recipe-facts"
+          className="-my-1 flex flex-wrap items-center gap-x-4 gap-y-2 text-body"
+        >
+          {time ? <b className="font-semibold tabular-nums">{time}</b> : null}
+          {servings ? (
+            <b className="font-semibold tabular-nums">{servings}</b>
+          ) : null}
+          {recipe.tags.length > 0 ? (
+            <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+              {recipe.tags.map((tag) => (
+                <li
+                  key={tag}
+                  className="rounded-[var(--radius-pill)] bg-[var(--surface-2)] px-3 py-1 text-footnote font-semibold"
+                >
+                  {tag}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
+      ) : null}
+
+      {recipe.ingredients.length > 0 ? (
+        <section>
+          <SectionLabel>{form.ingredients}</SectionLabel>
+          <InsetList>
+            {recipe.ingredients.map((ingredient, index) => (
+              <InsetRow key={index} title={ingredient} />
+            ))}
+          </InsetList>
+        </section>
+      ) : null}
+
+      {recipe.steps.length > 0 ? (
+        <section>
+          <SectionLabel>{form.steps}</SectionLabel>
+          <InsetList>
+            {recipe.steps.map((step, index) => (
+              <InsetRow
+                key={index}
+                leading={
+                  <span
+                    aria-hidden="true"
+                    className="grid size-7 place-items-center rounded-[var(--radius-pill)] bg-[var(--surface-2)] font-rounded text-footnote font-bold tabular-nums"
+                  >
+                    {index + 1}
+                  </span>
+                }
+                title={
+                  <>
+                    <span className="sr-only">{index + 1}. </span>
+                    {step}
+                  </>
+                }
+              />
+            ))}
+          </InsetList>
+        </section>
       ) : null}
 
       {/*
         Offered to anyone who can change this recipe — which is every Member of
         the Group it lives in, and not only whoever added it. A Group it was
         shared into can read it and no more, so `canEdit` comes back false there
-        and the prompt to re-estimate stays out of the way.
+        and the prompt to re-estimate stays out of the way. It sits with the
+        nutrition it is about, and does not unfold it.
       */}
       {recipe.nutritionStale && recipe.canEdit && (
         <div className="grid gap-3 rounded-[var(--radius-card)] bg-[var(--surface)] p-4 text-subhead">
@@ -242,17 +340,6 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
           </div>
         </div>
       )}
-      {/* Where this recipe lives and who else can see it. Offered on the same
-          terms as Edit and Delete: moving or sharing follows the home Group,
-          not the shared list. */}
-      {recipe.canEdit && (
-        <RecipeSharingPanel
-          recipeId={recipe._id}
-          homeGroupName={recipe.homeGroupName}
-          homeGroupSlug={recipe.homeGroupSlug}
-          sharedGroups={recipe.sharedGroups}
-        />
-      )}
 
       {recipe.nutrition && (
         <NutritionPanel
@@ -266,55 +353,35 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
         />
       )}
 
-      {recipe.ingredients.length > 0 ? (
+      {recipe.description || recipe.addedByName || sourceHost ? (
         <section>
-          <SectionLabel>{form.ingredients}</SectionLabel>
-          <InsetList>
-            {recipe.ingredients.map((ingredient, index) => (
-              <InsetRow key={index} title={ingredient} />
-            ))}
-          </InsetList>
-        </section>
-      ) : null}
-
-      {recipe.steps.length > 0 ? (
-        <section>
-          <SectionLabel>{form.steps}</SectionLabel>
-          <InsetList>
-            {recipe.steps.map((step, index) => (
-              <InsetRow
-                key={index}
-                leading={
-                  <span
-                    aria-hidden="true"
-                    className="grid size-7 place-items-center rounded-[var(--radius-pill)] bg-[var(--surface-2)] font-rounded text-footnote font-bold tabular-nums"
+          <SectionLabel>{detail.about}</SectionLabel>
+          <div className="grid gap-2 rounded-[var(--radius-card)] bg-[var(--surface)] px-4 py-3.5">
+            {recipe.description ? (
+              <p className="m-0 text-body whitespace-pre-line">
+                {recipe.description}
+              </p>
+            ) : null}
+            {recipe.addedByName || sourceHost ? (
+              <p className="m-0 text-footnote text-[var(--muted)]">
+                {recipe.addedByName
+                  ? fmt(detail.addedBy, { name: recipe.addedByName })
+                  : null}
+                {recipe.addedByName && sourceHost ? ' · ' : null}
+                {sourceHost && recipe.sourceUrl ? (
+                  <a
+                    href={recipe.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-[var(--accent-text)]"
                   >
-                    {index + 1}
-                  </span>
-                }
-                title={
-                  <>
-                    <span className="sr-only">{index + 1}. </span>
-                    {step}
-                  </>
-                }
-              />
-            ))}
-          </InsetList>
+                    {sourceHost}
+                  </a>
+                ) : null}
+              </p>
+            ) : null}
+          </div>
         </section>
-      ) : null}
-
-      {recipe.canEdit ? (
-        <div>
-          <button
-            type="button"
-            className={buttonClass.danger}
-            onClick={confirmDelete}
-          >
-            <Trash2 className="size-4" aria-hidden="true" />
-            {messages.common.actions.delete}
-          </button>
-        </div>
       ) : null}
 
       {groceriesOpen ? (
@@ -325,7 +392,31 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
         />
       ) : null}
 
+      {sharingOpen ? (
+        <Dialog
+          title={detail.moveOrShareTitle}
+          onClose={() => setSharingOpen(false)}
+        >
+          <RecipeSharingPanel
+            recipeId={recipe._id}
+            onMoved={() => setSharingOpen(false)}
+            homeGroupName={recipe.homeGroupName}
+            homeGroupSlug={recipe.homeGroupSlug}
+            sharedGroups={recipe.sharedGroups}
+          />
+        </Dialog>
+      ) : null}
+
       {dialog}
     </article>
   )
+}
+
+/** "smulweb.nl" for a source link; null for one that does not parse. */
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return null
+  }
 }

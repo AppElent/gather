@@ -23,7 +23,9 @@ const state = vi.hoisted(() => ({
   babies: [] as unknown,
   events: {} as Rows,
   pins: null as unknown,
+  day: undefined as unknown,
   names: [] as string[],
+  writes: [] as { name: string; args: unknown }[],
 }))
 
 vi.mock('convex/react', () => ({
@@ -40,6 +42,8 @@ vi.mock('convex/react', () => ({
         return state.babies
       case 'users:myPins':
         return state.pins
+      case 'home:day':
+        return state.day
       default:
         throw new Error(`unexpected query ${name}`)
     }
@@ -53,8 +57,14 @@ vi.mock('convex/react', () => ({
         return [key, query === 'tasks:listByList' ? state.tasks[key] : state.events[key]]
       }),
     ),
-  useMutation: () => {
-    throw new Error('Start never writes')
+  // Start writes once: hiding the setup card.
+  useMutation: (name: string) => {
+    const write = (args: unknown) => {
+      state.writes.push({ name, args })
+      return Promise.resolve(null)
+    }
+    write.withOptimisticUpdate = () => write
+    return write
   },
 }))
 
@@ -67,6 +77,7 @@ vi.mock('../../../convex/_generated/api', () => ({
     babies: { list: 'babies:list' },
     babyEvents: { listByBaby: 'babyEvents:listByBaby' },
     users: { myPins: 'users:myPins' },
+    home: { day: 'home:day', hideSetup: 'home:hideSetup' },
   },
 }))
 
@@ -75,17 +86,24 @@ vi.mock('@tanstack/react-router', () => ({
     children,
     to,
     params,
+    search,
     ...rest
   }: {
     children: React.ReactNode
     to: string
     params?: Record<string, string>
+    search?: Record<string, string>
   }) => (
     <a
-      href={Object.entries(params ?? {}).reduce(
-        (path, [key, value]) => path.replace(`$${key}`, value),
-        to,
-      )}
+      href={
+        Object.entries(params ?? {}).reduce(
+          (path, [key, value]) => path.replace(`$${key}`, value),
+          to,
+        ) +
+        (search && Object.keys(search).length > 0
+          ? `?${new URLSearchParams(search)}`
+          : '')
+      }
       {...rest}
     >
       {children}
@@ -137,7 +155,9 @@ beforeEach(() => {
   state.babies = []
   state.events = {}
   state.pins = null
+  state.day = undefined
   state.names = []
+  state.writes = []
 })
 
 afterEach(() => {
@@ -319,7 +339,7 @@ describe('the Today rail', () => {
       '12:00',
       undefined,
     ])
-    expect(rows[0].className).toContain('text-[var(--muted)]')
+    expect(rows[0].firstElementChild?.className).toContain('text-[var(--muted)]')
     expect(rows[0].textContent).toContain('Juno')
     expect(rows[3].textContent).toBe('Now · 14:14')
     expect(rows[3].getAttribute('aria-hidden')).toBe('true')
@@ -376,15 +396,14 @@ describe('the Today rail', () => {
   test('puts upcoming items after the capsule, in ink 600 on their group tile', () => {
     const item = (id: string, hours: number): RailItem => ({
       id,
-      timestamp: at(hours, 0),
+      minutes: hours * 60,
       time: `${hours}:00`,
-      group: 'kitchen',
-      icon: 'ChefHat',
+      tile: { group: 'kitchen', icon: 'ChefHat' },
       title: id,
     })
     const rows = railRows(
       [item('dinner', 18), item('breakfast', 8), item('lunch', 12)],
-      NOW.getTime(),
+      14 * 60 + 14,
     )
     expect(
       rows.map((row) => (row.kind === 'now' ? 'now' : row.item.id)),
@@ -394,6 +413,218 @@ describe('the Today rail', () => {
       true,
       false,
     ])
+  })
+})
+
+/** `home.day` for Willow Street on 23 November: nothing on it. */
+const quietDay = (over: Record<string, unknown> = {}) => ({
+  date: '2026-11-23',
+  members: 3,
+  events: [],
+  tonight: { meal: null },
+  groceries: [],
+  setup: null,
+  ...over,
+})
+
+const event = (
+  id: string,
+  over: {
+    allDay?: boolean
+    startMinutes?: number
+    location?: string | null
+    color?: string | null
+  } = {},
+) => ({
+  id,
+  title: id,
+  allDay: false,
+  startMinutes: 9 * 60,
+  location: null,
+  color: null,
+  ...over,
+})
+
+const meal = (over: Record<string, unknown> = {}) => ({
+  id: 'meal_1',
+  title: 'Shakshuka',
+  recipeId: 'recipe_1',
+  prepMinutes: 45,
+  imageUrl: null,
+  eaters: ['Sam', 'Nora'],
+  ...over,
+})
+
+describe("the household's day (APP-1253)", () => {
+  test("today's events sit on the rail by start time, all-day ones above it", () => {
+    state.day = quietDay({
+      events: [
+        event('Bin day', { allDay: true, startMinutes: undefined }),
+        event('Dentist', {
+          startMinutes: 9 * 60 + 30,
+          location: 'Kerkstraat 4',
+          color: 'money',
+        }),
+        event('Swimming', { startMinutes: 16 * 60 }),
+      ],
+    })
+    renderInGroup(<GroupHome />, { group: HOUSEHOLD })
+
+    expect(screen.getByTestId('start-all-day').textContent).toContain('Bin day')
+    const rows = [
+      ...screen.getByTestId('start-rail').querySelectorAll('ol > li'),
+    ] as HTMLElement[]
+    expect(rows.map((row) => row.dataset.rail)).toEqual([
+      'past',
+      'now',
+      'upcoming',
+    ])
+    expect(rows[0].textContent).toContain('09:30')
+    expect(rows[0].textContent).toContain('Kerkstraat 4')
+    expect(within(rows[2]).getByRole('link').getAttribute('href')).toBe(
+      '/calendar/event/Swimming',
+    )
+    expect(screen.queryByTestId('start-quiet')).toBeNull()
+  })
+
+  test('Tonight opens the recipe, and says how long and who eats', () => {
+    state.day = quietDay({ tonight: { meal: meal() } })
+    renderInGroup(<GroupHome />, { group: HOUSEHOLD })
+
+    const tonight = screen.getByRole('region', { name: 'Tonight' })
+    const link = within(tonight).getByRole('link')
+    expect(link.getAttribute('href')).toBe('/recipes/recipe_1')
+    expect(link.textContent).toContain('Shakshuka')
+    expect(link.textContent).toContain('45 min · Sam and Nora eat')
+  })
+
+  test('a typed-in meal opens itself; everyone eating says so', () => {
+    state.day = quietDay({
+      tonight: {
+        meal: meal({
+          id: 'meal_2',
+          recipeId: null,
+          prepMinutes: null,
+          eaters: ['Sam', 'Nora', 'Test'],
+        }),
+      },
+    })
+    renderInGroup(<GroupHome />, { group: HOUSEHOLD })
+
+    const link = within(
+      screen.getByRole('region', { name: 'Tonight' }),
+    ).getByRole('link')
+    expect(link.getAttribute('href')).toBe('/meal-planner/meal/meal_2')
+    expect(link.textContent).toContain('everyone eats')
+  })
+
+  test('nothing planned offers to choose dinner in this week', () => {
+    state.day = quietDay()
+    renderInGroup(<GroupHome />, { group: HOUSEHOLD })
+
+    const tonight = screen.getByRole('region', { name: 'Tonight' })
+    expect(within(tonight).getByText('Nothing planned tonight')).toBeDefined()
+    expect(
+      within(tonight)
+        .getByRole('link', { name: 'Choose dinner' })
+        .getAttribute('href'),
+    ).toBe('/meal-planner?week=2026-11-23')
+  })
+
+  test('a week without a dinner slot has no Tonight', () => {
+    state.day = quietDay({ tonight: null })
+    renderInGroup(<GroupHome />, { group: HOUSEHOLD })
+
+    expect(screen.queryByRole('region', { name: 'Tonight' })).toBeNull()
+    expect(screen.getByTestId('start-quiet').textContent).toBe(
+      'Nothing is planned today.',
+    )
+  })
+
+  test('a quiet day says so once, under Tonight', () => {
+    state.day = quietDay()
+    renderInGroup(<GroupHome />, { group: HOUSEHOLD })
+
+    expect(screen.getByTestId('start-quiet').textContent).toBe(
+      'Nothing else is planned today.',
+    )
+    expect(screen.queryByTestId('start-rail')).toBeNull()
+  })
+
+  test('says nothing about the day until it has loaded', () => {
+    renderInGroup(<GroupHome />, { group: HOUSEHOLD })
+    expect(screen.queryByTestId('start-quiet')).toBeNull()
+  })
+
+  test('groceries are one line that opens the one list with items', () => {
+    state.day = quietDay({
+      groceries: [{ id: 'list_shop', name: 'Weekly shop', open: 7 }],
+    })
+    renderInGroup(<GroupHome />, { group: HOUSEHOLD })
+
+    const link = screen.getByRole('link', { name: /7 grocery items/ })
+    expect(link.textContent).toContain('on Weekly shop')
+    expect(link.getAttribute('href')).toBe('/groceries?list=list_shop')
+    expect(screen.queryByTestId('start-quiet')).toBeNull()
+  })
+
+  test('over several lists, groceries opens Groceries itself', () => {
+    state.day = quietDay({
+      groceries: [
+        { id: 'list_shop', name: 'Weekly shop', open: 7 },
+        { id: 'list_market', name: 'Market', open: 2 },
+      ],
+    })
+    renderInGroup(<GroupHome />, { group: HOUSEHOLD })
+
+    const link = screen.getByRole('link', { name: /9 grocery items/ })
+    expect(link.textContent).toContain('on 2 lists')
+    expect(link.getAttribute('href')).toBe('/groceries')
+  })
+
+  test("a new Group's setup card ticks off its steps and can be hidden", () => {
+    state.day = quietDay({
+      setup: { invite: true, dinner: false, calendar: false },
+    })
+    renderInGroup(<GroupHome />, { group: HOUSEHOLD })
+
+    const card = screen.getByTestId('start-setup')
+    expect(within(card).getByText('Set up Willow Street')).toBeDefined()
+    expect(within(card).getByText('1 of 3 done')).toBeDefined()
+    // A done step is no longer a link; an open one goes where it is done.
+    expect(
+      within(card).queryByRole('link', { name: /Invite someone/ }),
+    ).toBeNull()
+    expect(
+      within(card)
+        .getByRole('link', { name: /Plan the first dinner/ })
+        .getAttribute('href'),
+    ).toBe('/meal-planner?week=2026-11-23')
+    expect(
+      within(card)
+        .getByRole('link', { name: /Add a calendar/ })
+        .getAttribute('href'),
+    ).toBe('/calendar')
+
+    fireEvent.click(
+      within(card).getByRole('button', {
+        name: 'Hide setting up Willow Street',
+      }),
+    )
+    expect(state.writes).toEqual([
+      { name: 'home:hideSetup', args: { groupSlug: HOUSEHOLD.slug } },
+    ])
+  })
+
+  test('the invite step opens the Group settings, where the invite link is', () => {
+    state.day = quietDay({
+      setup: { invite: false, dinner: false, calendar: false },
+    })
+    renderInGroup(<GroupHome />, { group: HOUSEHOLD })
+
+    expect(
+      screen.getByRole('link', { name: /Invite someone/ }).getAttribute('href'),
+    ).toBe('/group-settings')
   })
 })
 

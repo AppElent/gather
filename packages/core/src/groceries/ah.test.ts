@@ -11,10 +11,13 @@ import {
   ahListPatchRequest,
   ahProductLinks,
   ahShoppingItem,
+  clearAhList,
   exchangeAhCode,
+  loadAhList,
   parseAhCallback,
   pushToAh,
   rankAhProducts,
+  readAhList,
   readAhProducts,
   readAhToken,
   searchAhProducts,
@@ -394,6 +397,160 @@ describe('pushToAh', () => {
       kind: 'done',
       sent: 1,
     })
+  })
+})
+
+/** AH's own read shape, which is not the shape it takes. */
+const line = (description: string, over: Record<string, unknown> = {}) => ({
+  listItemId: 0,
+  strikedthrough: false,
+  quantity: 1,
+  description,
+  type: 'SHOPPABLE',
+  originCode: 'TXT',
+  ...over,
+})
+const listAnswer = (...lines: unknown[]): AhResponse => ({
+  status: 200,
+  body: { id: 'list-1', items: lines },
+})
+
+describe('readAhList', () => {
+  test('text, products and ticked lines', () => {
+    expect(
+      readAhList({
+        items: [
+          line('melk'),
+          line('AH Kaas', { productId: 12, strikedthrough: true }),
+          line('', { productId: 13 }),
+        ],
+      }),
+    ).toEqual([
+      { description: 'melk', checked: false },
+      { description: 'AH Kaas', productId: 12, checked: true },
+      { description: '', productId: 13, checked: false },
+    ])
+    expect(readAhList({ items: [] })).toEqual([])
+  })
+
+  test.each([
+    null,
+    '<html>',
+    {},
+    { items: {} },
+    // A line AH could not be told to remove: the count would be a lie.
+    { items: [line('melk'), line('')] },
+    { items: [null] },
+  ])('%j is no list', (body) => {
+    expect(readAhList(body)).toBeNull()
+  })
+})
+
+describe('loadAhList and clearAhList', () => {
+  const options = (ah: ReturnType<typeof mockAh>, sessions: AhSession[] = []) => ({
+    session: SESSION,
+    installationId: 'install-1',
+    transport: ah.transport,
+    now: () => NOW,
+    onSession: (next: AhSession) => {
+      sessions.push(next)
+    },
+  })
+  const entries = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      description: `old ${index}`,
+      checked: false,
+    }))
+  const bodies = (ah: ReturnType<typeof mockAh>) =>
+    ah.seen
+      .filter((request) => request.method === 'PATCH')
+      .map((request) => JSON.parse(request.body ?? '').items)
+
+  test('reads the list with the login, and without a body', async () => {
+    const ah = mockAh([listAnswer(line('melk'))])
+    await expect(loadAhList(options(ah))).resolves.toEqual({
+      kind: 'ok',
+      entries: [{ description: 'melk', checked: false }],
+    })
+    expect(ah.seen[0]).toMatchObject({
+      method: 'GET',
+      url: 'https://api.ah.nl/mobile-services/shoppinglist/v2/items',
+      headers: { Authorization: 'Bearer access-1' },
+    })
+    expect(ah.seen[0]?.body).toBeUndefined()
+  })
+
+  test('an answer that is not a list is a failure, not an empty list', async () => {
+    const ah = mockAh([{ status: 200, body: '<html>' }])
+    await expect(loadAhList(options(ah))).resolves.toEqual({ kind: 'failed' })
+  })
+
+  test('removes with quantity 0, in the write shape, and checks', async () => {
+    const ah = mockAh([ok, listAnswer(line('added meanwhile'))])
+    await expect(
+      clearAhList({
+        ...options(ah),
+        entries: [
+          { description: 'melk', checked: false },
+          { description: 'AH Kaas', productId: 12, checked: true },
+        ],
+      }),
+    ).resolves.toEqual({ kind: 'done' })
+    expect(bodies(ah)).toEqual([
+      [
+        {
+          description: 'melk',
+          quantity: 0,
+          type: 'SHOPPABLE',
+          originCode: 'PRD',
+          strikeThrough: false,
+        },
+        {
+          productId: 12,
+          description: 'AH Kaas',
+          quantity: 0,
+          type: 'SHOPPABLE',
+          originCode: 'PRD',
+          strikeThrough: true,
+        },
+      ],
+    ])
+  })
+
+  test('in batches of 25, stopping at the first AH does not take', async () => {
+    const ah = mockAh([ok, { status: 503, body: null }])
+    await expect(
+      clearAhList({ ...options(ah), entries: entries(60) }),
+    ).resolves.toEqual({ kind: 'failed' })
+    expect(bodies(ah).map((items) => items.length)).toEqual([25, 25])
+  })
+
+  test('AH says yes but a line is still there: not emptied', async () => {
+    const ah = mockAh([ok, listAnswer(line('old 1'))])
+    await expect(
+      clearAhList({ ...options(ah), entries: entries(2) }),
+    ).resolves.toEqual({ kind: 'failed' })
+  })
+
+  test('a 401 refreshes once and repeats the same removal', async () => {
+    const sessions: AhSession[] = []
+    const ah = mockAh([{ status: 401, body: {} }, tokenAnswer, ok, listAnswer()])
+    await expect(
+      clearAhList({ ...options(ah, sessions), entries: entries(2) }),
+    ).resolves.toEqual({ kind: 'done' })
+    expect(bodies(ah)[0]).toEqual(bodies(ah)[1])
+    expect(ah.seen[2]?.headers.Authorization).toBe('Bearer access-2')
+    expect(sessions).toHaveLength(1)
+  })
+
+  test('a 401 after the refresh asks for a new login', async () => {
+    const refused: AhResponse = { status: 401, body: {} }
+    await expect(
+      clearAhList({
+        ...options(mockAh([refused, tokenAnswer, refused])),
+        entries: entries(1),
+      }),
+    ).resolves.toEqual({ kind: 'login' })
   })
 })
 

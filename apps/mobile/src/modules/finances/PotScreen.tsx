@@ -1,6 +1,6 @@
 /**
- * One pot: what the Member is owed or owes, everyone's balance, and the
- * expenses by date (APP-324).
+ * One pot: what the Member is owed or owes, everyone's balance, where the
+ * money went (APP-1254), and the expenses by date (APP-324).
  *
  * Balances are read live from the server, which works them out from the
  * frozen split of every expense and the settlements; the screen never sums
@@ -9,6 +9,12 @@
  */
 
 import { dayIn } from '@gather/core/civil-date'
+import {
+  byDate,
+  type PotCategory,
+  spendMonthsShown,
+  splitHow,
+} from '@gather/core/finance'
 import { useMutation } from 'convex/react'
 import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
@@ -21,11 +27,10 @@ import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { useGroup } from '../../group/GroupProvider'
 import { fmt, plural, useI18n } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
-import { TYPE } from '../../theme/tokens'
+import { TABULAR, TYPE } from '../../theme/tokens'
 import { moduleHref } from '../moduleDestination'
 import { FINANCE_ICONS, POT_CATEGORY_ICONS } from './icons'
 import { BalanceRow } from './potUi'
-import { byDate, splitHow } from './potView'
 import {
   AddRow,
   Card,
@@ -224,6 +229,8 @@ export function PotScreen({ potId }: { potId: Id<'expensePots'> }) {
           </>
         ) : null}
 
+        {pot.expenses.length > 0 ? <WhereItWent spend={pot.spend} /> : null}
+
         <Section title={words.expensesHead} />
         {pot.expenses.length === 0 ? (
           <Notice>{words.noExpenses}</Notice>
@@ -307,6 +314,129 @@ export function PotScreen({ potId }: { potId: Id<'expensePots'> }) {
         />
       ) : null}
     </>
+  )
+}
+
+/**
+ * "Where it went": the pot's spend per category, largest first, and per
+ * month, newest first, each a row with a bar scaled to the largest. Months
+ * only when the expenses span more than one; the newest six, then "Show all".
+ * The server counts expenses only, never settlements.
+ */
+function WhereItWent({
+  spend,
+}: {
+  spend: {
+    categories: { key: PotCategory; cents: number }[]
+    months: { key: string; cents: number }[]
+  }
+}) {
+  const tokens = useMoneyTokens()
+  const { format, text } = useFinances()
+  const words = text.pots.where
+  const [allMonths, setAllMonths] = useState(false)
+  const largestCategory = Math.max(0, ...spend.categories.map((c) => c.cents))
+  const months = spendMonthsShown(spend.months, allMonths)
+
+  return (
+    <>
+      <Section title={words.title} />
+      <Card>
+        <View style={styles.where}>
+          <Text style={[styles.whereHead, { color: tokens.muted }]}>
+            {words.byCategory}
+          </Text>
+          {spend.categories.map((category) => (
+            <SpendRow
+              key={category.key}
+              icon={category.key}
+              label={text.pots.categories[category.key]}
+              amount={format.money(category.cents)}
+              cents={category.cents}
+              largestCents={largestCategory}
+            />
+          ))}
+          {spend.months.length > 0 ? (
+            <>
+              <View
+                style={[styles.rule, { backgroundColor: tokens.hair }]}
+              />
+              <Text style={[styles.whereHead, { color: tokens.muted }]}>
+                {words.byMonth}
+              </Text>
+              {months.shown.map((month) => (
+                <SpendRow
+                  key={month.key}
+                  label={format.month(`${month.key}-01`)}
+                  amount={format.money(month.cents)}
+                  cents={month.cents}
+                  largestCents={months.largestCents}
+                />
+              ))}
+              {months.total !== null ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: allMonths }}
+                  onPress={() => setAllMonths((shown) => !shown)}
+                  hitSlop={12}
+                  testID="pot-where-months"
+                  style={styles.moreMonths}
+                >
+                  <Text style={[styles.moreLabel, { color: tokens.accentText }]}>
+                    {allMonths
+                      ? words.fewerMonths
+                      : fmt(words.allMonths, { count: months.total })}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </>
+          ) : null}
+        </View>
+      </Card>
+      <Notice>{words.foot}</Notice>
+    </>
+  )
+}
+
+/** One bar of "Where it went", read as one element: "Groceries, € 126,40". */
+function SpendRow({
+  icon,
+  label,
+  amount,
+  cents,
+  largestCents,
+}: {
+  icon?: PotCategory
+  label: string
+  amount: string
+  cents: number
+  largestCents: number
+}) {
+  const tokens = useMoneyTokens()
+  const Icon = icon ? POT_CATEGORY_ICONS[icon] : null
+  const share = largestCents > 0 ? cents / largestCents : 0
+  // Never thinner than a sliver, so a small amount still shows a bar.
+  const width = `${Math.max(2, Math.round(share * 100))}%` as const
+  return (
+    <View accessible accessibilityLabel={`${label}, ${amount}`}>
+      <View style={styles.spendLine}>
+        {Icon ? (
+          <Icon size={16} color={tokens.muted} accessibilityElementsHidden />
+        ) : null}
+        <Text style={[styles.spendLabel, { color: tokens.ink }]}>{label}</Text>
+        <Text style={[styles.spendAmount, { color: tokens.ink }]}>
+          {amount}
+        </Text>
+      </View>
+      <View style={[styles.spendTrack, { backgroundColor: tokens.surface2 }]}>
+        <View
+          style={[
+            styles.spendFill,
+            { width, backgroundColor: tokens.accentText },
+          ]}
+        />
+      </View>
+    </View>
   )
 }
 
@@ -406,4 +536,14 @@ const styles = StyleSheet.create({
   heroButton: { marginTop: 12 },
   day: { gap: 6, marginBottom: 6 },
   date: { ...TYPE.footnoteStrong, paddingHorizontal: 4 },
+  where: { paddingTop: 14, paddingBottom: 16, gap: 12 },
+  whereHead: { ...TYPE.footnoteStrong },
+  rule: { height: StyleSheet.hairlineWidth, marginVertical: 2 },
+  spendLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  spendLabel: { ...TYPE.subhead, flex: 1 },
+  spendAmount: { ...TYPE.subhead, ...TABULAR, fontWeight: '600' },
+  spendTrack: { height: 8, borderRadius: 4, marginTop: 5, overflow: 'hidden' },
+  spendFill: { height: '100%', borderRadius: 4 },
+  moreMonths: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
+  moreLabel: { ...TYPE.subhead, fontWeight: '600' },
 })

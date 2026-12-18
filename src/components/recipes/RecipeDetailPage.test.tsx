@@ -16,18 +16,20 @@ const removeResult = vi.hoisted(() => ({ error: null as unknown }))
 const calls = vi.hoisted(() => ({ value: [] as Array<[string, unknown]> }))
 const navigated = vi.hoisted(() => ({ value: [] as unknown[] }))
 
-const RECIPE = {
+const BASE = {
   _id: 'rec_1',
   title: 'Stamppot',
   canEdit: true,
   ingredients: ['Potatoes'],
   steps: ['Mash'],
-  imageUrl: null,
+  tags: [] as string[],
+  imageUrl: null as string | null,
   sharedGroups: [],
 }
+const shown = vi.hoisted(() => ({ recipe: {} as Record<string, unknown> }))
 
 vi.mock('convex/react', () => ({
-  useQuery: (name: string) => (name === 'recipes:get' ? RECIPE : undefined),
+  useQuery: (name: string) => (name === 'recipes:get' ? shown.recipe : undefined),
   useMutation: (name: string) => async (args: unknown) => {
     calls.value.push([name, args])
     if (name === 'recipes:remove' && removeResult.error) throw removeResult.error
@@ -48,7 +50,9 @@ vi.mock('../../../convex/_generated/api', () => ({
 }))
 
 // Sharing has its own queries and its own tests.
-vi.mock('./RecipeSharingPanel', () => ({ RecipeSharingPanel: () => null }))
+vi.mock('./RecipeSharingPanel', () => ({
+  RecipeSharingPanel: () => <p>sharing panel</p>,
+}))
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => async (link: unknown) => {
@@ -65,6 +69,7 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 beforeEach(() => {
+  shown.recipe = { ...BASE }
   removeResult.error = null
   calls.value = []
   navigated.value = []
@@ -72,7 +77,8 @@ beforeEach(() => {
 
 function openDelete() {
   renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
-  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Actions for Stamppot' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
   return screen.getByRole('dialog')
 }
 
@@ -114,5 +120,56 @@ describe('deleting a recipe', () => {
       'Recipe not found',
     )
     expect(navigated.value).toEqual([])
+  })
+})
+
+describe('reading a recipe (APP-1258)', () => {
+  test('cooking comes first: facts, ingredients, steps, nutrition, then about', () => {
+    shown.recipe = {
+      ...BASE,
+      prepMinutes: 90,
+      servings: 4,
+      tags: ['winter'],
+      description: 'Grandma made it on Sundays.',
+      addedByName: 'Sanne',
+      sourceUrl: 'https://www.smulweb.nl/stamppot',
+      nutrition: { calories: 320 },
+    }
+    const { container } = renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+
+    expect(screen.getByTestId('recipe-facts').textContent).toBe(
+      '1 h 30 min4 servingswinter',
+    )
+    const text = container.textContent ?? ''
+    const order = [
+      '1 h 30 min',
+      'Potatoes',
+      'Mash',
+      '320 kcal per serving',
+      'About this recipe',
+      'Grandma made it on Sundays.',
+      'smulweb.nl',
+    ].map((part) => text.indexOf(part))
+    expect(order.every((at) => at >= 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+  })
+
+  test('move or share opens the sharing panel in a dialog', () => {
+    renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+    expect(screen.queryByText('sharing panel')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Stamppot' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move or share…' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Move or share' })
+    expect(within(dialog).getByText('sharing panel')).toBeInTheDocument()
+  })
+
+  test('a recipe shared in to read offers no menu and no Edit', () => {
+    shown.recipe = { ...BASE, canEdit: false }
+    renderInGroup(<RecipeDetailPage recipeId="rec_1" />)
+
+    expect(screen.queryByRole('button', { name: 'Actions for Stamppot' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull()
   })
 })

@@ -8,6 +8,10 @@
  * paste-the-link fallback (4b); then pending (7a), done (7b) or failed (8),
  * where AH's own link and a copy as text are the ways that need no push.
  *
+ * What is already on Mijn lijst stays, unless the Member chose to empty it
+ * first (APP-1190): then the sheet reads it, asks again with the count, and
+ * sends only once AH has removed it.
+ *
  * Gather's items do not change. The AH login stays on this phone
  * (`ah-session-store.ts`), and a refusal never deletes it.
  */
@@ -15,8 +19,11 @@ import { useAuth } from '@clerk/expo'
 import type { GroceryAisle } from '@gather/core/groceries'
 import {
   AH_LIST_URL,
+  type AhCallOptions,
+  type AhListEntry,
   type AhListItem,
-  type AhPushResult,
+  clearAhList,
+  loadAhList,
   pushToAh,
 } from '@gather/core/grocery-ah'
 import { useConvexConnectionState } from 'convex/react'
@@ -31,6 +38,7 @@ import {
 } from 'react-native'
 
 import { NativeSheet } from '../../components/NativeSheet'
+import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { haptics } from '../../feedback/haptics'
 import { fmt, plural, useI18n } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
@@ -46,7 +54,12 @@ import { type AhLastPush, writeAhLastPush } from './ah-last-push'
 import { AhExplain, AhPaste, NotAnAhFeature, useAhLogin } from './ah-login'
 import { AhProductPicker, SheetBack } from './ah-product-picker'
 import { useAhProducts } from './ah-products'
-import { AhReview, type AhReviewItem } from './ah-review'
+import {
+  type AhExisting,
+  type AhPushing,
+  AhReview,
+  type AhReviewItem,
+} from './ah-review'
 import {
   ahInstallationId,
   loadAhSession,
@@ -69,9 +82,10 @@ type Page =
   | { kind: 'paste'; from: Page }
   | { kind: 'review' }
   | { kind: 'pick'; item: NaarAhItem }
-  | { kind: 'pushing'; sent: number; count: number }
+  | ({ kind: 'pushing' } & AhPushing)
   | { kind: 'done'; count: number }
-  | { kind: 'failed'; result: Exclude<AhPushResult, { kind: 'done' }> }
+  /** `login`: AH wants a new login. `emptying`: it stopped before the push. */
+  | { kind: 'failed'; login: boolean; emptying: boolean }
 
 /** The tall sheet, as a share of the screen. */
 const LARGE = 0.92
@@ -114,6 +128,11 @@ export function NaarAhSheet({
   // only these, so the batches AH already took are not sent twice.
   const [rest, setRest] = useState<ReadonlySet<string> | null>(null)
   const taken = useRef(0)
+  const [existing, setExisting] = useState<AhExisting>('keep')
+  // How many lines this sheet took off Mijn lijst. Once it did, or once part
+  // of the list went, it never empties again: that would remove what it sent.
+  const [emptied, setEmptied] = useState<number | null>(null)
+  const canEmpty = emptied === null && taken.current === 0
 
   const { loaded, productOf } = useAhProducts(items.map((item) => item.title))
   const toSend: AhReviewItem[] = items
@@ -154,58 +173,154 @@ export function NaarAhSheet({
     },
   })
 
-  const push = async () => {
-    if (!session || busy.current || toSend.length === 0) return
+  /**
+   * One run against AH: one at a time, and nothing more goes to AH or to the
+   * Keychain once the sheet is gone or the account changed. `work` may return
+   * what comes next, which starts once this run is over.
+   */
+  const run = async (
+    from: StoredAhSession,
+    start: AhPushing,
+    work: (
+      ah: AhCallOptions,
+      live: () => boolean,
+      latest: () => StoredAhSession,
+    ) => Promise<(() => void) | undefined>,
+    onThrow: () => void,
+  ) => {
+    if (busy.current) return
     busy.current = true
     const at = epoch.current
     const live = () => at === epoch.current
-    const sending = toSend
-    const count = sending.length
-    const failed = (result: Exclude<AhPushResult, { kind: 'done' }>) => {
-      taken.current += result.sent
-      setRest(new Set(sending.slice(result.sent).map((item) => item.id)))
-      haptics.actionFailed()
-      setPage({ kind: 'failed', result })
-    }
-    setPage({ kind: 'pushing', sent: 0, count })
+    let latest = from
+    let next: (() => void) | undefined
+    setPage({ kind: 'pushing', ...start })
     try {
       const installationId = await ahInstallationId()
-      const result = await pushToAh({
-        items: sending,
-        session,
-        installationId,
-        // Nothing more goes to AH once the sheet is gone.
-        transport: (request) =>
-          live() ? fetchAh(request) : Promise.resolve({ status: 'offline' as const }),
-        now: Date.now,
-        hosts: ahHosts(),
-        onSession: async (next) => {
-          if (!live()) return
-          const stored = { ...session, ...next }
-          setSession(stored)
-          await saveAhSession(stored)
+      next = await work(
+        {
+          session: from,
+          installationId,
+          transport: (request) =>
+            live()
+              ? fetchAh(request)
+              : Promise.resolve({ status: 'offline' as const }),
+          now: Date.now,
+          hosts: ahHosts(),
+          onSession: async (session) => {
+            if (!live()) return
+            latest = { ...latest, ...session }
+            setSession(latest)
+            await saveAhSession(latest)
+          },
         },
-        onProgress: (sent) => {
-          if (live()) setPage({ kind: 'pushing', sent, count })
-        },
-      })
-      if (!live()) return
-      if (result.kind !== 'done') {
-        failed(result)
-        return
-      }
-      const pushed = { at: Date.now(), count: taken.current + result.sent }
-      taken.current = 0
-      setRest(null)
-      writeAhLastPush(listId, pushed)
-      onPushed(pushed)
-      haptics.itemSaved()
-      setPage({ kind: 'done', count: pushed.count })
+        live,
+        () => latest,
+      )
     } catch {
-      if (live()) failed({ kind: 'failed', sent: 0, rest: [...sending] })
+      if (live()) onThrow()
     } finally {
       busy.current = false
     }
+    next?.()
+  }
+
+  const failed = (login: boolean, emptying: boolean) => {
+    haptics.actionFailed()
+    setPage({ kind: 'failed', login, emptying })
+  }
+
+  /** Sends the items, after taking `entries` off Mijn lijst. */
+  const send = (
+    from: StoredAhSession,
+    sending: readonly AhReviewItem[],
+    entries: readonly AhListEntry[] | null,
+  ) => {
+    const count = sending.length
+    let emptying = entries !== null && entries.length > 0
+    const pushFailed = (login: boolean, sent: number) => {
+      taken.current += sent
+      setRest(new Set(sending.slice(sent).map((item) => item.id)))
+      failed(login, false)
+    }
+    return run(
+      from,
+      { step: emptying ? 'emptying' : 'sending', sent: 0, count },
+      async (ah, live, latest) => {
+        if (entries && emptying) {
+          const cleared = await clearAhList({ ...ah, entries })
+          if (!live()) return
+          if (cleared.kind !== 'done') {
+            failed(cleared.kind === 'login', true)
+            return
+          }
+          emptying = false
+          setEmptied(entries.length)
+          setPage({ kind: 'pushing', step: 'sending', sent: 0, count })
+        }
+        const result = await pushToAh({
+          ...ah,
+          // Emptying may have rotated the token.
+          session: latest(),
+          items: sending,
+          onProgress: (sent) => {
+            if (live()) setPage({ kind: 'pushing', step: 'sending', sent, count })
+          },
+        })
+        if (!live()) return
+        if (result.kind !== 'done') {
+          pushFailed(result.kind === 'login', result.sent)
+          return
+        }
+        const pushed = { at: Date.now(), count: taken.current + result.sent }
+        taken.current = 0
+        setRest(null)
+        writeAhLastPush(listId, pushed)
+        onPushed(pushed)
+        haptics.itemSaved()
+        setPage({ kind: 'done', count: pushed.count })
+      },
+      () => (emptying ? failed(false, true) : pushFailed(false, 0)),
+    )
+  }
+
+  const push = () => {
+    if (!session || toSend.length === 0) return
+    const sending = toSend
+    if (existing === 'keep' || !canEmpty) {
+      void send(session, sending, null)
+      return
+    }
+    void run(
+      session,
+      { step: 'reading', sent: 0, count: sending.length },
+      async (ah, live, latest) => {
+        const list = await loadAhList(ah)
+        if (!live()) return
+        if (list.kind !== 'ok') {
+          failed(list.kind === 'login', true)
+          return
+        }
+        const { entries } = list
+        const proceed = () => {
+          if (live()) void send(latest(), sending, entries)
+        }
+        if (entries.length === 0) {
+          // Nothing to lose, so nothing to ask.
+          return proceed
+        }
+        setPage({ kind: 'review' })
+        return () =>
+          confirmDestructive({
+            title: words.emptyTitle,
+            message: plural(locale, entries.length, words.emptyBody),
+            confirm: words.emptyConfirm,
+            cancel: t.common.actions.cancel,
+            onConfirm: proceed,
+          })
+      },
+      () => failed(false, true),
+    )
   }
 
   const onCopied = (message: string) => toast.show({ message })
@@ -346,7 +461,12 @@ export function NaarAhSheet({
               {plural(locale, page.count, words.doneTitle)}
             </Text>
             <Text style={[TYPE.subhead, styles.center, { color: tokens.muted }]}>
-              {words.doneBody}
+              {words.doneBody}{' '}
+              {existing === 'keep'
+                ? words.doneKept
+                : emptied
+                  ? plural(locale, emptied, words.doneEmptied)
+                  : null}
             </Text>
           </View>
           {large ? actions : null}
@@ -357,7 +477,7 @@ export function NaarAhSheet({
   }
 
   if (page.kind === 'failed') {
-    const { result } = page
+    const { login: relogin, emptying } = page
     return (
       <NativeSheet
         title={words.push}
@@ -379,7 +499,7 @@ export function NaarAhSheet({
                 accessibilityRole="alert"
                 style={[TYPE.bodyStrong, { color: tokens.ink }]}
               >
-                {words.failTitle}
+                {emptying ? words.emptyFailTitle : words.failTitle}
               </Text>
               {taken.current > 0 ? (
                 <Text
@@ -388,13 +508,21 @@ export function NaarAhSheet({
                 >
                   {fmt(words.partial, {
                     done: taken.current,
-                    count: taken.current + result.rest.length,
+                    count: taken.current + toSend.length,
                   })}
                 </Text>
               ) : null}
               <Text style={[TYPE.subhead, { color: tokens.muted }]}>
-                {words.failBody}
+                {emptying ? words.emptyFailBody : words.failBody}
               </Text>
+              {emptied ? (
+                <Text
+                  testID="ah-emptied"
+                  style={[TYPE.subhead, { color: tokens.muted }]}
+                >
+                  {plural(locale, emptied, words.doneEmptied)}
+                </Text>
+              ) : null}
             </View>
           </View>
           {toSend.length > 0 ? (
@@ -412,7 +540,7 @@ export function NaarAhSheet({
                 chevron
                 onPress={() => setPage({ kind: 'review' })}
               />
-              {result.kind === 'login' ? (
+              {relogin ? (
                 <InsetRow
                   testID="ah-relogin"
                   title={words.relogin}
@@ -444,10 +572,18 @@ export function NaarAhSheet({
         items={toSend}
         loaded={loaded}
         online={online}
+        // Still there while the run that empties goes on.
+        existing={canEmpty || rest === null ? existing : null}
+        onExisting={(next) => {
+          // VoiceOver still reaches the choice under `pointerEvents: none`.
+          if (pushing) return
+          if (next !== existing) haptics.selectionChanged()
+          setExisting(next)
+        }}
         pushing={pushing}
         scrolled={scrolled}
         onPick={(item) => setPage({ kind: 'pick', item })}
-        onPush={() => void push()}
+        onPush={push}
         onCopied={onCopied}
       />
       {toast.toast}

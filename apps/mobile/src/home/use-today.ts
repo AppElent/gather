@@ -5,13 +5,15 @@
  * - local task lists and their tasks (`taskLists.list`, `tasks.listByList`),
  * - each child and today's entries (`babies.list`, `babyEvents.listByBaby`
  *   from midnight),
- * - the Group's Members (`groups.members`), for the count under the title.
+ * - the Group's Members (`groups.members`), for the count under the title,
+ * - the household's day (`home.day`): today's events, Tonight, open groceries
+ *   and a new Group's setup steps (APP-1253).
  *
  * The Pins are not here: on the phone they are the device's own list
  * (ADR-0033), read through `useModuleArrangement`.
  */
 
-import { clockIn, dayStartIn } from '@gather/core/civil-date'
+import { clockIn, dayStartIn, todayIn } from '@gather/core/civil-date'
 import {
   dueTodayTasks,
   overdueTasks,
@@ -37,6 +39,9 @@ export function useToday() {
   const tasks = useLocalTaskState()
   const members = useQuery(api.groups.members, { slug: group.slug })
   const children = useQuery(api.babies.list, { groupSlug: group.slug })
+  // The Group's day by the minute clock, so it turns over at midnight.
+  const date = todayIn(group.timeZone, now)
+  const day = useQuery(api.home.day, { groupSlug: group.slug, date })
 
   // One subscription per child, from midnight. The request object only
   // changes with the children or the day, so `useQueries` keeps them open.
@@ -83,5 +88,7 @@ export function useToday() {
     lists: tasks.lists,
     tasks: tasks.tasks,
     rail,
+    /** `home.day`: `undefined` while loading. */
+    day,
   }
 }

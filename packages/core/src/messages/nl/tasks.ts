@@ -716,6 +716,21 @@ export const tasks = {
         other:
           '{count} items naar Mijn lijst · {products} met product · {texts} als tekst',
       },
+      existing: 'Al op Mijn lijst',
+      existingKeep: 'Bestaande items houden',
+      existingEmpty: 'Mijn lijst eerst leegmaken',
+      reading: 'Mijn lijst bekijken…',
+      emptying: 'Mijn lijst leegmaken…',
+      emptyTitle: 'Mijn lijst leegmaken?',
+      emptyBody: {
+        one: '{count} item op Mijn lijst wordt verwijderd. Dit kan niet ongedaan worden gemaakt.',
+        other:
+          '{count} items op Mijn lijst worden verwijderd. Dit kan niet ongedaan worden gemaakt.',
+      },
+      emptyConfirm: 'Leegmaken en sturen',
+      emptyFailTitle: 'Mijn lijst leegmaken is niet gelukt.',
+      emptyFailBody:
+        'Er is niets gestuurd. Kijk in de AH-app wat er nog op Mijn lijst staat. Je lijst in Gather is niet veranderd.',
       asText: 'Als tekst',
       pickProduct: 'Kies product',
       rowLabel: '{name}, aantal {quantity}, {product}',
@@ -728,7 +743,12 @@ export const tasks = {
         other: '{count} items staan op Mijn lijst',
       },
       doneBody:
-        'Scan in de winkel je Bonuskaart; de handscanner laadt Mijn lijst. Wat er al op Mijn lijst stond, is gebleven.',
+        'Scan in de winkel je Bonuskaart; de handscanner laadt Mijn lijst.',
+      doneKept: 'Wat er al op Mijn lijst stond, is gebleven.',
+      doneEmptied: {
+        one: '{count} item is eerst van Mijn lijst verwijderd.',
+        other: '{count} items zijn eerst van Mijn lijst verwijderd.',
+      },
       openApp: 'Open de AH-app',
       failTitle: 'AH nam de lijst niet aan.',
       failBody:

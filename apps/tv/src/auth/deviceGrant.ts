@@ -49,9 +49,15 @@ export type GrantConfig = {
   now: () => number
 }
 
+/**
+ * No cookies: React Native would send back the one Cloudflare sets, and Clerk's
+ * development instance refuses a request that carries it (401
+ * `dev_browser_unauthenticated`).
+ */
 function form(body: Record<string, string>): RequestInit {
   return {
     method: 'POST',
+    credentials: 'omit',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(body).toString(),
   }

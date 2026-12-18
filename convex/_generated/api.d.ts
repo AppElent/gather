@@ -41,6 +41,7 @@ import type * as groceryRetailerProducts from "../groceryRetailerProducts.js";
 import type * as groceryStaples from "../groceryStaples.js";
 import type * as groups from "../groups.js";
 import type * as holdings from "../holdings.js";
+import type * as home from "../home.js";
 import type * as houses from "../houses.js";
 import type * as http from "../http.js";
 import type * as integrations from "../integrations.js";
@@ -226,6 +227,7 @@ declare const fullApi: ApiFromModules<{
   groceryStaples: typeof groceryStaples;
   groups: typeof groups;
   holdings: typeof holdings;
+  home: typeof home;
   houses: typeof houses;
   http: typeof http;
   integrations: typeof integrations;

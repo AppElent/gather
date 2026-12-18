@@ -85,7 +85,7 @@ function reactNative(name: string) {
 }
 
 test('the phone resolves stock react-native', () => {
-  expect(reactNative('apps/mobile')).toEqual(['0.88.1', '0.88.1'])
+  expect(reactNative('apps/mobile')).toEqual(['0.88.2', '0.88.2'])
   expect(importer('apps/mobile')).not.toContain('react-native-tvos')
 })
 
@@ -150,6 +150,11 @@ test('the TV app resolves the tvOS fork', () => {
     'npm:react-native-tvos@0.88.1-0',
     'react-native-tvos@0.88.1-0',
   ])
+})
+
+test("nothing the TV app depends on, directly or transitively, resolves the phone's react-native", () => {
+  const stock = [...closure(lockfile, 'apps/tv')].filter(([id]) => id.startsWith('react-native@'))
+  expect(stock.map(([, trail]) => trail.join(' > '))).toEqual([])
 })
 
 test.each(['production', 'preview', 'development'])(

@@ -21,7 +21,9 @@ import { webPins } from '../../lib/webPins'
  *   from midnight),
  * - the Group's Members, for the count under the title,
  * - the Member's Pins in this Group (`users.myPins`). On the web they are the
- *   account's; the phone keeps its own (ADR-0033).
+ *   account's; the phone keeps its own (ADR-0033),
+ * - the household's day (`home.day`): today's events, Tonight, open groceries
+ *   and a new Group's setup steps (APP-1253).
  *
  * Which tasks are overdue or due today, and which entries go on the rail, is
  * decided by `@gather/core/home-today`, the same rules the phone runs.
@@ -76,6 +78,8 @@ export function useStartDay(groupSlug: string, timeZone: string | undefined) {
 
   const members = useQuery(api.groups.members, { slug: groupSlug })
   const pins = useQuery(api.users.myPins, { groupSlug })
+  // The household's day (APP-1253): events, Tonight, groceries, setup.
+  const day = useQuery(api.home.day, { groupSlug, date: today })
 
   const tasks = useMemo(
     () =>
@@ -114,6 +118,8 @@ export function useStartDay(groupSlug: string, timeZone: string | undefined) {
     railNow,
     /** `undefined` until Convex answers, so the section does not flash. */
     pinned: pins === undefined ? undefined : webPins(pins ?? undefined),
+    /** `home.day`: `undefined` while loading. */
+    day,
   }
 }
 

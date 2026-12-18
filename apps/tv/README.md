@@ -53,6 +53,11 @@ A dependency here can move the phone's runtime fingerprint and cut installed
 iPhone apps off over-the-air updates. Compare
 `node apps/mobile/scripts/fingerprint.mjs` before and after, and read ADR-0052.
 
+`metro.config.js` points `react-native` at the fork; without it Metro bundles the
+phone's copy and the remote selects nothing (APP-1761).
+`scripts/tv-bundle.test.ts` builds the production bundle and fails when it holds
+the phone's `react-native` or two copies of any package.
+
 Known limits on `react-native-tvos` 0.88 (APP-642): `react-native-svg` fails
 `pod install`, `useTVEventHandler` throws, `hasTVPreferredFocus` does not set the
 initial focus, `Pressable` needs `focusable`, and its `focused` style state does

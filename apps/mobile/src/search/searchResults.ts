@@ -34,6 +34,8 @@ export type QueryResult = {
   done?: boolean
   createdBy?: string
   creationTime: number
+  /** A recipe's photo address (APP-1258). */
+  imageUrl?: string
 }
 
 function clock(value?: number) {

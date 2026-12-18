@@ -354,16 +354,27 @@ export const disconnect = mutation({
       args.kind ?? 'homeAssistant',
     )
     if (!source) throw new ConvexError(energyRefusal('notFound'))
-    await cancelImports(ctx, source._id)
-    await ctx.db.patch(source._id, {
-      secret: undefined,
-      status: 'needsReconnect',
-      lastError: energySourceProblemValue('disconnected'),
-    })
-    await reconcileManualChannels(ctx, site._id)
+    await disconnectSource(ctx, source)
     return null
   },
 })
+
+/**
+ * Forget a connected source's credentials: its imports stop, and an admin is
+ * asked to connect it again. Its channels and what was read stay.
+ */
+export async function disconnectSource(
+  ctx: MutationCtx,
+  source: Doc<'energySources'>,
+) {
+  await cancelImports(ctx, source._id)
+  await ctx.db.patch(source._id, {
+    secret: undefined,
+    status: 'needsReconnect',
+    lastError: energySourceProblemValue('disconnected'),
+  })
+  await reconcileManualChannels(ctx, source.siteId)
+}
 
 /** A site's one source of a kind, or null. */
 export async function sourceOfKind(
@@ -500,7 +511,10 @@ export const saveConnection = internalMutation({
       secret: args.secret,
       status: 'syncing' as const,
       lastError: undefined,
-      connectedByUserId: user._id,
+      // Whose token it is: an edit that keeps the stored one keeps its person,
+      // whose account takes it along when deleted (APP-1754).
+      connectedByUserId:
+        args.storedToken && existing ? existing.connectedByUserId : user._id,
     }
     let sourceId = existing?._id
     if (existing) {

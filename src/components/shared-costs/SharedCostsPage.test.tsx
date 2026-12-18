@@ -22,6 +22,7 @@ vi.mock('convex/react', () => ({
   useMutation: (name: string) => async (args: Record<string, unknown>) => {
     state.calls.push([name, args])
     if (state.fail) throw new Error('nope')
+    return 'p1'
   },
 }))
 vi.mock('@tanstack/react-router', () => ({
@@ -35,28 +36,12 @@ vi.mock('@tanstack/react-router', () => ({
 
 const nora = { userId: 'n', name: 'Nora' }
 const sam = { userId: 's', name: 'Sam' }
-const SAVED = {
-  _id: 'k1',
-  name: 'Ski trip',
-  createdAt: Date.UTC(2025, 0, 2, 12),
-  payments: [{ party: sam, amountCents: 5000, label: 'Cottage' }],
-  participants: [nora, sam],
-  mode: 'equal',
-  owed: [
-    { party: nora, amountCents: 2500 },
-    { party: sam, amountCents: 2500 },
-  ],
-  transfers: [{ from: nora, to: sam, amountCents: 2500 }],
-  totalCents: 5000,
-}
-
 beforeEach(() => {
   state.calls = []
   state.fail = false
   state.navigated = []
   state.queries = {
     'groups:members': [nora, sam],
-    'splitScenarios:list': [SAVED],
   }
   window.matchMedia = ((query: string) => ({
     matches: true,
@@ -69,10 +54,10 @@ beforeEach(() => {
 const button = (name: string | RegExp, root = screen.getByRole('main')) =>
   within(root).getByRole('button', { name })
 
-const show = (openSplitId?: string, locale: 'en' | 'nl' = 'en') =>
+const show = (locale: 'en' | 'nl' = 'en') =>
   renderInGroup(
     <main>
-      <SharedCostsPage openSplitId={openSplitId} />
+      <SharedCostsPage />
     </main>,
     { locale },
   )
@@ -86,7 +71,7 @@ function pay(amount: string) {
   fireEvent.click(button('Add', dialog))
 }
 
-test('stores nothing until it is saved, and then the frozen figures', async () => {
+test('stores nothing until it is saved, then keeps it as a closed pot and opens it', async () => {
   show()
   pay('0')
   expect(screen.getByText('That has to be more than nothing.')).toBeDefined()
@@ -106,7 +91,7 @@ test('stores nothing until it is saved, and then the frozen figures', async () =
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(state.calls).toEqual([
     [
-      'splitScenarios:save',
+      'pots:saveSplit',
       expect.objectContaining({
         groupSlug: 'jansen-household',
         name: 'Cake',
@@ -115,6 +100,9 @@ test('stores nothing until it is saved, and then the frozen figures', async () =
         transfers: [{ from: sam, to: nora, amountCents: 500 }],
       }),
     ],
+  ])
+  expect(state.navigated).toEqual([
+    { to: '/shared-costs/$potId', params: { potId: 'p1' } },
   ])
 })
 
@@ -145,36 +133,15 @@ test('custom starts from the equal split and has to add up', () => {
     expect((save as HTMLButtonElement).disabled).toBe(true)
 })
 
-test('a saved split opens read-only and duplicates into the calculator', () => {
-  show('k1')
-  const record = screen.getByRole('complementary', { name: 'Ski trip' })
-  expect(within(record).queryByRole('textbox')).toBeNull()
-  expect(within(record).getByText('Nora pays Sam')).toBeDefined()
-  fireEvent.click(button('Duplicate', record))
-  expect(
-    (screen.getByLabelText('What was it for') as HTMLInputElement).value,
-  ).toBe('Ski trip')
-  expect(button('Remove €50.00 from Sam')).toBeDefined()
-  expect(state.calls).toEqual([])
-  expect(state.navigated).toEqual([
-    { to: '/shared-costs', params: {}, search: {} },
-  ])
-})
-
-test('Escape closes an open split', () => {
-  show('k1')
-  fireEvent.keyDown(button('Duplicate'), { key: 'Escape' })
-  expect(state.navigated).toHaveLength(1)
-})
-
-test('an address naming no split here says Not found', () => {
-  show('gone')
-  expect(screen.getByText('Not found')).toBeDefined()
-})
-
 test('euros are written the Dutch way in Dutch', () => {
-  show(undefined, 'nl')
-  expect(screen.getByText(/2 jan 2025 · €\s50,00/)).toBeDefined()
+  show('nl')
+  fireEvent.click(button('Betaling toevoegen'))
+  const dialog = screen.getByRole('dialog')
+  fireEvent.change(within(dialog).getByLabelText('Bedrag'), {
+    target: { value: '10,50' },
+  })
+  fireEvent.click(button('Toevoegen', dialog))
+  expect(screen.getAllByText(/€\s10,50/).length).toBeGreaterThan(0)
 })
 
 test('New split asks only about figures that would be lost', async () => {
@@ -188,13 +155,13 @@ test('New split asks only about figures that would be lost', async () => {
   fireEvent.click(button('Cancel', asked))
   expect(what.value).toBe('Cake')
 
-  fireEvent.click(screen.getAllByRole('button', { name: 'Save this' })[0])
-  fireEvent.click(button('Save', screen.getByRole('dialog')))
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   fireEvent.click(button('New split'))
-  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(button('Replace', screen.getByRole('dialog')))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(what.value).toBe('')
   expect(screen.getByText('Nothing to divide yet')).toBeDefined()
+  fireEvent.click(button('New split'))
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 test('somebody is always left to divide it between, and a payment can go', () => {
@@ -207,15 +174,6 @@ test('somebody is always left to divide it between, and a payment can go', () =>
   expect(button('Nora', group).getAttribute('aria-pressed')).toBe('true')
   fireEvent.click(button('Remove €10.00 from Nora'))
   expect(screen.getByText('Nothing to divide yet')).toBeDefined()
-})
-
-test('a split of somebody who left keeps their name', () => {
-  state.queries['splitScenarios:list'] = [
-    { ...SAVED, payments: [{ party: { name: 'Robin' }, amountCents: 5000 }] },
-  ]
-  show('k1')
-  fireEvent.click(button('Duplicate'))
-  expect(button('Remove €50.00 from Robin')).toBeDefined()
 })
 
 test('another Group starts with an empty calculator', () => {

@@ -18,6 +18,7 @@ import { Button } from '../../ui/button'
 import { InsetList, InsetRow } from '../../ui/inset-list'
 import { SectionLabel } from '../../ui/section-label'
 import { isAccessibilityTextSize } from '../../ui/text-scale'
+import { AhChoiceRow } from './ah-choice-row'
 import { AhFallback } from './ah-fallback'
 import { ahProductLine, type ChosenAhProduct } from './ah-products'
 import { AhThumb } from './ah-thumb'
@@ -29,10 +30,22 @@ export interface AhReviewItem extends AhListItem {
   product: ChosenAhProduct | null
 }
 
+/** What happens to what is already on Mijn lijst. */
+export type AhExisting = 'keep' | 'empty'
+
+/** A run in flight: before it sends, it may read and empty Mijn lijst. */
+export interface AhPushing {
+  step: 'reading' | 'emptying' | 'sending'
+  sent: number
+  count: number
+}
+
 export function AhReview({
   items,
   loaded,
   online,
+  existing,
+  onExisting,
   pushing,
   scrolled,
   onPick,
@@ -44,8 +57,10 @@ export function AhReview({
   /** Whether the Group's chosen products are known yet. */
   loaded: boolean
   online: boolean
-  /** How far a push in flight is, or null. */
-  pushing: { sent: number; count: number } | null
+  /** Null once part of the list went: emptying now would remove that part. */
+  existing: AhExisting | null
+  onExisting: (existing: AhExisting) => void
+  pushing: AhPushing | null
   /** Where the list stood, so it opens there again after the picker. */
   scrolled: RefObject<number>
   onPick: (item: AhReviewItem) => void
@@ -67,10 +82,15 @@ export function AhReview({
     else aisles.push({ aisle: item.aisle, items: [item] })
   }
 
-  const label = pushing
-    ? pushing.count > AH_BATCH_SIZE
-      ? fmt(words.pushingPart, { done: pushing.sent, count: pushing.count })
+  const pushingLabel = ({ step, sent, count }: AhPushing) => {
+    if (step === 'reading') return words.reading
+    if (step === 'emptying') return words.emptying
+    return count > AH_BATCH_SIZE
+      ? fmt(words.pushingPart, { done: sent, count })
       : words.pushing
+  }
+  const label = pushing
+    ? pushingLabel(pushing)
     : online
       ? plural(locale, items.length, words.pushSubmit)
       : words.offline
@@ -152,6 +172,30 @@ export function AhReview({
           style={[styles.aisles, pushing ? styles.dimmed : null]}
           pointerEvents={pushing ? 'none' : 'auto'}
         >
+          {existing && items.length > 0 && (online || pushing) ? (
+            <View style={styles.aisle}>
+              <SectionLabel>{words.existing}</SectionLabel>
+              <View
+                accessibilityRole="radiogroup"
+                accessibilityLabel={words.existing}
+              >
+                <InsetList>
+                  <AhChoiceRow
+                    testID="ah-keep"
+                    title={words.existingKeep}
+                    selected={existing === 'keep'}
+                    onPress={() => onExisting('keep')}
+                  />
+                  <AhChoiceRow
+                    testID="ah-empty"
+                    title={words.existingEmpty}
+                    selected={existing === 'empty'}
+                    onPress={() => onExisting('empty')}
+                  />
+                </InsetList>
+              </View>
+            </View>
+          ) : null}
           {aisles.map((each) => (
             <View key={each.aisle} style={styles.aisle}>
               <SectionLabel>{t.tasks.grocery.aisles[each.aisle]}</SectionLabel>

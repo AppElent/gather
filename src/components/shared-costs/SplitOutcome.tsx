@@ -87,7 +87,7 @@ export function SplitOutcome({
       >
         {words.saveThis}
       </button>
-      <p className="m-0 text-footnote text-[var(--muted)]">{words.immutable}</p>
+      <p className="m-0 text-footnote text-[var(--muted)]">{words.keptAsPot}</p>
     </section>
   )
 }

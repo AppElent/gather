@@ -38,6 +38,11 @@ export interface WashAction {
   onClick?: () => void
   /** The glyph before the label; a plus unless given. */
   icon?: ReactNode
+  /**
+   * Round and icon-only at every width, where the header carries more
+   * actions than fit beside a title (a recipe page, APP-1258).
+   */
+  iconOnly?: boolean
 }
 
 export interface WashHeaderProps {
@@ -67,6 +72,11 @@ export interface WashHeaderProps {
   primary?: WashAction
   /** Anything else on the right, before the primary (a `⋯` menu). */
   extra?: ReactNode
+  /**
+   * In place of the Module's tile, in the same grid area: a recipe's letter
+   * where it has no photo (APP-1258). Size it as `tile-l`.
+   */
+  tile?: ReactNode
 }
 
 function Primary({ action }: { action: WashAction }) {
@@ -75,19 +85,29 @@ function Primary({ action }: { action: WashAction }) {
       {action.icon ?? (
         <Plus className="size-[18px]" strokeWidth={2.4} aria-hidden="true" />
       )}
-      <span className="hidden lg:inline">{action.label}</span>
+      {action.iconOnly ? null : (
+        <span className="hidden lg:inline">{action.label}</span>
+      )}
     </>
   )
   // Icon-only below lg (responsive action controls), so the name is explicit.
-  const className = `${buttonClass.primary} max-lg:w-[var(--size-control-min)] max-lg:px-0`
+  const className = action.iconOnly
+    ? `${buttonClass.primary} w-[var(--size-control-min)] px-0!`
+    : `${buttonClass.primary} max-lg:w-[var(--size-control-min)] max-lg:px-0`
   return action.link ? (
-    <Link {...action.link} aria-label={action.label} className={className}>
+    <Link
+      {...action.link}
+      aria-label={action.label}
+      title={action.iconOnly ? action.label : undefined}
+      className={className}
+    >
       {content}
     </Link>
   ) : (
     <button
       type="button"
       aria-label={action.label}
+      title={action.iconOnly ? action.label : undefined}
       onClick={action.onClick}
       className={className}
     >
@@ -108,6 +128,7 @@ export function WashHeader({
   moduleName = title,
   primary,
   extra,
+  tile,
 }: WashHeaderProps) {
   const { breadcrumbs, modulePage } = useMessages().shell
 
@@ -155,12 +176,16 @@ export function WashHeader({
         {extra}
         {primary ? <Primary action={primary} /> : null}
       </div>
-      <ModuleTile
-        group={group}
-        icon={icon}
-        size="l"
-        className="[grid-area:i]"
-      />
+      {tile ? (
+        <div className="[grid-area:i]">{tile}</div>
+      ) : (
+        <ModuleTile
+          group={group}
+          icon={icon}
+          size="l"
+          className="[grid-area:i]"
+        />
+      )}
       <div className="min-w-0 self-end [grid-area:t]">
         {parent ? (
           <Link

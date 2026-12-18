@@ -5,11 +5,13 @@ import {
   byDate,
   draftResult,
   receiptFields,
+  receiptFieldsTicked,
   type SplitDraft,
   shortLink,
+  spendMonthsShown,
   splitHow,
   transferOffer,
-} from './potView'
+} from '../potView'
 
 const words = {
   equallyOver: 'equally over {count}',
@@ -166,5 +168,67 @@ describe('receipt suggestions (APP-326)', () => {
     expect(applyReceipt({}, new Set(['amount', 'date', 'shop']), 'en')).toEqual(
       {},
     )
+  })
+
+  it('lists the category last and fills it in when ticked (APP-1254)', () => {
+    const withCategory = { ...reading, category: 'groceries' as const }
+    expect(receiptFields(withCategory)).toEqual([
+      'amount',
+      'date',
+      'shop',
+      'category',
+    ])
+    expect(receiptFields({ category: 'other' })).toEqual(['category'])
+    expect(applyReceipt(withCategory, new Set(['category']), 'en')).toEqual({
+      category: 'groceries',
+    })
+    expect(applyReceipt(withCategory, new Set(['shop']), 'en')).toEqual({
+      description: 'Albert Heijn Den Burg',
+    })
+  })
+
+  it('starts a guessed "other" category unticked, so it never replaces a picked one', () => {
+    expect(
+      receiptFieldsTicked({ amountCents: 1250, category: 'other' }),
+    ).toEqual(['amount'])
+    expect(receiptFieldsTicked({ category: 'stay' })).toEqual(['category'])
+  })
+})
+
+describe('the months "Where it went" shows (APP-1254)', () => {
+  const months = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      key: `2026-${String(12 - index).padStart(2, '0')}`,
+      cents: index === count - 1 ? 9000 : 1000,
+    }))
+
+  it('shows six or fewer months whole, with nothing to expand', () => {
+    expect(spendMonthsShown(months(6), false)).toEqual({
+      shown: months(6),
+      total: null,
+      largestCents: 9000,
+    })
+    expect(spendMonthsShown([], false)).toEqual({
+      shown: [],
+      total: null,
+      largestCents: 0,
+    })
+  })
+
+  it('folds more than six to the newest six until expanded', () => {
+    const all = months(11)
+    const folded = spendMonthsShown(all, false)
+    expect(folded.shown.map((m) => m.key)).toEqual([
+      '2026-12',
+      '2026-11',
+      '2026-10',
+      '2026-09',
+      '2026-08',
+      '2026-07',
+    ])
+    expect(folded.total).toBe(11)
+    // Scaled to the largest month, hidden or not.
+    expect(folded.largestCents).toBe(9000)
+    expect(spendMonthsShown(all, true)).toMatchObject({ shown: all, total: 11 })
   })
 })
