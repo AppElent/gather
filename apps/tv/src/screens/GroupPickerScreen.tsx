@@ -4,7 +4,7 @@
  * the dashboard's switcher. The person's name and Sign out sit underneath.
  */
 import { fmt } from '@gather/core/i18n'
-import { Text, useWindowDimensions, View } from 'react-native'
+import { Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { Focusable } from '../components/Focusable'
 import { TvButton } from '../components/TvButton'
 import { useMessages } from '../i18n'
@@ -132,9 +132,11 @@ export function GroupPickerScreen({
         <Text style={{ fontSize: 26 * u, color: colors.muted }}>
           {me ? `${words.foot} ${fmt(messages.tv.home.signedInAs, { name: me })}.` : words.foot}
         </Text>
-        <View>
-          <TvButton label={messages.tv.home.signOut} onPress={onSignOut} scale={width / 100} />
-        </View>
+        <TVFocusGuideView autoFocus style={{ width: 1400 * u, alignItems: 'center' }}>
+          <View>
+            <TvButton label={messages.tv.home.signOut} onPress={onSignOut} scale={width / 100} />
+          </View>
+        </TVFocusGuideView>
       </View>
     </View>
   )
