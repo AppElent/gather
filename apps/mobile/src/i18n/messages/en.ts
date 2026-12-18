@@ -1353,6 +1353,8 @@ export const en = {
         reminder: 'Gather sends your reminder to this phone as a notification.',
         assignment:
           'Gather tells you on this phone when somebody gives you something to do.',
+        /** A recipe step's timer (APP-1257). */
+        timer: 'Gather tells you when a timer ends, even with the app closed.',
       },
       notNow: 'Not now',
       continue: 'Continue',

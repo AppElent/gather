@@ -58,6 +58,7 @@
     "./photo-presets": "./src/photoPresets.ts",
     "./recipe-look": "./src/recipeLook.ts",
     "./pins": "./src/pins.ts",
+    "./recipe-cooking": "./src/recipeCooking.ts",
     "./refusals": "./src/refusals.ts",
     "./retailer-card-names": "./src/retailerCardNames.ts",
     "./retailer-logos": "./src/retailerLogos.ts",

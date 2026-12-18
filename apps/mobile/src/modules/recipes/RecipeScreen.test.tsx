@@ -2,7 +2,10 @@
 /**
  * The recipe source link opens in the in-app browser and alerts when the
  * browser cannot open it (APP-846). The page reads in cooking order, with
- * what the recipe is about last (APP-1258).
+ * what the recipe is about last (APP-1258). Cooking from the page (APP-1257):
+ * the servings stepper scales without writing, check-offs and timers survive
+ * a reopen, a timer schedules its notification, and groceries start at the
+ * chosen servings.
  */
 import { act, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -14,10 +17,30 @@ type Props = Record<string, unknown> & { children?: ReactNode }
 
 const SOURCE_URL = 'https://www.bbcgoodfood.com/recipes/pasta'
 
+const RECIPE = {
+  _id: 'recipe-1',
+  title: 'Pasta',
+  tags: [],
+  ingredients: ['Pasta'],
+  steps: ['Boil'],
+  canEdit: true,
+  sourceUrl: SOURCE_URL,
+  description: 'Quick and filling.',
+  addedByName: 'Sanne',
+}
+
 const state = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'nl',
+  recipeId: 'recipe-1',
   openBrowser: vi.fn(),
   alert: vi.fn(),
+  recipe: {} as Record<string, unknown>,
+  prefs: new Map<string, string>(),
+  mutations: [] as string[],
+  ask: vi.fn(),
+  schedule: vi.fn(),
+  cancel: vi.fn(),
+  sheet: null as Record<string, unknown> | null,
 }))
 
 vi.mock('react-native', async () => {
@@ -36,11 +59,20 @@ vi.mock('react-native', async () => {
           'data-testid': props.testID as string,
           'aria-label': props.accessibilityLabel as string,
           role: props.accessibilityRole as string,
+          'aria-checked': (
+            props.accessibilityState as { checked?: boolean } | undefined
+          )?.checked,
           onClick: props.onPress as () => void,
         },
-        children,
+        typeof children === 'function'
+          ? (children as (s: { pressed: boolean }) => ReactNode)({
+              pressed: false,
+            })
+          : children,
       ),
     StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 },
+    Platform: { OS: 'ios' },
+    Linking: { openSettings: async () => {} },
   }
 })
 vi.mock('react-native-safe-area-context', () => ({
@@ -48,12 +80,18 @@ vi.mock('react-native-safe-area-context', () => ({
 }))
 vi.mock('convex/react', () => ({
   useAction: () => vi.fn(),
-  useMutation: () => Object.assign(vi.fn(), { withOptimisticUpdate: () => vi.fn() }),
+  useMutation: (name: string) => {
+    const call = (..._: unknown[]) => {
+      state.mutations.push(name)
+      return Promise.resolve()
+    }
+    return Object.assign(call, { withOptimisticUpdate: () => call })
+  },
 }))
 vi.mock('expo-keep-awake', () => ({ useKeepAwake: () => {} }))
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({ recipeId: 'recipe-1' }),
+  useLocalSearchParams: () => ({ recipeId: state.recipeId }),
   useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
 }))
 vi.mock('../../components/LoadingSkeleton', () => ({
@@ -73,26 +111,17 @@ vi.mock('../../convex/api', () => ({
   },
 }))
 vi.mock('../../convex/queries', () => ({
-  useQuery: (fn: string) =>
-    fn === 'recipes:get'
-      ? {
-          _id: 'recipe-1',
-          title: 'Pasta',
-          tags: [],
-          ingredients: ['Pasta'],
-          steps: ['Boil'],
-          canEdit: true,
-          sourceUrl: SOURCE_URL,
-          description: 'Quick and filling.',
-          addedByName: 'Sanne',
-        }
-      : false,
+  useQuery: (fn: string) => (fn === 'recipes:get' ? state.recipe : false),
 }))
 vi.mock('../../feedback/confirmDestructive', () => ({
   confirmDestructive: vi.fn(),
 }))
 vi.mock('../../feedback/haptics', () => ({
-  haptics: { actionFailed: vi.fn(), selectionChanged: vi.fn() },
+  haptics: {
+    actionFailed: vi.fn(),
+    selectionChanged: vi.fn(),
+    itemCompleted: vi.fn(),
+  },
 }))
 vi.mock('../../i18n', async () => {
   const { fmt, plural } = await import('@gather/core/i18n')
@@ -120,18 +149,39 @@ vi.mock('../../theme/tokens', () => {
   return {
     RADIUS: any,
     SIZE: any,
-    SPACE: any,
+    SPACE: new Proxy({}, { get: () => 0 }),
     TABULAR: {},
     TYPE: any,
     useTokens: () => ({ tintOf: () => ({}) }),
   }
 })
-vi.mock('../../ui/button', () => ({ Button: () => null }))
+vi.mock('../../prefs/localPreference', () => ({
+  readPreference: (key: string) => state.prefs.get(key) ?? null,
+  writePreference: (key: string, value: string) => state.prefs.set(key, value),
+  clearPreference: (key: string) => state.prefs.delete(key),
+}))
+vi.mock('../../features/notifications/use-push-permission', () => ({
+  usePushPermission: () => ({ ask: state.ask, permission: 'granted' }),
+}))
+vi.mock('../../features/notifications/cook-timer', () => ({
+  scheduleCookTimer: state.schedule,
+  cancelCookTimer: state.cancel,
+}))
+vi.mock('../../ui/button', async () => {
+  const React = await import('react')
+  return {
+    Button: (props: Props) =>
+      React.createElement('button', {
+        'data-testid': props.testID as string,
+        onClick: props.onPress as () => void,
+      }),
+  }
+})
 vi.mock('../../ui/facts-strip', () => ({ FactsStrip: () => null }))
 vi.mock('../../ui/initial-tile', () => ({ InitialTile: () => null }))
 vi.mock('../../ui/inset-list', () => ({
   InsetList: ({ children }: Props) => children ?? null,
-  InsetRow: () => null,
+  useInsetSeparator: () => ({}),
 }))
 vi.mock('../../ui/photo-header', () => ({
   PhotoHeader: () => null,
@@ -154,7 +204,10 @@ vi.mock('../../ui/section-label', () => ({
 }))
 vi.mock('../../ui/wash-header', () => ({ WashHeader: () => null }))
 vi.mock('../kitchen/add-to-groceries/recipe-sheet', () => ({
-  RecipeToGroceriesSheet: () => null,
+  RecipeToGroceriesSheet: (props: Record<string, unknown>) => {
+    state.sheet = props
+    return null
+  },
 }))
 vi.mock('../moduleDestination', () => ({ moduleHref: () => '/all/recipes' }))
 vi.mock('./icons', () => ({
@@ -169,6 +222,15 @@ afterEach(() => view?.unmount())
 beforeEach(() => {
   state.openBrowser.mockReset().mockResolvedValue({ type: 'opened' })
   state.alert.mockReset()
+  state.recipe = RECIPE
+  state.recipeId = 'recipe-1'
+  state.locale = 'en'
+  state.prefs.clear()
+  state.mutations = []
+  state.sheet = null
+  state.ask.mockReset().mockResolvedValue(true)
+  state.schedule.mockReset().mockResolvedValue('notification-1')
+  state.cancel.mockReset()
 })
 
 function sourceLink() {
@@ -219,5 +281,136 @@ describe('Recipe reading order (APP-1258)', () => {
     const about = view.container.querySelector('[data-testid="recipe-about"]')
     expect(about?.textContent).toContain('Quick and filling.')
     expect(about?.textContent).toContain('Added by Sanne · bbcgoodfood.com')
+  })
+})
+
+const SHAKSHUKA = {
+  ...RECIPE,
+  title: 'Shakshuka',
+  servings: 4,
+  ingredients: ['2 el olijfolie', '400 g tomaten', 'Peterselie'],
+  steps: ['Bak de ui 10 min.', 'Laat 10–15 minuten inkoken.', 'Serveer.'],
+}
+
+function byTestId(id: string) {
+  const element = view?.container.querySelector<HTMLElement>(
+    `[data-testid="${id}"]`,
+  )
+  if (!element) throw new Error(`no ${id}`)
+  return element
+}
+
+describe('Cooking from the recipe page', () => {
+  beforeEach(() => {
+    state.recipe = SHAKSHUKA
+    state.locale = 'nl'
+  })
+
+  test('the stepper scales the amounts and writes nothing to the recipe', () => {
+    view = mount(<RecipeScreen />)
+    expect(byTestId('cook-servings-value').textContent).toBe('4 porties')
+    act(() => byTestId('cook-servings-more').click())
+    act(() => byTestId('cook-servings-more').click())
+    act(() => byTestId('cook-servings-more').click())
+    act(() => byTestId('cook-servings-more').click())
+    expect(byTestId('cook-servings-value').textContent).toBe('8 porties')
+    expect(byTestId('cook-ingredient-0').getAttribute('aria-label')).toBe(
+      '4 el olijfolie',
+    )
+    expect(byTestId('cook-ingredient-1').getAttribute('aria-label')).toBe(
+      '800 g tomaten',
+    )
+    expect(byTestId('cook-ingredient-2').getAttribute('aria-label')).toBe(
+      'Peterselie',
+    )
+    expect(view?.container.textContent).toContain('Recept is voor 4.')
+    expect(state.mutations).toEqual([])
+
+    act(() => byTestId('cook-servings-reset').click())
+    expect(byTestId('cook-servings-value').textContent).toBe('4 porties')
+  })
+
+  test('a recipe without servings offers the multiplier', () => {
+    state.recipe = { ...SHAKSHUKA, servings: undefined }
+    view = mount(<RecipeScreen />)
+    expect(() => byTestId('cook-servings')).toThrow()
+    act(() => byTestId('cook-multiplier-0.5').click())
+    expect(byTestId('cook-ingredient-1').getAttribute('aria-label')).toBe(
+      '200 g tomaten',
+    )
+    act(() => byTestId('recipe-add-to-groceries').click())
+    expect(state.sheet).toMatchObject({ multiplier: 0.5 })
+  })
+
+  test('check-offs and the servings come back when the recipe reopens', () => {
+    view = mount(<RecipeScreen />)
+    act(() => byTestId('cook-ingredient-1').click())
+    act(() => byTestId('cook-step-2').click())
+    act(() => byTestId('cook-servings-fewer').click())
+    view.unmount()
+
+    view = mount(<RecipeScreen />)
+    expect(byTestId('cook-ingredient-1').getAttribute('aria-checked')).toBe(
+      'true',
+    )
+    expect(byTestId('cook-ingredient-0').getAttribute('aria-checked')).toBe(
+      'false',
+    )
+    expect(byTestId('cook-step-2').getAttribute('aria-checked')).toBe('true')
+    expect(byTestId('cook-servings-value').textContent).toBe('3 porties')
+
+    act(() => byTestId('cook-step-2').click())
+    expect(byTestId('cook-step-2').getAttribute('aria-checked')).toBe('false')
+  })
+
+  test('a link to another recipe on the same screen keeps both kept states apart', () => {
+    view = mount(<RecipeScreen />)
+    act(() => byTestId('cook-ingredient-1').click())
+
+    state.recipeId = 'recipe-2'
+    view.rerender(<RecipeScreen />)
+    expect(byTestId('cook-ingredient-1').getAttribute('aria-checked')).toBe(
+      'false',
+    )
+
+    state.recipeId = 'recipe-1'
+    view.rerender(<RecipeScreen />)
+    expect(byTestId('cook-ingredient-1').getAttribute('aria-checked')).toBe(
+      'true',
+    )
+  })
+
+  test('a duration starts a timer for its low end and schedules the notification', async () => {
+    view = mount(<RecipeScreen />)
+    const chip = byTestId('cook-timer-chip-2')
+    expect(chip.getAttribute('aria-label')).toBe(
+      'Start timer van 10–15 minuten',
+    )
+    act(() => chip.click())
+    await settle()
+    expect(state.ask).toHaveBeenCalledWith('timer')
+    expect(state.schedule).toHaveBeenCalledTimes(1)
+    const [{ seconds, title, body, groupSlug, recipeId }] =
+      state.schedule.mock.calls[0]
+    expect(Math.round(seconds)).toBe(600)
+    expect({ title, body, groupSlug, recipeId }).toEqual({
+      title: 'Timer klaar',
+      body: 'Stap 2 van Shakshuka',
+      groupSlug: 'home',
+      recipeId: 'recipe-1',
+    })
+    expect(byTestId('cook-timer-dock').textContent).toContain('10:00')
+    expect(byTestId('cook-step-2').getAttribute('aria-checked')).toBe('false')
+
+    act(() => byTestId('cook-timer-stop-2').click())
+    expect(state.cancel).toHaveBeenCalledWith('notification-1')
+    expect(() => byTestId('cook-timer-dock')).toThrow()
+  })
+
+  test('Add to groceries starts at the chosen servings', () => {
+    view = mount(<RecipeScreen />)
+    act(() => byTestId('cook-servings-more').click())
+    act(() => byTestId('recipe-add-to-groceries').click())
+    expect(state.sheet).toMatchObject({ startServings: 5 })
   })
 })

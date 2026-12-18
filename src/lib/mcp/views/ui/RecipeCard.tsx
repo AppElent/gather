@@ -1,7 +1,7 @@
+import { scaleIngredient } from '@gather/core/recipe-cooking'
 import { formatRecipeTime, recipeInitial } from '@gather/core/recipe-look'
 import { type ReactNode, useState } from 'react'
 import type { RecipeCardResult } from '../types'
-import { scaleIngredient } from './scale'
 import type { ViewProps } from './ViewRoot'
 
 function hostOf(url: string) {

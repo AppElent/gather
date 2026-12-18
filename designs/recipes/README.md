@@ -4,7 +4,7 @@
 
 [Issue](https://linear.app/appelent/issue/APP-1257) · [Interactieve studie](cook_round1.html) (download en open in een browser; onderaan wissel je scherm, thema, taal, variant en tekstgrootte)
 
-**Status: wacht op goedkeuring.** Geen datamodelwijziging. Alles blijft op één scrollpagina.
+**Status: goedgekeurd, variant A** (Helm, 18 december 2026). Definitief: [studie](cook_final.html) · [notities](cook_final.md). Geen datamodelwijziging. Alles blijft op één scrollpagina.
 
 | Vraag | A (advies) | B |
 | --- | --- | --- |

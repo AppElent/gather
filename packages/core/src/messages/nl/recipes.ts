@@ -141,6 +141,31 @@ export const recipes = {
     openSource: 'Origineel openen',
   },
 
+  cook: {
+    servings: { one: '{count} portie', other: '{count} porties' },
+    servingsLabel: 'Porties',
+    fewer: 'Minder porties',
+    more: 'Meer porties',
+    amount: 'Hoeveelheid',
+    half: 'Half recept',
+    asWritten: 'Zoals geschreven',
+    double: 'Dubbel recept',
+    writtenFor: 'Recept is voor {count}.',
+    reset: 'Herstel',
+    step: 'Stap {step}. {text}',
+    startTimer: 'Start timer van {duration}',
+    stopTimer: 'Stop timer stap {step}',
+    timers: 'Timers',
+    timerStep: 'Stap {step}',
+    timerDone: 'Stap {step} is klaar',
+    chipDone: 'Klaar',
+    ok: 'OK',
+    notificationTitle: 'Timer klaar',
+    notificationBody: 'Stap {step} van {title}',
+    notificationsOff:
+      'Meldingen staan uit. Houd Gather open om de timer te zien aflopen.',
+  },
+
   sharing: {
     livesIn: 'Hoort bij',
     unknownGroup: 'een Groep waar je in zit',

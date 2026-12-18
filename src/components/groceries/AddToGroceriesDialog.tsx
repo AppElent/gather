@@ -16,6 +16,7 @@ import {
   sectionsByAisle,
   settleLine,
 } from '@gather/core/grocery-pick'
+import { multipliedServings } from '@gather/core/recipe-cooking'
 import { useMutation, useQuery } from 'convex/react'
 import { Minus, Plus } from 'lucide-react'
 import { type ReactNode, useId, useMemo, useState } from 'react'
@@ -68,7 +69,8 @@ export function AddToGroceriesDialog({
   lines:
     | readonly SourceLine[]
     | ((touched: ReadonlySet<string>) => readonly SourceLine[])
-  servings?: { value: number; onChange: (value: number) => void }
+  /** A stepper with `onChange`; a fixed amount without (APP-1257). */
+  servings?: { value: number; onChange?: (value: number) => void }
   aiCount: AiCount | null
   readingAsText?: boolean
   preferredListId?: string
@@ -117,6 +119,11 @@ export function AddToGroceriesDialog({
   const [failed, setFailed] = useState(false)
   const listSelectId = useId()
   const servingsLabelId = useId()
+  const onServingsChange = servings?.onChange
+  const stepper =
+    servings && onServingsChange
+      ? { value: servings.value, onChange: onServingsChange }
+      : undefined
 
   const shown = useMemo(
     () =>
@@ -285,7 +292,7 @@ export function AddToGroceriesDialog({
         {days}
 
         <div className="flex flex-wrap items-end gap-3">
-          {servings ? (
+          {stepper ? (
             <div className="grid gap-1.5">
               <span
                 id={servingsLabelId}
@@ -301,9 +308,9 @@ export function AddToGroceriesDialog({
                 <button
                   type="button"
                   aria-label={words.fewer}
-                  disabled={servings.value <= 1}
+                  disabled={stepper.value <= 1}
                   onClick={() =>
-                    servings.onChange(Math.max(1, servings.value - 1))
+                    stepper.onChange(Math.max(1, stepper.value - 1))
                   }
                   className="grid size-9 pointer-coarse:size-[var(--size-control-min)] place-items-center rounded-[var(--radius-pill)] text-[var(--ink)] hover:bg-[var(--surface)] disabled:opacity-40"
                 >
@@ -314,14 +321,14 @@ export function AddToGroceriesDialog({
                   data-testid="servings-value"
                   className="min-w-8 text-center font-rounded text-title-2 font-bold tabular-nums"
                 >
-                  {servings.value}
+                  {stepper.value}
                 </span>
                 <button
                   type="button"
                   aria-label={words.more}
-                  disabled={servings.value >= 99}
+                  disabled={stepper.value >= 99}
                   onClick={() =>
-                    servings.onChange(Math.min(99, servings.value + 1))
+                    stepper.onChange(Math.min(99, stepper.value + 1))
                   }
                   className="grid size-9 pointer-coarse:size-[var(--size-control-min)] place-items-center rounded-[var(--radius-pill)] text-[var(--ink)] hover:bg-[var(--surface)] disabled:opacity-40"
                 >
@@ -438,6 +445,7 @@ export function AddToGroceriesDialog({
 export function RecipeToGroceriesDialog({
   recipe,
   startServings,
+  multiplier,
   preferredListId,
   onAdded,
   onClose,
@@ -448,18 +456,24 @@ export function RecipeToGroceriesDialog({
     ingredients: readonly string[]
     servings?: number
   }
-  /** Where the stepper starts: a planned meal's servings. */
+  /** Where the stepper starts: a planned meal's servings, or the page's. */
   startServings?: number
+  /**
+   * ½ or 2, chosen on the page of a recipe that does not say how many it
+   * serves (APP-1257): its amounts are scaled and the stepper is not drawn.
+   */
+  multiplier?: number
   preferredListId?: string
   onAdded?: (listName: string) => void
   onClose: () => void
 }) {
   const { locale, messages } = useI18n()
   const words = messages.tasks.grocery.addLines
+  const multiplied = recipe.servings ? undefined : multipliedServings(multiplier)
   const { lines, aiCount, readingAsText } = useRecipeLines({
     id: recipe._id,
     ingredients: recipe.ingredients,
-    servings: recipe.servings,
+    servings: recipe.servings ?? multiplied?.written,
   })
   const [servings, setServings] = useState(
     startServings ?? recipe.servings ?? 0,
@@ -471,12 +485,20 @@ export function RecipeToGroceriesDialog({
         title: recipe.title,
         subtitle: recipe.servings
           ? plural(locale, recipe.servings, words.recipeServes)
-          : words.recipe,
+          : multiplied
+            ? fmt(words.recipeTimes, {
+                factor: multiplier === 0.5 ? '½×' : `${multiplier}×`,
+              })
+            : words.recipe,
         icon: 'BookOpen',
       }}
       lines={lines}
       servings={
-        recipe.servings ? { value: servings, onChange: setServings } : undefined
+        recipe.servings
+          ? { value: servings, onChange: setServings }
+          : multiplied
+            ? { value: multiplied.wanted }
+            : undefined
       }
       aiCount={aiCount}
       readingAsText={readingAsText}

@@ -1,9 +1,16 @@
 import { AI_LIMIT_KIND } from '@gather/core/ai-limit'
+import {
+  cookFactor,
+  findDurations,
+  ingredientKey,
+  scaleIngredient,
+  stepKey,
+} from '@gather/core/recipe-cooking'
 import { formatRecipeTime } from '@gather/core/recipe-look'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useAction, useMutation, useQuery } from 'convex/react'
 import { Pencil, Share, ShoppingCart, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { useErrorMessage } from '../../lib/errorMessage'
@@ -13,14 +20,23 @@ import { Breadcrumbs, type Crumb } from '../app/Breadcrumbs'
 import { buttonClass } from '../app/buttons'
 import { useConfirmAction } from '../app/ConfirmAction'
 import { Dialog } from '../app/Dialog'
-import { InsetList, InsetRow, SectionLabel } from '../app/InsetList'
+import { InsetList, SectionLabel } from '../app/InsetList'
 import { RowMenu } from '../app/RowMenu'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { WashHeader } from '../app/WashHeader'
 import { RecipeToGroceriesDialog } from '../groceries/AddToGroceriesDialog'
+import {
+  CookIngredientRow,
+  CookStepRow,
+  CookTimerDock,
+  MultiplierPicker,
+  ServingsStepper,
+  WrittenFor,
+} from './CookParts'
 import { NutritionPanel } from './NutritionPanel'
 import { RecipeSharingPanel } from './RecipeSharingPanel'
 import { RECIPES_ICON, RecipeThumbnail } from './RecipeThumbnail'
+import { useCook } from './useCook'
 
 export interface RecipeDetailPageProps {
   recipeId: string
@@ -33,6 +49,12 @@ export interface RecipeDetailPageProps {
  * `recipes.get` and renders as "not found" — the same answer for a deleted
  * recipe, for one that was never theirs, and for one they can see but only from
  * somewhere else. The page never says whether it exists.
+ *
+ * It is also the page a cook works from (APP-1257): the servings stepper (or
+ * ½× · 1× · 2× for a recipe without servings) scales the ingredients, rows
+ * check off where they stand, and a duration in a step starts a timer. All of
+ * it is this browser's (`useCook`), kept 12 hours, never written to the
+ * recipe; Add to groceries starts at what is chosen here.
  */
 export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
   const { slug: groupSlug } = useRequiredCurrentGroup()
@@ -54,6 +76,11 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
   const { locale, messages } = useI18n()
   const errorText = useErrorMessage()
   const { detail, form } = messages.recipes
+  const cook = useCook(recipeId)
+  const number = useMemo(
+    () => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
+    [locale],
+  )
 
   // Recipes → this recipe. A recipe read from a Group it was only shared into
   // still belongs to that Group's list as far as navigation goes, which is
@@ -80,6 +107,11 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
       </div>
     )
 
+  const servings = recipe.servings
+    ? (cook.state.servings ?? recipe.servings)
+    : undefined
+  const factor = cookFactor(recipe.servings, cook.state)
+
   const confirmDelete = () =>
     confirm({
       title: detail.deleteTitle,
@@ -93,7 +125,7 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
     })
 
   const time = formatRecipeTime(recipe.prepMinutes, messages.recipes.list.time)
-  const servings = recipe.servings
+  const servingsLabel = recipe.servings
     ? plural(locale, recipe.servings, detail.servingCount)
     : null
   const sourceHost = recipe.sourceUrl ? hostOf(recipe.sourceUrl) : null
@@ -224,14 +256,14 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
         />
       ) : null}
 
-      {time || servings || recipe.tags.length > 0 ? (
+      {time || servingsLabel || recipe.tags.length > 0 ? (
         <div
           data-testid="recipe-facts"
           className="-my-1 flex flex-wrap items-center gap-x-4 gap-y-2 text-body"
         >
           {time ? <b className="font-semibold tabular-nums">{time}</b> : null}
-          {servings ? (
-            <b className="font-semibold tabular-nums">{servings}</b>
+          {servingsLabel ? (
+            <b className="font-semibold tabular-nums">{servingsLabel}</b>
           ) : null}
           {recipe.tags.length > 0 ? (
             <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
@@ -250,10 +282,44 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
 
       {recipe.ingredients.length > 0 ? (
         <section>
-          <SectionLabel>{form.ingredients}</SectionLabel>
+          <SectionLabel
+            action={
+              recipe.servings ? (
+                <ServingsStepper
+                  value={servings ?? recipe.servings}
+                  onChange={(value) =>
+                    cook.setServings(
+                      value === recipe.servings ? undefined : value,
+                    )
+                  }
+                />
+              ) : (
+                <MultiplierPicker
+                  value={cook.state.multiplier ?? 1}
+                  onChange={cook.setMultiplier}
+                />
+              )
+            }
+          >
+            {form.ingredients}
+          </SectionLabel>
+          {recipe.servings && servings && servings !== recipe.servings ? (
+            <WrittenFor
+              servings={recipe.servings}
+              onReset={() => cook.setServings(undefined)}
+            />
+          ) : null}
           <InsetList>
             {recipe.ingredients.map((ingredient, index) => (
-              <InsetRow key={index} title={ingredient} />
+              <CookIngredientRow
+                key={index}
+                testId={`cook-ingredient-${index}`}
+                text={scaleIngredient(ingredient, factor, (value) =>
+                  number.format(value),
+                )}
+                done={cook.state.done.includes(ingredientKey(index))}
+                onToggle={() => cook.toggle(ingredientKey(index))}
+              />
             ))}
           </InsetList>
         </section>
@@ -263,25 +329,27 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
         <section>
           <SectionLabel>{form.steps}</SectionLabel>
           <InsetList>
-            {recipe.steps.map((step, index) => (
-              <InsetRow
-                key={index}
-                leading={
-                  <span
-                    aria-hidden="true"
-                    className="grid size-7 place-items-center rounded-[var(--radius-pill)] bg-[var(--surface-2)] font-rounded text-footnote font-bold tabular-nums"
-                  >
-                    {index + 1}
-                  </span>
-                }
-                title={
-                  <>
-                    <span className="sr-only">{index + 1}. </span>
-                    {step}
-                  </>
-                }
-              />
-            ))}
+            {recipe.steps.map((step, index) => {
+              const stepNumber = index + 1
+              return (
+                <CookStepRow
+                  key={index}
+                  number={stepNumber}
+                  text={step}
+                  done={cook.state.done.includes(stepKey(index))}
+                  durations={findDurations(step)}
+                  timer={cook.state.timers.find(
+                    (timer) => timer.step === stepNumber,
+                  )}
+                  now={cook.now}
+                  onToggle={() => cook.toggle(stepKey(index))}
+                  onStart={(duration) =>
+                    cook.startTimer(stepNumber, duration.label, duration.seconds)
+                  }
+                  onStop={() => cook.stopTimer(stepNumber)}
+                />
+              )
+            })}
           </InsetList>
         </section>
       ) : null}
@@ -387,6 +455,8 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
       {groceriesOpen ? (
         <RecipeToGroceriesDialog
           recipe={recipe}
+          startServings={servings}
+          multiplier={recipe.servings ? undefined : cook.state.multiplier}
           onAdded={(listName) => setAddedToList(listName)}
           onClose={() => setGroceriesOpen(false)}
         />
@@ -408,6 +478,16 @@ export function RecipeDetailPage({ recipeId }: RecipeDetailPageProps) {
       ) : null}
 
       {dialog}
+      <CookTimerDock
+        timers={cook.state.timers}
+        now={cook.now}
+        title={recipe.title}
+        onStop={cook.stopTimer}
+      />
+      {/* Room under the last step, so the dock covers nothing. */}
+      {cook.state.timers.length ? (
+        <div aria-hidden="true" style={{ height: cook.state.timers.length * 60 + 24 }} />
+      ) : null}
     </article>
   )
 }

@@ -3,9 +3,10 @@
  * locally and by the AI where needed, in the source-agnostic sheet with a
  * servings stepper that starts at the recipe's own servings.
  */
+import { multipliedServings } from '@gather/core/recipe-cooking'
 import { recipeInitial } from '@gather/core/recipe-look'
 import { useState } from 'react'
-import { plural, useI18n } from '../../../i18n'
+import { fmt, plural, useI18n } from '../../../i18n'
 import { UI_ICONS } from '../../../theme/icons'
 import { useSheetDraft } from '../../../ui/sheet-drafts'
 import { AddToGroceriesSheet } from './add-sheet'
@@ -14,6 +15,7 @@ import { useRecipeLines } from './use-recipe-lines'
 export function RecipeToGroceriesSheet({
   recipe,
   startServings,
+  multiplier,
   onClose,
 }: {
   recipe: {
@@ -25,14 +27,20 @@ export function RecipeToGroceriesSheet({
   }
   /** The servings the stepper starts at, when not the recipe's own (a meal's). */
   startServings?: number
+  /**
+   * ½ or 2, chosen on the page of a recipe that does not say how many it
+   * serves (APP-1257): its amounts are scaled and the stepper is not drawn.
+   */
+  multiplier?: number
   onClose: () => void
 }) {
   const { t, locale } = useI18n()
   const words = t.tasks.grocery.addLines
+  const multiplied = recipe.servings ? undefined : multipliedServings(multiplier)
   const { lines, aiCount, readingAsText } = useRecipeLines({
     id: recipe._id,
     ingredients: recipe.ingredients,
-    servings: recipe.servings,
+    servings: recipe.servings ?? multiplied?.written,
   })
   // A share keeps the stepper with the sheet's ticks (APP-622).
   const place = `groceries:recipe:${recipe._id}`
@@ -56,7 +64,11 @@ export function RecipeToGroceriesSheet({
         title: recipe.title,
         subtitle: recipe.servings
           ? plural(locale, recipe.servings, words.recipeServes)
-          : words.recipe,
+          : multiplied
+            ? fmt(words.recipeTimes, {
+                factor: multiplier === 0.5 ? '½×' : `${multiplier}×`,
+              })
+            : words.recipe,
         glyph: UI_ICONS.BookOpen,
         picture: {
           uri: recipe.imageUrl,
@@ -64,9 +76,14 @@ export function RecipeToGroceriesSheet({
         },
       }}
       lines={lines}
-      // A recipe that does not say how many it serves cannot scale.
+      // A recipe that does not say how many it serves scales only by the
+      // multiplier its page chose, with no stepper.
       servings={
-        recipe.servings ? { value: servings, onChange: setServings } : undefined
+        recipe.servings
+          ? { value: servings, onChange: setServings }
+          : multiplied
+            ? { value: multiplied.wanted }
+            : undefined
       }
       aiCount={aiCount}
       readingAsText={readingAsText}
