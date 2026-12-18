@@ -39,7 +39,6 @@ import { EXCERPT_MAX, takeNotes } from './lib/noteSearch'
 import { completionDay } from './lib/taskRepeat'
 import {
   resolveWatch,
-  type WatchCaller,
   watchGroceryList,
 } from './lib/watchAccess'
 import { withLiveRecipe } from './mealPlan'

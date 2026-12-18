@@ -8,7 +8,11 @@
  * notes, places or photos. Tomorrow rides along so a widget still has the
  * right day after midnight, before the phone has been opened again.
  */
-import { addDays, compareIsoDates } from '@gather/core/civil-date'
+import {
+  addDays,
+  compareIsoDates,
+  parseIsoDate,
+} from '@gather/core/civil-date'
 import { aisleSections } from '@gather/core/grocery-list'
 import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
@@ -21,7 +25,6 @@ import {
 } from './lib/dayReads'
 import { isGroceryList } from './lib/groceryCategories'
 import { resolveGroupBySlug } from './lib/groupAccess'
-import { completionDay } from './lib/taskRepeat'
 import { isWatchGroceryList } from './lib/watchAccess'
 import { withLiveRecipe } from './mealPlan'
 
@@ -102,22 +105,23 @@ async function dayOf(ctx: QueryCtx, reader: DayReader, date: string) {
 }
 
 /**
- * Today and tomorrow in the Group, and the grocery list. `now` is the moment
- * asked, from the phone: `Date.now()` in a cached query would keep yesterday's
- * answer past midnight (APP-991). Null when the caller may not read the Group,
- * and the widgets then show their neutral state.
+ * Today and tomorrow in the Group, and the grocery list. `today` is the
+ * Group's calendar day as the phone counts it (`useGroupToday`): `Date.now()`
+ * in a cached query would keep yesterday's answer past midnight (APP-991).
+ * Null when the caller may not read the Group, and the widgets then show their
+ * neutral state.
  */
 export const snapshot = query({
   args: {
     groupSlug: v.string(),
-    now: v.number(),
+    today: v.string(),
     groceryListId: v.optional(v.string()),
   },
-  handler: async (ctx, { groupSlug, now, groceryListId }) => {
+  handler: async (ctx, { groupSlug, today, groceryListId }) => {
+    if (!parseIsoDate(today)) return null
     const resolved = await resolveGroupBySlug(ctx, groupSlug)
     if (!resolved.ok) return null
     const { group } = resolved
-    const today = completionDay(undefined, group.timeZone, now)
     const [days, list] = await Promise.all([
       Promise.all(
         [today, addDays(today, 1)].map((date) => dayOf(ctx, resolved, date)),

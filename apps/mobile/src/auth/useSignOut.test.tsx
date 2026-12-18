@@ -51,6 +51,7 @@ const state = vi.hoisted(() => ({
   // `undefined` is Clerk between sessions; `null` is nobody signed in.
   sessionId: 'sess_1' as string | null | undefined,
   watchForgotten: 0,
+  widgetsCleared: 0,
 }))
 
 const store = vi.hoisted(() => ({
@@ -103,6 +104,11 @@ vi.mock('../features/ah/ah-session-store', () => ({
     ah.forgotten += 1
   },
 }))
+vi.mock('../../modules/home-widgets', () => ({
+  clearWidgetSnapshot: async () => {
+    state.widgetsCleared += 1
+  },
+}))
 vi.mock('../features/watch/pairing/watch-pairing-provider', () => ({
   forgetWatchOnThisPhone: () => {
     state.watchForgotten += 1
@@ -147,6 +153,7 @@ beforeEach(() => {
   state.activated = []
   state.sessionId = 'sess_1'
   state.watchForgotten = 0
+  state.widgetsCleared = 0
   setStoreForTests(store as never)
   setHeldStoreForTests(store as never)
   writeHeld('user_alex:group_1:notes:n1', { body: { text: 'mine', over: [''] } })
@@ -181,6 +188,8 @@ test.each(['useForgetAccount', 'useSignOut'] as const)(
     expect(pendingPushRelease()).toEqual(registration)
     expect(releases()).toEqual([['notifications:releaseDevice', registration]])
     expect(state.watchForgotten).toBe(1)
+    // The iPhone widgets show nobody's day (APP-1256).
+    expect(state.widgetsCleared).toBe(1)
 
     await settle()
     expect(pendingPushRelease()).toBeNull()

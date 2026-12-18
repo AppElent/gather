@@ -61,7 +61,7 @@ async function seed() {
 describe('widgets.snapshot', () => {
   test('reads today and tomorrow, and the first grocery list', async () => {
     const { t, today, tomorrow, recipe } = await seed()
-    const answer = await t.withIdentity(alice).query(api.widgets.snapshot, { groupSlug: 'jansen', now: Date.now() })
+    const answer = await t.withIdentity(alice).query(api.widgets.snapshot, { groupSlug: 'jansen', today })
 
     expect(answer?.timeZone).toBe(ZONE)
     expect(answer?.days.map((day) => day.date)).toEqual([today, tomorrow])
@@ -88,18 +88,19 @@ describe('widgets.snapshot', () => {
   })
 
   test('reads the grocery list this phone last used, if it is one of the Group', async () => {
-    const { t, market } = await seed()
+    const { t, today, market } = await seed()
     const as = t.withIdentity(alice)
-    const named = await as.query(api.widgets.snapshot, { groupSlug: 'jansen', now: Date.now(), groceryListId: market })
+    const named = await as.query(api.widgets.snapshot, { groupSlug: 'jansen', today, groceryListId: market })
     expect(named?.groceries).toEqual({ name: 'Markt', open: 1, items: ['Aardbeien'] })
-    const unknown = await as.query(api.widgets.snapshot, { groupSlug: 'jansen', now: Date.now(), groceryListId: 'nope' })
+    const unknown = await as.query(api.widgets.snapshot, { groupSlug: 'jansen', today, groceryListId: 'nope' })
     expect(unknown?.groceries?.name).toBe('Albert Heijn')
   })
 
-  test('answers nothing to someone outside the Group', async () => {
-    const { t } = await seed()
-    expect(await t.withIdentity(bob).query(api.widgets.snapshot, { groupSlug: 'jansen', now: Date.now() })).toBeNull()
-    expect(await t.query(api.widgets.snapshot, { groupSlug: 'jansen', now: Date.now() })).toBeNull()
-    expect(await t.withIdentity(alice).query(api.widgets.snapshot, { groupSlug: 'nergens', now: Date.now() })).toBeNull()
+  test('answers nothing to someone outside the Group, or for no day', async () => {
+    const { t, today } = await seed()
+    expect(await t.withIdentity(alice).query(api.widgets.snapshot, { groupSlug: 'jansen', today: 'morgen' })).toBeNull()
+    expect(await t.withIdentity(bob).query(api.widgets.snapshot, { groupSlug: 'jansen', today })).toBeNull()
+    expect(await t.query(api.widgets.snapshot, { groupSlug: 'jansen', today })).toBeNull()
+    expect(await t.withIdentity(alice).query(api.widgets.snapshot, { groupSlug: 'nergens', today })).toBeNull()
   })
 })

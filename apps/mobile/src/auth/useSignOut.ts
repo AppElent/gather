@@ -18,7 +18,8 @@
  * its key ends with the session (`watch.forgetSession`, APP-658). A sign-out
  * that never reaches the server is caught by Clerk's session webhook.
  *
- * The AH login Naar AH keeps in the Keychain is forgotten (APP-1092).
+ * The AH login Naar AH keeps in the Keychain is forgotten (APP-1092), and the
+ * iPhone widgets go back to "Open Gather" (APP-1256).
  *
  * Only one session ends (APP-824): Clerk's `signOut` without a `sessionId`
  * ends every session on the phone.
@@ -31,6 +32,7 @@ import { api } from '../convex/api'
 import { clearLastKnown } from '../convex/lastKnown'
 import { forgetAhPushes } from '../features/ah/ah-last-push'
 import { clearAhSession } from '../features/ah/ah-session-store'
+import { forgetHomeWidgets } from '../features/home-widgets/forget-home-widgets'
 import { forgetOpenCard } from '../features/loyalty-cards/card/open-card-store'
 import {
   confirmPushRelease,
@@ -60,6 +62,8 @@ export function useForgetAccount(): () => void {
     void clearAhSession()
     // And when it last put a list on Mijn lijst (APP-1185).
     forgetAhPushes()
+    // The widgets' snapshot of this account's day (APP-1256).
+    forgetHomeWidgets()
     // The watch wipes its key and copies; its key ends with the session.
     forgetWatchOnThisPhone()
     const registration = moveRegistrationToRelease()
