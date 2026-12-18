@@ -53,6 +53,10 @@ const clerk = vi.hoisted(() => ({
   },
 }))
 
+vi.mock('../../home-widgets/home-widgets-sync', () => ({
+  HomeWidgetsNeutral: () => null,
+  HomeWidgetsSync: () => null,
+}))
 vi.mock('@clerk/expo', () => ({
   useAuth: function useAuth() {
     const [isSignedIn, setIsSignedIn] = useState(state.signedIn)

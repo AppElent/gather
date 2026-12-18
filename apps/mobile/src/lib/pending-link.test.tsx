@@ -22,6 +22,10 @@ const at = vi.hoisted(() => ({
 }))
 const empty = vi.hoisted(() => () => null)
 
+vi.mock('../features/home-widgets/home-widgets-sync', () => ({
+  HomeWidgetsNeutral: () => null,
+  HomeWidgetsSync: () => null,
+}))
 vi.mock('@clerk/expo', () => ({
   useAuth: () => ({ isSignedIn: at.isSignedIn }),
 }))
