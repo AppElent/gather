@@ -122,6 +122,10 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   const { locale } = Route.useLoaderData()
 
   useEffect(() => {
+    // `/sw.js` exists only after a build (scripts/generate-sw.mjs), so the
+    // dev server would answer 404. Without a worker, cook alerts fall back
+    // to the page's own Notification.
+    if (!import.meta.env.PROD) return
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return
     navigator.serviceWorker.register('/sw.js').catch(() => {
       // non-fatal: app still works without offline/installable support
