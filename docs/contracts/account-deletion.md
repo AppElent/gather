@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing Group deletion, account deletion, or any table a Group owns.
-version: 3.13.0
+version: 3.14.0
 status: current
 ---
 
@@ -187,6 +187,9 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   the root layout on any confirmed sign-out (another device, an expired
   session), and the app when the person has no Group or switches Group,
   so a widget shows its neutral state, never another Group's records.
+  The background refresh (APP-1839) refreshes only the Group the widgets
+  already draw, so after any of those it has nothing to refresh; it also
+  clears the snapshot itself when Clerk has no session or Convex refuses.
 - **Account deletion is Convex first, Clerk second**, in scheduled steps, one
   Group per step (`convex/accounts.ts`, `convex/cascade.ts`).
 - **A solo Group dies with the person; a shared Group they only leave.** What

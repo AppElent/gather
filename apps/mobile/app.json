@@ -103,6 +103,7 @@
       ],
       "expo-localization",
       "expo-sqlite",
+      "expo-background-task",
       "@sentry/react-native/expo",
       "expo-status-bar",
       "@bacons/apple-targets",

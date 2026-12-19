@@ -50,6 +50,8 @@ import { ConnectionLostBanner } from '../src/components/ConnectionLostBanner'
 import { clearLastKnown } from '../src/convex/lastKnown'
 import { AppConvexProvider } from '../src/convex/provider'
 import { DropProvider } from '../src/drop/DropProvider'
+// Defines the widgets' background task at load, before iOS can ask for it.
+import '../src/features/home-widgets/background-refresh'
 import { forgetHomeWidgets } from '../src/features/home-widgets/forget-home-widgets'
 import {
   OfflineCopyBoundary,
