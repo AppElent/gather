@@ -142,12 +142,16 @@ export function NativeSheet({
           <View style={styles.headingText}>
             <Text
               accessibilityRole="header"
+              maxFontSizeMultiplier={SHEET_HEADING_MAX_SCALE}
               style={[styles.title, { color: tokens.ink }]}
             >
               {title}
             </Text>
             {subtitle ? (
-              <Text style={[styles.subtitle, { color: tokens.muted }]}>
+              <Text
+                maxFontSizeMultiplier={SHEET_HEADING_MAX_SCALE}
+                style={[styles.subtitle, { color: tokens.muted }]}
+              >
                 {subtitle}
               </Text>
             ) : null}
@@ -209,8 +213,13 @@ function DoneBar({ title, onDone }: { title: string; onDone: () => void }) {
   )
 }
 
-/** Where the Cancel and title bar stops growing with the text size. */
-const CANCEL_BAR_MAX_SCALE = 1.5
+/**
+ * Where a sheet's pinned heading stops growing with the text size: the Cancel
+ * and title bar, and the plain title with its close button. Past it the title
+ * wraps over four lines and breaks long Dutch words mid-word, leaving little
+ * of the sheet to scroll (APP-1796).
+ */
+const SHEET_HEADING_MAX_SCALE = 1.5
 
 function FormBar({
   title,
@@ -228,7 +237,7 @@ function FormBar({
   const { t } = useI18n()
   const inert = confirm?.disabled || confirm?.busy
   // Cancel at the largest text sizes would leave the title one letter.
-  const maxScale = confirm ? undefined : CANCEL_BAR_MAX_SCALE
+  const maxScale = confirm ? undefined : SHEET_HEADING_MAX_SCALE
   return (
     <View style={styles.bar}>
       <Pressable
