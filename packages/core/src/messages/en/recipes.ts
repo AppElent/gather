@@ -25,15 +25,19 @@ export const recipes = {
     clearSearch: 'Clear search',
     noResultsTitle: 'Nothing found',
     noResultsBody: 'No recipe here matches "{query}".',
-    /** The web list's tag control; it narrows the list to one tag. */
+    /**
+     * The list's row of tag chips, on the phone (APP-1258) and the web
+     * (APP-1830). More than one may be on: the list keeps the recipes that
+     * carry every chosen tag. `tagFilter` names the web's chip group.
+     */
     tagFilter: 'Filter by tag',
     allTags: 'All tags',
-    noResultsTaggedBody: 'No recipe tagged "{tag}" matches "{query}".',
+    /** A search that finds nothing among the recipes with the chosen tags. */
+    noResultsTaggedBody: {
+      one: 'No recipe tagged "{tag}" matches "{query}".',
+      other: 'No recipe with all these tags matches "{query}".',
+    },
     clearFilters: 'Clear filters',
-    /**
-     * The phone list's row of tag chips (APP-1258). More than one may be on:
-     * the list keeps the recipes that carry every chosen tag.
-     */
     clearTags: 'Clear',
     noResultsAllTags: 'No recipe has all these tags.',
     /** A recipe's cooking time, from `prepMinutes` (`formatRecipeTime`). */

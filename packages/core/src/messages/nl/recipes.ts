@@ -17,8 +17,10 @@ export const recipes = {
     noResultsBody: 'Geen recept hier komt overeen met "{query}".',
     tagFilter: 'Filteren op label',
     allTags: 'Alle labels',
-    noResultsTaggedBody:
-      'Geen recept met het label "{tag}" komt overeen met "{query}".',
+    noResultsTaggedBody: {
+      one: 'Geen recept met het label "{tag}" komt overeen met "{query}".',
+      other: 'Geen recept met al deze labels komt overeen met "{query}".',
+    },
     clearFilters: 'Filters wissen',
     clearTags: 'Wis',
     noResultsAllTags: 'Geen recept heeft al deze labels.',

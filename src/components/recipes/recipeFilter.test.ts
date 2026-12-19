@@ -3,31 +3,31 @@ import { filterRecipes, recipeTags } from './recipeFilter'
 
 const collection = [
   { title: 'Stamppot', tags: ['winter', 'Dutch'] },
-  { title: 'Pea soup', tags: ['winter', 'soup'] },
+  { title: 'Pea soup', tags: ['winter', 'soup', 'Dutch'] },
   { title: 'Gazpacho', tags: ['soup', 'summer'] },
   { title: 'Pancakes', tags: [] },
 ]
 
-const titles = (query: string, tag = '') =>
-  filterRecipes(collection, { query, tag }).map((r) => r.title)
+const titles = (query: string, tags: string[] = []) =>
+  filterRecipes(collection, { query, tags }).map((r) => r.title)
 
 describe('recipeTags', () => {
-  test('lists each tag in the collection once, alphabetically', () => {
+  test('lists each tag once, most used first, then alphabetically', () => {
     expect(recipeTags(collection)).toEqual([
       'Dutch',
       'soup',
-      'summer',
       'winter',
+      'summer',
     ])
   })
 
-  test('offers a tag spelled in two cases once, as first met', () => {
+  test('never offers the AI marker, as the phone does not', () => {
     expect(
       recipeTags([
-        { title: 'A', tags: ['Soup'] },
-        { title: 'B', tags: ['soup', 'SOUP'] },
+        { title: 'A', tags: ['AI', 'soup'] },
+        { title: 'B', tags: ['AI'] },
       ]),
-    ).toEqual(['Soup'])
+    ).toEqual(['soup'])
   })
 
   test('is empty for a collection without tags', () => {
@@ -51,24 +51,16 @@ describe('filterRecipes', () => {
   })
 
   test('a tag keeps the recipes carrying it', () => {
-    expect(titles('', 'soup')).toEqual(['Pea soup', 'Gazpacho'])
+    expect(titles('', ['soup'])).toEqual(['Pea soup', 'Gazpacho'])
   })
 
-  test('a tag matches its other spellings', () => {
-    expect(
-      filterRecipes(
-        [
-          { title: 'A', tags: ['Soup'] },
-          { title: 'B', tags: ['soup'] },
-          { title: 'C', tags: [] },
-        ],
-        { query: '', tag: 'Soup' },
-      ).map((r) => r.title),
-    ).toEqual(['A', 'B'])
+  test('several tags keep only the recipes carrying them all', () => {
+    expect(titles('', ['winter', 'soup'])).toEqual(['Pea soup'])
+    expect(titles('', ['summer', 'winter'])).toEqual([])
   })
 
-  test('search and tag both have to match', () => {
-    expect(titles('pa', 'soup')).toEqual(['Gazpacho'])
-    expect(titles('stamp', 'soup')).toEqual([])
+  test('search and tags all have to match', () => {
+    expect(titles('pa', ['soup'])).toEqual(['Gazpacho'])
+    expect(titles('stamp', ['soup'])).toEqual([])
   })
 })

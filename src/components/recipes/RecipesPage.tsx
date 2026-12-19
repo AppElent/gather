@@ -13,15 +13,16 @@ import { useIsDesktop } from '../app/useMediaQuery'
 import { WashHeader } from '../app/WashHeader'
 import { RecipeCard } from './RecipeCard'
 import { RECIPES_ICON, RecipeStars, RecipeThumbnail } from './RecipeThumbnail'
-import { filterRecipes, recipeTags, sameTag } from './recipeFilter'
+import { filterRecipes, recipeTags } from './recipeFilter'
 import { useRecipeViewMode } from './useRecipeViewMode'
 import { ViewModeToggle } from './ViewModeToggle'
 
 /**
  * The recipe list, whole: exactly what the Current Group can see — its own
  * recipes and the ones shared into it, never the caller's other Groups', so two
- * Members of one Group see one collection. Searching by title and picking a
- * tag narrow what is already loaded; neither asks the server again.
+ * Members of one Group see one collection. Searching by title and picking
+ * tags narrow what is already loaded; neither asks the server again. Tags
+ * combine as on the phone (APP-1830): every chosen tag must be carried.
  */
 export function RecipesPage() {
   const group = useRequiredCurrentGroup()
@@ -31,21 +32,28 @@ export function RecipesPage() {
   const { list } = messages.recipes
   const moduleName = messages.modules.byId.recipes.label
   const [query, setQuery] = useState('')
-  const [pickedTag, setPickedTag] = useState('')
+  const [pickedTags, setPickedTags] = useState<readonly string[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
   const desktop = useIsDesktop()
   const tags = useMemo(() => recipeTags(recipes ?? []), [recipes])
   // A tag whose last recipe was deleted or retagged stops filtering, and is
   // forgotten so it does not quietly filter again if it comes back.
-  const tag = (pickedTag && tags.find((t) => sameTag(t, pickedTag))) || ''
-  if (pickedTag && !tag) setPickedTag('')
-  const shown = useMemo(
-    () => filterRecipes(recipes ?? [], { query, tag }),
-    [recipes, query, tag],
+  const activeTags = useMemo(
+    () => pickedTags.filter((name) => tags.includes(name)),
+    [pickedTags, tags],
   )
+  if (activeTags.length !== pickedTags.length) setPickedTags(activeTags)
+  const shown = useMemo(
+    () => filterRecipes(recipes ?? [], { query, tags: activeTags }),
+    [recipes, query, activeTags],
+  )
+  const toggleTag = (name: string) =>
+    setPickedTags((was) =>
+      was.includes(name) ? was.filter((t) => t !== name) : [...was, name],
+    )
   const clearFilters = () => {
     setQuery('')
-    setPickedTag('')
+    setPickedTags([])
   }
   const hasRecipes = Boolean(recipes?.length)
 
@@ -68,7 +76,13 @@ export function RecipesPage() {
         summary={
           recipes
             ? {
-                count: plural(locale, recipes.length, list.count),
+                // As on the phone: chosen tags say how many of the
+                // collection they leave.
+                count: activeTags.length
+                  ? fmt(plural(locale, recipes.length, list.countOf), {
+                      shown: shown.length,
+                    })
+                  : plural(locale, recipes.length, list.count),
                 scope: group.name,
               }
             : undefined
@@ -130,25 +144,35 @@ export function RecipesPage() {
               <ViewModeToggle mode={viewMode} onChange={setViewMode} />
             </div>
             {/* Their own line: one that scrolls sideways on a phone, and as many
-                as they need from lg. */}
+                as they need from lg. "Clear" leads it once a tag is on, as on
+                the phone. */}
             {tags.length > 0 ? (
-              <fieldset className="m-0 flex min-w-0 basis-full gap-2 overflow-x-auto border-0 p-0.5 lg:flex-wrap">
+              <fieldset className="m-0 flex min-w-0 basis-full items-center gap-2 overflow-x-auto border-0 p-0.5 lg:flex-wrap">
                 <legend className="sr-only">{list.tagFilter}</legend>
-                {['', ...tags].map((name) => {
-                  const on = name === tag
+                {activeTags.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setPickedTags([])}
+                    className="inline-flex min-h-9 shrink-0 items-center rounded-[var(--radius-pill)] px-2 text-subhead font-semibold text-[var(--accent-text)] hover:bg-[var(--surface-2)]"
+                  >
+                    {list.clearTags}
+                  </button>
+                ) : null}
+                {tags.map((name) => {
+                  const on = activeTags.includes(name)
                   return (
                     <button
-                      key={name || '*'}
+                      key={name}
                       type="button"
                       aria-pressed={on}
-                      onClick={() => setPickedTag(name)}
+                      onClick={() => toggleTag(name)}
                       className={`inline-flex min-h-9 shrink-0 items-center rounded-[var(--radius-pill)] px-3.5 text-subhead font-semibold ${
                         on
                           ? 'bg-[var(--ink)] text-[var(--on-ink)]'
                           : 'bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-2)]'
                       }`}
                     >
-                      {name || list.allTags}
+                      {name}
                     </button>
                   )
                 })}
@@ -161,9 +185,14 @@ export function RecipesPage() {
               kind="nothing-found"
               title={list.noResultsTitle}
               body={
-                tag
-                  ? fmt(list.noResultsTaggedBody, { query: query.trim(), tag })
-                  : fmt(list.noResultsBody, { query: query.trim() })
+                !activeTags.length
+                  ? fmt(list.noResultsBody, { query: query.trim() })
+                  : query.trim()
+                    ? fmt(
+                        plural(locale, activeTags.length, list.noResultsTaggedBody),
+                        { query: query.trim(), tag: activeTags[0] },
+                      )
+                    : list.noResultsAllTags
               }
               action={{ label: list.clearFilters, onClick: clearFilters }}
             />
