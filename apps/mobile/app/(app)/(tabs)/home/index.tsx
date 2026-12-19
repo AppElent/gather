@@ -13,7 +13,8 @@
  * - **Today rail:** today's events and baby log entries around the Now
  *   capsule, all-day events on one line above it.
  * - **Anytime today:** local tasks due today, tickable where they stand.
- * - **Groceries:** one row with what is still on the grocery lists.
+ * - **Groceries:** one row with what is still on the grocery lists. It
+ *   opens the list it names when only one has open items (APP-1840).
  * - **Pinned:** this phone's Pins (ADR-0033), as group-fill cards.
  *
  * A part with nothing to show is absent, never an empty state; a day with
@@ -63,7 +64,10 @@ import {
 import { useToday } from '../../../../src/home/use-today'
 import { fmt, plural, useI18n } from '../../../../src/i18n'
 import { EVENT_ICONS } from '../../../../src/modules/baby/icons'
-import { moduleDestination } from '../../../../src/modules/moduleDestination'
+import {
+  moduleDestination,
+  moduleHref,
+} from '../../../../src/modules/moduleDestination'
 import { TaskRow } from '../../../../src/modules/tasks/TaskRow'
 import { useTaskSheets } from '../../../../src/modules/tasks/taskMenu'
 import { useModuleArrangement } from '../../../../src/prefs/moduleArrangement'
@@ -416,10 +420,17 @@ export default function Home() {
                 title={groceries.title}
                 subtitle={groceries.detail}
                 chevron
+                // The one list with open items opens on itself, as on the
+                // web; several open Groceries (APP-1840).
                 onPress={() =>
-                  router.push(moduleDestination('groceries'), {
-                    withAnchor: true,
-                  })
+                  router.push(
+                    groceries.listId
+                      ? moduleHref('/all/groceries', {
+                          listId: groceries.listId,
+                        })
+                      : moduleDestination('groceries'),
+                    { withAnchor: true },
+                  )
                 }
               />
             </InsetList>

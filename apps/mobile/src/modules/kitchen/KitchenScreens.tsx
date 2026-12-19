@@ -99,20 +99,34 @@ export function GroceriesScreen() {
   const [remembered, setRemembered] = useState(() => readPreference(lastKey))
   const [sheet, setSheet] = useState<'lists' | 'new' | 'source' | null>(null)
   const groceryLists = useMemo(() => groceryListsOf(lists ?? []), [lists])
-  const selected = openGroceryList(groceryLists, remembered)
 
   const remember = (listId: string) => {
     writePreference(lastKey, listId)
     setRemembered(listId)
   }
-  // A list named by the address is the one to open: a Drop or a new list
-  // that just landed on it, even when this screen was already mounted.
+  // A list named by the address is the one to open: Home's groceries line,
+  // a Drop, or a new list that just landed on it, even when this screen was
+  // already mounted. It waits until the list is among the Group's grocery
+  // lists, so a new list opens once it arrives, and an unknown, deleted or
+  // other Group's list leaves the remembered one in place (APP-1840).
   const { listId: named } = useLocalSearchParams<{ listId?: string }>()
+  const [opened, setOpened] = useState<string | null>(null)
+  const namedKey = `${lastKey}:${named}`
+  // Selected at once, so the remembered list never flashes first; the
+  // effect then keeps it as the remembered one.
+  const pending =
+    named &&
+    opened !== namedKey &&
+    groceryLists.some((list) => list._id === named)
+      ? named
+      : null
   useEffect(() => {
-    if (!named) return
-    writePreference(lastKey, named)
-    setRemembered(named)
-  }, [named, lastKey])
+    if (!pending) return
+    setOpened(namedKey)
+    writePreference(lastKey, pending)
+    setRemembered(pending)
+  }, [pending, namedKey, lastKey])
+  const selected = openGroceryList(groceryLists, pending ?? remembered)
   const openAisles = (listId: string) =>
     router.push({ pathname: '/all/groceries/aisles', params: { listId } })
 
