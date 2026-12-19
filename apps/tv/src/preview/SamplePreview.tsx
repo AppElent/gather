@@ -50,7 +50,7 @@ function sample(today: string, nl: boolean): DashboardData {
     tasks: [
       { id: 't1', title: L('Planten water geven', 'Water the plants'), dueDate: addDays(today, -2) },
       { id: 't2', title: L('Kliko aan de straat', 'Bin out to the street'), dueDate: today },
-      { id: 't3', title: L('Gymtas Sam inpakken', 'Pack Sam’s gym bag'), dueDate: today, assignee: 'Sam' },
+      { id: 't3', title: L('Gymtas Sam inpakken', 'Pack Sam’s gym bag'), dueDate: today, dueTime: '17:00', assignee: 'Sam' },
       { id: 't4', title: L('Rekening energie', 'Energy bill'), dueDate: today, assignee: 'Eric' },
     ],
     moreTasks: 0,
