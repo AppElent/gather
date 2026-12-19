@@ -30,14 +30,14 @@ jobs:
       # names each once and never selects between them. Which of them exist in
       # which environment is declared in env.manifest.ts and verified by the
       # `Check environment` step below, before anything ships.
+      # Secrets never go here: each step that uses one sets it in its own env,
+      # so install scripts and third-party actions never see them.
+      # CONVEX_DEPLOY_KEY is production only, on every step that sets it. A
+      # staging job would also inherit any repo secret of that name, so
+      # withholding it is what stops staging changing the backend (ADR 0039),
+      # whatever repository scope holds.
       ENVIRONMENT_NAME: ${{ inputs.environment }}
-      # Production only. A staging job would also inherit any repo secret of this
-      # name, so withholding it here is what stops staging changing the backend
-      # (ADR 0039), whatever repository scope holds.
-      CONVEX_DEPLOY_KEY: ${{ inputs.environment == 'production' && secrets.CONVEX_DEPLOY_KEY || '' }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       # Public values are GitHub *variables*, not secrets: the build inlines
       # them into a downloadable bundle.
       VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
@@ -84,8 +84,12 @@ jobs:
       # Environment without its own CONVEX_DEPLOY_KEY silently inherits the repo
       # one, so production checks the prefix first. `--ci` checks the job env
       # instead of calling APIs: a workflow cannot list GitHub secrets and does
-      # not need to, because it holds them.
+      # not need to, because it holds them, so this step holds every secret.
       - name: Check environment
+        env:
+          CONVEX_DEPLOY_KEY: ${{ inputs.environment == 'production' && secrets.CONVEX_DEPLOY_KEY || '' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           if [ "$ENVIRONMENT_NAME" = production ]; then
             case "$CONVEX_DEPLOY_KEY" in
@@ -101,6 +105,9 @@ jobs:
       # staging exists to exercise the same bundle production ships.
       - name: Convex deploy + build
         if: inputs.environment == 'production'
+        env:
+          CONVEX_DEPLOY_KEY: ${{ inputs.environment == 'production' && secrets.CONVEX_DEPLOY_KEY || '' }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           # shellcheck disable=SC2016 # $CONVEX_URL expands inside convex deploy
           pnpm exec convex deploy \
@@ -110,6 +117,8 @@ jobs:
       - name: Run migrations
         if: inputs.environment == 'production'
         timeout-minutes: 9
+        env:
+          CONVEX_DEPLOY_KEY: ${{ inputs.environment == 'production' && secrets.CONVEX_DEPLOY_KEY || '' }}
         run: bash scripts/run-migrations.sh
 
       # Convex has no post-deploy hook outside previews, so the Catalog seeds are
@@ -117,15 +126,21 @@ jobs:
       # complete by the time anyone can reach the new frontend.
       - name: Seed tasting Catalog
         if: inputs.environment == 'production'
+        env:
+          CONVEX_DEPLOY_KEY: ${{ inputs.environment == 'production' && secrets.CONVEX_DEPLOY_KEY || '' }}
         run: pnpm exec convex run seed:seedTastingCatalog
 
       - name: Seed Retailer catalog
         if: inputs.environment == 'production'
+        env:
+          CONVEX_DEPLOY_KEY: ${{ inputs.environment == 'production' && secrets.CONVEX_DEPLOY_KEY || '' }}
         run: pnpm exec convex run seed:seedRetailerCatalog
 
       # VITE_CONVEX_URL comes from the staging Environment, as the production URL.
       - name: Build staging
         if: inputs.environment != 'production'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: pnpm build
 
       # A build for the wrong env would replace another environment's Worker:
@@ -140,6 +155,8 @@ jobs:
           fi
 
       - name: Deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: pnpm exec wrangler deploy
 
       # The origin answers, and /version reports the commit this job built: a

@@ -212,6 +212,26 @@ esac
   )
 })
 
+describe('deploy secrets', () => {
+  // Job and workflow env reach checkout, setup actions and `pnpm install`
+  // scripts; secrets go only on the steps that use them (deployments 3.4.0,
+  // previews 5.3.0).
+  it.each(['.github/workflows/deploy-web.yml', '.github/workflows/preview.yml'])(
+    '%s sets no secret on a job or the workflow',
+    (path) => {
+      const lines = read(path).split('\n')
+      let inEnv = false
+      const leaks: string[] = []
+      for (const line of lines) {
+        if (/^( {4})?env:\s*$/.test(line)) inEnv = true
+        else if (inEnv && /^( {4})?\S/.test(line) && !/^ {6}/.test(line)) inEnv = false
+        if (inEnv && /\bsecrets\.[A-Z_]/.test(line)) leaks.push(line.trim())
+      }
+      expect(leaks).toEqual([])
+    },
+  )
+})
+
 describe('deploy migrations', () => {
   it('runs the same script after each backend push, before production seeds and never on staging', () => {
     const web = read('.github/workflows/deploy-web.yml')
@@ -223,6 +243,8 @@ describe('deploy migrations', () => {
     expect(web).toContain(`- name: Run migrations
         if: inputs.environment == 'production'
         timeout-minutes: 9
+        env:
+          CONVEX_DEPLOY_KEY: \${{ inputs.environment == 'production' && secrets.CONVEX_DEPLOY_KEY || '' }}
         ${step}`)
     expect(web.indexOf(step)).toBeGreaterThan(
       web.indexOf('pnpm exec convex deploy'),
