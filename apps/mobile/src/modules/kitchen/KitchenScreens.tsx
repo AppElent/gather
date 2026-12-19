@@ -1,7 +1,7 @@
 
 import { useMutation } from 'convex/react'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ScrollView,
   StyleSheet,
@@ -99,7 +99,6 @@ export function GroceriesScreen() {
   const [remembered, setRemembered] = useState(() => readPreference(lastKey))
   const [sheet, setSheet] = useState<'lists' | 'new' | 'source' | null>(null)
   const groceryLists = useMemo(() => groceryListsOf(lists ?? []), [lists])
-  const selected = openGroceryList(groceryLists, remembered)
 
   const remember = (listId: string) => {
     writePreference(lastKey, listId)
@@ -111,15 +110,23 @@ export function GroceriesScreen() {
   // lists, so a new list opens once it arrives, and an unknown, deleted or
   // other Group's list leaves the remembered one in place (APP-1840).
   const { listId: named } = useLocalSearchParams<{ listId?: string }>()
-  const opened = useRef<string | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
+  const namedKey = `${lastKey}:${named}`
+  // Selected at once, so the remembered list never flashes first; the
+  // effect then keeps it as the remembered one.
+  const pending =
+    named &&
+    opened !== namedKey &&
+    groceryLists.some((list) => list._id === named)
+      ? named
+      : null
   useEffect(() => {
-    const key = `${lastKey}:${named}`
-    if (!named || opened.current === key) return
-    if (!groceryLists.some((list) => list._id === named)) return
-    opened.current = key
-    writePreference(lastKey, named)
-    setRemembered(named)
-  }, [named, lastKey, groceryLists])
+    if (!pending) return
+    setOpened(namedKey)
+    writePreference(lastKey, pending)
+    setRemembered(pending)
+  }, [pending, namedKey, lastKey])
+  const selected = openGroceryList(groceryLists, pending ?? remembered)
   const openAisles = (listId: string) =>
     router.push({ pathname: '/all/groceries/aisles', params: { listId } })
 
