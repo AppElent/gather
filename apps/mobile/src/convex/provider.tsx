@@ -26,13 +26,16 @@ import { reportConvexCallFailure } from '../observability/report'
 import { ClerkConvexAuth } from './ClerkConvexAuth'
 import { debugWebSocketConstructor } from './debugQueries'
 
-const CONVEX_URL = process.env.EXPO_PUBLIC_CONVEX_URL
+const CONVEX_URL_SET = process.env.EXPO_PUBLIC_CONVEX_URL
 
-if (!CONVEX_URL) {
+if (!CONVEX_URL_SET) {
   throw new Error(
     'EXPO_PUBLIC_CONVEX_URL is not set. Add it to apps/mobile/.env.local (see .env.example).',
   )
 }
+
+/** The deployment, also for one-off calls outside React (APP-1839). */
+export const CONVEX_URL: string = CONVEX_URL_SET
 
 // `unsavedChangesWarning` is a `beforeunload` handler, and it is opt-*out*: left
 // unset, the client reaches for `window.addEventListener` on a runtime that may

@@ -62,7 +62,7 @@ const DICTIONARIES: Record<Locale, Messages> = { en, nl }
  * speak — and an unreadable or retired stored value simply falls through to
  * that, because `resolveLocale` validates rather than trusts.
  */
-function initialLocale(): Locale {
+export function initialLocale(): Locale {
   return resolveLocale(
     SUPPORTED_LOCALES,
     'en',

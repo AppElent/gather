@@ -58,6 +58,10 @@ vi.mock('../../../modules/home-widgets', () => ({
   },
 }))
 
+vi.mock('./background-refresh', () => ({
+  scheduleHomeWidgetsRefresh: async () => {},
+}))
+
 const { HomeWidgetsSync } = await import('./home-widgets-sync')
 
 const day = (date: string) => ({

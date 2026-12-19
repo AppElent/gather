@@ -9,10 +9,12 @@
  * does an answer that refuses the Group. Signing out and the no-Group state
  * clear it too (`forget-home-widgets.ts`).
  *
+ * While Gather is closed, `background-refresh.ts` refreshes the same snapshot
+ * when iOS lets it (APP-1839); mounting here schedules it.
+ *
  * Mounted inside `GroupProvider`, so there always is a Current Group.
  */
 import { useConvexAuth, useConvexConnectionState } from 'convex/react'
-import Constants from 'expo-constants'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 
@@ -31,14 +33,10 @@ import {
   readPreference,
   writePreference,
 } from '../../prefs/localPreference'
+import { appScheme } from './app-scheme'
+import { scheduleHomeWidgetsRefresh } from './background-refresh'
 import { forgetHomeWidgets } from './forget-home-widgets'
 import { homeSnapshot } from './widget-snapshot'
-
-/** The variant's URL scheme, from `app.config.ts`. */
-function appScheme(): string {
-  const scheme = Constants.expoConfig?.scheme
-  return (Array.isArray(scheme) ? scheme[0] : scheme) ?? 'gather'
-}
 
 /** Counts the app's comings and goings: to the foreground and away from it. */
 function useAppStateChanges(): number {
@@ -79,6 +77,10 @@ function Sync() {
       ? { groupSlug: group.slug, today, groceryListId }
       : 'skip',
   )
+
+  useEffect(() => {
+    void scheduleHomeWidgetsRefresh()
+  }, [])
 
   // Another Group's day never stays up while this one's is on its way.
   useEffect(() => {
