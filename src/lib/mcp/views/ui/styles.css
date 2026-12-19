@@ -427,17 +427,29 @@ a {
   }
 }
 
+/* In a narrow ingredients column the stepper wraps under the heading
+   instead of spilling into the steps column. */
 .section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   margin-bottom: 6px;
+  min-height: 32px;
+}
+
+/* Same height as the stepper row, so both columns' headings line up when the
+   stepper wraps. */
+.section-head > h3 {
+  display: flex;
+  align-items: center;
   min-height: 32px;
 }
 
 .stepper {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
 }
