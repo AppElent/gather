@@ -12,44 +12,101 @@ import {
   timersBySoonest,
   toggleDone,
   withNotificationId,
+  withStoredNotificationIds,
   writeCookState,
 } from './recipeCooking'
 
 const format = (value: number) =>
   new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(value)
+const dutch = (value: number) =>
+  new Intl.NumberFormat('nl', { maximumFractionDigits: 2 }).format(value)
 
 describe('scaleIngredient', () => {
   it('scales a leading number, decimal, fraction and mixed number', () => {
-    expect(scaleIngredient('2 eggs', 2, format)).toBe('4 eggs')
-    expect(scaleIngredient('1,5 dl melk', 2, format)).toBe('3 dl melk')
-    expect(scaleIngredient('1.5 tsp cumin', 2, format)).toBe('3 tsp cumin')
-    expect(scaleIngredient('1/2 cup sugar', 3, format)).toBe('1.5 cup sugar')
-    expect(scaleIngredient('2 1/2 cups flour', 2, format)).toBe('5 cups flour')
-    expect(scaleIngredient('½ lemon', 2, format)).toBe('1 lemon')
-    expect(scaleIngredient('1½ ui', 2, format)).toBe('3 ui')
+    expect(scaleIngredient('2 eggs', 2, 'en', format)).toBe('4 eggs')
+    expect(scaleIngredient('1,5 dl melk', 2, 'en', format)).toBe('3 dl melk')
+    expect(scaleIngredient('1.5 tsp cumin', 2, 'en', format)).toBe('3 tsp cumin')
+    expect(scaleIngredient('1/2 cup sugar', 3, 'en', format)).toBe('1.5 cup sugar')
+    expect(scaleIngredient('2 1/2 cups flour', 2, 'en', format)).toBe('5 cups flour')
+    expect(scaleIngredient('½ lemon', 2, 'en', format)).toBe('1 lemon')
+    expect(scaleIngredient('1½ ui', 2, 'en', format)).toBe('3 ui')
   })
 
   it('scales both ends of a range', () => {
-    expect(scaleIngredient('2-3 cloves garlic', 2, format)).toBe(
+    expect(scaleIngredient('2-3 cloves garlic', 2, 'en', format)).toBe(
       '4–6 cloves garlic',
     )
-    expect(scaleIngredient('2 tot 3 teentjes', 2, format)).toBe(
+    expect(scaleIngredient('2 tot 3 teentjes', 2, 'en', format)).toBe(
       '4 tot 6 teentjes',
     )
   })
 
   it('leaves a line without a leading quantity alone', () => {
-    expect(scaleIngredient('Salt and pepper', 2, format)).toBe(
+    expect(scaleIngredient('Salt and pepper', 2, 'en', format)).toBe(
       'Salt and pepper',
     )
-    expect(scaleIngredient('Juice of 1 lemon', 2, format)).toBe(
+    expect(scaleIngredient('Juice of 1 lemon', 2, 'en', format)).toBe(
       'Juice of 1 lemon',
     )
   })
 
+  it('reads thousands as the UI language groups them (APP-1848)', () => {
+    expect(scaleIngredient('1.000 g bloem', 1.5, 'nl', dutch)).toBe(
+      '1.500 g bloem',
+    )
+    expect(scaleIngredient('1.000,5 g bloem', 2, 'nl', dutch)).toBe(
+      '2.001 g bloem',
+    )
+    expect(scaleIngredient('1.250-1.500 g', 2, 'nl', dutch)).toBe(
+      '2.500–3.000 g',
+    )
+    expect(scaleIngredient('1,5 dl melk', 2, 'nl', dutch)).toBe('3 dl melk')
+    expect(scaleIngredient('0.125 l room', 2, 'nl', dutch)).toBe('0,25 l room')
+    expect(scaleIngredient('1.2345 kg', 2, 'en', format)).toBe('2.47 kg')
+    expect(scaleIngredient('1,2345 kg', 2, 'nl', dutch)).toBe('2,47 kg')
+    expect(scaleIngredient('1,000 g flour', 2, 'en', format)).toBe(
+      '2,000 g flour',
+    )
+    expect(scaleIngredient('1,000.5 g flour', 2, 'en', format)).toBe(
+      '2,001 g flour',
+    )
+    expect(scaleIngredient('1.5 cups milk', 2, 'en', format)).toBe(
+      '3 cups milk',
+    )
+    expect(scaleIngredient('1.500 cups milk', 2, 'en', format)).toBe(
+      '3 cups milk',
+    )
+  })
+
   it('changes nothing at factor 1, and halves at ½', () => {
-    expect(scaleIngredient('1,5 dl melk', 1, format)).toBe('1,5 dl melk')
-    expect(scaleIngredient('400 g tomaten', 0.5, format)).toBe('200 g tomaten')
+    expect(scaleIngredient('1,5 dl melk', 1, 'en', format)).toBe('1,5 dl melk')
+    expect(scaleIngredient('400 g tomaten', 0.5, 'en', format)).toBe('200 g tomaten')
+  })
+})
+
+describe('withStoredNotificationIds', () => {
+  const timer = { step: 2, label: '10 min', endsAt: 1000 }
+
+  it('takes the id another screen stored for the same timer', () => {
+    const state = { done: ['i0'], timers: [timer] }
+    const stored = {
+      done: [],
+      timers: [{ ...timer, notificationId: 'n-1' }],
+    }
+    expect(withStoredNotificationIds(state, stored)).toEqual({
+      done: ['i0'],
+      timers: [{ ...timer, notificationId: 'n-1' }],
+    })
+  })
+
+  it("keeps a timer's own id, and ignores a different or missing timer", () => {
+    const own = { done: [], timers: [{ ...timer, notificationId: 'n-2' }] }
+    const stored = { done: [], timers: [{ ...timer, notificationId: 'n-1' }] }
+    expect(withStoredNotificationIds(own, stored)).toBe(own)
+    const restarted = { done: [], timers: [{ ...timer, endsAt: 2000 }] }
+    expect(withStoredNotificationIds(restarted, stored)).toBe(restarted)
+    const stopped = { done: [], timers: [] }
+    expect(withStoredNotificationIds(stopped, stored)).toBe(stopped)
   })
 })
 

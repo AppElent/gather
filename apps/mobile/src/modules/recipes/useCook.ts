@@ -9,7 +9,9 @@
  * A timer starts at once. The notification that ends it in the background is
  * asked for and scheduled after, so iOS's question never delays the clock.
  * Its id is written to the store as soon as it exists, so Stop can cancel it
- * even when the screen closed while iOS was asking (APP-1827).
+ * even when the screen closed while iOS was asking (APP-1827). A screen
+ * opened again before iOS answered never holds that id, so its writes keep
+ * the stored one and Stop looks it up there (APP-1848).
  */
 import {
   type CookMultiplier,
@@ -19,6 +21,7 @@ import {
   readCookState,
   toggleDone,
   withNotificationId,
+  withStoredNotificationIds,
   writeCookState,
 } from '@gather/core/recipe-cooking'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -87,11 +90,32 @@ export function useCook(recipe: {
 
   // Written on every change, not on the first read: opening the recipe again
   // does not restart its 12 hours.
+  // A notification id another screen stored for one of these timers stays.
   useEffect(() => {
     if (loadedKey !== key || state === loaded) return
     if (isEmptyCookState(state)) clearPreference(key)
-    else writePreference(key, writeCookState(state, Date.now()))
+    else {
+      const now = Date.now()
+      const stored = readCookState(readPreference(key), now)
+      writePreference(
+        key,
+        writeCookState(withStoredNotificationIds(state, stored), now),
+      )
+    }
   }, [key, loadedKey, loaded, state])
+
+  // The notification to cancel with a step's timer: its own id, or the one
+  // the store got after this screen read it.
+  const notificationOf = useCallback(
+    (step: number) => {
+      const current = latest.current
+      const stored = readCookState(readPreference(key), Date.now())
+      return withStoredNotificationIds(current, stored).timers.find(
+        (t) => t.step === step,
+      )?.notificationId
+    },
+    [key],
+  )
 
   const running = state.timers.some((timer) => timer.endsAt > now)
   useEffect(() => {
@@ -134,14 +158,16 @@ export function useCook(recipe: {
     setState((current) => toggleDone(current, key))
   }, [])
 
-  const stopTimer = useCallback((step: number) => {
-    const timer = latest.current.timers.find((t) => t.step === step)
-    void cancelCookTimer(timer?.notificationId)
-    setState((current) => ({
-      ...current,
-      timers: current.timers.filter((t) => t.step !== step),
-    }))
-  }, [])
+  const stopTimer = useCallback(
+    (step: number) => {
+      void cancelCookTimer(notificationOf(step))
+      setState((current) => ({
+        ...current,
+        timers: current.timers.filter((t) => t.step !== step),
+      }))
+    },
+    [notificationOf],
+  )
 
   const words = t.recipes.cook
   const startTimer = useCallback(
@@ -149,8 +175,7 @@ export function useCook(recipe: {
       haptics.selectionChanged()
       // One timer per step: a step's other duration replaces the running
       // one, and its notification goes with it.
-      const replaced = latest.current.timers.find((t) => t.step === step)
-      void cancelCookTimer(replaced?.notificationId)
+      void cancelCookTimer(notificationOf(step))
       const startedAt = Date.now()
       const endsAt = startedAt + seconds * 1000
       ended.current.delete(step)
@@ -190,14 +215,20 @@ export function useCook(recipe: {
           timer,
           notificationId,
         )
-        if (stored) writePreference(key, writeCookState(stored, Date.now()))
+        // Stopped on a screen opened again while iOS was asking: that Stop
+        // had no id to cancel, so this one cancels it.
+        if (!stored) {
+          void cancelCookTimer(notificationId)
+          return
+        }
+        writePreference(key, writeCookState(stored, Date.now()))
         setState(
           (current) =>
             withNotificationId(current, timer, notificationId) ?? current,
         )
       })()
     },
-    [ask, key, recipe.groupSlug, recipe.id, recipe.title, words],
+    [ask, key, notificationOf, recipe.groupSlug, recipe.id, recipe.title, words],
   )
 
   return {
