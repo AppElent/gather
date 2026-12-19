@@ -2,5 +2,6 @@
   "$schema": "./node_modules/convex/schemas/convex.schema.json",
   "node": {
     "externalPackages": ["sharp"]
-  }
+  },
+  "aiFiles": { "enabled": false }
 }
