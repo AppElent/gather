@@ -219,13 +219,19 @@ describe('deploy secrets', () => {
   it.each(['.github/workflows/deploy-web.yml', '.github/workflows/preview.yml'])(
     '%s sets no secret on a job or the workflow',
     (path) => {
-      const lines = read(path).split('\n')
-      let inEnv = false
+      // An `env:` key at the workflow (column 0) or job (column 4) level runs
+      // until the next non-blank, non-comment line at its indent or less.
+      // Flow style (`env: { … }`) and trailing comments count too, and any
+      // `secrets` reference (`secrets.x`, `secrets['x']`, `toJSON(secrets)`).
       const leaks: string[] = []
-      for (const line of lines) {
-        if (/^( {4})?env:\s*$/.test(line)) inEnv = true
-        else if (inEnv && /^( {4})?\S/.test(line) && !/^ {6}/.test(line)) inEnv = false
-        if (inEnv && /\bsecrets\.[A-Z_]/.test(line)) leaks.push(line.trim())
+      let envIndent = -1
+      for (const line of read(path).split('\n')) {
+        const code = line.replace(/\s#.*$/, '')
+        if (!code.trim() || code.trim().startsWith('#')) continue
+        const indent = code.length - code.trimStart().length
+        if (envIndent >= 0 && indent <= envIndent) envIndent = -1
+        if ((indent === 0 || indent === 4) && /^\s*env:/.test(code)) envIndent = indent
+        if (envIndent >= 0 && /\bsecrets\b/i.test(code)) leaks.push(code.trim())
       }
       expect(leaks).toEqual([])
     },
