@@ -9,8 +9,14 @@
  * the Convex HTTP client and the App Group.
  *
  * The task is defined when the bundle loads (`app/_layout.tsx` imports this
- * module), because iOS can start the app just to run it. It is scheduled only
- * where widgets exist: iOS with the local module (`homeWidgetsSupported`).
+ * module) and scheduled only where widgets exist: iOS with the local module
+ * (`homeWidgetsSupported`).
+ *
+ * **It runs only while Gather is suspended in memory.** React Native starts
+ * when a scene connects (`ExpoAppSceneDelegate`), and iOS connects none when
+ * it launches a killed app in the background; with no headless app loader in
+ * a built app, no JavaScript runs and the run expires. Simulators run no
+ * background tasks at all (`supportsBackgroundTasks`); check it on a phone.
  */
 import { getClerkInstance } from '@clerk/expo'
 import { resourceCache } from '@clerk/expo/resource-cache'
@@ -33,6 +39,7 @@ import {
   readPreference,
 } from '../../prefs/localPreference'
 import { appScheme } from './app-scheme'
+import { convexTokenFrom, whenClerkLoaded } from './clerk-convex-token'
 import { forgetHomeWidgets } from './forget-home-widgets'
 import { refreshHomeWidgets } from './refresh-home-widgets'
 
@@ -47,37 +54,16 @@ const MINIMUM_INTERVAL_MINUTES = 60
  */
 const CLERK_WAIT_MS = 15_000
 
-async function loadedClerk() {
+async function convexToken(): Promise<string | null> {
   // The provider's options, so the instance is the same whoever asks first.
   const clerk = getClerkInstance({
     publishableKey,
     tokenCache,
     __experimental_resourceCache: resourceCache,
   })
-  const deadline = Date.now() + CLERK_WAIT_MS
-  while (clerk.status === 'loading') {
-    if (Date.now() > deadline) throw new Error('Clerk did not load')
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
-  return clerk
-}
-
-/** As `ClerkConvexAuth` asks for it; null only when Clerk knows nobody is in. */
-async function convexToken(): Promise<string | null> {
-  const clerk = await loadedClerk()
-  const session = clerk.session
-  if (!session) {
-    // Offline, Clerk can be up without knowing the session: not a sign-out.
-    if (clerk.status !== 'ready') throw new Error(`Clerk is ${clerk.status}`)
-    return null
-  }
-  const aud = session.lastActiveToken?.jwt?.claims?.aud
-  const token =
-    aud === 'convex'
-      ? await session.getToken()
-      : await session.getToken({ template: 'convex' })
-  if (!token) throw new Error('No Convex token')
-  return token
+  return convexTokenFrom(
+    await whenClerkLoaded(clerk, { timeoutMs: CLERK_WAIT_MS }),
+  )
 }
 
 function client(token: string) {
