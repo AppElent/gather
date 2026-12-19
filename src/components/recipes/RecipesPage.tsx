@@ -34,6 +34,7 @@ export function RecipesPage() {
   const [query, setQuery] = useState('')
   const [pickedTags, setPickedTags] = useState<readonly string[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
+  const chipsRef = useRef<HTMLFieldSetElement>(null)
   const desktop = useIsDesktop()
   const tags = useMemo(() => recipeTags(recipes ?? []), [recipes])
   // A tag whose last recipe was deleted or retagged stops filtering, and is
@@ -51,6 +52,14 @@ export function RecipesPage() {
     setPickedTags((was) =>
       was.includes(name) ? was.filter((t) => t !== name) : [...was, name],
     )
+  // Clear goes away once pressed, so focus moves to the first chip rather
+  // than falling back to the page.
+  const clearTags = () => {
+    setPickedTags([])
+    chipsRef.current
+      ?.querySelector<HTMLButtonElement>('button[aria-pressed]')
+      ?.focus()
+  }
   const clearFilters = () => {
     setQuery('')
     setPickedTags([])
@@ -147,12 +156,14 @@ export function RecipesPage() {
                 as they need from lg. "Clear" leads it once a tag is on, as on
                 the phone. */}
             {tags.length > 0 ? (
-              <fieldset className="m-0 flex min-w-0 basis-full items-center gap-2 overflow-x-auto border-0 p-0.5 lg:flex-wrap">
+              <fieldset
+                ref={chipsRef}
+                className="m-0 flex min-w-0 basis-full items-center gap-2 overflow-x-auto border-0 p-0.5 lg:flex-wrap">
                 <legend className="sr-only">{list.tagFilter}</legend>
                 {activeTags.length > 0 ? (
                   <button
                     type="button"
-                    onClick={() => setPickedTags([])}
+                    onClick={clearTags}
                     className="inline-flex min-h-9 shrink-0 items-center rounded-[var(--radius-pill)] px-2 text-subhead font-semibold text-[var(--accent-text)] hover:bg-[var(--surface-2)]"
                   >
                     {list.clearTags}

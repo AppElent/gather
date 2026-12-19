@@ -125,6 +125,7 @@ describe('RecipesPage filtering', () => {
     pickTag('winter')
     fireEvent.click(clearTags() as HTMLElement)
     expect(pickedTags()).toEqual([])
+    expect(document.activeElement).toHaveTextContent('soup')
     expect(clearTags()).not.toBeInTheDocument()
     expect(search()).toHaveValue('p')
     expect(shownTitles()).toEqual(['Stamppot', 'Pea soup', 'Gazpacho'])
