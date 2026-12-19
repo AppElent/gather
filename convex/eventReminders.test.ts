@@ -2,12 +2,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   alice as asAlice,
   bob as asBob,
-  runMigration,
   seedGroup,
   seedMember,
   testConvex,
 } from '../test/convexHarness'
-import { api, internal } from './_generated/api'
+import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 
 /**
@@ -735,32 +734,5 @@ describe('leaving and deleting', () => {
     )
     expect(rows).toEqual([])
     expect(await queued(t)).toEqual([])
-  })
-})
-
-describe('backfillEventReminders', () => {
-  test('queues what events stored before reminders lack, once', async () => {
-    const t = testConvex()
-    const w = await world(t)
-    stubExpo()
-    await addEvent(t, w)
-    await addEvent(t, w, { date: '2026-11-01' })
-    // Stored before APP-333: no send queued.
-    await t.run(async (ctx) => {
-      for (const row of await ctx.db.query('scheduledNotifications').collect())
-        await ctx.db.delete(row._id)
-    })
-    expect(await queued(t)).toHaveLength(0)
-
-    // One event a batch, so the run resumes from its cursor.
-    expect(
-      await runMigration(t, internal.migrations.backfillEventReminders, 1),
-    ).toBe(2)
-    expect((await queued(t)).map((row) => row.at)).toEqual([
-      Date.parse('2026-11-21T09:15:00Z'),
-    ])
-    const once = await queued(t)
-    await runMigration(t, internal.migrations.backfillEventReminders)
-    expect(await queued(t)).toEqual(once)
   })
 })

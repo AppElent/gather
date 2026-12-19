@@ -57,7 +57,6 @@ const listedGroupValidator = v.object({
   _creationTime: v.number(),
   name: v.string(),
   slug: v.string(),
-  isPersonal: v.optional(v.boolean()),
   icon: v.optional(v.string()),
   imageId: v.optional(v.id('_storage')),
   timeZone: v.optional(v.string()),
@@ -98,7 +97,6 @@ export const myGroups = query({
           _creationTime: group._creationTime,
           name: group.name,
           slug: group.slug,
-          isPersonal: group.isPersonal,
           icon: group.icon,
           imageId: group.imageId,
           // Saved before APP-814, it can be a name IANA has since replaced, and

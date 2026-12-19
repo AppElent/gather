@@ -248,48 +248,6 @@ export async function syncEventReminders(
 }
 
 /**
- * The people an event should have a queued reminder for who have none: the
- * events stored before reminders existed (`backfillEventReminders`).
- */
-export async function missingEventReminders(
-  ctx: QueryCtx,
-  event: Doc<'calendarEvents'>,
-  now = Date.now(),
-): Promise<Id<'users'>[]> {
-  const calendar = await ctx.db.get(event.calendarId)
-  const group = calendar && (await ctx.db.get(calendar.groupId))
-  if (!calendar || !group) return []
-  // Most stored events are one-offs that are over: nobody to remind.
-  const today = isoDateIn(eventTimeZone(group))(now)
-  if (!event.repeat && (event.endDate ?? event.date) < today) return []
-  const key = eventReminderKey(event._id)
-  const missing: Id<'users'>[] = []
-  for (const userId of await reminderAudience(ctx, event)) {
-    const user = await ctx.db.get(userId)
-    if (!user || user.deletedAt) continue
-    const queued = await ctx.db
-      .query('scheduledNotifications')
-      .withIndex('by_user_and_key', (q) =>
-        q.eq('userId', userId).eq('dedupeKey', key),
-      )
-      .first()
-    if (queued) continue
-    const row = await reminderRowOf(ctx, event._id, userId)
-    const next = await nextReminder(
-      ctx,
-      event,
-      calendar,
-      group,
-      user,
-      row?.minutes,
-      now,
-    )
-    if (next) missing.push(userId)
-  }
-  return missing
-}
-
-/**
  * An event about to be deleted: withdraw every send for it and delete the
  * choices people made for it.
  */
