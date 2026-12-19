@@ -8,6 +8,8 @@
  * is a view, and the cook state lives on the device for `COOK_STATE_HOURS`.
  */
 
+import type { Locale } from './i18n'
+
 const UNICODE_FRACTIONS: Record<string, number> = {
   '¼': 1 / 4,
   '½': 1 / 2,
@@ -17,14 +19,29 @@ const UNICODE_FRACTIONS: Record<string, number> = {
   '⅛': 1 / 8,
 }
 
-// Longest forms first: a mixed number before a fraction before a plain number.
-const NUMBER = String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d*\s*[¼½¾⅓⅔⅛]|\d+(?:[.,]\d+)?)`
+// Longest forms first: a mixed number before a fraction before a grouped
+// number ("1.000", "1,000") before a plain one. A grouped number never starts
+// with 0, so "0.125 l" stays a decimal.
+const NUMBER = String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d*\s*[¼½¾⅓⅔⅛]|[1-9]\d{0,2}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)`
 const LEADING = new RegExp(
   String.raw`^(\s*)(${NUMBER})(?:\s*(-|–|tot|to)\s*(${NUMBER}))?`,
 )
 
-function parseAmount(text: string): number {
+/**
+ * Thousands as the UI language groups them: "1.000" and "1.000,5" in Dutch,
+ * "1,000" and "1,000.5" in English. Anything else is read as a decimal with a
+ * point or a comma ("1,5", "1.5"), as before.
+ */
+const GROUPED: Record<Locale, { pattern: RegExp; group: RegExp }> = {
+  nl: { pattern: /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/, group: /\./g },
+  en: { pattern: /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/, group: /,/g },
+}
+
+function parseAmount(text: string, locale: Locale): number {
   const trimmed = text.trim()
+  const grouped = GROUPED[locale]
+  if (grouped.pattern.test(trimmed))
+    return Number(trimmed.replace(grouped.group, '').replace(',', '.'))
   const unicode = trimmed.match(/^(\d*)\s*([¼½¾⅓⅔⅛])$/)
   if (unicode)
     return Number(unicode[1] || 0) + (UNICODE_FRACTIONS[unicode[2]] ?? 0)
@@ -41,22 +58,24 @@ function parseAmount(text: string): number {
  * Ingredients are free text ("2 1/2 cups flour", "1,5 dl melk", "salt"), so
  * only a leading quantity is scaled: a number, a decimal with a point or a
  * comma, a fraction, a mixed number, a unicode fraction, or a range of them.
- * A line without one is left as written.
+ * A line without one is left as written. `locale` is the UI language: it
+ * says whether "1.000" is a thousand (Dutch) or "1,000" is (English).
  */
 export function scaleIngredient(
   line: string,
   factor: number,
+  locale: Locale,
   format: (value: number) => string,
 ): string {
   if (factor === 1) return line
   const match = line.match(LEADING)
   if (!match) return line
   const [whole, indent, first, separator, second] = match
-  const low = parseAmount(first) * factor
+  const low = parseAmount(first, locale) * factor
   if (!Number.isFinite(low)) return line
   const rest = line.slice(whole.length)
   if (separator && second !== undefined) {
-    const high = parseAmount(second) * factor
+    const high = parseAmount(second, locale) * factor
     return `${indent}${format(low)}${separator === '-' || separator === '–' ? '–' : ` ${separator} `}${format(high)}${rest}`
   }
   return `${indent}${format(low)}${rest}`
@@ -317,6 +336,34 @@ export function withNotificationId(
   return {
     ...state,
     timers: state.timers.map((t) => (matches(t) ? { ...t, notificationId } : t)),
+  }
+}
+
+/**
+ * The state with the notification ids another screen stored for the same
+ * timers (same step, same end) and this one never got: a recipe closed and
+ * opened again while iOS was asking (APP-1848). A timer that has its own id,
+ * or is no longer in `stored`, is left as it is.
+ */
+export function withStoredNotificationIds(
+  state: CookState,
+  stored: CookState,
+): CookState {
+  const missing = (timer: CookTimer) =>
+    timer.notificationId === undefined &&
+    stored.timers.find(
+      (s) =>
+        s.step === timer.step &&
+        s.endsAt === timer.endsAt &&
+        s.notificationId !== undefined,
+    )?.notificationId
+  if (!state.timers.some(missing)) return state
+  return {
+    ...state,
+    timers: state.timers.map((timer) => {
+      const notificationId = missing(timer)
+      return notificationId ? { ...timer, notificationId } : timer
+    }),
   }
 }
 

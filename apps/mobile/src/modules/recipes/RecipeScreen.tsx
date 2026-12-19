@@ -462,7 +462,7 @@ export function RecipeScreen() {
                   <CookIngredientRow
                     key={`${index}-${ingredient}`}
                     testID={`cook-ingredient-${index}`}
-                    text={scaleIngredient(ingredient, factor, (value) =>
+                    text={scaleIngredient(ingredient, factor, locale, (value) =>
                       number.format(value),
                     )}
                     done={cook.state.done.includes(ingredientKey(index))}

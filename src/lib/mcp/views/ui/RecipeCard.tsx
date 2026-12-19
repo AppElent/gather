@@ -124,7 +124,9 @@ export function RecipeCard({
               {recipe.ingredients.map((line, index) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: lines can repeat
                 <li key={index}>
-                  {scaleIngredient(line, factor, (value) => text.number(value))}
+                  {scaleIngredient(line, factor, text.locale, (value) =>
+                    text.number(value),
+                  )}
                 </li>
               ))}
             </ul>
