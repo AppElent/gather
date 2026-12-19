@@ -484,6 +484,26 @@ describe('Cooking from the recipe page', () => {
     expect(state.cancel).toHaveBeenCalledWith('notification-1')
   })
 
+  test('Stop on a reopened recipe before iOS answers still cancels the notification', async () => {
+    let answer: (allowed: boolean) => void = () => {}
+    state.ask.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        answer = resolve
+      }),
+    )
+    state.schedule.mockResolvedValueOnce('notification-1')
+    view = mount(<RecipeScreen />)
+    act(() => byTestId('cook-timer-chip-2').click())
+    view.unmount()
+    view = mount(<RecipeScreen />)
+    act(() => byTestId('cook-timer-stop-2').click())
+    answer(true)
+    await settle()
+
+    expect(state.cancel).toHaveBeenCalledWith('notification-1')
+    expect(state.prefs.has('gather:recipes:cook:recipe-1')).toBe(false)
+  })
+
   test('after "Not now" the dock says the timer ends only in the app', async () => {
     state.permission = 'undetermined'
     state.ask.mockResolvedValueOnce(false)

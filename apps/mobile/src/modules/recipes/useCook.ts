@@ -215,7 +215,13 @@ export function useCook(recipe: {
           timer,
           notificationId,
         )
-        if (stored) writePreference(key, writeCookState(stored, Date.now()))
+        // Stopped on a screen opened again while iOS was asking: that Stop
+        // had no id to cancel, so this one cancels it.
+        if (!stored) {
+          void cancelCookTimer(notificationId)
+          return
+        }
+        writePreference(key, writeCookState(stored, Date.now()))
         setState(
           (current) =>
             withNotificationId(current, timer, notificationId) ?? current,

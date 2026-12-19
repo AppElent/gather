@@ -21,8 +21,9 @@ const UNICODE_FRACTIONS: Record<string, number> = {
 
 // Longest forms first: a mixed number before a fraction before a grouped
 // number ("1.000", "1,000") before a plain one. A grouped number never starts
-// with 0, so "0.125 l" stays a decimal.
-const NUMBER = String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d*\s*[¼½¾⅓⅔⅛]|[1-9]\d{0,2}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)`
+// with 0, so "0.125 l" stays a decimal, and a group ends at three digits, so
+// "1.2345 kg" is one decimal and not "1.234" before a "5".
+const NUMBER = String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d*\s*[¼½¾⅓⅔⅛]|[1-9]\d{0,2}(?:[.,]\d{3}(?!\d))+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)`
 const LEADING = new RegExp(
   String.raw`^(\s*)(${NUMBER})(?:\s*(-|–|tot|to)\s*(${NUMBER}))?`,
 )

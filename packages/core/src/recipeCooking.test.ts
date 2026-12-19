@@ -62,6 +62,8 @@ describe('scaleIngredient', () => {
     )
     expect(scaleIngredient('1,5 dl melk', 2, 'nl', dutch)).toBe('3 dl melk')
     expect(scaleIngredient('0.125 l room', 2, 'nl', dutch)).toBe('0,25 l room')
+    expect(scaleIngredient('1.2345 kg', 2, 'en', format)).toBe('2.47 kg')
+    expect(scaleIngredient('1,2345 kg', 2, 'nl', dutch)).toBe('2,47 kg')
     expect(scaleIngredient('1,000 g flour', 2, 'en', format)).toBe(
       '2,000 g flour',
     )
