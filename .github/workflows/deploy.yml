@@ -39,7 +39,9 @@ jobs:
     # Deploys ship main only, also from a manual run.
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/deploy-web.yml
-    permissions: { contents: read }
+    # actions: read lets deploy-web.yml's stale re-run guard list this
+    # workflow's runs; a called workflow gets no more than its caller grants.
+    permissions: { contents: read, actions: read }
     with:
       environment: staging
       worker: gather-staging
@@ -49,7 +51,9 @@ jobs:
   production:
     needs: staging
     uses: ./.github/workflows/deploy-web.yml
-    permissions: { contents: read }
+    # actions: read lets deploy-web.yml's stale re-run guard list this
+    # workflow's runs; a called workflow gets no more than its caller grants.
+    permissions: { contents: read, actions: read }
     with:
       environment: production
       worker: gather

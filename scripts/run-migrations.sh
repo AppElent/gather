@@ -99,7 +99,7 @@ while :; do
   # its own series: its status proves nothing about this one.
   listed=$(jq -c '[.[].name]' "$out")
   if [ "$listed" != "$series" ]; then
-    echo "::error::migrations:status now lists $listed, not the series this run started: $series. Another deploy changed this backend; rerun this workflow once it is done."
+    echo "::error::migrations:status now lists $listed, not the series this run started: $series. Another deploy changed this backend; once it is done, run this workflow again for the newest commit on main."
     exit 1
   fi
   open=$(jq -r '[.[] | select(.state != "success") | .name] | join(", ")' "$out")
@@ -114,7 +114,7 @@ while :; do
   if [ -n "$failed" ]; then
     report
     while IFS= read -r line; do
-      echo "::error::Migration $line. Fix it and rerun this workflow; it resumes where it stopped."
+      echo "::error::Migration $line. Fix it and run this workflow again for the newest commit on main; it resumes where it stopped."
     done <<< "$failed"
     exit 1
   fi
@@ -138,7 +138,7 @@ while :; do
     if [ $((SECONDS - stale_since)) -ge "$MIGRATION_STALE" ]; then
       report
       while IFS= read -r line; do
-        echo "::error::Migration $line, unchanged for ${MIGRATION_STALE}s since this run resumed it: it failed again on the same row, or its batch never started. Fix it and rerun this workflow; it resumes where it stopped."
+        echo "::error::Migration $line, unchanged for ${MIGRATION_STALE}s since this run resumed it: it failed again on the same row, or its batch never started. Fix it and run this workflow again for the newest commit on main; it resumes where it stopped."
       done <<< "$stale"
       exit 1
     fi
@@ -147,7 +147,7 @@ while :; do
   fi
   if [ "$SECONDS" -ge "$deadline" ]; then
     report
-    echo "::error::Migrations not complete after ${MIGRATION_TIMEOUT}s: $open. Check the summary and rerun this workflow to resume."
+    echo "::error::Migrations not complete after ${MIGRATION_TIMEOUT}s: $open. Check the summary and run this workflow again for the newest commit on main to resume."
     exit 1
   fi
 done

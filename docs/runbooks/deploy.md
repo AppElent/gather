@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when deploying gather, changing deploy.yml or the deploy scripts, or adding reference data a deploy must seed.
-version: 6.1.0
+version: 6.2.0
 ---
 
 # Deploy
@@ -28,6 +28,20 @@ hand are in the [README](../../README.md#deploy-to-cloudflare-workers).
 | By hand | `pnpm deploy:staging` / `pnpm deploy:production` skip migrations and run the other steps through `env.mjs exec <environment> --only github`, with the GitHub Environment's values read from Infisical, so neither needs `wrangler login`. `exec` sets every `.env.local` name it does not supply to `""`, which the app reads as off, so Vite cannot fill a missing `VITE_*` from `.env.local` |
 | Checks | The `checks` job calls `ci.yml` (`workflow_call`), the same suite as pull requests; it gets no secrets, so its build uploads no source maps |
 | Dev | Local: `pnpm dev:watch` against the shared dev deployment `basic-ibex-235`, which CI keeps on `main` ([Shared dev deployment](#shared-dev-deployment)) |
+
+## Re-runs and rollback
+
+"Re-run jobs" on a Deploy run keeps that run's commit. The first step of each
+web target, `Guard stale re-run`, fails a re-run (attempt 2 or later) when a newer
+commit on `main` has its own push run of `deploy.yml`, before anything is checked
+out or deployed. Re-run the newest run instead, or use **Run workflow** on `main`.
+A re-run of the newest run passes, also after commits that only touched
+`paths-ignore`, which start no run. `Guard against rollback` stays as a second
+check: it compares the target's `/version` with this commit, which also catches a
+local `deploy:<environment>` from a branch.
+
+Never re-run a Deploy run from before the guard shipped (APP-1852): it has no
+guard and still deploys its older commit. To roll back, revert on `main`.
 
 ## Shared dev deployment
 
