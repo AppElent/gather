@@ -1,7 +1,7 @@
 
 import { useMutation } from 'convex/react'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ScrollView,
   StyleSheet,
@@ -105,14 +105,21 @@ export function GroceriesScreen() {
     writePreference(lastKey, listId)
     setRemembered(listId)
   }
-  // A list named by the address is the one to open: a Drop or a new list
-  // that just landed on it, even when this screen was already mounted.
+  // A list named by the address is the one to open: Home's groceries line,
+  // a Drop, or a new list that just landed on it, even when this screen was
+  // already mounted. It waits until the list is among the Group's grocery
+  // lists, so a new list opens once it arrives, and an unknown, deleted or
+  // other Group's list leaves the remembered one in place (APP-1840).
   const { listId: named } = useLocalSearchParams<{ listId?: string }>()
+  const opened = useRef<string | null>(null)
   useEffect(() => {
-    if (!named) return
+    const key = `${lastKey}:${named}`
+    if (!named || opened.current === key) return
+    if (!groceryLists.some((list) => list._id === named)) return
+    opened.current = key
     writePreference(lastKey, named)
     setRemembered(named)
-  }, [named, lastKey])
+  }, [named, lastKey, groceryLists])
   const openAisles = (listId: string) =>
     router.push({ pathname: '/all/groceries/aisles', params: { listId } })
 
