@@ -45,7 +45,9 @@ body {
 .view.fullscreen {
   max-width: 960px;
   margin: 0 auto;
-  padding: 20px;
+  /* Keep clear of the host's title bar and composer (ViewRoot sets these). */
+  padding: calc(20px + var(--safe-top, 0px)) calc(20px + var(--safe-right, 0px))
+    calc(20px + var(--safe-bottom, 0px)) calc(20px + var(--safe-left, 0px));
 }
 
 h2 {

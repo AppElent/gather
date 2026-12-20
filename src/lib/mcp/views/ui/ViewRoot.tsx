@@ -1,6 +1,7 @@
 import type { App, McpUiHostContext } from '@modelcontextprotocol/ext-apps'
 import { useApp, useHostStyles } from '@modelcontextprotocol/ext-apps/react'
 import {
+  type CSSProperties,
   type ReactNode,
   useCallback,
   useEffect,
@@ -20,6 +21,24 @@ export type ViewProps<Result> = {
   /** Calls a Gather view tool through the host and shows its result here. */
   reload: (tool: string, args: Record<string, unknown>) => Promise<void>
   header: ReactNode
+}
+
+/**
+ * In fullscreen the host overlays its own title bar and composer on the view.
+ * Its safe-area insets become CSS variables that `.view.fullscreen` pads by;
+ * inline the view keeps its own padding.
+ */
+export function fullscreenInsets(
+  context: McpUiHostContext | undefined,
+): CSSProperties | undefined {
+  const insets = context?.safeAreaInsets
+  if (context?.displayMode !== 'fullscreen' || !insets) return undefined
+  return {
+    '--safe-top': `${insets.top}px`,
+    '--safe-right': `${insets.right}px`,
+    '--safe-bottom': `${insets.bottom}px`,
+    '--safe-left': `${insets.left}px`,
+  } as CSSProperties
 }
 
 function FullscreenToggle({
@@ -127,7 +146,10 @@ export function ViewRoot({ view }: { view: ViewName }) {
   const header = <FullscreenToggle app={app} context={hostContext} text={text} />
   const props = { app, text, reload, header }
   return (
-    <main className={fullscreen ? 'view fullscreen' : 'view'}>
+    <main
+      className={fullscreen ? 'view fullscreen' : 'view'}
+      style={fullscreenInsets(hostContext)}
+    >
       {result.view === 'week-agenda' && <WeekAgenda {...props} result={result} />}
       {result.view === 'task-list' && <TaskList {...props} result={result} />}
       {result.view === 'recipe-card' && <RecipeCard {...props} result={result} />}
