@@ -2,7 +2,6 @@ import { DAY_MS } from '@gather/core/groceries'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   alice,
-  runMigration,
   seedGroup,
   seedMember,
   testConvex,
@@ -78,13 +77,13 @@ const name = (i: number) => {
 }
 
 /**
- * Rows on a list, in insertion order: `legacy` checked before `doneAt`
- * existed, then `stamped` checked one hour apart up to now, then `open`.
+ * Rows on a list, in insertion order: `stamped` checked one hour apart up
+ * to now, then `open`.
  */
 async function fill(
   { t, userId }: Seeded,
   listId: Id<'taskLists'>,
-  counts: { legacy?: number; stamped?: number; open?: number },
+  counts: { stamped?: number; open?: number },
 ) {
   const now = Date.now()
   const stamped = counts.stamped ?? 0
@@ -95,8 +94,6 @@ async function fill(
       createdBy: userId,
       order: i,
     })
-    for (let i = 0; i < (counts.legacy ?? 0); i++)
-      await ctx.db.insert('tasks', { ...row(i), done: true })
     for (let i = 0; i < stamped; i++)
       await ctx.db.insert('tasks', {
         ...row(i),
@@ -140,7 +137,6 @@ async function rows({ t }: Seeded, listId: Id<'taskLists'>) {
     all,
     open: all.filter((row) => !row.done).length,
     stamped: all.filter((row) => row.done && row.doneAt !== undefined).length,
-    legacy: all.filter((row) => row.done && row.doneAt === undefined).length,
   }
 }
 
@@ -182,7 +178,6 @@ describe('pruning checked groceries', { timeout: 30_000 }, () => {
     const s = await seed()
     const over = 300
     await fill(s, s.groceries, {
-      legacy: CHECKED_GROCERIES_KEPT + 50,
       stamped: CHECKED_GROCERIES_KEPT + over,
       open: 40,
     })
@@ -199,7 +194,6 @@ describe('pruning checked groceries', { timeout: 30_000 }, () => {
 
     const after = await rows(s, s.groceries)
     expect(after.stamped).toBe(CHECKED_GROCERIES_KEPT)
-    expect(after.legacy).toBe(CHECKED_GROCERIES_KEPT)
     expect(after.open).toBe(40)
     // The newest checks stayed, the oldest went.
     const newest = (list: typeof after.all) =>
@@ -218,44 +212,6 @@ describe('pruning checked groceries', { timeout: 30_000 }, () => {
     // A second run finds nothing more to delete.
     await prune(s)
     expect((await rows(s, s.groceries)).all.length).toBe(after.all.length)
-    expect(await readers(s)).toEqual(before)
-  })
-
-  test('after the doneAt backfill it deletes only the oldest backfilled items, which nothing reads (APP-445)', async () => {
-    const s = await seed()
-    await fill(s, s.groceries, {
-      legacy: CHECKED_GROCERIES_KEPT + 50,
-      stamped: 30,
-      open: 5,
-    })
-    const stampedBefore = (await rows(s, s.groceries)).all
-      .filter((row) => row.doneAt !== undefined)
-      .map((row) => row._id)
-    await runMigration(s.t, internal.migrations.backfillDoneAt)
-    const before = await readers(s)
-    const count = (await s.t.query(internal.migrations.report, {})).filter(
-      (row) => row.migration === 'migrations:backfillDoneAt',
-    )
-
-    await prune(s)
-
-    const after = await rows(s, s.groceries)
-    // The report said beforehand what this run deletes, per list.
-    const removed = CHECKED_GROCERIES_KEPT + 85 - after.all.length
-    expect(removed).toBeGreaterThan(0)
-    expect(count).toEqual([
-      { migration: 'migrations:backfillDoneAt', count: 'wouldRemove', value: removed },
-      {
-        migration: 'migrations:backfillDoneAt',
-        count: `wouldRemove ${s.groceries}`,
-        value: removed,
-      },
-    ])
-    expect(after.all.length).toBeLessThan(CHECKED_GROCERIES_KEPT + 85)
-    expect(after.stamped).toBeGreaterThanOrEqual(CHECKED_GROCERIES_KEPT)
-    expect(after.open).toBe(5)
-    const kept = new Set(after.all.map((row) => row._id))
-    expect(stampedBefore.every((id) => kept.has(id))).toBe(true)
     expect(await readers(s)).toEqual(before)
   })
 

@@ -1408,13 +1408,9 @@ export const RECENT_GROCERIES_WINDOW = 2 * RECENT_GROCERIES_LIMIT
  * first, one per name (the newest), at most `RECENT_GROCERIES_LIMIT`. There is
  * no table of its own: an item stays a checked task, and each grocery list is
  * read through `by_list_and_done_at` from its newest check down, so the read
- * is bounded by twice the limit per grocery list of the Group.
- *
- * Items checked before `doneAt` existed have no stamp. They come after every
- * stamped item, newest added first, with the moment they were added standing
- * in for when they were checked: read from the same index's no-stamp range
- * (`doneAt` undefined), which also holds the open items, so it is bounded by
- * the same window per list. No data is rewritten for them.
+ * is bounded by twice the limit per grocery list of the Group. Every check
+ * stamps `doneAt`; `backfillDoneAt` stamped the items checked before it
+ * existed (APP-445).
  */
 export const recentGroceries = query({
   args: { groupSlug: v.string() },
@@ -1438,32 +1434,22 @@ export const recentGroceries = query({
     const grocery = lists.filter(
       (list) => list.provider === 'local' && isGroceryList(group, list),
     )
-    const window = (list: Doc<'taskLists'>, stamped: boolean) =>
-      ctx.db
-        .query('tasks')
-        .withIndex('by_list_and_done_at', (q) =>
-          stamped
-            ? q.eq('listId', list._id).gt('doneAt', 0)
-            : q.eq('listId', list._id).eq('doneAt', undefined),
-        )
-        .order('desc')
-        .take(RECENT_GROCERIES_WINDOW)
-    const [stamped, legacy] = await Promise.all([
-      Promise.all(grocery.map((list) => window(list, true))),
-      Promise.all(grocery.map((list) => window(list, false))),
-    ])
-    const checked = [
-      ...stamped
-        .flat()
-        .filter((task) => task.done && task.doneAt !== undefined)
-        .map((task) => ({ task, at: task.doneAt ?? 0 }))
-        .sort((a, b) => b.at - a.at),
-      ...legacy
-        .flat()
-        .filter((task) => task.done)
-        .map((task) => ({ task, at: task._creationTime }))
-        .sort((a, b) => b.at - a.at),
-    ]
+    const stamped = await Promise.all(
+      grocery.map((list) =>
+        ctx.db
+          .query('tasks')
+          .withIndex('by_list_and_done_at', (q) =>
+            q.eq('listId', list._id).gt('doneAt', 0),
+          )
+          .order('desc')
+          .take(RECENT_GROCERIES_WINDOW),
+      ),
+    )
+    const checked = stamped
+      .flat()
+      .filter((task) => task.done && task.doneAt !== undefined)
+      .map((task) => ({ task, at: task.doneAt ?? 0 }))
+      .sort((a, b) => b.at - a.at)
     const seen = new Set<string>()
     const recent = []
     for (const { task, at } of checked) {
@@ -1567,10 +1553,9 @@ async function newestAcross(
  *
  * History is the checked items of the Group's grocery lists, as Recent reads
  * it (`by_list_and_done_at`, no table of its own): the newest
- * `GROCERY_HABITS_WINDOW` across all of them together (APP-427). Items
- * checked before `doneAt` existed count at the moment they were added, read
- * only while the stamped history leaves room. What is open is read from this
- * list and from the Group's other grocery lists, through `by_list_and_done`.
+ * `GROCERY_HABITS_WINDOW` across all of them together (APP-427). What is
+ * open is read from this list and from the Group's other grocery lists,
+ * through `by_list_and_done`.
  *
  * `now` is when "due" is measured from. The phone sends the hour it is, so
  * the strip moves on while the screen stays open (APP-427); without it (an
@@ -1613,17 +1598,15 @@ export const groceryHabits = query({
     const grocery = lists.filter(
       (list) => list.provider === 'local' && isGroceryList(group, list),
     )
-    const range = (list: Doc<'taskLists'>, stamped: boolean) =>
-      ctx.db
-        .query('tasks')
-        .withIndex('by_list_and_done_at', (q) =>
-          stamped
-            ? q.eq('listId', list._id).gt('doneAt', 0)
-            : q.eq('listId', list._id).eq('doneAt', undefined),
-        )
-        .order('desc')
-    const stamped = await newestAcross(
-      grocery.map((list) => range(list, true)),
+    const checked = await newestAcross(
+      grocery.map((list) =>
+        ctx.db
+          .query('tasks')
+          .withIndex('by_list_and_done_at', (q) =>
+            q.eq('listId', list._id).gt('doneAt', 0),
+          )
+          .order('desc'),
+      ),
       {
         take: GROCERY_HABITS_WINDOW,
         scanLimit: GROCERY_HABITS_WINDOW,
@@ -1631,22 +1614,11 @@ export const groceryHabits = query({
         keep: (task) => task.done,
       },
     )
-    // Items checked before `doneAt` share the no-stamp range with the open
-    // items; read only while the stamped history leaves room.
-    const unstamped = await newestAcross(
-      grocery.map((list) => range(list, false)),
-      {
-        take: GROCERY_HABITS_WINDOW - stamped.length,
-        scanLimit: GROCERY_HABITS_WINDOW,
-        at: (task) => task._creationTime,
-        keep: (task) => task.done,
-      },
-    )
-    const purchases: GroceryPurchase[] = [...stamped, ...unstamped].map(
+    const purchases: GroceryPurchase[] = checked.map(
       (task) => ({
         key: groceryTitleKey(task.title),
         title: task.title,
-        at: task.doneAt ?? task._creationTime,
+        at: task.doneAt ?? 0,
         ...(task.quantity !== undefined ? { quantity: task.quantity } : {}),
         ...(task.unit !== undefined ? { unit: task.unit } : {}),
         ...(task.category !== undefined ? { category: task.category } : {}),

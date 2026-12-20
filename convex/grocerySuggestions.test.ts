@@ -163,25 +163,6 @@ describe('groceryHabits', () => {
     expect(suggestions[0].title).toBe('item j')
   })
 
-  test('counts an item checked before doneAt existed at when it was added', async () => {
-    const s = await seed()
-    await bought(s, s.groceries, 'melk', [12, 8])
-    // Checked before APP-310: no stamp, so it counts at its creation, now.
-    await s.t.run((ctx) =>
-      ctx.db.insert('tasks', {
-        listId: s.groceries,
-        title: 'Melk',
-        done: true,
-        createdBy: s.userId,
-        order: 0,
-      }),
-    )
-    const { habits, suggestions } = await read(s)
-    expect(habits[0]).toMatchObject({ title: 'Melk', count: 3 })
-    // Bought "today", so not due yet.
-    expect(suggestions).toEqual([])
-  })
-
   test('measures due from the now it is sent, the server clock without one (APP-427)', async () => {
     const s = await seed()
     // Every 4 days, last 2 days ago: not due now, due three days on.
