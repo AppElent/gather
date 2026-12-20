@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when uploading, preparing, replacing, or deleting a photo or any Convex stored file.
-version: 2.7.0
+version: 2.8.0
 status: current
 ---
 
@@ -67,6 +67,17 @@ no blob outlives the last row that points at it.
   receipt by its expense, and a save refuses a file some row already holds,
   so a receipt cannot be borrowed onto another row or kept past its expense.
   The data export leaves the receipt out.
+- **The web draws a receipt from a signed address** (APP-1828). An image
+  element cannot send a token, so `pots.get` also answers, after its own
+  access check, the same route with a short-lived signature,
+  `/pots/receipt?id=<expenseId>&k=<keyId>&s=<signature>`, signed with the
+  recipe photos' keys and lifetime (below) under its own purpose, so a recipe
+  photo's signature never opens a receipt. It signs the expense together with
+  the file it holds, yet names only the expense, so the file id still never
+  leaves the server, and an address signed before the receipt was replaced or
+  its expense deleted is 404. An address that carries a signature is judged by
+  it alone, never by a token; a changed, expired or unsigned one is 404. The
+  phone keeps the Bearer address.
 - **A recipe's photo is private to its Groups** (APP-1039). It never gets a
   `getUrl` address. Every read that draws one (`recipes.list` and `get`, the
   meal planner's queries, a URL import) signs a short-lived address on the

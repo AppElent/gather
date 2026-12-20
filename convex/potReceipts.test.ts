@@ -8,9 +8,10 @@ import {
   seedMember,
   testConvex,
 } from '../test/convexHarness'
-import { api } from './_generated/api'
+import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { DAILY_AI_CALLS } from './lib/aiUsage'
+import { PHOTO_ADDRESS_KEYS_KEPT } from './lib/photoAddresses'
 
 /**
  * A receipt photo on a pot's expense (APP-326): stored under the stored-files
@@ -455,5 +456,132 @@ describe('a receipt is private to its Group', () => {
       .withIdentity(alice)
       .mutation(api.pots.addExpense, expenseArgs(potId, a))
     expect((await t.withIdentity(alice).fetch(photo(bare))).status).toBe(404)
+  })
+})
+
+describe('the web gets a signed receipt address (APP-1828)', () => {
+  const rotate = (t: Harness) => t.action(internal.photoAddressKeys.rotate, {})
+
+  async function signedOf(t: Harness, potId: Id<'expensePots'>) {
+    return (await receiptOf(t, potId))?.signedUrl ?? null
+  }
+
+  /** The same address with one query parameter changed. */
+  function withParam(address: string, name: string, value: string) {
+    const url = new URL(address, 'https://site.test')
+    url.searchParams.set(name, value)
+    return `${url.pathname}${url.search}`
+  }
+
+  test('a Member gets one that serves the photo with no token', async () => {
+    const { t, potId, receiptId, expenseId } = await addWithReceipt()
+    await rotate(t)
+    const address = await signedOf(t, potId)
+    expect(address).toMatch(
+      new RegExp(`^/pots/receipt\\?id=${expenseId}&k=[^&]+&s=[^&]+$`),
+    )
+    // The address names the expense, never the file.
+    expect(address).not.toContain(receiptId)
+    const answer = await t.fetch(address!)
+    expect(answer.status).toBe(200)
+    expect(await answer.text()).toBe('receipt')
+    expect(answer.headers.get('Cache-Control')).toMatch(/^private,/)
+  })
+
+  test('before the first key there is none, and the phone address still works', async () => {
+    const { t, potId, expenseId } = await addWithReceipt()
+    expect(await signedOf(t, potId)).toBeNull()
+    expect(
+      (await t.withIdentity(carol).fetch(`/pots/receipt?id=${expenseId}`))
+        .status,
+    ).toBe(200)
+  })
+
+  test('signed out or outside the Group, nobody gets an address', async () => {
+    const { t, potId } = await addWithReceipt()
+    await rotate(t)
+    await expect(
+      t.query(api.pots.get, { groupSlug: 'jansen', potId }),
+    ).rejects.toThrow()
+    const bobs = await t
+      .withIdentity(bob)
+      .query(api.pots.get, { groupSlug: 'de-vries', potId })
+      .catch(() => null)
+    expect(bobs).toBeNull()
+    await expect(
+      t.withIdentity(bob).query(api.pots.get, { groupSlug: 'jansen', potId }),
+    ).rejects.toThrow()
+  })
+
+  test('a changed or unsigned address is 404', async () => {
+    const { t, potId, expenseId, a } = await addWithReceipt()
+    await rotate(t)
+    const address = (await signedOf(t, potId))!
+    const signature = new URL(address, 'https://site.test').searchParams.get(
+      's',
+    )!
+    const flipped = `${signature[0] === 'A' ? 'B' : 'A'}${signature.slice(1)}`
+    expect((await t.fetch(withParam(address, 's', flipped))).status).toBe(404)
+    expect((await t.fetch(withParam(address, 's', '!!'))).status).toBe(404)
+    expect((await t.fetch(withParam(address, 'k', 'nope'))).status).toBe(404)
+    expect((await t.fetch(`/pots/receipt?id=${expenseId}&k=x`)).status).toBe(
+      404,
+    )
+    // A signature never falls back to the token: a Member's bad address is 404.
+    expect(
+      (await t.withIdentity(carol).fetch(withParam(address, 's', flipped)))
+        .status,
+    ).toBe(404)
+
+    // Another expense's receipt under the same signature.
+    const otherId = await t.withIdentity(alice).mutation(api.pots.addExpense, {
+      ...expenseArgs(potId, a),
+      receiptId: await storeReceipt(t),
+    })
+    expect((await t.fetch(withParam(address, 'id', otherId))).status).toBe(404)
+  })
+
+  test('a recipe photo signature does not open a receipt', async () => {
+    const { t, potId, receiptId } = await addWithReceipt()
+    await rotate(t)
+    const recipe = (await t.query(internal.photoAddressKeys.addressOf, {
+      storageId: receiptId,
+    }))!
+    const signed = new URL(recipe, 'https://site.test').searchParams
+    const receipt = new URL((await signedOf(t, potId))!, 'https://site.test')
+    receipt.searchParams.set('s', signed.get('s')!)
+    expect((await t.fetch(`${receipt.pathname}${receipt.search}`)).status).toBe(
+      404,
+    )
+  })
+
+  test('replacing the receipt or deleting the expense ends the old address', async () => {
+    const { t, potId, a, expenseId } = await addWithReceipt()
+    await rotate(t)
+    const before = (await signedOf(t, potId))!
+    const { potId: _, ...fields } = expenseArgs(potId, a)
+    await t.withIdentity(alice).mutation(api.pots.updateExpense, {
+      ...fields,
+      expenseId,
+      receiptId: await storeReceipt(t),
+    })
+    expect((await t.fetch(before)).status).toBe(404)
+    const after = (await signedOf(t, potId))!
+    expect((await t.fetch(after)).status).toBe(200)
+
+    await t
+      .withIdentity(alice)
+      .mutation(api.pots.removeExpense, { groupSlug: 'jansen', expenseId })
+    expect((await t.fetch(after)).status).toBe(404)
+  })
+
+  test('an address stops working once its key is rotated out', async () => {
+    const { t, potId } = await addWithReceipt()
+    await rotate(t)
+    const address = (await signedOf(t, potId))!
+    for (let i = 0; i < PHOTO_ADDRESS_KEYS_KEPT - 1; i++) await rotate(t)
+    expect((await t.fetch(address)).status).toBe(200)
+    await rotate(t)
+    expect((await t.fetch(address)).status).toBe(404)
   })
 })

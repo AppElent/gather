@@ -1,5 +1,7 @@
 /**
- * Short-lived addresses for recipe photos (APP-1039, stored-files contract).
+ * Short-lived addresses for private photos drawn by plain image elements:
+ * recipe photos (APP-1039) and, on the web, an expense's receipt (APP-1828).
+ * Stored-files contract.
  *
  * A recipe photo is private to the Groups that can see its recipe, as a note's
  * photo is, but it is drawn by plain image elements everywhere: the web, the
@@ -24,8 +26,11 @@ export const PHOTO_ADDRESS_KEY_HOURS = 12
 /** Keys the route still accepts: the newest and the one before it. */
 export const PHOTO_ADDRESS_KEYS_KEPT = 2
 
-/** What a key signs, so the same key never vouches for another kind of file. */
-const PURPOSE = 'recipe-photo'
+/**
+ * What a key signs, so an address for one kind of file never vouches for
+ * another: a recipe photo's signature does not open a receipt.
+ */
+type Purpose = 'recipe-photo' | 'pot-receipt'
 
 const encoder = new TextEncoder()
 
@@ -62,7 +67,34 @@ function hmacKey(secret: string) {
   )
 }
 
-const message = (storageId: string) => encoder.encode(`${PURPOSE}:${storageId}`)
+const message = (purpose: Purpose, subject: string) =>
+  encoder.encode(`${purpose}:${subject}`)
+
+async function sign(secret: string, purpose: Purpose, subject: string) {
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    await hmacKey(secret),
+    message(purpose, subject),
+  )
+  return base64Url(signature)
+}
+
+/** Whether `signature` is `subject`'s under `secret`, in constant time. */
+async function isSignature(
+  secret: string,
+  purpose: Purpose,
+  subject: string,
+  signature: string,
+) {
+  const bytes = fromBase64Url(signature)
+  if (!bytes) return false
+  return crypto.subtle.verify(
+    'HMAC',
+    await hmacKey(secret),
+    bytes,
+    message(purpose, subject),
+  )
+}
 
 function siteUrl() {
   return process.env.CONVEX_SITE_URL ?? ''
@@ -73,15 +105,10 @@ export async function recipePhotoAddress(
   key: Pick<Doc<'photoAddressKeys'>, '_id' | 'secret'>,
   storageId: Id<'_storage'>,
 ) {
-  const signature = await crypto.subtle.sign(
-    'HMAC',
-    await hmacKey(key.secret),
-    message(storageId),
-  )
   const query = new URLSearchParams({
     id: storageId,
     k: key._id,
-    s: base64Url(signature),
+    s: await sign(key.secret, 'recipe-photo', storageId),
   })
   return `${siteUrl()}/recipes/photo?${query}`
 }
@@ -92,13 +119,43 @@ export async function isRecipePhotoSignature(
   storageId: string,
   signature: string,
 ) {
-  const bytes = fromBase64Url(signature)
-  if (!bytes) return false
-  return crypto.subtle.verify(
-    'HMAC',
-    await hmacKey(secret),
-    bytes,
-    message(storageId),
+  return isSignature(secret, 'recipe-photo', storageId, signature)
+}
+
+/**
+ * What a receipt address signs: the expense and the file it holds now. The
+ * address names only the expense, so the file id never leaves the server, and
+ * a replaced or deleted receipt no longer matches an address signed before.
+ */
+const receiptSubject = (expenseId: string, storageId: string) =>
+  `${expenseId}:${storageId}`
+
+/** A signed `/pots/receipt` address for an expense's current receipt. */
+export async function potReceiptAddress(
+  key: Pick<Doc<'photoAddressKeys'>, '_id' | 'secret'>,
+  expenseId: Id<'potExpenses'>,
+  storageId: Id<'_storage'>,
+) {
+  const query = new URLSearchParams({
+    id: expenseId,
+    k: key._id,
+    s: await sign(key.secret, 'pot-receipt', receiptSubject(expenseId, storageId)),
+  })
+  return `${siteUrl()}/pots/receipt?${query}`
+}
+
+/** Whether `signature` is the receipt address of this expense and file. */
+export async function isPotReceiptSignature(
+  secret: string,
+  expenseId: string,
+  storageId: string,
+  signature: string,
+) {
+  return isSignature(
+    secret,
+    'pot-receipt',
+    receiptSubject(expenseId, storageId),
+    signature,
   )
 }
 
@@ -120,4 +177,15 @@ export async function recipePhotoSigner(ctx: Pick<QueryCtx, 'db'>) {
   const key = await newestPhotoAddressKey(ctx)
   return async (storageId: Id<'_storage'> | undefined | null) =>
     storageId && key ? await recipePhotoAddress(key, storageId) : null
+}
+
+/**
+ * Signs receipts for one query, as `recipePhotoSigner` does photos. Call it
+ * only after the caller's access to every expense it will sign for has been
+ * checked; before the first key exists it answers null.
+ */
+export async function potReceiptSigner(ctx: Pick<QueryCtx, 'db'>) {
+  const key = await newestPhotoAddressKey(ctx)
+  return async (expenseId: Id<'potExpenses'>, storageId: Id<'_storage'>) =>
+    key ? await potReceiptAddress(key, expenseId, storageId) : null
 }

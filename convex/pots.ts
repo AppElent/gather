@@ -34,6 +34,9 @@
  * contract): `get` answers this deployment's `/pots/receipt` route, which
  * hands the file only to a signed-in Member of the expense's Group
  * (`receiptFileOf`), never a `getUrl` address that works for whoever holds it.
+ * The web cannot send that token from an image element, so `get` also signs a
+ * short-lived address for the same route after its own access check
+ * (APP-1828, `lib/photoAddresses.ts`), as recipe photos are.
  */
 
 import {
@@ -76,6 +79,7 @@ import {
   requireGroupBySlug,
   requireInGroup,
 } from './lib/groupAccess'
+import { potReceiptSigner } from './lib/photoAddresses'
 import {
   potCategoryValidator,
   potExpenseInputFields,
@@ -266,6 +270,8 @@ export const get = query({
       if (membership?.paymentLink)
         defaults.set(p._id, membership.paymentLink)
     }
+    // `findInGroup` checked the caller: they may see every receipt in the pot.
+    const signReceipt = await potReceiptSigner(ctx)
     const recorders = new Map<string, string>()
     for (const s of settlements) {
       if (recorders.has(s.createdBy)) continue
@@ -311,32 +317,42 @@ export const get = query({
           byMe: s.createdBy === user._id,
           by: recorders.get(s.createdBy) ?? '',
         })),
-      expenses: expenses
-        .sort((a, b) =>
-          a.date === b.date
-            ? b._creationTime - a._creationTime
-            : b.date.localeCompare(a.date),
-        )
-        .map((e) => ({
-          _id: e._id,
-          description: e.description,
-          amountCents: e.amountCents,
-          date: e.date,
-          paidBy: e.paidBy,
-          category: e.category,
-          split: e.split,
-          /** The month a linked recurring cost posted it for, else null. */
-          recurringMonth: e.recurring?.month ?? null,
-          /** The receipt photo, if the expense has one (APP-326). */
-          receipt: e.receipt
-            ? {
-                url: receiptPhotoUrl(e._id),
-                // Changes when the receipt is replaced: the phone's cache
-                // key. The file id itself never leaves (stored files).
-                version: e.updatedAt,
-              }
-            : null,
-        })),
+      expenses: await Promise.all(
+        expenses
+          .sort((a, b) =>
+            a.date === b.date
+              ? b._creationTime - a._creationTime
+              : b.date.localeCompare(a.date),
+          )
+          .map(async (e) => ({
+            _id: e._id,
+            description: e.description,
+            amountCents: e.amountCents,
+            date: e.date,
+            paidBy: e.paidBy,
+            category: e.category,
+            split: e.split,
+            /** The month a linked recurring cost posted it for, else null. */
+            recurringMonth: e.recurring?.month ?? null,
+            /** The receipt photo, if the expense has one (APP-326). */
+            receipt: e.receipt
+              ? {
+                  /** For the phone, which sends its token (APP-326). */
+                  url: receiptPhotoUrl(e._id),
+                  /**
+                   * For an image element (the web, APP-1828): the same route,
+                   * signed, so it needs no token. It lives 12 to 24 hours, and
+                   * this query re-runs with a fresh one before it stops working.
+                   * Null in the moments before the first signing key exists.
+                   */
+                  signedUrl: await signReceipt(e._id, e.receipt.storageId),
+                  // Changes when the receipt is replaced: the phone's cache
+                  // key. The file id itself never leaves (stored files).
+                  version: e.updatedAt,
+                }
+              : null,
+          })),
+      ),
     }
   },
 })
@@ -520,6 +536,22 @@ export const receiptFileOf = internalQuery({
     if (!row?.receipt || !(await getMembership(ctx, row.groupId, user._id)))
       return null
     return row.receipt.storageId
+  },
+})
+
+/**
+ * The file behind a signed `/pots/receipt` address, for the route to check the
+ * signature against (APP-1828). It answers without asking who calls: the
+ * signature is the credential, and `get` signs only for a Member. The id stays
+ * inside the HTTP action; null when the expense or its receipt is gone.
+ */
+export const receiptFileForAddress = internalQuery({
+  args: { expenseId: v.string() },
+  returns: v.union(v.id('_storage'), v.null()),
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId('potExpenses', args.expenseId)
+    if (!id) return null
+    return (await ctx.db.get(id))?.receipt?.storageId ?? null
   },
 })
 

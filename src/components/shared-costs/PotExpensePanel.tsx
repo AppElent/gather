@@ -353,9 +353,7 @@ export function PotExpensePanel({
             {hasSavedReceipt ? (
               <div className="grid gap-2">
                 <h3 className={heading}>{words.receipt.heading}</h3>
-                <p className="m-0 text-footnote text-[var(--muted)]">
-                  {words.web.receiptSaved}
-                </p>
+                <SavedReceipt url={expense?.receipt?.signedUrl ?? null} />
                 <div className="flex flex-wrap gap-2">
                   <ReadButton busy={reading === 'busy'} onRead={read} />
                   <button
@@ -768,5 +766,38 @@ function ReceiptFoundDialog({
         </p>
       </div>
     </Dialog>
+  )
+}
+
+/**
+ * A saved receipt (APP-1828): the photo, from the short-lived address `get`
+ * signed, opening full size in a new tab. Without an address, or when the
+ * photo does not load, it says so instead.
+ */
+function SavedReceipt({ url }: { url: string | null }) {
+  const words = useI18n().messages.finances.pots
+  const [failed, setFailed] = useState<string | null>(null)
+  if (!url || failed === url)
+    return (
+      <p className="m-0 text-footnote text-[var(--muted)]">
+        {words.web.receiptUnavailable}
+      </p>
+    )
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={words.web.receiptOpen}
+      className="block w-fit max-w-full overflow-hidden rounded-[var(--radius-control)] bg-[var(--surface-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+    >
+      <img
+        src={url}
+        alt={words.receipt.alt}
+        loading="lazy"
+        onError={() => setFailed(url)}
+        className="block max-h-72 max-w-full object-contain"
+      />
+    </a>
   )
 }
