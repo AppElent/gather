@@ -212,6 +212,32 @@ esac
   )
 })
 
+describe('deploy secrets', () => {
+  // Job and workflow env reach checkout, setup actions and `pnpm install`
+  // scripts; secrets go only on the steps that use them (deployments 3.4.0,
+  // previews 5.3.0).
+  it.each(['.github/workflows/deploy-web.yml', '.github/workflows/preview.yml'])(
+    '%s sets no secret on a job or the workflow',
+    (path) => {
+      // An `env:` key at the workflow (column 0) or job (column 4) level runs
+      // until the next non-blank, non-comment line at its indent or less.
+      // Flow style (`env: { … }`) and trailing comments count too, and any
+      // `secrets` reference (`secrets.x`, `secrets['x']`, `toJSON(secrets)`).
+      const leaks: string[] = []
+      let envIndent = -1
+      for (const line of read(path).split('\n')) {
+        const code = line.replace(/\s#.*$/, '')
+        if (!code.trim() || code.trim().startsWith('#')) continue
+        const indent = code.length - code.trimStart().length
+        if (envIndent >= 0 && indent <= envIndent) envIndent = -1
+        if ((indent === 0 || indent === 4) && /^\s*env:/.test(code)) envIndent = indent
+        if (envIndent >= 0 && /\bsecrets\b/i.test(code)) leaks.push(code.trim())
+      }
+      expect(leaks).toEqual([])
+    },
+  )
+})
+
 describe('deploy migrations', () => {
   it('runs the same script after each backend push, before production seeds and never on staging', () => {
     const web = read('.github/workflows/deploy-web.yml')
@@ -223,6 +249,8 @@ describe('deploy migrations', () => {
     expect(web).toContain(`- name: Run migrations
         if: inputs.environment == 'production'
         timeout-minutes: 9
+        env:
+          CONVEX_DEPLOY_KEY: \${{ inputs.environment == 'production' && secrets.CONVEX_DEPLOY_KEY || '' }}
         ${step}`)
     expect(web.indexOf(step)).toBeGreaterThan(
       web.indexOf('pnpm exec convex deploy'),

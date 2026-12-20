@@ -36,10 +36,9 @@ jobs:
       # prefix keeps preview values from ever standing in for a missing
       # `staging` or `production` Environment value (environments.md).
       # Secret entries come from `secrets.`, public ones from `vars.`.
-      CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
+      # Secrets never go here: each step that uses one sets it in its own env,
+      # so install scripts and third-party actions never see them.
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
-      CONVEX_DEPLOY_KEY: ${{ secrets.PREVIEW_CONVEX_DEPLOY_KEY }}
-      SENTRY_AUTH_TOKEN: ${{ secrets.PREVIEW_SENTRY_AUTH_TOKEN }}
       VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.PREVIEW_VITE_CLERK_PUBLISHABLE_KEY }}
       VITE_ENABLE_SAMPLE_DATA: ${{ vars.PREVIEW_VITE_ENABLE_SAMPLE_DATA }}
       VITE_SENTRY_DSN: ${{ vars.PREVIEW_VITE_SENTRY_DSN }}
@@ -67,6 +66,9 @@ jobs:
       # Tasting catalog and rebuilds the Sample household. It is ignored on
       # production deploys by design, so this line can never fire against prod.
       - name: Convex preview deploy + build
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.PREVIEW_CONVEX_DEPLOY_KEY }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.PREVIEW_SENTRY_AUTH_TOKEN }}
         run: |
           pnpm exec convex deploy \
             --preview-create pr-${{ github.event.pull_request.number }} \
@@ -76,6 +78,8 @@ jobs:
 
       - name: Deploy Worker (per-PR)
         id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
         run: |
           set -o pipefail
           pnpm exec wrangler deploy --name "$WORKER_NAME" 2>&1 | tee "$RUNNER_TEMP/wrangler-deploy.log"
@@ -90,6 +94,7 @@ jobs:
       # stays off when a value is missing.
       - name: Apply Worker runtime values
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
           GITHUB_ISSUES_TOKEN: ${{ secrets.PREVIEW_GITHUB_ISSUES_TOKEN }}
           GITHUB_REPOSITORY_NAME: ${{ vars.PREVIEW_GITHUB_REPOSITORY_NAME }}
         run: node scripts/env.mjs apply preview --ci --only worker --pr "$PR_NUMBER"
@@ -135,7 +140,6 @@ jobs:
       # Lists open PRs so previews of already closed PRs are swept too.
       pull-requests: read
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
     steps:
       # Convex previews count against the team's deployment quota until they
@@ -275,6 +279,7 @@ jobs:
       - name: Delete Worker
         if: ${{ !cancelled() }}
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
           ACTOR: ${{ github.actor }}
         run: |
           # Runs started by Dependabot (closing a superseded PR) get no secrets.
