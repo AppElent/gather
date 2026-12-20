@@ -31,7 +31,10 @@ describe('nativeDestinationForGroupLink', () => {
     })
     expect(
       nativeDestinationForGroupLink(['meal-planner', '2026-12-08']),
-    ).toEqual({ pathname: '/all/meal-planner', params: { day: '2026-12-08' } })
+    ).toEqual({
+      pathname: '/all/meal-planner',
+      params: { day: '2026-12-08', link: expect.any(String) },
+    })
     expect(nativeDestinationForGroupLink(['groceries'])).toBe('/all/groceries')
     expect(
       nativeDestinationForGroupLink(['calendar', 'e7', '2026-12-18']),

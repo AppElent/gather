@@ -237,7 +237,10 @@ describe('the setup card', () => {
 
     press(root, 'home-setup-dinner')
     expect(state.push).toHaveBeenCalledWith(
-      { pathname: '/all/meal-planner', params: { day: DATE } },
+      {
+        pathname: '/all/meal-planner',
+        params: { day: DATE, link: expect.any(String) },
+      },
       { withAnchor: true },
     )
     press(root, 'home-setup-calendar')
@@ -300,7 +303,10 @@ describe('Tonight', () => {
     const root = render({ tonight: { meal: { ...meal, recipeId: null } } })
     press(root, 'home-tonight')
     expect(state.push).toHaveBeenCalledWith(
-      { pathname: '/all/meal-planner', params: { day: DATE, meal: 'm1' } },
+      {
+        pathname: '/all/meal-planner',
+        params: { day: DATE, meal: 'm1', link: expect.any(String) },
+      },
       { withAnchor: true },
     )
   })
@@ -309,7 +315,10 @@ describe('Tonight', () => {
     const root = render({ tonight: { meal: null } })
     press(root, 'home-tonight-choose')
     expect(state.push).toHaveBeenCalledWith(
-      { pathname: '/all/meal-planner', params: { day: DATE } },
+      {
+        pathname: '/all/meal-planner',
+        params: { day: DATE, link: expect.any(String) },
+      },
       { withAnchor: true },
     )
   })
