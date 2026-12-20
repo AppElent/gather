@@ -8,7 +8,8 @@ name: Deploy
 # the production job changes the backend, a few minutes after staging's Worker.
 #
 # A manual "Run workflow" redeploys main through the same chain; any other ref
-# runs only the checks.
+# runs only the checks. Never re-run an older run to roll back: revert the
+# change on main instead.
 on:
   push:
     branches: [main]
@@ -39,7 +40,9 @@ jobs:
     # Deploys ship main only, also from a manual run.
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/deploy-web.yml
-    permissions: { contents: read }
+    # actions: read lets deploy-web.yml's stale re-run guard list this
+    # workflow's runs; a called workflow gets no more than its caller grants.
+    permissions: { contents: read, actions: read }
     with:
       environment: staging
       worker: gather-staging
@@ -49,7 +52,9 @@ jobs:
   production:
     needs: staging
     uses: ./.github/workflows/deploy-web.yml
-    permissions: { contents: read }
+    # actions: read lets deploy-web.yml's stale re-run guard list this
+    # workflow's runs; a called workflow gets no more than its caller grants.
+    permissions: { contents: read, actions: read }
     with:
       environment: production
       worker: gather
