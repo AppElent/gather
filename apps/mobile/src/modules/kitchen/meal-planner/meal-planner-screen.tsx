@@ -60,7 +60,7 @@ import { isAccessibilityTextSize } from '../../../ui/text-scale'
 import { useUndoToast } from '../../../ui/undo-toast'
 import { WashHeader } from '../../../ui/wash-header'
 import { type ModulePath, moduleHref } from '../../moduleDestination'
-import { useDayLink } from './day-link'
+import { dayLinkKey, useDayLink } from './day-link'
 import { MealGroceriesSheet } from './meal-groceries-sheet'
 import { MealSheet } from './meal-sheet'
 import { EmptyThumb, GroceriesPill, MealThumb, MemberCoins } from './parts'
@@ -151,20 +151,29 @@ export function MealPlannerScreen() {
   // Eten vanavond opens the planner on tonight (APP-1261): that day's week,
   // scrolled to the day once it is laid out. Home's Tonight adds the meal,
   // whose sheet then opens over it (APP-1253).
-  const { day, meal } = useLocalSearchParams<{ day?: string; meal?: string }>()
+  // Each link carries a new `link` (`plannerDayParams`), so a repeat link for
+  // the same day turns back to its week and shows it again (APP-1883).
+  const { day, meal, link } = useLocalSearchParams<{
+    day?: string
+    meal?: string
+    link?: string
+  }>()
   const openDay = typeof day === 'string' && parseIsoDate(day) ? day : undefined
+  const openLink = typeof link === 'string' ? link : undefined
+  const dayKey = dayLinkKey(openDay, openLink)
   const [weekStart, setWeekStart] = useGroupWeek(openDay)
-  const [seenDay, setSeenDay] = useState(openDay)
-  if (seenDay !== openDay) {
-    setSeenDay(openDay)
+  const [seenDay, setSeenDay] = useState(dayKey)
+  if (seenDay !== dayKey) {
+    setSeenDay(dayKey)
     if (openDay) setWeekStart(mondayStart(openDay))
   }
   const contentTop = useRef(0)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const openMeal = typeof meal === 'string' && meal ? meal : undefined
+  const mealKey = openMeal ? `${openMeal}#${openLink ?? ''}` : undefined
   const [seenMeal, setSeenMeal] = useState<string | undefined>(undefined)
-  if (openMeal !== seenMeal) {
-    setSeenMeal(openMeal)
+  if (mealKey !== seenMeal) {
+    setSeenMeal(mealKey)
     if (openMeal)
       setSheet({ kind: 'meal', id: openMeal as Id<'plannedDinners'> })
   }
@@ -257,7 +266,7 @@ export function MealPlannerScreen() {
   }
   // biome-ignore lint/correctness/useExhaustiveDependencies: the header's height arriving is the trigger
   useEffect(revealDay, [headerHeight])
-  const dayLayout = useDayLink(openDay, `${group.slug}/${weekStart}`, ({ y, height }) => {
+  const dayLayout = useDayLink(openDay, openLink, `${group.slug}/${weekStart}`, ({ y, height }) => {
     const top = contentTop.current + y
     reveal.current = { top, bottom: top + height }
     revealDay()

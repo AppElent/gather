@@ -12,6 +12,7 @@ import { recordOfSegments } from '@gather/core/notifications'
 import type { Href } from 'expo-router'
 
 import type { Id } from '../convex/api'
+import { plannerDayParams } from '../modules/kitchen/meal-planner/day-link'
 import type { PendingGroupLink } from './pendingGroupLink'
 
 /**
@@ -54,7 +55,10 @@ export function nativeDestinationForGroupLink(
       params: { recipeId: record.id },
     }
   if (record?.type === 'mealPlannerDay')
-    return { pathname: '/all/meal-planner', params: { day: record.day } }
+    return {
+      pathname: '/all/meal-planner',
+      params: plannerDayParams(record.day),
+    }
   // A Home Screen widget's list (APP-1256): Groceries opens on the list this
   // phone last used, the one the widget shows.
   if (record?.type === 'groceries') return '/all/groceries'

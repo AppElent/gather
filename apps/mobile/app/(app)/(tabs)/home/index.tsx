@@ -64,6 +64,7 @@ import {
 import { useToday } from '../../../../src/home/use-today'
 import { fmt, plural, useI18n } from '../../../../src/i18n'
 import { EVENT_ICONS } from '../../../../src/modules/baby/icons'
+import { plannerDayParams } from '../../../../src/modules/kitchen/meal-planner/day-link'
 import {
   moduleDestination,
   moduleHref,
@@ -230,7 +231,7 @@ export default function Home() {
                   }
                 : {
                     pathname: '/all/meal-planner',
-                    params: { day: home.date, meal: tonightMeal.id },
+                    params: plannerDayParams(home.date, tonightMeal.id),
                   },
               { withAnchor: true },
             )
@@ -243,7 +244,10 @@ export default function Home() {
             label: words.tonight.choose,
             onPress: () =>
               router.push(
-                { pathname: '/all/meal-planner', params: { day: home.date } },
+                {
+                  pathname: '/all/meal-planner',
+                  params: plannerDayParams(home.date),
+                },
                 { withAnchor: true },
               ),
           }}
@@ -540,7 +544,7 @@ function HomeSetup({
                   router.push(
                     {
                       pathname: '/all/meal-planner',
-                      params: { day: date },
+                      params: plannerDayParams(date),
                     },
                     { withAnchor: true },
                   )
