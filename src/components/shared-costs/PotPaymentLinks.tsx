@@ -82,8 +82,12 @@ export function PotPaymentLinks({
                     <button
                       type="button"
                       id={buttonId(participant._id)}
-                      disabled={editing !== null}
-                      onClick={() => setEditing(participant._id)}
+                      // aria-disabled, not disabled: a button that leaves the
+                      // tab order would drop keyboard focus.
+                      aria-disabled={editing !== null || undefined}
+                      onClick={() => {
+                        if (editing === null) setEditing(participant._id)
+                      }}
                       className={`${buttonClass.onWash} min-h-9 shrink-0 px-4 text-subhead`}
                     >
                       {participant.paymentLink
@@ -220,15 +224,18 @@ function LinkForm({
       <div className="flex flex-wrap gap-2">
         <button
           type="submit"
-          disabled={busy || !valid}
+          // aria-disabled keeps keyboard focus on the button while it saves.
+          aria-disabled={busy || !valid || undefined}
           className={`${buttonClass.primary} min-h-9 px-4 text-subhead`}
         >
           {busy ? actions.saving : actions.save}
         </button>
         <button
           type="button"
-          disabled={busy}
-          onClick={onDone}
+          aria-disabled={busy || undefined}
+          onClick={() => {
+            if (!busy) onDone()
+          }}
           className={`${buttonClass.onWash} min-h-9 px-4 text-subhead`}
         >
           {actions.cancel}
@@ -236,7 +243,7 @@ function LinkForm({
         {participant.paymentLink ? (
           <button
             type="button"
-            disabled={busy}
+            aria-disabled={busy || undefined}
             onClick={() => void save('')}
             className={`${buttonClass.onWash} min-h-9 px-4 text-subhead text-[var(--danger)]`}
           >

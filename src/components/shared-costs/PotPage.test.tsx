@@ -11,6 +11,8 @@ const state = vi.hoisted(() => ({
   calls: [] as [string, Record<string, unknown>][],
   navigated: [] as unknown[],
   desktop: true,
+  // When set, a mutation waits for it: a save still running.
+  pending: null as Promise<void> | null,
 }))
 
 vi.mock('../../../convex/_generated/api', () => {
@@ -22,6 +24,7 @@ vi.mock('convex/react', () => ({
   useQuery: (name: string) => state.queries[name],
   useMutation: (name: string) => async (args: Record<string, unknown>) => {
     state.calls.push([name, args])
+    await state.pending
     return 'new-id'
   },
   useAction: (name: string) => async (args: Record<string, unknown>) => {
@@ -134,6 +137,7 @@ beforeEach(() => {
   state.calls = []
   state.navigated = []
   state.desktop = true
+  state.pending = null
   state.queries = { 'pots:get': POT, 'pots:history': [] }
   window.matchMedia = ((query: string) => ({
     matches: state.desktop,
@@ -332,10 +336,10 @@ test('settle up sets your own payment link, for every pot when asked', async () 
   const field = within(form).getByLabelText('Link')
   fireEvent.change(field, { target: { value: 'http://tikkie.me/pay/b' } })
   expect(within(form).getByText('That is not an https link.')).toBeDefined()
-  expect(
-    (within(form).getByRole('button', { name: 'Save' }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(true)
+  expect(within(form).getByRole('button', { name: 'Save' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
 
   fireEvent.change(field, { target: { value: ' https://tikkie.me/pay/b ' } })
   fireEvent.click(within(form).getByLabelText('Also in other pots'))
@@ -386,6 +390,47 @@ test('anyone may change or remove a guest’s link, never for every pot', async 
       },
     ]),
   )
+})
+
+test('keyboard focus stays put while a link form is open or saving', async () => {
+  state.queries['pots:get'] = {
+    ...POT,
+    participants: [...POT.participants, GUEST],
+  }
+  let finish = () => {}
+  state.pending = new Promise((resolve) => {
+    finish = resolve
+  })
+  const dialog = openSettleUp()
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Edit: Payment link for Gijs' }),
+  )
+  // Another row's button stays in the tab order, but does nothing.
+  const other = within(dialog).getByRole('button', {
+    name: 'Add: Payment link for Bram',
+  })
+  expect(other).toHaveAttribute('aria-disabled', 'true')
+  expect(other).not.toBeDisabled()
+  fireEvent.click(other)
+  expect(within(dialog).getAllByRole('form')).toHaveLength(1)
+
+  const form = within(dialog).getByRole('form', {
+    name: 'Payment link for Gijs',
+  })
+  const remove = within(form).getByRole('button', { name: 'Remove link' })
+  remove.focus()
+  fireEvent.click(remove)
+  await waitFor(() => expect(remove).toHaveAttribute('aria-disabled', 'true'))
+  expect(remove).not.toBeDisabled()
+  expect(document.activeElement).toBe(remove)
+  // A second click while it saves sends nothing more.
+  fireEvent.click(remove)
+  fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }))
+  expect(state.calls.filter(([name]) => name === 'pots:setPaymentLink')).toHaveLength(1)
+  expect(within(dialog).getByRole('form')).toBeDefined()
+
+  finish()
+  await waitFor(() => expect(within(dialog).queryByRole('form')).toBeNull())
 })
 
 test('a closed pot shows payment links but does not change them', () => {

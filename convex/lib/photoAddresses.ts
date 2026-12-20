@@ -70,10 +70,27 @@ function hmacKey(secret: string) {
 const message = (purpose: Purpose, subject: string) =>
   encoder.encode(`${purpose}:${subject}`)
 
-async function sign(secret: string, purpose: Purpose, subject: string) {
+type SigningKey = Pick<Doc<'photoAddressKeys'>, '_id' | 'secret'>
+
+/**
+ * The imported HMAC key for each key row a query holds, so a signer that
+ * signs many files imports its key once, not once per file.
+ */
+const importedKeys = new WeakMap<SigningKey, Promise<CryptoKey>>()
+
+function signingKey(key: SigningKey) {
+  let imported = importedKeys.get(key)
+  if (!imported) {
+    imported = hmacKey(key.secret)
+    importedKeys.set(key, imported)
+  }
+  return imported
+}
+
+async function sign(key: SigningKey, purpose: Purpose, subject: string) {
   const signature = await crypto.subtle.sign(
     'HMAC',
-    await hmacKey(secret),
+    await signingKey(key),
     message(purpose, subject),
   )
   return base64Url(signature)
@@ -102,13 +119,13 @@ function siteUrl() {
 
 /** A signed address for `storageId` under `key`. */
 export async function recipePhotoAddress(
-  key: Pick<Doc<'photoAddressKeys'>, '_id' | 'secret'>,
+  key: SigningKey,
   storageId: Id<'_storage'>,
 ) {
   const query = new URLSearchParams({
     id: storageId,
     k: key._id,
-    s: await sign(key.secret, 'recipe-photo', storageId),
+    s: await sign(key, 'recipe-photo', storageId),
   })
   return `${siteUrl()}/recipes/photo?${query}`
 }
@@ -132,14 +149,14 @@ const receiptSubject = (expenseId: string, storageId: string) =>
 
 /** A signed `/pots/receipt` address for an expense's current receipt. */
 export async function potReceiptAddress(
-  key: Pick<Doc<'photoAddressKeys'>, '_id' | 'secret'>,
+  key: SigningKey,
   expenseId: Id<'potExpenses'>,
   storageId: Id<'_storage'>,
 ) {
   const query = new URLSearchParams({
     id: expenseId,
     k: key._id,
-    s: await sign(key.secret, 'pot-receipt', receiptSubject(expenseId, storageId)),
+    s: await sign(key, 'pot-receipt', receiptSubject(expenseId, storageId)),
   })
   return `${siteUrl()}/pots/receipt?${query}`
 }

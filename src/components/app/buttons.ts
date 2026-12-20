@@ -10,7 +10,7 @@
  * - `round`: a 44 px icon-only control (search, settings, close in a header).
  */
 const PILL =
-  'inline-flex min-h-[var(--size-control-min)] items-center justify-center gap-2 rounded-[var(--radius-pill)] text-[17px] font-semibold no-underline disabled:cursor-not-allowed disabled:opacity-60'
+  'inline-flex min-h-[var(--size-control-min)] items-center justify-center gap-2 rounded-[var(--radius-pill)] text-[17px] font-semibold no-underline disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60'
 
 export const buttonClass = {
   primary: `${PILL} bg-[var(--accent)] px-5 text-[var(--on-accent)] hover:opacity-90`,
