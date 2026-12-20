@@ -149,7 +149,7 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   groceryAiGroupUsage: { exclude: 'bookkeeping' },
 
   // -- Each Group ----------------------------------------------------------
-  groups: { scope: 'group', self: true, omit: ['inviteCode', 'isPersonal'] },
+  groups: { scope: 'group', self: true, omit: ['inviteCode'] },
   memberships: {
     scope: 'group',
     index: 'by_group',
@@ -208,12 +208,7 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
     field: 'calendarId',
     omit: ['url', 'etag', 'lastModified'],
   },
-  babies: {
-    scope: 'group',
-    index: 'by_group',
-    // The acceptances `untrackedTypes` replaced, read only by a migration.
-    omit: ['trackedTypes'],
-  },
+  babies: { scope: 'group', index: 'by_group' },
   babyEvents: {
     scope: 'group',
     parent: 'babies',
@@ -239,7 +234,6 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   potSettlements: { scope: 'group', index: 'by_group' },
   holdings: { scope: 'group', index: 'by_group' },
   holdingTransactions: { scope: 'group', index: 'by_group' },
-  financeSettings: { scope: 'group', index: 'by_group' },
   netWorthEntries: { scope: 'group', index: 'by_group' },
   netWorthSnapshots: { scope: 'group', index: 'by_group' },
   // Energy (APP-491). A source's address and token and a price feed's key

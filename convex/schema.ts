@@ -65,7 +65,6 @@ import {
   pushLocaleValidator,
   pushPlatformValidator,
 } from './lib/notificationFields'
-import { nutritionValidator } from './lib/nutrition'
 import {
   potCategoryValidator,
   potHistoryKindValidator,
@@ -123,11 +122,6 @@ export default defineSchema({
     // row's `clerkId` (`released:<id>`), so the tombstone never blocks the
     // login from starting again (ADR-0050).
     deletedAt: v.optional(v.number()),
-    // Retired with the Nutrition Module (ADR-0041): read and written by
-    // nothing. It stays declared only so a deployment whose users still carry
-    // it accepts the schema; `migrations:retireNutritionTargets` unsets it, and
-    // docs/migrations/0008 says when this line goes.
-    nutritionTargets: v.optional(nutritionValidator),
     // Where Pins used to live, back when one person had one set of them for
     // every Group at once. They are per Group now and live on the membership
     // row below (ADR-0005); nothing writes this field any more.
@@ -178,9 +172,6 @@ export default defineSchema({
     // Globally unique: Group-scoped functions take the Current Group as
     // `groupSlug` and resolve it by this.
     slug: v.string(),
-    // Legacy only. New writes omit this; `removePersonalGroupSemantics`
-    // removes it from existing rows before the next schema tightening.
-    isPersonal: v.optional(v.boolean()),
     icon: v.optional(v.string()),
     imageId: v.optional(v.id('_storage')),
     // IANA zone of the Group's calendar "today" (APP-475), validated by
@@ -192,8 +183,8 @@ export default defineSchema({
     // newer phone never reads it: it opens the grocery list last used on it,
     // else the first, and tells `taskLists.create` to keep this pointer
     // (`keepGroceryList`). Contract: drop once the OTA that reads
-    // `taskLists.list` alone has reached every installed build and `backfillGroceryListKind` ran
-    // everywhere (docs/migrations/README.md).
+    // `taskLists.list` alone has reached every installed build
+    // (docs/migrations/README.md); `backfillGroceryListKind` ran everywhere.
     groceryListId: v.optional(v.id('taskLists')),
   })
     .index('by_imageId', ['imageId'])
@@ -984,10 +975,6 @@ export default defineSchema({
     // leaves every logged event visible and editable, because a preference must
     // not be able to hide a record somebody is showing a doctor.
     untrackedTypes: v.optional(v.array(babyEventTypeValidator)),
-    // The acceptances this replaced. Read only by `migrations.declineByOmission`
-    // and written by nothing; it goes when docs/migrations/0007 records that
-    // the migration has run on every deployment.
-    trackedTypes: v.optional(v.array(babyEventTypeValidator)),
     // Where each of those buttons sits on the log bar, and whether the two
     // shortcuts that are not events — a to-do, a question — are on it at all.
     // Never a second copy of `untrackedTypes`: an entry here that is no longer
@@ -1246,26 +1233,6 @@ export default defineSchema({
   })
     .index('by_group', ['groupId'])
     .index('by_holding', ['holdingId']),
-
-  // Retired: a Group counts in euros only, and `holdings.settings` no longer
-  // reads this. Nothing writes it. Kept only because existing rows would block
-  // a deploy that dropped it: `migrations:deleteFinanceSettings` empties it on
-  // each deploy; once dev and production show it `success`, delete this table,
-  // its `GROUP_CONTENT` entry and that migration (docs/migrations/README.md).
-  financeSettings: defineTable({
-    groupId: v.id('groups'),
-    homeCurrency: v.string(),
-    rates: v.optional(
-      v.array(
-        v.object({
-          currency: v.string(),
-          // Home-currency units per one unit of `currency`.
-          rate: v.number(),
-          asOf: v.number(),
-        }),
-      ),
-    ),
-  }).index('by_group', ['groupId']),
 
   // What the household owns and owes, apart from the rows Net worth derives.
   netWorthEntries: defineTable({

@@ -353,7 +353,6 @@ async function household(t: Harness): Promise<Household> {
       groupId: household,
       name: 'Noor',
       birthDate: '2026-01-01',
-      trackedTypes: ['feeding'],
       order: 0,
     })
     const memoryPhoto = await ctx.storage.store(new Blob(['memory']))
@@ -539,10 +538,6 @@ async function household(t: Harness): Promise<Household> {
       date: '2026-02-01',
       units: 1,
       pricePerUnitCents: 100,
-    })
-    await ctx.db.insert('financeSettings', {
-      groupId: household,
-      homeCurrency: 'EUR',
     })
     await ctx.db.insert('mealPreferences', {
       groupId: household,
@@ -932,9 +927,6 @@ describe('what the file holds back', () => {
     expect(wifi).toMatchObject({ title: 'Wifi', body: 'hunter2' })
     expect(wifi).not.toHaveProperty('searchText')
     expect(data.omittedFields.notes).toEqual(['searchText'])
-    expect(groupOf(data, 'household').babies[0]).not.toHaveProperty(
-      'trackedTypes',
-    )
   })
 })
 
