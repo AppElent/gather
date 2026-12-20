@@ -1409,8 +1409,8 @@ export const RECENT_GROCERIES_WINDOW = 2 * RECENT_GROCERIES_LIMIT
  * no table of its own: an item stays a checked task, and each grocery list is
  * read through `by_list_and_done_at` from its newest check down, so the read
  * is bounded by twice the limit per grocery list of the Group. Every check
- * stamps `doneAt`; `backfillDoneAt` stamped the items checked before it
- * existed (APP-445).
+ * stamps `doneAt`, and items checked before it existed were stamped once
+ * (APP-445).
  */
 export const recentGroceries = query({
   args: { groupSlug: v.string() },

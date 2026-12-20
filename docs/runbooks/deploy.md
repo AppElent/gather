@@ -84,9 +84,10 @@ resumes from its cursor and skips completed migrations.
 
 Once the series is complete the step adds the counts `migrations:report`
 answers, such as the saved splits that never added up, as a second table:
-counts and ids only, read straight after the migrations. A failed report only warns; run the workflow again for
-the newest commit on main to publish it. A report that fails again reads too much for one query; the migration's
-row in [active migrations](../migrations/README.md) names the hand step.
+counts and ids only, read straight after the migrations. A failed report
+only warns; run the workflow again for the newest commit on main to publish
+it. A report that fails again reads too much for one query: narrow it in
+`convex/migrations.ts`.
 
 With nothing in the series the step says so in the summary and starts nothing.
 
