@@ -438,7 +438,8 @@ opens on Home (APP-459).
 Tonight, Groceries and Today (APP-1256) draw only the snapshot the app writes
 to the App Group (`widgets/snapshot.json`, written by the local module
 `modules/home-widgets/`). They never fetch, so the app must have run signed in
-with a Group once. Add them from the Home Screen's edit mode ("Edit" → "Add
+with a Group once. While the app is closed, a background task refreshes that
+snapshot when iOS allows it and the app is still in memory (APP-1839, below). Add them from the Home Screen's edit mode ("Edit" → "Add
 Widget", search for the app's name) and from the Lock Screen's customize
 screen, in a development build with the widget extension.
 
@@ -453,3 +454,33 @@ Check the states, not only the full one:
   and while another Group is current. The link is
   `<scheme>://widget/g/<slug>/…`, so the handoff is checked with the link too:
   `agent-device open "gather-dev://widget/g/<slug>/groceries" --platform ios`.
+
+### The background refresh
+
+`src/features/home-widgets/background-refresh.ts` defines the task
+`gather-home-widgets-refresh` (`expo-background-task`, a `BGProcessingTask`
+with the identifier `com.expo.modules.backgroundtask.processing`), and the
+signed-in app schedules it. iOS picks the moment, often overnight.
+
+- **Only on a phone.** `expo-background-task` turns itself off on a
+  simulator (`supportsBackgroundTasks()` is false there), so neither of the
+  forced runs below does anything in one.
+- **Only while suspended.** React Native starts when a scene connects, and
+  iOS connects none when it launches a killed app for a background task, so a
+  run then loads no JavaScript and expires. Test with the app sent to the
+  background, not swiped away.
+
+To force a run on a phone with a development build:
+
+1. Run the app signed in with a Group until the widgets show it, then send
+   the app to the background. The footer shows the "Updated" time.
+2. Change something in that Group from another client (the web, or another
+   account).
+3. In Xcode, Debug › Attach to Process › the app, pause, and run in the LLDB
+   console:
+   `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.expo.modules.backgroundtask.processing"]`,
+   then continue. `BackgroundTask.triggerTaskWorkerForTestingAsync()` from
+   the JS console does the same in a development build.
+4. The widget shows the change, and its "Updated" time is the time of that
+   run. Signed out in Clerk, or removed from the Group, the run puts the
+   widgets back to "Open Gather" instead.
