@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { renderInGroup } from '../app/testing'
 import { PotPage } from './PotPage'
+import { type Pot, PotSettleDialog } from './PotSettleDialog'
 import { PotsPage } from './PotsPage'
 
 const state = vi.hoisted(() => ({
@@ -120,7 +121,11 @@ const POT = {
       category: 'food',
       split: split(['pa', 'pb']),
       recurringMonth: null,
-      receipt: { url: '/pots/receipt?id=e2', version: 1 },
+      receipt: {
+        url: '/pots/receipt?id=e2',
+        signedUrl: 'https://site.test/pots/receipt?id=e2&k=k1&s=sig',
+        version: 1,
+      },
     },
   ],
 }
@@ -252,6 +257,152 @@ test('settle up marks a transfer paid and undoes a settlement', async () => {
       { groupSlug: 'jansen-household', settlementId: 's1' },
     ]),
   )
+})
+
+test('a saved receipt shows its photo, opening full size', () => {
+  show('e2')
+  const panel = screen.getByRole('complementary')
+  const photo = within(panel).getByRole('img', { name: 'Photo of the receipt' })
+  expect(photo.getAttribute('src')).toBe(
+    'https://site.test/pots/receipt?id=e2&k=k1&s=sig',
+  )
+  const open = within(panel).getByRole('link', {
+    name: /^Photo of the receipt\s*\(opens in a new tab\)$/,
+  })
+  expect(open.getAttribute('href')).toBe(photo.getAttribute('src'))
+  expect(open.getAttribute('target')).toBe('_blank')
+  expect(within(panel).queryByText(/on your phone/)).toBeNull()
+})
+
+test('a receipt without an address, or one that fails to load, says so', () => {
+  const [, withReceipt] = POT.expenses
+  state.queries['pots:get'] = {
+    ...POT,
+    expenses: [
+      POT.expenses[0],
+      { ...withReceipt, receipt: { ...withReceipt.receipt, signedUrl: null } },
+    ],
+  }
+  const { unmount } = show('e2')
+  expect(
+    screen.getByText(
+      'The receipt photo cannot be shown right now. Try again later.',
+    ),
+  ).toBeDefined()
+  unmount()
+
+  state.queries['pots:get'] = POT
+  show('e2')
+  fireEvent.error(screen.getByRole('img', { name: 'Photo of the receipt' }))
+  expect(
+    screen.getByText(
+      'The receipt photo cannot be shown right now. Try again later.',
+    ),
+  ).toBeDefined()
+})
+
+const GUEST = {
+  _id: 'pg',
+  name: 'Gijs',
+  userId: null,
+  guest: true,
+  balanceCents: 0,
+  paymentLink: 'https://bunq.me/gijs',
+  linkEverywhere: false,
+}
+
+function openSettleUp() {
+  show()
+  fireEvent.click(screen.getByRole('button', { name: 'Settle up' }))
+  return screen.getByRole('dialog', { name: 'Settle up' })
+}
+
+test('settle up sets your own payment link, for every pot when asked', async () => {
+  const dialog = openSettleUp()
+  // Anne is another Member: only she sets her link.
+  expect(
+    within(dialog).queryByRole('button', { name: /Payment link for Anne/ }),
+  ).toBeNull()
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Add: Payment link for Bram' }),
+  )
+  const form = within(dialog).getByRole('form', {
+    name: 'Payment link for Bram',
+  })
+  const field = within(form).getByLabelText('Link')
+  fireEvent.change(field, { target: { value: 'http://tikkie.me/pay/b' } })
+  expect(within(form).getByText('That is not an https link.')).toBeDefined()
+  expect(
+    (within(form).getByRole('button', { name: 'Save' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true)
+
+  fireEvent.change(field, { target: { value: ' https://tikkie.me/pay/b ' } })
+  fireEvent.click(within(form).getByLabelText('Also in other pots'))
+  fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(state.calls).toContainEqual([
+      'pots:setPaymentLink',
+      {
+        groupSlug: 'jansen-household',
+        participantId: 'pb',
+        link: 'https://tikkie.me/pay/b',
+        everywhere: true,
+      },
+    ]),
+  )
+  await waitFor(() => expect(within(dialog).queryByRole('form')).toBeNull())
+  // Focus goes back to the row's button.
+  await waitFor(() =>
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('button', { name: 'Add: Payment link for Bram' }),
+    ),
+  )
+})
+
+test('anyone may change or remove a guest’s link, never for every pot', async () => {
+  state.queries['pots:get'] = {
+    ...POT,
+    participants: [...POT.participants, GUEST],
+  }
+  const dialog = openSettleUp()
+  expect(within(dialog).getByText('bunq.me/gijs')).toBeDefined()
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Edit: Payment link for Gijs' }),
+  )
+  const form = within(dialog).getByRole('form', {
+    name: 'Payment link for Gijs',
+  })
+  expect(within(form).queryByLabelText('Also in other pots')).toBeNull()
+  fireEvent.click(within(form).getByRole('button', { name: 'Remove link' }))
+  await waitFor(() =>
+    expect(state.calls).toContainEqual([
+      'pots:setPaymentLink',
+      {
+        groupSlug: 'jansen-household',
+        participantId: 'pg',
+        link: '',
+        everywhere: false,
+      },
+    ]),
+  )
+})
+
+test('a closed pot shows payment links but does not change them', () => {
+  // The web opens Settle up only on an open pot; the form holds the rule too.
+  const closed = {
+    ...POT,
+    status: 'closed',
+    participants: [...POT.participants, GUEST],
+  } as unknown as Pot
+  renderInGroup(
+    <PotSettleDialog pot={closed} groupSlug="jansen-household" onClose={() => {}} />,
+  )
+  const dialog = screen.getByRole('dialog', { name: 'Settle up' })
+  expect(within(dialog).getByText('tikkie.me/pay/x')).toBeDefined()
+  expect(
+    within(dialog).queryByRole('button', { name: /Payment link for/ }),
+  ).toBeNull()
 })
 
 test('an expense that is not in the pot says so', () => {

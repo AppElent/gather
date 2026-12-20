@@ -506,7 +506,9 @@ export const finances = {
       expenseMissing: 'Deze uitgave staat niet in deze pot.',
       backToPots: 'Terug naar Kosten delen',
       closed: 'Gesloten',
-      receiptSaved: 'Bij deze uitgave is een bon bewaard. Open de uitgave op je telefoon om hem te zien.',
+      receiptUnavailable:
+        'De bonfoto kan nu niet worden getoond. Probeer het later opnieuw.',
+      receiptOpen: 'opent in een nieuw tabblad',
     },
     historyFoot:
       'Een gast heeft geen account: een Lid voegt namens de gast toe, en de regel noemt wie.',

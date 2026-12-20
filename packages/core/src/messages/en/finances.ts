@@ -590,7 +590,9 @@ export const finances = {
       expenseMissing: 'This expense is not in this pot.',
       backToPots: 'Back to Shared costs',
       closed: 'Closed',
-      receiptSaved: 'A receipt is saved with this expense. Open the expense on your phone to see it.',
+      receiptUnavailable:
+        'The receipt photo cannot be shown right now. Try again later.',
+      receiptOpen: 'opens in a new tab',
     },
     historyFoot:
       'A guest has no account: a Member adds on their behalf, and the line names who.',

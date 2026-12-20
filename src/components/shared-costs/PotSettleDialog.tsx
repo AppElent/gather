@@ -8,6 +8,7 @@ import { useErrorMessage } from '../../lib/errorMessage'
 import { fmt, plural, useI18n } from '../../lib/i18n'
 import { buttonClass } from '../app/buttons'
 import { Dialog } from '../app/Dialog'
+import { PotPaymentLinks } from './PotPaymentLinks'
 import { useMoney } from './parts'
 
 export type Pot = NonNullable<FunctionReturnType<typeof api.pots.get>>
@@ -16,7 +17,9 @@ export type Pot = NonNullable<FunctionReturnType<typeof api.pots.get>>
  * "Settle up" (APP-325 on the web, APP-1254): the fewest transfers that bring
  * everyone to zero, each with "Mark paid", and what was settled with "Undo".
  * "Pay" only on the reader's own transfer to someone with a payment link, and
- * it opens that link; Gather pays nothing itself.
+ * it opens that link; Gather pays nothing itself. Below them, each
+ * participant's payment link, which an open pot lets the reader set where the
+ * phone does (APP-1828, `PotPaymentLinks`).
  */
 export function PotSettleDialog({
   pot,
@@ -237,6 +240,8 @@ export function PotSettleDialog({
             {error}
           </p>
         ) : null}
+
+        <PotPaymentLinks pot={pot} groupSlug={groupSlug} />
 
         <p className="m-0 text-footnote text-[var(--muted)]">
           {words.settleFoot} {words.linksFoot}
