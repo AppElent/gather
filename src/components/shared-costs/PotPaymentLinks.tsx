@@ -1,6 +1,6 @@
 import { paymentLinkOrNull, shortLink } from '@gather/core/finance'
 import { useMutation } from 'convex/react'
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { useErrorMessage } from '../../lib/errorMessage'
 import { fmt, useI18n } from '../../lib/i18n'
@@ -26,8 +26,23 @@ export function PotPaymentLinks({
 }) {
   const { messages } = useI18n()
   const words = messages.finances.pots
+  const baseId = useId()
   const [editing, setEditing] = useState<string | null>(null)
+  // The row whose form closed: focus goes back to its button.
+  const returnTo = useRef<string | null>(null)
   const open = pot.status === 'open'
+  const buttonId = (id: string) => `${baseId}-${id}`
+
+  useEffect(() => {
+    if (editing !== null || !returnTo.current) return
+    document.getElementById(buttonId(returnTo.current))?.focus()
+    returnTo.current = null
+  })
+
+  const close = (id: string) => {
+    returnTo.current = id
+    setEditing(null)
+  }
 
   return (
     <section className="grid gap-2">
@@ -49,7 +64,7 @@ export function PotPaymentLinks({
                   potName={pot.name}
                   mine={mine}
                   groupSlug={groupSlug}
-                  onDone={() => setEditing(null)}
+                  onDone={() => close(participant._id)}
                 />
               ) : (
                 <div className="flex min-h-9 items-center gap-3">
@@ -66,16 +81,17 @@ export function PotPaymentLinks({
                   {editable ? (
                     <button
                       type="button"
+                      id={buttonId(participant._id)}
                       disabled={editing !== null}
-                      aria-label={fmt(words.linkFor, {
-                        name: participant.name,
-                      })}
                       onClick={() => setEditing(participant._id)}
                       className={`${buttonClass.onWash} min-h-9 shrink-0 px-4 text-subhead`}
                     >
                       {participant.paymentLink
                         ? messages.common.actions.edit
                         : words.addLink}
+                      <span className="sr-only">
+                        {`: ${fmt(words.linkFor, { name: participant.name })}`}
+                      </span>
                     </button>
                   ) : null}
                 </div>

@@ -77,7 +77,8 @@ no blob outlives the last row that points at it.
   leaves the server, and an address signed before the receipt was replaced or
   its expense deleted is 404. An address that carries a signature is judged by
   it alone, never by a token; a changed, expired or unsigned one is 404. The
-  phone keeps the Bearer address.
+  phone keeps the Bearer address. As with a recipe photo, leaving the Group
+  does not revoke an address already handed out: it works until its key goes.
 - **A recipe's photo is private to its Groups** (APP-1039). It never gets a
   `getUrl` address. Every read that draws one (`recipes.list` and `get`, the
   meal planner's queries, a URL import) signs a short-lived address on the

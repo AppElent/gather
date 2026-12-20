@@ -508,7 +508,7 @@ export const finances = {
       closed: 'Gesloten',
       receiptUnavailable:
         'De bonfoto kan nu niet worden getoond. Probeer het later opnieuw.',
-      receiptOpen: 'Bonfoto openen in een nieuw tabblad',
+      receiptOpen: 'opent in een nieuw tabblad',
     },
     historyFoot:
       'Een gast heeft geen account: een Lid voegt namens de gast toe, en de regel noemt wie.',

@@ -267,7 +267,7 @@ test('a saved receipt shows its photo, opening full size', () => {
     'https://site.test/pots/receipt?id=e2&k=k1&s=sig',
   )
   const open = within(panel).getByRole('link', {
-    name: 'Open the receipt photo in a new tab',
+    name: /^Photo of the receipt\s*\(opens in a new tab\)$/,
   })
   expect(open.getAttribute('href')).toBe(photo.getAttribute('src'))
   expect(open.getAttribute('target')).toBe('_blank')
@@ -321,10 +321,10 @@ test('settle up sets your own payment link, for every pot when asked', async () 
   const dialog = openSettleUp()
   // Anne is another Member: only she sets her link.
   expect(
-    within(dialog).queryByRole('button', { name: 'Payment link for Anne' }),
+    within(dialog).queryByRole('button', { name: /Payment link for Anne/ }),
   ).toBeNull()
   fireEvent.click(
-    within(dialog).getByRole('button', { name: 'Payment link for Bram' }),
+    within(dialog).getByRole('button', { name: 'Add: Payment link for Bram' }),
   )
   const form = within(dialog).getByRole('form', {
     name: 'Payment link for Bram',
@@ -351,8 +351,12 @@ test('settle up sets your own payment link, for every pot when asked', async () 
       },
     ]),
   )
+  await waitFor(() => expect(within(dialog).queryByRole('form')).toBeNull())
+  // Focus goes back to the row's button.
   await waitFor(() =>
-    expect(within(dialog).queryByRole('form')).toBeNull(),
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('button', { name: 'Add: Payment link for Bram' }),
+    ),
   )
 })
 
@@ -364,7 +368,7 @@ test('anyone may change or remove a guest’s link, never for every pot', async 
   const dialog = openSettleUp()
   expect(within(dialog).getByText('bunq.me/gijs')).toBeDefined()
   fireEvent.click(
-    within(dialog).getByRole('button', { name: 'Payment link for Gijs' }),
+    within(dialog).getByRole('button', { name: 'Edit: Payment link for Gijs' }),
   )
   const form = within(dialog).getByRole('form', {
     name: 'Payment link for Gijs',
@@ -397,7 +401,7 @@ test('a closed pot shows payment links but does not change them', () => {
   const dialog = screen.getByRole('dialog', { name: 'Settle up' })
   expect(within(dialog).getByText('tikkie.me/pay/x')).toBeDefined()
   expect(
-    within(dialog).queryByRole('button', { name: /^Payment link for/ }),
+    within(dialog).queryByRole('button', { name: /Payment link for/ }),
   ).toBeNull()
 })
 

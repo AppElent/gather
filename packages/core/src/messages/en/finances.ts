@@ -592,7 +592,7 @@ export const finances = {
       closed: 'Closed',
       receiptUnavailable:
         'The receipt photo cannot be shown right now. Try again later.',
-      receiptOpen: 'Open the receipt photo in a new tab',
+      receiptOpen: 'opens in a new tab',
     },
     historyFoot:
       'A guest has no account: a Member adds on their behalf, and the line names who.',

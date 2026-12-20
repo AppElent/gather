@@ -788,7 +788,6 @@ function SavedReceipt({ url }: { url: string | null }) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={words.web.receiptOpen}
       className="block w-fit max-w-full overflow-hidden rounded-[var(--radius-control)] bg-[var(--surface-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
     >
       <img
@@ -798,6 +797,7 @@ function SavedReceipt({ url }: { url: string | null }) {
         onError={() => setFailed(url)}
         className="block max-h-72 max-w-full object-contain"
       />
+      <span className="sr-only">{` (${words.web.receiptOpen})`}</span>
     </a>
   )
 }
