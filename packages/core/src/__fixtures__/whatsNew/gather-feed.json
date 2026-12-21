@@ -1,0 +1,754 @@
+{
+  "schemaVersion": 1,
+  "app": "gather",
+  "name": "Gather",
+  "page": {
+    "nl": "https://appelent.nl/apps/gather/whats-new",
+    "en": "https://appelent.nl/en/apps/gather/whats-new"
+  },
+  "releases": [
+    {
+      "id": "1.1.0",
+      "version": "1.1.0",
+      "stage": "web",
+      "unreleased": true,
+      "date": "2026-12-14",
+      "page": {
+        "nl": "https://appelent.nl/apps/gather/whats-new#release-1.1.0",
+        "en": "https://appelent.nl/en/apps/gather/whats-new#release-1.1.0"
+      },
+      "updates": [
+        {
+          "date": "2026-12-14",
+          "new": [],
+          "fixed": [
+            {
+              "nl": "Op Android valt de bovenkant van het scherm met energieprijzen niet meer achter de titelbalk.",
+              "en": "On Android, the title bar no longer covers the top of the energy prices screen."
+            }
+          ]
+        },
+        {
+          "date": "2026-12-13",
+          "new": [
+            {
+              "title": {
+                "nl": "Je stroomverbruik en de prijs per uur",
+                "en": "Your electricity usage and hourly prices"
+              },
+              "body": {
+                "nl": "Vergelijk je verbruik per dag, week, maand of jaar en tik op een staaf om te zien hoeveel stroom je hebt gebruikt en teruggeleverd. Bij Prijzen kies je op je telefoon en op de website of je btw en energiebelasting meetelt.",
+                "en": "Compare usage by day, week, month or year and tap a bar to see how much electricity you used and sent back to the grid. In Prices on your phone or the web, choose whether to include VAT and energy tax."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w50-price-options.b97ca57668.webp",
+                  "width": 375,
+                  "height": 667,
+                  "alt": {
+                    "nl": "Menu boven de uurprijzen met drie keuzes voor btw en energiebelasting",
+                    "en": "Menu above the hourly prices with three options for VAT and energy tax"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Kies je producten voor Albert Heijn",
+                "en": "Choose your products for Albert Heijn"
+              },
+              "body": {
+                "nl": "Maak op je iPhone van een boodschappenlijst een Albert Heijn-lijst en kies per boodschap één keer het AH-product. Naar AH zet die producten daarna op Mijn lijst; wat je niet kiest, gaat mee als tekst.",
+                "en": "On your iPhone, make a grocery list an Albert Heijn list and choose the AH product for an item once. To AH then puts those products on My list; anything you don’t choose goes along as text."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w50-ah-review.66c20c6d0c.webp",
+                  "width": 396,
+                  "height": 690,
+                  "alt": {
+                    "nl": "Het scherm Naar AH met zeven boodschappen, waarvan één met een gekozen AH-product",
+                    "en": "The To AH screen with seven groceries, one of them with a chosen AH product"
+                  }
+                },
+                {
+                  "url": "https://appelent.nl/assets/2026-w50-ah-product.ef7843b7c5.webp",
+                  "width": 396,
+                  "height": 536,
+                  "alt": {
+                    "nl": "De keuze uit vijf AH-producten voor halfvolle melk, met inhoud en prijs",
+                    "en": "A choice of five AH products for semi-skimmed milk, with size and price"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Elke dag weten wat er komt",
+                "en": "Know what’s coming every day"
+              },
+              "body": {
+                "nl": "Zet in de app bij Instellingen › Meldingen het Avondoverzicht aan voor een melding met de afspraken, het eten en de taken van morgen. Eten vanavond vertelt in de middag wat er op het menu staat, aan wie die avond mee-eet. Je kiest zelf de tijden.",
+                "en": "In the app, turn on the Evening briefing in Settings › Notifications for a push with tomorrow’s events, dinner and tasks. Dinner tonight tells whoever eats along what’s on the menu in the afternoon. You choose the times."
+              },
+              "screenshots": []
+            },
+            {
+              "title": {
+                "nl": "Boodschappen die later terugkomen",
+                "en": "Groceries that come back later"
+              },
+              "body": {
+                "nl": "Een afgevinkte boodschap die zich herhaalt staat nu onder Komt later terug, met de dag waarop hij weer op de lijst komt. Zet hem met de plus nu al terug, of kies Niet meer herhalen.",
+                "en": "A checked grocery item that repeats now sits under Coming back later, with the day it returns to the list. Put it back now with the plus, or choose Stop repeating."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w50-coming-back-later.9339f569cc.webp",
+                  "width": 440,
+                  "height": 570,
+                  "alt": {
+                    "nl": "De boodschappenlijst met Zeep onder Komt later terug, terug op woensdag 16 december",
+                    "en": "The grocery list with soap under Coming back later, back on Wednesday 16 December"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Stroomprijzen en verbruik op je Apple Watch",
+                "en": "Electricity prices and usage on your Apple Watch"
+              },
+              "body": {
+                "nl": "Tik op de stroomwidget voor de uurprijzen van vandaag en morgen zodra ze bekend zijn, met het goedkoopste blok erbij. Draai aan de Digital Crown voor je verbruik, kosten en opwek per uur.",
+                "en": "Tap the electricity widget for today’s hourly prices, the cheapest block and tomorrow’s prices as soon as they’re available. Turn the Digital Crown to see usage, costs and solar generation by the hour."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w50-watch-power.eceb37e3d0.webp",
+                  "width": 395,
+                  "height": 590,
+                  "alt": {
+                    "nl": "Het stroomscherm op de Apple Watch met de prijs van nu, de uren van vandaag en het goedkoopste blok",
+                    "en": "The electricity screen on the Apple Watch with the price now, today’s hours and the cheapest block"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Winkellogo’s bij je klantenkaarten",
+                "en": "Store logos on your loyalty cards"
+              },
+              "body": {
+                "nl": "De klantenkaart-widget op je Apple Watch toont nu het logo van de winkel in plaats van beginletters. In de brede widget staat ook de naam van de kaart, zoals Bonuskaart. In de watch-app staan de logo’s ook in de lijst met kaarten.",
+                "en": "The loyalty-card widget on your Apple Watch now shows the store’s logo instead of initials. The wide widget also shows the card’s name, such as Bonuskaart. The logos are also in the list of cards in the watch app."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w50-loyalty-logos.b7a000e66f.webp",
+                  "width": 412,
+                  "height": 404,
+                  "alt": {
+                    "nl": "De klantenkaart-widget op de Apple Watch met het Albert Heijn-logo en Bonuskaart",
+                    "en": "The loyalty-card widget on the Apple Watch with the Albert Heijn logo and Bonuskaart"
+                  }
+                }
+              ]
+            }
+          ],
+          "fixed": [
+            {
+              "nl": "Lukt inloggen bij AH voor Naar AH niet, dan zegt Gather nu waar het misging, en de stappen om de login te plakken kloppen ook als de AH-app op je telefoon staat.",
+              "en": "When signing in to AH for Naar AH fails, Gather now tells you where it went wrong, and the steps to paste the login also work when the AH app is on your phone."
+            },
+            {
+              "nl": "Bij het koppelen van een HomeWizard-meter begint het aftellen weer precies bij 0:30.",
+              "en": "When you pair a HomeWizard meter, the countdown starts at exactly 0:30 again."
+            },
+            {
+              "nl": "De brede stroomwidget op je Apple Watch laat duidelijk zien welke prijs en welk uur van nu zijn, en noemt ook de prijs van het goedkoopste blok.",
+              "en": "The wide electricity widget on your Apple Watch clearly shows which price and hour are now, and also gives the price of the cheapest block."
+            },
+            {
+              "nl": "De prijsstaven op je Apple Watch beginnen nu bij nul, zodat een klein prijsverschil er ook klein uitziet.",
+              "en": "The price bars on your Apple Watch now start at zero, so a small price difference also looks small."
+            },
+            {
+              "nl": "De stroomwidget geeft je Apple Watch nu door wanneer stroom het goedkoopst is, zodat hij rond die uren in de Smart Stack naar boven kan komen.",
+              "en": "The electricity widget now tells your Apple Watch when power is cheapest, so it can come up in the Smart Stack around those hours."
+            },
+            {
+              "nl": "Met heel grote tekst kun je het hele welkomstscherm lezen door te scrollen, en blijft de tekst op knoppen netjes in het midden.",
+              "en": "With very large text you can read the whole welcome screen by scrolling, and the text on buttons stays neatly centred."
+            }
+          ]
+        },
+        {
+          "date": "2026-12-04",
+          "new": [
+            {
+              "title": {
+                "nl": "Verborgen suggesties terugzetten",
+                "en": "Bring back hidden suggestions"
+              },
+              "body": {
+                "nl": "Een suggestie die je verborg zet je terug via het menu van de lijst, onder Verborgen suggesties. Gather stelt ook geen naam meer voor die al op de lijst van een andere winkel staat.",
+                "en": "Bring back a suggestion you hid from the list's menu, under Hidden suggestions. Gather also stops suggesting a name that is already open on another store's list."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w49-hidden-suggestions.dbbf74472a.webp",
+                  "width": 598,
+                  "height": 1298,
+                  "alt": {
+                    "nl": "Het menu van een boodschappenlijst met Verborgen suggesties",
+                    "en": "A grocery list's menu with Hidden suggestions"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Een receptfoto via je assistent",
+                "en": "A recipe photo through your assistant"
+              },
+              "body": {
+                "nl": "Een verbonden AI-assistent kan nu een foto aan een recept toevoegen of vervangen, als je dat vraagt.",
+                "en": "A connected AI assistant can now add or replace a photo on a recipe when you ask it to."
+              },
+              "screenshots": []
+            },
+            {
+              "title": {
+                "nl": "Zie wat uit Misschien nodig komt",
+                "en": "See what came from Maybe needed"
+              },
+              "body": {
+                "nl": "Een product dat je toevoegt vanuit de strook Misschien nodig krijgt op je telefoon de regel Uit Misschien nodig, met de naam van wie het toevoegde als dat iemand anders was.",
+                "en": "An item you add from the Maybe needed strip gets the line From Maybe needed on your phone, with the name of whoever added it when that was someone else."
+              },
+              "screenshots": []
+            },
+            {
+              "title": {
+                "nl": "Je boodschappenlijst naar de AH-app",
+                "en": "Your grocery list to the AH app"
+              },
+              "body": {
+                "nl": "Op je iPhone zet Naar AH, in het menu van een boodschappenlijst, de open producten op Mijn lijst in de Albert Heijn-app. Je logt één keer in bij AH, en die login blijft alleen op je telefoon.",
+                "en": "On your iPhone, Naar AH in a grocery list’s menu puts the open items on My list in the Albert Heijn app. You sign in to AH once, and that login stays on your phone only."
+              },
+              "screenshots": []
+            },
+            {
+              "title": {
+                "nl": "Gather op je wijzerplaat",
+                "en": "Gather on your watch face"
+              },
+              "body": {
+                "nl": "De Apple Watch-app heeft nu widgets voor je wijzerplaat en de Smart Stack: de stroomprijs, een klantenkaart, boodschappen, vandaag, je volgende afspraak, het avondeten en de taken van vandaag.",
+                "en": "The Apple Watch app now has widgets for your watch face and the Smart Stack: the electricity price, a loyalty card, groceries, today, your next appointment, dinner tonight and today’s tasks."
+              },
+              "screenshots": []
+            }
+          ],
+          "fixed": [
+            {
+              "nl": "Energie telt een uur dat twee bronnen allebei meten maar één keer.",
+              "en": "Energy counts an hour that two sources both measure only once."
+            },
+            {
+              "nl": "Voordat de telefoon je gegevens verwijdert, controleert hij of je recent bent ingelogd.",
+              "en": "Before the phone deletes your data, it checks that you signed in recently."
+            },
+            {
+              "nl": "Twee snelle tikken op een agendaweergave laten niet meer even een eerdere weergave zien.",
+              "en": "Two quick taps on a calendar view no longer flash an earlier view."
+            },
+            {
+              "nl": "De Gather-app op je Apple Watch heeft nu zijn eigen icoon.",
+              "en": "The Gather app on your Apple Watch now has its own icon."
+            },
+            {
+              "nl": "Receptfoto’s zijn alleen nog te zien voor leden van je groep, via een adres dat binnen een dag verloopt. Ze zitten daarom niet meer in je gegevensexport.",
+              "en": "Recipe photos can only be seen by members of your group, through an address that expires within a day. That is why they are no longer in your data export."
+            }
+          ]
+        },
+        {
+          "date": "2026-11-29",
+          "new": [
+            {
+              "title": {
+                "nl": "Energie: verbruik, zon en prijzen",
+                "en": "Energy: usage, solar and prices"
+              },
+              "body": {
+                "nl": "Zie wat je huis per uur, dag, maand en jaar verbruikte en kostte, met je zonnepanelen, thuisbatterij en de stroomprijs per uur. Koppel Home Assistant of Enelogic, of typ je meterstanden zelf in.",
+                "en": "See what your home used and cost per hour, day, month and year, with your solar panels, home battery and the hourly power price. Connect Home Assistant or Enelogic, or type in your meter readings yourself."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w48-energy-solar.7347e2ded3.webp",
+                  "width": 644,
+                  "height": 1397,
+                  "alt": {
+                    "nl": "Energie met de prijs per uur, verbruik en zon per uur en de thuisbatterij",
+                    "en": "Energy with the hourly price, usage and solar per hour and the home battery"
+                  }
+                },
+                {
+                  "url": "https://appelent.nl/assets/2026-w48-energy-month.0798d0a6ee.webp",
+                  "width": 645,
+                  "height": 1400,
+                  "alt": {
+                    "nl": "Verbruik per dag in een maand",
+                    "en": "Usage per day in a month"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Gedeelde kosten",
+                "en": "Shared costs"
+              },
+              "body": {
+                "nl": "Houd samen kosten bij in een potje, zie live wie nog iets moet betalen en reken af met zo min mogelijk overboekingen, met een betaallink erbij. Voeg een foto van de bon toe en AI leest bedrag, datum en winkel; terugkerende kosten komen elke maand vanzelf in een potje.",
+                "en": "Track costs together in a pot, see live who still owes what, and settle up with as few transfers as possible, with a payment link alongside. Add a photo of a receipt and AI reads the amount, date and shop; recurring costs post into a pot every month."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w48-receipt-photo.2cca8132ad.webp",
+                  "width": 402,
+                  "height": 772,
+                  "alt": {
+                    "nl": "Een nieuwe uitgave met een foto van de bon en de knop Bon lezen",
+                    "en": "A new expense with a photo of the receipt and the Read receipt button"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Gather op je Apple Watch",
+                "en": "Gather on your Apple Watch"
+              },
+              "body": {
+                "nl": "Zie de agenda, taken en het avondeten van vandaag op je pols en vink een taak af. Je klantenkaarten staan er ook op, met de streepjescode voor bij de kassa, zelfs offline.",
+                "en": "See today's agenda, tasks and dinner on your wrist and tick a task off. Your loyalty cards are there too, with the barcode for the till, even offline."
+              },
+              "screenshots": []
+            },
+            {
+              "title": {
+                "nl": "Meer in de agenda",
+                "en": "More in the calendar"
+              },
+              "body": {
+                "nl": "Afspraken kunnen meerdere dagen duren, over middernacht lopen en herhalen. Abonneer je op een iCal-link; die wordt elk uur bijgewerkt.",
+                "en": "Events can span several days, run past midnight and repeat. Subscribe to an iCal link; it refreshes every hour."
+              },
+              "screenshots": []
+            }
+          ],
+          "fixed": [
+            {
+              "nl": "Het invoerveld begrijpt ook \"elke week\".",
+              "en": "The composer also understands \"every week\"."
+            },
+            {
+              "nl": "Notities zijn opgemaakt: kopjes, lijstjes en vet, zonder tekens ertussen.",
+              "en": "Notes are formatted: headings, lists and bold, without symbols in between."
+            },
+            {
+              "nl": "Wat je verwijdert blijft 30 dagen bewaard in Onlangs verwijderd.",
+              "en": "What you delete stays in Recently deleted for 30 days."
+            },
+            {
+              "nl": "Gekoppelde Todoist-taken kun je bewerken, verplaatsen en aan iemand geven.",
+              "en": "You can edit linked Todoist tasks, move them and assign them to someone."
+            },
+            {
+              "nl": "Bewerk je een notitie tegelijk op je telefoon en het web, dan krijg je een waarschuwing in plaats van dat de ene de andere overschrijft.",
+              "en": "Editing a note on your phone and the web at once now warns you instead of one overwriting the other."
+            },
+            {
+              "nl": "Een afgevinkt herhalend item wacht buiten de lijst tot de volgende keer.",
+              "en": "A ticked-off repeating item waits off the list until its next time."
+            },
+            {
+              "nl": "Merken en kleine typfouten komen bij het goede gangpad terecht.",
+              "en": "Brands and small typos land in the right aisle."
+            },
+            {
+              "nl": "Een opgeslagen verdeling wordt een gesloten pot, die je altijd kunt heropenen.",
+              "en": "A saved split becomes a closed pot, which you can always reopen."
+            },
+            {
+              "nl": "Afspraken kunnen je herinneren, en je krijgt een melding als iemand je aan een afspraak toevoegt.",
+              "en": "Events can remind you, and you get a notice when someone adds you to one."
+            },
+            {
+              "nl": "De agenda toont geplande maaltijden en taken die aflopen naast je afspraken.",
+              "en": "The calendar shows planned meals and due tasks beside your events."
+            },
+            {
+              "nl": "De agenda heeft een eigen instellingenpagina en een nieuwe balk bovenaan.",
+              "en": "The calendar has its own settings page and a new bar at the top."
+            },
+            {
+              "nl": "Gather leest je HomeWizard rechtstreeks op je telefoon, als je thuis bent.",
+              "en": "Gather reads your HomeWizard straight from your phone when you are at home."
+            },
+            {
+              "nl": "Energie telt de uren van een omgezette omvormer niet dubbel mee.",
+              "en": "Energy no longer counts the hours of a re-pointed inverter twice."
+            },
+            {
+              "nl": "Notities kunnen foto's bevatten, en een foto in Drops komt in Notities terecht.",
+              "en": "Notes can hold photos, and a photo dropped into Drops ends up in Notes."
+            },
+            {
+              "nl": "Stuur regels uit een notitie naar je boodschappenlijst of een takenlijst.",
+              "en": "Send lines from a note to your grocery list or a task list."
+            },
+            {
+              "nl": "Boodschappen werkt ook offline, en je kunt items inspreken.",
+              "en": "Groceries works offline too, and you can add items by dictation."
+            },
+            {
+              "nl": "Een grote gedeelde groep verlaten lukt ook met veel gegevens.",
+              "en": "Leaving a large shared group works even with a lot of data."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1.0.0",
+      "version": "1.0.0",
+      "stage": "testflight",
+      "unreleased": false,
+      "date": "2026-11-25",
+      "page": {
+        "nl": "https://appelent.nl/apps/gather/whats-new#release-1.0.0",
+        "en": "https://appelent.nl/en/apps/gather/whats-new#release-1.0.0"
+      },
+      "updates": [
+        {
+          "date": "2026-11-25",
+          "new": [
+            {
+              "title": {
+                "nl": "Alles ook op het web",
+                "en": "Everything on the web too"
+              },
+              "body": {
+                "nl": "Taken, notities, de maaltijdplanner en gedeelde kosten werken nu ook op de website, in dezelfde stijl als de telefoon. Start laat de dag van je groep zien.",
+                "en": "Tasks, notes, the meal planner and shared costs now work on the website too, in the phone's style. Start shows your group's day."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w48-web-start.485128040b.webp",
+                  "width": 390,
+                  "height": 844,
+                  "alt": {
+                    "nl": "Start op het web met de dag van een voorbeeldhuishouden: te late taken en wat er vandaag gebeurde",
+                    "en": "Start on the web with a sample household's day: overdue tasks and what happened today"
+                  }
+                },
+                {
+                  "url": "https://appelent.nl/assets/2026-w48-web-recipes.85288f2580.webp",
+                  "width": 390,
+                  "height": 844,
+                  "alt": {
+                    "nl": "De receptenlijst op het web, met sterren en labels per recept",
+                    "en": "The recipe list on the web, with stars and labels for each recipe"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Sneller toevoegen en zoeken",
+                "en": "Faster adding and searching"
+              },
+              "body": {
+                "nl": "Notities, afspraken en boodschappen begin je in een invoerveld boven het toetsenbord. Zoeken verfijn je op module, wie, wanneer en status.",
+                "en": "Notes, events and groceries start in a composer above the keyboard. Narrow search by module, who, when and status."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w48-note-composer.8088e670f6.webp",
+                  "width": 645,
+                  "height": 1400,
+                  "alt": {
+                    "nl": "Een notitie typen boven het toetsenbord",
+                    "en": "Typing a note above the keyboard"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Winkelmodus voor de boodschappen",
+                "en": "Shopping mode for groceries"
+              },
+              "body": {
+                "nl": "Grote regels, het scherm blijft aan en je vinkt af met één tik. De tabbalk verdwijnt zolang je winkelt.",
+                "en": "Large rows, the screen stays on and one tap checks an item off. The tab bar hides while you shop."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w47-shopping.222388dc17.webp",
+                  "width": 645,
+                  "height": 1400,
+                  "alt": {
+                    "nl": "De boodschappenlijst in winkelmodus",
+                    "en": "The grocery list in shopping mode"
+                  }
+                },
+                {
+                  "url": "https://appelent.nl/assets/2026-w47-shopping-checked.2f97e2c924.webp",
+                  "width": 645,
+                  "height": 1400,
+                  "alt": {
+                    "nl": "Afgevinkte boodschappen",
+                    "en": "Checked-off groceries"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Een weekmenu met AI",
+                "en": "A week menu with AI"
+              },
+              "body": {
+                "nl": "Laat Gather een weekmenu voorstellen dat past bij jullie voorkeuren. Niet goed? Iets anders ruilt een maaltijd met één tik.",
+                "en": "Let Gather suggest a week menu that fits your preferences. Not right? Something else swaps a meal in one tap."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w47-week-plan.73efa3a296.webp",
+                  "width": 402,
+                  "height": 872,
+                  "alt": {
+                    "nl": "Een voorstel voor het weekmenu",
+                    "en": "A suggested week menu"
+                  }
+                },
+                {
+                  "url": "https://appelent.nl/assets/2026-w47-meal-swap.6aa7f60186.webp",
+                  "width": 645,
+                  "height": 1400,
+                  "alt": {
+                    "nl": "Iets anders kiezen voor zaterdag",
+                    "en": "Picking something else for Saturday"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Subtaken, herhalen en herinneringen",
+                "en": "Subtasks, repeats and reminders"
+              },
+              "body": {
+                "nl": "Splits een taak op in subtaken, laat hem herhalen en krijg een herinnering op het moment dat jij kiest.",
+                "en": "Split a task into subtasks, let it repeat and get a reminder at the time you choose."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w47-subtasks.6b192638c5.webp",
+                  "width": 645,
+                  "height": 1400,
+                  "alt": {
+                    "nl": "Een taak met subtaken",
+                    "en": "A task with subtasks"
+                  }
+                },
+                {
+                  "url": "https://appelent.nl/assets/2026-w47-reminder.493288371c.webp",
+                  "width": 645,
+                  "height": 1400,
+                  "alt": {
+                    "nl": "Een herinnering instellen",
+                    "en": "Setting a reminder"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Vandaag op het beginscherm",
+                "en": "Today on the home screen"
+              },
+              "body": {
+                "nl": "Het beginscherm laat zien wat er vandaag speelt: taken die te laat zijn, wat vandaag moet en wat je hebt vastgezet.",
+                "en": "The home screen shows what is on today: overdue tasks, what is due today and what you pinned."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w47-home-today.1d3d390ba8.webp",
+                  "width": 645,
+                  "height": 1400,
+                  "alt": {
+                    "nl": "Het beginscherm met Vandaag",
+                    "en": "The home screen with Today"
+                  }
+                },
+                {
+                  "url": "https://appelent.nl/assets/2026-w47-home-today-dark.bdeb3f7c7f.webp",
+                  "width": 645,
+                  "height": 1400,
+                  "alt": {
+                    "nl": "Vandaag in de donkere modus",
+                    "en": "Today in dark mode"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Energie: begin met je adres",
+                "en": "Energy: start with your address"
+              },
+              "body": {
+                "nl": "De eerste stap van de module Energie. Een groep voegt het adres van het huishouden toe; verbruik en kosten volgen.",
+                "en": "The first step of the Energy module. A group adds the household's address; usage and costs follow."
+              },
+              "screenshots": [
+                {
+                  "url": "https://appelent.nl/assets/2026-w47-energy-address.0df015403d.webp",
+                  "width": 645,
+                  "height": 1400,
+                  "alt": {
+                    "nl": "Energie met het adres van het huishouden",
+                    "en": "Energy with the household address"
+                  }
+                }
+              ]
+            },
+            {
+              "title": {
+                "nl": "Mensen uitnodigen voor je groep",
+                "en": "Invite people to your group"
+              },
+              "body": {
+                "nl": "Deel een uitnodigingscode vanaf je telefoon, of verlaat een groep als je er niet meer bij hoort.",
+                "en": "Share an invite code from your phone, or leave a group you no longer belong to."
+              },
+              "screenshots": []
+            },
+            {
+              "title": {
+                "nl": "Klantenkaarten",
+                "en": "Loyalty cards"
+              },
+              "body": {
+                "nl": "Bewaar de klantenkaarten van je huishouden, scan ze met de camera en laat ze aan de kassa zien, met het logo van de winkel erbij.",
+                "en": "Keep your household's loyalty cards, scan them with the camera and show them at the till, with the store's logo."
+              },
+              "screenshots": []
+            },
+            {
+              "title": {
+                "nl": "Recepten zoeken op het web",
+                "en": "Find recipes on the web"
+              },
+              "body": {
+                "nl": "Zoek een recept op titel of label.",
+                "en": "Search a recipe by title or tag."
+              },
+              "screenshots": []
+            },
+            {
+              "title": {
+                "nl": "Download je gegevens",
+                "en": "Download your data"
+              },
+              "body": {
+                "nl": "Exporteer je gegevens als JSON, op het web onder Account en op de telefoon onder Instellingen.",
+                "en": "Export your data as JSON, on the web under Account and on the phone under Settings."
+              },
+              "screenshots": []
+            }
+          ],
+          "fixed": [
+            {
+              "nl": "Taken, Boodschappen, Maaltijdplanner en Babylog hebben een tandwiel met hun eigen instellingen.",
+              "en": "Tasks, Groceries, Meal planner and Baby log have a gear with their own settings."
+            },
+            {
+              "nl": "Een groep heeft een tijdzone, zodat \"vandaag\" voor iedereen hetzelfde is.",
+              "en": "A group has a time zone, so \"today\" is the same for everyone."
+            },
+            {
+              "nl": "Zoeken vindt ook oude notities, recepten, taken en afspraken.",
+              "en": "Search also finds old notes, recipes, tasks and events."
+            },
+            {
+              "nl": "Schud je telefoon of tik op Probleem melden om feedback te sturen.",
+              "en": "Shake your phone or tap Report a problem to send feedback."
+            },
+            {
+              "nl": "Scrollen door de agenda volgt je vinger en schiet niet meer jaren door.",
+              "en": "Scrolling the agenda follows your finger instead of racing through years."
+            },
+            {
+              "nl": "Met VoiceOver kun je items verplaatsen en hoor je waar ze terechtkomen.",
+              "en": "With VoiceOver you can move items and hear where they went."
+            },
+            {
+              "nl": "Het weekmenu noemt mensen bij hun voornaam, en meer afkeuren worden herkend.",
+              "en": "The week menu names people by their first name, and more dislikes are recognised."
+            },
+            {
+              "nl": "Boodschappenlijsten per winkel, elk met hun eigen volgorde van gangpaden.",
+              "en": "Grocery lists per store, each with its own aisle order."
+            },
+            {
+              "nl": "Gather stelt voor wat jullie vaak kopen en vult namen aan terwijl je typt.",
+              "en": "Gather suggests what you usually buy and completes names as you type."
+            },
+            {
+              "nl": "Inloggen met Apple en Microsoft, op het web en de telefoon.",
+              "en": "Sign in with Apple and Microsoft, on the web and the phone."
+            },
+            {
+              "nl": "Links zijn beter leesbaar in de lichte modus.",
+              "en": "Links are easier to read in light mode."
+            },
+            {
+              "nl": "Het scherm van een boodschap zegt nu \"item\", niet \"taak\".",
+              "en": "A grocery item screen now says \"item\", not \"task\"."
+            },
+            {
+              "nl": "Bij herschikken scrolt de lijst mee aan de randen.",
+              "en": "Reordering scrolls at the edges of the list."
+            },
+            {
+              "nl": "Het takenoverzicht laadt sneller.",
+              "en": "The tasks overview loads faster."
+            },
+            {
+              "nl": "Een scherm dat je direct opent heeft altijd een terugknop.",
+              "en": "A screen you open directly always has a back button."
+            },
+            {
+              "nl": "Een groep verwijderen en snel iets toevoegen werken zoals je verwacht.",
+              "en": "Deleting a group and quick add work as you expect."
+            },
+            {
+              "nl": "Bedragen staan overal in euro.",
+              "en": "Amounts show in euros everywhere."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

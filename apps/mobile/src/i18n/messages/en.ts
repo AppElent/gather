@@ -1376,6 +1376,9 @@ export const en = {
    * Fixture *content* is deliberately not here. Content is never translated
    * (ADR-0011), and made-up content is still content.
    */
+  /** Release notes from appelent.nl (APP-1956), in the web's words. */
+  whatsNew: coreEn.whatsNew,
+
   labs: {
     title: 'Labs',
     /** Under the heading, saying what the whole section is. */

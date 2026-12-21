@@ -997,6 +997,8 @@ export const nl = {
   },
 
   // "Labs" blijft onvertaald: het is de naam van de sectie, niet een woord.
+  whatsNew: coreNl.whatsNew,
+
   labs: {
     title: 'Labs',
     description:

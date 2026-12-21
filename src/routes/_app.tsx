@@ -8,6 +8,7 @@ import { AccountDeleteProvider } from '../components/account/AccountDeleteProvid
 import { AccountDeleteUnderway } from '../components/account/AccountDeleteUnderway'
 import { NamePrompt } from '../components/account/NamePrompt'
 import { AppShell } from '../components/app/AppShell'
+import { WhatsNewNotice } from '../components/whats-new/WhatsNewNotice'
 import { useConvexAuthStalled } from '../integrations/convex/useConvexAuthStalled'
 import { useMessages } from '../lib/i18n'
 
@@ -102,6 +103,8 @@ function SignedInGate() {
       <Outlet />
       {/* Once per account with no name (APP-665). */}
       <NamePrompt />
+      {/* Once per release the web runs (APP-1956). */}
+      <WhatsNewNotice />
     </AppShell>
   )
 }

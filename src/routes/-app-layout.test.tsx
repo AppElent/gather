@@ -48,6 +48,10 @@ vi.mock('../components/app/AppShell', () => ({
   ),
 }))
 
+vi.mock('../components/whats-new/WhatsNewNotice', () => ({
+  WhatsNewNotice: () => null,
+}))
+
 vi.mock('@tanstack/react-router', () => ({
   createFileRoute: () => (options: unknown) => ({ options }),
   Outlet: () => <div data-testid="outlet" />,

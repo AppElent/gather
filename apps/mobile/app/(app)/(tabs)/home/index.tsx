@@ -54,6 +54,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAvailability } from '../../../../src/availability/AvailabilityProvider'
 import { api } from '../../../../src/convex/api'
 import { DailyPushOfferCard } from '../../../../src/features/notifications/daily-push-offer-card'
+import { ReleaseNoticeSheet } from '../../../../src/features/whats-new/release-notice-sheet'
 import { useGroup } from '../../../../src/group/GroupProvider'
 import { useShareInvite } from '../../../../src/group/useShareInvite'
 import {
@@ -314,6 +315,8 @@ export default function Home() {
           ),
         }}
       />
+      {/* The release this phone runs, once after an update (APP-1956). */}
+      <ReleaseNoticeSheet />
       <ScrollView
         onLayout={onLayout}
         contentInsetAdjustmentBehavior="automatic"

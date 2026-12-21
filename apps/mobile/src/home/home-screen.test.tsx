@@ -133,6 +133,9 @@ vi.mock('../theme/icons', () => {
   return { UI_ICONS: icons, MODULE_ICONS: icons }
 })
 vi.mock('../modules/baby/icons', () => ({ EVENT_ICONS: {} }))
+vi.mock('../features/whats-new/release-notice-sheet', () => ({
+  ReleaseNoticeSheet: () => null,
+}))
 vi.mock('../useHideSplash', () => ({ useHideSplash: () => () => {} }))
 
 // 11:32 in Amsterdam on Thursday 17 December 2026.

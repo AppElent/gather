@@ -74,6 +74,10 @@ export default function SettingsLayout() {
         name="language"
         options={{ headerShown: true, title: t.settings.language.title }}
       />
+      <Stack.Screen
+        name="whats-new"
+        options={{ headerShown: true, title: t.whatsNew.title }}
+      />
       {/*
         Declared unconditionally: a conditional `Stack.Screen` would change the
         navigator's children between renders. Labs guards itself

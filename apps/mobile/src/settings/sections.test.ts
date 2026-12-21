@@ -27,12 +27,12 @@ describe('the Settings list', () => {
       ['account', ['account', 'groups', 'notifications']],
       ['modules', ['baby-log', 'calendar', 'emergencyKit', 'groceries', 'meal-planner', 'tasks']],
       ['phone', ['appearance', 'language']],
-      ['about', ['privacy', 'data-sources', 'report-problem']],
+      ['about', ['whats-new', 'privacy', 'data-sources', 'report-problem']],
     ])
   })
 
   test('the privacy policy is the shared page on appelent.nl, not a screen', () => {
-    const privacy = sections[3].entries[0]
+    const privacy = sections[3].entries[1]
     expect(privacy).toMatchObject({
       label: 'Privacy policy',
       url: 'https://appelent.nl/en/privacy#app-gather',
@@ -44,8 +44,17 @@ describe('the Settings list', () => {
     expect(idsFor('privacy')).toEqual(['privacy'])
   })
 
+  test("What's new opens its screen in Settings, found by its words in both languages", () => {
+    expect(sections[3].entries[0]).toEqual({
+      id: 'whats-new',
+      label: "What's new",
+      href: '/settings/whats-new',
+    })
+    expect(idsFor('new')).toContain('whats-new')
+  })
+
   test('Report a problem is an action in About, found by its words in both languages', () => {
-    const report = sections[3].entries[2]
+    const report = sections[3].entries[3]
     expect(report).toEqual({
       id: 'report-problem',
       label: 'Report a problem',

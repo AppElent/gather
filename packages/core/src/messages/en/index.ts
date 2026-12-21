@@ -20,6 +20,7 @@ import { shell } from './shell'
 import { tasks } from './tasks'
 import { tastings } from './tastings'
 import { tv } from './tv'
+import { whatsNew } from './whatsNew'
 
 /**
  * One area per surface, plus two that cut across them.
@@ -50,6 +51,7 @@ export const en = {
   auth,
   mcpViews,
   tv,
+  whatsNew,
 }
 
 /**

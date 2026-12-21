@@ -53,6 +53,7 @@ export type SettingsEntryId =
   | 'privacy'
   | 'data-sources'
   | 'report-problem'
+  | 'whats-new'
   | 'labs'
 
 /** The screens below the tab's index. Typed so a dead link fails the build. */
@@ -69,6 +70,7 @@ export type SettingsHref =
   | '/settings/appearance'
   | '/settings/language'
   | '/settings/apple-watch'
+  | '/settings/whats-new'
   | '/settings/labs'
   | '/settings/labs/finance'
   | ModuleSettingsHref<'settings'>
@@ -297,6 +299,11 @@ export function settingsSections(
       id: 'about',
       title: t.settings.sections.about,
       entries: [
+        {
+          id: 'whats-new',
+          label: t.whatsNew.title,
+          href: '/settings/whats-new',
+        },
         {
           id: 'privacy',
           label: t.settings.privacy,

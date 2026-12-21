@@ -53,6 +53,7 @@ export const ROUTES = {
   // The Current Group's own settings, as against `settings`, which are yours.
   groupSettings: '/group-settings',
   settings: '/settings',
+  whatsNew: '/settings/whats-new',
   account: '/account',
   groups: '/groups',
 
