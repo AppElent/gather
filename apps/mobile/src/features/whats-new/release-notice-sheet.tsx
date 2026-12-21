@@ -42,7 +42,7 @@ export function ReleaseNoticeSheet() {
             label={words.allReleases}
             onPress={() => {
               dismiss()
-              router.push('/settings/whats-new')
+              router.push('/settings/whats-new', { withAnchor: true })
             }}
           />
         </View>

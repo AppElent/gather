@@ -37,7 +37,10 @@ export function WhatsNewNotice() {
       if (!live || !feed) return
       const next = releaseToAnnounce(feed, WEB_READER, readSeen())
       // Not shown at all is better than shown on every page load.
-      if (next && writeSeen(seenReleaseKey(next))) setRelease(next)
+      // Never stacked over a dialog someone is working in; the next load asks again.
+      if (!next || document.querySelector('[role="dialog"], [role="alertdialog"]'))
+        return
+      if (writeSeen(seenReleaseKey(next))) setRelease(next)
     })
     return () => {
       live = false

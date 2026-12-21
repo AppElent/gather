@@ -16,9 +16,8 @@ import Constants from 'expo-constants'
 import { useEffect, useState } from 'react'
 
 /**
- * This build, as the feed knows it: the version in its app config. An
- * over-the-air update keeps the version it was built from, so the notes follow
- * store versions, as the feed's releases do.
+ * This build, as the feed knows it: the version in its app config, the same
+ * one Settings shows. The feed's releases are store versions.
  */
 export function phoneReader(): WhatsNewReader {
   return { platform: 'mobile', version: Constants.expoConfig?.version }

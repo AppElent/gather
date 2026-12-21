@@ -61,7 +61,9 @@ export function Sidebar({
   const all = items.find((item) => item.id === 'all')
   const pins = items.filter((item) => item !== home && item !== all)
   // Settings is no item of the Group's list, so it answers for itself.
-  const onSettings = pathname.replace(/\/$/, '') === ROUTES.settings
+  const path = pathname.replace(/\/$/, '')
+  const onSettings =
+    path === ROUTES.settings || path.startsWith(`${ROUTES.settings}/`)
 
   return (
     <aside
