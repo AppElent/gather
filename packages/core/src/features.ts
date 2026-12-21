@@ -112,7 +112,7 @@ export const FEATURES = defineFeatures([
     status: 'parity',
     platforms: ['web', 'mobile'],
     routes: {
-      web: ['_app/settings'],
+      web: ['_app/settings/index'],
       mobile: ['(app)/(tabs)/settings/language'],
     },
   },
@@ -149,7 +149,7 @@ export const FEATURES = defineFeatures([
     status: 'parity',
     platforms: ['web', 'mobile'],
     routes: {
-      web: ['_app/settings'],
+      web: ['_app/settings/index'],
       mobile: ['(app)/(tabs)/settings/appearance'],
     },
   },
@@ -230,8 +230,20 @@ export const FEATURES = defineFeatures([
     status: 'parity',
     platforms: ['web', 'mobile'],
     routes: {
-      web: ['_app/settings'],
+      web: ['_app/settings/index'],
       mobile: ['(app)/(tabs)/settings/index'],
+    },
+  },
+  {
+    // Release notes from appelent.nl's feed (APP-1956): the list in Settings,
+    // and the release the app runs once after an update.
+    id: 'whats-new',
+    kind: 'product',
+    status: 'parity',
+    platforms: ['web', 'mobile'],
+    routes: {
+      web: ['_app/settings/whats-new'],
+      mobile: ['(app)/(tabs)/settings/whats-new'],
     },
   },
   {

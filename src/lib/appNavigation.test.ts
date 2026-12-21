@@ -55,6 +55,7 @@ describe('the phone-width tab bar', () => {
   test('lights Start on Start and Settings on your Settings', () => {
     expect(activeTab('/home')).toBe('home')
     expect(activeTab('/settings')).toBe('settings')
+    expect(activeTab('/settings/whats-new')).toBe('settings')
   })
 
   test('puts every Module page under All, pinned or not, as the phone does', () => {

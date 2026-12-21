@@ -51,6 +51,8 @@ export const PREFERENCE_KEYS = {
   watchOptedOut: 'gather:watch:opted-out',
   /** When this phone last put each list on Mijn lijst at AH (APP-1185). */
   ahLastPush: 'gather:ah:last-push',
+  /** The release What's new last showed after an update (APP-1956). */
+  whatsNewSeen: 'gather:whats-new:seen',
   /** The Group whose snapshot the iPhone widgets draw (APP-1256). */
   widgetsGroup: 'gather:widgets:group',
 } as const

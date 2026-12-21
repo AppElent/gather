@@ -30,6 +30,7 @@
     "./energy-present": "./src/energyPresent.ts",
     "./drop-rules": "./src/dropRules.ts",
     "./features": "./src/features.ts",
+    "./whats-new": "./src/whatsNew.ts",
     "./finance": "./src/finance/index.ts",
     "./groceries": "./src/groceries/index.ts",
     "./grocery-ai-batches": "./src/groceries/readBatches.ts",

@@ -21,6 +21,7 @@ import { shell } from './shell'
 import { tasks } from './tasks'
 import { tastings } from './tastings'
 import { tv } from './tv'
+import { whatsNew } from './whatsNew'
 
 export const nl = {
   common,
@@ -45,4 +46,5 @@ export const nl = {
   auth,
   mcpViews,
   tv,
+  whatsNew,
 } satisfies Messages

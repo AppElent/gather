@@ -136,7 +136,10 @@ export type Tab = 'home' | 'add' | 'settings' | 'all'
  * none.
  */
 export function activeTab(pathname: string): Tab | null {
-  if (normalizePath(pathname) === ROUTES.settings) return 'settings'
+  const path = normalizePath(pathname)
+  // Settings' own pages, such as What's new, light Settings too.
+  if (path === ROUTES.settings || path.startsWith(`${ROUTES.settings}/`))
+    return 'settings'
   const target = indexSurfaceOf(pathname)
   if (target === HOME) return 'home'
   if (target === ALL || (target && moduleById(target))) return 'all'

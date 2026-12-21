@@ -29,7 +29,6 @@ import { Route as AppMealPlannerRouteImport } from './routes/_app/meal-planner'
 import { Route as AppPantryRouteImport } from './routes/_app/pantry'
 import { Route as AppRecurringCostsRouteImport } from './routes/_app/recurring-costs'
 import { Route as AppSavingsGoalsRouteImport } from './routes/_app/savings-goals'
-import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppTasksRouteImport } from './routes/_app/tasks'
 import { Route as AppBabyIndexRouteImport } from './routes/_app/baby/index'
 import { Route as AppBabyNewRouteImport } from './routes/_app/baby/new'
@@ -61,6 +60,8 @@ import { Route as AppNotesIndexRouteImport } from './routes/_app/notes/index'
 import { Route as AppNotesNoteIdRouteImport } from './routes/_app/notes/$noteId'
 import { Route as AppRecipesIndexRouteImport } from './routes/_app/recipes/index'
 import { Route as AppRecipesNewRouteImport } from './routes/_app/recipes/new'
+import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
+import { Route as AppSettingsWhatsNewRouteImport } from './routes/_app/settings/whats-new'
 import { Route as AppSharedCostsIndexRouteImport } from './routes/_app/shared-costs/index'
 import { Route as AppSharedCostsPotIdRouteImport } from './routes/_app/shared-costs/$potId'
 import { Route as AppSharedCostsSplitRouteImport } from './routes/_app/shared-costs/split'
@@ -185,11 +186,6 @@ const AppRecurringCostsRoute = AppRecurringCostsRouteImport.update({
 const AppSavingsGoalsRoute = AppSavingsGoalsRouteImport.update({
   id: '/savings-goals',
   path: '/savings-goals',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppSettingsRoute = AppSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTasksRoute = AppTasksRouteImport.update({
@@ -345,6 +341,16 @@ const AppRecipesIndexRoute = AppRecipesIndexRouteImport.update({
 const AppRecipesNewRoute = AppRecipesNewRouteImport.update({
   id: '/recipes/new',
   path: '/recipes/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsWhatsNewRoute = AppSettingsWhatsNewRouteImport.update({
+  id: '/settings/whats-new',
+  path: '/settings/whats-new',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSharedCostsIndexRoute = AppSharedCostsIndexRouteImport.update({
@@ -503,7 +509,6 @@ export interface FileRoutesByFullPath {
   '/pantry': typeof AppPantryRoute
   '/recurring-costs': typeof AppRecurringCostsRoute
   '/savings-goals': typeof AppSavingsGoalsRoute
-  '/settings': typeof AppSettingsRoute
   '/tasks': typeof AppTasksRouteWithChildren
   '/baby/new': typeof AppBabyNewRoute
   '/baby/settings': typeof AppBabySettingsRoute
@@ -525,6 +530,7 @@ export interface FileRoutesByFullPath {
   '/meal-planner/settings': typeof AppMealPlannerSettingsRoute
   '/notes/$noteId': typeof AppNotesNoteIdRoute
   '/recipes/new': typeof AppRecipesNewRoute
+  '/settings/whats-new': typeof AppSettingsWhatsNewRoute
   '/shared-costs/$potId': typeof AppSharedCostsPotIdRoute
   '/shared-costs/split': typeof AppSharedCostsSplitRoute
   '/tasks/$listId': typeof AppTasksListIdRoute
@@ -539,6 +545,7 @@ export interface FileRoutesByFullPath {
   '/meal-planner/': typeof AppMealPlannerIndexRoute
   '/notes/': typeof AppNotesIndexRoute
   '/recipes/': typeof AppRecipesIndexRoute
+  '/settings/': typeof AppSettingsIndexRoute
   '/shared-costs/': typeof AppSharedCostsIndexRoute
   '/tasks/': typeof AppTasksIndexRoute
   '/wines/': typeof AppWinesIndexRoute
@@ -580,7 +587,6 @@ export interface FileRoutesByTo {
   '/pantry': typeof AppPantryRoute
   '/recurring-costs': typeof AppRecurringCostsRoute
   '/savings-goals': typeof AppSavingsGoalsRoute
-  '/settings': typeof AppSettingsRoute
   '/': typeof AppIndexRoute
   '/baby/new': typeof AppBabyNewRoute
   '/baby/settings': typeof AppBabySettingsRoute
@@ -602,6 +608,7 @@ export interface FileRoutesByTo {
   '/meal-planner/settings': typeof AppMealPlannerSettingsRoute
   '/notes/$noteId': typeof AppNotesNoteIdRoute
   '/recipes/new': typeof AppRecipesNewRoute
+  '/settings/whats-new': typeof AppSettingsWhatsNewRoute
   '/shared-costs/$potId': typeof AppSharedCostsPotIdRoute
   '/shared-costs/split': typeof AppSharedCostsSplitRoute
   '/tasks/$listId': typeof AppTasksListIdRoute
@@ -616,6 +623,7 @@ export interface FileRoutesByTo {
   '/meal-planner': typeof AppMealPlannerIndexRoute
   '/notes': typeof AppNotesIndexRoute
   '/recipes': typeof AppRecipesIndexRoute
+  '/settings': typeof AppSettingsIndexRoute
   '/shared-costs': typeof AppSharedCostsIndexRoute
   '/tasks': typeof AppTasksIndexRoute
   '/wines': typeof AppWinesIndexRoute
@@ -660,7 +668,6 @@ export interface FileRoutesById {
   '/_app/pantry': typeof AppPantryRoute
   '/_app/recurring-costs': typeof AppRecurringCostsRoute
   '/_app/savings-goals': typeof AppSavingsGoalsRoute
-  '/_app/settings': typeof AppSettingsRoute
   '/_app/tasks': typeof AppTasksRouteWithChildren
   '/_app/': typeof AppIndexRoute
   '/_app/baby/new': typeof AppBabyNewRoute
@@ -683,6 +690,7 @@ export interface FileRoutesById {
   '/_app/meal-planner/settings': typeof AppMealPlannerSettingsRoute
   '/_app/notes/$noteId': typeof AppNotesNoteIdRoute
   '/_app/recipes/new': typeof AppRecipesNewRoute
+  '/_app/settings/whats-new': typeof AppSettingsWhatsNewRoute
   '/_app/shared-costs/$potId': typeof AppSharedCostsPotIdRoute
   '/_app/shared-costs/split': typeof AppSharedCostsSplitRoute
   '/_app/tasks/$listId': typeof AppTasksListIdRoute
@@ -697,6 +705,7 @@ export interface FileRoutesById {
   '/_app/meal-planner/': typeof AppMealPlannerIndexRoute
   '/_app/notes/': typeof AppNotesIndexRoute
   '/_app/recipes/': typeof AppRecipesIndexRoute
+  '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/shared-costs/': typeof AppSharedCostsIndexRoute
   '/_app/tasks/': typeof AppTasksIndexRoute
   '/_app/wines/': typeof AppWinesIndexRoute
@@ -742,7 +751,6 @@ export interface FileRouteTypes {
     | '/pantry'
     | '/recurring-costs'
     | '/savings-goals'
-    | '/settings'
     | '/tasks'
     | '/baby/new'
     | '/baby/settings'
@@ -764,6 +772,7 @@ export interface FileRouteTypes {
     | '/meal-planner/settings'
     | '/notes/$noteId'
     | '/recipes/new'
+    | '/settings/whats-new'
     | '/shared-costs/$potId'
     | '/shared-costs/split'
     | '/tasks/$listId'
@@ -778,6 +787,7 @@ export interface FileRouteTypes {
     | '/meal-planner/'
     | '/notes/'
     | '/recipes/'
+    | '/settings/'
     | '/shared-costs/'
     | '/tasks/'
     | '/wines/'
@@ -819,7 +829,6 @@ export interface FileRouteTypes {
     | '/pantry'
     | '/recurring-costs'
     | '/savings-goals'
-    | '/settings'
     | '/'
     | '/baby/new'
     | '/baby/settings'
@@ -841,6 +850,7 @@ export interface FileRouteTypes {
     | '/meal-planner/settings'
     | '/notes/$noteId'
     | '/recipes/new'
+    | '/settings/whats-new'
     | '/shared-costs/$potId'
     | '/shared-costs/split'
     | '/tasks/$listId'
@@ -855,6 +865,7 @@ export interface FileRouteTypes {
     | '/meal-planner'
     | '/notes'
     | '/recipes'
+    | '/settings'
     | '/shared-costs'
     | '/tasks'
     | '/wines'
@@ -898,7 +909,6 @@ export interface FileRouteTypes {
     | '/_app/pantry'
     | '/_app/recurring-costs'
     | '/_app/savings-goals'
-    | '/_app/settings'
     | '/_app/tasks'
     | '/_app/'
     | '/_app/baby/new'
@@ -921,6 +931,7 @@ export interface FileRouteTypes {
     | '/_app/meal-planner/settings'
     | '/_app/notes/$noteId'
     | '/_app/recipes/new'
+    | '/_app/settings/whats-new'
     | '/_app/shared-costs/$potId'
     | '/_app/shared-costs/split'
     | '/_app/tasks/$listId'
@@ -935,6 +946,7 @@ export interface FileRouteTypes {
     | '/_app/meal-planner/'
     | '/_app/notes/'
     | '/_app/recipes/'
+    | '/_app/settings/'
     | '/_app/shared-costs/'
     | '/_app/tasks/'
     | '/_app/wines/'
@@ -1111,13 +1123,6 @@ declare module '@tanstack/react-router' {
       path: '/savings-goals'
       fullPath: '/savings-goals'
       preLoaderRoute: typeof AppSavingsGoalsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/settings': {
-      id: '/_app/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/tasks': {
@@ -1335,6 +1340,20 @@ declare module '@tanstack/react-router' {
       path: '/recipes/new'
       fullPath: '/recipes/new'
       preLoaderRoute: typeof AppRecipesNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings/': {
+      id: '/_app/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AppSettingsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings/whats-new': {
+      id: '/_app/settings/whats-new'
+      path: '/settings/whats-new'
+      fullPath: '/settings/whats-new'
+      preLoaderRoute: typeof AppSettingsWhatsNewRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/shared-costs/': {
@@ -1571,7 +1590,6 @@ interface AppRouteChildren {
   AppPantryRoute: typeof AppPantryRoute
   AppRecurringCostsRoute: typeof AppRecurringCostsRoute
   AppSavingsGoalsRoute: typeof AppSavingsGoalsRoute
-  AppSettingsRoute: typeof AppSettingsRoute
   AppTasksRoute: typeof AppTasksRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
   AppBabyNewRoute: typeof AppBabyNewRoute
@@ -1593,6 +1611,7 @@ interface AppRouteChildren {
   AppLoyaltyCardsNewRoute: typeof AppLoyaltyCardsNewRoute
   AppNotesNoteIdRoute: typeof AppNotesNoteIdRoute
   AppRecipesNewRoute: typeof AppRecipesNewRoute
+  AppSettingsWhatsNewRoute: typeof AppSettingsWhatsNewRoute
   AppSharedCostsPotIdRoute: typeof AppSharedCostsPotIdRoute
   AppSharedCostsSplitRoute: typeof AppSharedCostsSplitRoute
   AppBabyIndexRoute: typeof AppBabyIndexRoute
@@ -1604,6 +1623,7 @@ interface AppRouteChildren {
   AppLoyaltyCardsIndexRoute: typeof AppLoyaltyCardsIndexRoute
   AppNotesIndexRoute: typeof AppNotesIndexRoute
   AppRecipesIndexRoute: typeof AppRecipesIndexRoute
+  AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppSharedCostsIndexRoute: typeof AppSharedCostsIndexRoute
   AppWinesIndexRoute: typeof AppWinesIndexRoute
   AppBabyBabyIdEditRoute: typeof AppBabyBabyIdEditRoute
@@ -1634,7 +1654,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppPantryRoute: AppPantryRoute,
   AppRecurringCostsRoute: AppRecurringCostsRoute,
   AppSavingsGoalsRoute: AppSavingsGoalsRoute,
-  AppSettingsRoute: AppSettingsRoute,
   AppTasksRoute: AppTasksRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
   AppBabyNewRoute: AppBabyNewRoute,
@@ -1656,6 +1675,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppLoyaltyCardsNewRoute: AppLoyaltyCardsNewRoute,
   AppNotesNoteIdRoute: AppNotesNoteIdRoute,
   AppRecipesNewRoute: AppRecipesNewRoute,
+  AppSettingsWhatsNewRoute: AppSettingsWhatsNewRoute,
   AppSharedCostsPotIdRoute: AppSharedCostsPotIdRoute,
   AppSharedCostsSplitRoute: AppSharedCostsSplitRoute,
   AppBabyIndexRoute: AppBabyIndexRoute,
@@ -1667,6 +1687,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppLoyaltyCardsIndexRoute: AppLoyaltyCardsIndexRoute,
   AppNotesIndexRoute: AppNotesIndexRoute,
   AppRecipesIndexRoute: AppRecipesIndexRoute,
+  AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppSharedCostsIndexRoute: AppSharedCostsIndexRoute,
   AppWinesIndexRoute: AppWinesIndexRoute,
   AppBabyBabyIdEditRoute: AppBabyBabyIdEditRoute,
