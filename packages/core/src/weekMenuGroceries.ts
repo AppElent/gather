@@ -11,6 +11,7 @@ import {
   addGroceryAmounts,
   combineGroceryLines,
   type GroceryAddLine,
+  type GroceryAmount,
   type GroceryMealShare,
   type GroceryUnit,
   groceryKey,
@@ -250,14 +251,30 @@ function sharesOf<M extends PlannedMeal>(
       ...(line.unit !== undefined ? { unit: line.unit } : {}),
     }
     const had = shares.get(meal._id)
-    const sum = had && had.quantity !== undefined ? addGroceryAmounts(had, amount) : null
+    const measured = (each: GroceryAmount) =>
+      each.quantity !== undefined || each.unit !== undefined
+    // An occurrence without an amount asks nothing more than the meal's
+    // measured ones, whichever comes first.
+    const next =
+      !had || !measured(had)
+        ? amount
+        : !measured(amount)
+          ? had
+          : (addGroceryAmounts(had, amount) ?? had)
     shares.set(meal._id, {
       mealId: meal._id,
       label: label([meal]),
-      ...(sum ?? had ?? amount),
+      ...amountOnly(next),
     })
   }
   return [...shares.values()]
+}
+
+function amountOnly(amount: GroceryAmount): GroceryAmount {
+  return {
+    ...(amount.quantity !== undefined ? { quantity: amount.quantity } : {}),
+    ...(amount.unit !== undefined ? { unit: amount.unit } : {}),
+  }
 }
 
 /**

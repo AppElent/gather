@@ -455,3 +455,30 @@ describe('a line being read when the person ticks it (APP-423)', () => {
     })
   })
 })
+
+describe('a meal naming an item once without an amount (APP-1990)', () => {
+  test('its measured occurrence still counts, whichever comes first', () => {
+    const twice = new Map<string, WeekRecipe>([
+      ['a', { _id: 'a', title: 'A', servings: 4 }],
+      ['b', { _id: 'b', title: 'B', servings: 4 }],
+    ])
+    const eggs = new Map<string, SourceLine[]>([
+      ['a', [read('0', 'Eieren'), read('1', 'Eieren', 2)]],
+      ['b', [read('0', 'Eieren', 2)]],
+    ])
+    const { lines: rows } = weekGroceryLines({
+      meals: [meal('a', '2026-11-23', 'a', 'A'), meal('b', '2026-11-24', 'b', 'B')].map((m) => ({
+        meal: m,
+        servings: 4,
+      })),
+      recipes: twice,
+      lines: eggs,
+      label,
+    })
+    const egg = rows.find((row) => row.meals?.some((share) => share.mealId === 'a'))
+    expect(egg?.meals?.map(({ mealId, quantity }) => ({ mealId, quantity }))).toEqual([
+      { mealId: 'a', quantity: 2 },
+      { mealId: 'b', quantity: 2 },
+    ])
+  })
+})
