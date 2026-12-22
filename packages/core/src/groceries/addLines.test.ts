@@ -6,6 +6,7 @@ import {
   mealSharesNote,
   mergeMealShares,
   planGroceryAdds,
+  planGroceryAddsWithShares,
   readIngredientLine,
   scaleGroceryQuantity,
   sharesOnto,
@@ -402,6 +403,39 @@ describe('covered lines (APP-1990)', () => {
       { kind: 'merge', into: 'e', from: { quantity: 3 }, to: { quantity: 7 } },
     ])
     const after = { ...egg, quantity: 7, meals: [{ mealId: 'a', quantity: 6 }] }
+    expect(planGroceryAdds([after], rows).map((plan) => plan.kind)).toEqual([
+      'covered',
+      'covered',
+    ])
+  })
+
+  test('a row with a meal without an amount still counts toward a later row of its other meal', () => {
+    // Meal a names eggs without an amount; meal b asks 5 in the combined row
+    // (the pick sheet gives it the row's amount) and 4 in a row of its own.
+    const item = {
+      id: 'e',
+      title: 'Eieren',
+      quantity: 5,
+      done: false,
+      meals: [{ mealId: 'a' }, { mealId: 'b', quantity: 5 }],
+    }
+    const rows = [
+      {
+        title: 'Eieren',
+        quantity: 5,
+        topUp: true,
+        meals: [{ mealId: 'a' }, { mealId: 'b', quantity: 5 }],
+      },
+      { title: 'Eieren', quantity: 4, topUp: true, meals: [{ mealId: 'b', quantity: 4 }] },
+    ]
+    const { plans, shares } = planGroceryAddsWithShares([item], rows)
+    expect(plans).toEqual([
+      { kind: 'covered', by: 'e', have: { quantity: 5 } },
+      { kind: 'merge', into: 'e', from: { quantity: 5 }, to: { quantity: 9 } },
+    ])
+    expect(shares.get('e')).toEqual([{ mealId: 'a' }, { mealId: 'b', quantity: 9 }])
+    // The same rows again add nothing.
+    const after = { ...item, quantity: 9, meals: shares.get('e') }
     expect(planGroceryAdds([after], rows).map((plan) => plan.kind)).toEqual([
       'covered',
       'covered',
