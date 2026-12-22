@@ -209,6 +209,24 @@ describe('groceries remember their meals (APP-1990)', () => {
     ).toEqual({ added: 0, merged: 0, covered: 2 })
   })
 
+  test('two rows of one meal for a new item record both', async () => {
+    const seeded = await seed()
+    const { as, t, list, wed } = seeded
+    const lines = [2, 4].map((quantity) => ({
+      title: 'Eieren',
+      quantity,
+      topUp: true,
+      meals: [{ mealId: wed, quantity }],
+    }))
+    await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines })
+    const [eggs] = await rows(t, list)
+    expect(eggs.quantity).toBe(6)
+    expect(eggs.mealShares).toEqual([{ mealId: wed, quantity: 6 }])
+    expect(
+      await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines }),
+    ).toEqual({ added: 0, merged: 0, covered: 2 })
+  })
+
   test('a covered row asking for less leaves the meal’s share as it was', async () => {
     const seeded = await seed()
     await addWeek(seeded)

@@ -243,7 +243,12 @@ export const add = mutation({
     const asked = new Map<string, MealShare[]>()
     for (const [index, plan] of plans.entries()) {
       const row = lines[index]
-      const target = plan.kind === 'covered' ? plan.by : plan.kind === 'merge' ? plan.into : null
+      const target =
+        plan.kind === 'covered'
+          ? plan.by
+          : plan.kind === 'merge'
+            ? plan.into
+            : pendingItemId(index)
       const askedKey =
         row.topUp && row.meals?.length && target
           ? `${target}|${row.meals.map((meal) => meal.mealId).sort().join(' ')}`
