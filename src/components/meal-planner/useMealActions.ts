@@ -135,7 +135,8 @@ export function useMealActions(
           show({
             message: fmt(words.removed, { title: meal.title }),
             undo: () => {
-              restoreMeal({ groupSlug, ...removed }).catch(() => fail())
+              const { dish: _dish, ...snapshot } = removed
+              restoreMeal({ groupSlug, ...snapshot }).catch(() => fail())
             },
           })
           onRemoved?.(meal)

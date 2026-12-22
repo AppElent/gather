@@ -292,11 +292,23 @@ describe('taking a dinner off asks which groceries go (APP-2021)', () => {
 
   /** What the prompt sends back for the items the person left ticked. */
   function confirm(
-    offer: Array<{ taskId: Id<'tasks'>; listId: Id<'taskLists'>; change: unknown }>,
-  ) {
-    return offer.map(({ taskId, listId, change }) => ({ taskId, listId, change })) as Array<{
+    offer: Array<{
       taskId: Id<'tasks'>
       listId: Id<'taskLists'>
+      quantity?: number
+      unit?: string
+      change: unknown
+    }>,
+  ) {
+    return offer.map(({ taskId, listId, quantity, unit, change }) => ({
+      taskId,
+      listId,
+      from: { ...(quantity !== undefined ? { quantity } : {}), ...(unit !== undefined ? { unit } : {}) },
+      change,
+    })) as Array<{
+      taskId: Id<'tasks'>
+      listId: Id<'taskLists'>
+      from: { quantity?: number; unit?: 'g' }
       change: { kind: 'remove' }
     }>
   }
@@ -327,6 +339,7 @@ describe('taking a dinner off asks which groceries go (APP-2021)', () => {
     await addWeek(seeded)
     const { as, t, list, thu } = seeded
     const dish = await dishOf(seeded, thu)
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: thu })
     const [offer] = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: thu, dish })
     expect(offer).toMatchObject({
       title: 'Kikkererwten',
@@ -355,6 +368,7 @@ describe('taking a dinner off asks which groceries go (APP-2021)', () => {
     const olives = items.find((row) => row.title === 'Olijven')
     await t.run((ctx) => ctx.db.patch(olives?._id as Id<'tasks'>, { done: true }))
     const dish = await dishOf(seeded, wed)
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
     const offer = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: wed, dish })
     expect(offer.map((item) => item.title).sort()).toEqual(['Kappertjes', 'Spaghetti'])
     const capers = offer.find((item) => item.title === 'Kappertjes')
@@ -396,6 +410,7 @@ describe('taking a dinner off asks which groceries go (APP-2021)', () => {
       lines: [{ title: 'Spaghetti', quantity: 100, unit: 'g' }],
     })
     const dish = await dishOf(seeded, wed)
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
     const [offer] = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: wed, dish })
     expect(offer).toMatchObject({ quantity: 400, change: { kind: 'less', to: { quantity: 100 } } })
     await as.mutation(api.mealGroceries.takeOff, { groupSlug: SLUG, mealId: wed, dish, items: confirm([offer]) })
@@ -410,7 +425,7 @@ describe('taking a dinner off asks which groceries go (APP-2021)', () => {
     await addWeek(seeded)
     const { as, wed } = seeded
     const dish = await dishOf(seeded, wed)
-    const { recipeId, ...removed } = await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
+    const { recipeId, dish: _dish, ...removed } = await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
     const back = await as.mutation(api.mealPlan.restore, { groupSlug: SLUG, recipeId, ...removed })
     expect(await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: wed, dish })).toEqual([])
     const offer = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: back, dish })
@@ -422,9 +437,11 @@ describe('taking a dinner off asks which groceries go (APP-2021)', () => {
     await addWeek(seeded)
     const { as, t, list, thu, mon } = seeded
     const dish = await dishOf(seeded, thu)
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: thu })
     const shown = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: thu, dish })
     expect(shown).toMatchObject([{ change: { kind: 'less', to: { quantity: 2 } } }])
     // Meanwhile Monday's curry takes its part off: Thursday's would now delete the item.
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: mon })
     const monday = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: mon, dish })
     await as.mutation(api.mealGroceries.takeOff, { groupSlug: SLUG, mealId: mon, dish, items: confirm(monday) })
     expect(
@@ -438,6 +455,7 @@ describe('taking a dinner off asks which groceries go (APP-2021)', () => {
     await addWeek(seeded)
     const { as, t, list, wed } = seeded
     const dish = await dishOf(seeded, wed)
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
     const shown = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: wed, dish })
     const other = await t.run(async (ctx) => {
       const groupId = (await ctx.db.get(list))?.groupId as Id<'groups'>
@@ -464,7 +482,7 @@ describe('taking a dinner off asks which groceries go (APP-2021)', () => {
     const dish = await dishOf(seeded, wed)
     const spaghetti = (await rows(t, list)).find((row) => row.title === 'Spaghetti')
     await t.run((ctx) => ctx.db.patch(spaghetti?._id as Id<'tasks'>, { done: true }))
-    const { recipeId, ...removed } = await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
+    const { recipeId, dish: _dish, ...removed } = await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
     const back = await as.mutation(api.mealPlan.restore, { groupSlug: SLUG, recipeId, ...removed })
     await t.run((ctx) => ctx.db.patch(spaghetti?._id as Id<'tasks'>, { done: false }))
     const offer = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: back, dish })
@@ -506,6 +524,68 @@ describe('taking a dinner off asks which groceries go (APP-2021)', () => {
     await as.mutation(api.mealGroceries.takeOff, { groupSlug: SLUG, mealId: wed, dish: old, items: confirm([offer]) })
     const spaghetti = (await rows(t, list)).find((row) => row.title === 'Spaghetti')
     expect(spaghetti).toMatchObject({ quantity: 200, mealShares: [expect.objectContaining({ mealId: wed, dish: now })] })
+  })
+
+  test('an item that grew since the offer is left alone, though its change reads the same', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const { as, t, list, wed } = seeded
+    const dish = await dishOf(seeded, wed)
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
+    const shown = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: wed, dish })
+    expect(shown).toMatchObject([{ quantity: 300, change: { kind: 'remove' } }])
+    const spaghetti = (await rows(t, list)).find((row) => row.title === 'Spaghetti')
+    // Meanwhile the dish asks for more: still "remove", but 600 g, not the 300 g shown.
+    await t.run((ctx) =>
+      ctx.db.patch(spaghetti?._id as Id<'tasks'>, {
+        quantity: 600,
+        mealShares: spaghetti?.mealShares?.map((share) => ({ ...share, quantity: 600 })),
+      }),
+    )
+    expect(
+      await as.mutation(api.mealGroceries.takeOff, { groupSlug: SLUG, mealId: wed, dish, items: confirm(shown) }),
+    ).toEqual({ removed: 0, reduced: 0, skipped: 1 })
+    expect((await rows(t, list)).find((row) => row.title === 'Spaghetti')).toMatchObject({ quantity: 600 })
+  })
+
+  test('nothing comes off once the meal holds the offered dish again', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const { as, t, list, wed } = seeded
+    const dish = await dishOf(seeded, wed)
+    // The prompt is open for a dish the meal still (again) holds.
+    const shown = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: wed, dish })
+    expect(
+      await as.mutation(api.mealGroceries.takeOff, { groupSlug: SLUG, mealId: wed, dish, items: confirm(shown) }),
+    ).toEqual({ removed: 0, reduced: 0, skipped: 1 })
+    expect((await rows(t, list)).map((row) => row.title)).toContain('Spaghetti')
+  })
+
+  test("a meal whose Recipe was deleted still names the dish its groceries were for", async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const { as, t, wed } = seeded
+    const dish = await dishOf(seeded, wed)
+    await t.run(async (ctx) => {
+      const meal = await ctx.db.get(wed)
+      await ctx.db.delete(meal?.recipeId as Id<'recipes'>)
+    })
+    const week = await as.query(api.mealPlan.week, { groupSlug: SLUG, from: WED, to: WED })
+    expect(week.meals[0].recipeId).toBeUndefined()
+    expect(week.meals[0].dish).toBe(dish)
+    const removed = await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
+    expect(removed.dish).toBe(dish)
+    const offer = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: wed, dish })
+    expect(offer.map((item) => item.title)).toEqual(['Spaghetti'])
+  })
+
+  test('taking off is refused to someone signed out or outside the Group', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const { t, wed } = seeded
+    const args = { groupSlug: SLUG, mealId: wed, dish: await dishOf(seeded, wed), items: [] }
+    await expect(t.mutation(api.mealGroceries.takeOff, args)).rejects.toThrow()
+    await expect(t.withIdentity(carol).mutation(api.mealGroceries.takeOff, args)).rejects.toThrow()
   })
 
   test('another Group sees nothing', async () => {

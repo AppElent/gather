@@ -11,7 +11,6 @@
 
 import { MenuView } from '@expo/ui/community/menu'
 import { addDays, mondayStart, parseIsoDate } from '@gather/core/civil-date'
-import { mealDish } from '@gather/core/groceries'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { busyEvent, clock, daySlots, dinnersPlanned, eatersOf, eatingLabel, mealIn, mealMeta, shareText, shortDate, weekdayName, weekRange } from '@gather/core/week-menu'
 import { draftIn, storedWishes } from '@gather/core/week-menu-plan'
@@ -130,7 +129,7 @@ interface Drag {
 
 /** A planned meal as the groceries prompt asks about it: its id and dish. */
 function offerFor(meal: PlannedMeal): GroceriesOffMeal {
-  return { id: meal._id, dish: mealDish(meal), title: meal.title }
+  return { id: meal._id, dish: meal.dish, title: meal.title }
 }
 
 export function MealPlannerScreen() {
@@ -191,9 +190,26 @@ export function MealPlannerScreen() {
   // dismissal after the prompt took its place: only its own kind closes.
   const closeIf = (kind: Sheet['kind']) => () =>
     setSheet((current) => (current?.kind === kind ? null : current))
+  // A removal or swap can finish after the person opened another sheet: the
+  // groceries prompt then waits until that sheet closes, so it never takes
+  // the place of (and the draft in) something else (APP-2021).
+  const sheetNow = useRef(sheet)
+  sheetNow.current = sheet
+  const [waitingOffer, setWaitingOffer] = useState<GroceriesOffMeal | null>(null)
+  /** Asks about `meal`'s groceries, in place of the sheet `from` that let it go, if open. */
+  const offerGroceries = (meal: GroceriesOffMeal, from: Sheet['kind']) => {
+    const current = sheetNow.current
+    if (!current || current.kind === from) setSheet({ kind: 'groceries-off', meal })
+    else setWaitingOffer(meal)
+  }
+  useEffect(() => {
+    if (sheet || !waitingOffer) return
+    setSheet({ kind: 'groceries-off', meal: waitingOffer })
+    setWaitingOffer(null)
+  }, [sheet, waitingOffer])
   /** Once another dish holds its place, the old dish's groceries are offered (APP-2021). */
-  const offerAfter = (offer: GroceriesOffMeal | undefined, dish: string) => {
-    if (offer && offer.dish !== dish) setSheet({ kind: 'groceries-off', meal: offer })
+  const offerAfter = (offer: GroceriesOffMeal | undefined, dish: string, from: Sheet['kind']) => {
+    if (offer && offer.dish !== dish) offerGroceries(offer, from)
   }
   const openMeal = typeof meal === 'string' && meal ? meal : undefined
   const mealKey = openMeal ? `${openMeal}#${openLink ?? ''}` : undefined
@@ -798,7 +814,7 @@ export function MealPlannerScreen() {
               offer: offerFor(meal),
             })
           }
-          onRemoved={(meal) => setSheet({ kind: 'groceries-off', meal: offerFor(meal) })}
+          onRemoved={(meal) => offerGroceries(offerFor(meal), 'meal')}
           onGroceries={(meal, servings) =>
             meal.recipeId &&
             setSheet({
@@ -828,7 +844,7 @@ export function MealPlannerScreen() {
           replacing={sheet.replacing}
           week={data}
           onClose={closeIf('pick')}
-          onReplaced={(dish) => offerAfter(sheet.offer, dish)}
+          onReplaced={(dish) => offerAfter(sheet.offer, dish, 'pick')}
           onFailed={() => showToast({ message: words.failed })}
         />
       ) : null}
@@ -841,16 +857,20 @@ export function MealPlannerScreen() {
           current={sheet.current}
           data={data}
           onClose={closeIf('swap')}
-          onChooseYourself={() =>
+          onChooseYourself={(replacedBy) => {
+            // Another dish already took the meal's place: its old groceries
+            // are asked about once Pick closes, whatever Pick does.
+            const handed = replacedBy !== undefined && sheet.offer?.dish !== replacedBy
+            if (handed && sheet.offer) setWaitingOffer(sheet.offer)
             setSheet({
               kind: 'pick',
               date: sheet.date,
               slot: sheet.slot,
               replacing: sheet.replacing,
-              offer: sheet.offer,
+              offer: handed ? undefined : sheet.offer,
             })
-          }
-          onReplaced={(dish) => offerAfter(sheet.offer, dish)}
+          }}
+          onReplaced={(dish) => offerAfter(sheet.offer, dish, 'swap')}
           onSaved={(message) => showToast({ message })}
         />
       ) : null}

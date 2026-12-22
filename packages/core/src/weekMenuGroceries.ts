@@ -15,6 +15,7 @@ import {
   type GroceryMealShare,
   type GroceryUnit,
   groceryKey,
+  mealDish,
   scaleGroceryQuantity,
 } from './groceries'
 
@@ -130,7 +131,7 @@ export function weekGroceryLines<M extends PlannedMeal>(
           read: line.read,
           detail: input.label([meal]),
           topUp: true,
-          meals: [{ mealId: meal._id, label: input.label([meal]) }],
+          meals: [{ mealId: meal._id, dish: mealDish(meal), label: input.label([meal]) }],
         })
         continue
       }
@@ -263,6 +264,8 @@ function sharesOf<M extends PlannedMeal>(
           : (addGroceryAmounts(had, amount) ?? had)
     shares.set(meal._id, {
       mealId: meal._id,
+      // The dish it asks for now: a swapped meal's old dish keeps its own share (APP-2021).
+      dish: mealDish(meal),
       label: label([meal]),
       ...amountOnly(next),
     })

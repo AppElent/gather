@@ -10,6 +10,7 @@
  * another week is no longer in that week (APP-435).
  */
 import { localMidnight } from '@gather/core/civil-date'
+import { mealDish } from '@gather/core/groceries'
 import { api, type Id } from '../../../convex/api'
 import { useQuery } from '../../../convex/queries'
 import { useGroup } from '../../../group/GroupProvider'
@@ -46,7 +47,7 @@ export function MealGroceriesSheet({
     <RecipeToGroceriesSheet
       recipe={recipe}
       startServings={servings}
-      meal={{ mealId: meal.id as Id<'plannedDinners'>, label }}
+      meal={{ mealId: meal.id as Id<'plannedDinners'>, dish: mealDish({ recipeId: recipe._id }), label }}
       onClose={onClose}
     />
   )

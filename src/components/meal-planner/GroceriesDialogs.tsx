@@ -1,4 +1,5 @@
 import { localMidnight, todayIn } from '@gather/core/civil-date'
+import { mealDish } from '@gather/core/groceries'
 import { sentenceCase, weekdayName } from '@gather/core/week-menu'
 import {
   type CountedMeal,
@@ -71,7 +72,7 @@ export function MealGroceriesDialog({
     <RecipeToGroceriesDialog
       recipe={recipe}
       startServings={servings}
-      meal={{ mealId: meal.id, label }}
+      meal={{ mealId: meal.id, dish: mealDish({ recipeId: recipe._id }), label }}
       onAdded={onAdded}
       onClose={onClose}
     />

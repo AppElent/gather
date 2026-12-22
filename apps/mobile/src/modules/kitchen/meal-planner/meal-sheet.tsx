@@ -249,7 +249,8 @@ function MealSheetBody({
           undo: {
             label: words.undo,
             onPress: () => {
-              restore({ groupSlug: group.slug, ...removed }).catch(() =>
+              const { dish: _dish, ...snapshot } = removed
+              restore({ groupSlug: group.slug, ...snapshot }).catch(() =>
                 showToast({ message: words.failed }),
               )
             },

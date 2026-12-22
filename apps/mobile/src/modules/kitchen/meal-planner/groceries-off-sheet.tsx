@@ -80,7 +80,12 @@ export function GroceriesOffSheet({
     takeOff({
       ...args,
       // What the person saw: an item that changed since is left alone.
-      items: chosen.map(({ taskId, listId, change }) => ({ taskId, listId, change })),
+      items: chosen.map(({ taskId, listId, quantity, unit, change }) => ({
+        taskId,
+        listId,
+        from: { quantity, unit },
+        change,
+      })),
     })
       .then(({ skipped }) => {
         haptics.itemSaved()

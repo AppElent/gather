@@ -7,7 +7,9 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -111,7 +113,7 @@ function WorkspaceOf({
   )
   // The layout asks, not this workspace: a meal's own page is gone by the
   // time its removal is done.
-  const actions = useMealActions(from, (meal) => offerGroceries(offerFor(meal)))
+  const actions = useMealActions(from, (meal) => offer(offerFor(meal)))
   // A dialog belongs to its week: another week has none open.
   const [opened, setOpened] = useState<{
     from: string
@@ -120,9 +122,29 @@ function WorkspaceOf({
   const dialog = opened?.from === from ? opened.dialog : null
   const open = (next: OpenDialog) => setOpened({ from, dialog: next })
   const close = useCallback(() => setOpened(null), [])
+  // A removal or swap can finish after the person opened another dialog: the
+  // groceries prompt then waits until it closes, never covering it (APP-2021).
+  const dialogNow = useRef(dialog)
+  dialogNow.current = dialog
+  const [waiting, setWaiting] = useState<GroceriesOffMeal | null>(null)
+  /** Asks about `meal`'s groceries now, unless a dialog other than `from` is open. */
+  const offer = (meal: GroceriesOffMeal, from?: OpenDialog['kind']) => {
+    const current = dialogNow.current
+    if (!current || current.kind === from) offerGroceries(meal)
+    else setWaiting(meal)
+  }
+  useEffect(() => {
+    if (dialog || !waiting) return
+    offerGroceries(waiting)
+    setWaiting(null)
+  }, [dialog, waiting, offerGroceries])
   /** The old dish's groceries, once another dish holds its place. */
-  const offerAfter = (offer: GroceriesOffMeal | undefined, dish: string) => {
-    if (offer && offer.dish !== dish) offerGroceries(offer)
+  const offerAfter = (
+    replaced: GroceriesOffMeal | undefined,
+    dish: string,
+    from: OpenDialog['kind'],
+  ) => {
+    if (replaced && replaced.dish !== dish) offer(replaced, from)
   }
 
   return (
@@ -137,7 +159,7 @@ function WorkspaceOf({
           replacing={dialog.replacing}
           week={data}
           onClose={close}
-          onReplaced={(dish) => offerAfter(dialog.offer, dish)}
+          onReplaced={(dish) => offerAfter(dialog.offer, dish, 'pick')}
         />
       ) : null}
       {data && list && dialog?.kind === 'plan' ? (
@@ -161,16 +183,20 @@ function WorkspaceOf({
           {...dialog}
           data={data}
           onClose={close}
-          onChooseYourself={(replacing) =>
+          onChooseYourself={(replacing, replacedBy) => {
+            // Another dish already took the meal's place: its old groceries
+            // are asked about once Pick closes, whatever Pick does.
+            const handed = replacedBy !== undefined && dialog.offer?.dish !== replacedBy
+            if (handed && dialog.offer) setWaiting(dialog.offer)
             open({
               kind: 'pick',
               date: dialog.date,
               slot: dialog.slot,
               replacing,
-              offer: replacing ? dialog.offer : undefined,
+              offer: replacing && !handed ? dialog.offer : undefined,
             })
-          }
-          onReplaced={(dish) => offerAfter(dialog.offer, dish)}
+          }}
+          onReplaced={(dish) => offerAfter(dialog.offer, dish, 'swap')}
         />
       ) : null}
       {data && dialog?.kind === 'groceries' ? (

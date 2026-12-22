@@ -105,7 +105,12 @@ export function SwapDialog({
   onReplaced?: (dish: string) => void
   /** From the Limit card: Pick for this slot. */
   /** With what is planned in the slot now, if anything. */
-  onChooseYourself: (replacing?: Id<'plannedDinners'>) => void
+  /**
+   * With what is planned in the slot now, if anything, once the writes on
+   * their way are done; and the dish now in `replacing`'s place, if another
+   * dish took it, whose old groceries the planner then still offers (APP-2021).
+   */
+  onChooseYourself: (replacing?: Id<'plannedDinners'>, replacedBy?: string) => void
 }) {
   const group = useRequiredCurrentGroup()
   const { locale, messages: t } = useI18n()
@@ -288,7 +293,8 @@ export function SwapDialog({
   }
 
   const onUndo = () => {
-    if (!chosen || !online) return
+    // Not while a Choose is on its way: the Undo would be for a dish no longer there.
+    if (!chosen || !online || choosing) return
     const was = chosen
     setChosen(null)
     setChooseFailed(false)
@@ -300,8 +306,10 @@ export function SwapDialog({
         previous: was.previous,
       }),
     )
-      .then(() => {
-        holds.current = null
+      // Refused when the meal no longer holds the chosen dish: what it holds
+      // now is still not the old dish.
+      .then((undone) => {
+        if (undone) holds.current = null
       })
       .catch(() => {
         setChosen(was)
@@ -332,6 +340,16 @@ export function SwapDialog({
     finish()
   }
 
+  /** To Pick from the Limit card: it takes over offering the old dish's groceries. */
+  const handOver = () => {
+    if (finished.current) return
+    finished.current = true
+    const inSlot = chosen?.id ?? replacing
+    void writes.current.then(() =>
+      onChooseYourself(inSlot, (replacing && holds.current) || undefined),
+    )
+  }
+
   const onSave = (shown: Idea, plan: boolean) => {
     if (saving || !online) return
     setSaveFailed(false)
@@ -352,7 +370,8 @@ export function SwapDialog({
     )
       .then((result) => {
         if (plan && result.mealId) holds.current = mealDish(result)
-        onClose()
+        // Left already: whatever is open now is not this dialog.
+        if (!finished.current) onClose()
         finish()
         show({
           message: !plan
@@ -377,7 +396,7 @@ export function SwapDialog({
       </p>
     ) : null
   const limitCard = (
-    <LimitCard used={limit} limit={limit} onChooseYourself={() => onChooseYourself(chosen?.id ?? replacing)}
+    <LimitCard used={limit} limit={limit} onChooseYourself={handOver}
     />
   )
   const offline = online ? null : (

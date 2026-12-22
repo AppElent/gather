@@ -125,7 +125,7 @@ describe('GroceriesOffSheet', () => {
       groupSlug: 'home',
       mealId: 'meal_1',
       dish: 'recipe:r1',
-      items: [{ taskId: 't2', listId: 'l1', change: { kind: 'less', to: { quantity: 2, unit: 'blik' } } }],
+      items: [{ taskId: 't2', listId: 'l1', from: { quantity: 4, unit: 'blik' }, change: { kind: 'less', to: { quantity: 2, unit: 'blik' } } }],
     })
     expect(onDone).toHaveBeenCalledWith('Grocery list updated.')
     expect(onClose).toHaveBeenCalled()

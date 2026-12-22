@@ -5,11 +5,7 @@
  * dish wanted goes, one other dinners or the person also wanted drops to
  * their part. With nothing to offer, the dialog never shows.
  */
-import {
-  formatGroceryAmount,
-  type GroceryAmount,
-  mealDish,
-} from '@gather/core/groceries'
+import { formatGroceryAmount, type GroceryAmount } from '@gather/core/groceries'
 import { useMutation, useQuery } from 'convex/react'
 import { useEffect, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -29,7 +25,7 @@ export interface GroceriesOffMeal {
 
 /** A planned meal as the groceries prompt asks about it. */
 export function offerFor(meal: PlannedMeal): GroceriesOffMeal {
-  return { id: meal._id, dish: mealDish(meal), title: meal.title }
+  return { id: meal._id, dish: meal.dish, title: meal.title }
 }
 
 export function GroceriesOffDialog({
@@ -77,7 +73,12 @@ export function GroceriesOffDialog({
     takeOff({
       ...args,
       // What the person saw: an item that changed since is left alone.
-      items: chosen.map(({ taskId, listId, change }) => ({ taskId, listId, change })),
+      items: chosen.map(({ taskId, listId, quantity, unit, change }) => ({
+        taskId,
+        listId,
+        from: { quantity, unit },
+        change,
+      })),
     })
       .then(({ skipped }) => onDone(skipped > 0 ? words.changed : words.done))
       .catch(() => onDone(words.failed))

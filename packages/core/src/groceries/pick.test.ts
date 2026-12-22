@@ -324,6 +324,34 @@ describe('meal shares (APP-1990)', () => {
     expect(again.lines).toEqual([])
   })
 
+  it("asks for a swapped-in dish's amount on top of the old dish's (APP-2021)", () => {
+    const pick = pickRows({
+      lines: [
+        mealLine(line('0', 'Spaghetti', 200, 'g'), [
+          { mealId: 'a', dish: 'recipe:curry', quantity: 200, unit: 'g' },
+        ]),
+      ],
+      items: [
+        {
+          id: 'x',
+          title: 'Spaghetti',
+          quantity: 300,
+          unit: 'g',
+          done: false,
+          meals: [{ mealId: 'a', dish: 'recipe:puttanesca', quantity: 300, unit: 'g' }],
+        },
+      ],
+      ticks: {},
+    })
+    expect(pick.lines).toEqual([
+      expect.objectContaining({
+        title: 'Spaghetti',
+        meals: [{ mealId: 'a', dish: 'recipe:curry', quantity: 200, unit: 'g' }],
+      }),
+    ])
+    expect(pick.rows[0]).toMatchObject({ on: true })
+  })
+
   it('sends a covered row left off, so the list knows which meals want it', () => {
     const pick = pickRows({
       lines: [mealLine(line('0', 'Olijfolie'), [{ mealId: 'b', label: 'Curry' }])],

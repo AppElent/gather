@@ -5,7 +5,7 @@
  * `takeOff` changes only the items the person kept ticked.
  */
 
-import { mealSharesNote } from '@gather/core/groceries'
+import { mealDish, mealSharesNote } from '@gather/core/groceries'
 import { ConvexError, v } from 'convex/values'
 import { mutation, query } from './_generated/server'
 import { rejectConnectedApps } from './lib/connectedApps'
@@ -34,10 +34,11 @@ const offerValidator = v.object({
   change: changeValidator,
 })
 
-/** What the person confirmed for one item: where it was, and what they saw change. */
+/** What the person confirmed for one item: where it was, how much, and what they saw change. */
 const confirmedValidator = v.object({
   taskId: v.id('tasks'),
   listId: v.id('taskLists'),
+  from: v.object(amount),
   change: changeValidator,
 })
 
@@ -108,6 +109,11 @@ export const takeOff = mutation({
     const { group } = await requireGroupBySlug(ctx, args.groupSlug)
     if (args.items.length > MEAL_GROCERIES_MAX)
       throw new ConvexError('Too many groceries at once')
+    const skipAll = { removed: 0, reduced: 0, skipped: args.items.length }
+    // The meal holds the offered dish again (an Undo meanwhile): its
+    // groceries are wanted after all.
+    const meal = await ctx.db.get(args.mealId)
+    if (meal && meal.groupId === group._id && mealDish(meal) === args.dish) return skipAll
     const confirmed = new Map(args.items.map((item) => [item.taskId as string, item]))
     let removed = 0
     let reduced = 0
@@ -119,7 +125,14 @@ export const takeOff = mutation({
     )) {
       const seen = confirmed.get(task._id)
       if (!seen) continue
-      if (seen.listId !== task.listId || !sameChange(seen.change, shownChange(change))) continue
+      // Only what the person saw: the same list, the same amount, the same change.
+      if (
+        seen.listId !== task.listId ||
+        seen.from.quantity !== task.quantity ||
+        seen.from.unit !== task.unit ||
+        !sameChange(seen.change, shownChange(change))
+      )
+        continue
       if (removal.kind === 'delete') {
         // As `tasks.remove` does, should the item have gained steps or a reminder.
         await deleteSubtasks(ctx, task._id)

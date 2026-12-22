@@ -5,6 +5,7 @@
  * Planned meals live in `plannedDinners` (ADR-0027).
  */
 import { isIsoDate } from '@gather/core/civil-date'
+import { mealDish } from '@gather/core/groceries'
 import { MEAL_SLOTS } from '@gather/core/meal-planner'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
@@ -132,7 +133,12 @@ export async function weekOf(
   ])
   const sign = await recipePhotoSigner(ctx)
   const meals = await Promise.all(
-    rows.map((row) => withLiveRecipe(ctx, groupId, row, sign)),
+    rows.map(async (row) => ({
+      ...(await withLiveRecipe(ctx, groupId, row, sign)),
+      // The dish as stored, so a meal whose Recipe was deleted or unshared
+      // still finds the groceries it asked for (APP-2021).
+      dish: mealDish(row),
+    })),
   )
   meals.sort(
     (a, b) =>
@@ -437,6 +443,19 @@ export const move = mutation({
  */
 export const remove = mutation({
   args: { groupSlug: v.string(), id: v.id('plannedDinners') },
+  returns: v.object({
+    dish: v.string(),
+    previousId: v.id('plannedDinners'),
+    date: v.string(),
+    slot: mealSlotValidator,
+    title: v.string(),
+    prepMinutes: v.optional(v.number()),
+    recipeId: v.optional(v.id('recipes')),
+    mealEntryId: v.optional(v.id('mealEntries')),
+    servings: v.optional(v.number()),
+    note: v.optional(v.string()),
+    eaterIds: v.optional(v.array(v.id('users'))),
+  }),
   handler: async (ctx, args) => {
     const { group, doc } = await requireInGroup(
       ctx,
@@ -447,6 +466,8 @@ export const remove = mutation({
     await ctx.db.delete(doc._id)
     const recipe = doc.recipeId ? await ctx.db.get(doc.recipeId) : null
     return {
+      // The dish as stored, whose groceries are offered (APP-2021).
+      dish: mealDish(doc),
       // So Undo can hand this meal's groceries to the row it puts back (APP-2021).
       previousId: doc._id,
       date: doc.date,

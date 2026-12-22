@@ -103,7 +103,12 @@ export function SwapSheet({
   data: WeekData
   onClose: () => void
   /** Zelf kiezen from the Limit card. */
-  onChooseYourself: () => void
+  /**
+   * Once the writes on their way are done, with the dish now in `replacing`'s
+   * place if another dish took it: the screen then still offers the old
+   * dish's groceries (APP-2021).
+   */
+  onChooseYourself: (replacedBy?: string) => void
   /**
    * Left with another dish in `replacing`'s place, as its dish (`mealDish`):
    * the old dish's groceries are offered next (APP-2021). Called at most
@@ -344,7 +349,8 @@ export function SwapSheet({
   }
 
   const onUndo = () => {
-    if (!chosen || !online) return
+    // Not while a Choose is on its way: the Undo would be for a dish no longer there.
+    if (!chosen || !online || choosing) return
     const was = chosen
     setChosen(null)
     setChooseFailed(false)
@@ -356,14 +362,23 @@ export function SwapSheet({
         previous: was.previous,
       }),
     )
-      .then(() => {
-        holds.current = null
+      // Refused when the meal no longer holds the chosen dish: what it holds
+      // now is still not the old dish.
+      .then((undone) => {
+        if (undone) holds.current = null
       })
       .catch(() => {
         haptics.actionFailed()
         setChosen(was)
         setChooseFailed(true)
       })
+  }
+
+  /** To Pick from the Limit card: it takes over offering the old dish's groceries. */
+  const handOver = () => {
+    if (finished.current) return
+    finished.current = true
+    void writes.current.then(() => onChooseYourself((replacing && holds.current) || undefined))
   }
 
   const scaled = (shown: Idea) =>
@@ -394,7 +409,8 @@ export function SwapSheet({
         haptics.itemSaved()
         const title = shown.title
         if (plan && result.mealId) holds.current = mealDish(result)
-        if (!draft.gone()) onClose()
+        // Left already: whatever is open now is not this sheet.
+        if (!draft.gone() && !finished.current) onClose()
         finish()
         onSaved(
           !plan
@@ -424,7 +440,7 @@ export function SwapSheet({
       used={limit}
       limit={limit}
       testID="swap-limit"
-      onChooseYourself={onChooseYourself}
+      onChooseYourself={handOver}
     />
   )
   const offline = !online ? (
