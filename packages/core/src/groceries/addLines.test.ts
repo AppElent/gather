@@ -463,13 +463,27 @@ describe('shares landing on an item (APP-1990)', () => {
 })
 
 describe('amounts the person typed (APP-1990)', () => {
-  test('an amountless meal never takes an amount with it', () => {
+  test('an item the person typed or added to only loses the share', () => {
     expect(
       withoutMeal(
         { id: 'x', title: 'Ui', quantity: 2, done: false, meals: [{ mealId: 'b' }] },
         'b',
+        false,
       ),
     ).toMatchObject({ kind: 'keep', amount: { quantity: 2 }, meals: [] })
+    expect(
+      withoutMeal(
+        {
+          id: 'x',
+          title: 'Ui',
+          quantity: 5,
+          done: false,
+          meals: [{ mealId: 'a', quantity: 3 }],
+        },
+        'a',
+        false,
+      ),
+    ).toMatchObject({ kind: 'keep', amount: { quantity: 5 }, meals: [] })
     expect(
       withoutMeal({ id: 'x', title: 'Ui', done: false, meals: [{ mealId: 'b' }] }, 'b')?.kind,
     ).toBe('delete')

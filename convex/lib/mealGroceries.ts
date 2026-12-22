@@ -9,6 +9,7 @@
 
 import {
   addGroceryAmounts,
+  groceryKey,
   isGroceryQuantity,
   mealSharesNote,
   roundGroceryQuantity,
@@ -86,6 +87,7 @@ export async function takeMealGroceries(
           meals: task.mealShares,
         },
         mealId,
+        task.mealMade === true,
       )
       if (!removal) continue
       const share = removal.share
@@ -180,7 +182,10 @@ export async function putMealGroceriesBack(
       ...(grocery.share ? checkedAmount(grocery.share) : off),
     }
     const measured = off.quantity !== undefined || off.unit !== undefined
-    const task = await ctx.db.get(grocery.taskId)
+    const found = await ctx.db.get(grocery.taskId)
+    // Renamed meanwhile, it is another item: this one comes back as new.
+    const task =
+      found && groceryKey(found.title) === groceryKey(title) ? found : null
     if (task && task.listId === grocery.listId) {
       if (task.done) continue
       const mealShares = [
@@ -212,6 +217,7 @@ export async function putMealGroceriesBack(
       ...(grocery.category ? { category: grocery.category } : {}),
       ...off,
       mealShares: [share],
+      mealMade: true,
       ...(grocery.notes || share.label
         ? { notes: (grocery.notes ?? share.label ?? '').slice(0, NOTES_MAX) }
         : {}),

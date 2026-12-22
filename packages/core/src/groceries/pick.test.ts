@@ -366,3 +366,28 @@ describe('running the same week again (APP-1990)', () => {
     expect(again.lines).toEqual([])
   })
 })
+
+describe('a share too small to show (APP-1990)', () => {
+  it('names its meal without an amount rather than zero', () => {
+    const { lines } = pickRows({
+      lines: withEdits(
+        [
+          {
+            ...line('0', 'Suiker', 501, 'g'),
+            servings: undefined,
+            topUp: true,
+            meals: [
+              { mealId: 'a', quantity: 500, unit: 'g' },
+              { mealId: 'b', quantity: 1, unit: 'g' },
+            ],
+          },
+        ],
+        { '0': editedRead('0,25 pak suiker') },
+      ),
+      items: [],
+      ticks: {},
+    })
+    for (const share of lines[0].meals ?? [])
+      expect(share.quantity === undefined || share.quantity > 0).toBe(true)
+  })
+})

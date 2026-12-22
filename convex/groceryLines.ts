@@ -264,6 +264,8 @@ export const add = mutation({
           quantity: plan.to.quantity,
           unit: plan.to.unit,
           ...sharesPatch(task, line, note),
+          // An amount no meal asked for: the item is partly the person's.
+          ...(task.mealMade && !line.meals?.length ? { mealMade: undefined } : {}),
         })
         merged++
         continue
@@ -283,7 +285,7 @@ export const add = mutation({
         category: grocery.aisle,
         ...(line.quantity !== undefined ? { quantity: line.quantity } : {}),
         ...(line.unit !== undefined ? { unit: line.unit } : {}),
-        ...(line.meals?.length ? { mealShares: line.meals } : {}),
+        ...(line.meals?.length ? { mealShares: line.meals, mealMade: true } : {}),
         ...((mealSharesNote(line.meals) ?? note)
           ? { notes: mealSharesNote(line.meals) ?? note }
           : {}),

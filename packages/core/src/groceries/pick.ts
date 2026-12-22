@@ -412,12 +412,17 @@ function sharesOf(
     0,
   )
   // The last share takes what rounding left, so the shares add up exactly.
+  // A part too small to show names its meal without an amount.
   return meals.map((meal, index) => {
     const part = parts[index] ?? 0
-    if (!part) return share(meal, {})
-    const quantity =
-      index === last ? roundGroceryQuantity(wanted - given) : portion(part)
-    return share(meal, { quantity, ...unitOf(amount.unit) })
+    const quantity = !part
+      ? 0
+      : index === last
+        ? roundGroceryQuantity(wanted - given)
+        : portion(part)
+    return quantity > 0
+      ? share(meal, { quantity, ...unitOf(amount.unit) })
+      : share(meal, {})
   })
 }
 

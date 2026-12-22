@@ -50,7 +50,7 @@ import {
   requireInGroup,
 } from './lib/groupAccess'
 import { mealSlotValidator } from './lib/kitchen'
-import { putMealGroceriesBack } from './lib/mealGroceries'
+import { putMealGroceriesBack, takeMealGroceries } from './lib/mealGroceries'
 import { askIdea, askSwaps, type MealIdeaPromptInput } from './lib/mealIdeasAi'
 import { mealAt, mealPreferencesOf, membersOf } from './lib/mealPlan'
 import { recipePhotoSigner } from './lib/photoAddresses'
@@ -480,11 +480,22 @@ export const unchoose = mutation({
     )
       return false
     if (!args.previous) {
+      await takeMealGroceries(ctx, group, meal._id)
       await ctx.db.delete(meal._id)
       return true
     }
     const title = args.previous.title.trim().slice(0, MAX_TITLE)
     if (!title) return false
+    // The chosen dish goes as in a swap: what was added for it comes off.
+    await takeMealGroceries(ctx, group, meal._id)
+    const previous = args.previous
+    const receipt = (meal.swappedGroceries ?? [])
+      .filter(
+        (each) =>
+          each.recipeId === previous.recipeId &&
+          each.mealEntryId === previous.mealEntryId,
+      )
+      .at(-1)
     const recipe = args.previous.recipeId ? await ctx.db.get(args.previous.recipeId) : null
     const entry = args.previous.mealEntryId ? await ctx.db.get(args.previous.mealEntryId) : null
     await ctx.db.patch(meal._id, {
@@ -495,8 +506,8 @@ export const unchoose = mutation({
       swappedGroceries: undefined,
     })
     // What the swap took off the grocery list comes back (APP-1990).
-    if (meal.swappedGroceries?.length)
-      await putMealGroceriesBack(ctx, group, user._id, meal._id, meal.swappedGroceries)
+    if (receipt?.groceries.length)
+      await putMealGroceriesBack(ctx, group, user._id, meal._id, receipt.groceries)
     return true
   },
 })

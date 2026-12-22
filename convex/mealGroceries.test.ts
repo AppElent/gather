@@ -396,7 +396,70 @@ describe('groceries that follow their meals (APP-1990)', () => {
     await add([{ title: 'Ui', meals: [{ mealId: thu }] }])
     await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
     await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: thu })
-    expect(await rows(t, list)).toEqual([expect.objectContaining({ title: 'Ui', quantity: 2 })])
+    // The person's item keeps its amount; only the meals' shares go.
+    const [onions, ...rest] = await rows(t, list)
+    expect(rest).toEqual([])
+    expect(onions).toMatchObject({ title: 'Ui', quantity: 5 })
+    expect(onions.mealShares).toBeUndefined()
+  })
+
+  test('an item meals made goes once its last meal goes, amountless or not', async () => {
+    const { as, t, list, wed, thu } = await seed()
+    const add = (lines: Parameters<typeof as.mutation<typeof api.groceryLines.add>>[1]['lines']) =>
+      as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines })
+    await add([{ title: 'Ui', meals: [{ mealId: wed }] }])
+    await add([{ title: 'Ui', quantity: 2, meals: [{ mealId: thu, quantity: 2 }] }])
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: thu })
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
+    expect(await rows(t, list)).toEqual([])
+  })
+
+  test('Undo after the item was renamed puts the groceries back as their own item', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const { as, t, list, thu, mon } = seeded
+    const { groceries, ...meal } = await as.mutation(api.mealPlan.remove, {
+      groupSlug: SLUG,
+      id: thu,
+    })
+    const chickpeas = (await rows(t, list)).find((row) => row.title === 'Kikkererwten')
+    await as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: chickpeas!._id, title: 'Brood' })
+    await as.mutation(api.mealPlan.restore, { groupSlug: SLUG, ...meal, groceries })
+    const after = await rows(t, list)
+    expect(after.find((row) => row.title === 'Brood')?.mealShares).toBeUndefined()
+    expect(after.find((row) => row.title === 'Kikkererwten')).toMatchObject({ quantity: 2 })
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: mon })
+    expect((await rows(t, list)).some((row) => row.title === 'Brood')).toBe(true)
+  })
+
+  test('Undo after two swaps in a row puts the first dish’s groceries back, and takes the chosen one’s off', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const { as, t, list, wed, dal } = seeded
+    const curry = await t.run(async (ctx) => (await ctx.db.get(seeded.thu))!.recipeId!)
+    const first = await as.mutation(api.mealIdeas.choose, {
+      groupSlug: SLUG, date: WED, slot: 'dinner', recipeId: dal, replaceId: wed,
+    })
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [{ title: 'Linzen', quantity: 200, unit: 'g', meals: [{ mealId: wed, quantity: 200, unit: 'g' }] }],
+    })
+    await as.mutation(api.mealIdeas.choose, {
+      groupSlug: SLUG, date: WED, slot: 'dinner', recipeId: curry, replaceId: wed,
+    })
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [{ title: 'Rijst', quantity: 300, unit: 'g', meals: [{ mealId: wed, quantity: 300, unit: 'g' }] }],
+    })
+    expect(
+      await as.mutation(api.mealIdeas.unchoose, {
+        groupSlug: SLUG, id: first.id, chosen: { recipeId: curry }, previous: first.previous,
+      }),
+    ).toBe(true)
+    const titles = (await rows(t, list)).map((row) => row.title).sort()
+    expect(titles).toEqual(['Kikkererwten', 'Spaghetti'])
   })
 
   test('Undo gives an item back its amount when only an amountless meal kept it', async () => {

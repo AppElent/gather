@@ -877,7 +877,7 @@ export async function changeTask(
       (quantity !== undefined && (quantity ?? undefined) !== task.quantity) ||
       (unit !== undefined && (unit ?? undefined) !== task.unit))
   await ctx.db.patch(taskId, {
-    ...(edited ? { mealShares: undefined } : {}),
+    ...(edited ? { mealShares: undefined, mealMade: undefined } : {}),
     ...(category !== undefined ? { category } : {}),
     ...(quantity !== undefined ? { quantity: quantity ?? undefined } : {}),
     ...(unit !== undefined ? { unit: unit ?? undefined } : {}),
@@ -989,7 +989,12 @@ export const addAmount = mutation({
     })
     // Its unit changed since to one these do not add up in.
     if (!to) throw new ConvexError(taskRefusal('amount-changed'))
-    await ctx.db.patch(task._id, { quantity: to.quantity, unit: to.unit })
+    // More by hand: the item is partly the person's (APP-1990).
+    await ctx.db.patch(task._id, {
+      quantity: to.quantity,
+      unit: to.unit,
+      ...(task.mealMade ? { mealMade: undefined } : {}),
+    })
     return {
       from: { quantity: task.quantity ?? null, unit: task.unit ?? null },
       to: { quantity: to.quantity ?? null, unit: to.unit ?? null },

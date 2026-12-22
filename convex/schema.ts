@@ -367,6 +367,9 @@ export default defineSchema({
      * item from before.
      */
     mealShares: v.optional(v.array(groceryMealShareValidator)),
+    // Put on the list by planned meals and not added to by hand since
+    // (APP-1990): only such an item goes or shrinks when a meal goes.
+    mealMade: v.optional(v.boolean()),
     /**
      * When the task was last checked (APP-310); cleared when it is unchecked.
      * Absent on open tasks and on tasks checked before it existed. A grocery
@@ -625,7 +628,16 @@ export default defineSchema({
     eaterIds: v.optional(v.array(v.id('users'))),
     // What the last swap took off the grocery list for the dish before
     // (APP-1990), so Undo of that swap (`mealIdeas.unchoose`) puts it back.
-    swappedGroceries: v.optional(v.array(takenGroceryValidator)),
+    // One receipt per dish swapped away, latest last, at most a few.
+    swappedGroceries: v.optional(
+      v.array(
+        v.object({
+          recipeId: v.optional(v.id('recipes')),
+          mealEntryId: v.optional(v.id('mealEntries')),
+          groceries: v.array(takenGroceryValidator),
+        }),
+      ),
+    ),
   })
     .index('by_group', ['groupId'])
     .index('by_group_date', ['groupId', 'date']),

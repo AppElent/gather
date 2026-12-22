@@ -513,26 +513,28 @@ export type GroceryMealRemoval =
 
 /**
  * An open item with `mealId`'s share taken off (APP-1990), or null when that
- * meal put nothing on it. The item goes when nothing else wanted it: no other
- * meal's share and no amount beyond this one's. Otherwise its amount drops by
- * the share; a share in a measure that does not add up leaves the amount.
+ * meal put nothing on it. Only an item meals put on the list (`mealMade`) and
+ * nobody added to by hand goes or shrinks: it goes when nothing else wanted
+ * it (no other meal's share and no amount beyond this one's), otherwise its
+ * amount drops by the share; a share in a measure that does not add up
+ * leaves the amount. An item the person typed or added to keeps its amount
+ * and only loses the share.
  */
 export function withoutMeal(
   item: GroceryListItem,
   mealId: string,
+  mealMade = true,
 ): GroceryMealRemoval | null {
   const share = item.meals?.find((meal) => meal.mealId === mealId)
   if (!share) return null
   const meals = (item.meals ?? []).filter((meal) => meal.mealId !== mealId)
   const amount = amountOf(item)
+  if (!mealMade) return { kind: 'keep', share, amount, meals }
   const taken = amountIn(item.unit, share)
   if (taken === null) return { kind: 'keep', share, amount, meals }
   const left = roundGroceryQuantity((item.quantity ?? 1) - taken)
   const measured = share.quantity !== undefined || share.unit !== undefined
-  // A share without an amount owns the item only while the item has none:
-  // an amount on it was typed by the person, or is what other meals left.
-  const amountless = item.quantity === undefined && item.unit === undefined
-  if (meals.length === 0 && (measured ? !(left > 0) : amountless))
+  if (meals.length === 0 && (!measured || !(left > 0)))
     return { kind: 'delete', share }
   if (!measured) return { kind: 'keep', share, amount, meals }
   // Never below what the other meals still ask for.

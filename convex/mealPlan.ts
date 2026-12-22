@@ -309,6 +309,9 @@ export interface PlanArgs {
  * evening's servings, note and eaters unless new ones are given. A retry
  * with the same `idempotencyKey` answers the first meal (ADR-0046).
  */
+/** Swaps whose groceries Undo can still put back, per planned meal. */
+const SWAP_RECEIPTS_MAX = 5
+
 export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
   requireDate(args.date)
   const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
@@ -339,9 +342,18 @@ export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
             ? await takeMealGroceries(ctx, group, existing._id)
             : null
         await ctx.db.patch(existing._id, {
-          // Kept for Undo of this swap; a later swap keeps only its own.
+          // Kept for Undo of this swap, per dish swapped away.
           ...(swapped
-            ? { swappedGroceries: swapped.length ? swapped : undefined }
+            ? {
+                swappedGroceries: [
+                  ...(existing.swappedGroceries ?? []),
+                  {
+                    recipeId: existing.recipeId,
+                    mealEntryId: existing.mealEntryId,
+                    groceries: swapped,
+                  },
+                ].slice(-SWAP_RECEIPTS_MAX),
+              }
             : {}),
           ...fields,
           ...(replaced ? {} : { slot: args.slot }),
