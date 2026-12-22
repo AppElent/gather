@@ -338,6 +338,7 @@ function planAdds(
       listed: true,
       need: 0,
       asked: new Map(),
+      added: new Map(),
       ...amountOf(item),
       ...(item.meals ? { meals: [...item.meals], before: item.meals } : {}),
     }))
@@ -358,6 +359,7 @@ function planAdds(
       listed: false,
       need: 0,
       asked: new Map(),
+      added: new Map(),
       ...amountOf(line),
       ...(line.meals ? { meals: [...line.meals] } : {}),
     })
@@ -380,6 +382,8 @@ interface OpenItem extends GroceryAmount {
   before?: readonly GroceryMealShare[]
   /** What this add's top-up lines asked per meal so far, in its unit. */
   asked: Map<string, { amount: number; share: GroceryMealShare }>
+  /** What this add's lines added on top asked per meal, as shares. */
+  added: Map<string, GroceryMealShare>
 }
 
 function amountOf(amount: GroceryAmount): GroceryAmount {
@@ -396,6 +400,13 @@ function mergePlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null 
   item.quantity = to.quantity
   item.unit = to.unit
   item.meals = sharesOnto(item.meals, line.meals, 'add')
+  for (const meal of line.meals ?? []) {
+    const earlier = item.added.get(meal.mealId)
+    item.added.set(
+      meal.mealId,
+      earlier ? (mergeMealShares([earlier], [meal], 'add')?.[0] ?? meal) : meal,
+    )
+  }
   return { kind: 'merge', into: item.id, from, to }
 }
 
@@ -477,7 +488,7 @@ function mealTopUp(
       item.meals = sharesOnto(item.meals, newShares(item.meals, meals), 'add')
       return { kind: 'covered', by: item.id, have }
     }
-    item.meals = sharesOnto(item.meals, meals, 'replace')
+    item.meals = sharesOnto(item.meals, withAdded(item, meals), 'replace')
     return grow(item, extra, have)
   }
   let extra = 0
@@ -498,10 +509,25 @@ function mealTopUp(
   }
   // A meal asking more than it had says how much it wants now; a share the
   // item has stays, so asking for less never leaves an amount nobody wants.
-  item.meals = sharesOnto(item.meals, grown, 'replace')
+  item.meals = sharesOnto(item.meals, withAdded(item, grown), 'replace')
   extra = roundGroceryQuantity(extra)
   if (!(extra > 0)) return { kind: 'covered', by: item.id, have }
   return grow(item, extra, have)
+}
+
+/**
+ * Top-up shares as they replace a meal's share, with what lines of this add
+ * put on top for the same meal kept: a top-up says what the meal wants, and
+ * an added row was asked for besides, so asking again stays covered.
+ */
+function withAdded(
+  item: OpenItem,
+  shares: readonly GroceryMealShare[],
+): GroceryMealShare[] {
+  return shares.map((share) => {
+    const added = item.added.get(share.mealId)
+    return added ? (mergeMealShares([share], [added], 'add')?.[0] ?? share) : share
+  })
 }
 
 /** The item grown by `extra` in its unit, as a merge. */

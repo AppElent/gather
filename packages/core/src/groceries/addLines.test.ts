@@ -442,6 +442,35 @@ describe('covered lines (APP-1990)', () => {
     ])
   })
 
+  test('a row added on top keeps its part of the share when a later row tops up its meal', () => {
+    const item = {
+      id: 'e',
+      title: 'Eieren',
+      quantity: 2,
+      done: false,
+      meals: [{ mealId: 'a', quantity: 2 }],
+    }
+    const { plans, shares } = planGroceryAddsWithShares(
+      [item],
+      [
+        { title: 'Eieren', quantity: 2, meals: [{ mealId: 'a', quantity: 2 }] },
+        { title: 'Eieren', quantity: 4, topUp: true, meals: [{ mealId: 'a', quantity: 4 }] },
+      ],
+    )
+    expect(plans.map((plan) => plan.kind === 'merge' && plan.to.quantity)).toEqual([4, 6])
+    expect(shares.get('e')).toEqual([{ mealId: 'a', quantity: 6 }])
+    // The week asked again, as top-ups, adds nothing.
+    const after = { ...item, quantity: 6, meals: shares.get('e') }
+    const again = [
+      { title: 'Eieren', quantity: 2, topUp: true, meals: [{ mealId: 'a', quantity: 2 }] },
+      { title: 'Eieren', quantity: 4, topUp: true, meals: [{ mealId: 'a', quantity: 4 }] },
+    ]
+    expect(planGroceryAdds([after], again).map((plan) => plan.kind)).toEqual([
+      'covered',
+      'covered',
+    ])
+  })
+
   test('a covered line keeps the share a meal has, and records only new meals', () => {
     const [plan] = planGroceryAdds(
       [
