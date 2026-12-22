@@ -191,9 +191,9 @@ export function MealPlannerScreen() {
   // dismissal after the prompt took its place: only its own kind closes.
   const closeIf = (kind: Sheet['kind']) => () =>
     setSheet((current) => (current?.kind === kind ? null : current))
-  /** Once a dish is replaced, its groceries are offered (APP-2021). */
-  const offerAfter = (offer: GroceriesOffMeal | undefined) => {
-    if (offer) setSheet({ kind: 'groceries-off', meal: offer })
+  /** Once another dish holds its place, the old dish's groceries are offered (APP-2021). */
+  const offerAfter = (offer: GroceriesOffMeal | undefined, dish: string) => {
+    if (offer && offer.dish !== dish) setSheet({ kind: 'groceries-off', meal: offer })
   }
   const openMeal = typeof meal === 'string' && meal ? meal : undefined
   const mealKey = openMeal ? `${openMeal}#${openLink ?? ''}` : undefined
@@ -828,7 +828,7 @@ export function MealPlannerScreen() {
           replacing={sheet.replacing}
           week={data}
           onClose={closeIf('pick')}
-          onReplaced={() => offerAfter(sheet.offer)}
+          onReplaced={(dish) => offerAfter(sheet.offer, dish)}
           onFailed={() => showToast({ message: words.failed })}
         />
       ) : null}
@@ -850,7 +850,7 @@ export function MealPlannerScreen() {
               offer: sheet.offer,
             })
           }
-          onReplaced={() => offerAfter(sheet.offer)}
+          onReplaced={(dish) => offerAfter(sheet.offer, dish)}
           onSaved={(message) => showToast({ message })}
         />
       ) : null}

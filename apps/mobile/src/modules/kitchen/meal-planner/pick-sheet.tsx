@@ -9,6 +9,7 @@
  * reasons come from `describeClashes` (one line, however many "controleer zelf") and `clashReasons`.
  */
 import { localMidnight } from '@gather/core/civil-date'
+import { mealDish } from '@gather/core/groceries'
 import {
   eligibleDinnerCandidates,
   type MealSlot,
@@ -63,8 +64,11 @@ export function PickSheet({
   replacing?: Id<'plannedDinners'>
   week: WeekData
   onClose: () => void
-  /** The replaced meal now holds the pick: its old groceries are offered (APP-2021). */
-  onReplaced?: () => void
+  /**
+   * The replaced meal now holds the pick, as its dish (`mealDish`): the old
+   * dish's groceries are offered, unless it is the same dish (APP-2021).
+   */
+  onReplaced?: (dish: string) => void
   onFailed: () => void
 }) {
   const { group } = useGroup()
@@ -151,7 +155,7 @@ export function PickSheet({
     })
       .then(() => {
         haptics.itemSaved()
-        if (replacing) onReplaced?.()
+        if (replacing) onReplaced?.(mealDish(pick))
       })
       .catch(() => {
         haptics.actionFailed()

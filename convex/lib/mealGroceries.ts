@@ -29,19 +29,25 @@ export async function groceryLists(ctx: QueryCtx, group: Doc<'groups'>) {
   )
 }
 
-/** Open items on the Group's grocery lists. */
-async function openGroceries(ctx: QueryCtx, group: Doc<'groups'>) {
-  const open: Doc<'tasks'>[] = []
+/** Items on the Group's grocery lists: the open ones, or checked ones too. */
+async function groceries(
+  ctx: QueryCtx,
+  group: Doc<'groups'>,
+  which: 'open' | 'all',
+) {
+  const found: Doc<'tasks'>[] = []
   for (const list of await groceryLists(ctx, group))
-    open.push(
+    found.push(
       ...(await ctx.db
         .query('tasks')
         .withIndex('by_list_and_done', (q) =>
-          q.eq('listId', list._id).eq('done', false),
+          which === 'open'
+            ? q.eq('listId', list._id).eq('done', false)
+            : q.eq('listId', list._id),
         )
         .collect()),
     )
-  return open
+  return found
 }
 
 /**
@@ -86,7 +92,7 @@ export async function mealGroceries(
     removal: GroceryMealRemoval
     change: NonNullable<ReturnType<typeof removalOf>>['change']
   }> = []
-  for (const task of await openGroceries(ctx, group)) {
+  for (const task of await groceries(ctx, group, 'open')) {
     if (found.length >= MEAL_GROCERIES_MAX) break
     const removal = removalOf(task, mealId, dish)
     if (removal) found.push({ task, ...removal })
@@ -96,8 +102,9 @@ export async function mealGroceries(
 
 /**
  * Undo of taking a meal off the plan puts it back as a new row: the shares
- * the old row left on open items now name the new one, so taking it off
- * again still offers its groceries.
+ * the old row left on its items now name the new one, so taking it off
+ * again still offers its groceries. Checked items move too: unchecked later,
+ * they are the meal's again.
  */
 export async function moveMealShares(
   ctx: MutationCtx,
@@ -105,7 +112,7 @@ export async function moveMealShares(
   from: Id<'plannedDinners'>,
   to: Id<'plannedDinners'>,
 ) {
-  for (const task of await openGroceries(ctx, group)) {
+  for (const task of await groceries(ctx, group, 'all')) {
     if (!task.mealShares?.some((share) => share.mealId === from)) continue
     await ctx.db.patch(task._id, {
       mealShares: task.mealShares.map((share) =>

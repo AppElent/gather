@@ -45,6 +45,7 @@ export const mealPlanner = {
     remove: { one: '{count} weghalen', other: '{count} weghalen' },
     keep: 'Alles houden',
     done: 'Boodschappenlijst bijgewerkt.',
+    changed: 'Boodschappenlijst bijgewerkt. Wat intussen veranderde, is gebleven zoals het was.',
     failed: 'Dat lukte niet. Je boodschappenlijst is niet veranderd.',
   },
   shareTitle: 'Weekmenu {range}',

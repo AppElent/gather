@@ -45,6 +45,7 @@ export const mealPlanner = {
     remove: { one: 'Remove {count}', other: 'Remove {count}' },
     keep: 'Keep all',
     done: 'Grocery list updated.',
+    changed: 'Grocery list updated. Items that changed meanwhile were left as they are.',
     failed: "That didn't work. Your grocery list did not change.",
   },
   shareTitle: 'Week menu {range}',

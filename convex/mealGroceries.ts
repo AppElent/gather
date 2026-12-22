@@ -11,7 +11,7 @@ import { mutation, query } from './_generated/server'
 import { rejectConnectedApps } from './lib/connectedApps'
 import { groceryUnitValidator } from './lib/groceryFields'
 import { requireGroupBySlug } from './lib/groupAccess'
-import { MEAL_GROCERIES_MAX, mealGroceries } from './lib/mealGroceries'
+import { MEAL_GROCERIES_MAX, mealGroceries, type removalOf } from './lib/mealGroceries'
 import { deleteSubtasks } from './lib/subtasks'
 import { cancelSend } from './lib/taskReminders'
 import { purgeCompletionsOfTask } from './lib/taskRepeat'
@@ -21,15 +21,46 @@ const amount = {
   unit: v.optional(groceryUnitValidator),
 }
 
+const changeValidator = v.union(
+  v.object({ kind: v.literal('remove') }),
+  v.object({ kind: v.literal('less'), to: v.object(amount) }),
+)
+
 const offerValidator = v.object({
   taskId: v.id('tasks'),
+  listId: v.id('taskLists'),
   title: v.string(),
   ...amount,
-  change: v.union(
-    v.object({ kind: v.literal('remove') }),
-    v.object({ kind: v.literal('less'), to: v.object(amount) }),
-  ),
+  change: changeValidator,
 })
+
+/** What the person confirmed for one item: where it was, and what they saw change. */
+const confirmedValidator = v.object({
+  taskId: v.id('tasks'),
+  listId: v.id('taskLists'),
+  change: changeValidator,
+})
+
+type Change = NonNullable<ReturnType<typeof removalOf>>['change']
+
+/** A change as the offer sends it: only the fields it has. */
+function shownChange(change: Change) {
+  return change.kind === 'remove'
+    ? { kind: 'remove' as const }
+    : {
+        kind: 'less' as const,
+        to: {
+          ...(change.to.quantity !== undefined ? { quantity: change.to.quantity } : {}),
+          ...(change.to.unit !== undefined ? { unit: change.to.unit } : {}),
+        },
+      }
+}
+
+function sameChange(a: ReturnType<typeof shownChange>, b: ReturnType<typeof shownChange>) {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'remove' || b.kind === 'remove') return true
+  return a.to.quantity === b.to.quantity && a.to.unit === b.to.unit
+}
 
 const mealArgs = {
   groupSlug: v.string(),
@@ -52,47 +83,43 @@ export const offer = query({
     const found = await mealGroceries(ctx, group, args.mealId, args.dish)
     return found.map(({ task, change }) => ({
       taskId: task._id,
+      listId: task.listId,
       title: task.title,
       ...(task.quantity !== undefined ? { quantity: task.quantity } : {}),
       ...(task.unit !== undefined ? { unit: task.unit } : {}),
-      change:
-        change.kind === 'remove'
-          ? { kind: 'remove' as const }
-          : {
-              kind: 'less' as const,
-              to: {
-                ...(change.to.quantity !== undefined ? { quantity: change.to.quantity } : {}),
-                ...(change.to.unit !== undefined ? { unit: change.to.unit } : {}),
-              },
-            },
+      change: shownChange(change),
     }))
   },
 })
 
 /**
- * Takes meal `mealId`'s groceries off the items in `taskIds`, as they are
- * now: an item checked, edited or moved off the Group's grocery lists since
- * the offer is left as it is. Answers how many went and how many shrank.
- * Only for the app's prompt, so connected apps are refused (ADR-0046).
+ * Takes meal `mealId`'s groceries off the items the person confirmed, only
+ * where that still does what they saw: an item checked, moved to another
+ * list, or whose change differs now (another meal's share went meanwhile, so
+ * "4 → 2" would now delete it) is left as it is and counted as `skipped`.
+ * Answers how many went, shrank and were skipped. Only for the app's prompt,
+ * so connected apps are refused (ADR-0046).
  */
 export const takeOff = mutation({
-  args: { ...mealArgs, taskIds: v.array(v.id('tasks')) },
-  returns: v.object({ removed: v.number(), reduced: v.number() }),
+  args: { ...mealArgs, items: v.array(confirmedValidator) },
+  returns: v.object({ removed: v.number(), reduced: v.number(), skipped: v.number() }),
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
     const { group } = await requireGroupBySlug(ctx, args.groupSlug)
-    if (args.taskIds.length > MEAL_GROCERIES_MAX)
+    if (args.items.length > MEAL_GROCERIES_MAX)
       throw new ConvexError('Too many groceries at once')
-    const wanted = new Set(args.taskIds)
+    const confirmed = new Map(args.items.map((item) => [item.taskId as string, item]))
     let removed = 0
     let reduced = 0
-    for (const { task, removal } of await mealGroceries(
+    for (const { task, removal, change } of await mealGroceries(
       ctx,
       group,
       args.mealId,
       args.dish,
     )) {
-      if (!wanted.has(task._id)) continue
+      const seen = confirmed.get(task._id)
+      if (!seen) continue
+      if (seen.listId !== task.listId || !sameChange(seen.change, shownChange(change))) continue
       if (removal.kind === 'delete') {
         // As `tasks.remove` does, should the item have gained steps or a reminder.
         await deleteSubtasks(ctx, task._id)
@@ -115,6 +142,6 @@ export const takeOff = mutation({
       })
       reduced++
     }
-    return { removed, reduced }
+    return { removed, reduced, skipped: args.items.length - removed - reduced }
   },
 })

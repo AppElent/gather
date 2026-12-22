@@ -525,6 +525,33 @@ describe('taking a meal off its groceries (APP-2021)', () => {
   const A = mealDish({ recipeId: 'puttanesca' })
   const B = mealDish({ recipeId: 'curry' })
 
+  test.each([
+    ['as much', 2, 4],
+    ['less', 1, 3],
+    ['more', 3, 5],
+  ])('the dish a meal was swapped for asks %s on top of the old dish', (_, asked, total) => {
+    const eggs: GroceryListItem = {
+      id: 'e',
+      title: 'Eieren',
+      done: false,
+      quantity: 2,
+      meals: [{ mealId: 'wed', dish: A, quantity: 2 }],
+    }
+    const { plans, shares } = planGroceryAddsWithShares(
+      [eggs],
+      [{ title: 'Eieren', quantity: asked, topUp: true, meals: [{ mealId: 'wed', dish: B, quantity: asked }] }],
+    )
+    expect(plans[0]).toMatchObject({ kind: 'merge', to: { quantity: total } })
+    const meals = shares.get('e')
+    expect(meals).toEqual([
+      { mealId: 'wed', dish: A, quantity: 2 },
+      { mealId: 'wed', dish: B, quantity: asked },
+    ])
+    // Taking the old dish off leaves what the new one asked.
+    const removal = withoutMeal({ ...eggs, quantity: total, meals }, 'wed', A, true)
+    expect(removal).toMatchObject({ kind: 'keep', amount: { quantity: asked } })
+  })
+
   test('a dish is its Recipe, else its quick meal, else none', () => {
     expect(A).toBe('recipe:puttanesca')
     expect(mealDish({ mealEntryId: 'toast' })).toBe('entry:toast')
@@ -630,10 +657,11 @@ describe('taking a meal off its groceries (APP-2021)', () => {
     )
   })
 
-  test("a swapped meal's new dish replaces the old dish's share", () => {
+  test("a swapped meal's new dish gets a share beside the old dish's", () => {
     const old = [{ mealId: 'wed', dish: A, quantity: 300, unit: 'g' as const }]
     const next = [{ mealId: 'wed', dish: B, quantity: 2, unit: 'g' as const }]
-    expect(mergeMealShares(old, next, 'add')).toEqual(next)
+    expect(mergeMealShares(old, next, 'add')).toEqual([...old, ...next])
+    expect(mergeMealShares(old, next, 'replace')).toEqual([...old, ...next])
     expect(newShares(old, next)).toEqual(next)
   })
 })

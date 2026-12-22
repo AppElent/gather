@@ -20,7 +20,7 @@ type Props = Record<string, unknown> & {
 
 const state = vi.hoisted(() => ({
   offer: undefined as unknown,
-  takeOff: vi.fn((_: unknown) => Promise.resolve({ removed: 1, reduced: 0 })),
+  takeOff: vi.fn((_: unknown) => Promise.resolve({ removed: 1, reduced: 0, skipped: 0 })),
 }))
 
 vi.mock('react-native', async () => {
@@ -97,9 +97,10 @@ afterEach(() => {
 describe('GroceriesOffSheet', () => {
   test('offers the dish’s groceries, all ticked, and takes off only what stays ticked', async () => {
     state.offer = [
-      { taskId: 't1', title: 'Spaghetti', quantity: 300, unit: 'g', change: { kind: 'remove' } },
+      { taskId: 't1', listId: 'l1', title: 'Spaghetti', quantity: 300, unit: 'g', change: { kind: 'remove' } },
       {
         taskId: 't2',
+        listId: 'l1',
         title: 'Kikkererwten',
         quantity: 4,
         unit: 'blik',
@@ -124,7 +125,7 @@ describe('GroceriesOffSheet', () => {
       groupSlug: 'home',
       mealId: 'meal_1',
       dish: 'recipe:r1',
-      taskIds: ['t2'],
+      items: [{ taskId: 't2', listId: 'l1', change: { kind: 'less', to: { quantity: 2, unit: 'blik' } } }],
     })
     expect(onDone).toHaveBeenCalledWith('Grocery list updated.')
     expect(onClose).toHaveBeenCalled()

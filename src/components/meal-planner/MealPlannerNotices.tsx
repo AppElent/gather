@@ -1,6 +1,7 @@
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -8,6 +9,7 @@ import {
 } from 'react'
 import { useMessages } from '../../lib/i18n'
 import { useCurrentGroup } from '../app/useCurrentGroup'
+import { GroceriesOffDialog, type GroceriesOffMeal } from './GroceriesOffDialog'
 
 interface Notice {
   message: string
@@ -19,6 +21,8 @@ interface Notices {
   show: (notice: Notice) => void
   /** The planner's one "did not work" line, unless given its own words. */
   fail: (message?: string) => void
+  /** Asks which of a removed or swapped dinner's groceries go too (APP-2021). */
+  offerGroceries: (meal: GroceriesOffMeal) => void
 }
 
 const NoticesContext = createContext<Notices | null>(null)
@@ -32,8 +36,11 @@ export function useMealPlannerNotices(): Notices {
 const NOTICE_MS = 8000
 
 /**
- * The one line that says what happened, with its Undo. It sits above the
- * planner's pages (the layout route), so it survives a meal's page closing.
+ * The one line that says what happened, with its Undo, and the groceries a
+ * dinner taken off the plan leaves behind (APP-2021). It sits above the
+ * planner's pages (the layout route), so both survive a meal's page closing:
+ * removing a meal on its own page goes back to the week before the removal
+ * is done.
  */
 export function MealPlannerNotices({ children }: { children: ReactNode }) {
   // A Group switch takes the notice, and its Undo, with it.
@@ -44,6 +51,8 @@ export function MealPlannerNotices({ children }: { children: ReactNode }) {
 function NoticesOf({ children }: { children: ReactNode }) {
   const words = useMessages().mealPlanner
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [offer, setOffer] = useState<GroceriesOffMeal | null>(null)
+  const closeOffer = useCallback(() => setOffer(null), [])
 
   useEffect(() => {
     if (!notice) return
@@ -56,6 +65,7 @@ function NoticesOf({ children }: { children: ReactNode }) {
       show: setNotice,
       fail: (message: string = words.failed) =>
         setNotice({ message, failed: true }),
+      offerGroceries: setOffer,
     }),
     [words.failed],
   )
@@ -63,6 +73,15 @@ function NoticesOf({ children }: { children: ReactNode }) {
   return (
     <NoticesContext value={value}>
       {children}
+
+      {offer ? (
+        <GroceriesOffDialog
+          key={`${offer.id}-${offer.dish}`}
+          meal={offer}
+          onClose={closeOffer}
+          onDone={(message) => setNotice({ message })}
+        />
+      ) : null}
 
       {/* Present before anything is said, so it is read out when it is. */}
       <div

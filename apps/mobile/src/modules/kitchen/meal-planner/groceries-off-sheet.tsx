@@ -77,10 +77,14 @@ export function GroceriesOffSheet({
   const submit = () => {
     if (busy || chosen.length === 0) return
     setBusy(true)
-    takeOff({ ...args, taskIds: chosen.map((item) => item.taskId) })
-      .then(() => {
+    takeOff({
+      ...args,
+      // What the person saw: an item that changed since is left alone.
+      items: chosen.map(({ taskId, listId, change }) => ({ taskId, listId, change })),
+    })
+      .then(({ skipped }) => {
         haptics.itemSaved()
-        onDone(words.done)
+        onDone(skipped > 0 ? words.changed : words.done)
       })
       .catch(() => {
         haptics.actionFailed()

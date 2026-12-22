@@ -347,9 +347,10 @@ describe('the meal panel', () => {
   })
 
   const groceries = [
-    { taskId: 't1', title: 'Spaghetti', quantity: 300, unit: 'g', change: { kind: 'remove' } },
+    { taskId: 't1', listId: 'l1', title: 'Spaghetti', quantity: 300, unit: 'g', change: { kind: 'remove' } },
     {
       taskId: 't2',
+      listId: 'l1',
       title: 'Kikkererwten',
       quantity: 4,
       unit: 'blik',
@@ -359,7 +360,7 @@ describe('the meal panel', () => {
 
   test("removing asks which of the dinner's groceries go, and takes off only those (APP-2021)", async () => {
     state.queries['mealGroceries:offer'] = groceries
-    state.answers['mealGroceries:takeOff'] = { removed: 0, reduced: 1 }
+    state.answers['mealGroceries:takeOff'] = { removed: 0, reduced: 1, skipped: 0 }
     show(<MealPlannerPage search={{ meal: 'm1' }} />)
     fireEvent.click(screen.getByRole('button', { name: 'Remove from week menu' }))
     const dialog = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
@@ -368,7 +369,11 @@ describe('the meal panel', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove 1' }))
     await waitFor(() =>
       expect(calls('mealGroceries:takeOff')).toEqual([
-        expect.objectContaining({ mealId: 'm1', dish: 'none', taskIds: ['t2'] }),
+        expect.objectContaining({
+          mealId: 'm1',
+          dish: 'none',
+          items: [{ taskId: 't2', listId: 'l1', change: { kind: 'less', to: { quantity: 2, unit: 'blik' } } }],
+        }),
       ]),
     )
     expect(await screen.findByText('Grocery list updated.')).toBeTruthy()
@@ -403,6 +408,63 @@ describe('the meal panel', () => {
     expect(screen.queryByRole('dialog', { name: /groceries/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+  })
+
+  test("removing a meal on its own page asks about its groceries on the week it goes back to", async () => {
+    state.queries['mealGroceries:offer'] = groceries
+    let removed!: (value: unknown) => void
+    state.answers['mealPlan:remove'] = new Promise((resolve) => {
+      removed = resolve
+    })
+    const { rerender } = show(<RecordPage kind="meal" id="m1" week={undefined} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from week menu' }))
+    await waitFor(() => expect(state.navigated).toHaveLength(1))
+    // The route goes back to the week before the removal is done.
+    rerender(
+      <MealPlannerNotices>
+        <MealPlannerPage search={{}} />
+      </MealPlannerNotices>,
+    )
+    removed({ date: day(0), slot: 'dinner', title: 'Pasta' })
+    await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+  })
+
+  test('picking the dish the meal already holds offers no groceries', async () => {
+    state.queries['mealPlan:week'] = week([meal('m1', day(0), 'Pasta', { recipeId: 'r0' })])
+    state.queries['mealPlan:candidates'] = {
+      recipes: [{ _id: 'r0', title: 'Pasta', ingredients: [], tags: [] }],
+      mealEntries: [],
+    }
+    state.queries['mealGroceries:offer'] = groceries
+    show(<MealPlannerPage search={{ meal: 'm1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose yourself' }))
+    const pick = await screen.findByRole('dialog', { name: /^Dinner/ })
+    fireEvent.click(within(pick).getByRole('button', { name: /^Pasta/ }))
+    await waitFor(() => expect(calls('mealPlan:plan')).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.queryByRole('dialog', { name: /groceries/ })).toBeNull()
+  })
+
+  test('closing a swap while its Choose is on the way still offers the old groceries, once', async () => {
+    state.queries['mealPlan:week'] = week([meal('m1', day(0), 'Pasta', { recipeId: 'r0' })])
+    state.queries['mealGroceries:offer'] = groceries
+    state.answers['mealIdeas:swap'] = {
+      status: 'ai',
+      left: 29,
+      alternatives: [{ recipeId: 'r1', title: 'Soup', reason: 'Quick' }],
+    }
+    let chosen!: (value: unknown) => void
+    state.answers['mealIdeas:choose'] = new Promise((resolve) => {
+      chosen = resolve
+    })
+    show(<MealPlannerPage search={{ meal: 'm1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Something else' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Choose Soup/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog', { name: /groceries/ })).toBeNull()
+    chosen({ id: 'm1', previous: { title: 'Pasta', recipeId: 'r0' } })
+    await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+    expect(screen.getAllByRole('dialog', { name: /groceries/ })).toHaveLength(1)
   })
 
   test('Escape closes the panel', () => {

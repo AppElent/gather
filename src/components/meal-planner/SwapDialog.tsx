@@ -1,3 +1,4 @@
+import { mealDish } from '@gather/core/groceries'
 import { SWAP_CHIPS, type SwapChip } from '@gather/core/meal-ideas'
 import type { MealSlot } from '@gather/core/meal-planner'
 import {
@@ -96,10 +97,12 @@ export function SwapDialog({
   data: WeekData
   onClose: () => void
   /**
-   * Left with another dish in `replacing`'s place: the old dish's groceries
-   * are offered next (APP-2021). Not after an Undo back to it.
+   * Left with another dish in `replacing`'s place, as its dish (`mealDish`):
+   * the old dish's groceries are offered next (APP-2021). Called at most
+   * once, after every Choose, Undo and Save still on its way is done; not
+   * after an Undo back to the old dish.
    */
-  onReplaced?: () => void
+  onReplaced?: (dish: string) => void
   /** From the Limit card: Pick for this slot. */
   /** With what is planned in the slot now, if anything. */
   onChooseYourself: (replacing?: Id<'plannedDinners'>) => void
@@ -138,6 +141,15 @@ export function SwapDialog({
   const ideaAsk = useRef(0)
   const ideaBusy = useRef(false)
   const lastSwapAsk = useRef<string | null>(null)
+  // The dish in the meal's place as the writes left it, the writes still on
+  // their way, and whether the old dish's groceries were offered yet.
+  const holds = useRef<string | null>(null)
+  const writes = useRef<Promise<unknown>>(Promise.resolve())
+  const finished = useRef(false)
+  const track = <T,>(write: Promise<T>) => {
+    writes.current = Promise.allSettled([writes.current, write])
+    return write
+  }
 
   const weekday = weekdayInText(date, locale)
   const meal = replacing
@@ -248,15 +260,18 @@ export function SwapDialog({
     if (!online || choosing || chosen?.key === key) return
     setChooseFailed(false)
     setChoosing(key)
-    choose({
-      groupSlug: group.slug,
-      date,
-      slot,
-      recipeId: alt.recipeId,
-      mealEntryId: alt.mealEntryId,
-      replaceId: chosen?.id ?? replacing,
-    })
-      .then((result) =>
+    track(
+      choose({
+        groupSlug: group.slug,
+        date,
+        slot,
+        recipeId: alt.recipeId,
+        mealEntryId: alt.mealEntryId,
+        replaceId: chosen?.id ?? replacing,
+      }),
+    )
+      .then((result) => {
+        holds.current = mealDish(alt)
         setChosen({
           key,
           id: result.id,
@@ -264,8 +279,8 @@ export function SwapDialog({
           mealEntryId: alt.mealEntryId,
           title: alt.title,
           previous: chosen ? chosen.previous : result.previous,
-        }),
-      )
+        })
+      })
       // The slot changed meanwhile: the alternatives stay and the line says
       // nothing changed; the week catches up on its own.
       .catch(() => setChooseFailed(true))
@@ -277,15 +292,21 @@ export function SwapDialog({
     const was = chosen
     setChosen(null)
     setChooseFailed(false)
-    unchoose({
-      groupSlug: group.slug,
-      id: was.id,
-      chosen: { recipeId: was.recipeId, mealEntryId: was.mealEntryId },
-      previous: was.previous,
-    }).catch(() => {
-      setChosen(was)
-      setChooseFailed(true)
-    })
+    track(
+      unchoose({
+        groupSlug: group.slug,
+        id: was.id,
+        chosen: { recipeId: was.recipeId, mealEntryId: was.mealEntryId },
+        previous: was.previous,
+      }),
+    )
+      .then(() => {
+        holds.current = null
+      })
+      .catch(() => {
+        setChosen(was)
+        setChooseFailed(true)
+      })
   }
 
   const rowsOf = (shown: Idea) =>
@@ -297,10 +318,18 @@ export function SwapDialog({
       units: t.tasks.grocery.units,
     })
 
-  /** Closes; with another dish chosen in the meal's place, offers the old one's groceries. */
+  /** Once the writes are done: with another dish in the meal's place, offers the old one's groceries. */
+  const finish = () => {
+    if (finished.current) return
+    finished.current = true
+    void writes.current.then(() => {
+      if (replacing && holds.current) onReplaced?.(holds.current)
+    })
+  }
+
   const leave = () => {
     onClose()
-    if (chosen && replacing) onReplaced?.()
+    finish()
   }
 
   const onSave = (shown: Idea, plan: boolean) => {
@@ -308,20 +337,23 @@ export function SwapDialog({
     setSaveFailed(false)
     setSaving(plan ? 'plan' : 'only')
     const { title } = shown
-    saveIdea({
-      groupSlug: group.slug,
-      title,
-      ingredients: rowsOf(shown).map((row) => row.line),
-      steps: shown.steps,
-      prepMinutes: shown.prepMinutes,
-      servings,
-      plan: plan
-        ? { date, slot, replaceId: chosen?.id ?? replacing }
-        : undefined,
-    })
+    track(
+      saveIdea({
+        groupSlug: group.slug,
+        title,
+        ingredients: rowsOf(shown).map((row) => row.line),
+        steps: shown.steps,
+        prepMinutes: shown.prepMinutes,
+        servings,
+        plan: plan
+          ? { date, slot, replaceId: chosen?.id ?? replacing }
+          : undefined,
+      }),
+    )
       .then((result) => {
+        if (plan && result.mealId) holds.current = mealDish(result)
         onClose()
-        if (plan && result.mealId && replacing) onReplaced?.()
+        finish()
         show({
           message: !plan
             ? fmt(ideaWords.saved, { title })

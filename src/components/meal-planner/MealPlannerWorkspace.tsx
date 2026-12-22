@@ -20,11 +20,7 @@ import {
   type PlannedMealRef,
   WeekGroceriesDialog,
 } from './GroceriesDialogs'
-import {
-  GroceriesOffDialog,
-  type GroceriesOffMeal,
-  offerFor,
-} from './GroceriesOffDialog'
+import { type GroceriesOffMeal, offerFor } from './GroceriesOffDialog'
 import { useMealPlannerNotices } from './MealPlannerNotices'
 import { PickDialog } from './PickDialog'
 import { PlanDialog } from './PlanDialog'
@@ -50,8 +46,6 @@ type OpenDialog =
       /** The planned meal the groceries are for (APP-1990). */
       meal: PlannedMealRef
     }
-  /** Which of a removed or swapped dinner's groceries go too (APP-2021). */
-  | { kind: 'groceries-off'; meal: GroceriesOffMeal }
 
 interface Workspace {
   /** The week for a link to the week page: absent for the current one. */
@@ -103,7 +97,7 @@ function WorkspaceOf({
 }) {
   const group = useRequiredCurrentGroup()
   const words = useMessages().mealPlanner
-  const { show } = useMealPlannerNotices()
+  const { show, offerGroceries } = useMealPlannerNotices()
   const { today, current, from, to } = weekShown(asked, group.timeZone)
   const week = from === current ? undefined : from
   const data = useQuery(api.mealPlan.week, { groupSlug: group.slug, from, to })
@@ -115,9 +109,9 @@ function WorkspaceOf({
     () => (data && list ? openDrafts(data, list) : undefined),
     [data, list],
   )
-  const actions = useMealActions(from, (meal) =>
-    open({ kind: 'groceries-off', meal: offerFor(meal) }),
-  )
+  // The layout asks, not this workspace: a meal's own page is gone by the
+  // time its removal is done.
+  const actions = useMealActions(from, (meal) => offerGroceries(offerFor(meal)))
   // A dialog belongs to its week: another week has none open.
   const [opened, setOpened] = useState<{
     from: string
@@ -126,8 +120,9 @@ function WorkspaceOf({
   const dialog = opened?.from === from ? opened.dialog : null
   const open = (next: OpenDialog) => setOpened({ from, dialog: next })
   const close = useCallback(() => setOpened(null), [])
-  const offerAfter = (offer: GroceriesOffMeal | undefined) => {
-    if (offer) open({ kind: 'groceries-off', meal: offer })
+  /** The old dish's groceries, once another dish holds its place. */
+  const offerAfter = (offer: GroceriesOffMeal | undefined, dish: string) => {
+    if (offer && offer.dish !== dish) offerGroceries(offer)
   }
 
   return (
@@ -142,7 +137,7 @@ function WorkspaceOf({
           replacing={dialog.replacing}
           week={data}
           onClose={close}
-          onReplaced={() => offerAfter(dialog.offer)}
+          onReplaced={(dish) => offerAfter(dialog.offer, dish)}
         />
       ) : null}
       {data && list && dialog?.kind === 'plan' ? (
@@ -175,15 +170,7 @@ function WorkspaceOf({
               offer: replacing ? dialog.offer : undefined,
             })
           }
-          onReplaced={() => offerAfter(dialog.offer)}
-        />
-      ) : null}
-      {dialog?.kind === 'groceries-off' ? (
-        <GroceriesOffDialog
-          key={`${dialog.meal.id}-${dialog.meal.dish}`}
-          meal={dialog.meal}
-          onClose={close}
-          onDone={(message) => show({ message })}
+          onReplaced={(dish) => offerAfter(dialog.offer, dish)}
         />
       ) : null}
       {data && dialog?.kind === 'groceries' ? (

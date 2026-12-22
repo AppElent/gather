@@ -7,6 +7,7 @@
  * Recipe tagged AI and, with Bewaar en zet op, plans it in the slot. Over the
  * day's cap both show the Limit card, whose Zelf kiezen opens Pick.
  */
+import { mealDish } from '@gather/core/groceries'
 import { SWAP_CHIPS, type SwapChip } from '@gather/core/meal-ideas'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { busyEvent, clock, eatersOf, mealIn, sentenceCase, servingsOf, weekdayInText } from '@gather/core/week-menu'
@@ -104,10 +105,12 @@ export function SwapSheet({
   /** Zelf kiezen from the Limit card. */
   onChooseYourself: () => void
   /**
-   * Left with another dish in `replacing`'s place: the old dish's groceries
-   * are offered next (APP-2021). Not after an Undo back to it.
+   * Left with another dish in `replacing`'s place, as its dish (`mealDish`):
+   * the old dish's groceries are offered next (APP-2021). Called at most
+   * once, after every Kies, Undo and Bewaren still on its way is done; not
+   * after an Undo back to the old dish.
    */
-  onReplaced?: () => void
+  onReplaced?: (dish: string) => void
   /** After Bewaren, with the screen toast's words; the sheet has closed itself. */
   onSaved: (message: string) => void
 }) {
@@ -153,6 +156,23 @@ export function SwapSheet({
   const ideaAsk = useRef(0)
   const ideaBusy = useRef(false)
   const lastSwapAsk = useRef<string | null>(kept?.lastSwapAsk ?? null)
+  // The dish in the meal's place as the writes left it, the writes still on
+  // their way, and whether the old dish's groceries were offered yet.
+  const holds = useRef<string | null>(kept?.chosen ? mealDish(kept.chosen) : null)
+  const writes = useRef<Promise<unknown>>(Promise.resolve())
+  const finished = useRef(false)
+  const track = <T,>(write: Promise<T>) => {
+    writes.current = Promise.allSettled([writes.current, write])
+    return write
+  }
+  /** Once the writes are done: with another dish in the meal's place, offers the old one's groceries. */
+  const finish = () => {
+    if (finished.current) return
+    finished.current = true
+    void writes.current.then(() => {
+      if (replacing && holds.current) onReplaced?.(holds.current)
+    })
+  }
   // Only a shown answer is worth keeping; one still out is asked again.
   draft.track(
     {
@@ -290,16 +310,19 @@ export function SwapSheet({
     if (!online || choosing || chosen?.key === key) return
     setChooseFailed(false)
     setChoosing(key)
-    choose({
-      groupSlug: group.slug,
-      date,
-      slot,
-      recipeId: alt.recipeId,
-      mealEntryId: alt.mealEntryId,
-      replaceId: chosen?.id ?? replacing,
-    })
+    track(
+      choose({
+        groupSlug: group.slug,
+        date,
+        slot,
+        recipeId: alt.recipeId,
+        mealEntryId: alt.mealEntryId,
+        replaceId: chosen?.id ?? replacing,
+      }),
+    )
       .then((result) => {
         haptics.itemSaved()
+        holds.current = mealDish(alt)
         setChosen({
           key,
           id: result.id,
@@ -325,16 +348,22 @@ export function SwapSheet({
     const was = chosen
     setChosen(null)
     setChooseFailed(false)
-    unchoose({
-      groupSlug: group.slug,
-      id: was.id,
-      chosen: { recipeId: was.recipeId, mealEntryId: was.mealEntryId },
-      previous: was.previous,
-    }).catch(() => {
-      haptics.actionFailed()
-      setChosen(was)
-      setChooseFailed(true)
-    })
+    track(
+      unchoose({
+        groupSlug: group.slug,
+        id: was.id,
+        chosen: { recipeId: was.recipeId, mealEntryId: was.mealEntryId },
+        previous: was.previous,
+      }),
+    )
+      .then(() => {
+        holds.current = null
+      })
+      .catch(() => {
+        haptics.actionFailed()
+        setChosen(was)
+        setChooseFailed(true)
+      })
   }
 
   const scaled = (shown: Idea) =>
@@ -350,20 +379,23 @@ export function SwapSheet({
     if (saving || !online) return
     setSaveFailed(false)
     setSaving(plan ? 'plan' : 'only')
-    saveIdea({
-      groupSlug: group.slug,
-      title: shown.title,
-      ingredients: scaled(shown).map((row) => row.line),
-      steps: shown.steps,
-      prepMinutes: shown.prepMinutes,
-      servings,
-      plan: plan ? { date, slot, replaceId: chosen?.id ?? replacing } : undefined,
-    })
+    track(
+      saveIdea({
+        groupSlug: group.slug,
+        title: shown.title,
+        ingredients: scaled(shown).map((row) => row.line),
+        steps: shown.steps,
+        prepMinutes: shown.prepMinutes,
+        servings,
+        plan: plan ? { date, slot, replaceId: chosen?.id ?? replacing } : undefined,
+      }),
+    )
       .then((result) => {
         haptics.itemSaved()
         const title = shown.title
+        if (plan && result.mealId) holds.current = mealDish(result)
         if (!draft.gone()) onClose()
-        if (plan && result.mealId && replacing) onReplaced?.()
+        finish()
         onSaved(
           !plan
             ? fmt(ideaWords.saved, { title })
@@ -422,7 +454,7 @@ export function SwapSheet({
       leading={view === 'idea' ? back : undefined}
       onClose={() => {
         onClose()
-        if (chosen && replacing) onReplaced?.()
+        finish()
       }}
       maxHeight={0.92}
       fill

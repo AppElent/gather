@@ -74,8 +74,12 @@ export function GroceriesOffDialog({
   const submit = () => {
     if (busy || chosen.length === 0) return
     setBusy(true)
-    takeOff({ ...args, taskIds: chosen.map((item) => item.taskId) })
-      .then(() => onDone(words.done))
+    takeOff({
+      ...args,
+      // What the person saw: an item that changed since is left alone.
+      items: chosen.map(({ taskId, listId, change }) => ({ taskId, listId, change })),
+    })
+      .then(({ skipped }) => onDone(skipped > 0 ? words.changed : words.done))
       .catch(() => onDone(words.failed))
       .finally(onClose)
   }

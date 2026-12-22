@@ -462,7 +462,7 @@ function mealTopUp(
     asked: amountIn(item.unit, meal),
     before: sharesIn(
       item.unit,
-      (item.before ?? []).filter((each) => each.mealId === meal.mealId),
+      (item.before ?? []).filter((each) => sameMeal(each, meal)),
     ),
   }))
   const hasAmount = (meal: GroceryMealShare) =>
@@ -486,7 +486,7 @@ function mealTopUp(
     const asked = amountIn(item.unit, line)
     const theirs = sharesIn(
       item.unit,
-      (item.before ?? []).filter((each) => meals.some((meal) => meal.mealId === each.mealId)),
+      (item.before ?? []).filter((each) => meals.some((meal) => sameMeal(each, meal))),
     )
     if (asked === null || theirs === null) return null
     const extra = roundGroceryQuantity(asked - theirs)
@@ -503,13 +503,14 @@ function mealTopUp(
   if (named.length > 0)
     item.meals = sharesOnto(item.meals, newShares(item.meals, named), 'add')
   for (const { meal, asked, before } of counted) {
-    const earlier = item.asked.get(meal.mealId)
+    const key = shareKey(meal)
+    const earlier = item.asked.get(key)
     const was = earlier?.amount ?? 0
     const now = roundGroceryQuantity(was + (asked ?? 0))
     const share = earlier
       ? (mergeMealShares([earlier.share], [meal], 'add')?.[0] ?? meal)
       : meal
-    item.asked.set(meal.mealId, { amount: now, share })
+    item.asked.set(key, { amount: now, share })
     extra += Math.max(0, now - (before ?? 0)) - Math.max(0, was - (before ?? 0))
     if (now > (before ?? 0)) grown.push(share)
   }
@@ -587,23 +588,28 @@ export function mergeMealShares(
 ): GroceryMealShare[] | undefined {
   if (!incoming || incoming.length === 0)
     return existing ? [...existing] : undefined
-  const byMeal = new Map(incoming.map((share) => [share.mealId, share]))
+  const pending = [...incoming]
   const kept = (existing ?? []).flatMap((share) => {
-    const next = byMeal.get(share.mealId)
-    if (!next) return [share]
-    // The old dish of a swapped meal: the new one's share takes its place.
-    if (mode === 'replace' || otherDish(share, next)) return []
-    byMeal.delete(share.mealId)
+    const at = pending.findIndex((next) => sameMeal(share, next))
+    // Another dish of a swapped meal keeps its own share: the old dish's
+    // groceries stay its own until the person takes them off (APP-2021).
+    if (at === -1) return [share]
+    if (mode === 'replace') return []
+    const [next] = pending.splice(at, 1)
+    const dish = next.dish ?? share.dish
+    const withDish = dish !== undefined ? { dish } : {}
     // An occurrence without an amount adds nothing to a measured share, and a
     // measured one takes the place of a share without an amount.
     const measured = (each: GroceryAmount) =>
       each.quantity !== undefined || each.unit !== undefined
-    if (!measured(next)) return [share]
-    if (!measured(share)) return [{ ...next, mealId: share.mealId }]
+    if (!measured(next)) return [{ ...share, ...withDish }]
+    if (!measured(share)) return [{ ...next, mealId: share.mealId, ...withDish }]
     const sum = addGroceryAmounts(share, next)
-    return [{ ...(sum ? { ...share, ...amountOf(sum) } : next), mealId: share.mealId }]
+    return [
+      { ...(sum ? { ...share, ...amountOf(sum) } : next), mealId: share.mealId, ...withDish },
+    ]
   })
-  return [...kept, ...byMeal.values()]
+  return [...kept, ...pending]
 }
 
 /**
@@ -632,15 +638,25 @@ export function newShares(
 ): GroceryMealShare[] {
   return (incoming ?? []).filter(
     (share) =>
-      !(existing ?? []).some(
-        (each) => each.mealId === share.mealId && !otherDish(each, share),
-      ),
+      !(existing ?? []).some((each) => sameMeal(each, share)),
   )
 }
 
-/** Two shares of one meal id for different dishes: the meal was swapped. */
-function otherDish(a: GroceryMealShare, b: GroceryMealShare): boolean {
-  return a.dish !== undefined && b.dish !== undefined && a.dish !== b.dish
+/**
+ * Two shares for one meal and one dish. A meal swapped for another dish keeps
+ * its id, so its old dish's share and the new one's are two shares (APP-2021).
+ * A share from before dishes were recorded matches either.
+ */
+function sameMeal(a: GroceryMealShare, b: GroceryMealShare): boolean {
+  return (
+    a.mealId === b.mealId &&
+    (a.dish === undefined || b.dish === undefined || a.dish === b.dish)
+  )
+}
+
+/** The key a share is counted under in one add: its meal and dish. */
+function shareKey(share: GroceryMealShare): string {
+  return `${share.mealId}|${share.dish ?? ''}`
 }
 
 /**
