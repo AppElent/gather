@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing Group deletion, account deletion, or any table a Group owns.
-version: 3.14.0
+version: 3.14.1
 status: current
 ---
 
@@ -221,10 +221,10 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   stores nothing) and an admin is asked for a new key. Prices already fetched
   stay. A key saved before APP-1775 records nobody and stays; an admin can
   replace it or choose another provider.
-- **Credentials of accounts deleted earlier** are dropped once by
-  `maintenance:dropOrphanedConnections` ([active migrations](../migrations/README.md)):
-  connections, sources with a secret and recorded price keys whose `users` row
-  is gone, the same way deletion drops them. It cannot recognise a deleted
+- **Accounts deleted earlier left no credentials behind** (APP-1775). A
+  one-off cleanup on 22 Dec 2026 looked for connections, sources with a
+  secret and recorded price keys whose `users` row was gone, and found none
+  on dev or production; it was then removed. It could not recognise a deleted
   person's Home Assistant token on a source another Member edited before
   APP-1754, which moved `connectedByUserId` to the editor.
 - **Leaving goes at once; the rows that name them follow** (APP-881). The

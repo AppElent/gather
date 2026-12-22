@@ -1,11 +1,8 @@
 import type { WithoutSystemFields } from 'convex/server'
 import { v } from 'convex/values'
-import { internal } from './_generated/api'
 import type { Doc, Id, TableNames } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
 import { internalMutation, internalQuery } from './_generated/server'
-import { dropFeedKey } from './energyPrices'
-import { disconnectSource } from './energySources'
 import { recentListItems, recogniseGroceryTitle } from './lib/groceryCategories'
 import {
   findStaple,
@@ -18,7 +15,6 @@ import { syncKitGroup } from './lib/kitReminders'
 import { cancelJob } from './lib/notifications'
 import { pickCanonicalUser } from './lib/sharing'
 import { stableDigest } from './lib/stableDigest'
-import { revokeAfterCommit } from './lib/taskProviders/revoke'
 import { completionsOf } from './lib/taskRepeat'
 import schema from './schema'
 
@@ -377,127 +373,6 @@ export const moveBabyToGroup = internalMutation({
       eventsCarried: events.length,
       eventsRewritten: 0,
     }
-  },
-})
-
-/**
- * Drops the credentials still held for accounts that no longer exist
- * (APP-1775): Todoist and Notion connections (deleted, token revoked), energy
- * sources with a secret (disconnected, as `cascade.dropConnection` does) and
- * price keys whose saver is recorded (forgotten). Before APP-1754 an account's
- * deletion left them all, and before APP-1775 those in Groups the person had
- * already left. An account being deleted (`deletedAt`) still exists: its own
- * purge drops them.
- *
- * One page of one table per call, in the order of `ORPHAN_TABLES`. Dry unless
- * `{ apply: true }`; pass back `next` as `table` and `cursor` until it is
- * null. A second run from the start reports every count zero. The answer is
- * counts per kind: no ids, tokens or names.
- *
- * It cannot see a deleted person's Home Assistant token on a source somebody
- * else edited before APP-1754, which made the editor its `connectedByUserId`,
- * nor a price key saved before APP-1775, which records nobody.
- * **End condition:** the dev and production results are recorded in
- * docs/migrations/README.md; then delete this and its test.
- */
-const ORPHAN_TABLES = [
-  'integrationConnections',
-  'energySources',
-  'energyPriceFeeds',
-] as const
-type OrphanTable = (typeof ORPHAN_TABLES)[number]
-const ORPHAN_BATCH = {
-  integrationConnections: 100,
-  energySources: 100,
-  energyPriceFeeds: 100,
-}
-
-export const dropOrphanedConnections = internalMutation({
-  args: {
-    apply: v.optional(v.boolean()),
-    table: v.optional(v.union(...ORPHAN_TABLES.map((t) => v.literal(t)))),
-    cursor: v.optional(v.union(v.string(), v.null())),
-    // Rows per call, at most the default; tests use a small one to page.
-    batch: v.optional(v.number()),
-  },
-  handler: async (ctx, args) => {
-    const apply = args.apply ?? false
-    const table: OrphanTable = args.table ?? ORPHAN_TABLES[0]
-    const numItems = Math.max(
-      1,
-      Math.min(args.batch ?? ORPHAN_BATCH[table], ORPHAN_BATCH[table]),
-    )
-    const gone = async (userId: Id<'users'> | undefined) =>
-      userId !== undefined && (await ctx.db.get(userId)) === null
-    const orphaned: Record<string, number> = {}
-    const count = (kind: string) => {
-      orphaned[kind] = (orphaned[kind] ?? 0) + 1
-    }
-    const paged = { numItems, cursor: args.cursor ?? null }
-    let page: { isDone: boolean; continueCursor: string; scanned: number }
-
-    if (table === 'integrationConnections') {
-      const result = await ctx.db.query(table).paginate(paged)
-      for (const row of result.page) {
-        if (!(await gone(row.connectedBy))) continue
-        count(row.provider)
-        if (apply) {
-          await ctx.db.delete(row._id)
-          await revokeAfterCommit(ctx, row.provider, row.accessToken)
-        }
-      }
-      page = { ...result, scanned: result.page.length }
-    } else if (table === 'energySources') {
-      const result = await ctx.db.query(table).paginate(paged)
-      for (const row of result.page) {
-        if (!row.secret || !(await gone(row.connectedByUserId))) continue
-        count(row.kind)
-        // Disconnecting reads the scheduled jobs of the last hours, so each
-        // source is a step of its own.
-        if (apply) {
-          await ctx.scheduler.runAfter(
-            0,
-            internal.maintenance.disconnectOrphanedSource,
-            { sourceId: row._id },
-          )
-        }
-      }
-      page = { ...result, scanned: result.page.length }
-    } else {
-      const result = await ctx.db.query(table).paginate(paged)
-      for (const row of result.page) {
-        if (!row.secret || !(await gone(row.keyEnteredByUserId))) continue
-        count('priceKey')
-        if (apply) await dropFeedKey(ctx, row)
-      }
-      page = { ...result, scanned: result.page.length }
-    }
-
-    const following = ORPHAN_TABLES[ORPHAN_TABLES.indexOf(table) + 1]
-    return {
-      apply,
-      table,
-      scanned: page.scanned,
-      orphaned,
-      next: !page.isDone
-        ? { table, cursor: page.continueCursor }
-        : following
-          ? { table: following, cursor: null }
-          : null,
-    }
-  },
-})
-
-/** One source `dropOrphanedConnections` found, checked again when its turn comes. */
-export const disconnectOrphanedSource = internalMutation({
-  args: { sourceId: v.id('energySources') },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const source = await ctx.db.get(args.sourceId)
-    if (!source?.secret) return null
-    if (await ctx.db.get(source.connectedByUserId)) return null
-    await disconnectSource(ctx, source)
-    return null
   },
 })
 
