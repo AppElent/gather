@@ -45,9 +45,9 @@ jobs:
     # only in the production Environment, which deploys from main only, never
     # in repository scope where any branch's workflow could read it.
     environment: production
+    # Secrets go on the steps that use them, not here, so checkout, setup
+    # actions and install scripts cannot read them.
     env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       VITE_SENTRY_ORG: ${{ vars.VITE_SENTRY_ORG }}
       VITE_SENTRY_PROJECT: ${{ vars.VITE_SENTRY_PROJECT }}
       FORCE: ${{ inputs.force && '--force' || '' }}
@@ -60,6 +60,8 @@ jobs:
       # run whose Publish step did not run.
       - name: Check Expo token
         id: token
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then
             echo "::warning::EXPO_TOKEN is not set in the production Environment; no preview update published. Store expo-token in Infisical and run pnpm env:apply production --only github."
@@ -83,12 +85,17 @@ jobs:
       - name: Gate
         id: gate
         if: steps.token.outputs.ok == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: node apps/mobile/scripts/ota-gate.mjs preview "$FORCE"
 
       # The wrapper pairs --channel with --environment (EXPO_PUBLIC_* come from
       # the EAS `preview` environment) and uploads the update's source maps.
       - name: Publish
         if: steps.token.outputs.ok == 'true' && steps.gate.outputs.platforms != ''
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           published=0
           for platform in ${{ steps.gate.outputs.platforms }}; do
@@ -142,9 +149,8 @@ jobs:
     permissions:
       contents: write
     environment: production
+    # Secrets go on the steps that use them, as in publish.
     env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       VITE_SENTRY_ORG: ${{ vars.VITE_SENTRY_ORG }}
       VITE_SENTRY_PROJECT: ${{ vars.VITE_SENTRY_PROJECT }}
     steps:
@@ -163,12 +169,17 @@ jobs:
 
       - name: Gate TV
         id: tv
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           test -n "$EXPO_TOKEN"
           node apps/mobile/scripts/ota-gate.mjs preview --tv
 
       - name: Publish TV
         if: steps.tv.outputs.platforms == 'tvos'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           node apps/mobile/scripts/publish-update.mjs preview --tv --platform ios --non-interactive
           git tag -f ota-preview-tvos
