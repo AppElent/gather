@@ -155,7 +155,9 @@
       "Bash(pnpm ship:production*)",
       "Bash(pnpm run ship:production*)",
       "Bash(pnpm mobile:update:production*)",
-      "Bash(pnpm run mobile:update:production*)"
+      "Bash(pnpm run mobile:update:production*)",
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.claude/settings.json)"
     ]
   }
 }
