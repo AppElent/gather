@@ -326,8 +326,11 @@ async function groupMealShares(
     const label = sourceLabel(share.label)
     kept.push({
       mealId: share.mealId,
-      // The dish the meal holds now, so a swap can tell its shares apart (APP-2021).
-      dish: mealDish(meal),
+      // The dish whose ingredients the sheet showed, so a swap can tell its
+      // shares apart: a sheet still open on the old dish after a swap labels
+      // them with the old dish, not the new one. Without one, the dish the
+      // meal holds now (APP-2021).
+      dish: share.dish !== undefined && isDish(share.dish) ? share.dish : mealDish(meal),
       ...(label ? { label } : {}),
       ...(share.quantity !== undefined
         ? { quantity: roundGroceryQuantity(share.quantity) }
@@ -336,6 +339,11 @@ async function groupMealShares(
     })
   }
   return kept
+}
+
+/** A dish as `mealDish` writes it: `recipe:<id>`, `entry:<id>` or `none`. */
+function isDish(dish: string) {
+  return dish === 'none' || /^(recipe|entry):[a-z0-9]{1,64}$/.test(dish)
 }
 
 function sourceLabel(source: string | undefined) {

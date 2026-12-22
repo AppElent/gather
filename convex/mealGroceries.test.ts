@@ -588,6 +588,28 @@ describe('taking a dinner off asks which groceries go (APP-2021)', () => {
     await expect(t.withIdentity(carol).mutation(api.mealGroceries.takeOff, args)).rejects.toThrow()
   })
 
+  test("a sheet still open on the old dish after a swap labels its groceries with the old dish", async () => {
+    const seeded = await seed()
+    const { as, t, list, wed, thu } = seeded
+    const old = await dishOf(seeded, wed)
+    const curry = await t.run(async (ctx) => (await ctx.db.get(thu))?.recipeId)
+    await as.mutation(api.mealIdeas.choose, {
+      groupSlug: SLUG,
+      date: WED,
+      slot: 'dinner',
+      recipeId: curry,
+      replaceId: wed,
+    })
+    const now = await dishOf(seeded, wed)
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [{ title: 'Kappertjes', topUp: true, meals: [{ mealId: wed, dish: old }] }],
+    })
+    expect((await rows(t, list))[0].mealShares).toEqual([expect.objectContaining({ mealId: wed, dish: old })])
+    expect(await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: wed, dish: now })).toEqual([])
+  })
+
   test('another Group sees nothing', async () => {
     const seeded = await seed()
     await addWeek(seeded)
