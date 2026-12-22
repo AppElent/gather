@@ -391,6 +391,23 @@ describe('shares landing on an item (APP-1990)', () => {
 })
 
 describe('covered lines (APP-1990)', () => {
+  test('two rows of one meal ask together, and asking again adds nothing', () => {
+    const egg = { id: 'e', title: 'Eieren', quantity: 1, done: false }
+    const rows = [
+      { title: 'Eieren', quantity: 2, topUp: true, meals: [{ mealId: 'a', quantity: 2 }] },
+      { title: 'Eieren', quantity: 4, topUp: true, meals: [{ mealId: 'a', quantity: 4 }] },
+    ]
+    expect(planGroceryAdds([egg], rows)).toEqual([
+      { kind: 'merge', into: 'e', from: { quantity: 1 }, to: { quantity: 3 } },
+      { kind: 'merge', into: 'e', from: { quantity: 3 }, to: { quantity: 7 } },
+    ])
+    const after = { ...egg, quantity: 7, meals: [{ mealId: 'a', quantity: 6 }] }
+    expect(planGroceryAdds([after], rows).map((plan) => plan.kind)).toEqual([
+      'covered',
+      'covered',
+    ])
+  })
+
   test('a covered line keeps the share a meal has, and records only new meals', () => {
     const [plan] = planGroceryAdds(
       [

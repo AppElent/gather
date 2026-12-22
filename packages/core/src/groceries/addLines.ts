@@ -311,8 +311,9 @@ export function planGroceryAdds(
       key: groceryKey(item.title),
       listed: true,
       need: 0,
+      asked: new Map(),
       ...amountOf(item),
-      ...(item.meals ? { meals: [...item.meals] } : {}),
+      ...(item.meals ? { meals: [...item.meals], before: item.meals } : {}),
     }))
   return lines.map((line, index): GroceryAddPlan => {
     const key = groceryKey(line.title)
@@ -330,6 +331,7 @@ export function planGroceryAdds(
       key,
       listed: false,
       need: 0,
+      asked: new Map(),
       ...amountOf(line),
       ...(line.meals ? { meals: [...line.meals] } : {}),
     })
@@ -347,6 +349,18 @@ interface OpenItem extends GroceryAmount {
   need: number
   /** The meals that put some of it on the list, as this add leaves them. */
   meals?: GroceryMealShare[]
+  /** Its meal shares from before this add. */
+  before?: readonly GroceryMealShare[]
+  /** What this add's top-up lines asked per set of meals, in its unit. */
+  asked: Map<string, { amount: number; shares: GroceryMealShare[] }>
+}
+
+/** One meal's shares from several rows of the same add, added up per meal. */
+function combineShares(
+  earlier: readonly GroceryMealShare[],
+  incoming: readonly GroceryMealShare[],
+): GroceryMealShare[] {
+  return mergeMealShares(earlier, incoming, 'add') ?? [...incoming]
 }
 
 function amountOf(amount: GroceryAmount): GroceryAmount {
@@ -375,22 +389,31 @@ function topUpPlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null 
   const asked = amountIn(item.unit, line)
   if (asked === null) return null
   if (line.meals && line.meals.length > 0) {
-    // Only what these meals already put on the item covers them: the rest of
-    // its amount is another week's, or typed by hand, and stays as it is.
+    // Only what these meals already put on the item before this add covers
+    // them: the rest of its amount is another week's, or typed by hand, and
+    // stays as it is. Rows of this add for the same meals ask together, so
+    // a recipe naming eggs twice asks for both.
     const ids = new Set(line.meals.map((meal) => meal.mealId))
     const theirs = sharesIn(
       item.unit,
-      (item.meals ?? []).filter((meal) => ids.has(meal.mealId)),
+      (item.before ?? []).filter((meal) => ids.has(meal.mealId)),
     )
     if (theirs !== null) {
-      const extra = roundGroceryQuantity(asked - theirs)
+      const key = [...ids].sort().join(' ')
+      const earlier = item.asked.get(key)
+      const total = roundGroceryQuantity((earlier?.amount ?? 0) + asked)
+      const shares = earlier ? combineShares(earlier.shares, line.meals) : [...line.meals]
+      item.asked.set(key, { amount: total, shares })
+      const grown = Math.max(0, roundGroceryQuantity((earlier?.amount ?? 0) - theirs))
+      const extra = roundGroceryQuantity(Math.max(0, total - theirs) - grown)
       if (!(extra > 0)) {
         // Covered: only meals new to the item are recorded; a share it has
         // stays, so asking for less never leaves an amount nobody wants.
-        item.meals = sharesOnto(item.meals, newShares(item.meals, line.meals), 'add')
+        if (total > theirs) item.meals = sharesOnto(item.meals, shares, 'replace')
+        else item.meals = sharesOnto(item.meals, newShares(item.meals, shares), 'add')
         return { kind: 'covered', by: item.id, have }
       }
-      item.meals = sharesOnto(item.meals, line.meals, 'replace')
+      item.meals = sharesOnto(item.meals, shares, 'replace')
       const quantity = Math.min(
         roundGroceryQuantity((item.quantity ?? 1) + extra),
         GROCERY_QUANTITY_MAX,

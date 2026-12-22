@@ -17,6 +17,7 @@ import {
   groceryLineText,
   isGroceryQuantity,
   mealSharesNote,
+  mergeMealShares,
   newShares,
   pendingItemId,
   planGroceryAdds,
@@ -237,8 +238,25 @@ export const add = mutation({
     let added = 0
     let merged = 0
     let covered = 0
+    // Top-up rows of this add for the same item and meals ask together, as
+    // in the plan: a recipe naming eggs twice records both rows' eggs.
+    const asked = new Map<string, MealShare[]>()
     for (const [index, plan] of plans.entries()) {
-      const line = lines[index]
+      const row = lines[index]
+      const target = plan.kind === 'covered' ? plan.by : plan.kind === 'merge' ? plan.into : null
+      const askedKey =
+        row.topUp && row.meals?.length && target
+          ? `${target}|${row.meals.map((meal) => meal.mealId).sort().join(' ')}`
+          : null
+      const earlier = askedKey ? asked.get(askedKey) : undefined
+      const line =
+        earlier && row.meals
+          ? {
+              ...row,
+              meals: (mergeMealShares(earlier, row.meals, 'add') ?? row.meals) as MealShare[],
+            }
+          : row
+      if (askedKey && line.meals) asked.set(askedKey, line.meals)
       const note = line.source ?? source
       if (plan.kind === 'covered') {
         covered++
