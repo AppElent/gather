@@ -2,7 +2,7 @@
 type: standard
 kind: capability
 description: Read when enabling or changing Dependabot, or reviewing automated dependency PRs.
-version: 5.0.1
+version: 5.1.0
 applies_to: [web, mobile, backend]
 ---
 
@@ -20,7 +20,7 @@ Dependabot delivers security fixes and routine bumps as small, reviewable PRs; a
 - List peer-linked packages by exact name in one group before the dependency-type groups. Dependabot compares match specificity and can prefer a production or development group over an earlier wildcard match. Exact names outrank both fallbacks, keeping a plugin and its host together. Ignore rules still apply.
 - In a pnpm workspace, the npm ecosystem entry uses only the workspace root (`directory: "/"`). The root job reads the `packages:` globs in `pnpm-workspace.yaml` and updates every member package. Entries for member directories (`/apps/mobile`, `/packages/core`) fail with `misconfigured_tooling`, so those packages get no updates, security fixes included (AppElent/golf-app#36, APP-21).
 - `cooldown.default-days` is at least the pnpm `minimumReleaseAge` (in days); otherwise proposed lockfiles fail frozen installs.
-- Workflows and composite actions pin every action from another repository to its full 40-character commit SHA, with the exact version in a trailing comment: `uses: actions/checkout@<sha> # v5.1.0`. A tag can be moved to other code; a SHA cannot. Dependabot's `github-actions` entry reads the comment and updates SHA and comment together. Local actions (`uses: ./.github/actions/setup`) need no pin.
+- Workflows and composite actions pin every action from another repository to its full 40-character commit SHA, with the exact version in a trailing comment: `uses: actions/checkout@<sha> # v7.0.1`. A tag can be moved to other code; a SHA cannot. Dependabot's `github-actions` entry reads the comment and updates SHA and comment together. Local actions (`uses: ./.github/actions/setup`) need no pin.
 - The `github-actions` entry lists every directory that holds a composite action next to `/` (`directories: ["/", "/.github/actions/*"]`); `/` alone covers only `.github/workflows`.
 - Workflows that need Actions secrets skip Dependabot PRs (`github.event.pull_request.user.login != 'dependabot[bot]'`), or the needed values are added as Dependabot secrets. Never switch to `pull_request_target` to supply them.
 - **Default:** a workflow labels each Dependabot PR with its blast radius. Copy the [labeler template](dependency-updates/templates/dependabot-blast-radius.yml) unchanged; it holds nothing app-specific.
@@ -33,7 +33,7 @@ Dependabot delivers security fixes and routine bumps as small, reviewable PRs; a
   - The workflow creates no labels and fails when one is missing; create them with Implementation step 3.
   - The job runs only for `dependabot[bot]` PRs (by author, so a person's push still relabels), on a plain `pull_request` trigger, with `contents: read` and `pull-requests: write`.
 - **Default:** weekly npm updates grouped by dependency type and minor/patch, at most 5 open PRs; monthly grouped GitHub Actions updates.
-- **Default:** merge a patch-only PR (`blast-radius:low`: every update a patch, nothing under `.github/`) on green CI, without a changelog review. Merge every other Dependabot PR by hand after CI passes and the changelog is reviewed. Auto-merge, if adopted, covers only `blast-radius:low` PRs, behind required checks; a minor update, a dev dependency's included, is `blast-radius:med` and never auto-merges.
+- **Default:** merge a patch-only PR (`blast-radius:low`: every update a patch, nothing under `.github/`) on green CI, without a changelog review. For every other Dependabot PR an agent reads the changelog and merges once CI passes; it files an issue when the update needs code changes. Auto-merge, if adopted, covers only `blast-radius:low` PRs, behind required checks; a minor update, a dev dependency's included, is `blast-radius:med` and never auto-merges.
 
 ## Implementation
 
@@ -49,7 +49,7 @@ Dependabot delivers security fixes and routine bumps as small, reviewable PRs; a
    create() { grep -qx "$1" <<<"$existing" || gh label create "$1" --color "$2" --description "$3"; }
    create blast-radius:low 0e8a16 "Copy, styling, small fixes, tests, docs. Green CI and self-check"
    create blast-radius:med fbca04 "Features, UI flows, shared behaviour, new dependencies. One code review"
-   create blast-radius:high b60205 "Schema, migrations, deletes, auth, payments, secrets, CI/deploy, major upgrades. Eric merges"
+   create blast-radius:high b60205 "Schema, migrations, auth, payments, secrets, CI/deploy, major upgrades. One review, rollback noted"
    ```
 
 4. Note the Dependabot setup in the project's dependency-upgrade runbook.
