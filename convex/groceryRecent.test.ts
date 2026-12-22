@@ -3,12 +3,11 @@ import { describe, expect, test } from 'vitest'
 import {
   alice,
   bob,
-  runMigration,
   seedGroup,
   seedMember,
   testConvex,
 } from '../test/convexHarness'
-import { api, internal } from './_generated/api'
+import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { GROCERY_HISTORY_WINDOW } from './lib/groceryCategories'
 import { RECENT_GROCERIES_LIMIT } from './tasks'
@@ -86,7 +85,7 @@ async function checked(
   { t, userId }: Seeded,
   listId: Id<'taskLists'>,
   title: string,
-  doneAt: number | undefined,
+  doneAt: number,
   extra: { quantity?: number; unit?: 'pak'; category?: 'dairy' } = {},
 ) {
   return await t.run((ctx) =>
@@ -96,7 +95,7 @@ async function checked(
       done: true,
       doneAt,
       createdBy: userId,
-      order: doneAt ?? 0,
+      order: doneAt,
       ...extra,
     }),
   )
@@ -151,8 +150,6 @@ describe('Recent', () => {
     await checked(s, s.market, 'Melk', 50)
     await checked(s, s.market, 'appels', 300)
     await checked(s, s.chores, 'stofzuigen', 400)
-    // Checked before doneAt existed: after every stamped item.
-    await checked(s, s.groceries, 'kaas', undefined)
     // Open with a stale stamp (a write that forgot to clear it): not checked.
     await s.t.run(async (ctx) => {
       await ctx.db.insert('tasks', {
@@ -167,7 +164,7 @@ describe('Recent', () => {
     const recent = await s.as.query(api.tasks.recentGroceries, {
       groupSlug: SLUG,
     })
-    expect(recent.map((row) => row.title)).toEqual(['appels', 'melk', 'kaas'])
+    expect(recent.map((row) => row.title)).toEqual(['appels', 'melk'])
     expect(recent.slice(0, 2).map((row) => row.doneAt)).toEqual([300, 100])
     expect(recent[1]).toMatchObject({
       listId: s.groceries,
@@ -175,27 +172,6 @@ describe('Recent', () => {
       unit: 'pak',
       category: 'dairy',
     })
-  })
-
-  test('items checked before doneAt: newest added first, after stamped ones, open ones left out', async () => {
-    const s = await seed()
-    await checked(s, s.groceries, 'oud brood', undefined)
-    await checked(s, s.groceries, 'oude kaas', undefined)
-    // A stamped check of the same name wins over the old one.
-    await checked(s, s.groceries, 'oud brood', 10)
-    await s.as.mutation(api.tasks.add, {
-      groupSlug: SLUG,
-      listId: s.groceries,
-      title: 'appels',
-    })
-    const recent = await s.as.query(api.tasks.recentGroceries, {
-      groupSlug: SLUG,
-    })
-    expect(recent.map((row) => [row.title, row.doneAt === 10])).toEqual([
-      ['oud brood', true],
-      ['oude kaas', false],
-    ])
-    expect(recent[1]?.doneAt).toEqual(expect.any(Number))
   })
 
   test('holds at most the limit', async () => {
@@ -233,77 +209,6 @@ describe('Recent', () => {
         groupSlug: SLUG,
       }),
     ).rejects.toThrow()
-  })
-})
-
-describe('backfillDoneAt (APP-445)', () => {
-  /** Every task's stamp, in insertion order. */
-  const rows = ({ t }: Seeded) =>
-    t.run((ctx) => ctx.db.query('tasks').collect())
-
-  test('stamps checked items from when they were added, and nothing the second time', async () => {
-    const s = await seed()
-    await checked(s, s.groceries, 'oude kaas', undefined)
-    await checked(s, s.chores, 'oud klusje', undefined)
-    const stamped = await checked(s, s.groceries, 'melk', 100)
-    const open = await s.as.mutation(api.tasks.add, {
-      groupSlug: SLUG,
-      listId: s.groceries,
-      title: 'appels',
-    })
-    const before = await rows(s)
-    expect(before.find((row) => row.title === 'oude kaas')?.doneAt).toBeUndefined()
-
-    await runMigration(s.t, internal.migrations.backfillDoneAt)
-    const once = await rows(s)
-    for (const row of once.filter((row) => row.title.startsWith('oud')))
-      expect(row.doneAt).toBe(row._creationTime)
-    expect(once.find((row) => row._id === stamped)?.doneAt).toBe(100)
-    expect(once.find((row) => row._id === open)?.doneAt).toBeUndefined()
-
-    await runMigration(s.t, internal.migrations.backfillDoneAt)
-    expect(await rows(s)).toEqual(once)
-  })
-
-  test('Recent and the habits answer the same before and after', async () => {
-    const s = await seed()
-    // Checked before doneAt existed, so added before any stamp was written.
-    await checked(s, s.groceries, 'oud brood', undefined)
-    await checked(s, s.groceries, 'oude kaas', undefined)
-    await checked(s, s.market, 'oude appels', undefined)
-    const after = Date.now() + 1000
-    await checked(s, s.groceries, 'oud brood', after)
-    await checked(s, s.market, 'melk', after + 1)
-    await s.as.mutation(api.tasks.add, {
-      groupSlug: SLUG,
-      listId: s.groceries,
-      title: 'kaas',
-    })
-    const read = async () => ({
-      recent: await s.as.query(api.tasks.recentGroceries, { groupSlug: SLUG }),
-      habits: await s.as.query(api.tasks.groceryHabits, {
-        groupSlug: SLUG,
-        listId: s.groceries,
-      }),
-    })
-    const before = await read()
-    expect(before.recent.map((row) => row.title)).toEqual([
-      'melk',
-      'oud brood',
-      'oude appels',
-      'oude kaas',
-    ])
-    await runMigration(s.t, internal.migrations.backfillDoneAt)
-    expect(await read()).toEqual(before)
-  })
-
-  test('resumes batch by batch', async () => {
-    const s = await seed()
-    for (const title of ['a', 'b', 'c'])
-      await checked(s, s.groceries, `oud ${title}`, undefined)
-    expect(await runMigration(s.t, internal.migrations.backfillDoneAt, 2)).toBe(3)
-    for (const row of await rows(s))
-      expect(row.doneAt).toBe(row._creationTime)
   })
 })
 

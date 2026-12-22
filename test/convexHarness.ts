@@ -44,7 +44,7 @@ export function testConvexWithLimits() {
  */
 export async function runMigration(
   t: ReturnType<typeof testConvex>,
-  migration: typeof internal.migrations.backfillDoneAt,
+  migration: typeof internal.migrations.migrateSplitScenarios,
   batchSize?: number,
 ) {
   let cursor: string | null = null

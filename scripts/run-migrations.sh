@@ -47,7 +47,7 @@ counts() {
     ! jq -es 'length == 1 and (.[0] | type == "array" and all(.[];
       (.migration | type == "string") and (.count | type == "string") and
       (.value | type == "number")))' "$file" > /dev/null 2>&1; then
-    echo "::warning::Could not read migrations:report. Run this workflow again for the newest commit on main before the next daily prune; if it fails again it reads too much for one query, and its counts come from the hand steps in docs/migrations/README.md." | tee -a "$GITHUB_STEP_SUMMARY"
+    echo "::warning::Could not read migrations:report. Run this workflow again for the newest commit on main; if it fails again it reads too much for one query." | tee -a "$GITHUB_STEP_SUMMARY"
     return 0
   fi
   if jq -e 'length > 0' "$file" > /dev/null; then
