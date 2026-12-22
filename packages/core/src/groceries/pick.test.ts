@@ -365,6 +365,27 @@ describe('running the same week again (APP-1990)', () => {
     expect(again.rows[0]).toMatchObject({ on: false, meta: { kind: 'covered' } })
     expect(again.lines).toEqual([])
   })
+
+  it('counts a covered row left off toward a later row of the same meal', () => {
+    const row = (key: string, quantity: number): SourceLine => ({
+      ...line(key, 'Eieren', quantity),
+      servings: undefined,
+      topUp: true,
+      meals: [{ mealId: 'a', quantity }],
+    })
+    const pick = pickRows({
+      lines: [row('0', 2), row('1', 4)],
+      items: [
+        { id: 'x', title: 'Eieren', quantity: 4, done: false, meals: [{ mealId: 'a', quantity: 4 }] },
+      ],
+      ticks: {},
+    })
+    expect(pick.rows[0]).toMatchObject({ on: false, meta: { kind: 'covered' } })
+    expect(pick.rows[1]).toMatchObject({ on: true })
+    expect(pick.lines).toHaveLength(1)
+    expect(pick.lines[0]).toMatchObject({ quantity: 4 })
+    expect(pick.send.map((sent) => sent.quantity)).toEqual([2, 4])
+  })
 })
 
 describe('a share too small to show (APP-1990)', () => {

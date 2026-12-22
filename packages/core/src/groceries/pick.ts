@@ -290,13 +290,25 @@ export function pickRows(input: PickInput): {
       row.line.topUp === true && !(deliberate && covered.has(row.line.key))
     return { ...row, on, topUp }
   })
-  const adding = withTicks.filter(
-    (row) =>
-      row.on && (row.line.read.kind !== 'reading' || input.readingAsText),
+  const isAdding = (row: (typeof withTicks)[number]) =>
+    row.on && (row.line.read.kind !== 'reading' || input.readingAsText)
+  // A covered top-up row left off still tells the list which meals want the
+  // item (APP-1990), so taking another meal off does not take it away; and
+  // what it asks counts toward that meal's need, in the rows' order, so a
+  // later row of the same meal adds only what the two together lack.
+  const sharing = (row: (typeof withTicks)[number]) =>
+    !row.on &&
+    !row.stocked &&
+    covered.has(row.line.key) &&
+    (row.line.meals?.length ?? 0) > 0
+  const planned = withTicks.filter((row) => isAdding(row) || sharing(row))
+  const plannedLines = planned.map((row) =>
+    toLine(row, isAdding(row) ? row.topUp : true),
   )
-  const lines = adding.map((row) => toLine(row, row.topUp))
-  const plans = planGroceryAdds(input.items, lines)
-  const planOf = new Map(adding.map((row, index) => [row.line.key, plans[index]]))
+  const plans = planGroceryAdds(input.items, plannedLines)
+  const planOf = new Map(
+    planned.flatMap((row, index) => (isAdding(row) ? [[row.line.key, plans[index]] as const] : [])),
+  )
 
   const rows = withTicks.map(
     ({ line, title, amount, stocked, on, topUp }): PickRow => {
@@ -328,23 +340,19 @@ export function pickRows(input: PickInput): {
       }
     },
   )
-  const counted = lines.filter((_, index) => plans[index].kind !== 'covered')
-  // A covered top-up row left off still tells the list which meals want the
-  // item (APP-1990), so taking another meal off does not take it away.
-  const shares = withTicks
-    .filter(
-      (row) =>
-        !row.on &&
-        !row.stocked &&
-        covered.has(row.line.key) &&
-        (row.line.meals?.length ?? 0) > 0,
-    )
-    .map((row) => toLine(row, true))
+  const counted = plannedLines.filter(
+    (_, index) => isAdding(planned[index]) && plans[index].kind !== 'covered',
+  )
+  // What the button sends, in the rows' order: the counted lines, and the
+  // covered rows that carry meals.
+  const send = plannedLines.filter(
+    (_, index) => plans[index].kind !== 'covered' || sharing(planned[index]),
+  )
   return {
     rows,
     // A covered line changes nothing on the list: it is not counted.
     lines: counted,
-    send: [...counted, ...shares],
+    send,
     reading:
       !input.readingAsText &&
       input.lines.some(
