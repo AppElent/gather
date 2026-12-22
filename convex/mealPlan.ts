@@ -333,12 +333,16 @@ export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
       if (existing) {
         // Another dish in its place: what the old one put on the grocery
         // list and nobody bought yet comes off (APP-1990).
-        if (
+        const swapped =
           existing.recipeId !== fields.recipeId ||
           existing.mealEntryId !== fields.mealEntryId
-        )
-          await takeMealGroceries(ctx, group, existing._id)
+            ? await takeMealGroceries(ctx, group, existing._id)
+            : null
         await ctx.db.patch(existing._id, {
+          // Kept for Undo of this swap; a later swap keeps only its own.
+          ...(swapped
+            ? { swappedGroceries: swapped.length ? swapped : undefined }
+            : {}),
           ...fields,
           ...(replaced ? {} : { slot: args.slot }),
           ...(servings !== undefined ? { servings } : {}),

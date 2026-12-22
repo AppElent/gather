@@ -17,6 +17,7 @@ import {
   groceryLineText,
   isGroceryQuantity,
   mealSharesNote,
+  newShares,
   pendingItemId,
   planGroceryAdds,
   roundGroceryQuantity,
@@ -246,8 +247,13 @@ export const add = mutation({
         const task = line.meals?.length
           ? await ctx.db.get(inserted.get(plan.by) ?? (plan.by as Id<'tasks'>))
           : null
-        if (task)
-          await ctx.db.patch(task._id, sharesPatch(task, line, undefined))
+        // Only meals new to the item: a share it has stays as it is, so a
+        // covered row asking for less never leaves an amount nobody wants.
+        const fresh = task
+          ? (newShares(task.mealShares, line.meals) as MealShare[])
+          : []
+        if (task && fresh.length)
+          await ctx.db.patch(task._id, sharesPatch(task, { ...line, meals: fresh }, undefined))
         continue
       }
       if (plan.kind === 'merge') {

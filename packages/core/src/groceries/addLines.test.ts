@@ -461,3 +461,42 @@ describe('shares landing on an item (APP-1990)', () => {
     ).toMatchObject({ kind: 'keep', amount: {}, meals: [{ mealId: 'a' }] })
   })
 })
+
+describe('amounts the person typed (APP-1990)', () => {
+  test('an amountless meal never takes an amount with it', () => {
+    expect(
+      withoutMeal(
+        { id: 'x', title: 'Ui', quantity: 2, done: false, meals: [{ mealId: 'b' }] },
+        'b',
+      ),
+    ).toMatchObject({ kind: 'keep', amount: { quantity: 2 }, meals: [] })
+    expect(
+      withoutMeal({ id: 'x', title: 'Ui', done: false, meals: [{ mealId: 'b' }] }, 'b')?.kind,
+    ).toBe('delete')
+  })
+
+  test('a covered line keeps the share a meal has, and records only new meals', () => {
+    const [plan] = planGroceryAdds(
+      [
+        {
+          id: 'x',
+          title: 'Spaghetti',
+          quantity: 300,
+          unit: 'g',
+          done: false,
+          meals: [{ mealId: 'wed', quantity: 300, unit: 'g' }],
+        },
+      ],
+      [
+        {
+          title: 'Spaghetti',
+          quantity: 150,
+          unit: 'g',
+          topUp: true,
+          meals: [{ mealId: 'wed', quantity: 150, unit: 'g' }],
+        },
+      ],
+    )
+    expect(plan.kind).toBe('covered')
+  })
+})

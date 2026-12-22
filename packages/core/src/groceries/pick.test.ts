@@ -269,7 +269,7 @@ describe('meal shares (APP-1990)', () => {
     ])
   })
 
-  it('names the meals without an amount when the retyped measure does not add up', () => {
+  it('splits a retyped measure that does not add up as the meals split the original', () => {
     const { lines } = pickRows({
       lines: withEdits(
         [
@@ -283,7 +283,45 @@ describe('meal shares (APP-1990)', () => {
       items: [],
       ticks: {},
     })
-    expect(lines[0].meals).toEqual([{ mealId: 'a' }, { mealId: 'b' }])
+    expect(lines[0].meals).toEqual([
+      { mealId: 'a', quantity: 1, unit: 'blik' },
+      { mealId: 'b', quantity: 1, unit: 'blik' },
+    ])
+  })
+
+  it('lets the shares add up exactly to a retyped amount', () => {
+    const { lines } = pickRows({
+      lines: withEdits(
+        [
+          mealLine(line('0', 'Ui', 3), [
+            { mealId: 'a', quantity: 1 },
+            { mealId: 'b', quantity: 1 },
+            { mealId: 'c', quantity: 1 },
+          ]),
+        ],
+        { '0': editedRead('1 ui') },
+      ),
+      items: [],
+      ticks: {},
+    })
+    const shares = lines[0].meals ?? []
+    expect(shares.reduce((sum, share) => sum + (share.quantity ?? 0), 0)).toBeCloseTo(1, 9)
+    // The same sheet again is covered.
+    const again = pickRows({
+      lines: withEdits(
+        [
+          mealLine(line('0', 'Ui', 3), [
+            { mealId: 'a', quantity: 1 },
+            { mealId: 'b', quantity: 1 },
+            { mealId: 'c', quantity: 1 },
+          ]),
+        ],
+        { '0': editedRead('1 ui') },
+      ),
+      items: [{ id: 'x', title: 'Ui', quantity: 1, done: false, meals: shares }],
+      ticks: {},
+    })
+    expect(again.lines).toEqual([])
   })
 
   it('sends a covered row left off, so the list knows which meals want it', () => {

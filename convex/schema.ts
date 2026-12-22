@@ -47,6 +47,7 @@ import {
   groceryMealShareValidator,
   groceryRetailerValidator,
   groceryUnitValidator,
+  takenGroceryValidator,
 } from './lib/groceryFields'
 import { groupRoleValidator } from './lib/groupAccess'
 import { mealSlotValidator, weekPlanWishValidator } from './lib/kitchen'
@@ -622,6 +623,9 @@ export default defineSchema({
     note: v.optional(v.string()),
     // Absent: the Group's default eaters for that evening.
     eaterIds: v.optional(v.array(v.id('users'))),
+    // What the last swap took off the grocery list for the dish before
+    // (APP-1990), so Undo of that swap (`mealIdeas.unchoose`) puts it back.
+    swappedGroceries: v.optional(v.array(takenGroceryValidator)),
   })
     .index('by_group', ['groupId'])
     .index('by_group_date', ['groupId', 'date']),

@@ -14,39 +14,19 @@ import {
   roundGroceryQuantity,
   withoutMeal,
 } from '@gather/core/groceries'
-import { type Infer, v } from 'convex/values'
+import type { Infer } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx } from '../_generated/server'
 import { isGroceryList } from './groceryCategories'
 import {
-  groceryAisleValidator,
-  groceryMealShareValidator,
-  groceryUnitValidator,
+  type groceryMealShareValidator,
+  takenGroceryValidator,
 } from './groceryFields'
 import { deleteSubtasks } from './subtasks'
 import { cancelSend } from './taskReminders'
 import { purgeCompletionsOfTask } from './taskRepeat'
 
-/** What taking a meal off the plan took off one grocery item, for Undo. */
-export const takenGroceryValidator = v.object({
-  taskId: v.id('tasks'),
-  listId: v.id('taskLists'),
-  title: v.string(),
-  category: v.optional(groceryAisleValidator),
-  /** What came off the item's amount: Undo adds it back. */
-  quantity: v.optional(v.number()),
-  unit: v.optional(groceryUnitValidator),
-  label: v.optional(v.string()),
-  /** The meal's share, when it differs from what came off. */
-  share: v.optional(
-    v.object({
-      quantity: v.optional(v.number()),
-      unit: v.optional(groceryUnitValidator),
-    }),
-  ),
-  /** The person's own note on an item that went. */
-  notes: v.optional(v.string()),
-})
+export { takenGroceryValidator }
 export type TakenGrocery = Infer<typeof takenGroceryValidator>
 
 /** At most what one Undo puts back: a week's lines, with room. */
@@ -162,6 +142,9 @@ function amountTaken(
   task: Doc<'tasks'>,
   after: { quantity?: number; unit?: MealShare['unit'] },
 ) {
+  // Left without an amount: all of it came off.
+  if (after.quantity === undefined && after.unit === undefined)
+    return amountOf(task)
   const before = task.quantity ?? 1
   const left = after.quantity ?? 1
   const lost = roundGroceryQuantity(before - left)
@@ -204,7 +187,10 @@ export async function putMealGroceriesBack(
         ...(task.mealShares ?? []).filter((each) => each.mealId !== mealId),
         share,
       ]
-      const amount = measured ? addGroceryAmounts(task, off) : null
+      // An item left without an amount was this meal's amount and nothing
+      // more: it gets that amount back, not one more of it.
+      const amountless = task.quantity === undefined && task.unit === undefined
+      const amount = !measured ? null : amountless ? off : addGroceryAmounts(task, off)
       await ctx.db.patch(task._id, {
         ...(amount ? { quantity: amount.quantity, unit: amount.unit } : {}),
         mealShares,

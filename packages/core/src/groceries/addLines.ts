@@ -384,8 +384,13 @@ function topUpPlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null 
     )
     if (theirs !== null) {
       const extra = roundGroceryQuantity(asked - theirs)
+      if (!(extra > 0)) {
+        // Covered: only meals new to the item are recorded; a share it has
+        // stays, so asking for less never leaves an amount nobody wants.
+        item.meals = sharesOnto(item.meals, newShares(item.meals, line.meals), 'add')
+        return { kind: 'covered', by: item.id, have }
+      }
       item.meals = sharesOnto(item.meals, line.meals, 'replace')
-      if (!(extra > 0)) return { kind: 'covered', by: item.id, have }
       const quantity = Math.min(
         roundGroceryQuantity((item.quantity ?? 1) + extra),
         GROCERY_QUANTITY_MAX,
@@ -485,6 +490,15 @@ export function sharesOnto(
   return mergeMealShares(existing, incoming, mode)
 }
 
+/** The shares in `incoming` for meals `existing` has no share of yet. */
+export function newShares(
+  existing: readonly GroceryMealShare[] | undefined,
+  incoming: readonly GroceryMealShare[] | undefined,
+): GroceryMealShare[] {
+  const have = new Set((existing ?? []).map((share) => share.mealId))
+  return (incoming ?? []).filter((share) => !have.has(share.mealId))
+}
+
 /** What taking one meal off the plan does to an item on the list. */
 export type GroceryMealRemoval =
   /** Only that meal wanted it: the item goes. */
@@ -515,7 +529,10 @@ export function withoutMeal(
   if (taken === null) return { kind: 'keep', share, amount, meals }
   const left = roundGroceryQuantity((item.quantity ?? 1) - taken)
   const measured = share.quantity !== undefined || share.unit !== undefined
-  if (meals.length === 0 && (!measured || !(left > 0)))
+  // A share without an amount owns the item only while the item has none:
+  // an amount on it was typed by the person, or is what other meals left.
+  const amountless = item.quantity === undefined && item.unit === undefined
+  if (meals.length === 0 && (measured ? !(left > 0) : amountless))
     return { kind: 'delete', share }
   if (!measured) return { kind: 'keep', share, amount, meals }
   // Never below what the other meals still ask for.
