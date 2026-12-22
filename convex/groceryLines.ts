@@ -17,16 +17,13 @@ import {
   groceryLineText,
   isGroceryQuantity,
   mealSharesNote,
-  mergeMealShares,
-  newShares,
   pendingItemId,
-  planGroceryAdds,
+  planGroceryAddsWithShares,
   roundGroceryQuantity,
-  sharesOnto,
 } from '@gather/core/groceries'
 import { ConvexError, type Infer, v } from 'convex/values'
 import { internal } from './_generated/api'
-import type { Doc, Id } from './_generated/dataModel'
+import type { Id } from './_generated/dataModel'
 import {
   action,
   type MutationCtx,
@@ -215,7 +212,7 @@ export const add = mutation({
       .query('tasks')
       .withIndex('by_list', (q) => q.eq('listId', args.listId))
       .collect()
-    const plans = planGroceryAdds(
+    const { plans, shares } = planGroceryAddsWithShares(
       items.map((item) => ({
         id: item._id,
         title: item.title,
@@ -238,45 +235,11 @@ export const add = mutation({
     let added = 0
     let merged = 0
     let covered = 0
-    // Top-up rows of this add for the same item and meals ask together, as
-    // in the plan: a recipe naming eggs twice records both rows' eggs.
-    const asked = new Map<string, MealShare[]>()
     for (const [index, plan] of plans.entries()) {
-      const row = lines[index]
-      const target =
-        plan.kind === 'covered'
-          ? plan.by
-          : plan.kind === 'merge'
-            ? plan.into
-            : pendingItemId(index)
-      const askedKey =
-        row.topUp && row.meals?.length && target
-          ? `${target}|${row.meals.map((meal) => meal.mealId).sort().join(' ')}`
-          : null
-      const earlier = askedKey ? asked.get(askedKey) : undefined
-      const line =
-        earlier && row.meals
-          ? {
-              ...row,
-              meals: (mergeMealShares(earlier, row.meals, 'add') ?? row.meals) as MealShare[],
-            }
-          : row
-      if (askedKey && line.meals) asked.set(askedKey, line.meals)
+      const line = lines[index]
       const note = line.source ?? source
       if (plan.kind === 'covered') {
         covered++
-        // These meals' shares say how much they want now, even when the list
-        // already had it.
-        const task = line.meals?.length
-          ? await ctx.db.get(inserted.get(plan.by) ?? (plan.by as Id<'tasks'>))
-          : null
-        // Only meals new to the item: a share it has stays as it is, so a
-        // covered row asking for less never leaves an amount nobody wants.
-        const fresh = task
-          ? (newShares(task.mealShares, line.meals) as MealShare[])
-          : []
-        if (task && fresh.length)
-          await ctx.db.patch(task._id, sharesPatch(task, { ...line, meals: fresh }, undefined))
         continue
       }
       if (plan.kind === 'merge') {
@@ -286,7 +249,8 @@ export const add = mutation({
         await ctx.db.patch(taskId, {
           quantity: plan.to.quantity,
           unit: plan.to.unit,
-          ...sharesPatch(task, line, note),
+          // The item and its note stay the person's when no meal asked.
+          ...(!line.meals?.length && note && !task.notes ? { notes: note } : {}),
           // An amount no meal asked for: the item is partly the person's.
           ...(task.mealMade && !line.meals?.length ? { mealMade: undefined } : {}),
         })
@@ -299,6 +263,8 @@ export const add = mutation({
         groceryLineText(line.title, line.quantity, line.unit),
         recent,
       )
+      const meals = shares.get(pendingItemId(index)) as MealShare[] | undefined
+      const notes = mealSharesNote(meals) ?? note
       const taskId = await ctx.db.insert('tasks', {
         listId: args.listId,
         title: line.title,
@@ -308,14 +274,27 @@ export const add = mutation({
         category: grocery.aisle,
         ...(line.quantity !== undefined ? { quantity: line.quantity } : {}),
         ...(line.unit !== undefined ? { unit: line.unit } : {}),
-        ...(line.meals?.length ? { mealShares: line.meals, mealMade: true } : {}),
-        ...((mealSharesNote(line.meals) ?? note)
-          ? { notes: mealSharesNote(line.meals) ?? note }
-          : {}),
+        ...(meals?.length ? { mealShares: meals, mealMade: true } : {}),
+        ...(notes ? { notes } : {}),
       })
       await askAiOnce(ctx, group._id, grocery, taskId)
       inserted.set(pendingItemId(index), taskId)
       added++
+    }
+    // What each item's meals want now, rows of the same meal added up
+    // (APP-1990). An item that carries its meals' note gets the new one.
+    const before = new Map(items.map((item) => [item._id as string, item]))
+    for (const [id, meals] of shares) {
+      const item = before.get(id)
+      if (!item) continue
+      const task = await ctx.db.get(item._id)
+      if (!task) continue
+      const ownNote = !item.notes || item.notes === mealSharesNote(item.mealShares)
+      const notes = ownNote ? mealSharesNote(meals) : undefined
+      await ctx.db.patch(task._id, {
+        mealShares: meals as MealShare[],
+        ...(notes && notes !== task.notes ? { notes } : {}),
+      })
     }
     return { added, merged, covered }
   },
@@ -353,33 +332,6 @@ async function groupMealShares(
     })
   }
   return kept
-}
-
-/**
- * An item's meal shares once `line` lands on it, and its note: a note the
- * meals wrote follows them, one the person wrote stays.
- */
-function sharesPatch(
-  task: Doc<'tasks'>,
-  line: { topUp?: boolean; meals?: MealShare[] },
-  note: string | undefined,
-): Partial<Doc<'tasks'>> {
-  const mealShares = line.meals?.length
-    ? (sharesOnto(
-        task.mealShares,
-        line.meals,
-        line.topUp ? 'replace' : 'add',
-      ) as MealShare[] | undefined)
-    : undefined
-  // No share landed (no meals, or an amountless line on an item typed by
-  // hand): the item, its note included, stays the person's.
-  if (!mealShares?.length) return note && !task.notes ? { notes: note } : {}
-  const ownNote = !task.notes || task.notes === mealSharesNote(task.mealShares)
-  const notes = ownNote ? (mealSharesNote(mealShares) ?? note) : undefined
-  return {
-    mealShares,
-    ...(notes && notes !== task.notes ? { notes } : {}),
-  }
 }
 
 function sourceLabel(source: string | undefined) {

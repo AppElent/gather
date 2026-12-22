@@ -301,6 +301,32 @@ export function planGroceryAdds(
   items: readonly GroceryListItem[],
   lines: readonly GroceryAddLine[],
 ): GroceryAddPlan[] {
+  return planAdds(items, lines).plans
+}
+
+/**
+ * `planGroceryAdds`, and the meal shares each item ends up with (APP-1990):
+ * by item id, or `pending:{n}` for the n-th line's new item, only the items
+ * whose shares this add changed. Rows for the same meal add up per meal.
+ */
+export function planGroceryAddsWithShares(
+  items: readonly GroceryListItem[],
+  lines: readonly GroceryAddLine[],
+): { plans: GroceryAddPlan[]; shares: Map<string, GroceryMealShare[]> } {
+  const { plans, open } = planAdds(items, lines)
+  const shares = new Map<string, GroceryMealShare[]>()
+  for (const item of open) {
+    if (!item.meals || item.meals === item.before) continue
+    if (JSON.stringify(item.meals) === JSON.stringify(item.before ?? [])) continue
+    shares.set(item.id, item.meals)
+  }
+  return { plans, shares }
+}
+
+function planAdds(
+  items: readonly GroceryListItem[],
+  lines: readonly GroceryAddLine[],
+): { plans: GroceryAddPlan[]; open: OpenItem[] } {
   const open: OpenItem[] = items
     .filter((item) => !item.done)
     // An item is matched by its title as stored: the merge never reads an
@@ -315,7 +341,7 @@ export function planGroceryAdds(
       ...amountOf(item),
       ...(item.meals ? { meals: [...item.meals], before: item.meals } : {}),
     }))
-  return lines.map((line, index): GroceryAddPlan => {
+  const plans = lines.map((line, index): GroceryAddPlan => {
     const key = groceryKey(line.title)
     const same = key ? open.filter((item) => item.key === key) : []
     for (const item of same) {
@@ -337,6 +363,7 @@ export function planGroceryAdds(
     })
     return { kind: 'new' }
   })
+  return { plans, open }
 }
 
 /** An open item as the plan sees it, its amount updated as lines land. */
@@ -351,16 +378,8 @@ interface OpenItem extends GroceryAmount {
   meals?: GroceryMealShare[]
   /** Its meal shares from before this add. */
   before?: readonly GroceryMealShare[]
-  /** What this add's top-up lines asked per set of meals, in its unit. */
-  asked: Map<string, { amount: number; shares: GroceryMealShare[] }>
-}
-
-/** One meal's shares from several rows of the same add, added up per meal. */
-function combineShares(
-  earlier: readonly GroceryMealShare[],
-  incoming: readonly GroceryMealShare[],
-): GroceryMealShare[] {
-  return mergeMealShares(earlier, incoming, 'add') ?? [...incoming]
+  /** What this add's top-up lines asked per meal so far, in its unit. */
+  asked: Map<string, { amount: number; share: GroceryMealShare }>
 }
 
 function amountOf(amount: GroceryAmount): GroceryAmount {
@@ -389,43 +408,8 @@ function topUpPlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null 
   const asked = amountIn(item.unit, line)
   if (asked === null) return null
   if (line.meals && line.meals.length > 0) {
-    // Only what these meals already put on the item before this add covers
-    // them: the rest of its amount is another week's, or typed by hand, and
-    // stays as it is. Rows of this add for the same meals ask together, so
-    // a recipe naming eggs twice asks for both.
-    const ids = new Set(line.meals.map((meal) => meal.mealId))
-    const theirs = sharesIn(
-      item.unit,
-      (item.before ?? []).filter((meal) => ids.has(meal.mealId)),
-    )
-    if (theirs !== null) {
-      const key = [...ids].sort().join(' ')
-      const earlier = item.asked.get(key)
-      const total = roundGroceryQuantity((earlier?.amount ?? 0) + asked)
-      const shares = earlier ? combineShares(earlier.shares, line.meals) : [...line.meals]
-      item.asked.set(key, { amount: total, shares })
-      const grown = Math.max(0, roundGroceryQuantity((earlier?.amount ?? 0) - theirs))
-      const extra = roundGroceryQuantity(Math.max(0, total - theirs) - grown)
-      if (!(extra > 0)) {
-        // Covered: only meals new to the item are recorded; a share it has
-        // stays, so asking for less never leaves an amount nobody wants.
-        if (total > theirs) item.meals = sharesOnto(item.meals, shares, 'replace')
-        else item.meals = sharesOnto(item.meals, newShares(item.meals, shares), 'add')
-        return { kind: 'covered', by: item.id, have }
-      }
-      item.meals = sharesOnto(item.meals, shares, 'replace')
-      const quantity = Math.min(
-        roundGroceryQuantity((item.quantity ?? 1) + extra),
-        GROCERY_QUANTITY_MAX,
-      )
-      item.quantity = quantity
-      return {
-        kind: 'merge',
-        into: item.id,
-        from: have,
-        to: { quantity, ...unitOf(item.unit) },
-      }
-    }
+    const plan = mealTopUp(item, line, line.meals, have)
+    if (plan) return plan
   }
   item.need = Math.min(
     roundGroceryQuantity(item.need + asked),
@@ -439,6 +423,87 @@ function topUpPlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null 
     into: item.id,
     from: have,
     to: { quantity: item.need, ...unitOf(item.unit) },
+  }
+}
+
+/**
+ * A top-up line for planned meals (APP-1990). Only what each meal put on the
+ * item before this add covers it: the rest of its amount is another week's,
+ * or typed by hand, and stays as it is. Rows of this add for the same meal
+ * add up per meal, so a recipe naming eggs twice asks for both, and a week
+ * asked again adds nothing. Null when a share does not add up with the
+ * item's unit: the line then tops up as one without meals.
+ */
+function mealTopUp(
+  item: OpenItem,
+  line: GroceryAddLine,
+  meals: readonly GroceryMealShare[],
+  have: GroceryAmount,
+): GroceryAddPlan | null {
+  const parts = meals.map((meal) => ({
+    meal,
+    asked: amountIn(item.unit, meal),
+    before: sharesIn(
+      item.unit,
+      (item.before ?? []).filter((each) => each.mealId === meal.mealId),
+    ),
+  }))
+  const measured = parts.every(
+    ({ meal, asked, before }) =>
+      asked !== null &&
+      before !== null &&
+      (meal.quantity !== undefined || meal.unit !== undefined),
+  )
+  if (!measured) {
+    // Shares without an amount: the line's own amount against what these
+    // meals had before, as one.
+    const asked = amountIn(item.unit, line)
+    const theirs = sharesIn(
+      item.unit,
+      (item.before ?? []).filter((each) => meals.some((meal) => meal.mealId === each.mealId)),
+    )
+    if (asked === null || theirs === null) return null
+    const extra = roundGroceryQuantity(asked - theirs)
+    if (!(extra > 0)) {
+      item.meals = sharesOnto(item.meals, newShares(item.meals, meals), 'add')
+      return { kind: 'covered', by: item.id, have }
+    }
+    item.meals = sharesOnto(item.meals, meals, 'replace')
+    return grow(item, extra, have)
+  }
+  let extra = 0
+  const grown: GroceryMealShare[] = []
+  for (const { meal, asked, before } of parts) {
+    const earlier = item.asked.get(meal.mealId)
+    const was = earlier?.amount ?? 0
+    const now = roundGroceryQuantity(was + (asked ?? 0))
+    const share = earlier
+      ? (mergeMealShares([earlier.share], [meal], 'add')?.[0] ?? meal)
+      : meal
+    item.asked.set(meal.mealId, { amount: now, share })
+    extra += Math.max(0, now - (before ?? 0)) - Math.max(0, was - (before ?? 0))
+    if (now > (before ?? 0)) grown.push(share)
+  }
+  // A meal asking more than it had says how much it wants now; a share the
+  // item has stays, so asking for less never leaves an amount nobody wants.
+  item.meals = sharesOnto(item.meals, grown, 'replace')
+  extra = roundGroceryQuantity(extra)
+  if (!(extra > 0)) return { kind: 'covered', by: item.id, have }
+  return grow(item, extra, have)
+}
+
+/** The item grown by `extra` in its unit, as a merge. */
+function grow(item: OpenItem, extra: number, have: GroceryAmount): GroceryAddPlan {
+  const quantity = Math.min(
+    roundGroceryQuantity((item.quantity ?? 1) + extra),
+    GROCERY_QUANTITY_MAX,
+  )
+  item.quantity = quantity
+  return {
+    kind: 'merge',
+    into: item.id,
+    from: have,
+    to: { quantity, ...unitOf(item.unit) },
   }
 }
 

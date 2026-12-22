@@ -227,6 +227,34 @@ describe('groceries remember their meals (APP-1990)', () => {
     ).toEqual({ added: 0, merged: 0, covered: 2 })
   })
 
+  test('a meal in a combined row and a row of its own adds up per meal', async () => {
+    const seeded = await seed()
+    const { as, t, list, wed, thu } = seeded
+    const lines = [
+      {
+        title: 'Eieren',
+        quantity: 6,
+        topUp: true,
+        meals: [
+          { mealId: wed, quantity: 4 },
+          { mealId: thu, quantity: 2 },
+        ],
+      },
+      { title: 'Eieren', quantity: 2, topUp: true, meals: [{ mealId: wed, quantity: 2 }] },
+    ]
+    await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines })
+    const [eggs] = await rows(t, list)
+    expect(eggs.quantity).toBe(8)
+    expect(eggs.mealShares).toEqual([
+      { mealId: wed, quantity: 6 },
+      { mealId: thu, quantity: 2 },
+    ])
+    expect(
+      await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines }),
+    ).toEqual({ added: 0, merged: 0, covered: 2 })
+    expect((await rows(t, list))[0].quantity).toBe(8)
+  })
+
   test('a covered row asking for less leaves the meal’s share as it was', async () => {
     const seeded = await seed()
     await addWeek(seeded)
