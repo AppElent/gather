@@ -7,6 +7,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { fmt, plural, useI18n } from '../../lib/i18n'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import type { Draft, PlannedMeal, WeekData } from './data'
+import type { TakenGroceries } from './GroceriesOffDialog'
 import { useMealPlannerNotices } from './MealPlannerNotices'
 
 export interface MealChanges {
@@ -26,7 +27,7 @@ export function useMealActions(
     id: Id<'plannedDinners'>
     dish: string
     title: string
-    undo: () => void
+    undo: (groceries?: TakenGroceries) => void
   }) => void,
 ) {
   const { slug: groupSlug } = useRequiredCurrentGroup()
@@ -140,8 +141,11 @@ export function useMealActions(
     remove(meal: PlannedMeal) {
       removeMeal({ groupSlug, id: meal._id })
         .then((removed) => {
-          const undo = () => {
-            restoreMeal({ groupSlug, ...removed }).catch(() => fail())
+          // With what taking its groceries off took, they come back with it.
+          const undo = (groceries?: TakenGroceries) => {
+            restoreMeal({ groupSlug, ...removed, ...(groceries ? { groceries } : {}) }).catch(() =>
+              fail(),
+            )
           }
           show({ message: fmt(words.removed, { title: removed.title }), undo })
           onRemoved?.({ id: removed.previousId, dish: removed.dish, title: removed.title, undo })

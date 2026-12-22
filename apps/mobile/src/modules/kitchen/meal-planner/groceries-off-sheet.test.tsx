@@ -143,16 +143,11 @@ describe('GroceriesOffSheet', () => {
     { taskId: 't1', listId: 'l1', title: 'Spaghetti', quantity: 300, unit: 'g', change: { kind: 'remove' } },
   ]
 
-  test("the toast's Undo puts the groceries back, then the meal (APP-2023)", async () => {
+  test("the toast's Undo hands the groceries to the meal's Undo, so both come back together (APP-2023)", async () => {
     state.offer = offer
     state.taken = [{ kind: 'removed', listId: 'l1', title: 'Spaghetti', order: 0 }]
-    const order: string[] = []
-    state.putBack.mockImplementationOnce(async () => {
-      order.push('groceries')
-      return 1
-    })
     const onDone = vi.fn()
-    const undo = vi.fn(() => order.push('meal'))
+    const undo = vi.fn()
     const { container } = mount(
       createElement(GroceriesOffSheet, { meal: { ...meal, undo, toast: 'Removed' }, onClose: () => {}, onDone }),
     )
@@ -163,8 +158,31 @@ describe('GroceriesOffSheet', () => {
     const [message, toastUndo] = onDone.mock.calls[0] as [string, () => void]
     expect(message).toBe('Grocery list updated.')
     await act(async () => toastUndo())
+    expect(undo).toHaveBeenCalledWith(state.taken)
+    expect(state.putBack).not.toHaveBeenCalled()
+  })
+
+  test('without a meal Undo, the toast’s Undo puts only the groceries back (APP-2023)', async () => {
+    state.offer = offer
+    state.taken = [{ kind: 'removed', listId: 'l1', title: 'Spaghetti', order: 0 }]
+    const onDone = vi.fn()
+    const { container } = mount(createElement(GroceriesOffSheet, { meal, onClose: () => {}, onDone }))
+    await act(async () =>
+      (container.querySelector('[data-testid="groceries-off-remove"]') as HTMLButtonElement).click(),
+    )
+    await act(async () => (onDone.mock.calls[0] as [string, () => void])[1]())
     expect(state.putBack).toHaveBeenCalledWith({ groupSlug: 'home', taken: state.taken })
-    expect(order).toEqual(['groceries', 'meal'])
+  })
+
+  test('replaced before its offer loaded, it still shows the held toast once (APP-2023)', () => {
+    const onDone = vi.fn()
+    const undo = vi.fn()
+    const view = mount(
+      createElement(GroceriesOffSheet, { meal: { ...meal, undo, toast: 'Removed' }, onClose: () => {}, onDone }),
+    )
+    view.unmount()
+    expect(onDone).toHaveBeenCalledTimes(1)
+    expect(onDone).toHaveBeenCalledWith('Removed', undo)
   })
 
   test("Keep all shows the removal's held toast with its Undo, once (APP-2023)", () => {

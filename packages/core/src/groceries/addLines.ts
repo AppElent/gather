@@ -705,6 +705,22 @@ export interface ReplacedMeal {
   title: string
 }
 
+/**
+ * Whether a write over what Kies left found it still there (`previous` is
+ * that dish): then what the slot held before the first Kies is still what
+ * the writes replaced. Otherwise a member's swap came in between, and
+ * `previous` is (APP-2023).
+ */
+export function replacedOwn(
+  previous:
+    | { recipeId?: string | null; mealEntryId?: string | null }
+    | null
+    | undefined,
+  chosen: { recipeId?: string | null; mealEntryId?: string | null } | null | undefined,
+): boolean {
+  return !!previous && !!chosen && mealDish(previous) === mealDish(chosen)
+}
+
 /** A replaced meal's snapshot (`mealIdeas.choose`'s `previous`) as its dish and title. */
 export function replacedMeal(
   previous:
@@ -779,12 +795,17 @@ export function withoutMeal(
 ): GroceryMealRemoval | null {
   const share = item.meals?.find((meal) => isShareOf(meal, mealId, dish))
   if (!share) return null
-  const meals = (item.meals ?? []).filter((meal) => meal !== share && !departed(meal))
+  const rest = (item.meals ?? []).filter((meal) => meal !== share)
+  const meals = rest.filter((meal) => !departed(meal))
+  // A departed meal's amount goes too: its own offer finds the share gone.
+  const alsoGone = rest
+    .filter((meal) => departed(meal))
+    .reduce((sum, meal) => sum + (amountIn(item.unit, meal) ?? 0), 0)
   const amount = amountOf(item)
   const measured = share.quantity !== undefined || share.unit !== undefined
-  const taken = measured ? amountIn(item.unit, share) : null
+  const taken = measured ? amountIn(item.unit, share) : alsoGone > 0 ? 0 : null
   const left =
-    taken === null ? null : roundGroceryQuantity((item.quantity ?? 1) - taken)
+    taken === null ? null : roundGroceryQuantity((item.quantity ?? 1) - taken - alsoGone)
   if (mealMade && meals.length === 0 && (!measured || (left !== null && !(left > 0))))
     return { kind: 'delete', share }
   if (left === null || (!mealMade && !(left > 0)))

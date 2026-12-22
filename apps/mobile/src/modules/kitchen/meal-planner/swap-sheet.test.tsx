@@ -168,6 +168,34 @@ describe('SwapSheet (APP-2023)', () => {
     })
   })
 
+  test('a member’s swap between two Kies: the second offers and undoes to what it really replaced', async () => {
+    state.swap.mockResolvedValueOnce({
+      status: 'ok',
+      left: 4,
+      alternatives: [
+        { recipeId: 'r2', title: 'Risotto', source: 'ai' },
+        { recipeId: 'r3', title: 'Tacos', source: 'ai' },
+      ],
+    })
+    state.choose
+      .mockResolvedValueOnce({ id: 'm1', previous: { title: 'Pasta', recipeId: 'r1' } })
+      .mockResolvedValueOnce({ id: 'm1', previous: raced })
+    const sheet = open()
+    await settle()
+    sheet.press('swap-choose-r2')
+    await settle()
+    sheet.press('swap-choose-r3')
+    await settle()
+    act(() => state.close())
+    await settle()
+
+    const [dish, was, undo] = sheet.onReplaced.mock.calls[0] as [string, unknown, () => void]
+    expect(dish).toBe('recipe:r3')
+    expect(was).toEqual({ dish: 'recipe:r5', title: 'Curry' })
+    undo()
+    expect(state.unchoose).toHaveBeenCalledWith(expect.objectContaining({ previous: raced }))
+  })
+
   test('Choose yourself hands Pick the dish Choose left and what it replaced', async () => {
     state.swap.mockResolvedValueOnce({
       status: 'ok',

@@ -478,19 +478,20 @@ describe('the meal panel', () => {
     )
   })
 
-  test("Undo after taking a removed dinner's groceries off puts both back, groceries first (APP-2023)", async () => {
+  test("Undo after taking a removed dinner's groceries off brings both back in one write (APP-2023)", async () => {
     const taken = [{ kind: 'reduced', taskId: 't2', after: { quantity: 2, unit: 'blik' }, before: { quantity: 4, unit: 'blik' } }]
     state.queries['mealGroceries:offer'] = groceries
     state.answers['mealGroceries:takeOff'] = { removed: 0, reduced: 1, skipped: 0, taken }
-    state.answers['mealGroceries:putBack'] = 1
     show(<MealPlannerPage search={{ meal: 'm1' }} />)
     fireEvent.click(screen.getByRole('button', { name: 'Remove from week menu' }))
     const dialog = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+    // The meal's own Undo is gone once the groceries are on their way.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Remove 2' }))
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     await screen.findByText('Grocery list updated.')
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
-    await waitFor(() => expect(calls('mealPlan:restore')).toHaveLength(1))
-    expect(calls('mealGroceries:putBack')).toEqual([expect.objectContaining({ taken })])
+    await waitFor(() => expect(calls('mealPlan:restore')).toEqual([expect.objectContaining({ groceries: taken })]))
+    expect(calls('mealGroceries:putBack')).toEqual([])
   })
 
   test('closing a swap while its Choose is on the way still offers the old groceries, once', async () => {

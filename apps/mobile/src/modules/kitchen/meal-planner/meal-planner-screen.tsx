@@ -218,7 +218,7 @@ export function MealPlannerScreen() {
     dish: string,
     was: ReplacedMeal | null,
     from: Sheet,
-    undo?: () => void,
+    undo?: GroceriesOffMeal['undo'],
   ) => {
     const meal = offerAfterReplace(offer, dish, was)
     if (meal) offerGroceries({ ...meal, undo }, from)

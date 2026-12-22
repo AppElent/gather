@@ -108,6 +108,7 @@ function NoticesOf({ children }: { children: ReactNode }) {
           meal={offer.meal}
           hidden={covering !== null && covering !== offer.from}
           onClose={closeOffer}
+          onSubmit={() => setNotice(null)}
           onDone={(message, undo) => setNotice({ message, undo })}
         />
       ) : null}

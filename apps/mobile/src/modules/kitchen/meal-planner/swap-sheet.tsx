@@ -7,7 +7,7 @@
  * Recipe tagged AI and, with Bewaar en zet op, plans it in the slot. Over the
  * day's cap both show the Limit card, whose Zelf kiezen opens Pick.
  */
-import { mealDish, type ReplacedMeal, replacedMeal } from '@gather/core/groceries'
+import { mealDish, type ReplacedMeal, replacedMeal, replacedOwn } from '@gather/core/groceries'
 import { SWAP_CHIPS, type SwapChip } from '@gather/core/meal-ideas'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { busyEvent, clock, eatersOf, mealIn, sentenceCase, servingsOf, weekdayInText } from '@gather/core/week-menu'
@@ -35,6 +35,7 @@ import { fmt, plural, useI18n } from '../../../i18n'
 import { UI_ICONS } from '../../../theme/icons'
 import { RADIUS, SIZE, SPACE, TYPE, useTokens } from '../../../theme/tokens'
 import { useSheetDraft } from '../../../ui/sheet-drafts'
+import type { GroceriesOffMeal, TakenGroceries } from './groceries-off-sheet'
 import { Chip, MealThumb } from './parts'
 import { LimitCard, PrimaryButton } from './plan-sheet'
 import type { WeekData } from './week'
@@ -116,7 +117,7 @@ export function SwapSheet({
    * after an Undo back to the old dish. `was` is what the server says the
    * writes replaced, and `undo` takes back what Kies left (APP-2023).
    */
-  onReplaced?: (dish: string, was: ReplacedMeal | null, undo?: () => void) => void
+  onReplaced?: (dish: string, was: ReplacedMeal | null, undo?: GroceriesOffMeal['undo']) => void
   /** After Bewaren, with the screen toast's words; the sheet has closed itself. */
   onSaved: (message: string) => void
 }) {
@@ -181,13 +182,20 @@ export function SwapSheet({
   const undoChoose = () => {
     const last = chosenNow.current
     if (!last || holds.current !== mealDish(last)) return undefined
-    return () => {
+    // With what taking the old dish's groceries off took: they come back with it.
+    return (groceries?: TakenGroceries) => {
       unchoose({
         groupSlug: group.slug,
         id: last.id,
         chosen: { recipeId: last.recipeId, mealEntryId: last.mealEntryId },
         previous: last.previous,
-      }).catch(() => haptics.actionFailed())
+        ...(groceries ? { groceries } : {}),
+      })
+        // Refused when the meal holds another dish by now: nothing came back.
+        .then((undone) => {
+          if (!undone) haptics.actionFailed()
+        })
+        .catch(() => haptics.actionFailed())
     }
   }
   const track = <T,>(write: Promise<T>) => {
@@ -352,14 +360,16 @@ export function SwapSheet({
       .then((result) => {
         haptics.itemSaved()
         holds.current = mealDish(alt)
-        if (!chosen) was.current = replacedMeal(result.previous)
+        // A member's swap since the last Kies: what it left is what this one replaced.
+        const own = replacedOwn(result.previous, chosen)
+        if (!own) was.current = replacedMeal(result.previous)
         choose_({
           key,
           id: result.id,
           recipeId: alt.recipeId,
           mealEntryId: alt.mealEntryId,
           title: alt.title,
-          previous: chosen ? chosen.previous : result.previous,
+          previous: own && chosen ? chosen.previous : result.previous,
         })
       })
       .catch(() => {
@@ -445,7 +455,7 @@ export function SwapSheet({
         const title = shown.title
         if (plan && result.mealId) {
           holds.current = mealDish(result)
-          if (!was.current) was.current = replacedMeal(result.previous)
+          if (!replacedOwn(result.previous, chosen)) was.current = replacedMeal(result.previous)
         }
         // Left already: whatever is open now is not this sheet.
         if (!draft.gone() && !finished.current) onClose()

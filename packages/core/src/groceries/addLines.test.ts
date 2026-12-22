@@ -706,11 +706,30 @@ describe('taking a meal off its groceries (APP-2021)', () => {
         { mealId: 'fri', dish: B, quantity: 2 },
       ],
     }
+    // Its amount goes with it, so Friday's is all that is left.
     expect(withoutMeal(eggs, 'thu', B, true, gone)).toMatchObject({
       kind: 'keep',
-      amount: { quantity: 4 },
+      amount: { quantity: 2 },
       meals: [{ mealId: 'fri' }],
     })
+  })
+
+  test('two dinners removed before either takes its groceries off: the first takes both amounts (APP-2023)', () => {
+    const eggs: GroceryListItem = {
+      id: 'e',
+      title: 'Eieren',
+      done: false,
+      quantity: 4,
+      meals: [
+        { mealId: 'wed', dish: A, quantity: 2 },
+        { mealId: 'thu', dish: B, quantity: 2 },
+      ],
+    }
+    const gone = (share: { mealId: string }) => share.mealId === 'wed'
+    expect(withoutMeal(eggs, 'thu', B, true, gone)?.kind).toBe('delete')
+    // Not made for meals: what the person had stays.
+    const own = withoutMeal({ ...eggs, quantity: 5 }, 'thu', B, false, gone)
+    expect(own).toMatchObject({ kind: 'keep', amount: { quantity: 1 }, meals: [] })
   })
 
   test('the groceries offered after a replace are the dish the server replaced (APP-2023)', () => {

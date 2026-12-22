@@ -7,6 +7,7 @@
  */
 import { formatGroceryAmount, type GroceryAmount } from '@gather/core/groceries'
 import { useMutation, useQuery } from 'convex/react'
+import type { FunctionReturnType } from 'convex/server'
 import { useEffect, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
@@ -25,8 +26,11 @@ export interface GroceriesOffMeal {
    * Undo of what let the dish go (the removal, the swap), if it has one: the
    * notice after taking groceries off undoes both (APP-2023).
    */
-  undo?: () => void
+  undo?: (groceries?: TakenGroceries) => void
 }
+
+/** What `takeOff` took, for an Undo to put back. */
+export type TakenGroceries = FunctionReturnType<typeof api.mealGroceries.takeOff>['taken']
 
 /** A planned meal as the groceries prompt asks about it. */
 export function offerFor(meal: PlannedMeal): GroceriesOffMeal {
@@ -37,15 +41,18 @@ export function GroceriesOffDialog({
   meal,
   hidden = false,
   onClose,
+  onSubmit,
   onDone,
 }: {
   meal: GroceriesOffMeal
   /** Another dialog is open: wait beneath it, keeping the person's choices. */
   hidden?: boolean
   onClose: () => void
+  /** The person confirmed: an Undo of the meal alone is out of date now. */
+  onSubmit?: () => void
   /**
    * After the list changed, or failed to: a message for the notice, and its
-   * Undo, which puts the groceries back and then undoes the meal's change.
+   * Undo, which undoes the meal's change and puts the groceries back in one go.
    */
   onDone: (message: string, undo?: () => void) => void
 }) {
@@ -82,6 +89,7 @@ export function GroceriesOffDialog({
   const submit = () => {
     if (busy || chosen.length === 0) return
     setBusy(true)
+    onSubmit?.()
     takeOff({
       ...args,
       // What the person saw: an item that changed since is left alone.
@@ -93,19 +101,19 @@ export function GroceriesOffDialog({
       })),
     })
       .then(({ skipped, taken }) => {
-        // The groceries go back before the meal does: a meal put back takes
-        // its shares on them along (APP-2023).
+        // The meal's Undo takes the groceries along, so both come back or
+        // neither does (APP-2023); without one, only the groceries go back.
         const undo =
-          taken.length > 0
-            ? () => {
-                putBack({ groupSlug, taken })
-                  .then(() => meal.undo?.())
-                  .catch(() => onDone(words.failed))
-              }
+          taken.length === 0
+            ? meal.undo
             : meal.undo
+              ? () => meal.undo?.(taken)
+              : () => {
+                  putBack({ groupSlug, taken }).catch(() => onDone(words.failed))
+                }
         onDone(skipped > 0 ? words.changed : words.done, undo)
       })
-      .catch(() => onDone(words.failed))
+      .catch(() => onDone(words.failed, meal.undo))
       .finally(onClose)
   }
 

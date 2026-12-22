@@ -1,4 +1,4 @@
-import { mealDish, type ReplacedMeal, replacedMeal } from '@gather/core/groceries'
+import { mealDish, type ReplacedMeal, replacedMeal, replacedOwn } from '@gather/core/groceries'
 import { SWAP_CHIPS, type SwapChip } from '@gather/core/meal-ideas'
 import type { MealSlot } from '@gather/core/meal-planner'
 import {
@@ -28,7 +28,7 @@ import { Dialog } from '../app/Dialog'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { inputClass } from '../recipes/fields'
 import { eatingCount, type WeekData } from './data'
-import type { GroceriesOffMeal } from './GroceriesOffDialog'
+import type { GroceriesOffMeal, TakenGroceries } from './GroceriesOffDialog'
 import { useMealPlannerNotices } from './MealPlannerNotices'
 import { Chip, LimitCard, labelClass, MealThumb, Stepper } from './parts'
 
@@ -102,7 +102,7 @@ export function SwapDialog({
    * once, after every Choose, Undo and Save still on its way is done; not
    * after an Undo back to the old dish.
    */
-  onReplaced?: (dish: string, was: ReplacedMeal | null, undo?: () => void) => void
+  onReplaced?: (dish: string, was: ReplacedMeal | null, undo?: GroceriesOffMeal['undo']) => void
   /** From the Limit card: Pick for this slot. */
   /** With what is planned in the slot now, if anything. */
   /**
@@ -293,14 +293,16 @@ export function SwapDialog({
     )
       .then((result) => {
         holds.current = mealDish(alt)
-        if (!chosen) was.current = replacedMeal(result.previous)
+        // A member's swap since the last Kies: what it left is what this one replaced.
+        const own = replacedOwn(result.previous, chosen)
+        if (!own) was.current = replacedMeal(result.previous)
         choose_({
           key,
           id: result.id,
           recipeId: alt.recipeId,
           mealEntryId: alt.mealEntryId,
           title: alt.title,
-          previous: chosen ? chosen.previous : result.previous,
+          previous: own && chosen ? chosen.previous : result.previous,
         })
       })
       // The slot changed meanwhile: the alternatives stay and the line says
@@ -358,13 +360,20 @@ export function SwapDialog({
   const undoChoose = () => {
     const last = chosenNow.current
     if (!last || holds.current !== mealDish(last)) return undefined
-    return () => {
+    // With what taking the old dish's groceries off took: they come back with it.
+    return (groceries?: TakenGroceries) => {
       unchoose({
         groupSlug: group.slug,
         id: last.id,
         chosen: { recipeId: last.recipeId, mealEntryId: last.mealEntryId },
         previous: last.previous,
-      }).catch(() => fail())
+        ...(groceries ? { groceries } : {}),
+      })
+        // Refused when the meal holds another dish by now: nothing came back.
+        .then((undone) => {
+          if (!undone) fail()
+        })
+        .catch(() => fail())
     }
   }
 
@@ -411,7 +420,7 @@ export function SwapDialog({
       .then((result) => {
         if (plan && result.mealId) {
           holds.current = mealDish(result)
-          if (!was.current) was.current = replacedMeal(result.previous)
+          if (!replacedOwn(result.previous, chosen)) was.current = replacedMeal(result.previous)
         }
         // Left already: whatever is open now is not this dialog.
         if (!finished.current) onClose()

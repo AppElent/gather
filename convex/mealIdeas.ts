@@ -51,7 +51,7 @@ import {
   requireInGroup,
 } from './lib/groupAccess'
 import { mealSlotValidator } from './lib/kitchen'
-import { moveMealShares } from './lib/mealGroceries'
+import { moveMealShares, putBackGroceries, takenValidator } from './lib/mealGroceries'
 import { askIdea, askSwaps, type MealIdeaPromptInput } from './lib/mealIdeasAi'
 import { mealAt, mealPreferencesOf, membersOf } from './lib/mealPlan'
 import { recipePhotoSigner } from './lib/photoAddresses'
@@ -468,11 +468,16 @@ export const unchoose = mutation({
       }),
       v.null(),
     ),
+    /**
+     * What taking the old dish's groceries off took (`mealGroceries.takeOff`):
+     * they come back with the dish, or not at all (APP-2023).
+     */
+    groceries: v.optional(v.array(takenValidator)),
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
-    const { group } = await requireGroupBySlug(ctx, args.groupSlug)
+    const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
     const meal = await ctx.db.get(args.id)
     if (!meal || meal.groupId !== group._id) return false
     if (
@@ -493,6 +498,8 @@ export const unchoose = mutation({
       mealEntryId: entry && entry.groupId === group._id ? entry._id : undefined,
     }
     await ctx.db.patch(meal._id, { title, prepMinutes: args.previous.prepMinutes, ...back })
+    // Before the shares move, so the groceries put back move with them.
+    if (args.groceries) await putBackGroceries(ctx, group, user._id, args.groceries)
     // A dropped link changes the dish: the old dish's grocery shares take the
     // one it holds now, so taking it off still offers them (APP-2023).
     const from = mealDish(args.previous)

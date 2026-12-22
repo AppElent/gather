@@ -9,13 +9,21 @@
 import {
   type GroceryMealRemoval,
   type GroceryMealShare,
+  isGroceryQuantity,
   mealDish,
   mealRemovalChange,
+  roundGroceryQuantity,
   withoutMeal,
 } from '@gather/core/groceries'
+import { ConvexError, type Infer, v } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { isGroceryList } from './groceryCategories'
+import {
+  groceryAisleValidator,
+  groceryMealShareValidator,
+  groceryUnitValidator,
+} from './groceryFields'
 
 /** At most this many items are offered, or taken off at once. */
 export const MEAL_GROCERIES_MAX = 100
@@ -164,3 +172,139 @@ export async function moveMealShares(
   }
 }
 
+
+const itemFields = {
+  quantity: v.optional(v.number()),
+  unit: v.optional(groceryUnitValidator),
+  notes: v.optional(v.string()),
+  mealShares: v.optional(v.array(groceryMealShareValidator)),
+  mealMade: v.optional(v.boolean()),
+}
+const itemObject = v.object(itemFields)
+type ItemFields = Infer<typeof itemObject>
+
+/**
+ * What `mealGroceries.takeOff` took off (APP-2023), for its Undo: an item it
+ * deleted, or one it made smaller with the state it left it in.
+ */
+export const takenValidator = v.union(
+  v.object({
+    kind: v.literal('removed'),
+    listId: v.id('taskLists'),
+    title: v.string(),
+    order: v.number(),
+    category: v.optional(groceryAisleValidator),
+    ...itemFields,
+  }),
+  v.object({
+    kind: v.literal('reduced'),
+    taskId: v.id('tasks'),
+    /** As `takeOff` left it: put back only while nobody changed it since. */
+    after: v.object({ title: v.string(), ...itemFields }),
+    before: itemObject,
+  }),
+)
+
+export type Taken = Infer<typeof takenValidator>
+
+/** The parts of an item `takeOff` changes, with only the fields it has. */
+export function itemState(task: Doc<'tasks'>) {
+  return {
+    ...(task.quantity !== undefined ? { quantity: task.quantity } : {}),
+    ...(task.unit !== undefined ? { unit: task.unit } : {}),
+    ...(task.notes !== undefined ? { notes: task.notes } : {}),
+    ...(task.mealShares !== undefined ? { mealShares: task.mealShares } : {}),
+    ...(task.mealMade !== undefined ? { mealMade: task.mealMade } : {}),
+  }
+}
+
+/** A value as JSON with object keys sorted and undefined fields left out. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, part: unknown) =>
+    part && typeof part === 'object' && !Array.isArray(part)
+      ? Object.fromEntries(
+          Object.entries(part)
+            .filter(([, field]) => field !== undefined)
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        )
+      : part,
+  )
+}
+
+/**
+ * Puts back what `takeOff` took (APP-2023): an item it deleted comes back on
+ * its list, and one it made smaller gets its amount, note and meals back
+ * while it is exactly as `takeOff` left it. A snapshot comes from the
+ * client, so it is held to the rules any write is: only the Group's grocery
+ * lists, amounts that are amounts, and shares of the Group's own meals (or of
+ * `restoring`, the meal an Undo is bringing back). Answers how many came back.
+ */
+export async function putBackGroceries(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  userId: Id<'users'>,
+  taken: readonly Taken[],
+  restoring?: Id<'plannedDinners'>,
+): Promise<number> {
+  if (taken.length > MEAL_GROCERIES_MAX) throw new ConvexError('Too many groceries at once')
+  const lists = new Set<string>((await groceryLists(ctx, group)).map((list) => list._id))
+  const ours = new Map<string, boolean>()
+  const isOurs = async (mealId: Id<'plannedDinners'>) => {
+    if (mealId === restoring) return true
+    let known = ours.get(mealId)
+    if (known === undefined) {
+      known = (await ctx.db.get(mealId))?.groupId === group._id
+      ours.set(mealId, known)
+    }
+    return known
+  }
+  const checked = async (fields: ItemFields) => {
+    if (fields.quantity !== undefined && !isGroceryQuantity(fields.quantity)) return null
+    const shares: NonNullable<ItemFields['mealShares']> = []
+    for (const share of fields.mealShares ?? []) {
+      if (share.quantity !== undefined && !isGroceryQuantity(share.quantity)) continue
+      if (await isOurs(share.mealId)) shares.push(share)
+    }
+    return {
+      quantity:
+        fields.quantity === undefined ? undefined : roundGroceryQuantity(fields.quantity),
+      unit: fields.unit,
+      notes: fields.notes,
+      mealShares: shares.length > 0 ? shares : undefined,
+      // Made for meals only while one is on it.
+      mealMade: shares.length > 0 ? fields.mealMade : undefined,
+    }
+  }
+  let back = 0
+  for (const item of taken) {
+    if (item.kind === 'removed') {
+      const title = item.title.trim()
+      const fields = await checked(item)
+      if (!lists.has(item.listId) || !title || !fields || !Number.isFinite(item.order)) continue
+      await ctx.db.insert('tasks', {
+        listId: item.listId,
+        title,
+        order: item.order,
+        done: false,
+        createdBy: userId,
+        ...(item.category !== undefined ? { category: item.category } : {}),
+        ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
+      })
+      back++
+      continue
+    }
+    const task = await ctx.db.get(item.taskId)
+    if (
+      !task ||
+      task.done ||
+      !lists.has(task.listId) ||
+      canonical({ title: task.title, ...itemState(task) }) !== canonical(item.after)
+    )
+      continue
+    const fields = await checked(item.before)
+    if (!fields) continue
+    await ctx.db.patch(task._id, fields)
+    back++
+  }
+  return back
+}

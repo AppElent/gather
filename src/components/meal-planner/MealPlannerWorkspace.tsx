@@ -136,7 +136,7 @@ function WorkspaceOf({
     dish: string,
     was: ReplacedMeal | null,
     from: OpenDialog,
-    undo?: () => void,
+    undo?: GroceriesOffMeal['undo'],
   ) => {
     const meal = offerAfterReplace(shown, dish, was)
     if (meal) offerGroceries({ ...meal, undo }, from)

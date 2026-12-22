@@ -7,21 +7,19 @@
  */
 
 import { mealDish, mealSharesNote } from '@gather/core/groceries'
-import { ConvexError, type Infer, v } from 'convex/values'
-import type { Doc } from './_generated/dataModel'
+import { ConvexError, v } from 'convex/values'
 import { mutation, query } from './_generated/server'
 import { rejectConnectedApps } from './lib/connectedApps'
-import {
-  groceryAisleValidator,
-  groceryMealShareValidator,
-  groceryUnitValidator,
-} from './lib/groceryFields'
+import { groceryUnitValidator } from './lib/groceryFields'
 import { requireGroupBySlug } from './lib/groupAccess'
 import {
-  groceryLists,
+  itemState,
   MEAL_GROCERIES_MAX,
   mealGroceries,
+  putBackGroceries,
   type removalOf,
+  type Taken,
+  takenValidator,
 } from './lib/mealGroceries'
 import { deleteSubtasks } from './lib/subtasks'
 import { cancelSend } from './lib/taskReminders'
@@ -52,32 +50,6 @@ const confirmedValidator = v.object({
   from: v.object(amount),
   change: changeValidator,
 })
-
-/** An item as it was before `takeOff` changed it: what `putBack` restores. */
-const itemFields = {
-  ...amount,
-  notes: v.optional(v.string()),
-  mealShares: v.optional(v.array(groceryMealShareValidator)),
-  mealMade: v.optional(v.boolean()),
-}
-
-const takenValidator = v.union(
-  v.object({
-    kind: v.literal('removed'),
-    listId: v.id('taskLists'),
-    title: v.string(),
-    order: v.number(),
-    category: v.optional(groceryAisleValidator),
-    ...itemFields,
-  }),
-  v.object({
-    kind: v.literal('reduced'),
-    taskId: v.id('tasks'),
-    /** The amount it was left with: put back only while it still has it. */
-    after: v.object(amount),
-    before: v.object(itemFields),
-  }),
-)
 
 type Change = NonNullable<ReturnType<typeof removalOf>>['change']
 
@@ -153,14 +125,7 @@ export const takeOff = mutation({
     if (args.items.length > MEAL_GROCERIES_MAX)
       throw new ConvexError('Too many groceries at once')
     const skipAll = { removed: 0, reduced: 0, skipped: args.items.length, taken: [] }
-    const taken: Infer<typeof takenValidator>[] = []
-    const was = (task: Doc<'tasks'>) => ({
-      ...(task.quantity !== undefined ? { quantity: task.quantity } : {}),
-      ...(task.unit !== undefined ? { unit: task.unit } : {}),
-      ...(task.notes !== undefined ? { notes: task.notes } : {}),
-      ...(task.mealShares !== undefined ? { mealShares: task.mealShares } : {}),
-      ...(task.mealMade !== undefined ? { mealMade: task.mealMade } : {}),
-    })
+    const taken: Taken[] = []
     // The meal holds the offered dish again (an Undo meanwhile): its
     // groceries are wanted after all.
     const meal = await ctx.db.get(args.mealId)
@@ -196,7 +161,7 @@ export const takeOff = mutation({
           title: task.title,
           order: task.order,
           ...(task.category !== undefined ? { category: task.category } : {}),
-          ...was(task),
+          ...itemState(task),
         })
         removed++
         continue
@@ -204,22 +169,21 @@ export const takeOff = mutation({
       const meals = removal.meals as NonNullable<typeof task.mealShares>
       // A note the meals wrote follows them; one the person wrote stays.
       const ownNote = task.notes && task.notes !== mealSharesNote(task.mealShares)
-      await ctx.db.patch(task._id, {
+      const patch = {
         quantity: removal.amount.quantity,
         unit: removal.amount.unit,
         mealShares: meals.length > 0 ? meals : undefined,
         // No meal left on it: whatever is left is the person's.
         ...(meals.length === 0 ? { mealMade: undefined } : {}),
         ...(ownNote ? {} : { notes: mealSharesNote(meals) }),
-      })
+      }
+      await ctx.db.patch(task._id, patch)
+      const after = { ...task, ...patch }
       taken.push({
         kind: 'reduced',
         taskId: task._id,
-        after: {
-          ...(removal.amount.quantity !== undefined ? { quantity: removal.amount.quantity } : {}),
-          ...(removal.amount.unit !== undefined ? { unit: removal.amount.unit } : {}),
-        },
-        before: was(task),
+        after: { title: task.title, ...itemState(after) },
+        before: itemState(task),
       })
       reduced++
     }
@@ -240,36 +204,6 @@ export const putBack = mutation({
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
     const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
-    if (args.taken.length > MEAL_GROCERIES_MAX)
-      throw new ConvexError('Too many groceries at once')
-    const lists = new Set<string>((await groceryLists(ctx, group)).map((list) => list._id))
-    let back = 0
-    for (const item of args.taken) {
-      if (item.kind === 'removed') {
-        if (!lists.has(item.listId)) continue
-        const { kind: _kind, ...fields } = item
-        await ctx.db.insert('tasks', { ...fields, done: false, createdBy: user._id })
-        back++
-        continue
-      }
-      const task = await ctx.db.get(item.taskId)
-      if (
-        !task ||
-        task.done ||
-        !lists.has(task.listId) ||
-        task.quantity !== item.after.quantity ||
-        task.unit !== item.after.unit
-      )
-        continue
-      await ctx.db.patch(task._id, {
-        quantity: item.before.quantity,
-        unit: item.before.unit,
-        notes: item.before.notes,
-        mealShares: item.before.mealShares,
-        mealMade: item.before.mealMade,
-      })
-      back++
-    }
-    return back
+    return await putBackGroceries(ctx, group, user._id, args.taken)
   },
 })

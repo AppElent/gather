@@ -253,9 +253,10 @@ function MealSheetBody({
           dish: removed.dish,
           title: removed.title,
           toast: fmt(words.removed, { title: removed.title }),
-          undo: () => {
-            restore({ groupSlug: group.slug, ...removed }).catch(() =>
-              showToast({ message: words.failed }),
+          // With what taking its groceries off took, they come back with it.
+          undo: (groceries) => {
+            restore({ groupSlug: group.slug, ...removed, ...(groceries ? { groceries } : {}) }).catch(
+              () => showToast({ message: words.failed }),
             )
           },
         })
