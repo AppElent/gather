@@ -12,6 +12,7 @@
 import {
   addGroceryAmounts,
   capitalise,
+  GROCERY_ADD_LINES_MAX,
   GROCERY_AISLES,
   type GroceryAddLine,
   type GroceryAisle,
@@ -375,8 +376,13 @@ export function sharesOnClose(pick: {
   lines: readonly PickLine[]
   send: readonly PickLine[]
   reading: boolean
-}): PickLine[] {
-  return pick.lines.length === 0 && !pick.reading ? [...pick.send] : []
+}): PickLine[][] {
+  if (pick.lines.length > 0 || pick.reading) return []
+  // In adds the list takes at once: a long week is several.
+  const batches: PickLine[][] = []
+  for (let at = 0; at < pick.send.length; at += GROCERY_ADD_LINES_MAX)
+    batches.push(pick.send.slice(at, at + GROCERY_ADD_LINES_MAX))
+  return batches
 }
 
 /**

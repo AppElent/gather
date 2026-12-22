@@ -215,12 +215,22 @@ describe('the week on the list', () => {
     }))
     const covered = sheet(items)
     expect(covered.lines).toEqual([])
-    const shares = sharesOnClose(covered)
+    const batches = sharesOnClose(covered)
+    expect(batches).toHaveLength(1)
+    const shares = batches[0] ?? []
     expect(shares.length).toBeGreaterThan(0)
     expect(shares.map((line) => line.title)).toContain('Olijfolie')
     expect(shares.every((line) => line.topUp && (line.meals?.length ?? 0) > 0)).toBe(true)
     // With something to add, the button sends the shares instead.
     expect(sharesOnClose(sheet([]))).toEqual([])
+  })
+
+  test('a long covered week records its meals in adds the list takes (APP-2020)', () => {
+    const line = (index: number) => ({ title: `Item ${index}`, topUp: true })
+    const send = Array.from({ length: 205 }, (_, index) => line(index))
+    const batches = sharesOnClose({ lines: [], send, reading: false })
+    expect(batches.map((batch) => batch.length)).toEqual([100, 100, 5])
+    expect(batches.flat()).toEqual(send)
   })
 
   test('a covered row ticked by hand adds its whole amount on top', () => {

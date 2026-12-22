@@ -267,7 +267,7 @@ afterEach(() => {
 function renderSheet(lines: unknown[] = []) {
   const onClose = vi.fn()
   const onSending = vi.fn()
-  const view = mount(
+  const element = () =>
     createElement(AddToGroceriesSheet, {
       source: { title: 'Soep', subtitle: '', glyph: (() => null) as never },
       place: 'groceries:test',
@@ -275,9 +275,10 @@ function renderSheet(lines: unknown[] = []) {
       aiCount: null,
       onSending,
       onClose,
-    }),
-  )
-  return { view, onClose, onSending }
+    })
+  const view = mount(element())
+  const rerender = () => view.rerender(element())
+  return { view, onClose, onSending, rerender }
 }
 
 async function send() {
@@ -535,12 +536,13 @@ test('with something to add, closing sends nothing', async () => {
 test('a dismissal after the add sends nothing more', async () => {
   state.add.mockResolvedValue(null)
   state.pick = { lines: [{ title: 'ui' }], send: [{ title: 'ui' }, OIL_SHARE] }
-  const { view } = renderSheet()
+  const { view, rerender } = renderSheet()
   act(() => state.submit())
   await settle()
   expect(state.add).toHaveBeenCalledOnce()
   // The list now has it all: the sheet's swipe-down closes it after.
   state.pick = { lines: [], send: [OIL_SHARE] }
+  act(() => rerender())
   act(() => state.closeSheet())
   await settle()
   expect(state.add).toHaveBeenCalledOnce()

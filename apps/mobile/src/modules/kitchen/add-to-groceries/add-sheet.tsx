@@ -387,16 +387,17 @@ export function AddToGroceriesSheet({
       listId && !busy && !recorded.current ? sharesOnClose(pick) : []
     if (listId && shares.length > 0) {
       recorded.current = true
-      void add({
-        groupSlug: group.slug,
-        listId: listId as Id<'taskLists'>,
-        source: source.title,
-        sharesOnly: true,
-        lines: shares as Parameters<typeof add>[0]['lines'],
-      }).catch(() => {
-        // Only a note of which meals want an item: the next sheet sends it.
-        recorded.current = false
-      })
+      for (const lines of shares)
+        void add({
+          groupSlug: group.slug,
+          listId: listId as Id<'taskLists'>,
+          source: source.title,
+          sharesOnly: true,
+          lines: lines as Parameters<typeof add>[0]['lines'],
+        }).catch(() => {
+          // Only a note of which meals want an item: the next sheet sends it.
+          recorded.current = false
+        })
     }
     onClose()
   }

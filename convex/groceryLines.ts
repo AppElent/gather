@@ -12,6 +12,7 @@
  */
 
 import {
+  GROCERY_ADD_LINES_MAX,
   type GroceryAddLine,
   type GroceryAisle,
   groceryLineText,
@@ -145,7 +146,7 @@ export const aisles = query({
 })
 
 /** Lines one add may carry: a long recipe, or a week of them. */
-const ADD_LINES_MAX = 100
+const ADD_LINES_MAX = GROCERY_ADD_LINES_MAX
 /** A source label ("Shakshuka met feta") as the list's meta shows it. */
 const SOURCE_LENGTH_MAX = 120
 

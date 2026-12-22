@@ -246,16 +246,17 @@ export function AddToGroceriesDialog({
     const shares = list && !busy && !recorded.current ? sharesOnClose(pick) : []
     if (list && shares.length > 0) {
       recorded.current = true
-      void addLines({
-        groupSlug,
-        listId: list._id,
-        source: source.title,
-        sharesOnly: true,
-        lines: shares as Parameters<typeof addLines>[0]['lines'],
-      }).catch(() => {
-        // Only a note of which meals want an item: the next sheet sends it.
-        recorded.current = false
-      })
+      for (const lines of shares)
+        void addLines({
+          groupSlug,
+          listId: list._id,
+          source: source.title,
+          sharesOnly: true,
+          lines: lines as Parameters<typeof addLines>[0]['lines'],
+        }).catch(() => {
+          // Only a note of which meals want an item: the next sheet sends it.
+          recorded.current = false
+        })
     }
     onClose()
   }
