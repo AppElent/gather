@@ -27,6 +27,7 @@ import { Dialog } from '../app/Dialog'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { inputClass } from '../recipes/fields'
 import { eatingCount, type WeekData } from './data'
+import type { GroceriesOffMeal } from './GroceriesOffDialog'
 import { useMealPlannerNotices } from './MealPlannerNotices'
 import { Chip, LimitCard, labelClass, MealThumb, Stepper } from './parts'
 
@@ -68,6 +69,8 @@ export interface SwapTarget {
   replacing?: Id<'plannedDinners'>
   /** What the slot shows now: the meal, or the draft. */
   current?: { title: string; prepMinutes?: number }
+  /** The replaced dish, whose groceries are offered after (APP-2021). */
+  offer?: GroceriesOffMeal
 }
 
 const altKey = (alt: Pick<Alternative, 'recipeId' | 'mealEntryId' | 'title'>) =>
@@ -88,9 +91,15 @@ export function SwapDialog({
   data,
   onClose,
   onChooseYourself,
+  onReplaced,
 }: SwapTarget & {
   data: WeekData
   onClose: () => void
+  /**
+   * Left with another dish in `replacing`'s place: the old dish's groceries
+   * are offered next (APP-2021). Not after an Undo back to it.
+   */
+  onReplaced?: () => void
   /** From the Limit card: Pick for this slot. */
   /** With what is planned in the slot now, if anything. */
   onChooseYourself: (replacing?: Id<'plannedDinners'>) => void
@@ -288,6 +297,12 @@ export function SwapDialog({
       units: t.tasks.grocery.units,
     })
 
+  /** Closes; with another dish chosen in the meal's place, offers the old one's groceries. */
+  const leave = () => {
+    onClose()
+    if (chosen && replacing) onReplaced?.()
+  }
+
   const onSave = (shown: Idea, plan: boolean) => {
     if (saving || !online) return
     setSaveFailed(false)
@@ -306,6 +321,7 @@ export function SwapDialog({
     })
       .then((result) => {
         onClose()
+        if (plan && result.mealId && replacing) onReplaced?.()
         show({
           message: !plan
             ? fmt(ideaWords.saved, { title })
@@ -354,7 +370,7 @@ export function SwapDialog({
       <Dialog
         key="idea"
         title={ideaWords.title}
-        onClose={onClose}
+        onClose={leave}
         actions={
           idea.kind === 'limit' || idea.kind === 'asking' ? undefined : (
             <div className="grid w-full gap-2">
@@ -452,7 +468,7 @@ export function SwapDialog({
     <Dialog
       key="swap"
       title={fmt(swapWords.title, { weekday })}
-      onClose={onClose}
+      onClose={leave}
     >
       <p className="m-0 text-subhead text-[var(--muted)]">{subhead}</p>
       {swap.kind === 'limit' ? (

@@ -33,6 +33,20 @@ export const mealPlanner = {
   failed: 'That did not work. Please try again.',
   removed: '{title} removed from the week menu.',
   undo: 'Undo',
+  /** After a dinner is removed or swapped: which of its groceries go too (APP-2021). */
+  groceriesOff: {
+    title: {
+      one: 'Also remove {count} grocery?',
+      other: 'Also remove {count} groceries?',
+    },
+    body: '{title} put these on the grocery list. Untick what you still need.',
+    removes: 'Comes off',
+    less: '{from} → {to}',
+    remove: { one: 'Remove {count}', other: 'Remove {count}' },
+    keep: 'Keep all',
+    done: 'Grocery list updated.',
+    failed: "That didn't work. Your grocery list did not change.",
+  },
   shareTitle: 'Week menu {range}',
   shareEmpty: 'Nothing planned yet.',
   weekGroceries: {

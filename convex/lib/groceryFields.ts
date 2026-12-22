@@ -17,6 +17,8 @@ export const groceryMealShareValidator = v.object({
   label: v.optional(v.string()),
   quantity: v.optional(v.number()),
   unit: v.optional(groceryUnitValidator),
+  /** The dish the meal held (`mealDish`, APP-2021); absent on older shares. */
+  dish: v.optional(v.string()),
 })
 
 /** A store a grocery list can be for (APP-1185): Albert Heijn, for now. */

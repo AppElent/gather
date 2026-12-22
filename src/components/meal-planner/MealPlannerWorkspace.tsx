@@ -2,7 +2,14 @@ import { addDays } from '@gather/core/civil-date'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { storedWishes } from '@gather/core/week-menu-plan'
 import { useQuery } from 'convex/react'
-import { createContext, type ReactNode, useContext, useMemo, useState } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { useMessages } from '../../lib/i18n'
@@ -13,6 +20,11 @@ import {
   type PlannedMealRef,
   WeekGroceriesDialog,
 } from './GroceriesDialogs'
+import {
+  GroceriesOffDialog,
+  type GroceriesOffMeal,
+  offerFor,
+} from './GroceriesOffDialog'
 import { useMealPlannerNotices } from './MealPlannerNotices'
 import { PickDialog } from './PickDialog'
 import { PlanDialog } from './PlanDialog'
@@ -25,6 +37,8 @@ type OpenDialog =
       date: string
       slot: MealSlot
       replacing?: Id<'plannedDinners'>
+      /** The replaced dish, whose groceries are offered after (APP-2021). */
+      offer?: GroceriesOffMeal
     }
   | { kind: 'plan' }
   | ({ kind: 'swap' } & SwapTarget)
@@ -36,6 +50,8 @@ type OpenDialog =
       /** The planned meal the groceries are for (APP-1990). */
       meal: PlannedMealRef
     }
+  /** Which of a removed or swapped dinner's groceries go too (APP-2021). */
+  | { kind: 'groceries-off'; meal: GroceriesOffMeal }
 
 interface Workspace {
   /** The week for a link to the week page: absent for the current one. */
@@ -99,7 +115,9 @@ function WorkspaceOf({
     () => (data && list ? openDrafts(data, list) : undefined),
     [data, list],
   )
-  const actions = useMealActions(from)
+  const actions = useMealActions(from, (meal) =>
+    open({ kind: 'groceries-off', meal: offerFor(meal) }),
+  )
   // A dialog belongs to its week: another week has none open.
   const [opened, setOpened] = useState<{
     from: string
@@ -107,7 +125,10 @@ function WorkspaceOf({
   } | null>(null)
   const dialog = opened?.from === from ? opened.dialog : null
   const open = (next: OpenDialog) => setOpened({ from, dialog: next })
-  const close = () => setOpened(null)
+  const close = useCallback(() => setOpened(null), [])
+  const offerAfter = (offer: GroceriesOffMeal | undefined) => {
+    if (offer) open({ kind: 'groceries-off', meal: offer })
+  }
 
   return (
     <WorkspaceContext
@@ -121,6 +142,7 @@ function WorkspaceOf({
           replacing={dialog.replacing}
           week={data}
           onClose={close}
+          onReplaced={() => offerAfter(dialog.offer)}
         />
       ) : null}
       {data && list && dialog?.kind === 'plan' ? (
@@ -150,8 +172,18 @@ function WorkspaceOf({
               date: dialog.date,
               slot: dialog.slot,
               replacing,
+              offer: replacing ? dialog.offer : undefined,
             })
           }
+          onReplaced={() => offerAfter(dialog.offer)}
+        />
+      ) : null}
+      {dialog?.kind === 'groceries-off' ? (
+        <GroceriesOffDialog
+          key={`${dialog.meal.id}-${dialog.meal.dish}`}
+          meal={dialog.meal}
+          onClose={close}
+          onDone={(message) => show({ message })}
         />
       ) : null}
       {data && dialog?.kind === 'groceries' ? (

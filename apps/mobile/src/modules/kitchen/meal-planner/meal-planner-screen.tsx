@@ -11,6 +11,7 @@
 
 import { MenuView } from '@expo/ui/community/menu'
 import { addDays, mondayStart, parseIsoDate } from '@gather/core/civil-date'
+import { mealDish } from '@gather/core/groceries'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { busyEvent, clock, daySlots, dinnersPlanned, eatersOf, eatingLabel, mealIn, mealMeta, shareText, shortDate, weekdayName, weekRange } from '@gather/core/week-menu'
 import { draftIn, storedWishes } from '@gather/core/week-menu-plan'
@@ -61,6 +62,7 @@ import { useUndoToast } from '../../../ui/undo-toast'
 import { WashHeader } from '../../../ui/wash-header'
 import { type ModulePath, moduleHref } from '../../moduleDestination'
 import { dayLinkKey, useDayLink } from './day-link'
+import { type GroceriesOffMeal, GroceriesOffSheet } from './groceries-off-sheet'
 import { MealGroceriesSheet } from './meal-groceries-sheet'
 import { MealSheet } from './meal-sheet'
 import { EmptyThumb, GroceriesPill, MealThumb, MemberCoins } from './parts'
@@ -90,6 +92,8 @@ type Sheet =
       slot: MealSlot
       /** Something else: the meal Pick replaces, keeping its servings. */
       replacing?: Id<'plannedDinners'>
+      /** The replaced dish, whose groceries are offered after (APP-2021). */
+      offer?: GroceriesOffMeal
     }
   /** The week's ingredients onto the grocery list (APP-321). */
   | { kind: 'groceries' }
@@ -110,7 +114,10 @@ type Sheet =
       /** The planned meal it replaces; none on a proposal's draft slot. */
       replacing?: Id<'plannedDinners'>
       current?: { title: string; prepMinutes?: number }
+      offer?: GroceriesOffMeal
     }
+  /** Which of a removed or swapped dinner's groceries go too (APP-2021). */
+  | { kind: 'groceries-off'; meal: GroceriesOffMeal }
 
 interface Drag {
   meal: PlannedMeal
@@ -119,6 +126,11 @@ interface Drag {
   height: number
   /** Each day section's top and height in the window. */
   days: Map<string, { y: number; height: number }>
+}
+
+/** A planned meal as the groceries prompt asks about it: its id and dish. */
+function offerFor(meal: PlannedMeal): GroceriesOffMeal {
+  return { id: meal._id, dish: mealDish(meal), title: meal.title }
 }
 
 export function MealPlannerScreen() {
@@ -174,6 +186,15 @@ export function MealPlannerScreen() {
   }
   const contentTop = useRef(0)
   const [sheet, setSheet] = useState<Sheet | null>(null)
+  const closeSheet = useCallback(() => setSheet(null), [])
+  // A sheet that hands over to the groceries prompt may report its own
+  // dismissal after the prompt took its place: only its own kind closes.
+  const closeIf = (kind: Sheet['kind']) => () =>
+    setSheet((current) => (current?.kind === kind ? null : current))
+  /** Once a dish is replaced, its groceries are offered (APP-2021). */
+  const offerAfter = (offer: GroceriesOffMeal | undefined) => {
+    if (offer) setSheet({ kind: 'groceries-off', meal: offer })
+  }
   const openMeal = typeof meal === 'string' && meal ? meal : undefined
   const mealKey = openMeal ? `${openMeal}#${openLink ?? ''}` : undefined
   const [seenMeal, setSeenMeal] = useState<string | undefined>(undefined)
@@ -766,7 +787,7 @@ export function MealPlannerScreen() {
           id={sheet.id}
           data={data}
           weekStart={weekStart}
-          onClose={() => setSheet(null)}
+          onClose={closeIf('meal')}
           onSomethingElse={(meal) =>
             setSheet({
               kind: 'swap',
@@ -774,8 +795,10 @@ export function MealPlannerScreen() {
               slot: meal.slot,
               replacing: meal._id,
               current: { title: meal.title, prepMinutes: meal.prepMinutes },
+              offer: offerFor(meal),
             })
           }
+          onRemoved={(meal) => setSheet({ kind: 'groceries-off', meal: offerFor(meal) })}
           onGroceries={(meal, servings) =>
             meal.recipeId &&
             setSheet({
@@ -804,7 +827,8 @@ export function MealPlannerScreen() {
           slot={sheet.slot}
           replacing={sheet.replacing}
           week={data}
-          onClose={() => setSheet(null)}
+          onClose={closeIf('pick')}
+          onReplaced={() => offerAfter(sheet.offer)}
           onFailed={() => showToast({ message: words.failed })}
         />
       ) : null}
@@ -816,16 +840,26 @@ export function MealPlannerScreen() {
           replacing={sheet.replacing}
           current={sheet.current}
           data={data}
-          onClose={() => setSheet(null)}
+          onClose={closeIf('swap')}
           onChooseYourself={() =>
             setSheet({
               kind: 'pick',
               date: sheet.date,
               slot: sheet.slot,
               replacing: sheet.replacing,
+              offer: sheet.offer,
             })
           }
+          onReplaced={() => offerAfter(sheet.offer)}
           onSaved={(message) => showToast({ message })}
+        />
+      ) : null}
+      {sheet?.kind === 'groceries-off' ? (
+        <GroceriesOffSheet
+          key={`${sheet.meal.id}-${sheet.meal.dish}`}
+          meal={sheet.meal}
+          onClose={closeSheet}
+          onDone={(message) => showToast({ message })}
         />
       ) : null}
       {data && sheet?.kind === 'groceries' ? (

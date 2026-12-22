@@ -47,6 +47,7 @@ export function PickDialog({
   replacing,
   week,
   onClose,
+  onReplaced,
 }: {
   date: string
   slot: MealSlot
@@ -54,6 +55,8 @@ export function PickDialog({
   replacing?: Id<'plannedDinners'>
   week: WeekData
   onClose: () => void
+  /** The replaced meal now holds the pick: its old groceries are offered (APP-2021). */
+  onReplaced?: () => void
 }) {
   const { slug: groupSlug } = useRequiredCurrentGroup()
   const { locale, messages: t } = useI18n()
@@ -126,7 +129,11 @@ export function PickDialog({
       ...pick,
       replace: Boolean(replacing),
       replaceId: replacing,
-    }).catch(() => fail())
+    })
+      .then(() => {
+        if (replacing) onReplaced?.()
+      })
+      .catch(() => fail())
   }
 
   const saveQuick = () => {

@@ -1,0 +1,117 @@
+/**
+ * A planned meal's groceries on the Group's lists (APP-2021). `groceryLines.add`
+ * records on each item how much each meal asked for, and for which dish
+ * (`tasks.mealShares`); taking the meal off the plan, or swapping its dish,
+ * asks the person which of those groceries go too. Only what they confirm
+ * comes off.
+ */
+
+import {
+  type GroceryMealRemoval,
+  mealRemovalChange,
+  withoutMeal,
+} from '@gather/core/groceries'
+import type { Doc, Id } from '../_generated/dataModel'
+import type { MutationCtx, QueryCtx } from '../_generated/server'
+import { isGroceryList } from './groceryCategories'
+
+/** At most this many items are offered, or taken off at once. */
+export const MEAL_GROCERIES_MAX = 100
+
+/** The Group's grocery lists Gather writes to. */
+export async function groceryLists(ctx: QueryCtx, group: Doc<'groups'>) {
+  const lists = await ctx.db
+    .query('taskLists')
+    .withIndex('by_group', (q) => q.eq('groupId', group._id))
+    .collect()
+  return lists.filter(
+    (list) => list.provider === 'local' && isGroceryList(group, list),
+  )
+}
+
+/** Open items on the Group's grocery lists. */
+async function openGroceries(ctx: QueryCtx, group: Doc<'groups'>) {
+  const open: Doc<'tasks'>[] = []
+  for (const list of await groceryLists(ctx, group))
+    open.push(
+      ...(await ctx.db
+        .query('tasks')
+        .withIndex('by_list_and_done', (q) =>
+          q.eq('listId', list._id).eq('done', false),
+        )
+        .collect()),
+    )
+  return open
+}
+
+/**
+ * What taking meal `mealId`'s share off `task` does, for the dish it held,
+ * with what the person would see change; null when it has no share there,
+ * or nothing would visibly change. A checked item was bought and a repeating
+ * one comes back anyway: both are left alone.
+ */
+export function removalOf(
+  task: Doc<'tasks'>,
+  mealId: Id<'plannedDinners'>,
+  dish: string,
+) {
+  if (task.done || task.repeat) return null
+  const removal = withoutMeal(
+    {
+      id: task._id,
+      title: task.title,
+      done: task.done,
+      quantity: task.quantity,
+      unit: task.unit,
+      meals: task.mealShares,
+    },
+    mealId,
+    dish,
+    task.mealMade === true,
+  )
+  if (!removal) return null
+  const change = mealRemovalChange(task, removal)
+  return change ? { removal, change } : null
+}
+
+/** The open grocery items meal `mealId` put on the list while it held `dish`. */
+export async function mealGroceries(
+  ctx: QueryCtx,
+  group: Doc<'groups'>,
+  mealId: Id<'plannedDinners'>,
+  dish: string,
+) {
+  const found: Array<{
+    task: Doc<'tasks'>
+    removal: GroceryMealRemoval
+    change: NonNullable<ReturnType<typeof removalOf>>['change']
+  }> = []
+  for (const task of await openGroceries(ctx, group)) {
+    if (found.length >= MEAL_GROCERIES_MAX) break
+    const removal = removalOf(task, mealId, dish)
+    if (removal) found.push({ task, ...removal })
+  }
+  return found
+}
+
+/**
+ * Undo of taking a meal off the plan puts it back as a new row: the shares
+ * the old row left on open items now name the new one, so taking it off
+ * again still offers its groceries.
+ */
+export async function moveMealShares(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  from: Id<'plannedDinners'>,
+  to: Id<'plannedDinners'>,
+) {
+  for (const task of await openGroceries(ctx, group)) {
+    if (!task.mealShares?.some((share) => share.mealId === from)) continue
+    await ctx.db.patch(task._id, {
+      mealShares: task.mealShares.map((share) =>
+        share.mealId === from ? { ...share, mealId: to } : share,
+      ),
+    })
+  }
+}
+

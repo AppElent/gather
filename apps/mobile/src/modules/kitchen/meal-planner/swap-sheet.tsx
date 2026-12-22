@@ -90,6 +90,7 @@ export function SwapSheet({
   data,
   onClose,
   onChooseYourself,
+  onReplaced,
   onSaved,
 }: {
   date: string
@@ -102,6 +103,11 @@ export function SwapSheet({
   onClose: () => void
   /** Zelf kiezen from the Limit card. */
   onChooseYourself: () => void
+  /**
+   * Left with another dish in `replacing`'s place: the old dish's groceries
+   * are offered next (APP-2021). Not after an Undo back to it.
+   */
+  onReplaced?: () => void
   /** After Bewaren, with the screen toast's words; the sheet has closed itself. */
   onSaved: (message: string) => void
 }) {
@@ -357,6 +363,7 @@ export function SwapSheet({
         haptics.itemSaved()
         const title = shown.title
         if (!draft.gone()) onClose()
+        if (plan && result.mealId && replacing) onReplaced?.()
         onSaved(
           !plan
             ? fmt(ideaWords.saved, { title })
@@ -413,7 +420,10 @@ export function SwapSheet({
       title={view === 'swap' ? fmt(swapWords.title, { weekday }) : ideaWords.title}
       subtitle={view === 'swap' ? subhead : undefined}
       leading={view === 'idea' ? back : undefined}
-      onClose={onClose}
+      onClose={() => {
+        onClose()
+        if (chosen && replacing) onReplaced?.()
+      }}
       maxHeight={0.92}
       fill
       background="ground"

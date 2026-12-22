@@ -22,6 +22,7 @@ import {
 } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import { mealSlotValidator } from './lib/kitchen'
+import { moveMealShares } from './lib/mealGroceries'
 import {
   eveningEventsIn,
   mealAt,
@@ -446,6 +447,8 @@ export const remove = mutation({
     await ctx.db.delete(doc._id)
     const recipe = doc.recipeId ? await ctx.db.get(doc.recipeId) : null
     return {
+      // So Undo can hand this meal's groceries to the row it puts back (APP-2021).
+      previousId: doc._id,
       date: doc.date,
       slot: doc.slot,
       title: doc.title,
@@ -482,6 +485,8 @@ export const restore = mutation({
     servings: v.optional(v.number()),
     note: v.optional(v.string()),
     eaterIds: v.optional(v.array(v.id('users'))),
+    /** The row `remove` took off: its grocery shares move to the new one. */
+    previousId: v.optional(v.id('plannedDinners')),
   },
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
@@ -496,7 +501,7 @@ export const restore = mutation({
     const members = new Set(
       (await membersOf(ctx, group._id)).map((member) => member.userId),
     )
-    return await ctx.db.insert('plannedDinners', {
+    const id = await ctx.db.insert('plannedDinners', {
       groupId: group._id,
       date: args.date,
       slot: args.slot,
@@ -517,5 +522,9 @@ export const restore = mutation({
         ...new Set(args.eaterIds.filter((id) => members.has(id))),
       ],
     })
+    // Only a row that is gone: one still planned keeps its own groceries.
+    if (args.previousId && args.previousId !== id && !(await ctx.db.get(args.previousId)))
+      await moveMealShares(ctx, group, args.previousId, id)
+    return id
   },
 })

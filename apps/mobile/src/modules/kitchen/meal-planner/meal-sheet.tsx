@@ -53,6 +53,7 @@ export function MealSheet({
   onClose,
   onSomethingElse,
   onGroceries,
+  onRemoved,
   showToast,
 }: {
   id: Id<'plannedDinners'>
@@ -61,6 +62,8 @@ export function MealSheet({
   onClose: () => void
   onSomethingElse: (meal: PlannedMeal) => void
   onGroceries: (meal: PlannedMeal, servings: number) => void
+  /** Taken off the plan: its groceries are offered next (APP-2021). */
+  onRemoved: (meal: PlannedMeal) => void
   showToast: Toast
 }) {
   const meal = data.meals.find((each) => each._id === id)
@@ -74,6 +77,7 @@ export function MealSheet({
       onClose={onClose}
       onSomethingElse={onSomethingElse}
       onGroceries={onGroceries}
+      onRemoved={onRemoved}
       showToast={showToast}
     />
   )
@@ -86,6 +90,7 @@ function MealSheetBody({
   onClose,
   onSomethingElse,
   onGroceries,
+  onRemoved,
   showToast,
 }: {
   meal: PlannedMeal
@@ -94,6 +99,7 @@ function MealSheetBody({
   onClose: () => void
   onSomethingElse: (meal: PlannedMeal) => void
   onGroceries: (meal: PlannedMeal, servings: number) => void
+  onRemoved: (meal: PlannedMeal) => void
   showToast: Toast
 }) {
   const { group } = useGroup()
@@ -236,7 +242,8 @@ function MealSheetBody({
   const removeMeal = () => {
     close(false)
     remove({ groupSlug: group.slug, id: meal._id })
-      .then((removed) =>
+      .then((removed) => {
+        onRemoved(meal)
         showToast({
           message: fmt(words.removed, { title: meal.title }),
           undo: {
@@ -247,8 +254,8 @@ function MealSheetBody({
               )
             },
           },
-        }),
-      )
+        })
+      })
       .catch(() => {
         haptics.actionFailed()
         showToast({ message: words.failed })

@@ -55,6 +55,7 @@ export function PickSheet({
   replacing,
   week,
   onClose,
+  onReplaced,
   onFailed,
 }: {
   date: string
@@ -62,6 +63,8 @@ export function PickSheet({
   replacing?: Id<'plannedDinners'>
   week: WeekData
   onClose: () => void
+  /** The replaced meal now holds the pick: its old groceries are offered (APP-2021). */
+  onReplaced?: () => void
   onFailed: () => void
 }) {
   const { group } = useGroup()
@@ -146,7 +149,10 @@ export function PickSheet({
       replace: Boolean(replacing),
       replaceId: replacing,
     })
-      .then(() => haptics.itemSaved())
+      .then(() => {
+        haptics.itemSaved()
+        if (replacing) onReplaced?.()
+      })
       .catch(() => {
         haptics.actionFailed()
         onFailed()

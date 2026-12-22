@@ -2,8 +2,8 @@
  * One planned meal onto the grocery list (APP-421): the meal sheet's
  * "Groceries for this recipe" opens APP-312's add-to-groceries sheet for the
  * meal's Recipe, with the stepper starting at the meal's servings. Its
- * groceries remember the meal, so taking it off the plan takes them off the
- * list (APP-1990).
+ * groceries remember the meal (APP-1990), so taking it off the plan offers to
+ * take them off the list (APP-2021).
  *
  * The Recipe is loaded by its id, not looked up in the planner's visible week:
  * the meal sheet saves a new date before this opens, so a meal just moved to
