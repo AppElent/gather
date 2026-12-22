@@ -273,4 +273,117 @@ describe('groceries that follow their meals (APP-1990)', () => {
     })
     expect((await rows(t, list)).map((row) => row.title)).toEqual(['Kikkererwten'])
   })
+
+  test('a dinner added on its own follows it too', async () => {
+    const { as, t, list, wed } = await seed()
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      source: 'Pasta puttanesca',
+      lines: [
+        {
+          title: 'Olijven',
+          quantity: 100,
+          unit: 'g',
+          meals: [{ mealId: wed, quantity: 100, unit: 'g', label: 'Pasta puttanesca · Wed' }],
+        },
+      ],
+    })
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
+    expect(await rows(t, list)).toEqual([])
+  })
+
+  test('an item typed by hand stays, even when the dinner named it without an amount', async () => {
+    const { as, t, list, wed } = await seed()
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [{ title: 'Zout', quantity: 2 }],
+    })
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [{ title: 'Zout', meals: [{ mealId: wed, label: 'Pasta puttanesca · Wed' }] }],
+    })
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
+    expect(await rows(t, list)).toEqual([expect.objectContaining({ title: 'Zout', quantity: 2 })])
+  })
+
+  test('another week naming an amountless item keeps it when the first week goes', async () => {
+    const { as, t, list, wed, thu } = await seed()
+    const oil = (mealId: Id<'plannedDinners'>, label: string) =>
+      as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG,
+        listId: list,
+        lines: [{ title: 'Olijfolie', topUp: true, meals: [{ mealId, label }] }],
+      })
+    await oil(wed, 'Pasta puttanesca · Wed')
+    expect(await oil(thu, 'Curry · Thu')).toEqual({ added: 0, merged: 0, covered: 1 })
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
+    expect(await rows(t, list)).toEqual([
+      expect.objectContaining({ title: 'Olijfolie', notes: 'Curry · Thu' }),
+    ])
+  })
+
+  test('an item the person renamed or gave another amount is theirs, and stays', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const { as, t, list, wed } = seeded
+    const spaghetti = (await rows(t, list)).find((row) => row.title === 'Spaghetti')
+    await as.mutation(api.tasks.update, {
+      groupSlug: SLUG,
+      taskId: spaghetti!._id,
+      title: 'Penne',
+      quantity: 200,
+    })
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
+    expect((await rows(t, list)).find((row) => row.title === 'Penne')).toMatchObject({
+      quantity: 200,
+    })
+  })
+
+  test('Undo puts back the person’s own note and the amount that came off', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const { as, t, list, wed } = seeded
+    await t.run(async (ctx) => {
+      const spaghetti = (await ctx.db.query('tasks').collect()).find(
+        (row) => row.title === 'Spaghetti',
+      )
+      if (spaghetti) await ctx.db.patch(spaghetti._id, { quantity: 250, notes: 'Volkoren' })
+    })
+    const { groceries, ...meal } = await as.mutation(api.mealPlan.remove, {
+      groupSlug: SLUG,
+      id: wed,
+    })
+    expect((await rows(t, list)).map((row) => row.title)).toEqual(['Kikkererwten'])
+    await as.mutation(api.mealPlan.restore, { groupSlug: SLUG, ...meal, groceries })
+    expect((await rows(t, list)).find((row) => row.title === 'Spaghetti')).toMatchObject({
+      quantity: 250,
+      unit: 'g',
+      notes: 'Volkoren',
+    })
+  })
+
+  test('a repeating item stays open once bought, so it is left alone', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const { as, t, list, wed } = seeded
+    await t.run(async (ctx) => {
+      const spaghetti = (await ctx.db.query('tasks').collect()).find(
+        (row) => row.title === 'Spaghetti',
+      )
+      if (spaghetti)
+        await ctx.db.patch(spaghetti._id, {
+          repeat: { mode: 'fixed', unit: 'week', every: 1 },
+          dueDate: '2027-01-06',
+        })
+    })
+    const removed = await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })
+    expect(removed.groceries).toEqual([])
+    expect((await rows(t, list)).map((row) => row.title).sort()).toEqual([
+      'Kikkererwten',
+      'Spaghetti',
+    ])
+  })
 })

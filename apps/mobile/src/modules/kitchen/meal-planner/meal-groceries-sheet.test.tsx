@@ -30,17 +30,30 @@ vi.mock('../../../convex/queries', () => ({
 vi.mock('../../../group/GroupProvider', () => ({
   useGroup: () => ({ group: { slug: 'home' } }),
 }))
+vi.mock('../../../i18n', async () => ({
+  useI18n: () => ({
+    t: { mealPlanner: { weekGroceries: { fromOne: '{title} {day}' } } },
+    locale: 'en',
+  }),
+  fmt: (await import('@gather/core/i18n')).fmt,
+}))
 vi.mock('../add-to-groceries/recipe-sheet', () => ({
   RecipeToGroceriesSheet: ({
     recipe,
     startServings,
+    meal,
   }: {
     recipe: { title: string }
     startServings?: number
+    meal?: { mealId: string; label?: string }
   }) =>
     createElement(
       'div',
-      { 'data-testid': 'sheet', 'data-servings': String(startServings) },
+      {
+        'data-testid': 'sheet',
+        'data-servings': String(startServings),
+        'data-meal': meal ? `${meal.mealId}|${meal.label}` : '',
+      },
       recipe.title,
     ),
 }))
@@ -65,6 +78,7 @@ describe('MealGroceriesSheet', () => {
       createElement(MealGroceriesSheet, {
         recipeId: 'recipe_1',
         servings: 3,
+        meal: { id: 'meal_1', title: 'Lasagne', date: '2026-12-23' },
         onClose: () => {},
       }),
     )
@@ -75,6 +89,8 @@ describe('MealGroceriesSheet', () => {
     const sheet = container.querySelector('[data-testid="sheet"]')
     expect(sheet?.textContent).toBe('Lasagne')
     expect(sheet?.getAttribute('data-servings')).toBe('3')
+    // Its groceries follow the meal (APP-1990).
+    expect(sheet?.getAttribute('data-meal')).toMatch(/^meal_1\|Lasagne /)
   })
 
   test('renders nothing while loading or when the Recipe is gone', () => {
@@ -84,6 +100,7 @@ describe('MealGroceriesSheet', () => {
         createElement(MealGroceriesSheet, {
           recipeId: 'recipe_1',
           servings: 2,
+          meal: { id: 'meal_1', title: 'Lasagne', date: '2026-12-23' },
           onClose: () => {},
         }),
       )

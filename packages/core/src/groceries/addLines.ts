@@ -362,7 +362,7 @@ function mergePlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null 
   const from = amountOf(item)
   item.quantity = to.quantity
   item.unit = to.unit
-  item.meals = mergeMealShares(item.meals, line.meals, 'add')
+  item.meals = sharesOnto(item.meals, line.meals, 'add')
   return { kind: 'merge', into: item.id, from, to }
 }
 
@@ -384,7 +384,7 @@ function topUpPlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null 
     )
     if (theirs !== null) {
       const extra = roundGroceryQuantity(asked - theirs)
-      item.meals = mergeMealShares(item.meals, line.meals, 'replace')
+      item.meals = sharesOnto(item.meals, line.meals, 'replace')
       if (!(extra > 0)) return { kind: 'covered', by: item.id, have }
       const quantity = Math.min(
         roundGroceryQuantity((item.quantity ?? 1) + extra),
@@ -466,6 +466,25 @@ export function mergeMealShares(
   return [...kept, ...byMeal.values()]
 }
 
+/**
+ * `mergeMealShares` for a line landing on an item that is already there. A
+ * line without an amount adds nothing to an item, so on an item no meal put
+ * there (typed by hand) it records no share: taking that meal off later must
+ * not take the person's item with it.
+ */
+export function sharesOnto(
+  existing: readonly GroceryMealShare[] | undefined,
+  incoming: readonly GroceryMealShare[] | undefined,
+  mode: 'replace' | 'add',
+): GroceryMealShare[] | undefined {
+  const unmeasured = (incoming ?? []).every(
+    (share) => share.quantity === undefined && share.unit === undefined,
+  )
+  if (unmeasured && (existing?.length ?? 0) === 0)
+    return existing ? [...existing] : undefined
+  return mergeMealShares(existing, incoming, mode)
+}
+
 /** What taking one meal off the plan does to an item on the list. */
 export type GroceryMealRemoval =
   /** Only that meal wanted it: the item goes. */
@@ -505,7 +524,8 @@ export function withoutMeal(
   return {
     kind: 'keep',
     share,
-    amount: quantity > 0 ? { quantity, ...unitOf(item.unit) } : amount,
+    // Only meals that named no amount are left: the item is one of it again.
+    amount: quantity > 0 ? { quantity, ...unitOf(item.unit) } : {},
     meals,
   }
 }

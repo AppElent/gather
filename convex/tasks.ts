@@ -867,7 +867,17 @@ export async function changeTask(
     )
     category = askAi.aisle
   }
+  // An item the person renamed or gave another amount is theirs now: taking
+  // a planned meal off leaves it (APP-1990).
+  // An undo of "more" (`expectedAmount`) only puts back what it was.
+  const edited =
+    task.mealShares !== undefined &&
+    !expectedAmount &&
+    ((title !== undefined && title !== task.title) ||
+      (quantity !== undefined && (quantity ?? undefined) !== task.quantity) ||
+      (unit !== undefined && (unit ?? undefined) !== task.unit))
   await ctx.db.patch(taskId, {
+    ...(edited ? { mealShares: undefined } : {}),
     ...(category !== undefined ? { category } : {}),
     ...(quantity !== undefined ? { quantity: quantity ?? undefined } : {}),
     ...(unit !== undefined ? { unit: unit ?? undefined } : {}),

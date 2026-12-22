@@ -8,7 +8,11 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { useMessages } from '../../lib/i18n'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { type Draft, openDrafts, type WeekData, weekShown } from './data'
-import { MealGroceriesDialog, WeekGroceriesDialog } from './GroceriesDialogs'
+import {
+  MealGroceriesDialog,
+  type PlannedMealRef,
+  WeekGroceriesDialog,
+} from './GroceriesDialogs'
 import { useMealPlannerNotices } from './MealPlannerNotices'
 import { PickDialog } from './PickDialog'
 import { PlanDialog } from './PlanDialog'
@@ -25,7 +29,13 @@ type OpenDialog =
   | { kind: 'plan' }
   | ({ kind: 'swap' } & SwapTarget)
   | { kind: 'groceries' }
-  | { kind: 'meal-groceries'; recipeId: Id<'recipes'>; servings: number }
+  | {
+      kind: 'meal-groceries'
+      recipeId: Id<'recipes'>
+      servings: number
+      /** The planned meal the groceries are for (APP-1990). */
+      meal: PlannedMealRef
+    }
 
 interface Workspace {
   /** The week for a link to the week page: absent for the current one. */
@@ -151,6 +161,7 @@ function WorkspaceOf({
         <MealGroceriesDialog
           recipeId={dialog.recipeId}
           servings={dialog.servings}
+          meal={dialog.meal}
           onClose={close}
         />
       ) : null}

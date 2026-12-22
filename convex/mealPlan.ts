@@ -450,6 +450,18 @@ export const move = mutation({
  */
 export const remove = mutation({
   args: { groupSlug: v.string(), id: v.id('plannedDinners') },
+  returns: v.object({
+    date: v.string(),
+    slot: mealSlotValidator,
+    title: v.string(),
+    prepMinutes: v.optional(v.number()),
+    recipeId: v.optional(v.id('recipes')),
+    mealEntryId: v.optional(v.id('mealEntries')),
+    servings: v.optional(v.number()),
+    note: v.optional(v.string()),
+    eaterIds: v.optional(v.array(v.id('users'))),
+    groceries: v.array(takenGroceryValidator),
+  }),
   handler: async (ctx, args) => {
     const { group, doc } = await requireInGroup(
       ctx,

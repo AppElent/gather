@@ -1,6 +1,7 @@
 import {
   formatGroceryAmount,
   type GroceryAmount,
+  type GroceryMealShare,
 } from '@gather/core/groceries'
 import type { AiCount } from '@gather/core/grocery-ai-batches'
 import {
@@ -223,7 +224,7 @@ export function AddToGroceriesDialog({
         listId: list._id,
         source: source.title,
         // Meal ids come from the week's own meals (APP-1990).
-        lines: pick.lines as Parameters<typeof addLines>[0]['lines'],
+        lines: pick.send as Parameters<typeof addLines>[0]['lines'],
       })
       writeLastGroceryList(groupSlug, list._id)
       onAdded?.(list.name)
@@ -449,6 +450,7 @@ export function RecipeToGroceriesDialog({
   startServings,
   multiplier,
   preferredListId,
+  meal,
   onAdded,
   onClose,
 }: {
@@ -458,6 +460,8 @@ export function RecipeToGroceriesDialog({
     ingredients: readonly string[]
     servings?: number
   }
+  /** The planned meal these groceries are for, so they follow it (APP-1990). */
+  meal?: GroceryMealShare
   /** Where the stepper starts: a planned meal's servings, or the page's. */
   startServings?: number
   /**
@@ -472,11 +476,15 @@ export function RecipeToGroceriesDialog({
   const { locale, messages } = useI18n()
   const words = messages.tasks.grocery.addLines
   const multiplied = recipe.servings ? undefined : multipliedServings(multiplier)
-  const { lines, aiCount, readingAsText } = useRecipeLines({
+  const { lines: read, aiCount, readingAsText } = useRecipeLines({
     id: recipe._id,
     ingredients: recipe.ingredients,
     servings: recipe.servings ?? multiplied?.written,
   })
+  const lines = useMemo(
+    () => (meal ? read.map((line) => ({ ...line, meals: [meal] })) : read),
+    [read, meal],
+  )
   const [servings, setServings] = useState(
     startServings ?? recipe.servings ?? 0,
   )

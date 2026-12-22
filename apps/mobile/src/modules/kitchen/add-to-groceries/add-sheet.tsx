@@ -357,7 +357,7 @@ export function AddToGroceriesSheet({
         listId: listId as Id<'taskLists'>,
         source: source.title,
         // Meal ids come from the week's own meals (APP-1990).
-        lines: pick.lines as Parameters<typeof add>[0]['lines'],
+        lines: pick.send as Parameters<typeof add>[0]['lines'],
       })
     } catch {
       haptics.actionFailed()

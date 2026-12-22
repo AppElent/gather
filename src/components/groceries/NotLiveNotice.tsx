@@ -5,7 +5,7 @@
  * says so and when the list is from; meanwhile it nudges Convex to reconnect
  * now rather than at the end of its backoff, on focus, on a visible tab and
  * every few seconds. The client resubscribes on reconnect, so the list
- * catches up by itself and the notice goes.
+ * catches up by itself; the notice goes once the list has come in again.
  */
 
 import { useConvexConnectionState } from 'convex/react'
@@ -26,8 +26,19 @@ function nudgeReconnect() {
   window.dispatchEvent(new Event('online'))
 }
 
-/** Whether the page is live, and since when it is not. */
-export function useLiveness(): {
+/**
+ * Once the socket is back, the notice waits for the list to come in again
+ * (`watch` changes), at most this long: an open socket comes before the
+ * resubscribed results, and a list nobody changed meanwhile sends nothing new.
+ */
+export const CATCH_UP_MS = 2500
+
+/**
+ * Whether the page is live, and since when it is not. `watch` is what the
+ * page shows (the list's items): a new value after the socket is back means
+ * the page has caught up.
+ */
+export function useLiveness(watch?: unknown): {
   live: boolean
   lostAt: number | null
   retry: () => void
@@ -35,22 +46,37 @@ export function useLiveness(): {
   const { isWebSocketConnected, hasEverConnected } = useConvexConnectionState()
   const lost = hasEverConnected && !isWebSocketConnected
   const [lostAt, setLostAt] = useState<number | null>(null)
-  const [overGrace, setOverGrace] = useState(false)
+  const [stale, setStale] = useState(false)
 
   useEffect(() => {
-    if (!lost) {
-      setLostAt(null)
-      setOverGrace(false)
-      return
-    }
+    if (!lost) return
     setLostAt((at) => at ?? Date.now())
-    const timer = setTimeout(() => setOverGrace(true), NOT_LIVE_GRACE_MS)
+    const timer = setTimeout(() => setStale(true), NOT_LIVE_GRACE_MS)
     return () => clearTimeout(timer)
   }, [lost])
 
-  const live = !(lost && overGrace)
+  // Back online: stale until the list comes in, or `CATCH_UP_MS` passed.
+  const catchingUp = !lost && stale
+  const [seen, setSeen] = useState(watch)
   useEffect(() => {
-    if (live) return
+    if (lost) setSeen(watch)
+  }, [lost, watch])
+  useEffect(() => {
+    if (!lost && !stale) setLostAt(null)
+  }, [lost, stale])
+  useEffect(() => {
+    if (!catchingUp) return
+    if (watch !== seen) {
+      setStale(false)
+      return
+    }
+    const timer = setTimeout(() => setStale(false), CATCH_UP_MS)
+    return () => clearTimeout(timer)
+  }, [catchingUp, watch, seen])
+
+  const live = !stale
+  useEffect(() => {
+    if (!lost || live) return
     const onVisible = () => {
       if (document.visibilityState === 'visible') nudgeReconnect()
     }
@@ -62,7 +88,7 @@ export function useLiveness(): {
       document.removeEventListener('visibilitychange', onVisible)
       clearInterval(interval)
     }
-  }, [live])
+  }, [lost, live])
 
   return { live, lostAt, retry: useCallback(nudgeReconnect, []) }
 }
@@ -70,11 +96,14 @@ export function useLiveness(): {
 export function NotLiveNotice({
   words,
   locale,
+  watch,
 }: {
   words: { title: string; body: string; retry: string }
   locale: string
+  /** What the page shows, to see it catch up (`useLiveness`). */
+  watch?: unknown
 }) {
-  const { live, lostAt, retry } = useLiveness()
+  const { live, lostAt, retry } = useLiveness(watch)
   if (live || lostAt === null) return null
   const time = new Date(lostAt).toLocaleTimeString(locale, {
     hour: '2-digit',

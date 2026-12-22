@@ -11,6 +11,7 @@ import { renderInGroup, TEST_GROUP } from '../app/testing'
 import { GroceriesItemPage } from './GroceriesNestedPages'
 import { GroceriesPage } from './GroceriesPage'
 import { GroceriesSettingsPage } from './GroceriesSettingsPage'
+import { CATCH_UP_MS, NOT_LIVE_GRACE_MS } from './NotLiveNotice'
 import { RecentPanel } from './RecentPanel'
 
 const state = vi.hoisted(() => ({
@@ -208,6 +209,9 @@ describe('not live (APP-1990)', () => {
     try {
       const online = vi.fn()
       window.addEventListener('online', online)
+      // Convex hands out the same result until the list changes.
+      const items = [SOAP, MILK, DONE]
+      state.queries['tasks:listByList'] = () => items
       const { rerender } = renderInGroup(<GroceriesPage />)
       expect(screen.queryByText('Not live')).toBeNull()
 
@@ -225,10 +229,35 @@ describe('not live (APP-1990)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Try now' }))
       expect(online.mock.calls.length).toBeGreaterThan(1)
 
+      // Back online, the notice waits for the list to come in again.
       state.connection = { isWebSocketConnected: true, hasEverConnected: true }
       rerender(<GroceriesPage />)
+      expect(screen.getByText('Not live')).toBeTruthy()
+      act(() => vi.advanceTimersByTime(CATCH_UP_MS))
       expect(screen.queryByText('Not live')).toBeNull()
       window.removeEventListener('online', online)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('goes as soon as the list comes in again', () => {
+    vi.useFakeTimers()
+    try {
+      const items = [SOAP, MILK, DONE]
+      state.queries['tasks:listByList'] = () => items
+      const { rerender } = renderInGroup(<GroceriesPage />)
+      state.connection = { isWebSocketConnected: false, hasEverConnected: true }
+      rerender(<GroceriesPage />)
+      act(() => vi.advanceTimersByTime(NOT_LIVE_GRACE_MS))
+      expect(screen.getByText('Not live')).toBeTruthy()
+      state.connection = { isWebSocketConnected: true, hasEverConnected: true }
+      rerender(<GroceriesPage />)
+      expect(screen.getByText('Not live')).toBeTruthy()
+      const caughtUp = [SOAP, DONE]
+      state.queries['tasks:listByList'] = () => caughtUp
+      rerender(<GroceriesPage />)
+      expect(screen.queryByText('Not live')).toBeNull()
     } finally {
       vi.useRealTimers()
     }

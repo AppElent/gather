@@ -17,10 +17,10 @@ import {
   groceryLineText,
   isGroceryQuantity,
   mealSharesNote,
-  mergeMealShares,
   pendingItemId,
   planGroceryAdds,
   roundGroceryQuantity,
+  sharesOnto,
 } from '@gather/core/groceries'
 import { ConvexError, type Infer, v } from 'convex/values'
 import { internal } from './_generated/api'
@@ -246,7 +246,8 @@ export const add = mutation({
         const task = line.meals?.length
           ? await ctx.db.get(inserted.get(plan.by) ?? (plan.by as Id<'tasks'>))
           : null
-        if (task) await ctx.db.patch(task._id, sharesPatch(task, line, note))
+        if (task)
+          await ctx.db.patch(task._id, sharesPatch(task, line, undefined))
         continue
       }
       if (plan.kind === 'merge') {
@@ -333,16 +334,19 @@ function sharesPatch(
   note: string | undefined,
 ): Partial<Doc<'tasks'>> {
   const mealShares = line.meals?.length
-    ? (mergeMealShares(
+    ? (sharesOnto(
         task.mealShares,
         line.meals,
         line.topUp ? 'replace' : 'add',
-      ) as MealShare[])
-    : task.mealShares
+      ) as MealShare[] | undefined)
+    : undefined
+  // No share landed (no meals, or an amountless line on an item typed by
+  // hand): the item, its note included, stays the person's.
+  if (!mealShares?.length) return note && !task.notes ? { notes: note } : {}
   const ownNote = !task.notes || task.notes === mealSharesNote(task.mealShares)
   const notes = ownNote ? (mealSharesNote(mealShares) ?? note) : undefined
   return {
-    ...(mealShares && line.meals?.length ? { mealShares } : {}),
+    mealShares,
     ...(notes && notes !== task.notes ? { notes } : {}),
   }
 }

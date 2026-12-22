@@ -8,6 +8,7 @@ import {
   planGroceryAdds,
   readIngredientLine,
   scaleGroceryQuantity,
+  sharesOnto,
   withoutMeal,
 } from './addLines'
 
@@ -426,5 +427,37 @@ describe('meals on the list (APP-1990)', () => {
     ])
     expect(mealSharesNote(shares)).toBe('Curry · Mon, Dal · Tue')
     expect(mealSharesNote([])).toBeUndefined()
+  })
+})
+
+describe('shares landing on an item (APP-1990)', () => {
+  test('an amountless line records no share on an item typed by hand', () => {
+    expect(sharesOnto(undefined, [{ mealId: 'a' }], 'add')).toBeUndefined()
+    expect(sharesOnto([], [{ mealId: 'a' }], 'replace')).toEqual([])
+  })
+
+  test('it does on an item a meal already wants, and a measured one always does', () => {
+    expect(sharesOnto([{ mealId: 'a' }], [{ mealId: 'b' }], 'replace')).toEqual([
+      { mealId: 'a' },
+      { mealId: 'b' },
+    ])
+    expect(sharesOnto(undefined, [{ mealId: 'a', quantity: 1 }], 'add')).toEqual([
+      { mealId: 'a', quantity: 1 },
+    ])
+  })
+
+  test('an item only amountless meals still want is one of it again', () => {
+    expect(
+      withoutMeal(
+        {
+          id: 'x',
+          title: 'Eieren',
+          quantity: 3,
+          done: false,
+          meals: [{ mealId: 'a' }, { mealId: 'b', quantity: 3 }],
+        },
+        'b',
+      ),
+    ).toMatchObject({ kind: 'keep', amount: {}, meals: [{ mealId: 'a' }] })
   })
 })

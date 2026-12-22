@@ -626,7 +626,7 @@ export function GroceriesPage({
         }
       />
 
-      <NotLiveNotice words={g.web.notLive} locale={locale} />
+      <NotLiveNotice words={g.web.notLive} locale={locale} watch={tasks} />
 
       {activeList.writable ? (
         <GroceryAddForm

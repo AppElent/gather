@@ -23,6 +23,9 @@ import {
   groceryMealShareValidator,
   groceryUnitValidator,
 } from './groceryFields'
+import { deleteSubtasks } from './subtasks'
+import { cancelSend } from './taskReminders'
+import { purgeCompletionsOfTask } from './taskRepeat'
 
 /** What taking a meal off the plan took off one grocery item, for Undo. */
 export const takenGroceryValidator = v.object({
@@ -30,9 +33,19 @@ export const takenGroceryValidator = v.object({
   listId: v.id('taskLists'),
   title: v.string(),
   category: v.optional(groceryAisleValidator),
+  /** What came off the item's amount: Undo adds it back. */
   quantity: v.optional(v.number()),
   unit: v.optional(groceryUnitValidator),
   label: v.optional(v.string()),
+  /** The meal's share, when it differs from what came off. */
+  share: v.optional(
+    v.object({
+      quantity: v.optional(v.number()),
+      unit: v.optional(groceryUnitValidator),
+    }),
+  ),
+  /** The person's own note on an item that went. */
+  notes: v.optional(v.string()),
 })
 export type TakenGrocery = Infer<typeof takenGroceryValidator>
 
@@ -61,7 +74,10 @@ function notesAfter(task: Doc<'tasks'>, mealShares: MealShare[]) {
 
 /**
  * Takes `mealId`'s share off every open item on the Group's grocery lists,
- * and answers what it took, for `putMealGroceriesBack`.
+ * and answers what it took, for `putMealGroceriesBack`. A repeating item
+ * stays open after it is bought, so it is left alone; past
+ * `TAKEN_GROCERIES_MAX` items the rest stay too, so Undo can put back
+ * everything that came off.
  */
 export async function takeMealGroceries(
   ctx: MutationCtx,
@@ -77,6 +93,8 @@ export async function takeMealGroceries(
       )
       .collect()
     for (const task of open) {
+      if (taken.length >= TAKEN_GROCERIES_MAX) return taken
+      if (task.repeat) continue
       if (!task.mealShares?.some((share) => share.mealId === mealId)) continue
       const removal = withoutMeal(
         {
@@ -91,16 +109,32 @@ export async function takeMealGroceries(
       )
       if (!removal) continue
       const share = removal.share
+      const off: { quantity?: number; unit?: MealShare['unit'] } =
+        removal.kind === 'delete'
+          ? amountOf(task)
+          : amountTaken(task, removal.amount)
+      const sameShare =
+        (share.quantity ?? null) === (off.quantity ?? null) &&
+        (share.unit ?? null) === (off.unit ?? null)
+      const ownNote =
+        task.notes && task.notes !== mealSharesNote(task.mealShares)
+          ? task.notes
+          : undefined
       taken.push({
         taskId: task._id,
         listId: list._id,
         title: task.title,
         ...(task.category ? { category: task.category } : {}),
-        ...(share.quantity !== undefined ? { quantity: share.quantity } : {}),
-        ...(share.unit !== undefined ? { unit: share.unit } : {}),
+        ...off,
         ...(share.label ? { label: share.label } : {}),
+        ...(sameShare ? {} : { share: amountOf(share) }),
+        ...(removal.kind === 'delete' && ownNote ? { notes: ownNote } : {}),
       })
       if (removal.kind === 'delete') {
+        // As `tasks.remove` does, should the item have gained steps or a reminder.
+        await deleteSubtasks(ctx, task._id)
+        await cancelSend(ctx, task)
+        await purgeCompletionsOfTask(ctx, task._id)
         await ctx.db.delete(task._id)
         continue
       }
@@ -113,7 +147,26 @@ export async function takeMealGroceries(
       })
     }
   }
-  return taken.slice(0, TAKEN_GROCERIES_MAX)
+  return taken
+}
+
+function amountOf(amount: { quantity?: number; unit?: MealShare['unit'] }) {
+  return {
+    ...(amount.quantity !== undefined ? { quantity: amount.quantity } : {}),
+    ...(amount.unit !== undefined ? { unit: amount.unit } : {}),
+  }
+}
+
+/** How much a kept item lost, in its unit; nothing when it lost no amount. */
+function amountTaken(
+  task: Doc<'tasks'>,
+  after: { quantity?: number; unit?: MealShare['unit'] },
+) {
+  const before = task.quantity ?? 1
+  const left = after.quantity ?? 1
+  const lost = roundGroceryQuantity(before - left)
+  if (!(lost > 0) || after.unit !== task.unit) return {}
+  return { quantity: lost, ...(task.unit !== undefined ? { unit: task.unit } : {}) }
 }
 
 /**
@@ -137,15 +190,13 @@ export async function putMealGroceriesBack(
     if (!lists.has(grocery.listId)) continue
     const title = grocery.title.trim().slice(0, 500)
     if (!title) continue
+    const off = checkedAmount(grocery)
     const share: MealShare = {
       mealId,
       ...(grocery.label ? { label: grocery.label.slice(0, 120) } : {}),
-      ...(grocery.quantity !== undefined && isGroceryQuantity(grocery.quantity)
-        ? { quantity: roundGroceryQuantity(grocery.quantity) }
-        : {}),
-      ...(grocery.unit !== undefined ? { unit: grocery.unit } : {}),
+      ...(grocery.share ? checkedAmount(grocery.share) : off),
     }
-    const measured = share.quantity !== undefined || share.unit !== undefined
+    const measured = off.quantity !== undefined || off.unit !== undefined
     const task = await ctx.db.get(grocery.taskId)
     if (task && task.listId === grocery.listId) {
       if (task.done) continue
@@ -153,7 +204,7 @@ export async function putMealGroceriesBack(
         ...(task.mealShares ?? []).filter((each) => each.mealId !== mealId),
         share,
       ]
-      const amount = measured ? addGroceryAmounts(task, share) : null
+      const amount = measured ? addGroceryAmounts(task, off) : null
       await ctx.db.patch(task._id, {
         ...(amount ? { quantity: amount.quantity, unit: amount.unit } : {}),
         mealShares,
@@ -173,10 +224,24 @@ export async function putMealGroceriesBack(
       createdBy: userId,
       order: last ? last.order + 1 : 0,
       ...(grocery.category ? { category: grocery.category } : {}),
-      ...(share.quantity !== undefined ? { quantity: share.quantity } : {}),
-      ...(share.unit !== undefined ? { unit: share.unit } : {}),
+      ...off,
       mealShares: [share],
-      ...(share.label ? { notes: share.label } : {}),
+      ...(grocery.notes || share.label
+        ? { notes: (grocery.notes ?? share.label ?? '').slice(0, NOTES_MAX) }
+        : {}),
     })
+  }
+}
+
+/** A note on a put-back item, at most what Undo carries. */
+const NOTES_MAX = 2000
+
+/** An amount from Undo's receipt, as an item may hold it. */
+function checkedAmount(amount: { quantity?: number; unit?: MealShare['unit'] }) {
+  return {
+    ...(amount.quantity !== undefined && isGroceryQuantity(amount.quantity)
+      ? { quantity: roundGroceryQuantity(amount.quantity) }
+      : {}),
+    ...(amount.unit !== undefined ? { unit: amount.unit } : {}),
   }
 }

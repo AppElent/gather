@@ -10,6 +10,7 @@
  * `planGroceryAdds`, the same plan Convex runs when the lines are added.
  */
 import {
+  addGroceryAmounts,
   capitalise,
   GROCERY_AISLES,
   type GroceryAddLine,
@@ -235,7 +236,13 @@ function scaled(line: SourceLine, servings: number | undefined): GroceryAmount {
 /** The sheet's rows, and the lines the button adds, in source order. */
 export function pickRows(input: PickInput): {
   rows: PickRow[]
+  /** The lines the button adds, counted on it. */
   lines: PickLine[]
+  /**
+   * What the button sends: `lines`, then covered top-up lines that only say
+   * which meals want an item already on the list.
+   */
+  send: PickLine[]
   /** Still waiting on the AI: the button waits too, unless `readingAsText`. */
   reading: boolean
 } {
@@ -321,10 +328,23 @@ export function pickRows(input: PickInput): {
       }
     },
   )
+  const counted = lines.filter((_, index) => plans[index].kind !== 'covered')
+  // A covered top-up row left off still tells the list which meals want the
+  // item (APP-1990), so taking another meal off does not take it away.
+  const shares = withTicks
+    .filter(
+      (row) =>
+        !row.on &&
+        !row.stocked &&
+        covered.has(row.line.key) &&
+        (row.line.meals?.length ?? 0) > 0,
+    )
+    .map((row) => toLine(row, true))
   return {
     rows,
     // A covered line changes nothing on the list: it is not counted.
-    lines: lines.filter((_, index) => plans[index].kind !== 'covered'),
+    lines: counted,
+    send: [...counted, ...shares],
     reading:
       !input.readingAsText &&
       input.lines.some(
@@ -334,23 +354,54 @@ export function pickRows(input: PickInput): {
 }
 
 /**
- * A line's meal shares as it goes on the list: one meal's share is the row's
- * amount, so a retyped amount is what that meal put there.
+ * A line's meal shares as it goes on the list, adding up to the row's amount:
+ * one meal's share is the row's amount, so a retyped amount is what that meal
+ * put there; several meals split a retyped amount as they split the original.
+ * When the shares cannot follow the row (no amount, or measures that do not
+ * add up) they name the meals without an amount, so taking a meal off never
+ * asks for more than the person typed.
  */
 function sharesOf(
   meals: readonly GroceryMealShare[],
   amount: GroceryAmount,
 ): GroceryMealShare[] {
-  if (meals.length !== 1) return [...meals]
-  const { mealId, label } = meals[0]
-  return [
-    {
-      mealId,
-      ...(label !== undefined ? { label } : {}),
-      ...(amount.quantity !== undefined ? { quantity: amount.quantity } : {}),
-      ...(amount.unit !== undefined ? { unit: amount.unit } : {}),
-    },
-  ]
+  const share = (meal: GroceryMealShare, part: GroceryAmount) => ({
+    mealId: meal.mealId,
+    ...(meal.label !== undefined ? { label: meal.label } : {}),
+    ...(part.quantity !== undefined ? { quantity: part.quantity } : {}),
+    ...(part.unit !== undefined ? { unit: part.unit } : {}),
+  })
+  if (meals.length === 1) return [share(meals[0], amount)]
+  if (amount.quantity === undefined && amount.unit === undefined)
+    return meals.map((meal) => share(meal, {}))
+  const parts = meals.map((meal) =>
+    meal.quantity === undefined && meal.unit === undefined
+      ? 0
+      : (addGroceryAmounts({ quantity: 0, ...unitOf(amount.unit) }, meal)
+          ?.quantity ?? null),
+  )
+  const total = parts.reduce<number | null>(
+    (sum, part) => (sum === null || part === null ? null : sum + part),
+    0,
+  )
+  if (total === null || !(total > 0))
+    return meals.map((meal) => share(meal, {}))
+  const wanted = amount.quantity ?? 1
+  if (roundGroceryQuantity(total) === roundGroceryQuantity(wanted))
+    return [...meals]
+  return meals.map((meal, index) => {
+    const part = parts[index] ?? 0
+    return part > 0
+      ? share(meal, {
+          quantity: roundGroceryQuantity((part * wanted) / total),
+          ...unitOf(amount.unit),
+        })
+      : share(meal, {})
+  })
+}
+
+function unitOf(unit: GroceryAmount['unit']) {
+  return unit === undefined ? {} : { unit }
 }
 
 /** What a top-up merge adds: `to` less `from`, both in the item's unit. */

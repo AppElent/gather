@@ -242,3 +242,89 @@ it('an ingredient keeps its key when the recipe is reordered (APP-734)', () => {
   expect(ingredientKeys(['1 ui', '2 eieren', '1 ui '])).toEqual(['1 ui', '2 eieren', '1 ui#1'])
   expect(ingredientKeys(['2 eieren', '1 ui'])).toEqual(['2 eieren', '1 ui'])
 })
+
+describe('meal shares (APP-1990)', () => {
+  const mealLine = (
+    base: SourceLine,
+    meals: SourceLine['meals'],
+  ): SourceLine => ({ ...base, topUp: true, meals, servings: undefined })
+
+  it('splits a retyped combined amount over its meals as the original was split', () => {
+    const { lines } = pickRows({
+      lines: withEdits(
+        [
+          mealLine(line('0', 'Ui', 4), [
+            { mealId: 'a', label: 'Pasta', quantity: 2 },
+            { mealId: 'b', label: 'Curry', quantity: 2 },
+          ]),
+        ],
+        { '0': editedRead('1 ui') },
+      ),
+      items: [],
+      ticks: {},
+    })
+    expect(lines[0].meals).toEqual([
+      { mealId: 'a', label: 'Pasta', quantity: 0.5 },
+      { mealId: 'b', label: 'Curry', quantity: 0.5 },
+    ])
+  })
+
+  it('names the meals without an amount when the retyped measure does not add up', () => {
+    const { lines } = pickRows({
+      lines: withEdits(
+        [
+          mealLine(line('0', 'Tomaten', 400, 'g'), [
+            { mealId: 'a', quantity: 200, unit: 'g' },
+            { mealId: 'b', quantity: 200, unit: 'g' },
+          ]),
+        ],
+        { '0': editedRead('2 blik tomaten') },
+      ),
+      items: [],
+      ticks: {},
+    })
+    expect(lines[0].meals).toEqual([{ mealId: 'a' }, { mealId: 'b' }])
+  })
+
+  it('sends a covered row left off, so the list knows which meals want it', () => {
+    const pick = pickRows({
+      lines: [mealLine(line('0', 'Olijfolie'), [{ mealId: 'b', label: 'Curry' }])],
+      items: [
+        {
+          id: 'x',
+          title: 'Olijfolie',
+          done: false,
+          meals: [{ mealId: 'a', label: 'Pasta' }],
+        },
+      ],
+      ticks: {},
+    })
+    expect(pick.rows[0]).toMatchObject({ on: false, meta: { kind: 'covered' } })
+    expect(pick.lines).toEqual([])
+    expect(pick.send).toEqual([
+      { title: 'Olijfolie', topUp: true, meals: [{ mealId: 'b', label: 'Curry' }] },
+    ])
+  })
+})
+
+describe('running the same week again (APP-1990)', () => {
+  it('asks for nothing more when one meal named the item without an amount', () => {
+    const week: SourceLine = {
+      ...line('0', 'Eieren', 3),
+      servings: undefined,
+      topUp: true,
+      meals: [{ mealId: 'a' }, { mealId: 'b', quantity: 2 }],
+    }
+    const first = pickRows({ lines: [week], items: [], ticks: {} })
+    expect(first.lines[0]).toMatchObject({ quantity: 3 })
+    const again = pickRows({
+      lines: [week],
+      items: [
+        { id: 'x', title: 'Eieren', quantity: 3, done: false, meals: first.lines[0].meals },
+      ],
+      ticks: {},
+    })
+    expect(again.rows[0]).toMatchObject({ on: false, meta: { kind: 'covered' } })
+    expect(again.lines).toEqual([])
+  })
+})
