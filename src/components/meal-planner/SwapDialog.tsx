@@ -1,3 +1,4 @@
+import { mealDish } from '@gather/core/groceries'
 import { SWAP_CHIPS, type SwapChip } from '@gather/core/meal-ideas'
 import type { MealSlot } from '@gather/core/meal-planner'
 import {
@@ -27,6 +28,7 @@ import { Dialog } from '../app/Dialog'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { inputClass } from '../recipes/fields'
 import { eatingCount, type WeekData } from './data'
+import type { GroceriesOffMeal } from './GroceriesOffDialog'
 import { useMealPlannerNotices } from './MealPlannerNotices'
 import { Chip, LimitCard, labelClass, MealThumb, Stepper } from './parts'
 
@@ -68,6 +70,8 @@ export interface SwapTarget {
   replacing?: Id<'plannedDinners'>
   /** What the slot shows now: the meal, or the draft. */
   current?: { title: string; prepMinutes?: number }
+  /** The replaced dish, whose groceries are offered after (APP-2021). */
+  offer?: GroceriesOffMeal
 }
 
 const altKey = (alt: Pick<Alternative, 'recipeId' | 'mealEntryId' | 'title'>) =>
@@ -88,12 +92,25 @@ export function SwapDialog({
   data,
   onClose,
   onChooseYourself,
+  onReplaced,
 }: SwapTarget & {
   data: WeekData
   onClose: () => void
+  /**
+   * Left with another dish in `replacing`'s place, as its dish (`mealDish`):
+   * the old dish's groceries are offered next (APP-2021). Called at most
+   * once, after every Choose, Undo and Save still on its way is done; not
+   * after an Undo back to the old dish.
+   */
+  onReplaced?: (dish: string) => void
   /** From the Limit card: Pick for this slot. */
   /** With what is planned in the slot now, if anything. */
-  onChooseYourself: (replacing?: Id<'plannedDinners'>) => void
+  /**
+   * With what is planned in the slot now, if anything, once the writes on
+   * their way are done; and the dish now in `replacing`'s place, if another
+   * dish took it, whose old groceries the planner then still offers (APP-2021).
+   */
+  onChooseYourself: (replacing?: Id<'plannedDinners'>, replacedBy?: string) => void
 }) {
   const group = useRequiredCurrentGroup()
   const { locale, messages: t } = useI18n()
@@ -129,6 +146,16 @@ export function SwapDialog({
   const ideaAsk = useRef(0)
   const ideaBusy = useRef(false)
   const lastSwapAsk = useRef<string | null>(null)
+  // The dish in the meal's place as the writes left it, the writes still on
+  // their way, and whether the old dish's groceries were offered yet.
+  const holds = useRef<string | null>(null)
+  const writes = useRef<Promise<unknown>>(Promise.resolve())
+  const finished = useRef(false)
+  const dismissed = useRef(false)
+  const track = <T,>(write: Promise<T>) => {
+    writes.current = Promise.allSettled([writes.current, write])
+    return write
+  }
 
   const weekday = weekdayInText(date, locale)
   const meal = replacing
@@ -239,15 +266,18 @@ export function SwapDialog({
     if (!online || choosing || chosen?.key === key) return
     setChooseFailed(false)
     setChoosing(key)
-    choose({
-      groupSlug: group.slug,
-      date,
-      slot,
-      recipeId: alt.recipeId,
-      mealEntryId: alt.mealEntryId,
-      replaceId: chosen?.id ?? replacing,
-    })
-      .then((result) =>
+    track(
+      choose({
+        groupSlug: group.slug,
+        date,
+        slot,
+        recipeId: alt.recipeId,
+        mealEntryId: alt.mealEntryId,
+        replaceId: chosen?.id ?? replacing,
+      }),
+    )
+      .then((result) => {
+        holds.current = mealDish(alt)
         setChosen({
           key,
           id: result.id,
@@ -255,8 +285,8 @@ export function SwapDialog({
           mealEntryId: alt.mealEntryId,
           title: alt.title,
           previous: chosen ? chosen.previous : result.previous,
-        }),
-      )
+        })
+      })
       // The slot changed meanwhile: the alternatives stay and the line says
       // nothing changed; the week catches up on its own.
       .catch(() => setChooseFailed(true))
@@ -264,19 +294,28 @@ export function SwapDialog({
   }
 
   const onUndo = () => {
-    if (!chosen || !online) return
+    // Not while a Choose is on its way: the Undo would be for a dish no longer there.
+    if (!chosen || !online || choosing) return
     const was = chosen
     setChosen(null)
     setChooseFailed(false)
-    unchoose({
-      groupSlug: group.slug,
-      id: was.id,
-      chosen: { recipeId: was.recipeId, mealEntryId: was.mealEntryId },
-      previous: was.previous,
-    }).catch(() => {
-      setChosen(was)
-      setChooseFailed(true)
-    })
+    track(
+      unchoose({
+        groupSlug: group.slug,
+        id: was.id,
+        chosen: { recipeId: was.recipeId, mealEntryId: was.mealEntryId },
+        previous: was.previous,
+      }),
+    )
+      // Refused when the meal no longer holds the chosen dish: what it holds
+      // now is still not the old dish.
+      .then((undone) => {
+        if (undone) holds.current = null
+      })
+      .catch(() => {
+        setChosen(was)
+        setChooseFailed(true)
+      })
   }
 
   const rowsOf = (shown: Idea) =>
@@ -288,24 +327,60 @@ export function SwapDialog({
       units: t.tasks.grocery.units,
     })
 
+  /** Once the writes are done: with another dish in the meal's place, offers the old one's groceries. */
+  const finish = () => {
+    if (finished.current) return
+    finished.current = true
+    void writes.current.then(() => {
+      if (replacing && holds.current) onReplaced?.(holds.current)
+    })
+  }
+
+  const leave = () => {
+    dismissed.current = true
+    onClose()
+    finish()
+  }
+
+  /** To Pick from the Limit card: it takes over offering the old dish's groceries. */
+  const handOver = () => {
+    if (finished.current) return
+    finished.current = true
+    const inSlot = chosen?.id ?? replacing
+    void writes.current.then(() => {
+      const replacedBy = (replacing && holds.current) || undefined
+      // Closed while waiting: no Pick, but the old dish's groceries are still asked about.
+      if (dismissed.current) {
+        if (replacedBy) onReplaced?.(replacedBy)
+        return
+      }
+      onChooseYourself(inSlot, replacedBy)
+    })
+  }
+
   const onSave = (shown: Idea, plan: boolean) => {
     if (saving || !online) return
     setSaveFailed(false)
     setSaving(plan ? 'plan' : 'only')
     const { title } = shown
-    saveIdea({
-      groupSlug: group.slug,
-      title,
-      ingredients: rowsOf(shown).map((row) => row.line),
-      steps: shown.steps,
-      prepMinutes: shown.prepMinutes,
-      servings,
-      plan: plan
-        ? { date, slot, replaceId: chosen?.id ?? replacing }
-        : undefined,
-    })
+    track(
+      saveIdea({
+        groupSlug: group.slug,
+        title,
+        ingredients: rowsOf(shown).map((row) => row.line),
+        steps: shown.steps,
+        prepMinutes: shown.prepMinutes,
+        servings,
+        plan: plan
+          ? { date, slot, replaceId: chosen?.id ?? replacing }
+          : undefined,
+      }),
+    )
       .then((result) => {
-        onClose()
+        if (plan && result.mealId) holds.current = mealDish(result)
+        // Left already: whatever is open now is not this dialog.
+        if (!finished.current) onClose()
+        finish()
         show({
           message: !plan
             ? fmt(ideaWords.saved, { title })
@@ -329,7 +404,7 @@ export function SwapDialog({
       </p>
     ) : null
   const limitCard = (
-    <LimitCard used={limit} limit={limit} onChooseYourself={() => onChooseYourself(chosen?.id ?? replacing)}
+    <LimitCard used={limit} limit={limit} onChooseYourself={handOver}
     />
   )
   const offline = online ? null : (
@@ -354,7 +429,7 @@ export function SwapDialog({
       <Dialog
         key="idea"
         title={ideaWords.title}
-        onClose={onClose}
+        onClose={leave}
         actions={
           idea.kind === 'limit' || idea.kind === 'asking' ? undefined : (
             <div className="grid w-full gap-2">
@@ -452,7 +527,7 @@ export function SwapDialog({
     <Dialog
       key="swap"
       title={fmt(swapWords.title, { weekday })}
-      onClose={onClose}
+      onClose={leave}
     >
       <p className="m-0 text-subhead text-[var(--muted)]">{subhead}</p>
       {swap.kind === 'limit' ? (

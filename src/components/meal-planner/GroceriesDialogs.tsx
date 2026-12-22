@@ -1,4 +1,5 @@
 import { localMidnight, todayIn } from '@gather/core/civil-date'
+import { mealDish } from '@gather/core/groceries'
 import { sentenceCase, weekdayName } from '@gather/core/week-menu'
 import {
   type CountedMeal,
@@ -41,8 +42,8 @@ export interface PlannedMealRef {
 
 /**
  * One planned meal's Recipe, the stepper starting at the meal's servings. Its
- * groceries remember the meal, so taking it off the plan takes them off the
- * list (APP-1990).
+ * groceries remember the meal (APP-1990), so taking it off the plan offers to
+ * take them off the list (APP-2021).
  */
 export function MealGroceriesDialog({
   recipeId,
@@ -71,7 +72,7 @@ export function MealGroceriesDialog({
     <RecipeToGroceriesDialog
       recipe={recipe}
       startServings={servings}
-      meal={{ mealId: meal.id, label }}
+      meal={{ mealId: meal.id, dish: mealDish({ recipeId: recipe._id }), label }}
       onAdded={onAdded}
       onClose={onClose}
     />

@@ -23,6 +23,7 @@ import { RADIUS, SIZE, SPACE, TABULAR, TYPE, useTokens } from '../../../theme/to
 import { InsetList, InsetRow } from '../../../ui/inset-list'
 import { useSheetDraft } from '../../../ui/sheet-drafts'
 import { moduleHref } from '../../moduleDestination'
+import type { GroceriesOffMeal } from './groceries-off-sheet'
 import { Coin } from './parts'
 import type { PlannedMeal, WeekData } from './week'
 
@@ -53,6 +54,7 @@ export function MealSheet({
   onClose,
   onSomethingElse,
   onGroceries,
+  onRemoved,
   showToast,
 }: {
   id: Id<'plannedDinners'>
@@ -61,6 +63,9 @@ export function MealSheet({
   onClose: () => void
   onSomethingElse: (meal: PlannedMeal) => void
   onGroceries: (meal: PlannedMeal, servings: number) => void
+  /** Taken off the plan: its groceries are offered next (APP-2021). */
+  /** As the server took it off: its dish then, not as the sheet showed it (APP-2021). */
+  onRemoved: (meal: GroceriesOffMeal) => void
   showToast: Toast
 }) {
   const meal = data.meals.find((each) => each._id === id)
@@ -74,6 +79,7 @@ export function MealSheet({
       onClose={onClose}
       onSomethingElse={onSomethingElse}
       onGroceries={onGroceries}
+      onRemoved={onRemoved}
       showToast={showToast}
     />
   )
@@ -86,6 +92,7 @@ function MealSheetBody({
   onClose,
   onSomethingElse,
   onGroceries,
+  onRemoved,
   showToast,
 }: {
   meal: PlannedMeal
@@ -94,6 +101,8 @@ function MealSheetBody({
   onClose: () => void
   onSomethingElse: (meal: PlannedMeal) => void
   onGroceries: (meal: PlannedMeal, servings: number) => void
+  /** As the server took it off: its dish then, not as the sheet showed it (APP-2021). */
+  onRemoved: (meal: GroceriesOffMeal) => void
   showToast: Toast
 }) {
   const { group } = useGroup()
@@ -236,9 +245,10 @@ function MealSheetBody({
   const removeMeal = () => {
     close(false)
     remove({ groupSlug: group.slug, id: meal._id })
-      .then((removed) =>
+      .then((removed) => {
+        onRemoved({ id: removed.previousId, dish: removed.dish, title: removed.title })
         showToast({
-          message: fmt(words.removed, { title: meal.title }),
+          message: fmt(words.removed, { title: removed.title }),
           undo: {
             label: words.undo,
             onPress: () => {
@@ -247,8 +257,8 @@ function MealSheetBody({
               )
             },
           },
-        }),
-      )
+        })
+      })
       .catch(() => {
         haptics.actionFailed()
         showToast({ message: words.failed })

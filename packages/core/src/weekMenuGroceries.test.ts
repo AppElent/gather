@@ -131,7 +131,7 @@ describe('weekGroceryLines', () => {
         read: { kind: 'reading' },
         detail: 'Tacos 26',
         topUp: true,
-        meals: [{ mealId: 'do', label: 'Tacos 26' }],
+        meals: [{ mealId: 'do', dish: 'recipe:tacos', label: 'Tacos 26' }],
       },
     ])
   })
@@ -163,8 +163,8 @@ describe('the week on the list', () => {
       topUp: true,
       source: 'Shakshuka 24, Tacos 26',
       meals: [
-        { mealId: 'di', label: 'Shakshuka 24', quantity: 1 },
-        { mealId: 'do', label: 'Tacos 26', quantity: 1 },
+        { mealId: 'di', dish: 'recipe:shakshuka', label: 'Shakshuka 24', quantity: 1 },
+        { mealId: 'do', dish: 'recipe:tacos', label: 'Tacos 26', quantity: 1 },
       ],
     })
   })
@@ -213,7 +213,7 @@ describe('the week on the list', () => {
       title: 'Avocado',
       quantity: 2,
       source: 'Tacos 26',
-      meals: [{ mealId: 'do', label: 'Tacos 26', quantity: 2 }],
+      meals: [{ mealId: 'do', dish: 'recipe:tacos', label: 'Tacos 26', quantity: 2 }],
     })
   })
 })
@@ -286,7 +286,7 @@ describe('a line being read when the person ticks it (APP-423)', () => {
         quantity: 1,
         topUp: true,
         source: 'Shakshuka 24',
-        meals: [{ mealId: 'di', label: 'Shakshuka 24', quantity: 1 }],
+        meals: [{ mealId: 'di', dish: 'recipe:shakshuka', label: 'Shakshuka 24', quantity: 1 }],
       },
     ])
     // Untouched, the answer still joins the item, as before.

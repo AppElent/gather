@@ -61,6 +61,7 @@ import { useUndoToast } from '../../../ui/undo-toast'
 import { WashHeader } from '../../../ui/wash-header'
 import { type ModulePath, moduleHref } from '../../moduleDestination'
 import { dayLinkKey, useDayLink } from './day-link'
+import { type GroceriesOffMeal, GroceriesOffSheet } from './groceries-off-sheet'
 import { MealGroceriesSheet } from './meal-groceries-sheet'
 import { MealSheet } from './meal-sheet'
 import { EmptyThumb, GroceriesPill, MealThumb, MemberCoins } from './parts'
@@ -90,6 +91,8 @@ type Sheet =
       slot: MealSlot
       /** Something else: the meal Pick replaces, keeping its servings. */
       replacing?: Id<'plannedDinners'>
+      /** The replaced dish, whose groceries are offered after (APP-2021). */
+      offer?: GroceriesOffMeal
     }
   /** The week's ingredients onto the grocery list (APP-321). */
   | { kind: 'groceries' }
@@ -110,7 +113,10 @@ type Sheet =
       /** The planned meal it replaces; none on a proposal's draft slot. */
       replacing?: Id<'plannedDinners'>
       current?: { title: string; prepMinutes?: number }
+      offer?: GroceriesOffMeal
     }
+  /** Which of a removed or swapped dinner's groceries go too (APP-2021). */
+  | { kind: 'groceries-off'; meal: GroceriesOffMeal }
 
 interface Drag {
   meal: PlannedMeal
@@ -119,6 +125,11 @@ interface Drag {
   height: number
   /** Each day section's top and height in the window. */
   days: Map<string, { y: number; height: number }>
+}
+
+/** A planned meal as the groceries prompt asks about it: its id and dish. */
+function offerFor(meal: PlannedMeal): GroceriesOffMeal {
+  return { id: meal._id, dish: meal.dish, title: meal.title }
 }
 
 export function MealPlannerScreen() {
@@ -174,6 +185,33 @@ export function MealPlannerScreen() {
   }
   const contentTop = useRef(0)
   const [sheet, setSheet] = useState<Sheet | null>(null)
+  /** Closes `of` only if it is still the sheet shown: a late close leaves a newer one. */
+  const closeOnly = (of: Sheet) => () => setSheet((current) => (current === of ? null : current))
+  // A sheet that hands over to the groceries prompt may report its own
+  // dismissal after the prompt took its place: only its own kind closes.
+  const closeIf = (kind: Sheet['kind']) => () =>
+    setSheet((current) => (current?.kind === kind ? null : current))
+  // A removal or swap can finish after the person opened another sheet: the
+  // groceries prompt then waits until that sheet closes, so it never takes
+  // the place of (and the draft in) something else (APP-2021).
+  const sheetNow = useRef(sheet)
+  sheetNow.current = sheet
+  const [waitingOffer, setWaitingOffer] = useState<GroceriesOffMeal | null>(null)
+  /** Asks about `meal`'s groceries, in place of the very sheet `from` that let it go, if still open. */
+  const offerGroceries = (meal: GroceriesOffMeal, from?: Sheet) => {
+    const current = sheetNow.current
+    if (!current || current === from) setSheet({ kind: 'groceries-off', meal })
+    else setWaitingOffer(meal)
+  }
+  useEffect(() => {
+    if (sheet || !waitingOffer) return
+    setSheet({ kind: 'groceries-off', meal: waitingOffer })
+    setWaitingOffer(null)
+  }, [sheet, waitingOffer])
+  /** Once another dish holds its place, the old dish's groceries are offered (APP-2021). */
+  const offerAfter = (offer: GroceriesOffMeal | undefined, dish: string, from: Sheet) => {
+    if (offer && offer.dish !== dish) offerGroceries(offer, from)
+  }
   const openMeal = typeof meal === 'string' && meal ? meal : undefined
   const mealKey = openMeal ? `${openMeal}#${openLink ?? ''}` : undefined
   const [seenMeal, setSeenMeal] = useState<string | undefined>(undefined)
@@ -766,7 +804,7 @@ export function MealPlannerScreen() {
           id={sheet.id}
           data={data}
           weekStart={weekStart}
-          onClose={() => setSheet(null)}
+          onClose={closeIf('meal')}
           onSomethingElse={(meal) =>
             setSheet({
               kind: 'swap',
@@ -774,8 +812,10 @@ export function MealPlannerScreen() {
               slot: meal.slot,
               replacing: meal._id,
               current: { title: meal.title, prepMinutes: meal.prepMinutes },
+              offer: offerFor(meal),
             })
           }
+          onRemoved={(meal) => offerGroceries(meal, sheet)}
           onGroceries={(meal, servings) =>
             meal.recipeId &&
             setSheet({
@@ -804,7 +844,8 @@ export function MealPlannerScreen() {
           slot={sheet.slot}
           replacing={sheet.replacing}
           week={data}
-          onClose={() => setSheet(null)}
+          onClose={closeIf('pick')}
+          onReplaced={(dish) => offerAfter(sheet.offer, dish, sheet)}
           onFailed={() => showToast({ message: words.failed })}
         />
       ) : null}
@@ -816,16 +857,30 @@ export function MealPlannerScreen() {
           replacing={sheet.replacing}
           current={sheet.current}
           data={data}
-          onClose={() => setSheet(null)}
-          onChooseYourself={() =>
+          onClose={closeIf('swap')}
+          onChooseYourself={(replacedBy) => {
+            // Another dish already took the meal's place: its old groceries
+            // are asked about once Pick closes, whatever Pick does.
+            const handed = replacedBy !== undefined && sheet.offer?.dish !== replacedBy
+            if (handed && sheet.offer) setWaitingOffer(sheet.offer)
             setSheet({
               kind: 'pick',
               date: sheet.date,
               slot: sheet.slot,
               replacing: sheet.replacing,
+              offer: handed ? undefined : sheet.offer,
             })
-          }
+          }}
+          onReplaced={(dish) => offerAfter(sheet.offer, dish, sheet)}
           onSaved={(message) => showToast({ message })}
+        />
+      ) : null}
+      {sheet?.kind === 'groceries-off' ? (
+        <GroceriesOffSheet
+          key={`${sheet.meal.id}-${sheet.meal.dish}`}
+          meal={sheet.meal}
+          onClose={closeOnly(sheet)}
+          onDone={(message) => showToast({ message })}
         />
       ) : null}
       {data && sheet?.kind === 'groceries' ? (

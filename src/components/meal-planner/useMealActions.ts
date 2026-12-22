@@ -16,7 +16,14 @@ export interface MealChanges {
 }
 
 /** Every write the week page and its panels make, with what it says after. */
-export function useMealActions(weekStart: string) {
+export function useMealActions(
+  weekStart: string,
+  /**
+   * After a meal is taken off the plan, as the server took it off (its dish
+   * then, not as the page last showed it): its groceries are offered (APP-2021).
+   */
+  onRemoved?: (meal: { id: Id<'plannedDinners'>; dish: string; title: string }) => void,
+) {
   const { slug: groupSlug } = useRequiredCurrentGroup()
   const { locale, messages: t } = useI18n()
   const words = t.mealPlanner
@@ -127,14 +134,15 @@ export function useMealActions(weekStart: string) {
 
     remove(meal: PlannedMeal) {
       removeMeal({ groupSlug, id: meal._id })
-        .then((removed) =>
+        .then((removed) => {
           show({
-            message: fmt(words.removed, { title: meal.title }),
+            message: fmt(words.removed, { title: removed.title }),
             undo: () => {
               restoreMeal({ groupSlug, ...removed }).catch(() => fail())
             },
-          }),
-        )
+          })
+          onRemoved?.({ id: removed.previousId, dish: removed.dish, title: removed.title })
+        })
         .catch(() => fail())
     },
 

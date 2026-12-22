@@ -1,4 +1,5 @@
 import { localMidnight } from '@gather/core/civil-date'
+import { mealDish } from '@gather/core/groceries'
 import {
   eligibleDinnerCandidates,
   type MealSlot,
@@ -47,6 +48,7 @@ export function PickDialog({
   replacing,
   week,
   onClose,
+  onReplaced,
 }: {
   date: string
   slot: MealSlot
@@ -54,6 +56,11 @@ export function PickDialog({
   replacing?: Id<'plannedDinners'>
   week: WeekData
   onClose: () => void
+  /**
+   * The replaced meal now holds the pick, as its dish (`mealDish`): the old
+   * dish's groceries are offered, unless it is the same dish (APP-2021).
+   */
+  onReplaced?: (dish: string) => void
 }) {
   const { slug: groupSlug } = useRequiredCurrentGroup()
   const { locale, messages: t } = useI18n()
@@ -126,7 +133,11 @@ export function PickDialog({
       ...pick,
       replace: Boolean(replacing),
       replaceId: replacing,
-    }).catch(() => fail())
+    })
+      .then(() => {
+        if (replacing) onReplaced?.(mealDish(pick))
+      })
+      .catch(() => fail())
   }
 
   const saveQuick = () => {

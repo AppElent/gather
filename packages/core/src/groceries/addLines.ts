@@ -52,6 +52,12 @@ export interface GroceryMealShare extends GroceryAmount {
   mealId: string
   /** The meal as the item's note names it ("Pasta puttanesca · Wed"). */
   label?: string
+  /**
+   * The dish the meal held when it asked (`mealDish`, APP-2021). A swap keeps
+   * the meal's id, so a share for another dish is the old dish's. Absent on
+   * shares from before: those count for whatever the meal holds.
+   */
+  dish?: string
 }
 
 /** What `readIngredientLine` made of a line it could read. */
@@ -456,7 +462,7 @@ function mealTopUp(
     asked: amountIn(item.unit, meal),
     before: sharesIn(
       item.unit,
-      (item.before ?? []).filter((each) => each.mealId === meal.mealId),
+      (item.before ?? []).filter((each) => sameMeal(each, meal)),
     ),
   }))
   const hasAmount = (meal: GroceryMealShare) =>
@@ -480,7 +486,7 @@ function mealTopUp(
     const asked = amountIn(item.unit, line)
     const theirs = sharesIn(
       item.unit,
-      (item.before ?? []).filter((each) => meals.some((meal) => meal.mealId === each.mealId)),
+      (item.before ?? []).filter((each) => meals.some((meal) => sameMeal(each, meal))),
     )
     if (asked === null || theirs === null) return null
     const extra = roundGroceryQuantity(asked - theirs)
@@ -497,13 +503,14 @@ function mealTopUp(
   if (named.length > 0)
     item.meals = sharesOnto(item.meals, newShares(item.meals, named), 'add')
   for (const { meal, asked, before } of counted) {
-    const earlier = item.asked.get(meal.mealId)
+    const key = shareKey(meal)
+    const earlier = item.asked.get(key)
     const was = earlier?.amount ?? 0
     const now = roundGroceryQuantity(was + (asked ?? 0))
     const share = earlier
       ? (mergeMealShares([earlier.share], [meal], 'add')?.[0] ?? meal)
       : meal
-    item.asked.set(meal.mealId, { amount: now, share })
+    item.asked.set(key, { amount: now, share })
     extra += Math.max(0, now - (before ?? 0)) - Math.max(0, was - (before ?? 0))
     if (now > (before ?? 0)) grown.push(share)
   }
@@ -581,22 +588,28 @@ export function mergeMealShares(
 ): GroceryMealShare[] | undefined {
   if (!incoming || incoming.length === 0)
     return existing ? [...existing] : undefined
-  const byMeal = new Map(incoming.map((share) => [share.mealId, share]))
+  const pending = [...incoming]
   const kept = (existing ?? []).flatMap((share) => {
-    const next = byMeal.get(share.mealId)
-    if (!next) return [share]
+    const at = pending.findIndex((next) => sameMeal(share, next))
+    // Another dish of a swapped meal keeps its own share: the old dish's
+    // groceries stay its own until the person takes them off (APP-2021).
+    if (at === -1) return [share]
     if (mode === 'replace') return []
-    byMeal.delete(share.mealId)
+    const [next] = pending.splice(at, 1)
+    const dish = next.dish ?? share.dish
+    const withDish = dish !== undefined ? { dish } : {}
     // An occurrence without an amount adds nothing to a measured share, and a
     // measured one takes the place of a share without an amount.
     const measured = (each: GroceryAmount) =>
       each.quantity !== undefined || each.unit !== undefined
-    if (!measured(next)) return [share]
-    if (!measured(share)) return [{ ...next, mealId: share.mealId }]
+    if (!measured(next)) return [{ ...share, ...withDish }]
+    if (!measured(share)) return [{ ...next, mealId: share.mealId, ...withDish }]
     const sum = addGroceryAmounts(share, next)
-    return [{ ...(sum ? { ...share, ...amountOf(sum) } : next), mealId: share.mealId }]
+    return [
+      { ...(sum ? { ...share, ...amountOf(sum) } : next), mealId: share.mealId, ...withDish },
+    ]
   })
-  return [...kept, ...byMeal.values()]
+  return [...kept, ...pending]
 }
 
 /**
@@ -623,8 +636,117 @@ export function newShares(
   existing: readonly GroceryMealShare[] | undefined,
   incoming: readonly GroceryMealShare[] | undefined,
 ): GroceryMealShare[] {
-  const have = new Set((existing ?? []).map((share) => share.mealId))
-  return (incoming ?? []).filter((share) => !have.has(share.mealId))
+  return (incoming ?? []).filter(
+    (share) =>
+      !(existing ?? []).some((each) => sameMeal(each, share)),
+  )
+}
+
+/**
+ * Two shares for one meal and one dish. A meal swapped for another dish keeps
+ * its id, so its old dish's share and the new one's are two shares (APP-2021).
+ * A share from before dishes were recorded matches either.
+ */
+function sameMeal(a: GroceryMealShare, b: GroceryMealShare): boolean {
+  return (
+    a.mealId === b.mealId &&
+    (a.dish === undefined || b.dish === undefined || a.dish === b.dish)
+  )
+}
+
+/** The key a share is counted under in one add: its meal and dish. */
+function shareKey(share: GroceryMealShare): string {
+  return `${share.mealId}|${share.dish ?? ''}`
+}
+
+/**
+ * The dish a planned meal holds, as a share records it (APP-2021): its
+ * Recipe, its quick meal, or neither (a snapshot whose link went).
+ */
+export function mealDish(meal: {
+  recipeId?: string | null
+  mealEntryId?: string | null
+}): string {
+  if (meal.recipeId) return `recipe:${meal.recipeId}`
+  if (meal.mealEntryId) return `entry:${meal.mealEntryId}`
+  return 'none'
+}
+
+/**
+ * Whether `share` is what meal `mealId` asked for while it held `dish`. A
+ * share from before dishes were recorded counts for any dish.
+ */
+export function isShareOf(
+  share: GroceryMealShare,
+  mealId: string,
+  dish: string,
+): boolean {
+  return share.mealId === mealId && (share.dish === undefined || share.dish === dish)
+}
+
+/**
+ * What taking one meal's groceries off does to an item (APP-2021): `delete`
+ * when nothing else wants it, otherwise `keep` with its amount after and the
+ * shares left.
+ */
+export type GroceryMealRemoval =
+  | { kind: 'delete'; share: GroceryMealShare }
+  | {
+      kind: 'keep'
+      share: GroceryMealShare
+      amount: GroceryAmount
+      meals: GroceryMealShare[]
+    }
+
+/**
+ * `item` without what meal `mealId` asked for while it held `dish`, or null
+ * when that meal has no share of it. `mealMade` says only meals put the item
+ * on the list: such an item goes once no meal is left on it. An item the
+ * person added to only shrinks, by the meal's amount, and stays. The amount
+ * never drops below what the other meals still ask for, and a share in a unit
+ * the item's amount does not add up with takes nothing off.
+ */
+export function withoutMeal(
+  item: GroceryListItem,
+  mealId: string,
+  dish: string,
+  mealMade: boolean,
+): GroceryMealRemoval | null {
+  const share = item.meals?.find((meal) => isShareOf(meal, mealId, dish))
+  if (!share) return null
+  const meals = (item.meals ?? []).filter((meal) => meal !== share)
+  const amount = amountOf(item)
+  const measured = share.quantity !== undefined || share.unit !== undefined
+  const taken = measured ? amountIn(item.unit, share) : null
+  const left =
+    taken === null ? null : roundGroceryQuantity((item.quantity ?? 1) - taken)
+  if (mealMade && meals.length === 0 && (!measured || (left !== null && !(left > 0))))
+    return { kind: 'delete', share }
+  if (left === null || (!mealMade && !(left > 0)))
+    return { kind: 'keep', share, amount, meals }
+  const others = sharesIn(item.unit, meals) ?? 0
+  const quantity = Math.max(left, others)
+  return {
+    kind: 'keep',
+    share,
+    // Only meals that named no amount are left: the item is one of it again.
+    amount: quantity > 0 ? { quantity, ...unitOf(item.unit) } : {},
+    meals,
+  }
+}
+
+/**
+ * What the person sees change when `removal` lands: the item goes, its
+ * amount drops to `to`, or nothing they would notice (null).
+ */
+export function mealRemovalChange(
+  item: GroceryAmount,
+  removal: GroceryMealRemoval,
+): { kind: 'remove' } | { kind: 'less'; to: GroceryAmount } | null {
+  if (removal.kind === 'delete') return { kind: 'remove' }
+  const to = removal.amount
+  if ((to.quantity ?? 1) === (item.quantity ?? 1) && to.unit === item.unit) return null
+  return { kind: 'less', to }
 }
 
 /** The note an item carries for its meals: "Pasta · Wed, Curry · Thu". */

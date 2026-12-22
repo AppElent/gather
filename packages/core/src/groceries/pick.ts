@@ -376,6 +376,7 @@ function sharesOf(
 ): GroceryMealShare[] {
   const share = (meal: GroceryMealShare, part: GroceryAmount) => ({
     mealId: meal.mealId,
+    ...(meal.dish !== undefined ? { dish: meal.dish } : {}),
     ...(meal.label !== undefined ? { label: meal.label } : {}),
     ...(part.quantity !== undefined ? { quantity: part.quantity } : {}),
     ...(part.unit !== undefined ? { unit: part.unit } : {}),

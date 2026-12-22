@@ -5,6 +5,7 @@
  * Planned meals live in `plannedDinners` (ADR-0027).
  */
 import { isIsoDate } from '@gather/core/civil-date'
+import { mealDish } from '@gather/core/groceries'
 import { MEAL_SLOTS } from '@gather/core/meal-planner'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
@@ -22,6 +23,7 @@ import {
 } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import { mealSlotValidator } from './lib/kitchen'
+import { moveMealShares } from './lib/mealGroceries'
 import {
   eveningEventsIn,
   mealAt,
@@ -131,7 +133,12 @@ export async function weekOf(
   ])
   const sign = await recipePhotoSigner(ctx)
   const meals = await Promise.all(
-    rows.map((row) => withLiveRecipe(ctx, groupId, row, sign)),
+    rows.map(async (row) => ({
+      ...(await withLiveRecipe(ctx, groupId, row, sign)),
+      // The dish as stored, so a meal whose Recipe was deleted or unshared
+      // still finds the groceries it asked for (APP-2021).
+      dish: mealDish(row),
+    })),
   )
   meals.sort(
     (a, b) =>
@@ -436,6 +443,19 @@ export const move = mutation({
  */
 export const remove = mutation({
   args: { groupSlug: v.string(), id: v.id('plannedDinners') },
+  returns: v.object({
+    dish: v.string(),
+    previousId: v.id('plannedDinners'),
+    date: v.string(),
+    slot: mealSlotValidator,
+    title: v.string(),
+    prepMinutes: v.optional(v.number()),
+    recipeId: v.optional(v.id('recipes')),
+    mealEntryId: v.optional(v.id('mealEntries')),
+    servings: v.optional(v.number()),
+    note: v.optional(v.string()),
+    eaterIds: v.optional(v.array(v.id('users'))),
+  }),
   handler: async (ctx, args) => {
     const { group, doc } = await requireInGroup(
       ctx,
@@ -446,6 +466,10 @@ export const remove = mutation({
     await ctx.db.delete(doc._id)
     const recipe = doc.recipeId ? await ctx.db.get(doc.recipeId) : null
     return {
+      // The dish as stored, whose groceries are offered (APP-2021).
+      dish: mealDish(doc),
+      // So Undo can hand this meal's groceries to the row it puts back (APP-2021).
+      previousId: doc._id,
       date: doc.date,
       slot: doc.slot,
       title: doc.title,
@@ -482,6 +506,13 @@ export const restore = mutation({
     servings: v.optional(v.number()),
     note: v.optional(v.string()),
     eaterIds: v.optional(v.array(v.id('users'))),
+    /** The row `remove` took off: its grocery shares move to the new one. */
+    previousId: v.optional(v.id('plannedDinners')),
+    /**
+     * The dish it held, as `remove` names it: its shares take the dish the
+     * new row holds, which differs when its Recipe has gone (APP-2021).
+     */
+    dish: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
@@ -496,7 +527,7 @@ export const restore = mutation({
     const members = new Set(
       (await membersOf(ctx, group._id)).map((member) => member.userId),
     )
-    return await ctx.db.insert('plannedDinners', {
+    const row = {
       groupId: group._id,
       date: args.date,
       slot: args.slot,
@@ -516,6 +547,17 @@ export const restore = mutation({
       eaterIds: args.eaterIds && [
         ...new Set(args.eaterIds.filter((id) => members.has(id))),
       ],
-    })
+    }
+    const id = await ctx.db.insert('plannedDinners', row)
+    // Only a row that is gone: one still planned keeps its own groceries.
+    if (args.previousId && args.previousId !== id && !(await ctx.db.get(args.previousId)))
+      await moveMealShares(
+        ctx,
+        group,
+        args.previousId,
+        id,
+        args.dish !== undefined ? { from: args.dish, to: mealDish(row) } : undefined,
+      )
+    return id
   },
 })

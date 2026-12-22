@@ -34,6 +34,20 @@ export const mealPlanner = {
   failed: 'Dat lukte niet. Probeer het opnieuw.',
   removed: '{title} is uit het weekmenu gehaald.',
   undo: 'Ongedaan maken',
+  groceriesOff: {
+    title: {
+      one: 'Ook {count} boodschap weghalen?',
+      other: 'Ook {count} boodschappen weghalen?',
+    },
+    body: '{title} zette deze op de boodschappenlijst. Vink uit wat je nog nodig hebt.',
+    removes: 'Gaat eraf',
+    less: '{from} → {to}',
+    remove: { one: '{count} weghalen', other: '{count} weghalen' },
+    keep: 'Alles houden',
+    done: 'Boodschappenlijst bijgewerkt.',
+    changed: 'Boodschappenlijst bijgewerkt. Wat intussen veranderde, is gebleven zoals het was.',
+    failed: 'Dat lukte niet. Je boodschappenlijst is niet veranderd.',
+  },
   shareTitle: 'Weekmenu {range}',
   shareEmpty: 'Nog niets gepland.',
   weekGroceries: {

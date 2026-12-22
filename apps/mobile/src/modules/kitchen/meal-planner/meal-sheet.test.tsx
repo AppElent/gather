@@ -118,6 +118,7 @@ function open(note: string) {
       onClose: () => view.unmount(),
       onSomethingElse: () => {},
       onGroceries: () => {},
+      onRemoved: () => {},
       showToast: () => {},
     }),
   )

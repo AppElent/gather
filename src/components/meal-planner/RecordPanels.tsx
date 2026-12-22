@@ -32,6 +32,7 @@ import {
   type WeekData,
   weekLink,
 } from './data'
+import { offerFor } from './GroceriesOffDialog'
 import { useWeekDays, useWorkspace } from './MealPlannerWorkspace'
 import { labelClass } from './parts'
 
@@ -387,6 +388,7 @@ function MealPanel({
               slot: meal.slot,
               replacing: meal._id,
               current: { title: meal.title, prepMinutes: meal.prepMinutes },
+              offer: offerFor(meal),
             })
           }
           className={pillClass}
@@ -401,6 +403,7 @@ function MealPanel({
               date: meal.date,
               slot: meal.slot,
               replacing: meal._id,
+              offer: offerFor(meal),
             })
           }
           className={pillClass}

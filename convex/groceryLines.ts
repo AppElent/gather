@@ -16,6 +16,7 @@ import {
   type GroceryAisle,
   groceryLineText,
   isGroceryQuantity,
+  mealDish,
   mealSharesNote,
   pendingItemId,
   planGroceryAddsWithShares,
@@ -174,7 +175,8 @@ export const add = mutation({
         source: v.optional(v.string()),
         /**
          * The planned meals it is for and how much each asks (APP-1990): the
-         * item keeps them, so a meal taken off the plan takes its share off.
+         * item keeps them, so a meal taken off the plan can offer its share back
+         * (APP-2021).
          * A meal of another Group, or one gone, is left out.
          */
         meals: v.optional(v.array(groceryMealShareValidator)),
@@ -324,6 +326,11 @@ async function groupMealShares(
     const label = sourceLabel(share.label)
     kept.push({
       mealId: share.mealId,
+      // The dish whose ingredients the sheet showed, so a swap can tell its
+      // shares apart: a sheet still open on the old dish after a swap labels
+      // them with the old dish, not the new one. Without one, the dish the
+      // meal holds now (APP-2021).
+      dish: share.dish !== undefined && isDish(share.dish) ? share.dish : mealDish(meal),
       ...(label ? { label } : {}),
       ...(share.quantity !== undefined
         ? { quantity: roundGroceryQuantity(share.quantity) }
@@ -332,6 +339,11 @@ async function groupMealShares(
     })
   }
   return kept
+}
+
+/** A dish as `mealDish` writes it: `recipe:<id>`, `entry:<id>` or `none`. */
+function isDish(dish: string) {
+  return dish === 'none' || /^(recipe|entry):[a-z0-9]{1,64}$/.test(dish)
 }
 
 function sourceLabel(source: string | undefined) {

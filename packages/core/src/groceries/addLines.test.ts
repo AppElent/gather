@@ -3,13 +3,18 @@ import {
   addGroceryAmounts,
   combineGroceryLines,
   type GroceryListItem,
+  isShareOf,
+  mealDish,
+  mealRemovalChange,
   mealSharesNote,
   mergeMealShares,
+  newShares,
   planGroceryAdds,
   planGroceryAddsWithShares,
   readIngredientLine,
   scaleGroceryQuantity,
   sharesOnto,
+  withoutMeal,
 } from './addLines'
 
 describe('readIngredientLine', () => {
@@ -513,5 +518,150 @@ describe('covered lines (APP-1990)', () => {
       ],
     )
     expect(plan.kind).toBe('covered')
+  })
+})
+
+describe('taking a meal off its groceries (APP-2021)', () => {
+  const A = mealDish({ recipeId: 'puttanesca' })
+  const B = mealDish({ recipeId: 'curry' })
+
+  test.each([
+    ['as much', 2, 4],
+    ['less', 1, 3],
+    ['more', 3, 5],
+  ])('the dish a meal was swapped for asks %s on top of the old dish', (_, asked, total) => {
+    const eggs: GroceryListItem = {
+      id: 'e',
+      title: 'Eieren',
+      done: false,
+      quantity: 2,
+      meals: [{ mealId: 'wed', dish: A, quantity: 2 }],
+    }
+    const { plans, shares } = planGroceryAddsWithShares(
+      [eggs],
+      [{ title: 'Eieren', quantity: asked, topUp: true, meals: [{ mealId: 'wed', dish: B, quantity: asked }] }],
+    )
+    expect(plans[0]).toMatchObject({ kind: 'merge', to: { quantity: total } })
+    const meals = shares.get('e')
+    expect(meals).toEqual([
+      { mealId: 'wed', dish: A, quantity: 2 },
+      { mealId: 'wed', dish: B, quantity: asked },
+    ])
+    // Taking the old dish off leaves what the new one asked.
+    const removal = withoutMeal({ ...eggs, quantity: total, meals }, 'wed', A, true)
+    expect(removal).toMatchObject({ kind: 'keep', amount: { quantity: asked } })
+  })
+
+  test('a dish is its Recipe, else its quick meal, else none', () => {
+    expect(A).toBe('recipe:puttanesca')
+    expect(mealDish({ mealEntryId: 'toast' })).toBe('entry:toast')
+    expect(mealDish({})).toBe('none')
+  })
+
+  test("a share is the meal's only for the dish it was for; an old share for any", () => {
+    expect(isShareOf({ mealId: 'wed', dish: A }, 'wed', A)).toBe(true)
+    expect(isShareOf({ mealId: 'wed', dish: A }, 'wed', B)).toBe(false)
+    expect(isShareOf({ mealId: 'wed' }, 'wed', B)).toBe(true)
+    expect(isShareOf({ mealId: 'thu', dish: A }, 'wed', A)).toBe(false)
+  })
+
+  test('an item only this meal made goes', () => {
+    const item: GroceryListItem = {
+      id: 's',
+      title: 'Spaghetti',
+      done: false,
+      quantity: 300,
+      unit: 'g',
+      meals: [{ mealId: 'wed', dish: A, quantity: 300, unit: 'g' }],
+    }
+    const removal = withoutMeal(item, 'wed', A, true)
+    expect(removal?.kind).toBe('delete')
+    expect(removal && mealRemovalChange(item, removal)).toEqual({ kind: 'remove' })
+    // Swapped since: these are the old dish's, not the new one's.
+    expect(withoutMeal(item, 'wed', B, true)).toBeNull()
+  })
+
+  test("a shared item shrinks by this meal's amount and keeps the other share", () => {
+    const item: GroceryListItem = {
+      id: 'k',
+      title: 'Kikkererwten',
+      done: false,
+      quantity: 4,
+      unit: 'blik',
+      meals: [
+        { mealId: 'mon', quantity: 2, unit: 'blik' },
+        { mealId: 'thu', quantity: 2, unit: 'blik' },
+      ],
+    }
+    const removal = withoutMeal(item, 'thu', B, true)
+    expect(removal).toMatchObject({
+      kind: 'keep',
+      amount: { quantity: 2, unit: 'blik' },
+      meals: [{ mealId: 'mon' }],
+    })
+    expect(removal && mealRemovalChange(item, removal)).toEqual({
+      kind: 'less',
+      to: { quantity: 2, unit: 'blik' },
+    })
+  })
+
+  test('an item the person added to shrinks but never goes', () => {
+    const item: GroceryListItem = {
+      id: 'e',
+      title: 'Eieren',
+      done: false,
+      quantity: 7,
+      meals: [{ mealId: 'wed', quantity: 6 }],
+    }
+    expect(withoutMeal(item, 'wed', A, false)).toMatchObject({
+      kind: 'keep',
+      amount: { quantity: 1 },
+      meals: [],
+    })
+    // Brought down by hand to what the meal asked: nothing left to take.
+    const down = { ...item, quantity: 6 }
+    const removal = withoutMeal(down, 'wed', A, false)
+    expect(removal).toMatchObject({ kind: 'keep', amount: { quantity: 6 } })
+    expect(removal && mealRemovalChange(down, removal)).toBeNull()
+  })
+
+  test('a share in a unit the item no longer adds up with takes nothing off', () => {
+    const item: GroceryListItem = {
+      id: 't',
+      title: 'Tomaten',
+      done: false,
+      quantity: 2,
+      unit: 'blik',
+      meals: [
+        { mealId: 'wed', quantity: 400, unit: 'g' },
+        { mealId: 'thu', quantity: 1, unit: 'blik' },
+      ],
+    }
+    const removal = withoutMeal(item, 'wed', A, true)
+    expect(removal).toMatchObject({ kind: 'keep', amount: { quantity: 2, unit: 'blik' } })
+    expect(removal && mealRemovalChange(item, removal)).toBeNull()
+  })
+
+  test("an amountless share takes the item only when it was the meal's alone", () => {
+    const oil: GroceryListItem = {
+      id: 'o',
+      title: 'Olijfolie',
+      done: false,
+      meals: [{ mealId: 'wed' }, { mealId: 'thu' }],
+    }
+    const removal = withoutMeal(oil, 'wed', A, true)
+    expect(removal).toMatchObject({ kind: 'keep', meals: [{ mealId: 'thu' }] })
+    expect(removal && mealRemovalChange(oil, removal)).toBeNull()
+    expect(withoutMeal({ ...oil, meals: [{ mealId: 'wed' }] }, 'wed', A, true)?.kind).toBe(
+      'delete',
+    )
+  })
+
+  test("a swapped meal's new dish gets a share beside the old dish's", () => {
+    const old = [{ mealId: 'wed', dish: A, quantity: 300, unit: 'g' as const }]
+    const next = [{ mealId: 'wed', dish: B, quantity: 2, unit: 'g' as const }]
+    expect(mergeMealShares(old, next, 'add')).toEqual([...old, ...next])
+    expect(mergeMealShares(old, next, 'replace')).toEqual([...old, ...next])
+    expect(newShares(old, next)).toEqual(next)
   })
 })
