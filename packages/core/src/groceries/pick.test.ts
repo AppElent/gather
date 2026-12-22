@@ -242,3 +242,191 @@ it('an ingredient keeps its key when the recipe is reordered (APP-734)', () => {
   expect(ingredientKeys(['1 ui', '2 eieren', '1 ui '])).toEqual(['1 ui', '2 eieren', '1 ui#1'])
   expect(ingredientKeys(['2 eieren', '1 ui'])).toEqual(['2 eieren', '1 ui'])
 })
+
+describe('meal shares (APP-1990)', () => {
+  const mealLine = (
+    base: SourceLine,
+    meals: SourceLine['meals'],
+  ): SourceLine => ({ ...base, topUp: true, meals, servings: undefined })
+
+  it('splits a retyped combined amount over its meals as the original was split', () => {
+    const { lines } = pickRows({
+      lines: withEdits(
+        [
+          mealLine(line('0', 'Ui', 4), [
+            { mealId: 'a', label: 'Pasta', quantity: 2 },
+            { mealId: 'b', label: 'Curry', quantity: 2 },
+          ]),
+        ],
+        { '0': editedRead('1 ui') },
+      ),
+      items: [],
+      ticks: {},
+    })
+    expect(lines[0].meals).toEqual([
+      { mealId: 'a', label: 'Pasta', quantity: 0.5 },
+      { mealId: 'b', label: 'Curry', quantity: 0.5 },
+    ])
+  })
+
+  it('splits a retyped measure that does not add up as the meals split the original', () => {
+    const { lines } = pickRows({
+      lines: withEdits(
+        [
+          mealLine(line('0', 'Tomaten', 400, 'g'), [
+            { mealId: 'a', quantity: 200, unit: 'g' },
+            { mealId: 'b', quantity: 200, unit: 'g' },
+          ]),
+        ],
+        { '0': editedRead('2 blik tomaten') },
+      ),
+      items: [],
+      ticks: {},
+    })
+    expect(lines[0].meals).toEqual([
+      { mealId: 'a', quantity: 1, unit: 'blik' },
+      { mealId: 'b', quantity: 1, unit: 'blik' },
+    ])
+  })
+
+  it('lets the shares add up exactly to a retyped amount', () => {
+    const { lines } = pickRows({
+      lines: withEdits(
+        [
+          mealLine(line('0', 'Ui', 3), [
+            { mealId: 'a', quantity: 1 },
+            { mealId: 'b', quantity: 1 },
+            { mealId: 'c', quantity: 1 },
+          ]),
+        ],
+        { '0': editedRead('1 ui') },
+      ),
+      items: [],
+      ticks: {},
+    })
+    const shares = lines[0].meals ?? []
+    expect(shares.reduce((sum, share) => sum + (share.quantity ?? 0), 0)).toBeCloseTo(1, 9)
+    // The same sheet again is covered.
+    const again = pickRows({
+      lines: withEdits(
+        [
+          mealLine(line('0', 'Ui', 3), [
+            { mealId: 'a', quantity: 1 },
+            { mealId: 'b', quantity: 1 },
+            { mealId: 'c', quantity: 1 },
+          ]),
+        ],
+        { '0': editedRead('1 ui') },
+      ),
+      items: [{ id: 'x', title: 'Ui', quantity: 1, done: false, meals: shares }],
+      ticks: {},
+    })
+    expect(again.lines).toEqual([])
+  })
+
+  it('sends a covered row left off, so the list knows which meals want it', () => {
+    const pick = pickRows({
+      lines: [mealLine(line('0', 'Olijfolie'), [{ mealId: 'b', label: 'Curry' }])],
+      items: [
+        {
+          id: 'x',
+          title: 'Olijfolie',
+          done: false,
+          meals: [{ mealId: 'a', label: 'Pasta' }],
+        },
+      ],
+      ticks: {},
+    })
+    expect(pick.rows[0]).toMatchObject({ on: false, meta: { kind: 'covered' } })
+    expect(pick.lines).toEqual([])
+    expect(pick.send).toEqual([
+      { title: 'Olijfolie', topUp: true, meals: [{ mealId: 'b', label: 'Curry' }] },
+    ])
+  })
+})
+
+describe('running the same week again (APP-1990)', () => {
+  it('asks for nothing more when one meal named the item without an amount', () => {
+    const week: SourceLine = {
+      ...line('0', 'Eieren', 3),
+      servings: undefined,
+      topUp: true,
+      meals: [{ mealId: 'a' }, { mealId: 'b', quantity: 2 }],
+    }
+    const first = pickRows({ lines: [week], items: [], ticks: {} })
+    expect(first.lines[0]).toMatchObject({ quantity: 3 })
+    const again = pickRows({
+      lines: [week],
+      items: [
+        { id: 'x', title: 'Eieren', quantity: 3, done: false, meals: first.lines[0].meals },
+      ],
+      ticks: {},
+    })
+    expect(again.rows[0]).toMatchObject({ on: false, meta: { kind: 'covered' } })
+    expect(again.lines).toEqual([])
+  })
+
+  it('counts a covered row left off toward a later row of the same meal', () => {
+    const row = (key: string, quantity: number): SourceLine => ({
+      ...line(key, 'Eieren', quantity),
+      servings: undefined,
+      topUp: true,
+      meals: [{ mealId: 'a', quantity }],
+    })
+    const pick = pickRows({
+      lines: [row('0', 2), row('1', 4)],
+      items: [
+        { id: 'x', title: 'Eieren', quantity: 4, done: false, meals: [{ mealId: 'a', quantity: 4 }] },
+      ],
+      ticks: {},
+    })
+    expect(pick.rows[0]).toMatchObject({ on: false, meta: { kind: 'covered' } })
+    expect(pick.rows[1]).toMatchObject({ on: true })
+    expect(pick.lines).toHaveLength(1)
+    expect(pick.lines[0]).toMatchObject({ quantity: 4 })
+    expect(pick.send.map((sent) => sent.quantity)).toEqual([2, 4])
+  })
+
+  it('sends a ticked row that turned covered, when a later row of its meal needs it', () => {
+    const row = (key: string, quantity: number): SourceLine => ({
+      ...line(key, 'Eieren', quantity),
+      servings: undefined,
+      topUp: true,
+      meals: [{ mealId: 'a', quantity }],
+    })
+    const pick = pickRows({
+      lines: [row('0', 6), row('1', 2), row('2', 4)],
+      items: [
+        { id: 'x', title: 'Eieren', quantity: 4, done: false, meals: [{ mealId: 'a', quantity: 4 }] },
+      ],
+      ticks: { '0': false },
+    })
+    expect(pick.lines).toHaveLength(1)
+    expect(pick.send.map((sent) => sent.quantity)).toEqual([2, 4])
+  })
+})
+
+describe('a share too small to show (APP-1990)', () => {
+  it('names its meal without an amount rather than zero', () => {
+    const { lines } = pickRows({
+      lines: withEdits(
+        [
+          {
+            ...line('0', 'Suiker', 501, 'g'),
+            servings: undefined,
+            topUp: true,
+            meals: [
+              { mealId: 'a', quantity: 500, unit: 'g' },
+              { mealId: 'b', quantity: 1, unit: 'g' },
+            ],
+          },
+        ],
+        { '0': editedRead('0,25 pak suiker') },
+      ),
+      items: [],
+      ticks: {},
+    })
+    for (const share of lines[0].meals ?? [])
+      expect(share.quantity === undefined || share.quantity > 0).toBe(true)
+  })
+})

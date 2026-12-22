@@ -4,7 +4,7 @@
  * phone and the web (APP-308).
  */
 import type { TaskProviderId } from './domain'
-import type { GroceryAisle, GroceryUnit } from './groceries'
+import type { GroceryAisle, GroceryMealShare, GroceryUnit } from './groceries'
 import { type GroceryRetailer, isGroceryRetailer } from './groceries/retailer'
 import type { ExternalEntry } from './linkedLists'
 import {
@@ -129,6 +129,8 @@ export interface Task {
   quantity?: number
   unit?: GroceryUnit
   category?: GroceryAisle
+  /** The planned meals that put some of a grocery item on the list (APP-1990). */
+  meals?: readonly GroceryMealShare[]
   /** How it comes back once done (APP-303); a Gather list's own. */
   repeat?: TaskRepeat
   /** A linked list's own words for its repeat, such as Todoist's "every week". */
@@ -233,6 +235,7 @@ export interface TaskRow {
   quantity?: number
   unit?: GroceryUnit
   category?: GroceryAisle
+  mealShares?: readonly GroceryMealShare[]
   repeat?: TaskRepeat
   doneAt?: number
   everChecked?: boolean
@@ -263,6 +266,7 @@ export function taskFromRow(row: TaskRow): Task {
     quantity: row.quantity,
     unit: row.unit,
     category: row.category,
+    ...(row.mealShares?.length ? { meals: row.mealShares } : {}),
     repeat: row.repeat,
     doneAt: row.doneAt,
     everChecked: row.everChecked,

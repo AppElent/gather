@@ -10,12 +10,14 @@
  * `planGroceryAdds`, the same plan Convex runs when the lines are added.
  */
 import {
+  addGroceryAmounts,
   capitalise,
   GROCERY_AISLES,
   type GroceryAddLine,
   type GroceryAisle,
   type GroceryAmount,
   type GroceryListItem,
+  type GroceryMealShare,
   groceryAddFields,
   planGroceryAdds,
   roundGroceryQuantity,
@@ -87,6 +89,11 @@ export interface SourceLine {
    * APP-321): an item the list already has enough of starts unticked.
    */
   topUp?: boolean
+  /**
+   * The planned meals the line is for and how much each asks (the week menu,
+   * APP-1990), so the list can take a meal's share off again.
+   */
+  meals?: readonly GroceryMealShare[]
 }
 
 /** Why a row reads as it does, under its name. */
@@ -229,7 +236,13 @@ function scaled(line: SourceLine, servings: number | undefined): GroceryAmount {
 /** The sheet's rows, and the lines the button adds, in source order. */
 export function pickRows(input: PickInput): {
   rows: PickRow[]
+  /** The lines the button adds, counted on it. */
   lines: PickLine[]
+  /**
+   * What the button sends: `lines`, then covered top-up lines that only say
+   * which meals want an item already on the list.
+   */
+  send: PickLine[]
   /** Still waiting on the AI: the button waits too, unless `readingAsText`. */
   reading: boolean
 } {
@@ -246,6 +259,7 @@ export function pickRows(input: PickInput): {
     ...row.amount,
     ...(topUp ? { topUp: true } : {}),
     ...(row.line.detail ? { source: row.line.detail } : {}),
+    ...(row.line.meals ? { meals: sharesOf(row.line.meals, row.amount) } : {}),
   })
 
   // A top-up line the list already covers starts unticked; ticked by hand on
@@ -276,13 +290,25 @@ export function pickRows(input: PickInput): {
       row.line.topUp === true && !(deliberate && covered.has(row.line.key))
     return { ...row, on, topUp }
   })
-  const adding = withTicks.filter(
-    (row) =>
-      row.on && (row.line.read.kind !== 'reading' || input.readingAsText),
+  const isAdding = (row: (typeof withTicks)[number]) =>
+    row.on && (row.line.read.kind !== 'reading' || input.readingAsText)
+  // A covered top-up row left off still tells the list which meals want the
+  // item (APP-1990), so taking another meal off does not take it away; and
+  // what it asks counts toward that meal's need, in the rows' order, so a
+  // later row of the same meal adds only what the two together lack.
+  const sharing = (row: (typeof withTicks)[number]) =>
+    !row.on &&
+    !row.stocked &&
+    covered.has(row.line.key) &&
+    (row.line.meals?.length ?? 0) > 0
+  const planned = withTicks.filter((row) => isAdding(row) || sharing(row))
+  const plannedLines = planned.map((row) =>
+    toLine(row, isAdding(row) ? row.topUp : true),
   )
-  const lines = adding.map((row) => toLine(row, row.topUp))
-  const plans = planGroceryAdds(input.items, lines)
-  const planOf = new Map(adding.map((row, index) => [row.line.key, plans[index]]))
+  const plans = planGroceryAdds(input.items, plannedLines)
+  const planOf = new Map(
+    planned.flatMap((row, index) => (isAdding(row) ? [[row.line.key, plans[index]] as const] : [])),
+  )
 
   const rows = withTicks.map(
     ({ line, title, amount, stocked, on, topUp }): PickRow => {
@@ -314,16 +340,104 @@ export function pickRows(input: PickInput): {
       }
     },
   )
+  const counted = plannedLines.filter(
+    (_, index) => isAdding(planned[index]) && plans[index].kind !== 'covered',
+  )
+  // What the button sends, in the rows' order: the counted lines, and every
+  // covered row that carries meals, ticked or not, since what it asks still
+  // counts toward a later row of the same meal when the server adds them up.
+  const send = plannedLines.filter(
+    (sent, index) =>
+      plans[index].kind !== 'covered' || (sent.meals?.length ?? 0) > 0,
+  )
   return {
     rows,
     // A covered line changes nothing on the list: it is not counted.
-    lines: lines.filter((_, index) => plans[index].kind !== 'covered'),
+    lines: counted,
+    send,
     reading:
       !input.readingAsText &&
       input.lines.some(
         (line, index) => line.read.kind === 'reading' && withTicks[index].on,
       ),
   }
+}
+
+/**
+ * A line's meal shares as it goes on the list, adding up to the row's amount:
+ * one meal's share is the row's amount, so a retyped amount is what that meal
+ * put there; several meals split a retyped amount as they split the original
+ * (evenly when their amounts add up with nothing), the last taking what
+ * rounding leaves. A row without an amount names the meals without one.
+ */
+function sharesOf(
+  meals: readonly GroceryMealShare[],
+  amount: GroceryAmount,
+): GroceryMealShare[] {
+  const share = (meal: GroceryMealShare, part: GroceryAmount) => ({
+    mealId: meal.mealId,
+    ...(meal.label !== undefined ? { label: meal.label } : {}),
+    ...(part.quantity !== undefined ? { quantity: part.quantity } : {}),
+    ...(part.unit !== undefined ? { unit: part.unit } : {}),
+  })
+  if (meals.length === 1) return [share(meals[0], amount)]
+  if (amount.quantity === undefined && amount.unit === undefined)
+    return meals.map((meal) => share(meal, {}))
+  const wanted = amount.quantity ?? 1
+  // Each meal's part, in the row's unit when they add up with it, else in
+  // the unit of the meals' own first amount: only the proportions count.
+  const measured = (meal: GroceryMealShare) =>
+    meal.quantity !== undefined || meal.unit !== undefined
+  const partsIn = (unit: GroceryAmount['unit']) =>
+    meals.map((meal) =>
+      measured(meal)
+        ? (addGroceryAmounts({ quantity: 0, ...unitOf(unit) }, meal)?.quantity ??
+          null)
+        : 0,
+    )
+  const sum = (parts: (number | null)[]) =>
+    parts.reduce<number | null>(
+      (total, part) => (total === null || part === null ? null : total + part),
+      0,
+    )
+  const inRow = partsIn(amount.unit)
+  const rowTotal = sum(inRow)
+  if (
+    rowTotal !== null &&
+    roundGroceryQuantity(rowTotal) === roundGroceryQuantity(wanted)
+  )
+    return [...meals]
+  const first = meals.find(measured)
+  let parts = rowTotal !== null ? inRow : partsIn(first?.unit)
+  let total = sum(parts)
+  // Amounts that add up with nothing: an even split.
+  if (total === null || !(total > 0)) {
+    parts = meals.map(() => 1)
+    total = meals.length
+  }
+  const portion = (part: number) => roundGroceryQuantity((part * wanted) / (total as number))
+  const last = parts.reduce<number>((at, part, index) => (part ? index : at), -1)
+  const given = parts.reduce<number>(
+    (done, part, index) => (part && index !== last ? done + portion(part) : done),
+    0,
+  )
+  // The last share takes what rounding left, so the shares add up exactly.
+  // A part too small to show names its meal without an amount.
+  return meals.map((meal, index) => {
+    const part = parts[index] ?? 0
+    const quantity = !part
+      ? 0
+      : index === last
+        ? roundGroceryQuantity(wanted - given)
+        : portion(part)
+    return quantity > 0
+      ? share(meal, { quantity, ...unitOf(amount.unit) })
+      : share(meal, {})
+  })
+}
+
+function unitOf(unit: GroceryAmount['unit']) {
+  return unit === undefined ? {} : { unit }
 }
 
 /** What a top-up merge adds: `to` less `from`, both in the item's unit. */

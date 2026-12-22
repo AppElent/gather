@@ -94,7 +94,12 @@ type Sheet =
   /** The week's ingredients onto the grocery list (APP-321). */
   | { kind: 'groceries' }
   /** One meal's Recipe onto the grocery list, at its servings (APP-421). */
-  | { kind: 'meal-groceries'; recipeId: string; servings: number }
+  | {
+      kind: 'meal-groceries'
+      recipeId: string
+      servings: number
+      meal: { id: string; title: string; date: string }
+    }
   /** Plan mijn week's start sheet (APP-319). */
   | { kind: 'plan' }
   /** Iets anders and Nieuw idee for one slot (APP-320). */
@@ -777,6 +782,7 @@ export function MealPlannerScreen() {
               kind: 'meal-groceries',
               recipeId: meal.recipeId,
               servings,
+              meal: { id: meal._id, title: meal.title, date: meal.date },
             })
           }
           showToast={showToast}
@@ -787,6 +793,7 @@ export function MealPlannerScreen() {
           key={sheet.recipeId}
           recipeId={sheet.recipeId}
           servings={sheet.servings}
+          meal={sheet.meal}
           onClose={() => setSheet(null)}
         />
       ) : null}

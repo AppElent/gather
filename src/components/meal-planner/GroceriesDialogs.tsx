@@ -32,25 +32,46 @@ function useAdded() {
   return (list: string) => show({ message: fmt(words.groceriesAdded, { list }) })
 }
 
-/** One planned meal's Recipe, the stepper starting at the meal's servings. */
+/** The planned meal a Recipe's groceries are for. */
+export interface PlannedMealRef {
+  id: Id<'plannedDinners'>
+  title: string
+  date: string
+}
+
+/**
+ * One planned meal's Recipe, the stepper starting at the meal's servings. Its
+ * groceries remember the meal, so taking it off the plan takes them off the
+ * list (APP-1990).
+ */
 export function MealGroceriesDialog({
   recipeId,
   servings,
+  meal,
   onClose,
 }: {
   recipeId: Id<'recipes'>
   servings: number
+  meal: PlannedMealRef
   onClose: () => void
 }) {
   const { slug: groupSlug } = useRequiredCurrentGroup()
+  const { locale, messages: t } = useI18n()
   const recipe = useQuery(api.recipes.get, { id: recipeId, groupSlug })
   const onAdded = useAdded()
   // Loading, or the Recipe was taken away meanwhile: nothing to add yet.
   if (!recipe) return null
+  const label = fmt(t.mealPlanner.weekGroceries.fromOne, {
+    title: meal.title,
+    day: localMidnight(meal.date).toLocaleDateString(locale, {
+      weekday: 'short',
+    }),
+  })
   return (
     <RecipeToGroceriesDialog
       recipe={recipe}
       startServings={servings}
+      meal={{ mealId: meal.id, label }}
       onAdded={onAdded}
       onClose={onClose}
     />

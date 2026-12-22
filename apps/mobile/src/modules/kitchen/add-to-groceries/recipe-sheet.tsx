@@ -3,9 +3,10 @@
  * locally and by the AI where needed, in the source-agnostic sheet with a
  * servings stepper that starts at the recipe's own servings.
  */
+import type { GroceryMealShare } from '@gather/core/groceries'
 import { multipliedServings } from '@gather/core/recipe-cooking'
 import { recipeInitial } from '@gather/core/recipe-look'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { fmt, plural, useI18n } from '../../../i18n'
 import { UI_ICONS } from '../../../theme/icons'
 import { useSheetDraft } from '../../../ui/sheet-drafts'
@@ -16,6 +17,7 @@ export function RecipeToGroceriesSheet({
   recipe,
   startServings,
   multiplier,
+  meal,
   onClose,
 }: {
   recipe: {
@@ -32,16 +34,22 @@ export function RecipeToGroceriesSheet({
    * serves (APP-1257): its amounts are scaled and the stepper is not drawn.
    */
   multiplier?: number
+  /** The planned meal these groceries are for, so they follow it (APP-1990). */
+  meal?: GroceryMealShare
   onClose: () => void
 }) {
   const { t, locale } = useI18n()
   const words = t.tasks.grocery.addLines
   const multiplied = recipe.servings ? undefined : multipliedServings(multiplier)
-  const { lines, aiCount, readingAsText } = useRecipeLines({
+  const { lines: read, aiCount, readingAsText } = useRecipeLines({
     id: recipe._id,
     ingredients: recipe.ingredients,
     servings: recipe.servings ?? multiplied?.written,
   })
+  const lines = useMemo(
+    () => (meal ? read.map((line) => ({ ...line, meals: [meal] })) : read),
+    [read, meal],
+  )
   // A share keeps the stepper with the sheet's ticks (APP-622).
   const place = `groceries:recipe:${recipe._id}`
   const draft = useSheetDraft<{ servings: number }>(`${place}:servings`)

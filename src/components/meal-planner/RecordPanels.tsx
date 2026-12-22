@@ -411,7 +411,14 @@ function MealPanel({
           <button
             type="button"
             aria-label={mealWords.groceries}
-            onClick={() => open({ kind: 'meal-groceries', recipeId, servings })}
+            onClick={() =>
+              open({
+                kind: 'meal-groceries',
+                recipeId,
+                servings,
+                meal: { id: meal._id, title: meal.title, date: meal.date },
+              })
+            }
             className={pillClass}
           >
             {words.web.toGroceries}

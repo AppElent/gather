@@ -131,6 +131,7 @@ describe('weekGroceryLines', () => {
         read: { kind: 'reading' },
         detail: 'Tacos 26',
         topUp: true,
+        meals: [{ mealId: 'do', label: 'Tacos 26' }],
       },
     ])
   })
@@ -148,19 +149,39 @@ describe('the week on the list', () => {
   const sheet = (items: Parameters<typeof pickRows>[0]['items']) =>
     pickRows({ lines: weekGroceryLines({ meals: all, recipes, lines, label }).lines, items, ticks: {} })
 
-  test('tops up what is there: 1 red onion on the list becomes 2', () => {
+  test('adds up with what someone else put there: 1 red onion on the list becomes 3 (APP-1990)', () => {
     const { rows, lines: adding } = sheet([{ id: 'a', title: 'Rode uien', quantity: 1, done: false }])
     const onions = rows.find((row) => row.title === 'Rode ui')
     expect(onions).toMatchObject({
       on: true,
-      adds: { quantity: 1 },
-      meta: { kind: 'merge', from: { quantity: 1 }, to: { quantity: 2 } },
+      adds: { quantity: 2 },
+      meta: { kind: 'merge', from: { quantity: 1 }, to: { quantity: 3 } },
     })
     expect(adding.find((line) => line.title === 'Rode ui')).toEqual({
       title: 'Rode ui',
       quantity: 2,
       topUp: true,
       source: 'Shakshuka 24, Tacos 26',
+      meals: [
+        { mealId: 'di', label: 'Shakshuka 24', quantity: 1 },
+        { mealId: 'do', label: 'Tacos 26', quantity: 1 },
+      ],
+    })
+  })
+
+  test('tops up what these meals put there: more servings add only the difference', () => {
+    const { rows } = sheet([
+      {
+        id: 'a',
+        title: 'Rode uien',
+        quantity: 1,
+        done: false,
+        meals: [{ mealId: 'di', quantity: 1 }],
+      },
+    ])
+    expect(rows.find((row) => row.title === 'Rode ui')).toMatchObject({
+      adds: { quantity: 1 },
+      meta: { kind: 'merge', from: { quantity: 1 }, to: { quantity: 2 } },
     })
   })
 
@@ -173,6 +194,7 @@ describe('the week on the list', () => {
       title: line.title,
       ...(line.quantity !== undefined ? { quantity: line.quantity } : {}),
       ...(line.unit !== undefined ? { unit: line.unit } : {}),
+      ...(line.meals ? { meals: line.meals } : {}),
       done: false,
     }))
     const second = sheet(after)
@@ -181,7 +203,9 @@ describe('the week on the list', () => {
   })
 
   test('a covered row ticked by hand adds its whole amount on top', () => {
-    const items = [{ id: 'a', title: 'Avocado', quantity: 2, done: false }]
+    const items = [
+      { id: 'a', title: 'Avocado', quantity: 2, done: false, meals: [{ mealId: 'do', quantity: 2 }] },
+    ]
     const rows = weekGroceryLines({ meals: all, recipes, lines, label }).lines
     const key = rows.find((line) => line.text === 'Avocado')?.key ?? ''
     const { lines: adding } = pickRows({ lines: rows, items, ticks: { [key]: true } })
@@ -189,6 +213,7 @@ describe('the week on the list', () => {
       title: 'Avocado',
       quantity: 2,
       source: 'Tacos 26',
+      meals: [{ mealId: 'do', label: 'Tacos 26', quantity: 2 }],
     })
   })
 })
@@ -256,7 +281,13 @@ describe('a line being read when the person ticks it (APP-423)', () => {
     const { rows: shown, lines: adding } = pickRows({ lines: rows, items: [], ticks })
     expect(shown.filter((r) => r.title === 'Koriander').map((r) => r.on)).toEqual([true, false])
     expect(adding.filter((l) => l.title === 'Koriander')).toEqual([
-      { title: 'Koriander', quantity: 1, topUp: true, source: 'Shakshuka 24' },
+      {
+        title: 'Koriander',
+        quantity: 1,
+        topUp: true,
+        source: 'Shakshuka 24',
+        meals: [{ mealId: 'di', label: 'Shakshuka 24', quantity: 1 }],
+      },
     ])
     // Untouched, the answer still joins the item, as before.
     expect(tacos(answered).filter((l) => l.text === 'Koriander')).toHaveLength(1)
@@ -277,7 +308,18 @@ describe('a line being read when the person ticks it (APP-423)', () => {
   })
 
   test('a tick on a reading row that turns out covered tops up instead of adding it all (APP-479)', () => {
-    const items = [{ id: 'a', title: 'Koriander', quantity: 5, done: false }]
+    const items = [
+      {
+        id: 'a',
+        title: 'Koriander',
+        quantity: 5,
+        done: false,
+        meals: [
+          { mealId: 'di', quantity: 1 },
+          { mealId: 'do', quantity: 1 },
+        ],
+      },
+    ]
     const rows = tacos(answered, new Set(['do:1']))
     const { rows: picked, lines: adding } = pickRows({ lines: rows, items, ticks: { 'do:1': true } })
     expect(picked.find((r) => r.key === 'item:koriander:do:1')).toMatchObject({
@@ -411,5 +453,32 @@ describe('a line being read when the person ticks it (APP-423)', () => {
         ['item:olijfoli:volume', false],
       ])
     })
+  })
+})
+
+describe('a meal naming an item once without an amount (APP-1990)', () => {
+  test('its measured occurrence still counts, whichever comes first', () => {
+    const twice = new Map<string, WeekRecipe>([
+      ['a', { _id: 'a', title: 'A', servings: 4 }],
+      ['b', { _id: 'b', title: 'B', servings: 4 }],
+    ])
+    const eggs = new Map<string, SourceLine[]>([
+      ['a', [read('0', 'Eieren'), read('1', 'Eieren', 2)]],
+      ['b', [read('0', 'Eieren', 2)]],
+    ])
+    const { lines: rows } = weekGroceryLines({
+      meals: [meal('a', '2026-11-23', 'a', 'A'), meal('b', '2026-11-24', 'b', 'B')].map((m) => ({
+        meal: m,
+        servings: 4,
+      })),
+      recipes: twice,
+      lines: eggs,
+      label,
+    })
+    const egg = rows.find((row) => row.meals?.some((share) => share.mealId === 'a'))
+    expect(egg?.meals?.map(({ mealId, quantity }) => ({ mealId, quantity }))).toEqual([
+      { mealId: 'a', quantity: 2 },
+      { mealId: 'b', quantity: 2 },
+    ])
   })
 })

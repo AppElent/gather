@@ -3,9 +3,13 @@ import {
   addGroceryAmounts,
   combineGroceryLines,
   type GroceryListItem,
+  mealSharesNote,
+  mergeMealShares,
   planGroceryAdds,
+  planGroceryAddsWithShares,
   readIngredientLine,
   scaleGroceryQuantity,
+  sharesOnto,
 } from './addLines'
 
 describe('readIngredientLine', () => {
@@ -313,5 +317,201 @@ describe('combineGroceryLines', () => {
       { title: 'Tomatenblokjes', quantity: 400, unit: 'g', from: [1] },
       { title: 'Gehakt', quantity: 0.8, unit: 'kg', from: [2, 3] },
     ])
+  })
+})
+
+describe('meals on the list (APP-1990)', () => {
+  const salmon = (meals?: GroceryListItem['meals']): GroceryListItem => ({
+    id: 'a',
+    title: 'Zalmfilet',
+    quantity: 3,
+    done: false,
+    ...(meals ? { meals } : {}),
+  })
+
+  test("a second week's meals add up with the first week's", () => {
+    const plans = planGroceryAdds(
+      [salmon([{ mealId: 'week1', quantity: 3 }])],
+      [{ title: 'Zalmfilet', quantity: 2, topUp: true, meals: [{ mealId: 'week2', quantity: 2 }] }],
+    )
+    expect(plans).toEqual([
+      { kind: 'merge', into: 'a', from: { quantity: 3 }, to: { quantity: 5 } },
+    ])
+  })
+
+  test('the same meals again add nothing, and more servings add the difference', () => {
+    const item = salmon([{ mealId: 'week1', quantity: 3 }])
+    const again = { title: 'Zalmfilet', quantity: 3, topUp: true, meals: [{ mealId: 'week1', quantity: 3 }] }
+    expect(planGroceryAdds([item], [again])[0].kind).toBe('covered')
+    expect(
+      planGroceryAdds([item], [{ ...again, quantity: 4, meals: [{ mealId: 'week1', quantity: 4 }] }]),
+    ).toEqual([{ kind: 'merge', into: 'a', from: { quantity: 3 }, to: { quantity: 4 } }])
+  })
+
+  test('a line without meals still tops up as before', () => {
+    expect(
+      planGroceryAdds([salmon()], [{ title: 'Zalmfilet', quantity: 2, topUp: true }])[0].kind,
+    ).toBe('covered')
+  })
+
+  test('shares merge by meal, and the note names each meal once', () => {
+    const shares = mergeMealShares(
+      [{ mealId: 'a', quantity: 1, label: 'Curry · Mon' }],
+      [{ mealId: 'a', quantity: 2, label: 'Curry · Mon' }, { mealId: 'b', quantity: 1, label: 'Dal · Tue' }],
+      'add',
+    )
+    expect(shares).toEqual([
+      { mealId: 'a', quantity: 3, label: 'Curry · Mon' },
+      { mealId: 'b', quantity: 1, label: 'Dal · Tue' },
+    ])
+    expect(mergeMealShares(shares, [{ mealId: 'a', quantity: 1 }], 'replace')).toEqual([
+      { mealId: 'b', quantity: 1, label: 'Dal · Tue' },
+      { mealId: 'a', quantity: 1 },
+    ])
+    expect(mealSharesNote(shares)).toBe('Curry · Mon, Dal · Tue')
+    expect(mealSharesNote([])).toBeUndefined()
+  })
+
+  test('a meal naming an item without an amount keeps its measured share', () => {
+    expect(mergeMealShares([{ mealId: 'a', quantity: 2 }], [{ mealId: 'a' }], 'add')).toEqual([
+      { mealId: 'a', quantity: 2 },
+    ])
+    expect(mergeMealShares([{ mealId: 'a' }], [{ mealId: 'a', quantity: 2 }], 'add')).toEqual([
+      { mealId: 'a', quantity: 2 },
+    ])
+    // Two rows of one meal, "2 eggs" and "eggs", go on as 2 eggs that meal
+    // asked for, so the same week again is covered.
+    const rows = [
+      { title: 'Eieren', quantity: 2, topUp: true, meals: [{ mealId: 'a', quantity: 2 }] },
+      { title: 'Eieren', topUp: true, meals: [{ mealId: 'a' }] },
+    ]
+    const { shares } = planGroceryAddsWithShares([], rows)
+    expect(shares.get('pending:0')).toEqual([{ mealId: 'a', quantity: 2 }])
+    const after = { id: 'e', title: 'Eieren', quantity: 2, done: false, meals: shares.get('pending:0') }
+    expect(planGroceryAdds([after], rows).map((plan) => plan.kind)).toEqual(['covered', 'covered'])
+  })
+})
+
+describe('shares landing on an item (APP-1990)', () => {
+  test('an amountless line records no share on an item typed by hand', () => {
+    expect(sharesOnto(undefined, [{ mealId: 'a' }], 'add')).toBeUndefined()
+    expect(sharesOnto([], [{ mealId: 'a' }], 'replace')).toEqual([])
+  })
+
+  test('it does on an item a meal already wants, and a measured one always does', () => {
+    expect(sharesOnto([{ mealId: 'a' }], [{ mealId: 'b' }], 'replace')).toEqual([
+      { mealId: 'a' },
+      { mealId: 'b' },
+    ])
+    expect(sharesOnto(undefined, [{ mealId: 'a', quantity: 1 }], 'add')).toEqual([
+      { mealId: 'a', quantity: 1 },
+    ])
+  })
+
+})
+
+describe('covered lines (APP-1990)', () => {
+  test('two rows of one meal ask together, and asking again adds nothing', () => {
+    const egg = { id: 'e', title: 'Eieren', quantity: 1, done: false }
+    const rows = [
+      { title: 'Eieren', quantity: 2, topUp: true, meals: [{ mealId: 'a', quantity: 2 }] },
+      { title: 'Eieren', quantity: 4, topUp: true, meals: [{ mealId: 'a', quantity: 4 }] },
+    ]
+    expect(planGroceryAdds([egg], rows)).toEqual([
+      { kind: 'merge', into: 'e', from: { quantity: 1 }, to: { quantity: 3 } },
+      { kind: 'merge', into: 'e', from: { quantity: 3 }, to: { quantity: 7 } },
+    ])
+    const after = { ...egg, quantity: 7, meals: [{ mealId: 'a', quantity: 6 }] }
+    expect(planGroceryAdds([after], rows).map((plan) => plan.kind)).toEqual([
+      'covered',
+      'covered',
+    ])
+  })
+
+  test('a row with a meal without an amount still counts toward a later row of its other meal', () => {
+    // Meal a names eggs without an amount; meal b asks 5 in the combined row
+    // (the pick sheet gives it the row's amount) and 4 in a row of its own.
+    const item = {
+      id: 'e',
+      title: 'Eieren',
+      quantity: 5,
+      done: false,
+      meals: [{ mealId: 'a' }, { mealId: 'b', quantity: 5 }],
+    }
+    const rows = [
+      {
+        title: 'Eieren',
+        quantity: 5,
+        topUp: true,
+        meals: [{ mealId: 'a' }, { mealId: 'b', quantity: 5 }],
+      },
+      { title: 'Eieren', quantity: 4, topUp: true, meals: [{ mealId: 'b', quantity: 4 }] },
+    ]
+    const { plans, shares } = planGroceryAddsWithShares([item], rows)
+    expect(plans).toEqual([
+      { kind: 'covered', by: 'e', have: { quantity: 5 } },
+      { kind: 'merge', into: 'e', from: { quantity: 5 }, to: { quantity: 9 } },
+    ])
+    expect(shares.get('e')).toEqual([{ mealId: 'a' }, { mealId: 'b', quantity: 9 }])
+    // The same rows again add nothing.
+    const after = { ...item, quantity: 9, meals: shares.get('e') }
+    expect(planGroceryAdds([after], rows).map((plan) => plan.kind)).toEqual([
+      'covered',
+      'covered',
+    ])
+  })
+
+  test('a row added on top keeps its part of the share when a later row tops up its meal', () => {
+    const item = {
+      id: 'e',
+      title: 'Eieren',
+      quantity: 2,
+      done: false,
+      meals: [{ mealId: 'a', quantity: 2 }],
+    }
+    const { plans, shares } = planGroceryAddsWithShares(
+      [item],
+      [
+        { title: 'Eieren', quantity: 2, meals: [{ mealId: 'a', quantity: 2 }] },
+        { title: 'Eieren', quantity: 4, topUp: true, meals: [{ mealId: 'a', quantity: 4 }] },
+      ],
+    )
+    expect(plans.map((plan) => plan.kind === 'merge' && plan.to.quantity)).toEqual([4, 6])
+    expect(shares.get('e')).toEqual([{ mealId: 'a', quantity: 6 }])
+    // The week asked again, as top-ups, adds nothing.
+    const after = { ...item, quantity: 6, meals: shares.get('e') }
+    const again = [
+      { title: 'Eieren', quantity: 2, topUp: true, meals: [{ mealId: 'a', quantity: 2 }] },
+      { title: 'Eieren', quantity: 4, topUp: true, meals: [{ mealId: 'a', quantity: 4 }] },
+    ]
+    expect(planGroceryAdds([after], again).map((plan) => plan.kind)).toEqual([
+      'covered',
+      'covered',
+    ])
+  })
+
+  test('a covered line keeps the share a meal has, and records only new meals', () => {
+    const [plan] = planGroceryAdds(
+      [
+        {
+          id: 'x',
+          title: 'Spaghetti',
+          quantity: 300,
+          unit: 'g',
+          done: false,
+          meals: [{ mealId: 'wed', quantity: 300, unit: 'g' }],
+        },
+      ],
+      [
+        {
+          title: 'Spaghetti',
+          quantity: 150,
+          unit: 'g',
+          topUp: true,
+          meals: [{ mealId: 'wed', quantity: 150, unit: 'g' }],
+        },
+      ],
+    )
+    expect(plan.kind).toBe('covered')
   })
 })

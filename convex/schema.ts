@@ -44,6 +44,7 @@ import {
 import {
   groceryAisleValidator,
   groceryCacheSourceValidator,
+  groceryMealShareValidator,
   groceryRetailerValidator,
   groceryUnitValidator,
 } from './lib/groceryFields'
@@ -356,6 +357,16 @@ export default defineSchema({
      */
     quantity: v.optional(v.number()),
     unit: v.optional(groceryUnitValidator),
+    /**
+     * The planned meals that put some of a grocery item on the list, and how
+     * much each asked (APP-1990, `groceryLines.add` from the week menu): a
+     * later week tops up only its own meals' shares. Absent on items added
+     * any other way and on every item from before.
+     */
+    mealShares: v.optional(v.array(groceryMealShareValidator)),
+    // Put on the list by planned meals and not added to by hand since
+    // (APP-1990), so taking groceries off with a meal can tell them apart.
+    mealMade: v.optional(v.boolean()),
     /**
      * When the task was last checked (APP-310); cleared when it is unchecked.
      * Absent on open tasks and on tasks checked before it existed. A grocery

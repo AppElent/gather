@@ -11,6 +11,7 @@ import { renderInGroup, TEST_GROUP } from '../app/testing'
 import { GroceriesItemPage } from './GroceriesNestedPages'
 import { GroceriesPage } from './GroceriesPage'
 import { GroceriesSettingsPage } from './GroceriesSettingsPage'
+import { CATCH_UP_MS, NOT_LIVE_GRACE_MS } from './NotLiveNotice'
 import { RecentPanel } from './RecentPanel'
 
 const state = vi.hoisted(() => ({
@@ -20,6 +21,7 @@ const state = vi.hoisted(() => ({
   navigated: [] as { to: string; search?: Record<string, string> }[],
   blocker: null as null | { shouldBlockFn: () => boolean },
   blocked: false,
+  connection: { isWebSocketConnected: true, hasEverConnected: true },
 }))
 
 vi.mock('../../../convex/_generated/api', () => {
@@ -40,6 +42,7 @@ vi.mock('convex/react', () => ({
     return 'new-id'
   },
   useAction: () => async () => ({ status: 'unavailable' }),
+  useConvexConnectionState: () => state.connection,
 }))
 
 vi.mock('@tanstack/react-router', () => ({
@@ -100,6 +103,7 @@ beforeEach(() => {
   state.navigated = []
   state.blocked = false
   state.blocker = null
+  state.connection = { isWebSocketConnected: true, hasEverConnected: true }
   window.matchMedia = ((query: string) => ({
     matches: true,
     media: query,
@@ -196,6 +200,79 @@ describe('the list', () => {
     state.queries['taskLists:list'] = []
     renderInGroup(<GroceriesPage />)
     expect(screen.getByText('No grocery list yet')).toBeTruthy()
+  })
+})
+
+describe('not live (APP-1990)', () => {
+  test('says so after a dropped connection, nudges a reconnect, and goes once back', () => {
+    vi.useFakeTimers()
+    try {
+      const online = vi.fn()
+      window.addEventListener('online', online)
+      // Convex hands out the same result until the list changes.
+      const items = [SOAP, MILK, DONE]
+      state.queries['tasks:listByList'] = () => items
+      const { rerender } = renderInGroup(<GroceriesPage />)
+      expect(screen.queryByText('Not live')).toBeNull()
+
+      state.connection = { isWebSocketConnected: false, hasEverConnected: true }
+      rerender(<GroceriesPage />)
+      // A blip says nothing.
+      act(() => vi.advanceTimersByTime(1000))
+      expect(screen.queryByText('Not live')).toBeNull()
+      act(() => vi.advanceTimersByTime(2500))
+      expect(screen.getByText('Not live')).toBeTruthy()
+      expect(screen.getByText(/catches up by itself/)).toBeTruthy()
+
+      act(() => vi.advanceTimersByTime(5000))
+      expect(online).toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Try now' }))
+      expect(online.mock.calls.length).toBeGreaterThan(1)
+
+      // Back online, the notice waits for the list to come in again.
+      state.connection = { isWebSocketConnected: true, hasEverConnected: true }
+      rerender(<GroceriesPage />)
+      expect(screen.getByText('Not live')).toBeTruthy()
+      act(() => vi.advanceTimersByTime(CATCH_UP_MS))
+      expect(screen.queryByText('Not live')).toBeNull()
+      window.removeEventListener('online', online)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('goes as soon as the list comes in again', () => {
+    vi.useFakeTimers()
+    try {
+      const items = [SOAP, MILK, DONE]
+      state.queries['tasks:listByList'] = () => items
+      const { rerender } = renderInGroup(<GroceriesPage />)
+      state.connection = { isWebSocketConnected: false, hasEverConnected: true }
+      rerender(<GroceriesPage />)
+      act(() => vi.advanceTimersByTime(NOT_LIVE_GRACE_MS))
+      expect(screen.getByText('Not live')).toBeTruthy()
+      state.connection = { isWebSocketConnected: true, hasEverConnected: true }
+      rerender(<GroceriesPage />)
+      expect(screen.getByText('Not live')).toBeTruthy()
+      const caughtUp = [SOAP, DONE]
+      state.queries['tasks:listByList'] = () => caughtUp
+      rerender(<GroceriesPage />)
+      expect(screen.queryByText('Not live')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('the first connection is no lost one', () => {
+    vi.useFakeTimers()
+    try {
+      state.connection = { isWebSocketConnected: false, hasEverConnected: false }
+      renderInGroup(<GroceriesPage />)
+      act(() => vi.advanceTimersByTime(10_000))
+      expect(screen.queryByText('Not live')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
