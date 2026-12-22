@@ -587,11 +587,13 @@ export function mergeMealShares(
     if (!next) return [share]
     if (mode === 'replace') return []
     byMeal.delete(share.mealId)
-    const sum =
-      (share.quantity === undefined && share.unit === undefined) ||
-      (next.quantity === undefined && next.unit === undefined)
-        ? null
-        : addGroceryAmounts(share, next)
+    // An occurrence without an amount adds nothing to a measured share, and a
+    // measured one takes the place of a share without an amount.
+    const measured = (each: GroceryAmount) =>
+      each.quantity !== undefined || each.unit !== undefined
+    if (!measured(next)) return [share]
+    if (!measured(share)) return [{ ...next, mealId: share.mealId }]
+    const sum = addGroceryAmounts(share, next)
     return [{ ...(sum ? { ...share, ...amountOf(sum) } : next), mealId: share.mealId }]
   })
   return [...kept, ...byMeal.values()]

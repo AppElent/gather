@@ -371,6 +371,25 @@ describe('meals on the list (APP-1990)', () => {
     expect(mealSharesNote(shares)).toBe('Curry · Mon, Dal · Tue')
     expect(mealSharesNote([])).toBeUndefined()
   })
+
+  test('a meal naming an item without an amount keeps its measured share', () => {
+    expect(mergeMealShares([{ mealId: 'a', quantity: 2 }], [{ mealId: 'a' }], 'add')).toEqual([
+      { mealId: 'a', quantity: 2 },
+    ])
+    expect(mergeMealShares([{ mealId: 'a' }], [{ mealId: 'a', quantity: 2 }], 'add')).toEqual([
+      { mealId: 'a', quantity: 2 },
+    ])
+    // Two rows of one meal, "2 eggs" and "eggs", go on as 2 eggs that meal
+    // asked for, so the same week again is covered.
+    const rows = [
+      { title: 'Eieren', quantity: 2, topUp: true, meals: [{ mealId: 'a', quantity: 2 }] },
+      { title: 'Eieren', topUp: true, meals: [{ mealId: 'a' }] },
+    ]
+    const { shares } = planGroceryAddsWithShares([], rows)
+    expect(shares.get('pending:0')).toEqual([{ mealId: 'a', quantity: 2 }])
+    const after = { id: 'e', title: 'Eieren', quantity: 2, done: false, meals: shares.get('pending:0') }
+    expect(planGroceryAdds([after], rows).map((plan) => plan.kind)).toEqual(['covered', 'covered'])
+  })
 })
 
 describe('shares landing on an item (APP-1990)', () => {
