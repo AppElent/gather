@@ -21,6 +21,11 @@ export interface GroceriesOffMeal {
   id: Id<'plannedDinners'>
   dish: string
   title: string
+  /**
+   * Undo of what let the dish go (the removal, the swap), if it has one: the
+   * notice after taking groceries off undoes both (APP-2023).
+   */
+  undo?: () => void
 }
 
 /** A planned meal as the groceries prompt asks about it. */
@@ -38,8 +43,11 @@ export function GroceriesOffDialog({
   /** Another dialog is open: wait beneath it, keeping the person's choices. */
   hidden?: boolean
   onClose: () => void
-  /** After the list changed, or failed to: a message for the notice. */
-  onDone: (message: string) => void
+  /**
+   * After the list changed, or failed to: a message for the notice, and its
+   * Undo, which puts the groceries back and then undoes the meal's change.
+   */
+  onDone: (message: string, undo?: () => void) => void
 }) {
   const { slug: groupSlug } = useRequiredCurrentGroup()
   const { locale, messages: t } = useI18n()
@@ -47,6 +55,7 @@ export function GroceriesOffDialog({
   const args = { groupSlug, mealId: meal.id, dish: meal.dish }
   const offer = useQuery(api.mealGroceries.offer, args)
   const takeOff = useMutation(api.mealGroceries.takeOff)
+  const putBack = useMutation(api.mealGroceries.putBack)
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
 
@@ -83,7 +92,19 @@ export function GroceriesOffDialog({
         change,
       })),
     })
-      .then(({ skipped }) => onDone(skipped > 0 ? words.changed : words.done))
+      .then(({ skipped, taken }) => {
+        // The groceries go back before the meal does: a meal put back takes
+        // its shares on them along (APP-2023).
+        const undo =
+          taken.length > 0
+            ? () => {
+                putBack({ groupSlug, taken })
+                  .then(() => meal.undo?.())
+                  .catch(() => onDone(words.failed))
+              }
+            : meal.undo
+        onDone(skipped > 0 ? words.changed : words.done, undo)
+      })
       .catch(() => onDone(words.failed))
       .finally(onClose)
   }

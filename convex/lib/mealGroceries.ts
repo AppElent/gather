@@ -8,6 +8,8 @@
 
 import {
   type GroceryMealRemoval,
+  type GroceryMealShare,
+  mealDish,
   mealRemovalChange,
   withoutMeal,
 } from '@gather/core/groceries'
@@ -51,15 +53,44 @@ async function groceries(
 }
 
 /**
+ * Which shares are of a meal that departed (APP-2023): one off the plan, or
+ * holding another dish now. Such a share wants nothing any more. Meals are
+ * read once each.
+ */
+export function departedShares(ctx: QueryCtx, group: Doc<'groups'>) {
+  const dishes = new Map<string, Promise<string | null>>()
+  const dishOf = (mealId: Id<'plannedDinners'>) => {
+    let found = dishes.get(mealId)
+    if (!found) {
+      found = ctx.db
+        .get(mealId)
+        .then((meal) => (meal && meal.groupId === group._id ? mealDish(meal) : null))
+      dishes.set(mealId, found)
+    }
+    return found
+  }
+  return async (task: Doc<'tasks'>) => {
+    const gone = new Set<GroceryMealShare>()
+    for (const share of task.mealShares ?? []) {
+      const dish = await dishOf(share.mealId)
+      if (dish === null || (share.dish !== undefined && share.dish !== dish)) gone.add(share)
+    }
+    return (share: GroceryMealShare) => gone.has(share)
+  }
+}
+
+/**
  * What taking meal `mealId`'s share off `task` does, for the dish it held,
  * with what the person would see change; null when it has no share there,
  * or nothing would visibly change. A checked item was bought and a repeating
- * one comes back anyway: both are left alone.
+ * one comes back anyway: both are left alone. Shares of departed meals
+ * (`departedShares`) count for nothing and come off with it.
  */
 export function removalOf(
   task: Doc<'tasks'>,
   mealId: Id<'plannedDinners'>,
   dish: string,
+  departed?: (share: GroceryMealShare) => boolean,
 ) {
   if (task.done || task.repeat) return null
   const removal = withoutMeal(
@@ -74,6 +105,7 @@ export function removalOf(
     mealId,
     dish,
     task.mealMade === true,
+    departed,
   )
   if (!removal) return null
   const change = mealRemovalChange(task, removal)
@@ -92,9 +124,11 @@ export async function mealGroceries(
     removal: GroceryMealRemoval
     change: NonNullable<ReturnType<typeof removalOf>>['change']
   }> = []
+  const departedOn = departedShares(ctx, group)
   for (const task of await groceries(ctx, group, 'open')) {
     if (found.length >= MEAL_GROCERIES_MAX) break
-    const removal = removalOf(task, mealId, dish)
+    if (!task.mealShares?.some((share) => share.mealId === mealId)) continue
+    const removal = removalOf(task, mealId, dish, await departedOn(task))
     if (removal) found.push({ task, ...removal })
   }
   return found

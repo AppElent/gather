@@ -11,6 +11,7 @@
 
 import { MenuView } from '@expo/ui/community/menu'
 import { addDays, mondayStart, parseIsoDate } from '@gather/core/civil-date'
+import { offerAfterReplace, type ReplacedMeal } from '@gather/core/groceries'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { busyEvent, clock, daySlots, dinnersPlanned, eatersOf, eatingLabel, mealIn, mealMeta, shareText, shortDate, weekdayName, weekRange } from '@gather/core/week-menu'
 import { draftIn, storedWishes } from '@gather/core/week-menu-plan'
@@ -208,9 +209,19 @@ export function MealPlannerScreen() {
     setSheet({ kind: 'groceries-off', meal: waitingOffer })
     setWaitingOffer(null)
   }, [sheet, waitingOffer])
-  /** Once another dish holds its place, the old dish's groceries are offered (APP-2021). */
-  const offerAfter = (offer: GroceriesOffMeal | undefined, dish: string, from: Sheet) => {
-    if (offer && offer.dish !== dish) offerGroceries(offer, from)
+  /**
+   * Once another dish holds its place, the old dish's groceries are offered
+   * (APP-2021): the one the server says it replaced (APP-2023).
+   */
+  const offerAfter = (
+    offer: GroceriesOffMeal | undefined,
+    dish: string,
+    was: ReplacedMeal | null,
+    from: Sheet,
+    undo?: () => void,
+  ) => {
+    const meal = offerAfterReplace(offer, dish, was)
+    if (meal) offerGroceries({ ...meal, undo }, from)
   }
   const openMeal = typeof meal === 'string' && meal ? meal : undefined
   const mealKey = openMeal ? `${openMeal}#${openLink ?? ''}` : undefined
@@ -845,7 +856,7 @@ export function MealPlannerScreen() {
           replacing={sheet.replacing}
           week={data}
           onClose={closeIf('pick')}
-          onReplaced={(dish) => offerAfter(sheet.offer, dish, sheet)}
+          onReplaced={(dish, was) => offerAfter(sheet.offer, dish, was, sheet)}
           onFailed={() => showToast({ message: words.failed })}
         />
       ) : null}
@@ -858,11 +869,13 @@ export function MealPlannerScreen() {
           current={sheet.current}
           data={data}
           onClose={closeIf('swap')}
-          onChooseYourself={(replacedBy) => {
+          onChooseYourself={(replacedBy, was) => {
             // Another dish already took the meal's place: its old groceries
             // are asked about once Pick closes, whatever Pick does.
-            const handed = replacedBy !== undefined && sheet.offer?.dish !== replacedBy
-            if (handed && sheet.offer) setWaitingOffer(sheet.offer)
+            const handedOffer =
+              replacedBy !== undefined ? offerAfterReplace(sheet.offer, replacedBy, was ?? null) : null
+            const handed = handedOffer !== null
+            if (handedOffer) setWaitingOffer(handedOffer)
             setSheet({
               kind: 'pick',
               date: sheet.date,
@@ -871,7 +884,7 @@ export function MealPlannerScreen() {
               offer: handed ? undefined : sheet.offer,
             })
           }}
-          onReplaced={(dish) => offerAfter(sheet.offer, dish, sheet)}
+          onReplaced={(dish, was, undo) => offerAfter(sheet.offer, dish, was, sheet, undo)}
           onSaved={(message) => showToast({ message })}
         />
       ) : null}
@@ -880,7 +893,9 @@ export function MealPlannerScreen() {
           key={`${sheet.meal.id}-${sheet.meal.dish}`}
           meal={sheet.meal}
           onClose={closeOnly(sheet)}
-          onDone={(message) => showToast({ message })}
+          onDone={(message, undo) =>
+            showToast({ message, ...(undo ? { undo: { label: words.undo, onPress: undo } } : {}) })
+          }
         />
       ) : null}
       {data && sheet?.kind === 'groceries' ? (

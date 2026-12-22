@@ -1,4 +1,4 @@
-import { mealDish } from '@gather/core/groceries'
+import { mealDish, type ReplacedMeal, replacedMeal } from '@gather/core/groceries'
 import { SWAP_CHIPS, type SwapChip } from '@gather/core/meal-ideas'
 import type { MealSlot } from '@gather/core/meal-planner'
 import {
@@ -102,22 +102,27 @@ export function SwapDialog({
    * once, after every Choose, Undo and Save still on its way is done; not
    * after an Undo back to the old dish.
    */
-  onReplaced?: (dish: string) => void
+  onReplaced?: (dish: string, was: ReplacedMeal | null, undo?: () => void) => void
   /** From the Limit card: Pick for this slot. */
   /** With what is planned in the slot now, if anything. */
   /**
    * With what is planned in the slot now, if anything, once the writes on
    * their way are done; and the dish now in `replacing`'s place, if another
-   * dish took it, whose old groceries the planner then still offers (APP-2021).
+   * dish took it, whose old groceries the planner then still offers (APP-2021),
+   * with what the server says it replaced (APP-2023).
    */
-  onChooseYourself: (replacing?: Id<'plannedDinners'>, replacedBy?: string) => void
+  onChooseYourself: (
+    replacing?: Id<'plannedDinners'>,
+    replacedBy?: string,
+    was?: ReplacedMeal | null,
+  ) => void
 }) {
   const group = useRequiredCurrentGroup()
   const { locale, messages: t } = useI18n()
   const words = t.mealPlanner
   const swapWords = words.swap
   const ideaWords = words.idea
-  const { show } = useMealPlannerNotices()
+  const { show, fail } = useMealPlannerNotices()
   const online = useConvexConnectionState().isWebSocketConnected
   const usage = useQuery(api.aiUsage.today, {})
   const staples = useQuery(api.groceryStaples.list, { groupSlug: group.slug })
@@ -149,6 +154,16 @@ export function SwapDialog({
   // The dish in the meal's place as the writes left it, the writes still on
   // their way, and whether the old dish's groceries were offered yet.
   const holds = useRef<string | null>(null)
+  // What the first write over `replacing` replaced, as the server saw it: a
+  // member's swap meanwhile makes it another dish than the one shown (APP-2023).
+  const was = useRef<ReplacedMeal | null>(null)
+  // What Choose left in the slot as the writes did, even once the dialog is
+  // gone: the groceries notice can still undo it (APP-2023).
+  const chosenNow = useRef<Chosen | null>(null)
+  const choose_ = (next: Chosen | null) => {
+    chosenNow.current = next
+    setChosen(next)
+  }
   const writes = useRef<Promise<unknown>>(Promise.resolve())
   const finished = useRef(false)
   const dismissed = useRef(false)
@@ -278,7 +293,8 @@ export function SwapDialog({
     )
       .then((result) => {
         holds.current = mealDish(alt)
-        setChosen({
+        if (!chosen) was.current = replacedMeal(result.previous)
+        choose_({
           key,
           id: result.id,
           recipeId: alt.recipeId,
@@ -296,24 +312,26 @@ export function SwapDialog({
   const onUndo = () => {
     // Not while a Choose is on its way: the Undo would be for a dish no longer there.
     if (!chosen || !online || choosing) return
-    const was = chosen
-    setChosen(null)
+    const last = chosen
+    choose_(null)
     setChooseFailed(false)
     track(
       unchoose({
         groupSlug: group.slug,
-        id: was.id,
-        chosen: { recipeId: was.recipeId, mealEntryId: was.mealEntryId },
-        previous: was.previous,
+        id: last.id,
+        chosen: { recipeId: last.recipeId, mealEntryId: last.mealEntryId },
+        previous: last.previous,
       }),
     )
       // Refused when the meal no longer holds the chosen dish: what it holds
       // now is still not the old dish.
       .then((undone) => {
-        if (undone) holds.current = null
+        if (!undone) return
+        holds.current = null
+        was.current = null
       })
       .catch(() => {
-        setChosen(was)
+        choose_(last)
         setChooseFailed(true)
       })
   }
@@ -332,8 +350,22 @@ export function SwapDialog({
     if (finished.current) return
     finished.current = true
     void writes.current.then(() => {
-      if (replacing && holds.current) onReplaced?.(holds.current)
+      if (replacing && holds.current) onReplaced?.(holds.current, was.current, undoChoose())
     })
+  }
+
+  /** Undo of what Choose left in the slot, for the groceries notice; none after Save. */
+  const undoChoose = () => {
+    const last = chosenNow.current
+    if (!last || holds.current !== mealDish(last)) return undefined
+    return () => {
+      unchoose({
+        groupSlug: group.slug,
+        id: last.id,
+        chosen: { recipeId: last.recipeId, mealEntryId: last.mealEntryId },
+        previous: last.previous,
+      }).catch(() => fail())
+    }
   }
 
   const leave = () => {
@@ -351,10 +383,10 @@ export function SwapDialog({
       const replacedBy = (replacing && holds.current) || undefined
       // Closed while waiting: no Pick, but the old dish's groceries are still asked about.
       if (dismissed.current) {
-        if (replacedBy) onReplaced?.(replacedBy)
+        if (replacedBy) onReplaced?.(replacedBy, was.current)
         return
       }
-      onChooseYourself(inSlot, replacedBy)
+      onChooseYourself(inSlot, replacedBy, was.current)
     })
   }
 
@@ -377,7 +409,10 @@ export function SwapDialog({
       }),
     )
       .then((result) => {
-        if (plan && result.mealId) holds.current = mealDish(result)
+        if (plan && result.mealId) {
+          holds.current = mealDish(result)
+          if (!was.current) was.current = replacedMeal(result.previous)
+        }
         // Left already: whatever is open now is not this dialog.
         if (!finished.current) onClose()
         finish()

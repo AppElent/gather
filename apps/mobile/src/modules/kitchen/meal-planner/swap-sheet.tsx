@@ -7,7 +7,7 @@
  * Recipe tagged AI and, with Bewaar en zet op, plans it in the slot. Over the
  * day's cap both show the Limit card, whose Zelf kiezen opens Pick.
  */
-import { mealDish } from '@gather/core/groceries'
+import { mealDish, type ReplacedMeal, replacedMeal } from '@gather/core/groceries'
 import { SWAP_CHIPS, type SwapChip } from '@gather/core/meal-ideas'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { busyEvent, clock, eatersOf, mealIn, sentenceCase, servingsOf, weekdayInText } from '@gather/core/week-menu'
@@ -108,14 +108,15 @@ export function SwapSheet({
    * place if another dish took it: the screen then still offers the old
    * dish's groceries (APP-2021).
    */
-  onChooseYourself: (replacedBy?: string) => void
+  onChooseYourself: (replacedBy?: string, was?: ReplacedMeal | null) => void
   /**
    * Left with another dish in `replacing`'s place, as its dish (`mealDish`):
    * the old dish's groceries are offered next (APP-2021). Called at most
    * once, after every Kies, Undo and Bewaren still on its way is done; not
-   * after an Undo back to the old dish.
+   * after an Undo back to the old dish. `was` is what the server says the
+   * writes replaced, and `undo` takes back what Kies left (APP-2023).
    */
-  onReplaced?: (dish: string) => void
+  onReplaced?: (dish: string, was: ReplacedMeal | null, undo?: () => void) => void
   /** After Bewaren, with the screen toast's words; the sheet has closed itself. */
   onSaved: (message: string) => void
 }) {
@@ -167,6 +168,28 @@ export function SwapSheet({
   const writes = useRef<Promise<unknown>>(Promise.resolve())
   const finished = useRef(false)
   const dismissed = useRef(false)
+  // What the first write over `replacing` replaced, as the server saw it: a
+  // member's swap meanwhile makes it another dish than the one shown (APP-2023).
+  const was = useRef<ReplacedMeal | null>(kept?.chosen ? replacedMeal(kept.chosen.previous) : null)
+  // What Kies left in the slot as the writes did, even once the sheet is gone.
+  const chosenNow = useRef<Chosen | null>(kept?.chosen ?? null)
+  const choose_ = (next: Chosen | null) => {
+    chosenNow.current = next
+    setChosen(next)
+  }
+  /** Undo of what Kies left in the slot, for the groceries toast; none after Bewaren. */
+  const undoChoose = () => {
+    const last = chosenNow.current
+    if (!last || holds.current !== mealDish(last)) return undefined
+    return () => {
+      unchoose({
+        groupSlug: group.slug,
+        id: last.id,
+        chosen: { recipeId: last.recipeId, mealEntryId: last.mealEntryId },
+        previous: last.previous,
+      }).catch(() => haptics.actionFailed())
+    }
+  }
   const track = <T,>(write: Promise<T>) => {
     writes.current = Promise.allSettled([writes.current, write])
     return write
@@ -176,7 +199,7 @@ export function SwapSheet({
     if (finished.current) return
     finished.current = true
     void writes.current.then(() => {
-      if (replacing && holds.current) onReplaced?.(holds.current)
+      if (replacing && holds.current) onReplaced?.(holds.current, was.current, undoChoose())
     })
   }
   // Only a shown answer is worth keeping; one still out is asked again.
@@ -329,7 +352,8 @@ export function SwapSheet({
       .then((result) => {
         haptics.itemSaved()
         holds.current = mealDish(alt)
-        setChosen({
+        if (!chosen) was.current = replacedMeal(result.previous)
+        choose_({
           key,
           id: result.id,
           recipeId: alt.recipeId,
@@ -352,25 +376,27 @@ export function SwapSheet({
   const onUndo = () => {
     // Not while a Choose is on its way: the Undo would be for a dish no longer there.
     if (!chosen || !online || choosing) return
-    const was = chosen
-    setChosen(null)
+    const last = chosen
+    choose_(null)
     setChooseFailed(false)
     track(
       unchoose({
         groupSlug: group.slug,
-        id: was.id,
-        chosen: { recipeId: was.recipeId, mealEntryId: was.mealEntryId },
-        previous: was.previous,
+        id: last.id,
+        chosen: { recipeId: last.recipeId, mealEntryId: last.mealEntryId },
+        previous: last.previous,
       }),
     )
       // Refused when the meal no longer holds the chosen dish: what it holds
       // now is still not the old dish.
       .then((undone) => {
-        if (undone) holds.current = null
+        if (!undone) return
+        holds.current = null
+        was.current = null
       })
       .catch(() => {
         haptics.actionFailed()
-        setChosen(was)
+        choose_(last)
         setChooseFailed(true)
       })
   }
@@ -383,10 +409,10 @@ export function SwapSheet({
       const replacedBy = (replacing && holds.current) || undefined
       // Closed while waiting: no Pick, but the old dish's groceries are still asked about.
       if (dismissed.current) {
-        if (replacedBy) onReplaced?.(replacedBy)
+        if (replacedBy) onReplaced?.(replacedBy, was.current)
         return
       }
-      onChooseYourself(replacedBy)
+      onChooseYourself(replacedBy, was.current)
     })
   }
 
@@ -417,7 +443,10 @@ export function SwapSheet({
       .then((result) => {
         haptics.itemSaved()
         const title = shown.title
-        if (plan && result.mealId) holds.current = mealDish(result)
+        if (plan && result.mealId) {
+          holds.current = mealDish(result)
+          if (!was.current) was.current = replacedMeal(result.previous)
+        }
         // Left already: whatever is open now is not this sheet.
         if (!draft.gone() && !finished.current) onClose()
         finish()

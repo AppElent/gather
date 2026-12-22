@@ -18,6 +18,7 @@
  * The calls are the phone's own: connected apps are refused (ADR-0046).
  */
 import { isIsoDate, mondayStart } from '@gather/core/civil-date'
+import { mealDish } from '@gather/core/groceries'
 import {
   AI_RECIPE_TAG,
   claimsNutrition,
@@ -34,7 +35,7 @@ import {
 import type { MealSlot } from '@gather/core/meal-planner'
 import { ConvexError, type Infer, v } from 'convex/values'
 import { internal } from './_generated/api'
-import type { Id } from './_generated/dataModel'
+import type { Doc, Id } from './_generated/dataModel'
 import {
   type ActionCtx,
   action,
@@ -50,6 +51,7 @@ import {
   requireInGroup,
 } from './lib/groupAccess'
 import { mealSlotValidator } from './lib/kitchen'
+import { moveMealShares } from './lib/mealGroceries'
 import { askIdea, askSwaps, type MealIdeaPromptInput } from './lib/mealIdeasAi'
 import { mealAt, mealPreferencesOf, membersOf } from './lib/mealPlan'
 import { recipePhotoSigner } from './lib/photoAddresses'
@@ -394,6 +396,16 @@ const snapshotFields = {
 }
 const snapshotValidator = v.object(snapshotFields)
 
+/** A planned meal as it was, for Undo and for offering its groceries (APP-2021). */
+function snapshotOf(meal: Doc<'plannedDinners'>): Infer<typeof snapshotValidator> {
+  return {
+    title: meal.title,
+    prepMinutes: meal.prepMinutes,
+    recipeId: meal.recipeId,
+    mealEntryId: meal.mealEntryId,
+  }
+}
+
 /**
  * Kies: an alternative into the slot. With `replaceId` it replaces that
  * planned meal, keeping its servings, note and eaters, and answers what it
@@ -427,17 +439,7 @@ export const choose = mutation({
       replace: replaced !== null,
       replaceId: args.replaceId,
     })
-    return {
-      id,
-      previous: replaced
-        ? {
-            title: replaced.title,
-            prepMinutes: replaced.prepMinutes,
-            recipeId: replaced.recipeId,
-            mealEntryId: replaced.mealEntryId,
-          }
-        : null,
-    }
+    return { id, previous: replaced ? snapshotOf(replaced) : null }
   },
 })
 
@@ -486,12 +488,16 @@ export const unchoose = mutation({
     if (!title) return false
     const recipe = args.previous.recipeId ? await ctx.db.get(args.previous.recipeId) : null
     const entry = args.previous.mealEntryId ? await ctx.db.get(args.previous.mealEntryId) : null
-    await ctx.db.patch(meal._id, {
-      title,
-      prepMinutes: args.previous.prepMinutes,
+    const back = {
       recipeId: recipe && isVisibleToGroups(recipe, [group._id]) ? recipe._id : undefined,
       mealEntryId: entry && entry.groupId === group._id ? entry._id : undefined,
-    })
+    }
+    await ctx.db.patch(meal._id, { title, prepMinutes: args.previous.prepMinutes, ...back })
+    // A dropped link changes the dish: the old dish's grocery shares take the
+    // one it holds now, so taking it off still offers them (APP-2023).
+    const from = mealDish(args.previous)
+    const to = mealDish(back)
+    if (from !== to) await moveMealShares(ctx, group, meal._id, meal._id, { from, to })
     return true
   },
 })
@@ -531,6 +537,8 @@ export const saveIdea = mutation({
   returns: v.object({
     recipeId: v.id('recipes'),
     mealId: v.union(v.id('plannedDinners'), v.null()),
+    /** The meal it replaced, as it was (APP-2023): its groceries are offered. */
+    previous: v.optional(snapshotValidator),
   }),
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
@@ -579,6 +587,10 @@ export const saveIdea = mutation({
       replace: replaceId !== undefined,
       replaceId,
     })
-    return { recipeId, mealId }
+    return {
+      recipeId,
+      mealId,
+      ...(replacing && replaceId ? { previous: snapshotOf(replacing) } : {}),
+    }
   },
 })

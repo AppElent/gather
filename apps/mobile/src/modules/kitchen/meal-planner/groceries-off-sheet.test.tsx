@@ -20,7 +20,11 @@ type Props = Record<string, unknown> & {
 
 const state = vi.hoisted(() => ({
   offer: undefined as unknown,
-  takeOff: vi.fn((_: unknown) => Promise.resolve({ removed: 1, reduced: 0, skipped: 0 })),
+  taken: [] as unknown[],
+  takeOff: vi.fn((_: unknown) =>
+    Promise.resolve({ removed: 1, reduced: 0, skipped: 0, taken: state.taken }),
+  ),
+  putBack: vi.fn((_: unknown) => Promise.resolve(1)),
 }))
 
 vi.mock('react-native', async () => {
@@ -43,9 +47,11 @@ vi.mock('react-native', async () => {
     StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 },
   }
 })
-vi.mock('convex/react', () => ({ useMutation: () => state.takeOff }))
+vi.mock('convex/react', () => ({
+  useMutation: (name: string) => (name === 'putBack' ? state.putBack : state.takeOff),
+}))
 vi.mock('../../../convex/api', () => ({
-  api: { mealGroceries: { offer: 'offer', takeOff: 'takeOff' } },
+  api: { mealGroceries: { offer: 'offer', takeOff: 'takeOff', putBack: 'putBack' } },
 }))
 vi.mock('../../../convex/queries', () => ({ useQuery: () => state.offer }))
 vi.mock('../../../group/GroupProvider', () => ({
@@ -90,7 +96,9 @@ const meal = { id: 'meal_1', dish: 'recipe:r1', title: 'Pasta puttanesca' }
 
 afterEach(() => {
   state.offer = undefined
+  state.taken = []
   state.takeOff.mockClear()
+  state.putBack.mockClear()
   document.body.innerHTML = ''
 })
 
@@ -127,8 +135,61 @@ describe('GroceriesOffSheet', () => {
       dish: 'recipe:r1',
       items: [{ taskId: 't2', listId: 'l1', from: { quantity: 4, unit: 'blik' }, change: { kind: 'less', to: { quantity: 2, unit: 'blik' } } }],
     })
-    expect(onDone).toHaveBeenCalledWith('Grocery list updated.')
+    expect(onDone).toHaveBeenCalledWith('Grocery list updated.', undefined)
     expect(onClose).toHaveBeenCalled()
+  })
+
+  const offer = [
+    { taskId: 't1', listId: 'l1', title: 'Spaghetti', quantity: 300, unit: 'g', change: { kind: 'remove' } },
+  ]
+
+  test("the toast's Undo puts the groceries back, then the meal (APP-2023)", async () => {
+    state.offer = offer
+    state.taken = [{ kind: 'removed', listId: 'l1', title: 'Spaghetti', order: 0 }]
+    const order: string[] = []
+    state.putBack.mockImplementationOnce(async () => {
+      order.push('groceries')
+      return 1
+    })
+    const onDone = vi.fn()
+    const undo = vi.fn(() => order.push('meal'))
+    const { container } = mount(
+      createElement(GroceriesOffSheet, { meal: { ...meal, undo, toast: 'Removed' }, onClose: () => {}, onDone }),
+    )
+    await act(async () =>
+      (container.querySelector('[data-testid="groceries-off-remove"]') as HTMLButtonElement).click(),
+    )
+    expect(onDone).toHaveBeenCalledTimes(1)
+    const [message, toastUndo] = onDone.mock.calls[0] as [string, () => void]
+    expect(message).toBe('Grocery list updated.')
+    await act(async () => toastUndo())
+    expect(state.putBack).toHaveBeenCalledWith({ groupSlug: 'home', taken: state.taken })
+    expect(order).toEqual(['groceries', 'meal'])
+  })
+
+  test("Keep all shows the removal's held toast with its Undo, once (APP-2023)", () => {
+    state.offer = offer
+    const onDone = vi.fn()
+    const undo = vi.fn()
+    const { container } = mount(
+      createElement(GroceriesOffSheet, { meal: { ...meal, undo, toast: 'Removed' }, onClose: () => {}, onDone }),
+    )
+    const keep = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Keep all',
+    ) as HTMLButtonElement
+    act(() => keep.click())
+    act(() => keep.click())
+    expect(onDone).toHaveBeenCalledTimes(1)
+    expect(onDone).toHaveBeenCalledWith('Removed', undo)
+    expect(state.takeOff).not.toHaveBeenCalled()
+  })
+
+  test('with nothing to offer, the held toast shows at once (APP-2023)', () => {
+    state.offer = []
+    const onDone = vi.fn()
+    const undo = vi.fn()
+    mount(createElement(GroceriesOffSheet, { meal: { ...meal, undo, toast: 'Removed' }, onClose: () => {}, onDone }))
+    expect(onDone).toHaveBeenCalledWith('Removed', undo)
   })
 
   test('with nothing of the dish on the list, it closes without showing', () => {

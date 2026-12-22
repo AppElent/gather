@@ -1,5 +1,5 @@
 import { localMidnight } from '@gather/core/civil-date'
-import { mealDish } from '@gather/core/groceries'
+import { mealDish, type ReplacedMeal, replacedMeal } from '@gather/core/groceries'
 import {
   eligibleDinnerCandidates,
   type MealSlot,
@@ -60,7 +60,7 @@ export function PickDialog({
    * The replaced meal now holds the pick, as its dish (`mealDish`): the old
    * dish's groceries are offered, unless it is the same dish (APP-2021).
    */
-  onReplaced?: (dish: string) => void
+  onReplaced?: (dish: string, was: ReplacedMeal | null) => void
 }) {
   const { slug: groupSlug } = useRequiredCurrentGroup()
   const { locale, messages: t } = useI18n()
@@ -70,6 +70,8 @@ export function PickDialog({
   const { confirm, dialog } = useConfirmAction()
   const candidates = useQuery(api.mealPlan.candidates, { groupSlug })
   const plan = useMutation(api.mealPlan.plan)
+  // Replacing goes through Choose, which says what it replaced (APP-2023).
+  const replace = useMutation(api.mealIdeas.choose)
   const addQuick = useMutation(api.kitchen.addMealEntry)
   const updateQuick = useMutation(api.kitchen.updateMealEntry)
   const removeQuick = useMutation(api.kitchen.removeMealEntry)
@@ -126,18 +128,12 @@ export function PickDialog({
     mealEntryId?: Id<'mealEntries'>
   }) => {
     onClose()
-    plan({
-      groupSlug,
-      date,
-      slot,
-      ...pick,
-      replace: Boolean(replacing),
-      replaceId: replacing,
-    })
-      .then(() => {
-        if (replacing) onReplaced?.(mealDish(pick))
-      })
-      .catch(() => fail())
+    const write = replacing
+      ? replace({ groupSlug, date, slot, ...pick, replaceId: replacing }).then((result) =>
+          onReplaced?.(mealDish(pick), replacedMeal(result.previous)),
+        )
+      : plan({ groupSlug, date, slot, ...pick })
+    write.catch(() => fail())
   }
 
   const saveQuick = () => {
