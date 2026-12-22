@@ -33,24 +33,3 @@ export const groceryCacheSourceValidator = v.union(
   v.literal('ai'),
   v.literal('consensus'),
 )
-
-/** What taking a meal off the plan took off one grocery item, for Undo. */
-export const takenGroceryValidator = v.object({
-  taskId: v.id('tasks'),
-  listId: v.id('taskLists'),
-  title: v.string(),
-  category: v.optional(groceryAisleValidator),
-  /** What came off the item's amount: Undo adds it back. */
-  quantity: v.optional(v.number()),
-  unit: v.optional(groceryUnitValidator),
-  label: v.optional(v.string()),
-  /** The meal's share, when it differs from what came off. */
-  share: v.optional(
-    v.object({
-      quantity: v.optional(v.number()),
-      unit: v.optional(groceryUnitValidator),
-    }),
-  ),
-  /** The person's own note on an item that went. */
-  notes: v.optional(v.string()),
-})

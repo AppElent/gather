@@ -90,7 +90,6 @@ import type * as lib_kitFields from "../lib/kitFields.js";
 import type * as lib_kitReminders from "../lib/kitReminders.js";
 import type * as lib_kitchen from "../lib/kitchen.js";
 import type * as lib_loyaltyCards from "../lib/loyaltyCards.js";
-import type * as lib_mealGroceries from "../lib/mealGroceries.js";
 import type * as lib_mealIdeasAi from "../lib/mealIdeasAi.js";
 import type * as lib_mealPlan from "../lib/mealPlan.js";
 import type * as lib_mealPreferences from "../lib/mealPreferences.js";
@@ -279,7 +278,6 @@ declare const fullApi: ApiFromModules<{
   "lib/kitReminders": typeof lib_kitReminders;
   "lib/kitchen": typeof lib_kitchen;
   "lib/loyaltyCards": typeof lib_loyaltyCards;
-  "lib/mealGroceries": typeof lib_mealGroceries;
   "lib/mealIdeasAi": typeof lib_mealIdeasAi;
   "lib/mealPlan": typeof lib_mealPlan;
   "lib/mealPreferences": typeof lib_mealPreferences;

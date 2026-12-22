@@ -9,7 +9,6 @@ import {
   readIngredientLine,
   scaleGroceryQuantity,
   sharesOnto,
-  withoutMeal,
 } from './addLines'
 
 describe('readIngredientLine', () => {
@@ -354,63 +353,6 @@ describe('meals on the list (APP-1990)', () => {
     ).toBe('covered')
   })
 
-  test('taking the only meal off deletes the item; a shared item keeps the rest', () => {
-    const spaghetti: GroceryListItem = {
-      id: 's',
-      title: 'Spaghetti',
-      quantity: 300,
-      unit: 'g',
-      done: false,
-      meals: [{ mealId: 'wed', quantity: 300, unit: 'g', label: 'Puttanesca · Wed' }],
-    }
-    expect(withoutMeal(spaghetti, 'wed')?.kind).toBe('delete')
-    expect(withoutMeal(spaghetti, 'thu')).toBeNull()
-
-    const chickpeas: GroceryListItem = {
-      id: 'c',
-      title: 'Kikkererwten',
-      quantity: 4,
-      unit: 'blik',
-      done: false,
-      meals: [
-        { mealId: 'mon', quantity: 2, unit: 'blik', label: 'Curry · Mon' },
-        { mealId: 'thu', quantity: 2, unit: 'blik', label: 'Curry · Thu' },
-      ],
-    }
-    expect(withoutMeal(chickpeas, 'thu')).toEqual({
-      kind: 'keep',
-      share: chickpeas.meals?.[1],
-      amount: { quantity: 2, unit: 'blik' },
-      meals: [chickpeas.meals?.[0]],
-    })
-  })
-
-  test('what the person added by hand stays when the meal goes', () => {
-    const item: GroceryListItem = {
-      id: 'm',
-      title: 'Melk',
-      quantity: 3,
-      done: false,
-      meals: [{ mealId: 'wed', quantity: 1 }],
-    }
-    expect(withoutMeal(item, 'wed')).toMatchObject({ kind: 'keep', amount: { quantity: 2 }, meals: [] })
-  })
-
-  test('a share in kilos comes off an item in grams', () => {
-    const item: GroceryListItem = {
-      id: 'r',
-      title: 'Rijst',
-      quantity: 1500,
-      unit: 'g',
-      done: false,
-      meals: [
-        { mealId: 'a', quantity: 1, unit: 'kg' },
-        { mealId: 'b', quantity: 500, unit: 'g' },
-      ],
-    }
-    expect(withoutMeal(item, 'a')).toMatchObject({ kind: 'keep', amount: { quantity: 500, unit: 'g' } })
-  })
-
   test('shares merge by meal, and the note names each meal once', () => {
     const shares = mergeMealShares(
       [{ mealId: 'a', quantity: 1, label: 'Curry · Mon' }],
@@ -446,49 +388,9 @@ describe('shares landing on an item (APP-1990)', () => {
     ])
   })
 
-  test('an item only amountless meals still want is one of it again', () => {
-    expect(
-      withoutMeal(
-        {
-          id: 'x',
-          title: 'Eieren',
-          quantity: 3,
-          done: false,
-          meals: [{ mealId: 'a' }, { mealId: 'b', quantity: 3 }],
-        },
-        'b',
-      ),
-    ).toMatchObject({ kind: 'keep', amount: {}, meals: [{ mealId: 'a' }] })
-  })
 })
 
-describe('amounts the person typed (APP-1990)', () => {
-  test('an item the person typed or added to only loses the share', () => {
-    expect(
-      withoutMeal(
-        { id: 'x', title: 'Ui', quantity: 2, done: false, meals: [{ mealId: 'b' }] },
-        'b',
-        false,
-      ),
-    ).toMatchObject({ kind: 'keep', amount: { quantity: 2 }, meals: [] })
-    expect(
-      withoutMeal(
-        {
-          id: 'x',
-          title: 'Ui',
-          quantity: 5,
-          done: false,
-          meals: [{ mealId: 'a', quantity: 3 }],
-        },
-        'a',
-        false,
-      ),
-    ).toMatchObject({ kind: 'keep', amount: { quantity: 5 }, meals: [] })
-    expect(
-      withoutMeal({ id: 'x', title: 'Ui', done: false, meals: [{ mealId: 'b' }] }, 'b')?.kind,
-    ).toBe('delete')
-  })
-
+describe('covered lines (APP-1990)', () => {
   test('a covered line keeps the share a meal has, and records only new meals', () => {
     const [plan] = planGroceryAdds(
       [

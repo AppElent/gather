@@ -33,10 +33,6 @@ export const mealPlanner = {
   swapped: '{title} is gewisseld met {other}.',
   failed: 'Dat lukte niet. Probeer het opnieuw.',
   removed: '{title} is uit het weekmenu gehaald.',
-  removedGroceries: {
-    one: '{title} is uit het weekmenu gehaald, en {count} boodschap van de lijst.',
-    other: '{title} is uit het weekmenu gehaald, en {count} boodschappen van de lijst.',
-  },
   undo: 'Ongedaan maken',
   shareTitle: 'Weekmenu {range}',
   shareEmpty: 'Nog niets gepland.',

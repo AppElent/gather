@@ -41,8 +41,8 @@ export interface GroceryAddLine extends GroceryAmount {
   topUp?: boolean
   /**
    * The planned meals this line is for, and how much each asks (the week
-   * menu, APP-1990). The item remembers them, so taking a meal off the plan
-   * can take its share off the list again (`withoutMeal`).
+   * menu, APP-1990). The item remembers them, so a later week tops up only
+   * its own meals' shares.
    */
   meals?: readonly GroceryMealShare[]
 }
@@ -497,56 +497,6 @@ export function newShares(
 ): GroceryMealShare[] {
   const have = new Set((existing ?? []).map((share) => share.mealId))
   return (incoming ?? []).filter((share) => !have.has(share.mealId))
-}
-
-/** What taking one meal off the plan does to an item on the list. */
-export type GroceryMealRemoval =
-  /** Only that meal wanted it: the item goes. */
-  | { kind: 'delete'; share: GroceryMealShare }
-  /** Other meals or the person still want some: it keeps the rest. */
-  | {
-      kind: 'keep'
-      share: GroceryMealShare
-      amount: GroceryAmount
-      meals: GroceryMealShare[]
-    }
-
-/**
- * An open item with `mealId`'s share taken off (APP-1990), or null when that
- * meal put nothing on it. Only an item meals put on the list (`mealMade`) and
- * nobody added to by hand goes or shrinks: it goes when nothing else wanted
- * it (no other meal's share and no amount beyond this one's), otherwise its
- * amount drops by the share; a share in a measure that does not add up
- * leaves the amount. An item the person typed or added to keeps its amount
- * and only loses the share.
- */
-export function withoutMeal(
-  item: GroceryListItem,
-  mealId: string,
-  mealMade = true,
-): GroceryMealRemoval | null {
-  const share = item.meals?.find((meal) => meal.mealId === mealId)
-  if (!share) return null
-  const meals = (item.meals ?? []).filter((meal) => meal.mealId !== mealId)
-  const amount = amountOf(item)
-  if (!mealMade) return { kind: 'keep', share, amount, meals }
-  const taken = amountIn(item.unit, share)
-  if (taken === null) return { kind: 'keep', share, amount, meals }
-  const left = roundGroceryQuantity((item.quantity ?? 1) - taken)
-  const measured = share.quantity !== undefined || share.unit !== undefined
-  if (meals.length === 0 && (!measured || !(left > 0)))
-    return { kind: 'delete', share }
-  if (!measured) return { kind: 'keep', share, amount, meals }
-  // Never below what the other meals still ask for.
-  const others = sharesIn(item.unit, meals) ?? 0
-  const quantity = Math.max(left, others)
-  return {
-    kind: 'keep',
-    share,
-    // Only meals that named no amount are left: the item is one of it again.
-    amount: quantity > 0 ? { quantity, ...unitOf(item.unit) } : {},
-    meals,
-  }
 }
 
 /** The note an item carries for its meals: "Pasta · Wed, Curry · Thu". */

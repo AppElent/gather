@@ -17,7 +17,7 @@ import { NativeSheet } from '../../../components/NativeSheet'
 import { api, type Id } from '../../../convex/api'
 import { haptics } from '../../../feedback/haptics'
 import { useGroup } from '../../../group/GroupProvider'
-import { fmt, plural, useI18n } from '../../../i18n'
+import { fmt, useI18n } from '../../../i18n'
 import { UI_ICONS } from '../../../theme/icons'
 import { RADIUS, SIZE, SPACE, TABULAR, TYPE, useTokens } from '../../../theme/tokens'
 import { InsetList, InsetRow } from '../../../ui/inset-list'
@@ -238,12 +238,7 @@ function MealSheetBody({
     remove({ groupSlug: group.slug, id: meal._id })
       .then((removed) =>
         showToast({
-          message:
-            removed.groceries.length > 0
-              ? fmt(plural(locale, removed.groceries.length, words.removedGroceries), {
-                  title: meal.title,
-                })
-              : fmt(words.removed, { title: meal.title }),
+          message: fmt(words.removed, { title: meal.title }),
           undo: {
             label: words.undo,
             onPress: () => {

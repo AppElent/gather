@@ -32,11 +32,6 @@ export const mealPlanner = {
   swapped: '{title} swapped with {other}.',
   failed: 'That did not work. Please try again.',
   removed: '{title} removed from the week menu.',
-  /** Removed, and its unbought groceries taken off the list (APP-1990). */
-  removedGroceries: {
-    one: '{title} removed from the week menu, and {count} grocery taken off the list.',
-    other: '{title} removed from the week menu, and {count} groceries taken off the list.',
-  },
   undo: 'Undo',
   shareTitle: 'Week menu {range}',
   shareEmpty: 'Nothing planned yet.',

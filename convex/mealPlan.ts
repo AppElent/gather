@@ -23,12 +23,6 @@ import {
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import { mealSlotValidator } from './lib/kitchen'
 import {
-  putMealGroceriesBack,
-  TAKEN_GROCERIES_MAX,
-  takeMealGroceries,
-  takenGroceryValidator,
-} from './lib/mealGroceries'
-import {
   eveningEventsIn,
   mealAt,
   mealPreferencesOf,
@@ -309,9 +303,6 @@ export interface PlanArgs {
  * evening's servings, note and eaters unless new ones are given. A retry
  * with the same `idempotencyKey` answers the first meal (ADR-0046).
  */
-/** Swaps whose groceries Undo can still put back, per planned meal. */
-const SWAP_RECEIPTS_MAX = 5
-
 export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
   requireDate(args.date)
   const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
@@ -334,27 +325,7 @@ export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
       if (existing && !args.replace && !replaced)
         throw new ConvexError('That slot already has a meal')
       if (existing) {
-        // Another dish in its place: what the old one put on the grocery
-        // list and nobody bought yet comes off (APP-1990).
-        const swapped =
-          existing.recipeId !== fields.recipeId ||
-          existing.mealEntryId !== fields.mealEntryId
-            ? await takeMealGroceries(ctx, group, existing._id)
-            : null
         await ctx.db.patch(existing._id, {
-          // Kept for Undo of this swap, per dish swapped away.
-          ...(swapped
-            ? {
-                swappedGroceries: [
-                  ...(existing.swappedGroceries ?? []),
-                  {
-                    recipeId: existing.recipeId,
-                    mealEntryId: existing.mealEntryId,
-                    groceries: swapped,
-                  },
-                ].slice(-SWAP_RECEIPTS_MAX),
-              }
-            : {}),
           ...fields,
           ...(replaced ? {} : { slot: args.slot }),
           ...(servings !== undefined ? { servings } : {}),
@@ -461,23 +432,10 @@ export const move = mutation({
 /**
  * Takes a meal off the plan and answers what it was, for `restore` to put
  * back. A Recipe the Group can no longer see is left out of the answer; its
- * snapshot title and time stay. What the meal put on the grocery list and
- * nobody bought yet comes off with it (APP-1990); the answer says what.
+ * snapshot title and time stay.
  */
 export const remove = mutation({
   args: { groupSlug: v.string(), id: v.id('plannedDinners') },
-  returns: v.object({
-    date: v.string(),
-    slot: mealSlotValidator,
-    title: v.string(),
-    prepMinutes: v.optional(v.number()),
-    recipeId: v.optional(v.id('recipes')),
-    mealEntryId: v.optional(v.id('mealEntries')),
-    servings: v.optional(v.number()),
-    note: v.optional(v.string()),
-    eaterIds: v.optional(v.array(v.id('users'))),
-    groceries: v.array(takenGroceryValidator),
-  }),
   handler: async (ctx, args) => {
     const { group, doc } = await requireInGroup(
       ctx,
@@ -485,7 +443,6 @@ export const remove = mutation({
       args.id,
       NOT_FOUND,
     )
-    const groceries = await takeMealGroceries(ctx, group, doc._id)
     await ctx.db.delete(doc._id)
     const recipe = doc.recipeId ? await ctx.db.get(doc.recipeId) : null
     return {
@@ -499,7 +456,6 @@ export const remove = mutation({
       servings: doc.servings,
       note: doc.note,
       eaterIds: doc.eaterIds,
-      groceries,
     }
   },
 })
@@ -526,13 +482,11 @@ export const restore = mutation({
     servings: v.optional(v.number()),
     note: v.optional(v.string()),
     eaterIds: v.optional(v.array(v.id('users'))),
-    /** What `remove` took off the grocery list, to put back (APP-1990). */
-    groceries: v.optional(v.array(takenGroceryValidator)),
   },
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
     requireDate(args.date)
-    const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
+    const { group } = await requireGroupBySlug(ctx, args.groupSlug)
     const title = args.title.trim().slice(0, MAX_TITLE)
     if (!title) throw new ConvexError('A meal needs a title')
     if (await mealAt(ctx, group._id, args.date, args.slot))
@@ -542,9 +496,7 @@ export const restore = mutation({
     const members = new Set(
       (await membersOf(ctx, group._id)).map((member) => member.userId),
     )
-    if (args.groceries && args.groceries.length > TAKEN_GROCERIES_MAX)
-      throw new ConvexError('Too many groceries at once')
-    const id = await ctx.db.insert('plannedDinners', {
+    return await ctx.db.insert('plannedDinners', {
       groupId: group._id,
       date: args.date,
       slot: args.slot,
@@ -565,8 +517,5 @@ export const restore = mutation({
         ...new Set(args.eaterIds.filter((id) => members.has(id))),
       ],
     })
-    if (args.groceries?.length)
-      await putMealGroceriesBack(ctx, group, user._id, id, args.groceries)
-    return id
   },
 })

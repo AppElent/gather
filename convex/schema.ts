@@ -47,7 +47,6 @@ import {
   groceryMealShareValidator,
   groceryRetailerValidator,
   groceryUnitValidator,
-  takenGroceryValidator,
 } from './lib/groceryFields'
 import { groupRoleValidator } from './lib/groupAccess'
 import { mealSlotValidator, weekPlanWishValidator } from './lib/kitchen'
@@ -360,15 +359,13 @@ export default defineSchema({
     unit: v.optional(groceryUnitValidator),
     /**
      * The planned meals that put some of a grocery item on the list, and how
-     * much each asked (APP-1990, `groceryLines.add` from the week menu).
-     * Taking a meal off the plan takes its share off an open item, or the
-     * item itself when nothing else wanted it; a later week tops up only its
-     * own meals' shares. Absent on items added any other way and on every
-     * item from before.
+     * much each asked (APP-1990, `groceryLines.add` from the week menu): a
+     * later week tops up only its own meals' shares. Absent on items added
+     * any other way and on every item from before.
      */
     mealShares: v.optional(v.array(groceryMealShareValidator)),
     // Put on the list by planned meals and not added to by hand since
-    // (APP-1990): only such an item goes or shrinks when a meal goes.
+    // (APP-1990), so taking groceries off with a meal can tell them apart.
     mealMade: v.optional(v.boolean()),
     /**
      * When the task was last checked (APP-310); cleared when it is unchecked.
@@ -626,18 +623,6 @@ export default defineSchema({
     note: v.optional(v.string()),
     // Absent: the Group's default eaters for that evening.
     eaterIds: v.optional(v.array(v.id('users'))),
-    // What the last swap took off the grocery list for the dish before
-    // (APP-1990), so Undo of that swap (`mealIdeas.unchoose`) puts it back.
-    // One receipt per dish swapped away, latest last, at most a few.
-    swappedGroceries: v.optional(
-      v.array(
-        v.object({
-          recipeId: v.optional(v.id('recipes')),
-          mealEntryId: v.optional(v.id('mealEntries')),
-          groceries: v.array(takenGroceryValidator),
-        }),
-      ),
-    ),
   })
     .index('by_group', ['groupId'])
     .index('by_group_date', ['groupId', 'date']),

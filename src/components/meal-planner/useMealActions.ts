@@ -76,10 +76,6 @@ export function useMealActions(weekStart: string) {
     },
   )
   const removeMeal = useMutation(api.mealPlan.remove)
-  const removedMessage = (title: string, groceries: number) =>
-    groceries > 0
-      ? fmt(plural(locale, groceries, words.removedGroceries), { title })
-      : fmt(words.removed, { title })
   const restoreMeal = useMutation(api.mealPlan.restore)
   const acceptDraft = useMutation(api.mealPlanDrafts.accept)
   const acceptAllDrafts = useMutation(api.mealPlanDrafts.acceptAll)
@@ -133,7 +129,7 @@ export function useMealActions(weekStart: string) {
       removeMeal({ groupSlug, id: meal._id })
         .then((removed) =>
           show({
-            message: removedMessage(meal.title, removed.groceries.length),
+            message: fmt(words.removed, { title: meal.title }),
             undo: () => {
               restoreMeal({ groupSlug, ...removed }).catch(() => fail())
             },
