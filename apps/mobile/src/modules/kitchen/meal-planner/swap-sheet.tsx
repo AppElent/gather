@@ -107,17 +107,29 @@ export function SwapSheet({
   /**
    * Once the writes on their way are done, with the dish now in `replacing`'s
    * place if another dish took it: the screen then still offers the old
-   * dish's groceries (APP-2021).
+   * dish's groceries (APP-2021), with what the server says the writes
+   * replaced, the dinner in the slot and the Undo of the last Kies (APP-2023).
    */
-  onChooseYourself: (replacedBy?: string, was?: ReplacedMeal | null) => void
+  onChooseYourself: (
+    replacedBy?: string,
+    was?: ReplacedMeal | null,
+    meal?: Id<'plannedDinners'>,
+    undo?: GroceriesOffMeal['undo'],
+  ) => void
   /**
    * Left with another dish in `replacing`'s place, as its dish (`mealDish`):
    * the old dish's groceries are offered next (APP-2021). Called at most
    * once, after every Kies, Undo and Bewaren still on its way is done; not
    * after an Undo back to the old dish. `was` is what the server says the
-   * writes replaced, and `undo` takes back what Kies left (APP-2023).
+   * writes replaced, `meal` the dinner in the slot (over a proposal there was
+   * none), and `undo` takes back what Kies left (APP-2023).
    */
-  onReplaced?: (dish: string, was: ReplacedMeal | null, undo?: GroceriesOffMeal['undo']) => void
+  onReplaced?: (
+    dish: string,
+    was: ReplacedMeal | null,
+    meal: Id<'plannedDinners'> | undefined,
+    undo?: GroceriesOffMeal['undo'],
+  ) => void
   /** After Bewaren, with the screen toast's words; the sheet has closed itself. */
   onSaved: (message: string) => void
 }) {
@@ -174,6 +186,13 @@ export function SwapSheet({
   const was = useRef<ReplacedMeal | null>(kept?.chosen ? replacedMeal(kept.chosen.previous) : null)
   // What Kies left in the slot as the writes did, even once the sheet is gone.
   const chosenNow = useRef<Chosen | null>(kept?.chosen ?? null)
+  // The dinner the writes put in the slot: over a proposal there was none.
+  const slotMeal = useRef<Id<'plannedDinners'> | undefined>(kept?.chosen?.id ?? replacing)
+  /**
+   * The dish in the slot, once it replaced another: the meal shown, or, over
+   * a proposal, a member's dish the server says a later Kies replaced.
+   */
+  const replacedBy = () => ((replacing || was.current) && holds.current) || undefined
   const choose_ = (next: Chosen | null) => {
     chosenNow.current = next
     setChosen(next)
@@ -207,7 +226,8 @@ export function SwapSheet({
     if (finished.current) return
     finished.current = true
     void writes.current.then(() => {
-      if (replacing && holds.current) onReplaced?.(holds.current, was.current, undoChoose())
+      const dish = replacedBy()
+      if (dish) onReplaced?.(dish, was.current, slotMeal.current, undoChoose())
     })
   }
   // Only a shown answer is worth keeping; one still out is asked again.
@@ -360,6 +380,7 @@ export function SwapSheet({
       .then((result) => {
         haptics.itemSaved()
         holds.current = mealDish(alt)
+        slotMeal.current = result.id
         // A member's swap since the last Kies: what it left is what this one replaced.
         const own = replacedOwn(result.previous, chosen)
         if (!own) was.current = replacedMeal(result.previous)
@@ -416,13 +437,15 @@ export function SwapSheet({
     if (finished.current) return
     finished.current = true
     void writes.current.then(() => {
-      const replacedBy = (replacing && holds.current) || undefined
+      const dish = replacedBy()
+      // With the Kies's Undo: if Pick is left, the toast still undoes the swap.
+      const undo = undoChoose()
       // Closed while waiting: no Pick, but the old dish's groceries are still asked about.
       if (dismissed.current) {
-        if (replacedBy) onReplaced?.(replacedBy, was.current)
+        if (dish) onReplaced?.(dish, was.current, slotMeal.current, undo)
         return
       }
-      onChooseYourself(replacedBy, was.current)
+      onChooseYourself(dish, was.current, chosenNow.current?.id ?? replacing, undo)
     })
   }
 
@@ -455,6 +478,7 @@ export function SwapSheet({
         const title = shown.title
         if (plan && result.mealId) {
           holds.current = mealDish(result)
+          slotMeal.current = result.mealId
           if (!replacedOwn(result.previous, chosen)) was.current = replacedMeal(result.previous)
         }
         // Left already: whatever is open now is not this sheet.

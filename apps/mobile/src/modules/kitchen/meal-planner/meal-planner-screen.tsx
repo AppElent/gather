@@ -229,6 +229,9 @@ export function MealPlannerScreen() {
     const meal = offerAfterReplace(offer, dish, was)
     if (meal) offerGroceries({ ...meal, undo }, from)
   }
+  /** The meal shown, or over a proposal the dinner a Kies put there: `was` names its dish. */
+  const shownOr = (shown: GroceriesOffMeal | undefined, id: Id<'plannedDinners'> | undefined) =>
+    shown ?? (id ? { id, dish: '', title: '' } : undefined)
   const openMeal = typeof meal === 'string' && meal ? meal : undefined
   const mealKey = openMeal ? `${openMeal}#${openLink ?? ''}` : undefined
   const [seenMeal, setSeenMeal] = useState<string | undefined>(undefined)
@@ -866,7 +869,8 @@ export function MealPlannerScreen() {
             const { handed } = sheet
             if (!handed) return offerAfter(sheet.offer, dish, was, sheet)
             const meal = offerAfterHandover(handed.meal, handed.holds, dish, was)
-            if (meal) offerGroceries(meal, sheet)
+            // Pick's dish is in the slot now: the swap's Undo has nothing left to undo.
+            if (meal) offerGroceries({ ...meal, undo: undefined }, sheet)
           }}
           onLeft={() => {
             if (sheet.handed) offerGroceries(sheet.handed.meal, sheet)
@@ -883,21 +887,27 @@ export function MealPlannerScreen() {
           current={sheet.current}
           data={data}
           onClose={closeIf('swap')}
-          onChooseYourself={(replacedBy, was) => {
+          onChooseYourself={(replacedBy, was, inSlot, undo) => {
             // Another dish already took the meal's place: Pick settles which
             // groceries to offer once its own write says what it replaced.
             const handedOffer =
-              replacedBy !== undefined ? offerAfterReplace(sheet.offer, replacedBy, was ?? null) : null
+              replacedBy !== undefined
+                ? offerAfterReplace(shownOr(sheet.offer, inSlot), replacedBy, was ?? null)
+                : null
             setSheet({
               kind: 'pick',
               date: sheet.date,
               slot: sheet.slot,
-              replacing: sheet.replacing,
+              replacing: inSlot,
               offer: handedOffer ? undefined : sheet.offer,
-              ...(handedOffer && replacedBy ? { handed: { meal: handedOffer, holds: replacedBy } } : {}),
+              ...(handedOffer && replacedBy
+                ? { handed: { meal: { ...handedOffer, undo }, holds: replacedBy } }
+                : {}),
             })
           }}
-          onReplaced={(dish, was, undo) => offerAfter(sheet.offer, dish, was, sheet, undo)}
+          onReplaced={(dish, was, meal, undo) =>
+            offerAfter(shownOr(sheet.offer, meal), dish, was, sheet, undo)
+          }
           onSaved={(message) => showToast({ message })}
         />
       ) : null}

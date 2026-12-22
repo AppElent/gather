@@ -478,6 +478,37 @@ describe('the meal panel', () => {
     )
   })
 
+  test('a second Choose over a proposal that raced a member offers the dish it replaced (APP-2023)', async () => {
+    state.queries['mealPlanDrafts:list'] = [draft('d1', day(1), 'Stew')]
+    state.queries['mealGroceries:offer'] = groceries
+    state.answers['mealIdeas:swap'] = {
+      status: 'ai',
+      left: 29,
+      alternatives: [
+        { recipeId: 'r1', title: 'Soup', reason: 'Quick' },
+        { recipeId: 'r7', title: 'Tacos', reason: 'Fun' },
+      ],
+    }
+    state.answers['mealIdeas:choose'] = { id: 'm9', previous: null }
+    show(<MealPlannerPage search={{ draft: 'd1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Choose something else for/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Choose Soup/ }))
+    await screen.findByRole('button', { name: 'Undo' })
+    // A member made the soup curry: the next Choose replaced the curry.
+    state.answers['mealIdeas:choose'] = { id: 'm9', previous: { title: 'Curry', recipeId: 'r5' } }
+    fireEvent.click(screen.getByRole('button', { name: /^Choose Tacos/ }))
+    await waitFor(() => expect(calls('mealIdeas:choose')).toHaveLength(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+    expect(within(dialog).getByText(/Curry/)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove 2' }))
+    await waitFor(() =>
+      expect(calls('mealGroceries:takeOff')).toEqual([
+        expect.objectContaining({ mealId: 'm9', dish: 'recipe:r5' }),
+      ]),
+    )
+  })
+
   test("Undo after taking a removed dinner's groceries off brings both back in one write (APP-2023)", async () => {
     const taken = [{ kind: 'reduced', taskId: 't2', after: { quantity: 2, unit: 'blik' }, before: { quantity: 4, unit: 'blik' } }]
     state.queries['mealGroceries:offer'] = groceries
@@ -608,6 +639,19 @@ describe('the meal panel', () => {
       fireEvent.click(within(pick).getByRole('button', { name: 'Close' }))
       const offer = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
       expect(within(offer).getByText(/Pasta/)).toBeTruthy()
+      // Its Undo still undoes the swap, groceries and all.
+      const taken = [{ kind: 'reduced', taskId: 't2', after: { quantity: 2 }, before: { quantity: 4 } }]
+      state.answers['mealGroceries:takeOff'] = { removed: 0, reduced: 1, skipped: 0, taken }
+      state.answers['mealIdeas:unchoose'] = true
+      fireEvent.click(within(offer).getByRole('button', { name: 'Remove 2' }))
+      await screen.findByText('Grocery list updated.')
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+      await waitFor(() =>
+        expect(calls('mealIdeas:unchoose')).toEqual([
+          expect.objectContaining({ id: 'm1', previous: { title: 'Pasta', recipeId: 'r0' }, groceries: taken }),
+        ]),
+      )
+      expect(calls('mealGroceries:putBack')).toEqual([])
     })
 
     test('closing while Choose yourself waits opens no Pick, and still offers', async () => {

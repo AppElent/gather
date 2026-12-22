@@ -1057,7 +1057,7 @@ describe('grocery prompt attribution edge cases (APP-2023)', () => {
         ? { ...item, mealShares: [...(item.mealShares ?? []), { mealId: foreign, quantity: 1 }] }
         : item,
     )
-    await as.mutation(api.mealPlan.restore, { groupSlug: SLUG, recipeId, ...removed, previousId: removed.previousId, groceries: forged })
+    await as.mutation(api.mealPlan.restore, { groupSlug: SLUG, recipeId, ...removed, previousId: foreign, groceries: forged })
     const spaghetti = (await rows(t, list)).find((row) => row.title === 'Spaghetti')
     expect(spaghetti?.mealShares?.some((share) => share.mealId === foreign)).toBe(false)
     expect(

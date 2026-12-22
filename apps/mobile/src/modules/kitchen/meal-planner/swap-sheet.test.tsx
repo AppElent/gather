@@ -155,9 +155,10 @@ describe('SwapSheet (APP-2023)', () => {
     await act(async () => land({ id: 'm1', previous: raced }))
     await settle()
     expect(sheet.onReplaced).toHaveBeenCalledTimes(1)
-    const [dish, was, undo] = sheet.onReplaced.mock.calls[0] as [string, unknown, () => void]
+    const [dish, was, meal, undo] = sheet.onReplaced.mock.calls[0] as [string, unknown, string, () => void]
     expect(dish).toBe('recipe:r2')
     expect(was).toEqual({ dish: 'recipe:r5', title: 'Curry' })
+    expect(meal).toBe('m1')
 
     undo()
     expect(state.unchoose).toHaveBeenCalledWith({
@@ -189,9 +190,10 @@ describe('SwapSheet (APP-2023)', () => {
     act(() => state.close())
     await settle()
 
-    const [dish, was, undo] = sheet.onReplaced.mock.calls[0] as [string, unknown, () => void]
+    const [dish, was, meal, undo] = sheet.onReplaced.mock.calls[0] as [string, unknown, string, () => void]
     expect(dish).toBe('recipe:r3')
     expect(was).toEqual({ dish: 'recipe:r5', title: 'Curry' })
+    expect(meal).toBe('m1')
     undo()
     expect(state.unchoose).toHaveBeenCalledWith(expect.objectContaining({ previous: raced }))
   })
@@ -213,8 +215,49 @@ describe('SwapSheet (APP-2023)', () => {
     sheet.press('swap-limit')
     await settle()
 
-    expect(sheet.onChooseYourself).toHaveBeenCalledWith('recipe:r2', { dish: 'recipe:r5', title: 'Curry' })
+    expect(sheet.onChooseYourself).toHaveBeenCalledWith(
+      'recipe:r2',
+      { dish: 'recipe:r5', title: 'Curry' },
+      'm1',
+      expect.any(Function),
+    )
     expect(sheet.onReplaced).not.toHaveBeenCalled()
+    // Left without a pick, the toast's Undo still undoes the swap, groceries and all.
+    const undo = sheet.onChooseYourself.mock.calls[0]?.[3] as (groceries: unknown) => void
+    undo([])
+    expect(state.unchoose).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'm1', previous: raced, groceries: [] }),
+    )
+  })
+
+  test('over a proposal, a second Kies that raced a member offers what it replaced, for the new dinner', async () => {
+    state.swap.mockResolvedValueOnce({
+      status: 'ok',
+      left: 4,
+      alternatives: [
+        { recipeId: 'r2', title: 'Risotto', source: 'ai' },
+        { recipeId: 'r3', title: 'Tacos', source: 'ai' },
+      ],
+    })
+    state.choose
+      .mockResolvedValueOnce({ id: 'm9', previous: null })
+      .mockResolvedValueOnce({ id: 'm9', previous: raced })
+    const sheet = open({ replacing: undefined, current: { title: 'Stew' } })
+    await settle()
+    sheet.press('swap-choose-r2')
+    await settle()
+    sheet.press('swap-choose-r3')
+    await settle()
+    act(() => state.close())
+    await settle()
+
+    expect(state.choose).toHaveBeenLastCalledWith(expect.objectContaining({ replaceId: 'm9' }))
+    expect(sheet.onReplaced).toHaveBeenCalledWith(
+      'recipe:r3',
+      { dish: 'recipe:r5', title: 'Curry' },
+      'm9',
+      expect.any(Function),
+    )
   })
 
   test('Save and plan offers the dish the server says it replaced, without an Undo', async () => {
@@ -242,6 +285,6 @@ describe('SwapSheet (APP-2023)', () => {
     )
     expect(sheet.onClose).toHaveBeenCalled()
     expect(sheet.onSaved).toHaveBeenCalled()
-    expect(sheet.onReplaced).toHaveBeenCalledWith('recipe:r9', { dish: 'recipe:r5', title: 'Curry' }, undefined)
+    expect(sheet.onReplaced).toHaveBeenCalledWith('recipe:r9', { dish: 'recipe:r5', title: 'Curry' }, 'm1', undefined)
   })
 })
