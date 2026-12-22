@@ -556,7 +556,7 @@ export const restore = mutation({
     const id = await ctx.db.insert('plannedDinners', row)
     // Before the shares move, so the groceries put back move with them.
     if (args.groceries)
-      await putBackGroceries(ctx, group, user._id, args.groceries, args.previousId)
+      await putBackGroceries(ctx, group, user._id, args.groceries)
     // Only a row that is gone: one still planned keeps its own groceries.
     if (args.previousId && args.previousId !== id && !(await ctx.db.get(args.previousId)))
       await moveMealShares(

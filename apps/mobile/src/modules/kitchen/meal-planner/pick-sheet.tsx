@@ -25,7 +25,7 @@ import {
 } from '@gather/core/meal-preferences'
 import { weekdayName } from '@gather/core/week-menu'
 import { useMutation } from 'convex/react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   Pressable,
   ScrollView,
@@ -57,6 +57,7 @@ export function PickSheet({
   week,
   onClose,
   onReplaced,
+  onLeft,
   onFailed,
 }: {
   date: string
@@ -70,6 +71,11 @@ export function PickSheet({
    * `was` is the meal the server says it replaced (APP-2023).
    */
   onReplaced?: (dish: string, was: ReplacedMeal | null) => void
+  /**
+   * Left without a pick, or the pick failed: what the slot held stays, for
+   * Choose yourself's handed-over groceries (APP-2023).
+   */
+  onLeft?: () => void
   onFailed: () => void
 }) {
   const { group } = useGroup()
@@ -146,7 +152,9 @@ export function PickSheet({
     limit,
   )
 
+  const picked = useRef(false)
   const choose = (pick: { recipeId?: Id<'recipes'>; mealEntryId?: Id<'mealEntries'> }) => {
+    picked.current = true
     onClose()
     const at = { groupSlug: group.slug, date, slot, ...pick }
     const write = replacing
@@ -160,6 +168,7 @@ export function PickSheet({
       .catch(() => {
         haptics.actionFailed()
         onFailed()
+        onLeft?.()
       })
   }
 
@@ -195,7 +204,10 @@ export function PickSheet({
   return (
     <NativeSheet
       title={fmt(pickWords.title, { slot: words.slots[slot], weekday: weekdayWord })}
-      onClose={onClose}
+      onClose={() => {
+        if (!picked.current) onLeft?.()
+        onClose()
+      }}
       maxHeight={0.9}
       fill
       background="ground"

@@ -733,17 +733,34 @@ export function replacedMeal(
 
 /**
  * The dinner whose groceries to offer once `dish` holds its place (APP-2023):
- * the one the server says the write replaced, else the one the planner
- * showed. Null when nothing was shown or the dish did not change.
+ * `shown` (the planner's meal, for its id and Undo) as the dish the server
+ * says the write replaced. Null when nothing was shown, the write replaced
+ * nothing (the slot was empty by then: another member removed the meal), or
+ * the dish did not change.
  */
 export function offerAfterReplace<Meal extends { dish: string; title: string }>(
   shown: Meal | undefined,
   dish: string,
   was: ReplacedMeal | null,
 ): Meal | null {
-  if (!shown) return null
-  const meal = was ? { ...shown, dish: was.dish, title: was.title } : shown
-  return meal.dish !== dish ? meal : null
+  if (!shown || !was) return null
+  return was.dish !== dish ? { ...shown, dish: was.dish, title: was.title } : null
+}
+
+/**
+ * After Pick that Choose yourself opened over what Kies left (`holds`, its
+ * dish), with `handed` the dish before the first Kies (APP-2023). Pick's
+ * write found the Kies dish still there: `handed`'s groceries are the ones
+ * to offer. Otherwise a member's swap came between, and `was` is.
+ */
+export function offerAfterHandover<Meal extends { dish: string; title: string }>(
+  handed: Meal,
+  holds: string,
+  dish: string,
+  was: ReplacedMeal | null,
+): Meal | null {
+  if (was && was.dish === holds) return handed.dish !== dish ? handed : null
+  return offerAfterReplace(handed, dish, was)
 }
 
 /**

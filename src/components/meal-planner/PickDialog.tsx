@@ -49,6 +49,7 @@ export function PickDialog({
   week,
   onClose,
   onReplaced,
+  onLeft,
 }: {
   date: string
   slot: MealSlot
@@ -61,6 +62,11 @@ export function PickDialog({
    * dish's groceries are offered, unless it is the same dish (APP-2021).
    */
   onReplaced?: (dish: string, was: ReplacedMeal | null) => void
+  /**
+   * Left without a pick, or the pick failed: what the slot held stays, for
+   * Choose yourself's handed-over groceries (APP-2023).
+   */
+  onLeft?: () => void
 }) {
   const { slug: groupSlug } = useRequiredCurrentGroup()
   const { locale, messages: t } = useI18n()
@@ -123,17 +129,26 @@ export function PickDialog({
     limit,
   )
 
+  const picked = useRef(false)
+  const leave = () => {
+    if (!picked.current) onLeft?.()
+    onClose()
+  }
   const choose = (pick: {
     recipeId?: Id<'recipes'>
     mealEntryId?: Id<'mealEntries'>
   }) => {
+    picked.current = true
     onClose()
     const write = replacing
       ? replace({ groupSlug, date, slot, ...pick, replaceId: replacing }).then((result) =>
           onReplaced?.(mealDish(pick), replacedMeal(result.previous)),
         )
       : plan({ groupSlug, date, slot, ...pick })
-    write.catch(() => fail())
+    write.catch(() => {
+      fail()
+      onLeft?.()
+    })
   }
 
   const saveQuick = () => {
@@ -230,7 +245,7 @@ export function PickDialog({
             weekday: 'long',
           }),
         })}
-        onClose={onClose}
+        onClose={leave}
         initialFocus={searchRef}
       >
         <input

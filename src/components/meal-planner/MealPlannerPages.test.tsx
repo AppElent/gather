@@ -553,7 +553,7 @@ describe('the meal panel', () => {
       fireEvent.click(await screen.findByRole('button', { name: /^Save and put on/ }))
       fireEvent.click(screen.getByRole('button', { name: 'Close' }))
       expect(offers()).toHaveLength(0)
-      saved({ recipeId: 'r9', mealId: 'm1' })
+      saved({ recipeId: 'r9', mealId: 'm1', previous: { title: 'Pasta', recipeId: 'r0' } })
       await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(offers()).toHaveLength(1)
@@ -568,6 +568,46 @@ describe('the meal panel', () => {
       await waitFor(() => expect(calls('mealIdeas:unchoose')).toHaveLength(1))
       fireEvent.click(screen.getByRole('button', { name: 'Close' }))
       await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+    })
+
+    test('Pick after Choose yourself offers what its own write replaced (APP-2023)', async () => {
+      state.answers['mealIdeas:idea'] = { status: 'limit' }
+      state.queries['mealPlan:candidates'] = {
+        recipes: [{ _id: 'r7', title: 'Tacos', ingredients: [], tags: [] }],
+        mealEntries: [],
+      }
+      show(<MealPlannerPage search={{ meal: 'm1' }} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Something else' }))
+      const swap = await screen.findByRole('dialog')
+      fireEvent.click(await within(swap).findByRole('button', { name: /^Choose Soup/ }))
+      await within(swap).findByRole('button', { name: 'Undo' })
+      fireEvent.click(within(swap).getByRole('button', { name: /New idea/ }))
+      const idea = await screen.findByRole('dialog', { name: 'New idea' })
+      fireEvent.click(await within(idea).findByRole('button', { name: 'Choose yourself' }))
+      const pick = await screen.findByRole('dialog', { name: /^Dinner/ })
+      expect(offers()).toHaveLength(0)
+      // A member made the soup curry meanwhile: Pick's write replaced the curry.
+      state.answers['mealIdeas:choose'] = { id: 'm1', previous: { title: 'Curry', recipeId: 'r5' } }
+      fireEvent.click(within(pick).getByRole('button', { name: /^Tacos/ }))
+      const offer = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+      expect(within(offer).getByText(/Curry/)).toBeTruthy()
+      expect(offers()).toHaveLength(1)
+    })
+
+    test('Pick after Choose yourself, left without a pick, offers the dish before Kies (APP-2023)', async () => {
+      state.answers['mealIdeas:idea'] = { status: 'limit' }
+      show(<MealPlannerPage search={{ meal: 'm1' }} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Something else' }))
+      const swap = await screen.findByRole('dialog')
+      fireEvent.click(await within(swap).findByRole('button', { name: /^Choose Soup/ }))
+      await within(swap).findByRole('button', { name: 'Undo' })
+      fireEvent.click(within(swap).getByRole('button', { name: /New idea/ }))
+      const idea = await screen.findByRole('dialog', { name: 'New idea' })
+      fireEvent.click(await within(idea).findByRole('button', { name: 'Choose yourself' }))
+      const pick = await screen.findByRole('dialog', { name: /^Dinner/ })
+      fireEvent.click(within(pick).getByRole('button', { name: 'Close' }))
+      const offer = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+      expect(within(offer).getByText(/Pasta/)).toBeTruthy()
     })
 
     test('closing while Choose yourself waits opens no Pick, and still offers', async () => {

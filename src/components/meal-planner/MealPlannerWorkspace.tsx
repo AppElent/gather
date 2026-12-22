@@ -1,5 +1,5 @@
 import { addDays } from '@gather/core/civil-date'
-import { offerAfterReplace, type ReplacedMeal } from '@gather/core/groceries'
+import { offerAfterHandover, offerAfterReplace, type ReplacedMeal } from '@gather/core/groceries'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { storedWishes } from '@gather/core/week-menu-plan'
 import { useQuery } from 'convex/react'
@@ -37,6 +37,12 @@ type OpenDialog =
       replacing?: Id<'plannedDinners'>
       /** The replaced dish, whose groceries are offered after (APP-2021). */
       offer?: GroceriesOffMeal
+      /**
+       * From Choose yourself over what Kies left (APP-2023): the dish before
+       * Kies, and the dish Kies left (`holds`), for Pick to settle which
+       * groceries to offer.
+       */
+      handed?: { meal: GroceriesOffMeal; holds: string }
     }
   | { kind: 'plan' }
   | ({ kind: 'swap' } & SwapTarget)
@@ -154,7 +160,15 @@ function WorkspaceOf({
           replacing={dialog.replacing}
           week={data}
           onClose={close}
-          onReplaced={(dish, was) => offerAfter(dialog.offer, dish, was, dialog)}
+          onReplaced={(dish, was) => {
+            const { handed } = dialog
+            if (!handed) return offerAfter(dialog.offer, dish, was, dialog)
+            const meal = offerAfterHandover(handed.meal, handed.holds, dish, was)
+            if (meal) offerGroceries(meal, dialog)
+          }}
+          onLeft={() => {
+            if (dialog.handed) offerGroceries(dialog.handed.meal, dialog)
+          }}
         />
       ) : null}
       {data && list && dialog?.kind === 'plan' ? (
@@ -179,19 +193,17 @@ function WorkspaceOf({
           data={data}
           onClose={close}
           onChooseYourself={(replacing, replacedBy, was) => {
-            // Another dish already took the meal's place: its old groceries
-            // are asked about once Pick closes, whatever Pick does.
+            // Another dish already took the meal's place: Pick settles which
+            // groceries to offer once its own write says what it replaced.
             const handedOffer =
               replacedBy !== undefined ? offerAfterReplace(dialog.offer, replacedBy, was ?? null) : null
-            const handed = handedOffer !== null
-            // Asked while this Swap still covers the page: it waits for Pick to close.
-            if (handedOffer) offerGroceries(handedOffer)
             open({
               kind: 'pick',
               date: dialog.date,
               slot: dialog.slot,
               replacing,
-              offer: replacing && !handed ? dialog.offer : undefined,
+              offer: replacing && !handedOffer ? dialog.offer : undefined,
+              ...(handedOffer && replacedBy ? { handed: { meal: handedOffer, holds: replacedBy } } : {}),
             })
           }}
           onReplaced={(dish, was, undo) => offerAfter(dialog.offer, dish, was, dialog, undo)}

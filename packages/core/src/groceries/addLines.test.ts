@@ -9,6 +9,7 @@ import {
   mealSharesNote,
   mergeMealShares,
   newShares,
+  offerAfterHandover,
   offerAfterReplace,
   planGroceryAdds,
   planGroceryAddsWithShares,
@@ -739,11 +740,28 @@ describe('taking a meal off its groceries (APP-2021)', () => {
     expect(was).toEqual({ dish: B, title: 'Curry' })
     // Someone swapped it to curry first: curry's groceries, not puttanesca's.
     expect(offerAfterReplace(shown, 'entry:toast', was)).toEqual({ id: 'wed', dish: B, title: 'Curry' })
-    // Without the server's word, the dish shown.
-    expect(offerAfterReplace(shown, 'entry:toast', null)).toBe(shown)
+    // The write replaced nothing (another member removed the meal): nothing to offer.
+    expect(offerAfterReplace(shown, 'entry:toast', null)).toBeNull()
     // The dish did not change, or nothing was shown: nothing to offer.
     expect(offerAfterReplace(shown, B, was)).toBeNull()
     expect(offerAfterReplace(undefined, B, was)).toBeNull()
+  })
+
+  test('after Choose yourself, Pick offers the dish before Kies unless a member swapped between (APP-2023)', () => {
+    const handed = { id: 'wed', dish: A, title: 'Puttanesca' }
+    const kies = 'entry:soup'
+    // Pick's write found the Kies dish: the dish before Kies is offered.
+    expect(offerAfterHandover(handed, kies, 'entry:toast', { dish: kies, title: 'Soup' })).toBe(handed)
+    // Picked the old dish back: nothing to offer.
+    expect(offerAfterHandover(handed, kies, A, { dish: kies, title: 'Soup' })).toBeNull()
+    // A member swapped the soup for curry meanwhile: the curry's groceries.
+    expect(offerAfterHandover(handed, kies, 'entry:toast', { dish: B, title: 'Curry' })).toEqual({
+      id: 'wed',
+      dish: B,
+      title: 'Curry',
+    })
+    // A member removed the meal meanwhile: nothing was replaced.
+    expect(offerAfterHandover(handed, kies, 'entry:toast', null)).toBeNull()
   })
 
   test("a swapped meal's new dish gets a share beside the old dish's", () => {

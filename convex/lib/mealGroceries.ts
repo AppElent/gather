@@ -236,38 +236,46 @@ function canonical(value: unknown): string {
  * its list, and one it made smaller gets its amount, note and meals back
  * while it is exactly as `takeOff` left it. A snapshot comes from the
  * client, so it is held to the rules any write is: only the Group's grocery
- * lists, amounts that are amounts, and shares of the Group's own meals (or of
- * `restoring`, the meal an Undo is bringing back). Answers how many came back.
+ * lists, amounts that are amounts, and no share of another Group's meal. A
+ * share of a meal that is gone stays: its own Undo may bring the meal back
+ * and move the share to it. Answers how many came back.
  */
 export async function putBackGroceries(
   ctx: MutationCtx,
   group: Doc<'groups'>,
   userId: Id<'users'>,
   taken: readonly Taken[],
-  restoring?: Id<'plannedDinners'>,
 ): Promise<number> {
   if (taken.length > MEAL_GROCERIES_MAX) throw new ConvexError('Too many groceries at once')
   const lists = new Set<string>((await groceryLists(ctx, group)).map((list) => list._id))
-  const ours = new Map<string, boolean>()
-  const isOurs = async (mealId: Id<'plannedDinners'>) => {
-    if (mealId === restoring) return true
-    let known = ours.get(mealId)
+  const allowed = new Map<string, boolean>()
+  /** Not another Group's meal: one of ours, or one that is gone. */
+  const mayName = async (mealId: Id<'plannedDinners'>) => {
+    let known = allowed.get(mealId)
     if (known === undefined) {
-      known = (await ctx.db.get(mealId))?.groupId === group._id
-      ours.set(mealId, known)
+      const meal = await ctx.db.get(mealId)
+      known = !meal || meal.groupId === group._id
+      allowed.set(mealId, known)
     }
     return known
   }
+  /** An amount as any write stores it, or false when it is not one. */
+  const amount = (quantity: number | undefined) => {
+    if (quantity === undefined) return undefined
+    const rounded = roundGroceryQuantity(quantity)
+    return isGroceryQuantity(rounded) ? rounded : false
+  }
   const checked = async (fields: ItemFields) => {
-    if (fields.quantity !== undefined && !isGroceryQuantity(fields.quantity)) return null
+    const quantity = amount(fields.quantity)
+    if (quantity === false) return null
     const shares: NonNullable<ItemFields['mealShares']> = []
     for (const share of fields.mealShares ?? []) {
-      if (share.quantity !== undefined && !isGroceryQuantity(share.quantity)) continue
-      if (await isOurs(share.mealId)) shares.push(share)
+      const part = amount(share.quantity)
+      if (part === false || !(await mayName(share.mealId))) continue
+      shares.push(part === undefined ? share : { ...share, quantity: part })
     }
     return {
-      quantity:
-        fields.quantity === undefined ? undefined : roundGroceryQuantity(fields.quantity),
+      quantity,
       unit: fields.unit,
       notes: fields.notes,
       mealShares: shares.length > 0 ? shares : undefined,
