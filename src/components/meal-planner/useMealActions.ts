@@ -136,7 +136,7 @@ export function useMealActions(
       removeMeal({ groupSlug, id: meal._id })
         .then((removed) => {
           show({
-            message: fmt(words.removed, { title: meal.title }),
+            message: fmt(words.removed, { title: removed.title }),
             undo: () => {
               restoreMeal({ groupSlug, ...removed }).catch(() => fail())
             },

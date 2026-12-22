@@ -248,7 +248,7 @@ function MealSheetBody({
       .then((removed) => {
         onRemoved({ id: removed.previousId, dish: removed.dish, title: removed.title })
         showToast({
-          message: fmt(words.removed, { title: meal.title }),
+          message: fmt(words.removed, { title: removed.title }),
           undo: {
             label: words.undo,
             onPress: () => {

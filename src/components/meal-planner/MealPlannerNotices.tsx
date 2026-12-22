@@ -58,7 +58,9 @@ export function MealPlannerNotices({ children }: { children: ReactNode }) {
 function NoticesOf({ children }: { children: ReactNode }) {
   const words = useMessages().mealPlanner
   const [notice, setNotice] = useState<Notice | null>(null)
-  const [offer, setOffer] = useState<GroceriesOffMeal | null>(null)
+  // The prompt, and the dialog that let its dish go (it may stay open
+  // beneath the prompt): any other dialog hides the prompt, loading or not.
+  const [offer, setOffer] = useState<{ meal: GroceriesOffMeal; from?: object } | null>(null)
   const closeOffer = useCallback(() => setOffer(null), [])
   // A removal or swap can finish after the person opened another dialog, or
   // after a meal's page went back to the week: the prompt then waits for that
@@ -68,7 +70,7 @@ function NoticesOf({ children }: { children: ReactNode }) {
   const [waiting, setWaiting] = useState<GroceriesOffMeal | null>(null)
   useEffect(() => {
     if (covering || !waiting) return
-    setOffer(waiting)
+    setOffer({ meal: waiting })
     setWaiting(null)
   }, [covering, waiting])
 
@@ -85,7 +87,7 @@ function NoticesOf({ children }: { children: ReactNode }) {
         setNotice({ message, failed: true }),
       offerGroceries: (meal: GroceriesOffMeal, from?: object) => {
         const open = coveringNow.current
-        if (!open || open === from) setOffer(meal)
+        if (!open || open === from) setOffer({ meal, from })
         else setWaiting(meal)
       },
       cover: (dialog: object | null) => {
@@ -102,8 +104,9 @@ function NoticesOf({ children }: { children: ReactNode }) {
 
       {offer ? (
         <GroceriesOffDialog
-          key={`${offer.id}-${offer.dish}`}
-          meal={offer}
+          key={`${offer.meal.id}-${offer.meal.dish}`}
+          meal={offer.meal}
+          hidden={covering !== null && covering !== offer.from}
           onClose={closeOffer}
           onDone={(message) => setNotice({ message })}
         />

@@ -30,10 +30,13 @@ export function offerFor(meal: PlannedMeal): GroceriesOffMeal {
 
 export function GroceriesOffDialog({
   meal,
+  hidden = false,
   onClose,
   onDone,
 }: {
   meal: GroceriesOffMeal
+  /** Another dialog is open: wait beneath it, keeping the person's choices. */
+  hidden?: boolean
   onClose: () => void
   /** After the list changed, or failed to: a message for the notice. */
   onDone: (message: string) => void
@@ -52,7 +55,7 @@ export function GroceriesOffDialog({
   useEffect(() => {
     if (empty) onClose()
   }, [empty, onClose])
-  if (!offer || empty) return null
+  if (!offer || empty || hidden) return null
 
   const chosen = offer.filter((item) => !kept.has(item.taskId))
   const amountText = (amount: GroceryAmount) =>

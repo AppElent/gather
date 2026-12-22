@@ -185,7 +185,8 @@ export function MealPlannerScreen() {
   }
   const contentTop = useRef(0)
   const [sheet, setSheet] = useState<Sheet | null>(null)
-  const closeSheet = useCallback(() => setSheet(null), [])
+  /** Closes `of` only if it is still the sheet shown: a late close leaves a newer one. */
+  const closeOnly = (of: Sheet) => () => setSheet((current) => (current === of ? null : current))
   // A sheet that hands over to the groceries prompt may report its own
   // dismissal after the prompt took its place: only its own kind closes.
   const closeIf = (kind: Sheet['kind']) => () =>
@@ -878,7 +879,7 @@ export function MealPlannerScreen() {
         <GroceriesOffSheet
           key={`${sheet.meal.id}-${sheet.meal.dish}`}
           meal={sheet.meal}
-          onClose={closeSheet}
+          onClose={closeOnly(sheet)}
           onDone={(message) => showToast({ message })}
         />
       ) : null}

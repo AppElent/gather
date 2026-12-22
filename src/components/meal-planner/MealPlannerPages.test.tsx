@@ -577,6 +577,27 @@ describe('the meal panel', () => {
     await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
   })
 
+  test('a prompt still loading when another dialog opens waits beneath it', async () => {
+    // The removal is done, but its groceries have not loaded yet.
+    state.queries['mealGroceries:offer'] = undefined
+    const { rerender } = show(<MealPlannerPage search={{ meal: 'm1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from week menu' }))
+    await waitFor(() => expect(calls('mealPlan:remove')).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    fireEvent.click(screen.getByRole('button', { name: /Plan my week/ }))
+    const plan = await screen.findByRole('dialog')
+    state.queries['mealGroceries:offer'] = groceries
+    rerender(
+      <MealPlannerNotices>
+        <MealPlannerPage search={{ meal: 'm1' }} />
+      </MealPlannerNotices>,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    fireEvent.click(within(plan).getByRole('button', { name: 'Close' }))
+    await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+  })
+
   test('the prompt asks about the dish the server took off, not the one the page showed', async () => {
     state.queries['mealGroceries:offer'] = groceries
     // Someone swapped it meanwhile: the removal took off their dish.
