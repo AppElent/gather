@@ -23,6 +23,7 @@ import { RADIUS, SIZE, SPACE, TABULAR, TYPE, useTokens } from '../../../theme/to
 import { InsetList, InsetRow } from '../../../ui/inset-list'
 import { useSheetDraft } from '../../../ui/sheet-drafts'
 import { moduleHref } from '../../moduleDestination'
+import type { GroceriesOffMeal } from './groceries-off-sheet'
 import { Coin } from './parts'
 import type { PlannedMeal, WeekData } from './week'
 
@@ -63,7 +64,8 @@ export function MealSheet({
   onSomethingElse: (meal: PlannedMeal) => void
   onGroceries: (meal: PlannedMeal, servings: number) => void
   /** Taken off the plan: its groceries are offered next (APP-2021). */
-  onRemoved: (meal: PlannedMeal) => void
+  /** As the server took it off: its dish then, not as the sheet showed it (APP-2021). */
+  onRemoved: (meal: GroceriesOffMeal) => void
   showToast: Toast
 }) {
   const meal = data.meals.find((each) => each._id === id)
@@ -99,7 +101,8 @@ function MealSheetBody({
   onClose: () => void
   onSomethingElse: (meal: PlannedMeal) => void
   onGroceries: (meal: PlannedMeal, servings: number) => void
-  onRemoved: (meal: PlannedMeal) => void
+  /** As the server took it off: its dish then, not as the sheet showed it (APP-2021). */
+  onRemoved: (meal: GroceriesOffMeal) => void
   showToast: Toast
 }) {
   const { group } = useGroup()
@@ -243,14 +246,13 @@ function MealSheetBody({
     close(false)
     remove({ groupSlug: group.slug, id: meal._id })
       .then((removed) => {
-        onRemoved(meal)
+        onRemoved({ id: removed.previousId, dish: removed.dish, title: removed.title })
         showToast({
           message: fmt(words.removed, { title: meal.title }),
           undo: {
             label: words.undo,
             onPress: () => {
-              const { dish: _dish, ...snapshot } = removed
-              restore({ groupSlug: group.slug, ...snapshot }).catch(() =>
+              restore({ groupSlug: group.slug, ...removed }).catch(() =>
                 showToast({ message: words.failed }),
               )
             },

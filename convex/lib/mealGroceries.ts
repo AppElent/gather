@@ -111,12 +111,20 @@ export async function moveMealShares(
   group: Doc<'groups'>,
   from: Id<'plannedDinners'>,
   to: Id<'plannedDinners'>,
+  /** The old row's dish, and the new row's: shares of that dish take the new one. */
+  dish?: { from: string; to: string },
 ) {
   for (const task of await groceries(ctx, group, 'all')) {
     if (!task.mealShares?.some((share) => share.mealId === from)) continue
     await ctx.db.patch(task._id, {
       mealShares: task.mealShares.map((share) =>
-        share.mealId === from ? { ...share, mealId: to } : share,
+        share.mealId !== from
+          ? share
+          : {
+              ...share,
+              mealId: to,
+              ...(dish && share.dish === dish.from ? { dish: dish.to } : {}),
+            },
       ),
     })
   }

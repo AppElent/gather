@@ -166,6 +166,7 @@ export function SwapSheet({
   const holds = useRef<string | null>(kept?.chosen ? mealDish(kept.chosen) : null)
   const writes = useRef<Promise<unknown>>(Promise.resolve())
   const finished = useRef(false)
+  const dismissed = useRef(false)
   const track = <T,>(write: Promise<T>) => {
     writes.current = Promise.allSettled([writes.current, write])
     return write
@@ -378,7 +379,15 @@ export function SwapSheet({
   const handOver = () => {
     if (finished.current) return
     finished.current = true
-    void writes.current.then(() => onChooseYourself((replacing && holds.current) || undefined))
+    void writes.current.then(() => {
+      const replacedBy = (replacing && holds.current) || undefined
+      // Closed while waiting: no Pick, but the old dish's groceries are still asked about.
+      if (dismissed.current) {
+        if (replacedBy) onReplaced?.(replacedBy)
+        return
+      }
+      onChooseYourself(replacedBy)
+    })
   }
 
   const scaled = (shown: Idea) =>
@@ -469,6 +478,7 @@ export function SwapSheet({
       subtitle={view === 'swap' ? subhead : undefined}
       leading={view === 'idea' ? back : undefined}
       onClose={() => {
+        dismissed.current = true
         onClose()
         finish()
       }}

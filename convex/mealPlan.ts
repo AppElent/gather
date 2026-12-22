@@ -508,6 +508,11 @@ export const restore = mutation({
     eaterIds: v.optional(v.array(v.id('users'))),
     /** The row `remove` took off: its grocery shares move to the new one. */
     previousId: v.optional(v.id('plannedDinners')),
+    /**
+     * The dish it held, as `remove` names it: its shares take the dish the
+     * new row holds, which differs when its Recipe has gone (APP-2021).
+     */
+    dish: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
@@ -522,7 +527,7 @@ export const restore = mutation({
     const members = new Set(
       (await membersOf(ctx, group._id)).map((member) => member.userId),
     )
-    const id = await ctx.db.insert('plannedDinners', {
+    const row = {
       groupId: group._id,
       date: args.date,
       slot: args.slot,
@@ -542,10 +547,17 @@ export const restore = mutation({
       eaterIds: args.eaterIds && [
         ...new Set(args.eaterIds.filter((id) => members.has(id))),
       ],
-    })
+    }
+    const id = await ctx.db.insert('plannedDinners', row)
     // Only a row that is gone: one still planned keeps its own groceries.
     if (args.previousId && args.previousId !== id && !(await ctx.db.get(args.previousId)))
-      await moveMealShares(ctx, group, args.previousId, id)
+      await moveMealShares(
+        ctx,
+        group,
+        args.previousId,
+        id,
+        args.dish !== undefined ? { from: args.dish, to: mealDish(row) } : undefined,
+      )
     return id
   },
 })

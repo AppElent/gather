@@ -128,7 +128,7 @@ beforeEach(() => {
   state.navigated = []
   state.answers = {
     'mealPlan:move': { kind: 'move' },
-    'mealPlan:remove': { date: day(0), slot: 'dinner', title: 'Pasta' },
+    'mealPlan:remove': { previousId: 'm1', dish: 'none', date: day(0), slot: 'dinner', title: 'Pasta' },
     'mealPlanDrafts:accept': 'planned',
     'mealPlanDrafts:acceptAll': { skipped: 0 },
     'mealPlanDrafts:regenerate': { status: 'ai' },
@@ -432,7 +432,7 @@ describe('the meal panel', () => {
         <MealPlannerPage search={{}} />
       </MealPlannerNotices>,
     )
-    removed({ date: day(0), slot: 'dinner', title: 'Pasta' })
+    removed({ previousId: 'm1', date: day(0), slot: 'dinner', title: 'Pasta', dish: 'none' })
     await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
   })
 
@@ -528,6 +528,25 @@ describe('the meal panel', () => {
       await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
     })
 
+    test('closing while Choose yourself waits opens no Pick, and still offers', async () => {
+      let chosen!: (value: unknown) => void
+      state.answers['mealIdeas:choose'] = new Promise((resolve) => {
+        chosen = resolve
+      })
+      state.answers['mealIdeas:idea'] = { status: 'limit' }
+      show(<MealPlannerPage search={{ meal: 'm1' }} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Something else' }))
+      const swap = await screen.findByRole('dialog')
+      fireEvent.click(await within(swap).findByRole('button', { name: /^Choose Soup/ }))
+      fireEvent.click(within(swap).getByRole('button', { name: /New idea/ }))
+      const idea = await screen.findByRole('dialog', { name: 'New idea' })
+      fireEvent.click(await within(idea).findByRole('button', { name: 'Choose yourself' }))
+      fireEvent.click(within(idea).getByRole('button', { name: 'Close' }))
+      chosen({ id: 'm1', previous: { title: 'Pasta', recipeId: 'r0' } })
+      await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+      expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    })
+
     test('an Undo that worked offers nothing', async () => {
       state.answers['mealIdeas:unchoose'] = true
       show(<MealPlannerPage search={{ meal: 'm1' }} />)
@@ -551,10 +570,70 @@ describe('the meal panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove from week menu' }))
     fireEvent.click(screen.getByRole('button', { name: /Plan my week/ }))
     const plan = await screen.findByRole('dialog')
-    removed({ date: day(0), slot: 'dinner', title: 'Pasta', dish: 'none' })
+    removed({ previousId: 'm1', date: day(0), slot: 'dinner', title: 'Pasta', dish: 'none' })
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(screen.queryByRole('dialog', { name: /groceries\?/ })).toBeNull()
     fireEvent.click(within(plan).getByRole('button', { name: 'Close' }))
+    await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+  })
+
+  test('the prompt asks about the dish the server took off, not the one the page showed', async () => {
+    state.queries['mealGroceries:offer'] = groceries
+    // Someone swapped it meanwhile: the removal took off their dish.
+    state.answers['mealPlan:remove'] = { previousId: 'm1', dish: 'recipe:r7', date: day(0), slot: 'dinner', title: 'Curry' }
+    show(<MealPlannerPage search={{ meal: 'm1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from week menu' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove 2' }))
+    await waitFor(() =>
+      expect(calls('mealGroceries:takeOff')).toEqual([expect.objectContaining({ dish: 'recipe:r7' })]),
+    )
+  })
+
+  test('a removal done on its own page waits for a dialog opened on the week', async () => {
+    state.queries['mealGroceries:offer'] = groceries
+    let removed!: (value: unknown) => void
+    state.answers['mealPlan:remove'] = new Promise((resolve) => {
+      removed = resolve
+    })
+    const { rerender } = show(<RecordPage kind="meal" id="m1" week={undefined} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from week menu' }))
+    rerender(
+      <MealPlannerNotices>
+        <MealPlannerPage search={{}} />
+      </MealPlannerNotices>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Plan my week/ }))
+    const plan = await screen.findByRole('dialog')
+    removed({ previousId: 'm1', dish: 'none', date: day(0), slot: 'dinner', title: 'Pasta' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    fireEvent.click(within(plan).getByRole('button', { name: 'Close' }))
+    await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+  })
+
+  test('a swap closed before its Choose lands waits for a second swap opened meanwhile', async () => {
+    state.queries['mealPlan:week'] = week([meal('m1', day(0), 'Pasta', { recipeId: 'r0' })])
+    state.queries['mealGroceries:offer'] = groceries
+    state.answers['mealIdeas:swap'] = {
+      status: 'ai',
+      left: 29,
+      alternatives: [{ recipeId: 'r1', title: 'Soup', reason: 'Quick' }],
+    }
+    let chosen!: (value: unknown) => void
+    state.answers['mealIdeas:choose'] = new Promise((resolve) => {
+      chosen = resolve
+    })
+    show(<MealPlannerPage search={{ meal: 'm1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Something else' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Choose Soup/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Something else' }))
+    const second = await screen.findByRole('dialog')
+    chosen({ id: 'm1', previous: { title: 'Pasta', recipeId: 'r0' } })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    fireEvent.click(within(second).getByRole('button', { name: 'Close' }))
     await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
   })
 

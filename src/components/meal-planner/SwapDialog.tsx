@@ -151,6 +151,7 @@ export function SwapDialog({
   const holds = useRef<string | null>(null)
   const writes = useRef<Promise<unknown>>(Promise.resolve())
   const finished = useRef(false)
+  const dismissed = useRef(false)
   const track = <T,>(write: Promise<T>) => {
     writes.current = Promise.allSettled([writes.current, write])
     return write
@@ -336,6 +337,7 @@ export function SwapDialog({
   }
 
   const leave = () => {
+    dismissed.current = true
     onClose()
     finish()
   }
@@ -345,9 +347,15 @@ export function SwapDialog({
     if (finished.current) return
     finished.current = true
     const inSlot = chosen?.id ?? replacing
-    void writes.current.then(() =>
-      onChooseYourself(inSlot, (replacing && holds.current) || undefined),
-    )
+    void writes.current.then(() => {
+      const replacedBy = (replacing && holds.current) || undefined
+      // Closed while waiting: no Pick, but the old dish's groceries are still asked about.
+      if (dismissed.current) {
+        if (replacedBy) onReplaced?.(replacedBy)
+        return
+      }
+      onChooseYourself(inSlot, replacedBy)
+    })
   }
 
   const onSave = (shown: Idea, plan: boolean) => {

@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { useMessages } from '../../lib/i18n'
@@ -21,8 +22,14 @@ interface Notices {
   show: (notice: Notice) => void
   /** The planner's one "did not work" line, unless given its own words. */
   fail: (message?: string) => void
-  /** Asks which of a removed or swapped dinner's groceries go too (APP-2021). */
-  offerGroceries: (meal: GroceriesOffMeal) => void
+  /**
+   * Asks which of a removed or swapped dinner's groceries go too (APP-2021):
+   * now, unless a planner dialog other than `from` (the one that let the
+   * dish go) is open; then once no dialog is.
+   */
+  offerGroceries: (meal: GroceriesOffMeal, from?: object) => void
+  /** The planner dialog open now, if any: a workspace reports it. */
+  cover: (dialog: object | null) => void
 }
 
 const NoticesContext = createContext<Notices | null>(null)
@@ -53,6 +60,17 @@ function NoticesOf({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [offer, setOffer] = useState<GroceriesOffMeal | null>(null)
   const closeOffer = useCallback(() => setOffer(null), [])
+  // A removal or swap can finish after the person opened another dialog, or
+  // after a meal's page went back to the week: the prompt then waits for that
+  // dialog, by its identity, never covering it.
+  const [covering, setCovering] = useState<object | null>(null)
+  const coveringNow = useRef<object | null>(null)
+  const [waiting, setWaiting] = useState<GroceriesOffMeal | null>(null)
+  useEffect(() => {
+    if (covering || !waiting) return
+    setOffer(waiting)
+    setWaiting(null)
+  }, [covering, waiting])
 
   useEffect(() => {
     if (!notice) return
@@ -65,7 +83,15 @@ function NoticesOf({ children }: { children: ReactNode }) {
       show: setNotice,
       fail: (message: string = words.failed) =>
         setNotice({ message, failed: true }),
-      offerGroceries: setOffer,
+      offerGroceries: (meal: GroceriesOffMeal, from?: object) => {
+        const open = coveringNow.current
+        if (!open || open === from) setOffer(meal)
+        else setWaiting(meal)
+      },
+      cover: (dialog: object | null) => {
+        coveringNow.current = dialog
+        setCovering(dialog)
+      },
     }),
     [words.failed],
   )

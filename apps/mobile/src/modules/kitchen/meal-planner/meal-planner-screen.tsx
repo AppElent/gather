@@ -196,10 +196,10 @@ export function MealPlannerScreen() {
   const sheetNow = useRef(sheet)
   sheetNow.current = sheet
   const [waitingOffer, setWaitingOffer] = useState<GroceriesOffMeal | null>(null)
-  /** Asks about `meal`'s groceries, in place of the sheet `from` that let it go, if open. */
-  const offerGroceries = (meal: GroceriesOffMeal, from: Sheet['kind']) => {
+  /** Asks about `meal`'s groceries, in place of the very sheet `from` that let it go, if still open. */
+  const offerGroceries = (meal: GroceriesOffMeal, from?: Sheet) => {
     const current = sheetNow.current
-    if (!current || current.kind === from) setSheet({ kind: 'groceries-off', meal })
+    if (!current || current === from) setSheet({ kind: 'groceries-off', meal })
     else setWaitingOffer(meal)
   }
   useEffect(() => {
@@ -208,7 +208,7 @@ export function MealPlannerScreen() {
     setWaitingOffer(null)
   }, [sheet, waitingOffer])
   /** Once another dish holds its place, the old dish's groceries are offered (APP-2021). */
-  const offerAfter = (offer: GroceriesOffMeal | undefined, dish: string, from: Sheet['kind']) => {
+  const offerAfter = (offer: GroceriesOffMeal | undefined, dish: string, from: Sheet) => {
     if (offer && offer.dish !== dish) offerGroceries(offer, from)
   }
   const openMeal = typeof meal === 'string' && meal ? meal : undefined
@@ -814,7 +814,7 @@ export function MealPlannerScreen() {
               offer: offerFor(meal),
             })
           }
-          onRemoved={(meal) => offerGroceries(offerFor(meal), 'meal')}
+          onRemoved={(meal) => offerGroceries(meal, sheet)}
           onGroceries={(meal, servings) =>
             meal.recipeId &&
             setSheet({
@@ -844,7 +844,7 @@ export function MealPlannerScreen() {
           replacing={sheet.replacing}
           week={data}
           onClose={closeIf('pick')}
-          onReplaced={(dish) => offerAfter(sheet.offer, dish, 'pick')}
+          onReplaced={(dish) => offerAfter(sheet.offer, dish, sheet)}
           onFailed={() => showToast({ message: words.failed })}
         />
       ) : null}
@@ -870,7 +870,7 @@ export function MealPlannerScreen() {
               offer: handed ? undefined : sheet.offer,
             })
           }}
-          onReplaced={(dish) => offerAfter(sheet.offer, dish, 'swap')}
+          onReplaced={(dish) => offerAfter(sheet.offer, dish, sheet)}
           onSaved={(message) => showToast({ message })}
         />
       ) : null}

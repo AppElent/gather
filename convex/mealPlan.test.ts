@@ -439,7 +439,7 @@ describe('moving and replacing meals', () => {
       note: 'Extra basil',
       eaterIds: [aliceId, bobId],
     })
-    const { dish: _dish, ...removed } = await as.mutation(api.mealPlan.remove, { groupSlug: 'home', id })
+    const removed = await as.mutation(api.mealPlan.remove, { groupSlug: 'home', id })
     await t.run(async (ctx) => await ctx.db.delete(pasta))
     await t.withIdentity(bob).mutation(api.groups.leaveGroup, { groupId: home })
     await as.mutation(api.mealPlan.restore, { groupSlug: 'home', ...removed })

@@ -9,7 +9,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -22,7 +21,7 @@ import {
   type PlannedMealRef,
   WeekGroceriesDialog,
 } from './GroceriesDialogs'
-import { type GroceriesOffMeal, offerFor } from './GroceriesOffDialog'
+import type { GroceriesOffMeal } from './GroceriesOffDialog'
 import { useMealPlannerNotices } from './MealPlannerNotices'
 import { PickDialog } from './PickDialog'
 import { PlanDialog } from './PlanDialog'
@@ -99,7 +98,7 @@ function WorkspaceOf({
 }) {
   const group = useRequiredCurrentGroup()
   const words = useMessages().mealPlanner
-  const { show, offerGroceries } = useMealPlannerNotices()
+  const { show, offerGroceries, cover } = useMealPlannerNotices()
   const { today, current, from, to } = weekShown(asked, group.timeZone)
   const week = from === current ? undefined : from
   const data = useQuery(api.mealPlan.week, { groupSlug: group.slug, from, to })
@@ -113,7 +112,7 @@ function WorkspaceOf({
   )
   // The layout asks, not this workspace: a meal's own page is gone by the
   // time its removal is done.
-  const actions = useMealActions(from, (meal) => offer(offerFor(meal)))
+  const actions = useMealActions(from, (meal) => offerGroceries(meal))
   // A dialog belongs to its week: another week has none open.
   const [opened, setOpened] = useState<{
     from: string
@@ -122,29 +121,14 @@ function WorkspaceOf({
   const dialog = opened?.from === from ? opened.dialog : null
   const open = (next: OpenDialog) => setOpened({ from, dialog: next })
   const close = useCallback(() => setOpened(null), [])
-  // A removal or swap can finish after the person opened another dialog: the
-  // groceries prompt then waits until it closes, never covering it (APP-2021).
-  const dialogNow = useRef(dialog)
-  dialogNow.current = dialog
-  const [waiting, setWaiting] = useState<GroceriesOffMeal | null>(null)
-  /** Asks about `meal`'s groceries now, unless a dialog other than `from` is open. */
-  const offer = (meal: GroceriesOffMeal, from?: OpenDialog['kind']) => {
-    const current = dialogNow.current
-    if (!current || current.kind === from) offerGroceries(meal)
-    else setWaiting(meal)
-  }
+  // The layout holds a late groceries prompt until no dialog is open (APP-2021).
   useEffect(() => {
-    if (dialog || !waiting) return
-    offerGroceries(waiting)
-    setWaiting(null)
-  }, [dialog, waiting, offerGroceries])
-  /** The old dish's groceries, once another dish holds its place. */
-  const offerAfter = (
-    replaced: GroceriesOffMeal | undefined,
-    dish: string,
-    from: OpenDialog['kind'],
-  ) => {
-    if (replaced && replaced.dish !== dish) offer(replaced, from)
+    cover(dialog)
+    return () => cover(null)
+  }, [dialog, cover])
+  /** The old dish's groceries, once another dish holds its place; `from` let it go. */
+  const offerAfter = (replaced: GroceriesOffMeal | undefined, dish: string, from: OpenDialog) => {
+    if (replaced && replaced.dish !== dish) offerGroceries(replaced, from)
   }
 
   return (
@@ -159,7 +143,7 @@ function WorkspaceOf({
           replacing={dialog.replacing}
           week={data}
           onClose={close}
-          onReplaced={(dish) => offerAfter(dialog.offer, dish, 'pick')}
+          onReplaced={(dish) => offerAfter(dialog.offer, dish, dialog)}
         />
       ) : null}
       {data && list && dialog?.kind === 'plan' ? (
@@ -187,7 +171,8 @@ function WorkspaceOf({
             // Another dish already took the meal's place: its old groceries
             // are asked about once Pick closes, whatever Pick does.
             const handed = replacedBy !== undefined && dialog.offer?.dish !== replacedBy
-            if (handed && dialog.offer) setWaiting(dialog.offer)
+            // Asked while this Swap still covers the page: it waits for Pick to close.
+            if (handed && dialog.offer) offerGroceries(dialog.offer)
             open({
               kind: 'pick',
               date: dialog.date,
@@ -196,7 +181,7 @@ function WorkspaceOf({
               offer: replacing && !handed ? dialog.offer : undefined,
             })
           }}
-          onReplaced={(dish) => offerAfter(dialog.offer, dish, 'swap')}
+          onReplaced={(dish) => offerAfter(dialog.offer, dish, dialog)}
         />
       ) : null}
       {data && dialog?.kind === 'groceries' ? (
