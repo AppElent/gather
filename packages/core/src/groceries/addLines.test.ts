@@ -665,3 +665,32 @@ describe('taking a meal off its groceries (APP-2021)', () => {
     expect(newShares(old, next)).toEqual(next)
   })
 })
+
+describe('an amountless line on an item with an amount (APP-2020)', () => {
+  test('records its meal without claiming part of the item', () => {
+    const { plans, shares } = planGroceryAddsWithShares(
+      [
+        {
+          id: 't',
+          title: 'Olijfolie',
+          quantity: 1,
+          unit: 'fles',
+          done: false,
+          meals: [{ mealId: 'a', quantity: 1, unit: 'fles' }],
+        },
+      ],
+      [
+        {
+          title: 'Olijfolie',
+          topUp: true,
+          meals: [{ mealId: 'b', dish: 'recipe:curry', label: 'Curry', quantity: 2, unit: 'el' as const }],
+        },
+      ],
+    )
+    expect(plans.map((plan) => plan.kind)).toEqual(['covered'])
+    expect(shares.get('t')).toEqual([
+      { mealId: 'a', quantity: 1, unit: 'fles' },
+      { mealId: 'b', dish: 'recipe:curry', label: 'Curry' },
+    ])
+  })
+})

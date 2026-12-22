@@ -12,6 +12,7 @@
 import {
   addGroceryAmounts,
   capitalise,
+  GROCERY_ADD_LINES_MAX,
   GROCERY_AISLES,
   type GroceryAddLine,
   type GroceryAisle,
@@ -361,6 +362,27 @@ export function pickRows(input: PickInput): {
         (line, index) => line.read.kind === 'reading' && withTicks[index].on,
       ),
   }
+}
+
+/**
+ * What closing the sheet sends when there is nothing to add (APP-2020): with
+ * every row already on the list the button is off, yet the covered rows' meal
+ * shares still say which meals want those items, so taking an earlier week's
+ * meal off does not offer to take away what a later week needs. Empty while
+ * there is something to add (the button sends the shares then) or still being
+ * read.
+ */
+export function sharesOnClose(pick: {
+  lines: readonly PickLine[]
+  send: readonly PickLine[]
+  reading: boolean
+}): PickLine[][] {
+  if (pick.lines.length > 0 || pick.reading) return []
+  // In adds the list takes at once: a long week is several.
+  const batches: PickLine[][] = []
+  for (let at = 0; at < pick.send.length; at += GROCERY_ADD_LINES_MAX)
+    batches.push(pick.send.slice(at, at + GROCERY_ADD_LINES_MAX))
+  return batches
 }
 
 /**

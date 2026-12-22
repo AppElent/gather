@@ -4,6 +4,8 @@
  * - Once the lines are on the list, nothing reports the add as failed (APP-672).
  * - Editing an ingredient uses `usePrompt` on iOS and `EditLineModal` on
  *   Android, registered with `openSheets` so a share never blocks (APP-713).
+ * - With every row already on the list, closing records the meal shares
+ *   (APP-2020).
  */
 
 import { weekGroceryLines } from '@gather/core/week-menu-groceries'
@@ -29,6 +31,9 @@ const state = vi.hoisted(() => ({
   write: vi.fn(),
   showPrompt: vi.fn(),
   submit: () => {},
+  closeSheet: (() => {}) as () => void,
+  /** What the fake `pickRows` answers for the button and the shares. */
+  pick: null as { lines: unknown[]; send: unknown[] } | null,
   rowAction: null as ((id: string) => void) | null,
   lastPickArgs: null as {
     lines: unknown
@@ -85,7 +90,8 @@ vi.mock('../../../components/NativeContextMenu', () => ({
 vi.mock('../../../components/NativeSheet', async () => {
   const h = (await import('react')).createElement
   return {
-    NativeSheet: ({ children, footer }: Props) => {
+    NativeSheet: ({ children, footer, onClose }: Props) => {
+      state.closeSheet = onClose as () => void
       // The real sheet presents itself from a mount effect.
       useEffect(() => {
         state.sheetEffectRan = true
@@ -193,6 +199,7 @@ vi.mock('../in-stock/use-in-stock', () => ({
 vi.mock('@gather/core/grocery-pick', async () => {
   const actual = await vi.importActual<typeof import('@gather/core/grocery-pick')>('@gather/core/grocery-pick')
   return {
+  sharesOnClose: actual.sharesOnClose,
   editedRead: (text: string) =>
     state.realPick
       ? actual.editedRead(text)
@@ -226,7 +233,8 @@ vi.mock('@gather/core/grocery-pick', async () => {
         on: args.ticks[line.key] ?? true,
         meta: null,
       })),
-      lines: [{ title: 'ui' }],
+      lines: state.pick?.lines ?? [{ title: 'ui' }],
+      send: state.pick?.send ?? [{ title: 'ui' }],
       reading: false,
     }
   },
@@ -249,6 +257,7 @@ beforeEach(() => {
   state.fieldValue = ''
   state.fieldLabel = ''
   state.buttons = {}
+  state.pick = null
 })
 
 afterEach(() => {
@@ -258,7 +267,7 @@ afterEach(() => {
 function renderSheet(lines: unknown[] = []) {
   const onClose = vi.fn()
   const onSending = vi.fn()
-  const view = mount(
+  const element = () =>
     createElement(AddToGroceriesSheet, {
       source: { title: 'Soep', subtitle: '', glyph: (() => null) as never },
       place: 'groceries:test',
@@ -266,9 +275,10 @@ function renderSheet(lines: unknown[] = []) {
       aiCount: null,
       onSending,
       onClose,
-    }),
-  )
-  return { view, onClose, onSending }
+    })
+  const view = mount(element())
+  const rerender = () => view.rerender(element())
+  return { view, onClose, onSending, rerender }
 }
 
 async function send() {
@@ -484,5 +494,57 @@ test('Android edit of a pending week-menu line stays its own row after the AI re
   ])
   expect(state.lastPickArgs?.ticks).toEqual({ 'mb:1': true })
 
+  view.unmount()
+})
+
+const OIL_SHARE = {
+  title: 'Olijfolie',
+  topUp: true,
+  meals: [{ mealId: 'm2', label: 'Curry · Thu', dish: 'recipe:r2' }],
+}
+
+test('with every row on the list, closing records which meals want them (APP-2020)', async () => {
+  state.add.mockResolvedValue(null)
+  state.pick = { lines: [], send: [OIL_SHARE] }
+  const { view, onClose } = renderSheet()
+  expect(state.buttons['add-to-groceries']?.disabled).toBe(true)
+  act(() => state.closeSheet())
+  act(() => state.closeSheet())
+  await settle()
+  expect(state.add).toHaveBeenCalledOnce()
+  expect(state.add).toHaveBeenCalledWith({
+    groupSlug: 'home',
+    listId: 'l1',
+    source: 'Soep',
+    sharesOnly: true,
+    lines: [OIL_SHARE],
+  })
+  expect(onClose).toHaveBeenCalledTimes(2)
+  view.unmount()
+})
+
+test('with something to add, closing sends nothing', async () => {
+  state.pick = { lines: [{ title: 'ui' }], send: [{ title: 'ui' }, OIL_SHARE] }
+  const { view, onClose } = renderSheet()
+  act(() => state.closeSheet())
+  await settle()
+  expect(state.add).not.toHaveBeenCalled()
+  expect(onClose).toHaveBeenCalledOnce()
+  view.unmount()
+})
+
+test('a dismissal after the add sends nothing more', async () => {
+  state.add.mockResolvedValue(null)
+  state.pick = { lines: [{ title: 'ui' }], send: [{ title: 'ui' }, OIL_SHARE] }
+  const { view, rerender } = renderSheet()
+  act(() => state.submit())
+  await settle()
+  expect(state.add).toHaveBeenCalledOnce()
+  // The list now has it all: the sheet's swipe-down closes it after.
+  state.pick = { lines: [], send: [OIL_SHARE] }
+  act(() => rerender())
+  act(() => state.closeSheet())
+  await settle()
+  expect(state.add).toHaveBeenCalledOnce()
   view.unmount()
 })

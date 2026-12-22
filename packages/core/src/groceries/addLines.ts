@@ -47,6 +47,9 @@ export interface GroceryAddLine extends GroceryAmount {
   meals?: readonly GroceryMealShare[]
 }
 
+/** The most lines one add takes (`groceryLines.add`). */
+export const GROCERY_ADD_LINES_MAX = 100
+
 /** How much of an item one planned meal put on the list (APP-1990). */
 export interface GroceryMealShare extends GroceryAmount {
   mealId: string
@@ -419,8 +422,12 @@ function mergePlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null 
 function topUpPlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null {
   const have = amountOf(item)
   // A line without an amount ("olijfolie") is covered by the item itself.
-  if (line.quantity === undefined && line.unit === undefined)
+  // Its meals still want it (APP-2020): a meal new to an item that meals put
+  // there is recorded, so taking another meal off does not take it away.
+  if (line.quantity === undefined && line.unit === undefined) {
+    item.meals = sharesOnto(item.meals, newShares(item.meals, unmeasured(line.meals)), 'add')
     return { kind: 'covered', by: item.id, have }
+  }
   // The line's amount in the item's unit: added to nothing.
   const asked = amountIn(item.unit, line)
   if (asked === null) return null
@@ -629,6 +636,17 @@ export function sharesOnto(
   if (unmeasured && (existing?.length ?? 0) === 0)
     return existing ? [...existing] : undefined
   return mergeMealShares(existing, incoming, mode)
+}
+
+/** Shares without their amounts: a line without one claims none (APP-2020). */
+function unmeasured(
+  shares: readonly GroceryMealShare[] | undefined,
+): GroceryMealShare[] | undefined {
+  return shares?.map(({ mealId, dish, label }) => ({
+    mealId,
+    ...(dish !== undefined ? { dish } : {}),
+    ...(label !== undefined ? { label } : {}),
+  }))
 }
 
 /** The shares in `incoming` for meals `existing` has no share of yet. */

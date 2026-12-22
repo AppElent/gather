@@ -78,7 +78,7 @@ async function seed() {
       slot: 'dinner',
       title: 'Soup',
     })
-    return { list, wed, thu, mon, foreign }
+    return { list, wed, thu, mon, foreign, puttanesca, curry }
   })
   return { t, as: t.withIdentity(alice), ...ids }
 }
@@ -638,5 +638,54 @@ describe('taking a dinner off asks which groceries go (APP-2021)', () => {
     expect(
       await t.withIdentity(carol).query(api.mealGroceries.offer, { groupSlug: 'other', mealId: wed, dish }),
     ).toEqual([])
+  })
+})
+
+describe('a sheet closed with nothing to add (APP-2020)', () => {
+  const oil = (mealId: Id<'plannedDinners'>, recipe: Id<'recipes'>) => ({
+    title: 'Olijfolie',
+    topUp: true,
+    meals: [{ mealId, label: 'Curry · Thu', dish: `recipe:${recipe}` }],
+  })
+
+  test('records the meals that want an item already on the list', async () => {
+    const seeded = await seed()
+    const { as, t, list, wed, thu, puttanesca, curry } = seeded
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [oil(wed, puttanesca)],
+    })
+    expect(
+      await as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG,
+        listId: list,
+        sharesOnly: true,
+        lines: [oil(thu, curry)],
+      }),
+    ).toEqual({ added: 0, merged: 0, covered: 1 })
+    const [item] = await rows(t, list)
+    expect(item.mealShares?.map((share) => share.mealId)).toEqual([wed, thu])
+  })
+
+  test('never puts back an item checked off meanwhile', async () => {
+    const seeded = await seed()
+    const { as, t, list, thu, curry } = seeded
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [{ title: 'Olijfolie' }],
+    })
+    const [bought] = await rows(t, list)
+    await t.run((ctx) => ctx.db.patch(bought._id, { done: true }))
+    expect(
+      await as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG,
+        listId: list,
+        sharesOnly: true,
+        lines: [{ ...oil(thu, curry), quantity: 1, unit: 'fles' as const }],
+      }),
+    ).toEqual({ added: 0, merged: 0, covered: 0 })
+    expect(await rows(t, list)).toHaveLength(1)
   })
 })
