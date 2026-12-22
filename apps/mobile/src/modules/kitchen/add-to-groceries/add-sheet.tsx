@@ -27,10 +27,11 @@ import {
   type SourceLine,
   sectionsByAisle,
   settleLine,
+  sharesOnClose,
   withEdits,
 } from '@gather/core/grocery-pick'
 import { useMutation } from 'convex/react'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Platform,
   Pressable,
@@ -194,6 +195,8 @@ export function AddToGroceriesSheet({
     setEditorHidden(false)
   }, [])
   const [busy, setBusy] = useState(false)
+  // The meal shares went to the list: a later close sends nothing more.
+  const recorded = useRef(false)
   draft.track({ chosenListId, ticks, edits, editing }, { holding: busy })
   const [failed, setFailed] = useState(false)
   const [rowWidth, setRowWidth] = useState<number>()
@@ -373,7 +376,29 @@ export function AddToGroceriesSheet({
       writePreference(lastGroceryListKey(group.slug), listId)
     } catch {}
     haptics.itemSaved()
+    recorded.current = true
     if (!draft.gone()) onClose()
+  }
+
+  // Every row already on the list: closing still records which meals want
+  // them (APP-2020). Nothing changes on the list, so nothing to wait on.
+  const close = () => {
+    const shares =
+      listId && !busy && !recorded.current ? sharesOnClose(pick) : []
+    if (listId && shares.length > 0) {
+      recorded.current = true
+      void add({
+        groupSlug: group.slug,
+        listId: listId as Id<'taskLists'>,
+        source: source.title,
+        sharesOnly: true,
+        lines: shares as Parameters<typeof add>[0]['lines'],
+      }).catch(() => {
+        // Only a note of which meals want an item: the next sheet sends it.
+        recorded.current = false
+      })
+    }
+    onClose()
   }
 
   const Updown = UI_ICONS.ChevronsUpDown
@@ -435,7 +460,7 @@ export function AddToGroceriesSheet({
     <>
       <NativeSheet
         title={words.title}
-      onClose={onClose}
+      onClose={close}
       maxHeight={0.92}
       fill
       background="ground"

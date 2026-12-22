@@ -357,8 +357,17 @@ function planAdds(
       if (plan) return plan
     }
     const listed = line.topUp && same.find((item) => item.listed)
-    if (listed)
+    if (listed) {
+      // Amounts that do not add up (tins and grams): the item still covers
+      // the line, and its meals still want it, without an amount (APP-2020).
+      const unmeasured = line.meals?.map(({ mealId, dish, label }) => ({
+        mealId,
+        ...(dish !== undefined ? { dish } : {}),
+        ...(label !== undefined ? { label } : {}),
+      }))
+      listed.meals = sharesOnto(listed.meals, newShares(listed.meals, unmeasured), 'add')
       return { kind: 'covered', by: listed.id, have: amountOf(listed) }
+    }
     open.push({
       id: pendingItemId(index),
       key,
@@ -419,8 +428,12 @@ function mergePlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null 
 function topUpPlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null {
   const have = amountOf(item)
   // A line without an amount ("olijfolie") is covered by the item itself.
-  if (line.quantity === undefined && line.unit === undefined)
+  // Its meals still want it (APP-2020): a meal new to an item that meals put
+  // there is recorded, so taking another meal off does not take it away.
+  if (line.quantity === undefined && line.unit === undefined) {
+    item.meals = sharesOnto(item.meals, newShares(item.meals, line.meals), 'add')
     return { kind: 'covered', by: item.id, have }
+  }
   // The line's amount in the item's unit: added to nothing.
   const asked = amountIn(item.unit, line)
   if (asked === null) return null

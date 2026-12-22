@@ -364,6 +364,22 @@ export function pickRows(input: PickInput): {
 }
 
 /**
+ * What closing the sheet sends when there is nothing to add (APP-2020): with
+ * every row already on the list the button is off, yet the covered rows' meal
+ * shares still say which meals want those items, so taking an earlier week's
+ * meal off does not offer to take away what a later week needs. Empty while
+ * there is something to add (the button sends the shares then) or still being
+ * read.
+ */
+export function sharesOnClose(pick: {
+  lines: readonly PickLine[]
+  send: readonly PickLine[]
+  reading: boolean
+}): PickLine[] {
+  return pick.lines.length === 0 && !pick.reading ? [...pick.send] : []
+}
+
+/**
  * A line's meal shares as it goes on the list, adding up to the row's amount:
  * one meal's share is the row's amount, so a retyped amount is what that meal
  * put there; several meals split a retyped amount as they split the original

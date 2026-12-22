@@ -16,11 +16,12 @@ import {
   type SourceLine,
   sectionsByAisle,
   settleLine,
+  sharesOnClose,
 } from '@gather/core/grocery-pick'
 import { multipliedServings } from '@gather/core/recipe-cooking'
 import { useMutation, useQuery } from 'convex/react'
 import { Minus, Plus } from 'lucide-react'
-import { type ReactNode, useId, useMemo, useState } from 'react'
+import { type ReactNode, useId, useMemo, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { fmt, plural, useI18n } from '../../lib/i18n'
@@ -117,6 +118,8 @@ export function AddToGroceriesDialog({
   const inStock = useMemo(() => inStockOf(staples?.staples), [staples])
   const [ticks, setTicks] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState(false)
+  // The meal shares went to the list: a later close sends nothing more.
+  const recorded = useRef(false)
   const [failed, setFailed] = useState(false)
   const listSelectId = useId()
   const servingsLabelId = useId()
@@ -228,6 +231,7 @@ export function AddToGroceriesDialog({
       })
       writeLastGroceryList(groupSlug, list._id)
       onAdded?.(list.name)
+      recorded.current = true
       onClose()
     } catch {
       setFailed(true)
@@ -236,10 +240,30 @@ export function AddToGroceriesDialog({
     }
   }
 
+  // Every row already on the list: closing still records which meals want
+  // them (APP-2020). Nothing changes on the list, so nothing to wait on.
+  const close = () => {
+    const shares = list && !busy && !recorded.current ? sharesOnClose(pick) : []
+    if (list && shares.length > 0) {
+      recorded.current = true
+      void addLines({
+        groupSlug,
+        listId: list._id,
+        source: source.title,
+        sharesOnly: true,
+        lines: shares as Parameters<typeof addLines>[0]['lines'],
+      }).catch(() => {
+        // Only a note of which meals want an item: the next sheet sends it.
+        recorded.current = false
+      })
+    }
+    onClose()
+  }
+
   return (
     <Dialog
       title={words.title}
-      onClose={onClose}
+      onClose={close}
       actions={
         <div className="grid w-full gap-2">
           {failed ? (
@@ -253,7 +277,7 @@ export function AddToGroceriesDialog({
           <div className="flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className={buttonClass.secondary}
             >
               {messages.common.actions.cancel}

@@ -665,3 +665,42 @@ describe('taking a meal off its groceries (APP-2021)', () => {
     expect(newShares(old, next)).toEqual(next)
   })
 })
+
+describe('a covered line in another measure (APP-2020)', () => {
+  const line = {
+    title: 'Tomaten',
+    quantity: 400,
+    unit: 'g' as const,
+    topUp: true,
+    meals: [{ mealId: 'b', label: 'Curry', quantity: 400, unit: 'g' as const }],
+  }
+
+  test('records its meal on an item meals put there, without an amount', () => {
+    const { plans, shares } = planGroceryAddsWithShares(
+      [
+        {
+          id: 't',
+          title: 'Tomaten',
+          quantity: 2,
+          unit: 'blik',
+          done: false,
+          meals: [{ mealId: 'a', quantity: 2, unit: 'blik' }],
+        },
+      ],
+      [line],
+    )
+    expect(plans.map((plan) => plan.kind)).toEqual(['covered'])
+    expect(shares.get('t')).toEqual([
+      { mealId: 'a', quantity: 2, unit: 'blik' },
+      { mealId: 'b', label: 'Curry' },
+    ])
+  })
+
+  test('leaves an item typed by hand the person’s', () => {
+    const { shares } = planGroceryAddsWithShares(
+      [{ id: 't', title: 'Tomaten', quantity: 2, unit: 'blik', done: false }],
+      [line],
+    )
+    expect(shares.size).toBe(0)
+  })
+})

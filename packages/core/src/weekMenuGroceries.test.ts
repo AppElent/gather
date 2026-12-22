@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { todayIn } from './civilDate'
-import { editedRead, pickRows, type SourceLine, settleLine, withEdits } from './groceries/pick'
+import { editedRead, pickRows, type SourceLine, settleLine, sharesOnClose, withEdits } from './groceries/pick'
 import type { PlannedMeal } from './weekMenu'
 import {
   defaultDays,
@@ -200,6 +200,27 @@ describe('the week on the list', () => {
     const second = sheet(after)
     expect(second.lines).toEqual([])
     expect(second.rows.every((row) => !row.on && row.meta?.kind === 'covered')).toBe(true)
+  })
+
+  test('a week where every row is covered records its meals on close (APP-2020)', () => {
+    // This week's amounts are on the list already, and its amountless items
+    // (olive oil) are there for an earlier week only.
+    const items = sheet([]).lines.map((line, index) => ({
+      id: `t${index}`,
+      title: line.title,
+      ...(line.quantity !== undefined ? { quantity: line.quantity } : {}),
+      ...(line.unit !== undefined ? { unit: line.unit } : {}),
+      ...(line.meals && line.quantity !== undefined ? { meals: line.meals } : {}),
+      done: false,
+    }))
+    const covered = sheet(items)
+    expect(covered.lines).toEqual([])
+    const shares = sharesOnClose(covered)
+    expect(shares.length).toBeGreaterThan(0)
+    expect(shares.map((line) => line.title)).toContain('Olijfolie')
+    expect(shares.every((line) => line.topUp && (line.meals?.length ?? 0) > 0)).toBe(true)
+    // With something to add, the button sends the shares instead.
+    expect(sharesOnClose(sheet([]))).toEqual([])
   })
 
   test('a covered row ticked by hand adds its whole amount on top', () => {

@@ -182,6 +182,12 @@ export const add = mutation({
         meals: v.optional(v.array(groceryMealShareValidator)),
       }),
     ),
+    /**
+     * Only record which meals want items already on the list (a sheet closed
+     * with nothing to add, APP-2020): a line the list no longer covers (taken
+     * off or checked off meanwhile) is skipped, never added or grown.
+     */
+    sharesOnly: v.optional(v.boolean()),
   },
   returns: v.object({
     added: v.number(),
@@ -200,7 +206,7 @@ export const add = mutation({
       throw new ConvexError('This is not a grocery list')
     if (args.lines.length > ADD_LINES_MAX)
       throw new ConvexError('Too many lines at once')
-    const lines: Array<CheckedLine & { meals?: MealShare[] }> = await Promise.all(
+    const checked: Array<CheckedLine & { meals?: MealShare[] }> = await Promise.all(
       args.lines.map(async (line) => ({
         ...checkedLine(line),
         ...(line.meals
@@ -214,17 +220,20 @@ export const add = mutation({
       .query('tasks')
       .withIndex('by_list', (q) => q.eq('listId', args.listId))
       .collect()
-    const { plans, shares } = planGroceryAddsWithShares(
-      items.map((item) => ({
-        id: item._id,
-        title: item.title,
-        quantity: item.quantity,
-        unit: item.unit,
-        done: item.done,
-        ...(item.mealShares ? { meals: item.mealShares } : {}),
-      })),
-      lines,
-    )
+    const listed = items.map((item) => ({
+      id: item._id,
+      title: item.title,
+      quantity: item.quantity,
+      unit: item.unit,
+      done: item.done,
+      ...(item.mealShares ? { meals: item.mealShares } : {}),
+    }))
+    // Shares only: the lines the list still covers, planned on their own.
+    const first = args.sharesOnly ? planGroceryAddsWithShares(listed, checked).plans : []
+    const lines = args.sharesOnly
+      ? checked.filter((_, index) => first[index].kind === 'covered')
+      : checked
+    const { plans, shares } = planGroceryAddsWithShares(listed, lines)
 
     const recent = recentHistory(await recentListItems(ctx, args.listId))
     const last = await ctx.db
@@ -238,6 +247,7 @@ export const add = mutation({
     let merged = 0
     let covered = 0
     for (const [index, plan] of plans.entries()) {
+      if (args.sharesOnly && plan.kind !== 'covered') continue
       const line = lines[index]
       const note = line.source ?? source
       if (plan.kind === 'covered') {
@@ -286,9 +296,12 @@ export const add = mutation({
     // What each item's meals want now, rows of the same meal added up
     // (APP-1990). An item that carries its meals' note gets the new one.
     const before = new Map(items.map((item) => [item._id as string, item]))
+    // Shares only: an item only covered lines name, never one a line would grow.
+    const coveredBy = new Set(plans.flatMap((plan) => (plan.kind === 'covered' ? [plan.by] : [])))
     for (const [id, meals] of shares) {
       const item = before.get(id)
       if (!item) continue
+      if (args.sharesOnly && !coveredBy.has(id)) continue
       const task = await ctx.db.get(item._id)
       if (!task) continue
       const ownNote = !item.notes || item.notes === mealSharesNote(item.mealShares)
