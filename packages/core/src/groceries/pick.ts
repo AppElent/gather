@@ -343,10 +343,12 @@ export function pickRows(input: PickInput): {
   const counted = plannedLines.filter(
     (_, index) => isAdding(planned[index]) && plans[index].kind !== 'covered',
   )
-  // What the button sends, in the rows' order: the counted lines, and the
-  // covered rows that carry meals.
+  // What the button sends, in the rows' order: the counted lines, and every
+  // covered row that carries meals, ticked or not, since what it asks still
+  // counts toward a later row of the same meal when the server adds them up.
   const send = plannedLines.filter(
-    (_, index) => plans[index].kind !== 'covered' || sharing(planned[index]),
+    (sent, index) =>
+      plans[index].kind !== 'covered' || (sent.meals?.length ?? 0) > 0,
   )
   return {
     rows,
