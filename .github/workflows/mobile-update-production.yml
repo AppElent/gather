@@ -95,11 +95,11 @@ jobs:
     permissions:
       # Moves the ota-production tags.
       contents: write
+    # Secrets go on the steps that use them, not here, so checkout, setup
+    # actions and install scripts cannot read them.
     env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      # publish-update.mjs refuses production without them: a crash nobody can
-      # symbolicate is the one that costs a day.
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      # publish-update.mjs refuses production without these and the Sentry
+      # token: a crash nobody can symbolicate is the one that costs a day.
       VITE_SENTRY_ORG: ${{ vars.VITE_SENTRY_ORG }}
       VITE_SENTRY_PROJECT: ${{ vars.VITE_SENTRY_PROJECT }}
       FORCE: ${{ inputs.force && '--force' || '' }}
@@ -108,6 +108,8 @@ jobs:
       ANDROID_ENABLED: ${{ vars.ANDROID_ENABLED }}
     steps:
       - name: Check Expo token
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then
             echo "::error::EXPO_TOKEN is not set in the production Environment. Store expo-token in Infisical and run pnpm env:apply production --only github."
@@ -135,10 +137,17 @@ jobs:
 
       - name: Gate
         id: gate
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: node apps/mobile/scripts/ota-gate.mjs production "$FORCE"
 
       - name: Publish
         if: steps.gate.outputs.platforms != ''
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          # publish-update.mjs refuses production without it: a crash nobody
+          # can symbolicate is the one that costs a day.
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           published=0
           for platform in ${{ steps.gate.outputs.platforms }}; do
@@ -199,15 +208,17 @@ jobs:
     permissions:
       # Moves the ota-production tags.
       contents: write
+    # Secrets go on the steps that use them, not here, so checkout, setup
+    # actions and install scripts cannot read them.
     env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-      # publish-update.mjs refuses production without them: a crash nobody can
-      # symbolicate is the one that costs a day.
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      # publish-update.mjs refuses production without these and the Sentry
+      # token: a crash nobody can symbolicate is the one that costs a day.
       VITE_SENTRY_ORG: ${{ vars.VITE_SENTRY_ORG }}
       VITE_SENTRY_PROJECT: ${{ vars.VITE_SENTRY_PROJECT }}
     steps:
       - name: Check Expo token
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then
             echo "::error::EXPO_TOKEN is not set in the production Environment. Store expo-token in Infisical and run pnpm env:apply production --only github."
@@ -233,10 +244,17 @@ jobs:
 
       - name: Gate TV
         id: gate
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: node apps/mobile/scripts/ota-gate.mjs production --tv
 
       - name: Publish TV
         if: steps.gate.outputs.platforms == 'tvos'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          # publish-update.mjs refuses production without it: a crash nobody
+          # can symbolicate is the one that costs a day.
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           node apps/mobile/scripts/publish-update.mjs production --tv --platform ios --non-interactive
           git tag -f ota-production-tvos
