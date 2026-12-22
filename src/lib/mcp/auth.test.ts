@@ -11,25 +11,37 @@ import {
 const issuer = "https://calm-cricket-82.clerk.accounts.dev";
 const resource = "https://gather.example/mcp";
 
+type TokenOptions = {
+	audience?: string;
+	issuer?: string;
+	expiresAt?: string | number;
+};
+
 async function signer() {
 	const { privateKey, publicKey } = await generateKeyPair("RS256");
 	const jwk = { ...(await exportJWK(publicKey)), kid: "k1", alg: "RS256" };
 	const keys = createLocalJWKSet({ keys: [jwk] });
 	const sign = (
 		claims: Record<string, unknown>,
-		aud = resource,
-		iss = issuer,
+		{
+			audience = resource,
+			issuer: tokenIssuer = issuer,
+			expiresAt = "1h",
+		}: TokenOptions = {},
 	) =>
 		new SignJWT(claims)
 			.setProtectedHeader({ alg: "RS256", kid: "k1" })
-			.setIssuer(iss)
-			.setAudience(aud)
+			.setIssuer(tokenIssuer)
+			.setAudience(audience)
 			.setSubject("user_1")
 			.setIssuedAt()
-			.setExpirationTime("1h")
+			.setExpirationTime(expiresAt)
 			.sign(privateKey);
 	return { keys, sign };
 }
+
+/** Claims a connected app's OAuth access token carries. */
+const oauthClaims = { scope: "gather:read", client_id: "client_1" };
 
 describe("MCP auth", () => {
 	it("derives Clerk's issuer from a publishable key", () => {
@@ -68,43 +80,57 @@ describe("MCP auth", () => {
 		]);
 	});
 
-	it("rejects tokens for another audience or issuer", async () => {
+	it("refuses a token for another audience", async () => {
 		const { keys, sign } = await signer();
 		const verify = createClerkTokenVerifier(issuer, keys);
 		expect(
-			await verify(await sign({}, "https://other.example/mcp"), resource),
+			await verify(
+				await sign(oauthClaims, { audience: "https://other.example/mcp" }),
+				resource,
+			),
 		).toBeUndefined();
 		expect(
-			await verify(await sign({ client_id: "c" }, "convex"), resource),
+			await verify(await sign(oauthClaims, { audience: "convex" }), resource),
 		).toBeUndefined();
+	});
+
+	it("refuses a token from another issuer", async () => {
+		const { keys, sign } = await signer();
+		const verify = createClerkTokenVerifier(issuer, keys);
 		expect(
-			await verify(await sign({}, resource, "https://evil.example"), resource),
+			await verify(
+				await sign(oauthClaims, { issuer: "https://evil.example" }),
+				resource,
+			),
 		).toBeUndefined();
+	});
+
+	it("refuses an expired token", async () => {
+		const { keys, sign } = await signer();
+		const verify = createClerkTokenVerifier(issuer, keys);
+		const anHourAgo = Math.floor(Date.now() / 1000) - 3600;
+		expect(
+			await verify(await sign(oauthClaims, { expiresAt: anHourAgo }), resource),
+		).toBeUndefined();
+	});
+
+	it("refuses a token signed by another key", async () => {
+		const { keys } = await signer();
+		const other = await signer();
+		const verify = createClerkTokenVerifier(issuer, keys);
+		expect(await verify(await other.sign(oauthClaims), resource)).toBeUndefined();
 		expect(await verify("not-a-jwt", resource)).toBeUndefined();
 	});
 
-	it("rejects an expired token and one without client_id", async () => {
+	it("refuses a token without a string client_id, as a session token has", async () => {
 		const { keys, sign } = await signer();
 		const verify = createClerkTokenVerifier(issuer, keys);
-		// A session token for this audience is still not an OAuth grant.
 		expect(
 			await verify(await sign({ scope: "gather:read" }), resource),
 		).toBeUndefined();
-		const { privateKey, publicKey } = await generateKeyPair("RS256");
-		const jwk = { ...(await exportJWK(publicKey)), kid: "k2", alg: "RS256" };
-		const expired = await new SignJWT({ client_id: "c", scope: "gather:read" })
-			.setProtectedHeader({ alg: "RS256", kid: "k2" })
-			.setIssuer(issuer)
-			.setAudience(resource)
-			.setSubject("user_1")
-			.setIssuedAt(Math.floor(Date.now() / 1000) - 7200)
-			.setExpirationTime(Math.floor(Date.now() / 1000) - 3600)
-			.sign(privateKey);
-		const verifyK2 = createClerkTokenVerifier(
-			issuer,
-			createLocalJWKSet({ keys: [jwk] }),
-		);
-		expect(await verifyK2(expired, resource)).toBeUndefined();
+		expect(
+			await verify(await sign({ scope: "gather:read", client_id: 42 }), resource),
+		).toBeUndefined();
 	});
 
 	it("points the challenge at protected resource metadata", () => {
