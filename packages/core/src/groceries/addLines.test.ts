@@ -3,9 +3,12 @@ import {
   addGroceryAmounts,
   combineGroceryLines,
   type GroceryListItem,
+  mealSharesNote,
+  mergeMealShares,
   planGroceryAdds,
   readIngredientLine,
   scaleGroceryQuantity,
+  withoutMeal,
 } from './addLines'
 
 describe('readIngredientLine', () => {
@@ -313,5 +316,115 @@ describe('combineGroceryLines', () => {
       { title: 'Tomatenblokjes', quantity: 400, unit: 'g', from: [1] },
       { title: 'Gehakt', quantity: 0.8, unit: 'kg', from: [2, 3] },
     ])
+  })
+})
+
+describe('meals on the list (APP-1990)', () => {
+  const salmon = (meals?: GroceryListItem['meals']): GroceryListItem => ({
+    id: 'a',
+    title: 'Zalmfilet',
+    quantity: 3,
+    done: false,
+    ...(meals ? { meals } : {}),
+  })
+
+  test("a second week's meals add up with the first week's", () => {
+    const plans = planGroceryAdds(
+      [salmon([{ mealId: 'week1', quantity: 3 }])],
+      [{ title: 'Zalmfilet', quantity: 2, topUp: true, meals: [{ mealId: 'week2', quantity: 2 }] }],
+    )
+    expect(plans).toEqual([
+      { kind: 'merge', into: 'a', from: { quantity: 3 }, to: { quantity: 5 } },
+    ])
+  })
+
+  test('the same meals again add nothing, and more servings add the difference', () => {
+    const item = salmon([{ mealId: 'week1', quantity: 3 }])
+    const again = { title: 'Zalmfilet', quantity: 3, topUp: true, meals: [{ mealId: 'week1', quantity: 3 }] }
+    expect(planGroceryAdds([item], [again])[0].kind).toBe('covered')
+    expect(
+      planGroceryAdds([item], [{ ...again, quantity: 4, meals: [{ mealId: 'week1', quantity: 4 }] }]),
+    ).toEqual([{ kind: 'merge', into: 'a', from: { quantity: 3 }, to: { quantity: 4 } }])
+  })
+
+  test('a line without meals still tops up as before', () => {
+    expect(
+      planGroceryAdds([salmon()], [{ title: 'Zalmfilet', quantity: 2, topUp: true }])[0].kind,
+    ).toBe('covered')
+  })
+
+  test('taking the only meal off deletes the item; a shared item keeps the rest', () => {
+    const spaghetti: GroceryListItem = {
+      id: 's',
+      title: 'Spaghetti',
+      quantity: 300,
+      unit: 'g',
+      done: false,
+      meals: [{ mealId: 'wed', quantity: 300, unit: 'g', label: 'Puttanesca · Wed' }],
+    }
+    expect(withoutMeal(spaghetti, 'wed')?.kind).toBe('delete')
+    expect(withoutMeal(spaghetti, 'thu')).toBeNull()
+
+    const chickpeas: GroceryListItem = {
+      id: 'c',
+      title: 'Kikkererwten',
+      quantity: 4,
+      unit: 'blik',
+      done: false,
+      meals: [
+        { mealId: 'mon', quantity: 2, unit: 'blik', label: 'Curry · Mon' },
+        { mealId: 'thu', quantity: 2, unit: 'blik', label: 'Curry · Thu' },
+      ],
+    }
+    expect(withoutMeal(chickpeas, 'thu')).toEqual({
+      kind: 'keep',
+      share: chickpeas.meals?.[1],
+      amount: { quantity: 2, unit: 'blik' },
+      meals: [chickpeas.meals?.[0]],
+    })
+  })
+
+  test('what the person added by hand stays when the meal goes', () => {
+    const item: GroceryListItem = {
+      id: 'm',
+      title: 'Melk',
+      quantity: 3,
+      done: false,
+      meals: [{ mealId: 'wed', quantity: 1 }],
+    }
+    expect(withoutMeal(item, 'wed')).toMatchObject({ kind: 'keep', amount: { quantity: 2 }, meals: [] })
+  })
+
+  test('a share in kilos comes off an item in grams', () => {
+    const item: GroceryListItem = {
+      id: 'r',
+      title: 'Rijst',
+      quantity: 1500,
+      unit: 'g',
+      done: false,
+      meals: [
+        { mealId: 'a', quantity: 1, unit: 'kg' },
+        { mealId: 'b', quantity: 500, unit: 'g' },
+      ],
+    }
+    expect(withoutMeal(item, 'a')).toMatchObject({ kind: 'keep', amount: { quantity: 500, unit: 'g' } })
+  })
+
+  test('shares merge by meal, and the note names each meal once', () => {
+    const shares = mergeMealShares(
+      [{ mealId: 'a', quantity: 1, label: 'Curry · Mon' }],
+      [{ mealId: 'a', quantity: 2, label: 'Curry · Mon' }, { mealId: 'b', quantity: 1, label: 'Dal · Tue' }],
+      'add',
+    )
+    expect(shares).toEqual([
+      { mealId: 'a', quantity: 3, label: 'Curry · Mon' },
+      { mealId: 'b', quantity: 1, label: 'Dal · Tue' },
+    ])
+    expect(mergeMealShares(shares, [{ mealId: 'a', quantity: 1 }], 'replace')).toEqual([
+      { mealId: 'b', quantity: 1, label: 'Dal · Tue' },
+      { mealId: 'a', quantity: 1 },
+    ])
+    expect(mealSharesNote(shares)).toBe('Curry · Mon, Dal · Tue')
+    expect(mealSharesNote([])).toBeUndefined()
   })
 })

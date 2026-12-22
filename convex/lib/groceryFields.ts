@@ -8,6 +8,17 @@ export const groceryAisleValidator = literals(GROCERY_AISLES)
 /** One of the fixed units a grocery item's amount is in (APP-309). */
 export const groceryUnitValidator = literals(GROCERY_UNITS)
 
+/**
+ * How much of a grocery item one planned meal put on the list (APP-1990):
+ * `@gather/core/groceries`' `GroceryMealShare`, with the meal's id.
+ */
+export const groceryMealShareValidator = v.object({
+  mealId: v.id('plannedDinners'),
+  label: v.optional(v.string()),
+  quantity: v.optional(v.number()),
+  unit: v.optional(groceryUnitValidator),
+})
+
 /** A store a grocery list can be for (APP-1185): Albert Heijn, for now. */
 export const groceryRetailerValidator = v.literal('albert-heijn')
 

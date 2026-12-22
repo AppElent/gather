@@ -16,6 +16,7 @@ import {
   type GroceryAisle,
   type GroceryAmount,
   type GroceryListItem,
+  type GroceryMealShare,
   groceryAddFields,
   planGroceryAdds,
   roundGroceryQuantity,
@@ -87,6 +88,11 @@ export interface SourceLine {
    * APP-321): an item the list already has enough of starts unticked.
    */
   topUp?: boolean
+  /**
+   * The planned meals the line is for and how much each asks (the week menu,
+   * APP-1990), so the list can take a meal's share off again.
+   */
+  meals?: readonly GroceryMealShare[]
 }
 
 /** Why a row reads as it does, under its name. */
@@ -246,6 +252,7 @@ export function pickRows(input: PickInput): {
     ...row.amount,
     ...(topUp ? { topUp: true } : {}),
     ...(row.line.detail ? { source: row.line.detail } : {}),
+    ...(row.line.meals ? { meals: sharesOf(row.line.meals, row.amount) } : {}),
   })
 
   // A top-up line the list already covers starts unticked; ticked by hand on
@@ -324,6 +331,26 @@ export function pickRows(input: PickInput): {
         (line, index) => line.read.kind === 'reading' && withTicks[index].on,
       ),
   }
+}
+
+/**
+ * A line's meal shares as it goes on the list: one meal's share is the row's
+ * amount, so a retyped amount is what that meal put there.
+ */
+function sharesOf(
+  meals: readonly GroceryMealShare[],
+  amount: GroceryAmount,
+): GroceryMealShare[] {
+  if (meals.length !== 1) return [...meals]
+  const { mealId, label } = meals[0]
+  return [
+    {
+      mealId,
+      ...(label !== undefined ? { label } : {}),
+      ...(amount.quantity !== undefined ? { quantity: amount.quantity } : {}),
+      ...(amount.unit !== undefined ? { unit: amount.unit } : {}),
+    },
+  ]
 }
 
 /** What a top-up merge adds: `to` less `from`, both in the item's unit. */

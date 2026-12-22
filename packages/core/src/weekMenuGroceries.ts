@@ -8,8 +8,10 @@
  */
 import { addDays } from './civilDate'
 import {
+  addGroceryAmounts,
   combineGroceryLines,
   type GroceryAddLine,
+  type GroceryMealShare,
   type GroceryUnit,
   groceryKey,
   scaleGroceryQuantity,
@@ -127,6 +129,7 @@ export function weekGroceryLines<M extends PlannedMeal>(
           read: line.read,
           detail: input.label([meal]),
           topUp: true,
+          meals: [{ mealId: meal._id, label: input.label([meal]) }],
         })
         continue
       }
@@ -173,6 +176,7 @@ export function weekGroceryLines<M extends PlannedMeal>(
       },
       detail: input.label([entry.meal]),
       topUp: true,
+      meals: sharesOf([entry], input.label),
     }
   })
 
@@ -213,6 +217,7 @@ export function weekGroceryLines<M extends PlannedMeal>(
         read: readAs,
         detail: input.label(meals),
         topUp: true,
+        meals: sharesOf(from, input.label),
       }
     },
   )
@@ -228,6 +233,31 @@ export function weekGroceryLines<M extends PlannedMeal>(
     ),
     toCheck,
   }
+}
+
+/**
+ * How much each meal asks of one item (APP-1990): a meal that names it twice
+ * asks for both, where the amounts add up.
+ */
+function sharesOf<M extends PlannedMeal>(
+  entries: ReadonlyArray<{ meal: M; line: GroceryAddLine }>,
+  label: (meals: readonly M[]) => string,
+): GroceryMealShare[] {
+  const shares = new Map<string, GroceryMealShare>()
+  for (const { meal, line } of entries) {
+    const amount = {
+      ...(line.quantity !== undefined ? { quantity: line.quantity } : {}),
+      ...(line.unit !== undefined ? { unit: line.unit } : {}),
+    }
+    const had = shares.get(meal._id)
+    const sum = had && had.quantity !== undefined ? addGroceryAmounts(had, amount) : null
+    shares.set(meal._id, {
+      mealId: meal._id,
+      label: label([meal]),
+      ...(sum ?? had ?? amount),
+    })
+  }
+  return [...shares.values()]
 }
 
 /**

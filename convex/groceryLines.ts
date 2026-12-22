@@ -16,14 +16,21 @@ import {
   type GroceryAisle,
   groceryLineText,
   isGroceryQuantity,
+  mealSharesNote,
+  mergeMealShares,
   pendingItemId,
   planGroceryAdds,
   roundGroceryQuantity,
 } from '@gather/core/groceries'
 import { ConvexError, type Infer, v } from 'convex/values'
 import { internal } from './_generated/api'
-import type { Id } from './_generated/dataModel'
-import { action, mutation, query } from './_generated/server'
+import type { Doc, Id } from './_generated/dataModel'
+import {
+  action,
+  type MutationCtx,
+  mutation,
+  query,
+} from './_generated/server'
 import { DAILY_AI_CALLS } from './lib/aiUsage'
 import { anthropicApiKey } from './lib/anthropic'
 import {
@@ -33,7 +40,11 @@ import {
   recentListItems,
   recogniseGroceryTitle,
 } from './lib/groceryCategories'
-import { groceryAisleValidator, groceryUnitValidator } from './lib/groceryFields'
+import {
+  groceryAisleValidator,
+  groceryMealShareValidator,
+  groceryUnitValidator,
+} from './lib/groceryFields'
 import {
   AI_LINE_LENGTH_MAX,
   AI_LINES_MAX,
@@ -162,6 +173,12 @@ export const add = mutation({
         topUp: v.optional(v.boolean()),
         /** This line's own source ("Shakshuka di, Tacos do"), over `source`. */
         source: v.optional(v.string()),
+        /**
+         * The planned meals it is for and how much each asks (APP-1990): the
+         * item keeps them, so a meal taken off the plan takes its share off.
+         * A meal of another Group, or one gone, is left out.
+         */
+        meals: v.optional(v.array(groceryMealShareValidator)),
       }),
     ),
   },
@@ -182,7 +199,14 @@ export const add = mutation({
       throw new ConvexError('This is not a grocery list')
     if (args.lines.length > ADD_LINES_MAX)
       throw new ConvexError('Too many lines at once')
-    const lines = args.lines.map(checkedLine)
+    const lines: Array<CheckedLine & { meals?: MealShare[] }> = await Promise.all(
+      args.lines.map(async (line) => ({
+        ...checkedLine(line),
+        ...(line.meals
+          ? { meals: await groupMealShares(ctx, group._id, line.meals) }
+          : {}),
+      })),
+    )
     const source = sourceLabel(args.source)
 
     const items = await ctx.db
@@ -196,6 +220,7 @@ export const add = mutation({
         quantity: item.quantity,
         unit: item.unit,
         done: item.done,
+        ...(item.mealShares ? { meals: item.mealShares } : {}),
       })),
       lines,
     )
@@ -216,6 +241,12 @@ export const add = mutation({
       const note = line.source ?? source
       if (plan.kind === 'covered') {
         covered++
+        // These meals' shares say how much they want now, even when the list
+        // already had it.
+        const task = line.meals?.length
+          ? await ctx.db.get(inserted.get(plan.by) ?? (plan.by as Id<'tasks'>))
+          : null
+        if (task) await ctx.db.patch(task._id, sharesPatch(task, line, note))
         continue
       }
       if (plan.kind === 'merge') {
@@ -225,7 +256,7 @@ export const add = mutation({
         await ctx.db.patch(taskId, {
           quantity: plan.to.quantity,
           unit: plan.to.unit,
-          ...(note && !task.notes ? { notes: note } : {}),
+          ...sharesPatch(task, line, note),
         })
         merged++
         continue
@@ -245,7 +276,10 @@ export const add = mutation({
         category: grocery.aisle,
         ...(line.quantity !== undefined ? { quantity: line.quantity } : {}),
         ...(line.unit !== undefined ? { unit: line.unit } : {}),
-        ...(note ? { notes: note } : {}),
+        ...(line.meals?.length ? { mealShares: line.meals } : {}),
+        ...((mealSharesNote(line.meals) ?? note)
+          ? { notes: mealSharesNote(line.meals) ?? note }
+          : {}),
       })
       await askAiOnce(ctx, group._id, grocery, taskId)
       inserted.set(pendingItemId(index), taskId)
@@ -255,14 +289,72 @@ export const add = mutation({
   },
 })
 
+type MealShare = Infer<typeof groceryMealShareValidator>
+
+/** Shares on one line, at most a week of a Group's meals. */
+const LINE_MEALS_MAX = 21
+
+/**
+ * A line's meal shares that name a meal of this Group, with a label cut to
+ * a note's length: a meal of another Group, or one gone, is no share.
+ */
+async function groupMealShares(
+  ctx: MutationCtx,
+  groupId: Id<'groups'>,
+  shares: readonly MealShare[],
+): Promise<MealShare[]> {
+  if (shares.length > LINE_MEALS_MAX) throw new ConvexError('Too many meals on a line')
+  const kept: MealShare[] = []
+  for (const share of shares) {
+    const meal = await ctx.db.get(share.mealId)
+    if (!meal || meal.groupId !== groupId) continue
+    if (share.quantity !== undefined && !isGroceryQuantity(share.quantity))
+      throw new ConvexError('That is not an amount')
+    const label = sourceLabel(share.label)
+    kept.push({
+      mealId: share.mealId,
+      ...(label ? { label } : {}),
+      ...(share.quantity !== undefined
+        ? { quantity: roundGroceryQuantity(share.quantity) }
+        : {}),
+      ...(share.unit !== undefined ? { unit: share.unit } : {}),
+    })
+  }
+  return kept
+}
+
+/**
+ * An item's meal shares once `line` lands on it, and its note: a note the
+ * meals wrote follows them, one the person wrote stays.
+ */
+function sharesPatch(
+  task: Doc<'tasks'>,
+  line: { topUp?: boolean; meals?: MealShare[] },
+  note: string | undefined,
+): Partial<Doc<'tasks'>> {
+  const mealShares = line.meals?.length
+    ? (mergeMealShares(
+        task.mealShares,
+        line.meals,
+        line.topUp ? 'replace' : 'add',
+      ) as MealShare[])
+    : task.mealShares
+  const ownNote = !task.notes || task.notes === mealSharesNote(task.mealShares)
+  const notes = ownNote ? (mealSharesNote(mealShares) ?? note) : undefined
+  return {
+    ...(mealShares && line.meals?.length ? { mealShares } : {}),
+    ...(notes && notes !== task.notes ? { notes } : {}),
+  }
+}
+
 function sourceLabel(source: string | undefined) {
   return source?.trim().slice(0, SOURCE_LENGTH_MAX) || undefined
 }
 
+type CheckedLine = Omit<GroceryAddLine, 'meals'> & { source?: string }
+
 /** A line as stored: a title, and an amount above zero and bounded. */
-function checkedLine(
-  line: GroceryAddLine & { source?: string },
-): GroceryAddLine & { source?: string } {
+function checkedLine(line: CheckedLine): CheckedLine {
   const title = line.title.trim()
   if (!title || title.length > 500) throw new ConvexError('That is not an item')
   if (line.quantity !== undefined && !isGroceryQuantity(line.quantity))

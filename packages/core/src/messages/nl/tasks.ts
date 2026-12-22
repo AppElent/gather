@@ -616,6 +616,11 @@ export const tasks = {
       viewGroceries: 'Boodschappen openen',
       panelTabsLabel: 'Boodschappenpaneel',
       invalidAmount: 'Vul een positieve hoeveelheid in.',
+      notLive: {
+        title: 'Niet live',
+        body: 'Dit is de lijst zoals die om {time} was. Hij werkt zichzelf bij zodra de verbinding terug is.',
+        retry: 'Nu proberen',
+      },
     },
     aisles: {
       produce: 'Groente en fruit',

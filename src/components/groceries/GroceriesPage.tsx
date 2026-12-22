@@ -62,6 +62,7 @@ import {
 import { GroceryItemEditor, GroceryItemNotice } from './GroceryItemEditor'
 import { GroceryWaitingSection } from './GroceryWaiting'
 import { InStockPanel } from './InStockPanel'
+import { NotLiveNotice } from './NotLiveNotice'
 import { readLastGroceryList, writeLastGroceryList } from './preferences'
 import { RecentPanel } from './RecentPanel'
 import { SuggestionStrip } from './SuggestionStrip'
@@ -624,6 +625,8 @@ export function GroceriesPage({
           </>
         }
       />
+
+      <NotLiveNotice words={g.web.notLive} locale={locale} />
 
       {activeList.writable ? (
         <GroceryAddForm

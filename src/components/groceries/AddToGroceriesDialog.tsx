@@ -142,6 +142,7 @@ export function AddToGroceriesDialog({
           quantity: task.quantity,
           unit: task.unit,
           done: task.done,
+          ...(task.mealShares ? { meals: task.mealShares } : {}),
         })),
         ticks,
         inStock,
@@ -221,7 +222,8 @@ export function AddToGroceriesDialog({
         groupSlug,
         listId: list._id,
         source: source.title,
-        lines: pick.lines,
+        // Meal ids come from the week's own meals (APP-1990).
+        lines: pick.lines as Parameters<typeof addLines>[0]['lines'],
       })
       writeLastGroceryList(groupSlug, list._id)
       onAdded?.(list.name)

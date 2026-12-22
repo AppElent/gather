@@ -356,7 +356,8 @@ export function AddToGroceriesSheet({
         groupSlug: group.slug,
         listId: listId as Id<'taskLists'>,
         source: source.title,
-        lines: pick.lines,
+        // Meal ids come from the week's own meals (APP-1990).
+        lines: pick.lines as Parameters<typeof add>[0]['lines'],
       })
     } catch {
       haptics.actionFailed()

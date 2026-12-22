@@ -755,6 +755,12 @@ export const tasks = {
       viewGroceries: 'Open groceries',
       panelTabsLabel: 'Groceries panel',
       invalidAmount: 'Enter a positive amount.',
+      /** The connection dropped: the list on screen may be old (APP-1990). */
+      notLive: {
+        title: 'Not live',
+        body: 'This is the list as it was at {time}. It catches up by itself when the connection is back.',
+        retry: 'Try now',
+      },
     },
     aisles: {
       produce: 'Fruit and vegetables',

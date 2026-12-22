@@ -121,7 +121,7 @@ beforeEach(() => {
   state.navigated = []
   state.answers = {
     'mealPlan:move': { kind: 'move' },
-    'mealPlan:remove': { date: day(0), slot: 'dinner', title: 'Pasta' },
+    'mealPlan:remove': { date: day(0), slot: 'dinner', title: 'Pasta', groceries: [] },
     'mealPlanDrafts:accept': 'planned',
     'mealPlanDrafts:acceptAll': { skipped: 0 },
     'mealPlanDrafts:regenerate': { status: 'ai' },
@@ -344,6 +344,22 @@ describe('the meal panel', () => {
     expect(calls('mealPlan:restore')).toEqual([
       expect.objectContaining({ title: 'Pasta', date: day(0) }),
     ])
+  })
+
+  test('removing says what came off the grocery list, and Undo puts it back (APP-1990)', async () => {
+    const groceries = [
+      { taskId: 't1', listId: 'l1', title: 'Spaghetti', quantity: 300, unit: 'g' },
+    ]
+    state.answers['mealPlan:remove'] = { date: day(0), slot: 'dinner', title: 'Pasta', groceries }
+    show(<MealPlannerPage search={{ meal: 'm1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from week menu' }))
+    expect(
+      await screen.findByText(
+        'Pasta removed from the week menu, and 1 grocery taken off the list.',
+      ),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(calls('mealPlan:restore')).toEqual([expect.objectContaining({ groceries })])
   })
 
   test('Escape closes the panel', () => {
