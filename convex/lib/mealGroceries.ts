@@ -884,7 +884,16 @@ export async function putBackGroceries(
       if (!sameItem(target, item.after.title)) continue
       const added = { quantity, unit: item.before.unit }
       if (
-        await addTo(target, held, shares, added, item.before.mealMade, personalNote(item.before))
+        await addTo(
+          target,
+          held,
+          shares,
+          added,
+          item.before.mealMade,
+          // The row it was taken from kept its note: one the person changed
+          // since is theirs, cleared too.
+          target._id === item.taskId ? undefined : personalNote(item.before),
+        )
       )
         back++
       continue

@@ -1855,6 +1855,20 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     }
   })
 
+  test('Undo leaves a personal note the person cleared after the reduction', async () => {
+    const s = await seed()
+    await addWeek(s)
+    const [item] = await chickpeas(s)
+    await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: item._id, notes: 'Biologisch' })
+    const mon = await remove(s, s.mon)
+    const taken = await takeAll(s, s.mon, mon.dish)
+    await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: item._id, notes: null })
+    await undo(s, mon, taken)
+    const [after] = await chickpeas(s)
+    expect(after.quantity).toBe(4)
+    expect(after.notes).not.toBe('Biologisch')
+  })
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)
