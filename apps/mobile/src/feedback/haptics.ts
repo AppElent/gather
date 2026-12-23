@@ -24,6 +24,20 @@ function play(run: () => Promise<void>) {
   run().catch(() => {})
 }
 
+/** When the last success played, so a done moment does not buzz twice. */
+let lastSuccess = 0
+/** A done moment within this long of a save is that save's outcome. */
+const SAME_OUTCOME_MS = 1500
+
+function success() {
+  lastSuccess = Date.now()
+  play(() =>
+    isAndroid
+      ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm)
+      : Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
+  )
+}
+
 export const haptics = {
   /** A toggle, a segmented control, a picker step: the selection moved. */
   selectionChanged() {
@@ -32,20 +46,21 @@ export const haptics = {
 
   /** A record was written — a quick add saved, a form submitted. */
   itemSaved() {
-    play(() =>
-      isAndroid
-        ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm)
-        : Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
-    )
+    success()
   },
 
   /** A task completed, an item ticked off. Same feel as a save: an outcome. */
   itemCompleted() {
-    play(() =>
-      isAndroid
-        ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm)
-        : Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
-    )
+    success()
+  },
+
+  /**
+   * The last thing of a set got done ("Week planned"). A success, unless the
+   * save that finished it just played one: finishing the week buzzes once.
+   */
+  setCompleted() {
+    if (Date.now() - lastSuccess < SAME_OUTCOME_MS) return
+    success()
   },
 
   /** Validation refused the input, or a write came back rejected. */

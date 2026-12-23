@@ -85,6 +85,7 @@ Haptics go through `src/feedback/haptics.ts`, named after events
 | --- | --- | --- |
 | Toggle, segmented control, picker step | `selectionChanged` | selection |
 | Saved / item completed | `itemSaved` / `itemCompleted` | success |
+| A whole set done ("Week planned") | `setCompleted` | success, unless a save just played one |
 | Validation failed, write rejected | `actionFailed` | error |
 | Swipe passes its threshold | `swipeThresholdPassed` | light impact |
 | Hold-menu opens | `menuOpened` | medium impact |

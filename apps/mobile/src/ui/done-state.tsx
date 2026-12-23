@@ -19,27 +19,33 @@ import { type ModuleGroup, useTokens } from '../theme/tokens'
 /**
  * Whether `done` just turned true within the same `scope`. Plays the haptic
  * and announces `label` once at that moment; `true` until the scope changes,
- * so the check knows to pop.
+ * so the check knows to pop. `done` is `undefined` while the data loads.
  */
-export function useDoneMoment(done: boolean, scope: string, label: string) {
+export function useDoneMoment(
+  done: boolean | undefined,
+  scope: string,
+  label: string,
+) {
   const seen = useRef<{ scope: string; done: boolean } | null>(null)
   const [moment, setMoment] = useState<string | null>(null)
   useEffect(() => {
+    // Still loading: nothing to start from yet.
+    if (done === undefined) return
     const before = seen.current
     seen.current = { scope, done }
-    // The first answer for a scope (still loading, or another week) is where
-    // it starts, not a change.
+    // The first answer for a scope (on open, or another week) is where it
+    // starts, not a change.
     if (!before || before.scope !== scope) {
       setMoment(null)
       return
     }
     if (done && !before.done) {
-      haptics.itemCompleted()
+      haptics.setCompleted()
       AccessibilityInfo.announceForAccessibility(label)
       setMoment(scope)
     }
   }, [done, scope, label])
-  return moment === scope && done
+  return moment === scope && done === true
 }
 
 /** The check itself, 18 pt in the group's `text`; `pop` scales it in once. */

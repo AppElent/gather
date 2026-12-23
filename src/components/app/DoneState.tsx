@@ -12,12 +12,15 @@ const TEXT: Record<ModuleGroup, string> = {
 /**
  * Whether `done` just turned true within the same `scope` (APP-1260): the
  * moment the last thing was finished while the page was open. A page that
- * opens already done, or another week or list, is not that moment.
+ * opens already done, or another week or list, is not that moment. `done` is
+ * `undefined` while the data loads.
  */
-export function useDoneMoment(done: boolean, scope: string) {
+export function useDoneMoment(done: boolean | undefined, scope: string) {
   const seen = useRef<{ scope: string; done: boolean } | null>(null)
   const [moment, setMoment] = useState<string | null>(null)
   useEffect(() => {
+    // Still loading: nothing to start from yet.
+    if (done === undefined) return
     const before = seen.current
     seen.current = { scope, done }
     if (!before || before.scope !== scope) {
@@ -26,7 +29,7 @@ export function useDoneMoment(done: boolean, scope: string) {
     }
     if (done && !before.done) setMoment(scope)
   }, [done, scope])
-  return moment === scope && done
+  return moment === scope && done === true
 }
 
 /**

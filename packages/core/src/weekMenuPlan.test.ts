@@ -202,6 +202,13 @@ describe('open evenings (APP-1260)', () => {
     expect(weekEntries(week, drafts, '2026-11-23', '2026-11-23').some((e) => e.kind === 'open')).toBe(false)
   })
 
+  test('a proposal for a slot since switched off still keeps its day out of the fold', () => {
+    const lunchDraft = [{ date: '2026-11-26', slot: 'lunch' as const }]
+    const entries = weekEntries(week, lunchDraft, '2026-11-23', '2026-11-23')
+    expect(entries.some((entry) => entry.kind === 'day' && entry.date === '2026-11-26')).toBe(true)
+    expect(entries.some((entry) => entry.kind === 'open' && entry.dates.includes('2026-11-26'))).toBe(false)
+  })
+
   test('Plan these opens Plan mijn week on just those days', () => {
     expect([...flippedFor('2026-11-23', ['2026-11-25', '2026-11-26'], '2026-11-24')].sort()).toEqual([
       '2026-11-24',

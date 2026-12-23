@@ -170,8 +170,10 @@ export function weekEntries(
   const folds = (date: string) =>
     open.has(date) &&
     !expanded.has(date) &&
+    // Any proposal keeps the day open, even one for a slot since switched off.
+    !drafts.some((draft) => draft.date === date) &&
     daySlots(data.preferences, date, data.meals).every(
-      (slot) => !mealIn(data.meals, date, slot) && !draftIn(drafts, date, slot),
+      (slot) => !mealIn(data.meals, date, slot),
     )
   const entries: WeekEntry[] = []
   let run: string[] = []

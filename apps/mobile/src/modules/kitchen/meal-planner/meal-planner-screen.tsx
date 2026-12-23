@@ -436,7 +436,7 @@ export function MealPlannerScreen() {
   const weekPlanned = weekIsPlanned(count)
   // Filling the last open dinner while watching: one haptic, the check pops.
   const popDone = useDoneMoment(
-    Boolean(data) && weekPlanned,
+    data ? weekPlanned : undefined,
     `${group.slug}/${weekStart}`,
     words.weekPlanned,
   )

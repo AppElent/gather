@@ -52,7 +52,7 @@ function WeekBody({ search }: { search: WeekSearch }) {
   const count = data ? dinnersPlanned(data, from) : undefined
   const planned = count ? weekIsPlanned(count) : false
   // Filling the last open dinner while watching pops the check (APP-1260).
-  const pop = useDoneMoment(planned, `${group}/${from}`)
+  const pop = useDoneMoment(count ? planned : undefined, `${group}/${from}`)
 
   return (
     <ListDetailLayout
