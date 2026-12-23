@@ -102,11 +102,11 @@ overrides:
   "semver@>=7 <7.8.6": "^7.8.6"
   # APP-767: security floor for Dependabot alerts 20–24, 66, 74, 76, 84, 86, 88,
   # 89, 91, 95 and 97 (13 high). @bacons/apple-targets > @bacons/xcode >
-  # @expo/plist 0.0.18 pins @xmldom/xmldom 0.7.13, which has no patch. It runs
-  # only at prebuild and calls new DOMParser().parseFromString(xml), the same in
-  # 0.8, which newer @expo/plist already uses. It moves every native
-  # fingerprint, so it shipped with a native build. Remove once @bacons/xcode
-  # resolves @xmldom/xmldom >=0.8.15.
+  # @expo/plist 0.0.18 asks for @xmldom/xmldom ~0.7.0 (0.7.13), which has no
+  # patch. It runs only at prebuild and calls new DOMParser({ errorHandler })
+  # .parseFromString(xml), the same in 0.8, which newer @expo/plist already
+  # uses. It moves every native fingerprint, so it lands with a native build.
+  # Remove once @bacons/xcode resolves @xmldom/xmldom >=0.8.15.
   "@xmldom/xmldom@<0.8.15": "^0.8.15"
 
 # @clerk/expo's config plugin imports @expo/config-plugins at runtime but only
