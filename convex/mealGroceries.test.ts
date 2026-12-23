@@ -1172,6 +1172,23 @@ describe('a removed dinner’s unseen share comes off with it (APP-2024)', () =>
     expect((await oil())?.notes).toBe('Curry · Thu, Curry · Wed')
   })
 
+  test('Undo of a chain of swaps that ended on the old dish keeps its share', async () => {
+    const { as, wed, thu, curry, puttanesca, wedDish, meals } = await sharedOil()
+    const first = await as.mutation(api.mealIdeas.choose, { groupSlug: SLUG, date: WED, slot: 'dinner', recipeId: curry, replaceId: wed })
+    await as.mutation(api.mealIdeas.choose, { groupSlug: SLUG, date: WED, slot: 'dinner', recipeId: puttanesca, replaceId: wed })
+    expect(await meals()).toEqual([thu, wed])
+    expect(
+      await as.mutation(api.mealIdeas.unchoose, {
+        groupSlug: SLUG,
+        id: wed,
+        chosen: { recipeId: puttanesca },
+        previous: first.previous,
+      }),
+    ).toBe(true)
+    expect(await meals()).toEqual([thu, wed])
+    expect(wedDish).toBe(`recipe:${puttanesca}`)
+  })
+
   test('Undo of two removals after the shared item went brings back both dinners’ shares', async () => {
     const { as, t, list, wed, thu, thuDish, meals, offer } = await sharedOil()
     const { recipeId: wedRecipe, ...wedRemoved } = await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: wed })

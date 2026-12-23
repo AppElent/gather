@@ -515,7 +515,9 @@ export const unchoose = mutation({
     // The old dish's set-aside shares are wanted again, and the chosen dish's
     // unseen ones are set aside (APP-2024).
     await reviveShares(ctx, group, meal._id, to)
-    await retireHiddenShares(ctx, group, meal._id, mealDish(args.chosen))
+    // A chain of Kies that ended on the dish it brings back leaves it wanted.
+    const chosen = mealDish(args.chosen)
+    if (chosen !== to) await retireHiddenShares(ctx, group, meal._id, chosen)
     return true
   },
 })
