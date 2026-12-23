@@ -222,7 +222,8 @@ export async function retireHiddenShares(
     const shares = (task.mealShares ?? []).filter((each) => each !== share)
     await ctx.db.patch(task._id, {
       mealShares: shares,
-      retiredShares: [...(task.retiredShares ?? []), share],
+      // With the dish it was for, so only that dish revives it.
+      retiredShares: [...(task.retiredShares ?? []), { ...share, dish: share.dish ?? dish }],
       ...(hasOwnNote(task) ? {} : { notes: mealSharesNote(shares) }),
     })
   }
@@ -241,7 +242,7 @@ export async function reviveShares(
   dish: string,
 ): Promise<void> {
   for (const task of await groceries(ctx, group, 'all')) {
-    const back = task.retiredShares?.filter((share) => isShareOf(share, mealId, dish))
+    const back = task.retiredShares?.filter((share) => share.mealId === mealId && share.dish === dish)
     if (!back?.length) continue
     const rest = task.retiredShares?.filter((share) => !back.includes(share)) ?? []
     const shares = [
@@ -386,7 +387,24 @@ export async function putBackGroceries(
       const title = item.title.trim()
       const fields = await checked(item)
       if (!lists.has(item.listId) || !title || !fields || !Number.isFinite(item.order)) continue
-      const retired = fields.mealShares ? await allowedShares(item.retiredShares) : []
+      // Set aside while the item was gone, a share whose meal holds its
+      // dish again by now (its Undo ran first) is wanted again (APP-2024).
+      const retired: NonNullable<ItemFields['mealShares']> = []
+      const revived: NonNullable<ItemFields['mealShares']> = []
+      for (const share of fields.mealShares ? await allowedShares(item.retiredShares) : []) {
+        const meal = await ctx.db.get(share.mealId)
+        const live = (fields.mealShares ?? []).some(
+          (each) => each.mealId === share.mealId && each.dish === share.dish,
+        )
+        if (live) continue
+        if (meal && meal.groupId === group._id && mealDish(meal) === share.dish) revived.push(share)
+        else retired.push(share)
+      }
+      if (revived.length > 0) {
+        const generated = fields.notes === undefined || fields.notes === mealSharesNote(fields.mealShares)
+        fields.mealShares = [...(fields.mealShares ?? []), ...revived]
+        if (generated) fields.notes = mealSharesNote(fields.mealShares)
+      }
       await ctx.db.insert('tasks', {
         listId: item.listId,
         title,

@@ -352,8 +352,9 @@ export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
         const was = mealDish(existing)
         const now = mealDish(fields)
         if (was !== now) {
-          await retireHiddenShares(ctx, group, existing._id, was)
+          // The new dish's first, so they count among the dinners still wanting an item.
           await reviveShares(ctx, group, existing._id, now)
+          await retireHiddenShares(ctx, group, existing._id, was)
         }
         return existing._id
       }
