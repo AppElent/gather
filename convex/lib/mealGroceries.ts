@@ -246,7 +246,7 @@ function canonical(value: unknown): string {
 
 
 /** How many links one lookup follows at most: far more than Undo ever makes. */
-const RESTORE_HOPS = 32
+const RESTORE_HOPS = 1000
 
 /**
  * How old Undo's links grow before they may go (APP-2025): far older than
@@ -335,34 +335,69 @@ async function currentShare(
 }
 
 /**
- * The grocery item `taskId` is now (APP-2025): the item itself, else the
- * one an Undo put back in its place, through as many as it took; with the
- * gone rows it passed, so an item put back in its place is linked from
- * each of them. Only on the Group's grocery lists.
+ * The grocery item `taskId` is now on `listId` (APP-2025): the item itself,
+ * else the one an Undo put back in its place, through as many as it took.
+ * A row of its line on another list, or no grocery list at all, is not it:
+ * the person moved it, and it is theirs there. Answers the rows passed, gone
+ * or moved, so an item put back in its place is linked from each of them.
  */
 async function currentItem(
   ctx: QueryCtx,
   group: Doc<'groups'>,
   lists: ReadonlySet<string>,
   taskId: Id<'tasks'>,
-): Promise<{ task: Doc<'tasks'> | null; gone: Id<'tasks'>[] }> {
+  listId: Id<'taskLists'>,
+): Promise<{ task: Doc<'tasks'> | null; passed: Id<'tasks'>[] }> {
   const queue = [taskId]
-  const gone: Id<'tasks'>[] = []
+  const passed: Id<'tasks'>[] = []
   const seen = new Set<string>()
   while (queue.length > 0 && seen.size < RESTORE_HOPS) {
     const at = queue.shift()!
     if (seen.has(at)) continue
     seen.add(at)
     const task = await ctx.db.get(at)
-    if (task) return { task: lists.has(task.listId) ? task : null, gone }
-    gone.push(at)
+    if (task && lists.has(task.listId) && task.listId === listId) return { task, passed }
+    passed.push(at)
     const links = await ctx.db
       .query('groceryRestores')
       .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', at))
       .collect()
     queue.push(...links.map((link) => link.to))
   }
-  return { task: null, gone }
+  return { task: null, passed }
+}
+
+/**
+ * The rows planned meal `from` passed through, gone ones only, each with the
+ * dish a share of `dish` names there (APP-2025): a restore takes over the
+ * shares of every one of them, however old the Undo it was.
+ */
+export async function goneMealLine(
+  ctx: QueryCtx,
+  group: Doc<'groups'>,
+  from: Id<'plannedDinners'>,
+  dish: string | undefined,
+) {
+  const line: Array<{ mealId: Id<'plannedDinners'>; dish?: string }> = []
+  const queue = [{ mealId: from, dish }]
+  const seen = new Set<string>()
+  while (queue.length > 0 && seen.size < RESTORE_HOPS) {
+    const at = queue.shift()!
+    if (seen.has(at.mealId)) continue
+    seen.add(at.mealId)
+    if (await ctx.db.get(at.mealId)) continue
+    line.push(at)
+    const links = await ctx.db
+      .query('plannedDinnerRestores')
+      .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', at.mealId))
+      .collect()
+    for (const link of links)
+      queue.push({
+        mealId: link.to,
+        dish: link.fromDish !== undefined && at.dish === link.fromDish ? link.toDish : at.dish,
+      })
+  }
+  return line
 }
 
 /** The shares `before` had and `after` no longer has: what `takeOff` took. */
@@ -425,7 +460,7 @@ export async function putBackGroceries(
   }
   /** A new item with what was taken, linked from the row it replaces. */
   const create = async (
-    /** The gone rows it takes the place of. */
+    /** The rows of its line it takes the place of: gone, or moved off its list. */
     from: readonly Id<'tasks'>[],
     item: {
       listId: Id<'taskLists'>
@@ -460,8 +495,8 @@ export async function putBackGroceries(
       createdBy: userId,
       ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
     })
-    for (const gone of from)
-      await ctx.db.insert('groceryRestores', { groupId: group._id, from: gone, to: id })
+    for (const row of from)
+      await ctx.db.insert('groceryRestores', { groupId: group._id, from: row, to: id })
     if (from.length > 0) await pruneLinks(ctx, group, 'groceryRestores')
     return true
   }
@@ -510,28 +545,25 @@ export async function putBackGroceries(
     return true
   }
   /**
-   * Still the item that was taken from: open, called the same, and on the
-   * list it was on (a snapshot from before lists were recorded: any of the
-   * Group's grocery lists). Checked, it was bought; renamed or moved, it is
-   * the person's now.
+   * Still the item that was taken from: open and called the same. Checked,
+   * it was bought; renamed, it is the person's now.
    */
-  const sameItem = (task: Doc<'tasks'>, listId: Id<'taskLists'> | undefined, title: string) =>
-    !task.done && task.title === title.trim() && (listId === undefined || task.listId === listId)
+  const sameItem = (task: Doc<'tasks'>, title: string) => !task.done && task.title === title.trim()
   let back = 0
   for (const item of taken) {
     if (item.kind === 'removed') {
       const shares = await checkedShares(item.mealShares)
-      const { task: target, gone } = item.taskId
-        ? await currentItem(ctx, group, lists, item.taskId)
-        : { task: null, gone: [] }
+      const { task: target, passed } = item.taskId
+        ? await currentItem(ctx, group, lists, item.taskId, item.listId)
+        : { task: null, passed: [] }
       if (target) {
         const quantity = amount(item.quantity)
-        if (!sameItem(target, item.listId, item.title) || quantity === false) continue
+        if (!sameItem(target, item.title) || quantity === false) continue
         const added = { quantity, unit: item.unit }
         if (await addTo(target, shares, added, item.mealMade, personalNote(item))) back++
         continue
       }
-      if (await create(gone, item, shares)) back++
+      if (await create(passed, item, shares)) back++
       continue
     }
     const before = amount(item.before.quantity)
@@ -544,9 +576,18 @@ export async function putBackGroceries(
         ? undefined
         : roundGroceryQuantity((before ?? 1) - (after ?? 1))
     if (quantity !== undefined && !(quantity >= 0)) continue
-    const { task: target, gone } = await currentItem(ctx, group, lists, item.taskId)
+    // A snapshot from before lists were recorded cannot tell the item's
+    // list from another's: it puts nothing back.
+    if (item.listId === undefined || item.order === undefined) continue
+    const { task: target, passed } = await currentItem(
+      ctx,
+      group,
+      lists,
+      item.taskId,
+      item.listId,
+    )
     if (target) {
-      if (!sameItem(target, item.listId, item.after.title)) continue
+      if (!sameItem(target, item.after.title)) continue
       const added = { quantity, unit: item.before.unit }
       if (await addTo(target, shares, added, item.before.mealMade, personalNote(item.before)))
         back++
@@ -555,9 +596,8 @@ export async function putBackGroceries(
     // Another dinner's prompt took the rest, and its Undo has not put the
     // item back yet: what this one took comes back on its own, and that
     // Undo adds to it.
-    if (item.listId === undefined || item.order === undefined) continue
     const created = await create(
-      gone,
+      passed,
       {
         listId: item.listId,
         title: item.after.title,

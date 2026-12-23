@@ -1367,6 +1367,131 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect((await rows(t, list))[0].quantity).toBe(3)
   })
 
+  /** Monday's prompt takes 4 → 2, then the person moves the item to another list. */
+  async function movedAfterReduction(groceries: boolean) {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const [item] = await chickpeas(seeded)
+    const mon = await remove(seeded, seeded.mon)
+    const monTaken = await takeAll(seeded, seeded.mon, mon.dish)
+    const other = await seeded.t.run(async (ctx) =>
+      ctx.db.insert('taskLists', {
+        groupId: (await ctx.db.get(seeded.list))!.groupId,
+        name: groceries ? 'Markt' : 'Klusjes',
+        provider: 'local',
+        order: 2,
+        ...(groceries ? { kind: 'groceries' as const } : {}),
+      }),
+    )
+    await seeded.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId: item._id, listId: other })
+    return { seeded, mon, monTaken, other }
+  }
+
+  for (const order of ['Monday first', 'Thursday first'] as const)
+    test(`an item moved between the two prompts: each dinner's tins come back on its own list (${order})`, async () => {
+      const { seeded, mon, monTaken, other } = await movedAfterReduction(true)
+      const thu = await remove(seeded, seeded.thu)
+      const thuTaken = await takeAll(seeded, seeded.thu, thu.dish)
+      let mon2: Id<'plannedDinners'>
+      let thu2: Id<'plannedDinners'>
+      if (order === 'Monday first') {
+        mon2 = await undo(seeded, mon, monTaken)
+        thu2 = await undo(seeded, thu, thuTaken)
+      } else {
+        thu2 = await undo(seeded, thu, thuTaken)
+        mon2 = await undo(seeded, mon, monTaken)
+      }
+      expect(await chickpeas(seeded)).toMatchObject([{ quantity: 2, mealShares: [{ mealId: mon2 }] }])
+      expect(await rows(seeded.t, other)).toMatchObject([{ quantity: 2, mealShares: [{ mealId: thu2 }] }])
+    })
+
+  test('an item moved off the grocery lists: its tins come back once, however often Undo runs', async () => {
+    const { seeded, monTaken, other } = await movedAfterReduction(false)
+    const before = await rows(seeded.t, other)
+    const put = () => seeded.as.mutation(api.mealGroceries.putBack, { groupSlug: SLUG, taken: monTaken })
+    expect(await put()).toBe(1)
+    expect(await put()).toBe(0)
+    expect(await rows(seeded.t, other)).toEqual(before)
+    expect(await chickpeas(seeded)).toMatchObject([{ quantity: 2 }])
+  })
+
+  test('a reduced snapshot from before lists were recorded puts nothing back', async () => {
+    const { seeded, mon, monTaken, other } = await movedAfterReduction(true)
+    const legacy = monTaken.map((item) => {
+      if (item.kind !== 'reduced') return item
+      const { listId, order, category, ...rest } = item
+      return rest
+    })
+    const before = await rows(seeded.t, other)
+    await undo(seeded, mon, legacy)
+    expect(await rows(seeded.t, other)).toEqual(before)
+  })
+
+  test('a restored item moved off the grocery lists does not split the later Undos', async () => {
+    const seeded = await seed()
+    const { as, t, list, mon, thu, wed } = seeded
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [
+        {
+          title: 'Kikkererwten',
+          quantity: 6,
+          unit: 'blik',
+          topUp: true,
+          meals: [mon, thu, wed].map((mealId) => ({ mealId, quantity: 2, unit: 'blik' as const })),
+        },
+      ],
+    })
+    const snapshots: Array<{
+      meal: Awaited<ReturnType<typeof remove>>
+      taken: Awaited<ReturnType<typeof takeAll>>
+    }> = []
+    for (const id of [mon, thu, wed]) {
+      const meal = await remove(seeded, id)
+      snapshots.push({ meal, taken: await takeAll(seeded, id, meal.dish) })
+    }
+    const restore = (i: number) => undo(seeded, snapshots[i].meal, snapshots[i].taken)
+    await restore(0)
+    const [item] = await chickpeas(seeded)
+    const chores = await t.run(async (ctx) =>
+      ctx.db.insert('taskLists', { groupId: (await ctx.db.get(list))!.groupId, name: 'Klusjes', provider: 'local', order: 2 }),
+    )
+    await as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId: item._id, listId: chores })
+    const before = await rows(t, chores)
+    const thu2 = await restore(1)
+    const wed2 = await restore(2)
+    expect(await rows(t, chores)).toEqual(before)
+    expect((await chickpeas(seeded)).map((row) => ({ quantity: row.quantity, meals: row.mealShares?.map((share) => share.mealId) }))).toEqual([
+      { quantity: 4, meals: [thu2, wed2] },
+    ])
+  })
+
+  test('an older Undo of a dinner restored and removed since takes over its share', async () => {
+    const { seeded, mon, thu, taken } = await oneTakeOff()
+    const thu2 = await undo(seeded, thu)
+    await remove(seeded, thu2)
+    const mon2 = await undo(seeded, mon, taken)
+    // Thursday's first Undo, again: its slot is free.
+    const thu3 = await undo(seeded, thu)
+    await expectBoth(seeded, mon2, thu3)
+  })
+
+  test('a chain of 32 restores before the other Undo still holds, for dinners and items', async () => {
+    const one = await oneTakeOff()
+    let thu = await undo(one.seeded, one.thu)
+    for (let i = 1; i < 32; i++) thu = await undo(one.seeded, await remove(one.seeded, thu))
+    await expectBoth(one.seeded, await undo(one.seeded, one.mon, one.taken), thu)
+
+    const two = await twoTakeOffs()
+    let mon = await undo(two.seeded, two.mon, two.monTaken)
+    for (let i = 1; i < 32; i++) {
+      const removed = await remove(two.seeded, mon)
+      mon = await undo(two.seeded, removed, await takeAll(two.seeded, mon, removed.dish))
+    }
+    await expectBoth(two.seeded, mon, await undo(two.seeded, two.thu, two.thuTaken))
+  })
+
   test('a put-back never changes an item of the same name on another list', async () => {
     const { seeded, monTaken, thuTaken } = await twoTakeOffs()
     const { t, as } = seeded

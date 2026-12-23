@@ -24,6 +24,7 @@ import {
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import { mealSlotValidator } from './lib/kitchen'
 import {
+  goneMealLine,
   linkRestoredMeal,
   moveMealShares,
   putBackGroceries,
@@ -564,19 +565,23 @@ export const restore = mutation({
       args.previousId && args.previousId !== id && !(await ctx.db.get(args.previousId))
         ? args.previousId
         : undefined
+    // The old row and every gone row its earlier Undos made (APP-2025): this
+    // one takes over their shares, however old the Undo was.
+    const line = previous ? await goneMealLine(ctx, group, previous, args.dish) : []
+    const dish = mealDish(row)
     // Linked first, so groceries put back by this Undo, or by a later one
-    // whose snapshot still names the old row, land on this one (APP-2025).
-    if (previous)
-      await linkRestoredMeal(ctx, group, previous, id, { from: args.dish, to: mealDish(row) })
+    // whose snapshot still names an old row, land on this one.
+    for (const old of line)
+      await linkRestoredMeal(ctx, group, old.mealId, id, { from: old.dish, to: dish })
     if (args.groceries)
       await putBackGroceries(ctx, group, user._id, args.groceries)
-    if (previous)
+    for (const old of line)
       await moveMealShares(
         ctx,
         group,
-        previous,
+        old.mealId,
         id,
-        args.dish !== undefined ? { from: args.dish, to: mealDish(row) } : undefined,
+        old.dish !== undefined ? { from: old.dish, to: dish } : undefined,
       )
     return id
   },
