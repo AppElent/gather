@@ -6,6 +6,7 @@ import {
   seedGroup,
   seedMember,
   testConvex,
+  testConvexWithLimits,
 } from '../test/convexHarness'
 import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
@@ -22,8 +23,8 @@ const THU = '2027-01-07'
 /** The dish Wednesday's meal holds, as its shares record it (APP-2021). */
 const PUTTANESCA = expect.stringMatching(/^recipe:/)
 
-async function seed() {
-  const t = testConvex()
+async function seed({ limits = false }: { limits?: boolean } = {}) {
+  const t = limits ? testConvexWithLimits() : testConvex()
   const ids = await t.run(async (ctx) => {
     const aliceId = await ctx.db.insert('users', {
       clerkId: alice.subject,
@@ -1148,8 +1149,8 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
   }
 
   /** Monday and Thursday both off; Monday's prompt takes all four tins. */
-  async function oneTakeOff() {
-    const seeded = await seed()
+  async function oneTakeOff(limits = false) {
+    const seeded = await seed({ limits })
     await addWeek(seeded)
     const dish = await dishOf(seeded, seeded.mon)
     const mon = await remove(seeded, seeded.mon)
@@ -1525,5 +1526,108 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(theirs?.mealShares).toBeUndefined()
     const [ours] = await chickpeas(seeded)
     expect(ours).toMatchObject({ listId: seeded.list, quantity: 4 })
+  })
+  test('replaying an Undo after its dinner was restored and removed again adds nothing twice', async () => {
+    for (const kind of ['one', 'two'] as const) {
+      const source = kind === 'one' ? await oneTakeOff() : await twoTakeOffs()
+      const { seeded, mon, thu } = source
+      const monTaken = 'taken' in source ? source.taken : source.monTaken
+      const thu2 = await undo(seeded, thu, 'thuTaken' in source ? source.thuTaken : undefined)
+      const mon2 = await undo(seeded, mon, monTaken)
+      // Off again without taking its groceries, then its first Undo again.
+      await remove(seeded, mon2)
+      await expectBoth(seeded, await undo(seeded, mon, monTaken), thu2)
+    }
+  })
+
+  test('a share of a dinner restored while its item was off the grocery lists follows it back', async () => {
+    const { seeded, mon, monTaken, other } = await movedAfterReduction(false)
+    const thu2 = await undo(seeded, await remove(seeded, seeded.thu))
+    const [item] = await rows(seeded.t, other)
+    await seeded.as.mutation(api.tasks.moveToList, {
+      groupSlug: SLUG,
+      taskId: item._id,
+      listId: seeded.list,
+    })
+    await expectBoth(seeded, await undo(seeded, mon, monTaken), thu2)
+  })
+
+  test('a repeat put-back after the item came back to its list adds nothing', async () => {
+    const { seeded, mon, monTaken, other } = await movedAfterReduction(true)
+    await undo(seeded, mon, monTaken)
+    const [item] = await rows(seeded.t, other)
+    await seeded.as.mutation(api.tasks.moveToList, {
+      groupSlug: SLUG,
+      taskId: item._id,
+      listId: seeded.list,
+    })
+    expect(
+      await seeded.as.mutation(api.mealGroceries.putBack, { groupSlug: SLUG, taken: monTaken }),
+    ).toBe(0)
+    const items = await chickpeas(seeded)
+    expect(items.reduce((sum, row) => sum + (row.quantity ?? 0), 0)).toBe(4)
+  })
+
+  test('an old Undo of a dinner restored 32 times stays within limits on a long list', async () => {
+    const { seeded, mon, thu, taken } = await oneTakeOff(true)
+    let snapshot = thu
+    for (let i = 0; i < 32; i++) snapshot = await remove(seeded, await undo(seeded, snapshot))
+    await seeded.t.run(async (ctx) => {
+      const user = (await ctx.db.query('users').first())!._id
+      for (let i = 0; i < 1000; i++)
+        await ctx.db.insert('tasks', {
+          createdBy: user,
+          listId: seeded.list,
+          title: `Bought ${i}`,
+          done: true,
+          order: i,
+        })
+    })
+    const thu2 = await undo(seeded, thu)
+    await expectBoth(seeded, await undo(seeded, mon, taken), thu2)
+  })
+
+  test('putting back 100 items for a dinner restored 32 times stays within limits', async () => {
+    const seeded = await seed({ limits: true })
+    const { t, list, mon, thu, curry } = seeded
+    await t.run(async (ctx) => {
+      const user = (await ctx.db.query('users').first())!._id
+      for (let i = 0; i < 100; i++)
+        await ctx.db.insert('tasks', {
+          createdBy: user,
+          listId: list,
+          title: `Item ${i}`,
+          done: false,
+          order: i,
+          quantity: 2,
+          unit: 'blik',
+          mealMade: true,
+          mealShares: [mon, thu].map((mealId) => ({
+            mealId,
+            dish: mealDish({ recipeId: curry }),
+            quantity: 1,
+            unit: 'blik' as const,
+          })),
+        })
+    })
+    const removed = await remove(seeded, mon)
+    let other = await remove(seeded, thu)
+    const taken = await takeAll(seeded, mon, removed.dish)
+    expect(taken).toHaveLength(100)
+    let thuNow = await undo(seeded, other)
+    for (let i = 1; i < 32; i++) {
+      other = await remove(seeded, thuNow)
+      thuNow = await undo(seeded, other)
+    }
+    const mon2 = await undo(seeded, removed, taken)
+    const items = (await rows(t, list)).filter((row) => row.title.startsWith('Item '))
+    expect(items).toHaveLength(100)
+    expect(
+      items.every(
+        (row) =>
+          row.quantity === 2 &&
+          row.mealShares?.map((share) => share.mealId).sort().join() === [mon2, thuNow].sort().join(),
+      ),
+    ).toBe(true)
   })
 })

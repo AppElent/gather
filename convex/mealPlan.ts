@@ -26,7 +26,7 @@ import { mealSlotValidator } from './lib/kitchen'
 import {
   goneMealLine,
   linkRestoredMeal,
-  moveMealShares,
+  moveSharesOf,
   putBackGroceries,
   takenValidator,
 } from './lib/mealGroceries'
@@ -573,16 +573,10 @@ export const restore = mutation({
     // whose snapshot still names an old row, land on this one.
     for (const old of line)
       await linkRestoredMeal(ctx, group, old.mealId, id, { from: old.dish, to: dish })
+    // Their shares move before the put-back, so it sees which are back.
+    await moveSharesOf(ctx, group, line, id, dish)
     if (args.groceries)
       await putBackGroceries(ctx, group, user._id, args.groceries)
-    for (const old of line)
-      await moveMealShares(
-        ctx,
-        group,
-        old.mealId,
-        id,
-        old.dish !== undefined ? { from: old.dish, to: dish } : undefined,
-      )
     return id
   },
 })
