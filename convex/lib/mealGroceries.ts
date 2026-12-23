@@ -779,9 +779,19 @@ async function currentShare(
     // A dish Undo gave the row in place, after the share was written (APP-2027).
     step.dish = dishAfterUndos(all, step.dish, step.since)
     if (meal) return as(step)
-    const links = all.filter((link) => link.to !== link.from)
-    if (links.length === 0 && step.at >= last.at) last = step
-    for (const link of links)
+    const restores = all.filter((link) => link.to !== link.from)
+    // With its time known, the share went where the row's first restore since
+    // took it, as one on the list moved: a later replay's shortcut to a newer
+    // row skips what happened to it on the way (APP-2027).
+    const after =
+      step.since === undefined
+        ? restores
+        : restores
+            .filter((link) => link._creationTime > step.since!)
+            .sort((a, b) => a._creationTime - b._creationTime)
+            .slice(0, 1)
+    if (after.length === 0 && step.at >= last.at) last = step
+    for (const link of after)
       queue.push({
         mealId: link.to,
         dish:

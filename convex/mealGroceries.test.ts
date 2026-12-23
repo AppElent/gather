@@ -1624,6 +1624,52 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(offer.map((row) => row.title).sort()).toEqual(['Kikkererwten', 'Kokosmelk'])
   })
 
+  for (const order of ['groceries back last', 'groceries back before the row goes'] as const)
+    test(`a replayed restore's shortcut keeps the dish change of the row in between (${order}, APP-2027)`, async () => {
+      const seeded = await seed()
+      await addWeek(seeded)
+      const dish = await dishOf(seeded, seeded.mon)
+      const thu = await remove(seeded, seeded.thu)
+      const mon = await remove(seeded, seeded.mon)
+      const taken = await takeAll(seeded, seeded.mon, dish)
+      const thu2 = await undo(seeded, thu)
+      const chosen = await seeded.as.mutation(api.mealIdeas.choose, {
+        groupSlug: SLUG,
+        date: THU,
+        slot: 'dinner',
+        recipeId: seeded.puttanesca,
+        replaceId: thu2,
+      })
+      await curryShared(seeded, false)
+      await seeded.as.mutation(api.mealIdeas.unchoose, {
+        groupSlug: SLUG,
+        id: chosen.id,
+        chosen: { recipeId: seeded.puttanesca },
+        previous: chosen.previous,
+      })
+      await curryShared(seeded, true)
+      await seeded.as.mutation(api.mealIdeas.choose, {
+        groupSlug: SLUG,
+        date: THU,
+        slot: 'dinner',
+        recipeId: seeded.curry,
+        replaceId: thu2,
+      })
+      let mon2: Id<'plannedDinners'>
+      if (order === 'groceries back last') {
+        await remove(seeded, thu2)
+        await undo(seeded, thu)
+        mon2 = await undo(seeded, mon, taken)
+      } else {
+        mon2 = await undo(seeded, mon, taken)
+        await remove(seeded, thu2)
+        await undo(seeded, thu)
+      }
+      // Thursday's tins became none's on the row in between, then curry was
+      // chosen anew: they are departed, in either order.
+      expect(await mondayOffer(seeded, mon2)).toEqual({ kind: 'remove' })
+    })
+
   test('three dinners on one item, Undo of the second removal before the first', async () => {
     const seeded = await seed()
     const { as, t, list, wed, thu, mon } = seeded
