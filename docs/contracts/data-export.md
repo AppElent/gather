@@ -40,9 +40,10 @@ everything user-owned belongs to a Group or to a person
 - **Undo's links stay out** (APP-2025). `plannedDinnerRestores` and
   `groceryRestores` record which row an Undo put back for which, so a later
   Undo finds it, and `groceryUndos` marks an Undo of taking groceries off
-  that is not used yet. They hold only ids and dish keys, the rows they name
-  go out as themselves, and rows a week old are pruned as new ones are made;
-  they go with the Group.
+  that is not used yet. They hold only ids and dish keys, and the rows they
+  name go out as themselves. An item's links and unused Undos a week old are
+  pruned as new ones are made, a dinner's links stay, and all go with the
+  Group.
 - **Emergency kit** (APP-1625). A Group's items, batches and review lead
   time go out together. Only the caller's membership includes their reminder
   preference. Command receipts, delivery markers, shortage keys and revision

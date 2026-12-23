@@ -1,5 +1,5 @@
 import { mealDish } from '@gather/core/groceries'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import {
   alice,
   carol,
@@ -1683,7 +1683,7 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     const [item] = await chickpeas(s)
     const theirs = await s.t.run(async (ctx) => {
       const other = (await ctx.db.query('groups').collect()).find((group) => group.slug === 'other')!
-      return await ctx.db.insert('groceryUndos', { groupId: other._id, taskId: item._id })
+      return await ctx.db.insert('groceryUndos', { groupId: other._id, taskId: item._id, listId: item.listId })
     })
     await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: item._id, quantity: 5 })
     expect(await s.t.run((ctx) => ctx.db.get(theirs))).not.toBeNull()
@@ -1709,6 +1709,150 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     })
     const links = await s.t.run((ctx) => ctx.db.query('groceryRestores').collect())
     expect(links.some((link) => link.from === foreign)).toBe(false)
+  })
+
+  test('a hand edit on one list leaves the Undo of the line’s row on another list', async () => {
+    const { seeded: s, mon, monTaken, other } = await movedAfterReduction(true)
+    const thu = await remove(s, s.thu)
+    const taken = await takeAll(s, s.thu, thu.dish)
+    await undo(s, mon, monTaken)
+    const [m] = await chickpeas(s)
+    await s.as.mutation(api.tasks.update, {
+      groupSlug: SLUG,
+      taskId: m._id,
+      quantity: 3,
+    })
+    const id = await undo(s, thu, taken)
+    expect(await rows(s.t, other)).toMatchObject([
+      { quantity: 2, mealShares: [{ mealId: id }] },
+    ])
+  })
+
+  test('what a dinner took comes back as its own, taken off again with it, when the rest moved away', async () => {
+    const s = await seed()
+    const add = (
+      quantity: number,
+      meals?: {
+        mealId: Id<'plannedDinners'>
+        quantity: number
+        unit: 'blik'
+      }[],
+    ) =>
+      s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG,
+        listId: s.list,
+        lines: [
+          { title: 'Kikkererwten', quantity, unit: 'blik', topUp: true, meals },
+        ],
+      })
+    await add(3)
+    await add(2, [{ mealId: s.mon, quantity: 2, unit: 'blik' }])
+    const m = await remove(s, s.mon)
+    const taken = await takeAll(s, s.mon, m.dish)
+    const [own] = await chickpeas(s)
+    const listId = await s.t.run(async (ctx) =>
+      ctx.db.insert('taskLists', {
+        groupId: (await ctx.db.get(s.list))!.groupId,
+        name: 'Other',
+        kind: 'groceries',
+        provider: 'local',
+        order: 2,
+      }),
+    )
+    await s.as.mutation(api.tasks.moveToList, {
+      groupSlug: SLUG,
+      taskId: own._id,
+      listId,
+    })
+    const id = await undo(s, m, taken)
+    expect(await chickpeas(s)).toMatchObject([
+      { quantity: 2, mealShares: [{ mealId: id }] },
+    ])
+    const again = await remove(s, id)
+    expect(await takeAll(s, id, again.dish)).toMatchObject([
+      { kind: 'removed', quantity: 2 },
+    ])
+  })
+
+  test('putting back 100 items with 34 set-aside dinners each stays within limits', async () => {
+    const s = await seed({ limits: true })
+    const ids = await s.t.run(async (ctx) => {
+      const groupId = (await ctx.db.get(s.list))!.groupId
+      const meals = []
+      for (let i = 0; i < 34; i++)
+        meals.push(
+          await ctx.db.insert('plannedDinners', {
+            groupId,
+            date: new Date(Date.UTC(2027, 1, 1 + i)).toISOString().slice(0, 10),
+            title: 'Soup',
+            slot: 'dinner',
+          }),
+        )
+      return meals
+    })
+    for (const batch of [ids.slice(0, 17), [...ids.slice(17), s.mon]])
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG,
+        listId: s.list,
+        lines: Array.from({ length: 100 }, (_, i) => ({
+          title: 'Item ' + i,
+          topUp: true,
+          meals: batch.map((mealId) => ({ mealId })),
+        })),
+      })
+    for (const id of ids) await remove(s, id)
+    const mon = await remove(s, s.mon)
+    const taken = await takeAll(s, s.mon, mon.dish)
+    expect(taken).toHaveLength(100)
+    expect(taken[0].kind === 'removed' && taken[0].retiredShares).toHaveLength(
+      34,
+    )
+    await undo(s, mon, taken)
+    expect(await rows(s.t, s.list)).toHaveLength(100)
+  }, 60000)
+
+  test('an item back on its list after eight days still names the dinner Undo put back', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-01T00:00:00Z'))
+      const s = await seed()
+      await addWeek(s)
+      const [item] = await chickpeas(s)
+      const chores = await s.t.run(async (ctx) =>
+        ctx.db.insert('taskLists', {
+          groupId: (await ctx.db.get(s.list))!.groupId,
+          name: 'Chores',
+          provider: 'local',
+          order: 2,
+        }),
+      )
+      const move = (listId: Id<'taskLists'>) =>
+        s.as.mutation(api.tasks.moveToList, {
+          groupSlug: SLUG,
+          taskId: item._id,
+          listId,
+        })
+      await move(chores)
+      const thu = await undo(s, await remove(s, s.thu))
+      vi.setSystemTime(new Date('2026-12-09T00:00:00Z'))
+      await undo(s, await remove(s, s.wed))
+      await move(s.list)
+      const m = await remove(s, s.mon)
+      const offer = await s.as.query(api.mealGroceries.offer, {
+        groupSlug: SLUG,
+        mealId: s.mon,
+        dish: m.dish,
+      })
+      expect(offer[0]?.change).toEqual({
+        kind: 'less',
+        to: { quantity: 2, unit: 'blik' },
+      })
+      expect(
+        (await chickpeas(s))[0].mealShares?.map((x) => x.mealId),
+      ).toContain(thu)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {

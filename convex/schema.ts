@@ -640,9 +640,11 @@ export default defineSchema({
   // A link from each old row to its new one lets a later Undo, whose snapshot
   // still names the old row, find where it lives now, however often it came
   // back in between. Its own tables, because the rows in between are deleted
-  // and their links with them would be. Bookkeeping only: never shown; a
-  // link a week old goes a few at a time as new ones are made, long after
-  // any Undo it could serve.
+  // and their links with them would be. Bookkeeping only: never shown. A
+  // dinner's links stay while the Group does: an item off the grocery lists
+  // for weeks still finds its dinners when it comes back. An item's links go
+  // a week on, a few at a time as new ones are made, long after any Undo
+  // they could serve.
   plannedDinnerRestores: defineTable({
     groupId: v.id('groups'),
     from: v.id('plannedDinners'),
@@ -667,8 +669,9 @@ export default defineSchema({
   // it up too: it is the person's now.
   groceryUndos: defineTable({
     groupId: v.id('groups'),
-    /** The item it took from. */
+    /** The item it took from, and the list it was on: an item is the list's. */
     taskId: v.id('tasks'),
+    listId: v.id('taskLists'),
   })
     .index('by_group', ['groupId'])
     .index('by_task', ['taskId']),

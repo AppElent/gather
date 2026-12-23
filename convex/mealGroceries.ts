@@ -160,7 +160,7 @@ export const takeOff = mutation({
         await ctx.db.delete(task._id)
         taken.push({
           kind: 'removed',
-          undoId: await newGroceryUndo(ctx, group, task._id),
+          undoId: await newGroceryUndo(ctx, group, task),
           taskId: task._id,
           listId: task.listId,
           title: task.title,
@@ -187,7 +187,7 @@ export const takeOff = mutation({
       const after = { ...task, ...patch }
       taken.push({
         kind: 'reduced',
-        undoId: await newGroceryUndo(ctx, group, task._id),
+        undoId: await newGroceryUndo(ctx, group, task),
         taskId: task._id,
         after: { title: task.title, ...itemState(after) },
         before: itemState(task),

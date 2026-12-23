@@ -879,7 +879,7 @@ export async function changeTask(
   const edited = task.mealShares !== undefined && changedByHand
   // No Undo of a meal's prompt puts anything back on it either (APP-2025),
   // also when the prompt left only the person's own amount on it.
-  if (changedByHand) await forgetGroceryUndos(ctx, group._id, taskId)
+  if (changedByHand) await forgetGroceryUndos(ctx, group._id, taskId, task.listId)
   await ctx.db.patch(taskId, {
     ...(edited ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined } : {}),
     ...(category !== undefined ? { category } : {}),

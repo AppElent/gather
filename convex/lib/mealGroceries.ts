@@ -363,15 +363,17 @@ function canonical(value: unknown): string {
 const RESTORE_HOPS = 1000
 
 /**
- * How old Undo's links grow before they may go (APP-2025): far older than
- * any Undo is held. They go a few at a time as new links are made.
+ * How old an item's Undo links and unused Undos grow before they may go
+ * (APP-2025): far older than any Undo is held. They go a few at a time as
+ * new ones are made. A dinner's links stay: shares name its rows for as
+ * long as an item keeps them.
  */
 const RESTORE_LINK_DAYS = 7
 
 /**
  * Records that Undo put planned meal `from` back as `to` (APP-2025), so a
- * snapshot that still names `from` finds `to`. Links older than a week go
- * as new ones come.
+ * snapshot, or a share on an item that was elsewhere, that still names
+ * `from` finds `to`.
  */
 export async function linkRestoredMeal(
   ctx: MutationCtx,
@@ -387,13 +389,12 @@ export async function linkRestoredMeal(
     ...(dish.from !== undefined ? { fromDish: dish.from } : {}),
     toDish: dish.to,
   })
-  await pruneLinks(ctx, group, 'plannedDinnerRestores')
 }
 
 async function pruneLinks(
   ctx: MutationCtx,
   group: Doc<'groups'>,
-  table: 'plannedDinnerRestores' | 'groceryRestores' | 'groceryUndos',
+  table: 'groceryRestores' | 'groceryUndos',
 ) {
   const cutoff = Date.now() - RESTORE_LINK_DAYS * 24 * 60 * 60 * 1000
   const old = await ctx.db
@@ -407,8 +408,12 @@ async function pruneLinks(
  * A new Undo of taking groceries off item `taskId` (APP-2025), for the
  * snapshot `takeOff` answers: putting it back uses it up.
  */
-export async function newGroceryUndo(ctx: MutationCtx, group: Doc<'groups'>, taskId: Id<'tasks'>) {
-  return await ctx.db.insert('groceryUndos', { groupId: group._id, taskId })
+export async function newGroceryUndo(ctx: MutationCtx, group: Doc<'groups'>, task: Doc<'tasks'>) {
+  return await ctx.db.insert('groceryUndos', {
+    groupId: group._id,
+    taskId: task._id,
+    listId: task.listId,
+  })
 }
 
 /** Prunes Undos of taking groceries off a week old, a few at a time. */
@@ -417,14 +422,16 @@ export async function pruneGroceryUndos(ctx: MutationCtx, group: Doc<'groups'>) 
 }
 
 /**
- * Item `taskId` was edited by hand (APP-2025): it is the person's now, so
- * no Undo of taking groceries off it, or off a row it came back in place
- * of, puts anything back on it.
+ * Item `taskId` on `listId` was edited by hand (APP-2025): it is the
+ * person's now, so no Undo of taking groceries off it, or off a row it came
+ * back in place of on that list, puts anything back on it. One taken off
+ * the line's row on another list is that list's.
  */
 export async function forgetGroceryUndos(
   ctx: MutationCtx,
   groupId: Id<'groups'>,
   taskId: Id<'tasks'>,
+  listId: Id<'taskLists'>,
 ) {
   const queue = [taskId]
   const seen = new Set<string>()
@@ -436,7 +443,7 @@ export async function forgetGroceryUndos(
       .query('groceryUndos')
       .withIndex('by_task', (q) => q.eq('taskId', at))
       .collect())
-      if (undo.groupId === groupId) await ctx.db.delete(undo._id)
+      if (undo.groupId === groupId && undo.listId === listId) await ctx.db.delete(undo._id)
     const links = await ctx.db
       .query('groceryRestores')
       .withIndex('by_group_to', (q) => q.eq('groupId', groupId).eq('to', at))
@@ -795,6 +802,16 @@ export async function putBackGroceries(
    * was gone) is wanted again, the rest stay set aside. Only on an item
    * that comes back with a share of its own.
    */
+  /** A dinner row, once per put-back of many items. */
+  const dinners = new Map<string, Promise<Doc<'plannedDinners'> | null>>()
+  const dinner = (id: Id<'plannedDinners'>) => {
+    let found = dinners.get(id)
+    if (!found) {
+      found = ctx.db.get(id)
+      dinners.set(id, found)
+    }
+    return found
+  }
   const setAside = async (live: Shares, given: readonly GroceryMealShare[] | undefined) => {
     const revived: Shares = []
     const retired: Shares = []
@@ -802,7 +819,7 @@ export async function putBackGroceries(
     for (const share of await checkedShares(given)) {
       const same = (each: GroceryMealShare) => each.mealId === share.mealId && each.dish === share.dish
       if (live.some(same) || revived.some(same) || retired.some(same)) continue
-      const meal = await ctx.db.get(share.mealId)
+      const meal = await dinner(share.mealId)
       if (meal && mealDish(meal) === share.dish) revived.push(share)
       else retired.push(share)
     }
@@ -885,7 +902,8 @@ export async function putBackGroceries(
         quantity,
         unit: item.before.unit,
         notes: personalNote(item.before) ?? mealSharesNote(shares),
-        mealMade: item.before.mealMade,
+        // Only what the meals took: theirs, whatever the item it came off was.
+        mealMade: true,
       },
       shares,
     )
