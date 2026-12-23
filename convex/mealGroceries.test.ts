@@ -1313,6 +1313,7 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     const back = items.find((row) => row.mealShares?.some((share) => share.mealId === mon2))
     expect(back).toBeDefined()
     expect(back?.quantity).toBeUndefined()
+    expect(back?.unit).toBeUndefined()
     expect(back?.mealShares?.map((share) => share.mealId)).toEqual([mon2])
   })
 
@@ -1362,6 +1363,127 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     await undo(s, mon, taken)
     expect(await rows(s.t, s.list)).toHaveLength(400)
   }, 60000)
+
+  test('separate Undos of one item in two units bring both back (APP-2026)', async () => {
+    const seeded = await seed()
+    const { as, t, list, mon, thu } = seeded
+    const dish = await dishOf(seeded, mon)
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [
+        {
+          title: 'Tomaten',
+          quantity: 4,
+          unit: 'blik',
+          topUp: true,
+          meals: [mon, thu].map((mealId) => ({ mealId, quantity: 2, unit: 'blik' as const })),
+        },
+        {
+          title: 'Tomaten',
+          quantity: 800,
+          unit: 'g',
+          topUp: true,
+          meals: [mon, thu].map((mealId) => ({ mealId, quantity: 400, unit: 'g' as const })),
+        },
+      ],
+    })
+    const tomatoes = async () => (await rows(t, list)).filter((row) => row.title === 'Tomaten')
+    const monRemoved = await remove(seeded, mon)
+    const thuRemoved = await remove(seeded, thu)
+    const take = async (mealId: Id<'plannedDinners'>, unit: string) => {
+      const offer = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId, dish })
+      return (
+        await as.mutation(api.mealGroceries.takeOff, {
+          groupSlug: SLUG,
+          mealId,
+          dish,
+          items: confirmAll(offer.filter((item) => item.unit === unit)),
+        })
+      ).taken
+    }
+    const monTaken = await take(mon, 'g')
+    const thuTaken = await take(thu, 'blik')
+    expect(await tomatoes()).toHaveLength(0)
+    await undo(seeded, thuRemoved, thuTaken)
+    await undo(seeded, monRemoved, monTaken)
+    const total = (unit: string, items: Awaited<ReturnType<typeof tomatoes>>) =>
+      items.filter((row) => row.unit === unit).reduce((sum, row) => sum + (row.quantity ?? 0), 0)
+    const items = await tomatoes()
+    expect(total('blik', items)).toBe(4)
+    expect(total('g', items)).toBe(800)
+  })
+
+  test('a dinner’s share topped up onto an item that was already there is not put back twice (APP-2026)', async () => {
+    const seeded = await seed()
+    const { t, list } = seeded
+    await addWeek(seeded)
+    const own = await t.run(async (ctx) => {
+      const [first] = (await ctx.db.query('tasks').collect()).filter((row) => row.listId === list)
+      return await ctx.db.insert('tasks', {
+        listId: list,
+        title: 'Kikkererwten',
+        quantity: 1,
+        unit: 'blik',
+        order: 99,
+        done: false,
+        createdBy: first.createdBy,
+      })
+    })
+    const dish = await dishOf(seeded, seeded.mon)
+    const mon = await remove(seeded, seeded.mon)
+    const thu = await remove(seeded, seeded.thu)
+    const taken = await takeAll(seeded, seeded.mon, dish)
+    expect(await chickpeas(seeded)).toHaveLength(1)
+    const thu2 = await undo(seeded, thu)
+    await addFor(seeded, thu2)
+    const topped = await t.run((ctx) => ctx.db.get(own))
+    expect(topped?.mealShares?.map((share) => share.mealId)).toEqual([thu2])
+    const mon2 = await undo(seeded, mon, taken)
+    const items = await chickpeas(seeded)
+    const shares = items.flatMap((row) => row.mealShares ?? []).map((share) => share.mealId)
+    expect(shares.sort()).toEqual([mon2, thu2].sort())
+    expect(items.reduce((sum, row) => sum + (row.quantity ?? 0), 0)).toBe((topped?.quantity ?? 0) + 2)
+  })
+
+  test('a cleared note stays cleared on what a reduction took when its item is gone (APP-2026)', async () => {
+    const seeded = await seed()
+    const { as, t, list, mon, wed, thu } = seeded
+    const dish = await dishOf(seeded, mon)
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [
+        {
+          title: 'Kikkererwten',
+          quantity: 4,
+          unit: 'blik',
+          topUp: true,
+          meals: [
+            { mealId: mon, label: 'Curry · Mon' },
+            { mealId: wed, quantity: 2, unit: 'blik', label: 'Pasta · Wed' },
+            { mealId: thu, quantity: 2, unit: 'blik', label: 'Curry · Thu' },
+          ],
+        },
+      ],
+    })
+    const [row] = await chickpeas(seeded)
+    await t.run((ctx) => ctx.db.patch(row._id, { notes: undefined }))
+    const monRemoved = await remove(seeded, mon)
+    const thuRemoved = await remove(seeded, thu)
+    const taken = await takeAll(seeded, mon, dish)
+    expect(taken[0]?.kind).toBe('reduced')
+    await t.run((ctx) => ctx.db.delete(row._id))
+    const thu2 = await undo(seeded, thuRemoved)
+    await addFor(seeded, thu2)
+    const mon2 = await undo(seeded, monRemoved, taken)
+    const back = (await chickpeas(seeded)).find((each) =>
+      each.mealShares?.some((share) => share.mealId === mon2),
+    )
+    expect(back).toBeDefined()
+    expect(back?.notes ?? '').toBe('')
+    expect(back?.mealShares?.map((share) => share.mealId)).toEqual([mon2])
+  })
 
   test('a share on another item does not keep this one’s from coming back (APP-2026)', async () => {
     const { seeded, mon, thu, taken } = await oneTakeOff()

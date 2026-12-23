@@ -18,6 +18,7 @@ import {
   MEAL_GROCERIES_MAX,
   mealGroceries,
   newGroceryUndo,
+  noteBesideShares,
   pruneGroceryUndos,
   putBackGroceries,
   type removalOf,
@@ -197,7 +198,10 @@ export const takeOff = mutation({
       })
       reduced++
     }
-    if (taken.length > 0) await pruneGroceryUndos(ctx, group)
+    if (taken.length > 0) {
+      await noteBesideShares(ctx, taken)
+      await pruneGroceryUndos(ctx, group)
+    }
     return { removed, reduced, skipped: args.items.length - removed - reduced, taken }
   },
 })
