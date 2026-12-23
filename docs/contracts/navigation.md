@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when adding a nested web route, breadcrumbs, a back link, or a Module's web address.
-version: 2.2.0
+version: 2.3.0
 status: current
 ---
 
@@ -48,7 +48,8 @@ apply as written. Gather binds them:
   somebody into another Group calls `setCurrentGroup` in its click handler and
   links to a page without params (an index surface), because an id means
   nothing in the other Group.
-- The flat shell pages without a trail are Settings, Account and Groups.
+- The flat shell pages without a trail are Settings, Account, Groups and
+  Search.
 - Every Module has one address: `MODULE_ROUTES` in `links.ts` is a
   `Record<ModuleId, …>`, so a Module without one is a type error, and
   `src/lib/modules.routes.test.ts` asserts its route file exists.

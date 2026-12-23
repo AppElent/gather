@@ -70,6 +70,56 @@ export const shell = {
 
   palette: {
     placeholder: 'Jump to…',
+    /** With a Current Group, the field also searches its content (APP-1262). */
+    searchPlaceholder: 'Search or jump to…',
+    results: 'Results',
+    pages: 'Pages',
+    add: 'Add',
+    searching: 'Searching…',
+    noResults: 'No results in this group.',
+    seeAll: 'See all results',
+    /** Said to a screen reader as the list changes. */
+    count: { one: '{count} item', other: '{count} items' },
+  },
+
+  /**
+   * Content search on the web (APP-1262): the phone's Group search, with its
+   * Module, Who and When filters, on `/search`.
+   */
+  search: {
+    title: 'Search',
+    placeholder: 'Search this group',
+    label: 'Search this group',
+    hint: 'Type at least two letters.',
+    noResults: 'Nothing found.',
+    noFilteredResults: 'Nothing found with these filters.',
+    clearFilters: 'Clear filters',
+    count: { one: '{count} result', other: '{count} results' },
+    /** Tasks on linked lists live in Todoist or Notion, not in Gather. */
+    linkedNotSearched: 'Tasks on Todoist and Notion lists are not searched.',
+    filters: {
+      module: 'Module',
+      allModules: 'All modules',
+      who: 'Who',
+      anyone: 'Anyone',
+      when: 'When',
+      anytime: 'Any time',
+      whenValues: {
+        today: 'Today',
+        week: 'This week',
+        month: 'This month',
+        earlier: 'Earlier',
+      },
+    },
+    types: {
+      recipe: 'Recipe',
+      task: 'Task',
+      grocery: 'Grocery item',
+      note: 'Note',
+      tasting: 'Tasting',
+      calendarEvent: 'Event',
+      loyaltyCard: 'Loyalty card',
+    },
   },
 
   groupSwitcher: {
