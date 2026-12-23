@@ -698,17 +698,16 @@ export default defineSchema({
      * theirs, so it never lands on them, also once they are unchecked.
      */
     passOver: v.optional(v.array(v.id('tasks'))),
+    /** Its item's name, as `groceryKey` gives it (APP-2026). Absent on Undos from before. */
+    key: v.optional(v.string()),
     /**
-     * The shares other open items of the same name (`key`, as `groceryKey`
-     * gives it) on its list held once the take-off was done, and those an
-     * Undo put back onto such items since (APP-2026). One they hold at the
-     * Undo that is not here was added since, as the week menu adds one for a
-     * dinner whose share was off the list: that dinner's part is on the list
-     * again, and the Undo leaves it out. Absent on Undos from before.
+     * The meal shares the week menu added to items of that name on its list
+     * since the take-off (APP-2026): that dinner's part is on the list again,
+     * and the Undo leaves it out.
      */
-    beside: v.optional(
-      v.object({ key: v.string(), shares: v.array(groceryMealShareValidator) }),
-    ),
+    readded: v.optional(v.array(groceryMealShareValidator)),
+    /** Of those, the ones another Undo counted as back already: each covers once. */
+    spent: v.optional(v.array(groceryMealShareValidator)),
   })
     .index('by_group', ['groupId'])
     .index('by_task', ['taskId'])

@@ -1527,7 +1527,7 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(total('g')).toBe(800)
   })
 
-  test('a share recorded once is held back once, however many items hold it now (APP-2026)', async () => {
+  test('a share another item held at the take-off holds nothing back (APP-2026)', async () => {
     const seeded = await seed()
     const { t, list } = seeded
     await addWeek(seeded)
@@ -1560,20 +1560,7 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
       items: confirmAll(offer.filter((item) => item.quantity === 4)),
     })
     expect(await chickpeas(seeded)).toHaveLength(1)
-    const thu2 = await undo(seeded, thu)
-    // Thursday's tins come onto the list from elsewhere, as a moved item does.
-    await t.run((ctx) =>
-      ctx.db.insert('tasks', {
-        listId: list,
-        title: 'Kikkererwten',
-        quantity: 2,
-        unit: 'blik',
-        order: 99,
-        done: false,
-        createdBy,
-        mealShares: [{ mealId: thu2, dish: thuDish, quantity: 2, unit: 'blik' }],
-      }),
-    )
+    await undo(seeded, thu)
     await undo(seeded, mon, taken)
     const items = await chickpeas(seeded)
     expect(items.reduce((sum, row) => sum + (row.quantity ?? 0), 0)).toBe(6)
@@ -1786,7 +1773,7 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(await tins(seeded)).toBe(6)
   })
 
-  test('putting back 100 items beside neighbours whose many recorded dinners changed stays within limits (APP-2026)', async () => {
+  test('putting back 100 items beside neighbours with many dinners and a re-added share stays within limits (APP-2026)', async () => {
     const s = await seed({ limits: true })
     const dish = await dishOf(s, s.mon)
     await s.t.run(async (ctx) => {
@@ -1832,18 +1819,168 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(taken).toHaveLength(100)
     const thu2 = await undo(s, thu)
     const thuDish = await dishOf(s, thu2)
+    // The week menu added Thursday's share to each neighbour, beside its many dinners.
+    const share = { mealId: thu2, dish: thuDish, quantity: 2 }
     await s.t.run(async (ctx) => {
       for (const row of await ctx.db
         .query('tasks')
         .withIndex('by_list', (q) => q.eq('listId', s.list))
         .collect())
         if (row.title.startsWith('Item '))
-          await ctx.db.patch(row._id, { quantity: 2, mealShares: [{ mealId: thu2, dish: thuDish, quantity: 2 }] })
+          await ctx.db.patch(row._id, { quantity: 2, mealShares: [...(row.mealShares ?? []), share] })
+      for (const each of await ctx.db.query('groceryUndos').collect())
+        await ctx.db.patch(each._id, { readded: [share] })
     })
     await undo(s, mon, taken)
     const items = (await rows(s.t, s.list)).filter((row) => row.title.startsWith('Item '))
     expect(items).toHaveLength(200)
     expect(items.reduce((sum, row) => sum + (row.quantity ?? 0), 0)).toBe(400)
+  }, 60000)
+
+  test('a top-up on the second of two reduced items stays its own (APP-2026)', async () => {
+    const seeded = await seed()
+    const { t, mon, wed, thu } = seeded
+    const dish = await dishOf(seeded, mon)
+    const [a, b] = await twoRows(seeded, [mon, wed, thu])
+    await t.run((ctx) => ctx.db.patch(a, { quantity: 8 }))
+    const monRemoved = await remove(seeded, mon)
+    const thuRemoved = await remove(seeded, thu)
+    const taken = await takeAll(seeded, mon, dish)
+    expect(taken.map((each) => each.kind)).toEqual(['reduced', 'reduced'])
+    const thu2 = await undo(seeded, thuRemoved)
+    const thuDish = await dishOf(seeded, thu2)
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.get(b))!
+      await ctx.db.patch(b, {
+        quantity: (row.quantity ?? 0) + 2,
+        mealShares: [...(row.mealShares ?? []), { mealId: thu2, dish: thuDish, quantity: 2, unit: 'blik' }],
+      })
+    })
+    await undo(seeded, monRemoved, taken)
+    const items = await chickpeas(seeded)
+    expect(items.find((row) => row._id === a)?.quantity).toBe(8)
+    expect(items.find((row) => row._id === b)?.quantity).toBe(6)
+  })
+
+  test.each([
+    ['Monday', true],
+    ['Thursday', false],
+  ])('one week-menu top-up covers one of two separate Undos, %s first (APP-2026)', async (_, monFirst) => {
+    const seeded = await seed()
+    const { t, mon, thu } = seeded
+    const dish = await dishOf(seeded, mon)
+    const [tue, fri] = await t.run(async (ctx) => {
+      const groupId = (await ctx.db.get(mon))!.groupId
+      const at = (date: string) =>
+        ctx.db.insert('plannedDinners', { groupId, date, slot: 'dinner', recipeId: seeded.curry, title: 'Curry' })
+      return [await at('2027-01-05'), await at('2027-01-08')]
+    })
+    const [a, b] = await twoRows(seeded, [mon, tue, thu, fri])
+    const monRemoved = await remove(seeded, mon)
+    const tueRemoved = await remove(seeded, tue)
+    const thuRemoved = await remove(seeded, thu)
+    const monTaken = await takeRow(seeded, mon, dish, a)
+    const thuTaken = await takeRow(seeded, thu, dish, b)
+    expect(await tins(seeded)).toBe(4)
+    const tue2 = await undo(seeded, tueRemoved)
+    await addFor(seeded, tue2)
+    expect(await tins(seeded)).toBe(6)
+    if (monFirst) {
+      await undo(seeded, monRemoved, monTaken)
+      await undo(seeded, thuRemoved, thuTaken)
+    } else {
+      await undo(seeded, thuRemoved, thuTaken)
+      await undo(seeded, monRemoved, monTaken)
+    }
+    expect(await tins(seeded)).toBe(16)
+  })
+
+  test('two identical items still both come back after their recipe is deleted (APP-2026)', async () => {
+    const seeded = await seed()
+    const { mon, thu } = seeded
+    const dish = await dishOf(seeded, mon)
+    const [a] = await twoRows(seeded, [mon, thu])
+    const monRemoved = await remove(seeded, mon)
+    const thuRemoved = await remove(seeded, thu)
+    const taken = await takeRow(seeded, mon, dish, a)
+    await seeded.as.mutation(api.recipes.remove, { id: seeded.curry })
+    await undo(seeded, thuRemoved)
+    await undo(seeded, monRemoved, taken)
+    expect(await tins(seeded)).toBe(8)
+  })
+
+  test('a re-added share is left out though the item beside it at the take-off is gone (APP-2026)', async () => {
+    const seeded = await seed()
+    const { mon, thu } = seeded
+    const dish = await dishOf(seeded, mon)
+    const [a, b] = await twoRows(seeded, [mon, thu])
+    const monRemoved = await remove(seeded, mon)
+    const thuRemoved = await remove(seeded, thu)
+    const monTaken = await takeRow(seeded, mon, dish, a)
+    await takeRow(seeded, thu, dish, b)
+    const thu2 = await undo(seeded, thuRemoved)
+    await addFor(seeded, thu2)
+    await undo(seeded, monRemoved, monTaken)
+    expect(await tins(seeded)).toBe(4)
+  })
+
+  test('putting back 100 items while 100 other Undos of their names wait stays within limits (APP-2026)', async () => {
+    const s = await seed({ limits: true })
+    const dish = await dishOf(s, s.mon)
+    await s.t.run(async (ctx) => {
+      const createdBy = (await ctx.db.query('users').first())!._id
+      for (let i = 0; i < 200; i++)
+        await ctx.db.insert('tasks', {
+          listId: s.list,
+          title: 'Item ' + (i % 100),
+          order: i,
+          quantity: 4,
+          done: false,
+          createdBy,
+          mealMade: true,
+          mealShares: [
+            { mealId: s.mon, dish, quantity: 2 },
+            { mealId: s.thu, dish, quantity: 2 },
+          ],
+        })
+    })
+    const mon = await remove(s, s.mon)
+    const thu = await remove(s, s.thu)
+    const offer = await s.as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: s.mon, dish })
+    const items = confirmAll(offer)
+    const { taken } = await s.as.mutation(api.mealGroceries.takeOff, {
+      groupSlug: SLUG,
+      mealId: s.mon,
+      dish,
+      items: items.slice(0, 100),
+    })
+    await s.as.mutation(api.mealGroceries.takeOff, { groupSlug: SLUG, mealId: s.mon, dish, items: items.slice(100) })
+    const thu2 = await undo(s, thu)
+    const thuDish = await dishOf(s, thu2)
+    const share = { mealId: thu2, dish: thuDish, quantity: 2 }
+    await s.t.run(async (ctx) => {
+      const createdBy = (await ctx.db.query('users').first())!._id
+      for (let i = 0; i < 100; i++)
+        await ctx.db.insert('tasks', {
+          listId: s.list,
+          title: 'Item ' + i,
+          order: 300 + i,
+          quantity: 2,
+          done: false,
+          createdBy,
+          mealShares: [share],
+        })
+      for (const each of await ctx.db.query('groceryUndos').collect())
+        await ctx.db.patch(each._id, { readded: Array.from({ length: 16 }, () => share) })
+    })
+    const before = new Set((await rows(s.t, s.list)).map((row) => row._id as string))
+    const mon2 = await undo(s, mon, taken)
+    const back = (await rows(s.t, s.list)).filter(
+      (row) => !before.has(row._id) && row.mealShares?.some((each) => each.mealId === mon2),
+    )
+    expect(back).toHaveLength(100)
+    // Thursday's part is on the list again: each comes back with Monday's alone.
+    expect(back.every((row) => row.quantity === 2 && row.mealShares?.length === 1)).toBe(true)
   }, 60000)
 
   test('one top-up counts for one of two reduced items, not both (APP-2026)', async () => {

@@ -52,6 +52,7 @@ import {
   readGroceryLinesWithAi,
 } from './lib/groceryLinesAi'
 import { requireInGroup } from './lib/groupAccess'
+import { recordReaddedShares } from './lib/mealGroceries'
 import { requireIdentity } from './lib/sharing'
 
 const aiReadLineValidator = v.object({
@@ -247,6 +248,8 @@ export const add = mutation({
     let added = 0
     let merged = 0
     let covered = 0
+    /** The meal shares this adds, by item name: Undos of that name leave them out (APP-2026). */
+    const readded: Array<{ title: string; shares: MealShare[] }> = []
     for (const [index, plan] of plans.entries()) {
       if (args.sharesOnly && plan.kind !== 'covered') continue
       const line = lines[index]
@@ -291,6 +294,7 @@ export const add = mutation({
         ...(notes ? { notes } : {}),
       })
       await askAiOnce(ctx, group._id, grocery, taskId)
+      if (meals?.length) readded.push({ title: line.title, shares: meals })
       inserted.set(pendingItemId(index), taskId)
       added++
     }
@@ -311,7 +315,16 @@ export const add = mutation({
         mealShares: meals as MealShare[],
         ...(notes && notes !== task.notes ? { notes } : {}),
       })
+      const had = (task.mealShares ?? []).map((share) => JSON.stringify(share))
+      const more = (meals as MealShare[]).filter((share) => {
+        const at = had.indexOf(JSON.stringify(share))
+        if (at < 0) return true
+        had.splice(at, 1)
+        return false
+      })
+      if (more.length > 0) readded.push({ title: task.title, shares: more })
     }
+    await recordReaddedShares(ctx, group._id, args.listId, readded)
     return { added, merged, covered }
   },
 })
