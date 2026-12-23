@@ -70,3 +70,13 @@ test('another week, loaded and planned, is not a moment', () => {
   expect(setCompleted).not.toHaveBeenCalled()
   expect(result.pop).toBe(false)
 })
+
+test('back to a week another member finished while away is not a moment', () => {
+  const { result, Probe } = probe()
+  const view = mount(<Probe done={false} scope="w/2026-12-21" />)
+  view.rerender(<Probe done={undefined} scope="w/2026-12-28" />)
+  view.rerender(<Probe done={undefined} scope="w/2026-12-21" />)
+  view.rerender(<Probe done={true} scope="w/2026-12-21" />)
+  expect(setCompleted).not.toHaveBeenCalled()
+  expect(result.pop).toBe(false)
+})

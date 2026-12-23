@@ -19,8 +19,12 @@ export function useDoneMoment(done: boolean | undefined, scope: string) {
   const seen = useRef<{ scope: string; done: boolean } | null>(null)
   const [moment, setMoment] = useState<string | null>(null)
   useEffect(() => {
-    // Still loading: nothing to start from yet.
-    if (done === undefined) return
+    // Still loading: nothing to start from yet. Loading another scope drops
+    // the old start, so coming back to it starts again.
+    if (done === undefined) {
+      if (seen.current?.scope !== scope) seen.current = null
+      return
+    }
     const before = seen.current
     seen.current = { scope, done }
     if (!before || before.scope !== scope) {

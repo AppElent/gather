@@ -14,8 +14,12 @@ vi.mock('expo-haptics', () => ({
 
 const { haptics } = await import('./haptics')
 
+// Each test starts a minute after the last, clear of its timestamps.
+let clock = 0
 beforeEach(() => {
   vi.useFakeTimers()
+  clock += 60_000
+  vi.setSystemTime(clock)
   notificationAsync.mockClear()
 })
 afterEach(() => vi.useRealTimers())
@@ -27,7 +31,19 @@ test('a set completed by the save that just played is one success', () => {
 })
 
 test('a set completed on its own plays its success', () => {
-  vi.advanceTimersByTime(5000)
   haptics.setCompleted()
   expect(notificationAsync).toHaveBeenCalledTimes(1)
+})
+
+test('the done moment arriving before the save callback is still one success', () => {
+  haptics.setCompleted()
+  haptics.itemSaved()
+  expect(notificationAsync).toHaveBeenCalledTimes(1)
+})
+
+test('a later save plays its own success', () => {
+  haptics.setCompleted()
+  vi.advanceTimersByTime(5000)
+  haptics.itemSaved()
+  expect(notificationAsync).toHaveBeenCalledTimes(2)
 })

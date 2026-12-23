@@ -24,8 +24,12 @@ function play(run: () => Promise<void>) {
   run().catch(() => {})
 }
 
-/** When the last success played, so a done moment does not buzz twice. */
+/**
+ * When the last success and the last set-completed played: a save and the
+ * done moment it caused are one outcome, in whichever order they arrive.
+ */
 let lastSuccess = 0
+let lastSetCompleted = -Infinity
 /** A done moment within this long of a save is that save's outcome. */
 const SAME_OUTCOME_MS = 1500
 
@@ -46,6 +50,9 @@ export const haptics = {
 
   /** A record was written — a quick add saved, a form submitted. */
   itemSaved() {
+    // The done moment this save caused already played (the query can beat
+    // the mutation's callback).
+    if (Date.now() - lastSetCompleted < SAME_OUTCOME_MS) return
     success()
   },
 
@@ -60,6 +67,7 @@ export const haptics = {
    */
   setCompleted() {
     if (Date.now() - lastSuccess < SAME_OUTCOME_MS) return
+    lastSetCompleted = Date.now()
     success()
   },
 
