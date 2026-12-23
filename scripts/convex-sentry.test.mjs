@@ -40,6 +40,35 @@ it("ignores console output, successful calls, retried conflicts, and malformed r
 	}
 });
 
+it("leaves out a keyed refusal a client received, as the clients do (APP-2100)", () => {
+	const refusal =
+		'Uncaught ConvexError: {"kind":"groups:not-signed-in","message":"Not authenticated"}\n    at groupRefusalError (../../convex/lib/groupAccess.ts:102:0)';
+	for (const caller of ["SyncWorker", "HttpApi", undefined]) {
+		expect(
+			executionErrorEvent({ ...failure, error: refusal, caller }, options),
+		).toBeNull();
+	}
+});
+
+it("still forwards a refusal from a scheduled job or cron, and any other throw", () => {
+	const refusal = 'Uncaught ConvexError: {"kind":"groups:not-signed-in"}';
+	for (const caller of ["Scheduler", "Cron"]) {
+		expect(
+			executionErrorEvent({ ...failure, error: refusal, caller }, options),
+		).not.toBeNull();
+	}
+	const unexpected = executionErrorEvent(
+		{
+			...failure,
+			error: "Uncaught TypeError: Cannot read properties of undefined",
+			identifier: "babies:list",
+			caller: "SyncWorker",
+		},
+		options,
+	);
+	expect(unexpected.tags.func).toBe("babies:list");
+});
+
 it("uses a stable event ID for replayed history and distinct IDs for new executions", () => {
 	expect(executionErrorEvent(failure, options).eventId).toBe(
 		executionErrorEvent({ ...failure }, options).eventId,
