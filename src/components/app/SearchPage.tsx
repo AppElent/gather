@@ -2,7 +2,7 @@ import { moduleById, moduleText } from '@gather/core/modules'
 import { WHEN_VALUES, type WhenFilter } from '@gather/core/search-filters'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import {
   MIN_QUERY,
@@ -14,6 +14,7 @@ import {
   type SearchPageFilters,
 } from '../../lib/groupSearch'
 import { plural, useI18n } from '../../lib/i18n'
+import { linkTo } from '../../lib/links'
 import { inputClass } from '../recipes/fields'
 import { buttonClass } from './buttons'
 import { InsetList, InsetRow } from './InsetList'
@@ -48,13 +49,25 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
   const hasLinked = useHasLinkedLists(current?.slug)
   const ids = { field: useId(), module: useId(), who: useId(), when: useId() }
 
+  // The query this page last wrote to the URL. A URL query that differs from
+  // it came from outside (⌘K's "See all results", Back) and replaces the
+  // field's text; the page's own write coming back leaves newer keys alone.
+  const written = useRef(search.q ?? '')
+  useEffect(() => {
+    const next = search.q ?? ''
+    if (next === written.current) return
+    written.current = next
+    setQ(next)
+  }, [search.q])
+
   // The field writes the URL as it settles, without a history entry per key.
   useEffect(() => {
     const timer = setTimeout(() => {
       const trimmed = q.trim()
-      if (trimmed === (search.q ?? '')) return
+      if (trimmed === written.current) return
+      written.current = trimmed
       navigate({
-        to: '/search',
+        ...linkTo('search'),
         search: (prev: SearchPageSearch) => ({
           ...prev,
           q: trimmed || undefined,
@@ -63,11 +76,11 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
       })
     }, 300)
     return () => clearTimeout(timer)
-  }, [q, search.q, navigate])
+  }, [q, navigate])
 
   const setFilter = (patch: SearchPageFilters) =>
     navigate({
-      to: '/search',
+      ...linkTo('search'),
       search: (prev: SearchPageSearch) => ({ ...prev, ...patch }),
       replace: true,
     })
@@ -217,7 +230,7 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
               <InsetRow
                 key={`${row.type}-${row.id}`}
                 title={row.title}
-                footnote={resultContext(row, messages)}
+                footnote={resultContext(row, messages, locale)}
                 leading={
                   tile ? <ModuleTile group={tile.group} icon={tile.icon} /> : null
                 }

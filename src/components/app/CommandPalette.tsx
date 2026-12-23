@@ -61,7 +61,9 @@ export function CommandPalette({
   onOpenChange: Dispatch<SetStateAction<boolean>>
 }) {
   const [q, setQ] = useState('')
-  const [active, setActive] = useState(0)
+  // The option the arrows chose, by id, so results arriving later do not
+  // move the highlight onto something else.
+  const [activeId, setActiveId] = useState<string | null>(null)
   const navigate = useNavigate()
   const { locale, messages } = useI18n()
   const { palette } = messages.shell
@@ -93,7 +95,15 @@ export function CommandPalette({
 
   // A new query starts at the top of the list.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on q only
-  useEffect(() => setActive(0), [q])
+  useEffect(() => setActiveId(null), [q])
+
+  // The listbox scrolls, so the chosen option is kept in view.
+  useEffect(() => {
+    if (activeId)
+      document
+        .getElementById(`${listId}-${activeId}`)
+        ?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeId, listId])
 
   if (!open) return null
 
@@ -109,7 +119,7 @@ export function CommandPalette({
             id: `result-${result.type}-${result.id}`,
             group: 'results' as const,
             label: result.title,
-            detail: resultContext(result, messages),
+            detail: resultContext(result, messages, locale),
             tile: resultTile(result) ?? undefined,
             link,
           },
@@ -148,7 +158,11 @@ export function CommandPalette({
         }))
     : []
   const options = [...resultOptions, ...pageOptions, ...addOptions]
-  const activeIndex = Math.min(active, Math.max(options.length - 1, 0))
+  // A chosen option that has gone falls back to the first one.
+  const activeIndex = Math.max(
+    options.findIndex((option) => option.id === activeId),
+    0,
+  )
   const optionId = (option: Option) => `${listId}-${option.id}`
 
   const choose = (option: Option) => {
@@ -162,7 +176,10 @@ export function CommandPalette({
       e.preventDefault()
       if (options.length === 0) return
       const step = e.key === 'ArrowDown' ? 1 : -1
-      setActive((activeIndex + step + options.length) % options.length)
+      setActiveId(
+        options[(activeIndex + step + options.length) % options.length]?.id ??
+          null,
+      )
     } else if (e.key === 'Enter') {
       const option = options[activeIndex]
       if (option) {
@@ -209,27 +226,32 @@ export function CommandPalette({
           placeholder={current ? palette.searchPlaceholder : palette.placeholder}
           className={inputClass}
         />
+        {/* Says what the search found; pages and Add are read as you arrow. */}
         <p role="status" aria-live="polite" className="sr-only">
-          {searching
-            ? palette.searching
-            : plural(locale, options.length, palette.count)}
+          {!search.active
+            ? ''
+            : searching
+              ? palette.searching
+              : results.length === 0
+                ? palette.noResults
+                : plural(locale, results.length, palette.count)}
         </p>
+        {search.active && !searching && results.length === 0 ? (
+          <p className="m-0 mt-2 px-3 py-2 text-subhead text-[var(--muted)]">
+            {palette.noResults}
+          </p>
+        ) : null}
+        {searching ? (
+          <p className="m-0 mt-2 px-3 py-2 text-subhead text-[var(--muted)]">
+            {palette.searching}
+          </p>
+        ) : null}
         <div
           id={listId}
           role="listbox"
           aria-label={current ? palette.searchPlaceholder : palette.placeholder}
           className="mt-2 max-h-[60vh] overflow-auto"
         >
-          {search.active && !searching && results.length === 0 ? (
-            <p className="m-0 px-3 py-2 text-subhead text-[var(--muted)]">
-              {palette.noResults}
-            </p>
-          ) : null}
-          {searching && resultOptions.length <= 1 ? (
-            <p className="m-0 px-3 py-2 text-subhead text-[var(--muted)]">
-              {palette.searching}
-            </p>
-          ) : null}
           {sections.map(({ key, title, items }) =>
             items.length === 0 ? null : (
               <div
@@ -256,7 +278,7 @@ export function CommandPalette({
                       aria-selected={selected}
                       tabIndex={-1}
                       onMouseMove={() =>
-                        setActive(options.findIndex((o) => o.id === option.id))
+                        setActiveId(option.id)
                       }
                       onClick={() => choose(option)}
                       className={`flex cursor-pointer items-center gap-3 rounded-[var(--radius-control,0.5rem)] px-3 py-2 ${selected ? 'bg-[var(--surface-2)]' : ''}`}
@@ -280,15 +302,15 @@ export function CommandPalette({
                     </div>
                   )
                 })}
-                {key === 'results' && hasLinked && search.active ? (
-                  <p className="m-0 px-3 pt-1 pb-2 text-footnote text-[var(--muted)]">
-                    {messages.shell.search.linkedNotSearched}
-                  </p>
-                ) : null}
               </div>
             ),
           )}
         </div>
+        {hasLinked && search.active ? (
+          <p className="m-0 px-3 pt-1 pb-2 text-footnote text-[var(--muted)]">
+            {messages.shell.search.linkedNotSearched}
+          </p>
+        ) : null}
       </div>
     </div>
   )

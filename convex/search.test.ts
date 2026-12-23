@@ -176,6 +176,18 @@ describe('Group search tells a grocery item from a task (APP-1262)', () => {
     expect(results.find((r) => r.title === 'Milk the goat')).not.toHaveProperty(
       'listKind',
     )
+
+    // Narrowed on the server, before its 30 rows are taken.
+    const asAlice = t.withIdentity(alice)
+    const ask = (lists: 'groceries' | 'tasks') =>
+      asAlice.query(api.search.group, {
+        groupSlug: 'search-kinds',
+        query: 'milk',
+        accepts: ['task'],
+        lists,
+      })
+    expect((await ask('groceries')).map((r) => r.title)).toEqual(['Oat milk'])
+    expect((await ask('tasks')).map((r) => r.title)).toEqual(['Milk the goat'])
   })
 })
 

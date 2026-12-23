@@ -52,24 +52,28 @@ describe('groupSearch', () => {
   })
 
   test('says what a result is and where it sits', () => {
-    expect(resultContext(grocery, en)).toBe('Grocery item · Shopping')
+    expect(resultContext(grocery, en, 'en')).toBe('Grocery item · Shopping')
     expect(
       resultContext(
         row({ type: 'calendarEvent', calendarName: 'Family', date: '2026-12-24' }),
         en,
+        'en',
       ),
-    ).toBe('Event · Family · 2026-12-24')
-    expect(resultContext(row({ tags: ['soup', 'winter'] }), en)).toBe(
+    ).toBe('Event · Family · Dec 24, 2026')
+    expect(resultContext(row({ tags: ['soup', 'winter'] }), en, 'en')).toBe(
       'Recipe · soup, winter',
     )
-    expect(resultContext(row({ type: 'note', excerpt: 'Buy paint' }), en)).toBe(
+    expect(resultContext(row({ type: 'note', excerpt: 'Buy paint' }), en, 'en')).toBe(
       'Note · Buy paint',
     )
   })
 
   test('asks every web type by default, and one type per Module', () => {
     expect(moduleArgs(undefined).accepts).toContain('loyaltyCard')
-    expect(moduleArgs('groceries')).toEqual({ accepts: ['task'] })
+    expect(moduleArgs('groceries')).toEqual({
+      accepts: ['task'],
+      lists: 'groceries',
+    })
     expect(moduleArgs('beers')).toEqual({ accepts: ['tasting'], kind: 'beer' })
   })
 

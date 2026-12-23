@@ -111,6 +111,26 @@ describe('SearchPage', () => {
     })
   })
 
+  test('the field follows a new query in the URL', () => {
+    const { rerender } = renderInGroup(<SearchPage search={{ q: 'soup' }} />)
+    rerender(<SearchPage search={{ q: 'oats' }} />)
+    expect(screen.getByRole('searchbox')).toHaveValue('oats')
+  })
+
+  test("the page's own URL write coming back keeps newer keys", () => {
+    const { rerender } = renderInGroup(<SearchPage search={{ q: 'soup' }} />)
+    const field = screen.getByRole('searchbox')
+    fireEvent.change(field, { target: { value: 'soup pot' } })
+    act(() => vi.advanceTimersByTime(300))
+    const { search } = navigate.mock.calls.at(-1)?.[0]
+    expect(search({ q: 'soup' })).toEqual({ q: 'soup pot' })
+
+    // More is typed before the router answers with the written query.
+    fireEvent.change(field, { target: { value: 'soup pots' } })
+    rerender(<SearchPage search={{ q: 'soup pot' }} />)
+    expect(field).toHaveValue('soup pots')
+  })
+
   test('below two letters, asks for more', () => {
     show({})
     expect(screen.getByText('Type at least two letters.')).toBeInTheDocument()
@@ -120,11 +140,20 @@ describe('SearchPage', () => {
 
 describe('validateSearchPage', () => {
   test('keeps only values the page understands', () => {
-    expect(
-      validateSearchPage({ q: 'soup', module: 'nope', when: 'week', who: 3 }),
-    ).toEqual({ q: 'soup', when: 'week' })
-    expect(validateSearchPage({ module: 'groceries' })).toEqual({
-      module: 'groceries',
+    // Every key comes back, so the router's merge cannot keep a raw value.
+    const page = validateSearchPage({
+      q: 123,
+      module: 'nope',
+      when: 'week',
+      who: 3,
     })
+    expect(Object.keys(page).sort()).toEqual(['module', 'q', 'when', 'who'])
+    expect(page).toEqual({
+      q: undefined,
+      module: undefined,
+      who: undefined,
+      when: 'week',
+    })
+    expect(validateSearchPage({ module: 'groceries' }).module).toBe('groceries')
   })
 })

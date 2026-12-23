@@ -7,6 +7,7 @@
  * to, so a row wears that Module's tile and the Module filter can narrow it.
  */
 
+import { localMidnight } from '@gather/core/civil-date'
 import type { Messages } from '@gather/core/messages'
 import type {
   ModuleGroup,
@@ -129,19 +130,26 @@ export function resultTile(
 export function resultContext(
   result: SearchResult,
   messages: Pick<Messages, 'shell' | 'modules'>,
+  locale: string,
 ): string {
+  const day = (date: string) =>
+    localMidnight(date).toLocaleDateString(locale, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    })
   const types = messages.shell.search.types
   const parts: string[] = []
   switch (result.type) {
     case 'task':
       parts.push(isGrocery(result) ? types.grocery : types.task)
       if (result.listName) parts.push(result.listName)
-      if (result.dueDate) parts.push(result.dueDate)
+      if (result.dueDate) parts.push(day(result.dueDate))
       break
     case 'calendarEvent':
       parts.push(types.calendarEvent)
       if (result.calendarName) parts.push(result.calendarName)
-      if (result.date) parts.push(result.date)
+      if (result.date) parts.push(day(result.date))
       break
     case 'tasting': {
       const id = resultModule(result)
@@ -172,13 +180,14 @@ export type SearchPageFilters = {
 export function moduleArgs(module: SearchModuleId | undefined): {
   accepts: SearchResultType[]
   kind?: 'cheese' | 'wine' | 'beer'
+  lists?: 'groceries' | 'tasks'
 } {
   switch (module) {
     case undefined:
       return { accepts: [...WEB_RESULT_TYPES] }
     case 'tasks':
     case 'groceries':
-      return { accepts: ['task'] }
+      return { accepts: ['task'], lists: module }
     case 'notes':
       return { accepts: ['note'] }
     case 'recipes':

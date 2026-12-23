@@ -6,15 +6,19 @@ import { isSearchModule } from '../../lib/groupSearch'
 const isWhen = (value: unknown): value is WhenFilter =>
   WHEN_VALUES.some((when) => when === value)
 
-/** Keeps only the values the page understands, so a hand-edited URL still opens. */
+/**
+ * Keeps only the values the page understands, so a hand-edited URL still
+ * opens. Every key is returned, an invalid one as undefined: the router merges
+ * this over the raw search, so a key left out would keep its raw value.
+ */
 export function validateSearchPage(
   search: Record<string, unknown>,
 ): SearchPageSearch {
   return {
-    ...(typeof search.q === 'string' && search.q ? { q: search.q } : {}),
-    ...(isSearchModule(search.module) ? { module: search.module } : {}),
-    ...(typeof search.who === 'string' && search.who ? { who: search.who } : {}),
-    ...(isWhen(search.when) ? { when: search.when } : {}),
+    q: typeof search.q === 'string' && search.q ? search.q : undefined,
+    module: isSearchModule(search.module) ? search.module : undefined,
+    who: typeof search.who === 'string' && search.who ? search.who : undefined,
+    when: isWhen(search.when) ? search.when : undefined,
   }
 }
 

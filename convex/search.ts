@@ -193,6 +193,12 @@ export const group = query({
     ),
     status: v.optional(v.union(v.literal('open'), v.literal('done'))),
     /**
+     * Only grocery lists, or only the others, for the web's Groceries and
+     * Tasks filters (APP-1262): read before the 30 rows are taken, so one
+     * cannot crowd the other out.
+     */
+    lists: v.optional(v.union(v.literal('groceries'), v.literal('tasks'))),
+    /**
      * The reader's civil date and IANA zone, which only `when` uses. Absent,
      * the zone is the Netherlands' and the date is today there.
      */
@@ -326,7 +332,12 @@ export const group = query({
     const recipes = distinct(recentRecipes, recipeMatches)
     const subjects = distinct(recentSubjects, subjectMatches)
 
-    const localLists = taskLists.filter((list) => list.provider === 'local')
+    const localLists = taskLists.filter(
+      (list) =>
+        list.provider === 'local' &&
+        (args.lists === undefined ||
+          (list.kind === 'groceries') === (args.lists === 'groceries')),
+    )
     const [tasksByList, eventsByCalendar] = await Promise.all([
       Promise.all(
         localLists.map(async (list, position) => {

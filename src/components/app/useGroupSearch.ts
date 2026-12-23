@@ -1,6 +1,6 @@
 import { todayIn } from '@gather/core/civil-date'
 import { useQuery } from 'convex/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import {
   inModule,
@@ -24,14 +24,17 @@ function useSettled<T>(value: T, delay: number): T {
 export type GroupSearch = {
   /** False below two characters: nothing is asked. */
   active: boolean
-  /** Undefined while the first answer for this search is on its way. */
+  /**
+   * The rows for exactly this Group, query and filters; undefined while their
+   * answer is on its way. Rows for anything else are never returned, so an
+   * earlier query's or another Group's results cannot be shown or opened.
+   */
   results: SearchResult[] | undefined
 }
 
 /**
  * The Current Group's search for `query` (APP-1262), with the phone's scoping
- * and filters; with no Current Group, nothing. Keeps the last answer on screen while the next one loads, so
- * typing does not flash an empty list.
+ * and filters; with no Current Group, nothing.
  */
 export function useGroupSearch(
   query: string,
@@ -41,18 +44,20 @@ export function useGroupSearch(
   const { current } = useCurrentGroup()
   const groupSlug = current?.slug
   const timeZone = current?.timeZone
-  const settled = useSettled(query.trim(), delay)
+  const typed = query.trim()
+  const settled = useSettled(typed, delay)
   // Outside a Group there is nothing to search.
-  const active = groupSlug !== undefined && settled.length >= MIN_QUERY
-  const { accepts, kind } = moduleArgs(filters.module)
+  const asking = groupSlug !== undefined && settled.length >= MIN_QUERY
+  const { accepts, kind, lists } = moduleArgs(filters.module)
   const rows = useQuery(
     api.search.group,
-    active && groupSlug
+    asking && groupSlug
       ? {
           groupSlug,
           query: settled,
           accepts,
           ...(kind ? { kind } : {}),
+          ...(lists ? { lists } : {}),
           ...(filters.who ? { createdBy: filters.who } : {}),
           ...(filters.when
             ? {
@@ -64,11 +69,12 @@ export function useGroupSearch(
         }
       : 'skip',
   )
-  const last = useRef<SearchResult[] | undefined>(undefined)
-  if (!active) last.current = undefined
-  else if (rows !== undefined) last.current = inModule(rows, filters.module)
+  // Until the field has settled on what is typed now, the rows answer an
+  // earlier query: nothing is current yet.
+  const settledOnTyped = asking && settled === typed
   return {
-    active: active && query.trim().length >= MIN_QUERY,
-    results: last.current,
+    active: groupSlug !== undefined && typed.length >= MIN_QUERY,
+    results:
+      settledOnTyped && rows !== undefined ? inModule(rows, filters.module) : undefined,
   }
 }

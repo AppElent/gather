@@ -1,7 +1,9 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { LocaleProvider } from '../../lib/i18n'
 import { CommandPalette } from './CommandPalette'
-import { renderInGroup } from './testing'
+import { renderInGroup, TEST_GROUP } from './testing'
+import { CurrentGroupContext } from './useCurrentGroup'
 
 /**
  * ⌘K finds the Group's content, jumps to a page and starts adding something
@@ -19,7 +21,10 @@ vi.mock('convex/react', () => ({
     if (args === 'skip') return undefined
     if (name === 'search:group') {
       convex.asked.push(args)
-      return convex.search
+      // Convex answers a new Group's query later; nothing until then.
+      return (args as { groupSlug: string }).groupSlug === 'jansen-household'
+        ? convex.search
+        : undefined
     }
     if (name === 'users:myPins') return ['recipes', 'tasks']
     if (name === 'taskLists:list') return convex.lists
@@ -90,7 +95,8 @@ describe('CommandPalette', () => {
     expect(results).toHaveTextContent('Pea soup')
     expect(results).toHaveTextContent('Grocery item · Shopping')
     expect(results).toHaveTextContent('See all results')
-    expect(screen.getByRole('status')).toHaveTextContent('3 items')
+    // The count is what the search found, not the pages and actions below.
+    expect(screen.getByRole('status')).toHaveTextContent('2 items')
   })
 
   test('asks nothing below two characters, and still jumps to pages', () => {
@@ -138,10 +144,61 @@ describe('CommandPalette', () => {
     convex.lists = [{ provider: 'todoist' }]
     const field = open()
     type(field, 'zzz')
-    expect(screen.getByText('No results in this group.')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'No results in this group.',
+    )
+    expect(screen.getAllByText('No results in this group.')).toHaveLength(2)
     expect(
       screen.getByText('Tasks on Todoist and Notion lists are not searched.'),
     ).toBeInTheDocument()
+  })
+
+  test('the highlight stays on its option when results arrive', () => {
+    convex.search = undefined
+    const { rerender } = renderInGroup(
+      <CommandPalette open onOpenChange={() => {}} />,
+    )
+    const field = screen.getByRole('combobox')
+    type(field, 're')
+    // While searching: See all results, then the Recipes page.
+    fireEvent.keyDown(field, { key: 'ArrowDown' })
+    const chosen = field.getAttribute('aria-activedescendant')
+    expect(chosen).toMatch(/page-/)
+
+    convex.search = [result('r1', 'Pea soup'), result('r2', 'Red curry')]
+    rerender(<CommandPalette open onOpenChange={() => {}} />)
+    expect(field.getAttribute('aria-activedescendant')).toBe(chosen)
+  })
+
+  test('an earlier query never answers for the one typed now', () => {
+    const field = open()
+    type(field, 'soup')
+    fireEvent.change(field, { target: { value: 'milk' } })
+    // Before the field settles, Enter has no soup result to open.
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(navigate).not.toHaveBeenCalledWith(
+      expect.objectContaining({ to: '/recipes/$recipeId' }),
+    )
+    expect(screen.queryByText('Pea soup')).toBeNull()
+  })
+
+  test("another Group never shows the last Group's results", () => {
+    const other = { ...TEST_GROUP, slug: 'other-house', name: 'Other house' }
+    const inGroup = (group: typeof TEST_GROUP) => (
+      <LocaleProvider initialLocale="en">
+        <CurrentGroupContext
+          value={{ current: group, groups: [group], setCurrentGroup: () => {} }}
+        >
+          <CommandPalette open onOpenChange={() => {}} />
+        </CurrentGroupContext>
+      </LocaleProvider>
+    )
+    const { rerender } = render(inGroup(TEST_GROUP))
+    type(screen.getByRole('combobox'), 'soup')
+    expect(screen.getByText('Pea soup')).toBeInTheDocument()
+
+    rerender(inGroup(other))
+    expect(screen.queryByText('Pea soup')).toBeNull()
   })
 
   test('outside a Group it only jumps', () => {
