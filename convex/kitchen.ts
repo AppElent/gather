@@ -143,7 +143,7 @@ export const setGroceryList = mutation({
         .withIndex('by_list_and_done', (q) => q.eq('listId', joins))
         .collect()
       const shared = items.filter((task) => task.mealShares?.length || task.retiredShares?.length)
-      const read = shareReads(ctx, now)
+      const read = shareReads(ctx, now, true)
       const remapped: Pick<Doc<'tasks'>, 'mealShares'>[] = []
       for (const task of shared) {
         const shares = await currentSharesOf(ctx, now, task, read)
