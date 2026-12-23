@@ -2070,6 +2070,65 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(await chickpeas(s)).toMatchObject([{ quantity: 2, mealShares: [{ mealId: mon3 }] }])
   })
 
+  test('an automatic note update during Undo does not undo a later clear', async () => {
+    const s = await seed({ limits: true })
+    await addWeek(s)
+    await s.as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG, listId: s.list,
+      lines: [{ title: 'Kikkererwten', quantity: 2, unit: 'blik', topUp: true,
+        meals: [{ mealId: s.wed, quantity: 2, unit: 'blik', label: 'Pasta · Wed' }] }],
+    })
+    const a = await remove(s, s.mon)
+    const at = await takeAll(s, s.mon, a.dish)
+    const b = await remove(s, s.thu)
+    const bt = await takeAll(s, s.thu, b.dish)
+    const [item] = await chickpeas(s)
+    await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: item._id, notes: null })
+    const c = await remove(s, s.wed)
+    const ct = await takeAll(s, s.wed, c.dish)
+    await undo(s, a, at)
+    await undo(s, b, bt)
+    await undo(s, c, ct)
+    const [back] = await chickpeas(s)
+    expect(back.quantity).toBe(6)
+    expect(back.notes).toBeUndefined()
+  })
+
+  test('taking Monday off again keeps the correction made before Thursday went', async () => {
+    const s = await seed({ limits: true })
+    await addWeek(s)
+    const [item] = await chickpeas(s)
+    const args = { groupSlug: SLUG, taskId: item._id }
+    await s.as.mutation(api.tasks.update, { ...args, category: 'other', notes: 'Organic' })
+    const mon = await remove(s, s.mon)
+    const mt = await takeAll(s, s.mon, mon.dish)
+    await s.as.mutation(api.tasks.update, { ...args, category: 'tins_sauces', notes: 'No salt' })
+    const thu = await remove(s, s.thu)
+    const tt = await takeAll(s, s.thu, thu.dish)
+    const mon2 = await undo(s, mon, mt)
+    const again = await remove(s, mon2)
+    const taken = await takeAll(s, mon2, again.dish)
+    await undo(s, thu, tt)
+    await undo(s, again, taken)
+    expect(await chickpeas(s)).toMatchObject([
+      { quantity: 4, category: 'tins_sauces', notes: 'No salt' },
+    ])
+  })
+
+  test('a moved row still gets its own Undo after returning beside a renamed put-back', async () => {
+    const { seeded: s, mon, monTaken, other } = await movedAfterReduction(true)
+    await undo(s, mon, monTaken)
+    const [m] = await chickpeas(s)
+    await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: m._id, title: 'Beans' })
+    const [th] = await rows(s.t, other)
+    await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId: th._id, listId: s.list })
+    const thu = await remove(s, s.thu)
+    const taken = await takeAll(s, s.thu, thu.dish)
+    expect(taken).toMatchObject([{ kind: 'removed', taskId: th._id, quantity: 2 }])
+    const thu2 = await undo(s, thu, taken)
+    expect(await chickpeas(s)).toMatchObject([{ quantity: 2, mealShares: [{ mealId: thu2 }] }])
+  })
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)
