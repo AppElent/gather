@@ -436,7 +436,7 @@ export async function forgetGroceryUndos(
       .query('groceryUndos')
       .withIndex('by_task', (q) => q.eq('taskId', at))
       .collect())
-      await ctx.db.delete(undo._id)
+      if (undo.groupId === groupId) await ctx.db.delete(undo._id)
     const links = await ctx.db
       .query('groceryRestores')
       .withIndex('by_group_to', (q) => q.eq('groupId', groupId).eq('to', at))

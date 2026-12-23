@@ -1677,6 +1677,18 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(await chickpeas(s)).toEqual([personal])
   })
 
+  test('a hand edit uses up only its own Group’s Undos', async () => {
+    const s = await seed()
+    await addWeek(s)
+    const [item] = await chickpeas(s)
+    const theirs = await s.t.run(async (ctx) => {
+      const other = (await ctx.db.query('groups').collect()).find((group) => group.slug === 'other')!
+      return await ctx.db.insert('groceryUndos', { groupId: other._id, taskId: item._id })
+    })
+    await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: item._id, quantity: 5 })
+    expect(await s.t.run((ctx) => ctx.db.get(theirs))).not.toBeNull()
+  })
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)
