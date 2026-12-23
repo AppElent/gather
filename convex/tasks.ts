@@ -1188,6 +1188,10 @@ export const remove = mutation({
     await deleteSubtasks(ctx, task._id)
     await cancelSend(ctx, task)
     await purgeCompletionsOfTask(ctx, args.taskId)
+    // Deleted by hand, it stays gone: no Undo of a meal's prompt brings it
+    // back (APP-2025).
+    const list = await ctx.db.get(task.listId)
+    if (list) await forgetGroceryUndos(ctx, list.groupId, task._id, task.listId)
     await ctx.db.delete(args.taskId)
   },
 })

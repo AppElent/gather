@@ -1869,6 +1869,17 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(after.notes).not.toBe('Biologisch')
   })
 
+  test('Undo leaves an item the person deleted after the reduction gone', async () => {
+    const s = await seed()
+    await addWeek(s)
+    const mon = await remove(s, s.mon)
+    const taken = await takeAll(s, s.mon, mon.dish)
+    const [item] = await chickpeas(s)
+    await s.as.mutation(api.tasks.remove, { groupSlug: SLUG, taskId: item._id })
+    await undo(s, mon, taken)
+    expect(await chickpeas(s)).toEqual([])
+  })
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)
