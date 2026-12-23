@@ -1,6 +1,6 @@
 # Meal planner: the week reads at a glance: final (APP-1260)
 
-Built straight from the issue. No design card was needed, because no choice in it was both open and hard to change. Screenshots of the build are in [`week-glance/`](week-glance/). They were taken on 24 Dec 2026 against the local Sample household.
+Built straight from the issue. No design card was needed, because no choice in it was both open and hard to change. Screenshots of the build are on the [`pr-assets/app-1260`](https://github.com/AppElent/gather/tree/pr-assets/app-1260/app-1260) branch. They were taken on 24 Dec 2026 against the local Sample household.
 
 ## Decisions
 
