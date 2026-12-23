@@ -644,7 +644,8 @@ export default defineSchema({
   // dinner's links stay while the Group does: an item off the grocery lists
   // for weeks still finds its dinners when it comes back. An item's links go
   // a week on, a few at a time as new ones are made, long after any Undo
-  // they could serve.
+  // they could serve. A link from a row to itself records that Undo gave it
+  // another dish in place (APP-2027): a swap undone after its Recipe went.
   plannedDinnerRestores: defineTable({
     groupId: v.id('groups'),
     from: v.id('plannedDinners'),

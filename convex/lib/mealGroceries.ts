@@ -424,6 +424,34 @@ export async function linkRestoredMeal(
   })
 }
 
+/**
+ * Records that Undo gave planned meal `mealId` another dish in place
+ * (APP-2027): a swap undone after the old dish's Recipe went. A share of
+ * `from` on an item that was off the lists then, or in an Undo's snapshot,
+ * takes `to` when it comes back, as one on the lists did.
+ */
+export async function linkUndoneDish(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  mealId: Id<'plannedDinners'>,
+  dish: { from: string; to: string },
+) {
+  await linkRestoredMeal(ctx, group, mealId, mealId, dish)
+}
+
+/**
+ * The dish a share of `dish` names after the dish changes Undo made to its
+ * own row (`linkUndoneDish`), in the order they were made.
+ */
+function dishAfterUndos(links: readonly Doc<'plannedDinnerRestores'>[], dish: string | undefined) {
+  let now = dish
+  const own = links
+    .filter((link) => link.to === link.from)
+    .sort((a, b) => a._creationTime - b._creationTime)
+  for (const link of own) if (link.fromDish !== undefined && now === link.fromDish) now = link.toDish
+  return now
+}
+
 async function pruneLinks(
   ctx: MutationCtx,
   group: Doc<'groups'>,
@@ -702,8 +730,16 @@ async function currentShare(
     if (seen.has(step.mealId)) continue
     seen.add(step.mealId)
     const meal = await dinner(step.mealId)
-    if (meal) return meal.groupId === group._id ? as(step) : null
-    const links = await linksFrom(step.mealId as Id<'plannedDinners'>)
+    const all = await linksFrom(step.mealId as Id<'plannedDinners'>)
+    const dish = dishAfterUndos(all, step.dish)
+    if (meal) {
+      if (meal.groupId !== group._id) return null
+      // Only a dish its Undos led to the one it holds: a share of a dish it
+      // swapped away from since stays departed.
+      return as(dish === mealDish(meal) ? { ...step, dish } : step)
+    }
+    step.dish = dish
+    const links = all.filter((link) => link.to !== link.from)
     if (links.length === 0 && step.at >= last.at) last = step
     for (const link of links)
       queue.push({
@@ -789,12 +825,13 @@ export async function goneMealLine(
     if (seen.has(at.mealId)) continue
     seen.add(at.mealId)
     if (await ctx.db.get(at.mealId)) continue
-    line.push(at)
-    const links = await ctx.db
+    const all = await ctx.db
       .query('plannedDinnerRestores')
       .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', at.mealId))
       .collect()
-    for (const link of links)
+    line.push(at)
+    at.dish = dishAfterUndos(all, at.dish)
+    for (const link of all.filter((each) => each.to !== each.from))
       queue.push({
         mealId: link.to,
         dish: link.fromDish !== undefined && at.dish === link.fromDish ? link.toDish : at.dish,

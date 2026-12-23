@@ -52,6 +52,7 @@ import {
 } from './lib/groupAccess'
 import { mealSlotValidator } from './lib/kitchen'
 import {
+  linkUndoneDish,
   moveMealShares,
   putBackGroceries,
   retireHiddenShares,
@@ -511,7 +512,12 @@ export const unchoose = mutation({
     // one it holds now, so taking it off still offers them (APP-2023).
     const from = mealDish(args.previous)
     const to = mealDish(back)
-    if (from !== to) await moveMealShares(ctx, group, meal._id, meal._id, { from, to })
+    if (from !== to) {
+      await moveMealShares(ctx, group, meal._id, meal._id, { from, to })
+      // Shares off the lists now, or in an Undo's snapshot, take it when they
+      // come back (APP-2027).
+      await linkUndoneDish(ctx, group, meal._id, { from, to })
+    }
     // The old dish's set-aside shares are wanted again, and the chosen dish's
     // unseen ones are set aside (APP-2024).
     await reviveShares(ctx, group, meal._id, to)
