@@ -32,6 +32,9 @@ import {
 /** At most this many items are offered, or taken off at once. */
 export const MEAL_GROCERIES_MAX = 100
 
+/** A put-back reads at most this many recent dinner links at once (APP-2025). */
+const RECENT_LINKS = 1000
+
 /** The Group's grocery lists Gather writes to. */
 export async function groceryLists(ctx: QueryCtx, group: Doc<'groups'>) {
   const lists = await ctx.db
@@ -470,8 +473,6 @@ export async function forgetGroceryUndos(
     const at = queue.shift()!
     if (seen.has(at)) continue
     seen.add(at)
-    // A row still there that it came back in place of is a row of its own.
-    if (at !== taskId && (await ctx.db.get(at))) continue
     for (const undo of await ctx.db
       .query('groceryUndos')
       .withIndex('by_task', (q) => q.eq('taskId', at))
@@ -496,8 +497,9 @@ export async function forgetGroceryUndos(
 
 /**
  * After `currentSharesOf` (APP-2025): a share of a dinner that holds
- * another dish by now (a swap, or its Undo, while the item was elsewhere)
- * is set aside as the swap would have set it aside (APP-2024).
+ * another dish by now (a swap, or its Undo, while the item was elsewhere),
+ * or that was removed by now, is set aside as the swap or the removal
+ * would have set it aside (APP-2024).
  */
 export async function retireSwappedShares(
   ctx: MutationCtx,
@@ -508,9 +510,11 @@ export async function retireSwappedShares(
   const swapped = new Map<string, { mealId: Id<'plannedDinners'>; dish: string }>()
   for (const share of task?.mealShares ?? []) {
     if (share.dish === undefined) continue
-    const meal = await ctx.db.get(share.mealId as Id<'plannedDinners'>)
-    if (meal && meal.groupId === group._id && mealDish(meal) !== share.dish)
-      swapped.set(`${share.mealId}|${share.dish}`, { mealId: meal._id, dish: share.dish })
+    const mealId = share.mealId as Id<'plannedDinners'>
+    const meal = await ctx.db.get(mealId)
+    // Removed while it was elsewhere too, as its removal would have.
+    if (!meal || (meal.groupId === group._id && mealDish(meal) !== share.dish))
+      swapped.set(`${share.mealId}|${share.dish}`, { mealId, dish: share.dish })
   }
   for (const { mealId, dish } of swapped.values()) await retireHiddenShares(ctx, group, mealId, dish)
 }
@@ -565,6 +569,12 @@ async function currentShare(
   /** How to read a dinner row: a put-back reads each once. */
   dinner: (id: Id<'plannedDinners'>) => Promise<Doc<'plannedDinners'> | null> = (id) =>
     ctx.db.get(id),
+  /** How to read the links from a dinner row: a put-back reads them at once. */
+  linksFrom: (id: Id<'plannedDinners'>) => Promise<Doc<'plannedDinnerRestores'>[]> = (id) =>
+    ctx.db
+      .query('plannedDinnerRestores')
+      .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', id))
+      .collect(),
 ): Promise<GroceryMealShare | null> {
   type Step = { mealId: Id<'plannedDinners'>; dish?: string; at: number }
   const as = (step: Step) => ({
@@ -583,10 +593,7 @@ async function currentShare(
     seen.add(step.mealId)
     const meal = await dinner(step.mealId)
     if (meal) return meal.groupId === group._id ? as(step) : null
-    const links = await ctx.db
-      .query('plannedDinnerRestores')
-      .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', step.mealId))
-      .collect()
+    const links = await linksFrom(step.mealId as Id<'plannedDinners'>)
     if (links.length === 0 && step.at >= last.at) last = step
     for (const link of links)
       queue.push({
@@ -727,13 +734,37 @@ export async function putBackGroceries(
     return found
   }
   /** `currentShare`, once per meal and dish in a put-back of many items. */
+  // A dinner's links made since the first of these Undos, read at once: a
+  // share each names is one its dinner had then, or a restore before it
+  // moved it on, so only links since can lead anywhere. Too many to read
+  // at once, each is read when asked for.
+  const since = taken.every((item) => item.undoId !== undefined)
+    ? Math.min(
+        ...(await Promise.all(taken.map((item) => ctx.db.get(item.undoId!)))).map(
+          (undo) => undo?._creationTime ?? Number.POSITIVE_INFINITY,
+        ),
+      )
+    : undefined
+  const recent =
+    since !== undefined && Number.isFinite(since)
+      ? await ctx.db
+          .query('plannedDinnerRestores')
+          .withIndex('by_group', (q) => q.eq('groupId', group._id).gte('_creationTime', since))
+          .take(RECENT_LINKS + 1)
+      : null
+  const byFrom = new Map<string, Doc<'plannedDinnerRestores'>[]>()
+  for (const link of recent ?? []) byFrom.set(link.from, [...(byFrom.get(link.from) ?? []), link])
+  const linksFrom =
+    recent && recent.length <= RECENT_LINKS
+      ? async (id: Id<'plannedDinners'>) => byFrom.get(id) ?? []
+      : undefined
   const resolved = new Map<string, Promise<GroceryMealShare | null>>()
   const resolve = async (share: GroceryMealShare) => {
     const key = `${share.mealId}|${share.dish ?? ''}`
     let found = resolved.get(key)
     if (!found) {
       const { quantity, unit, label, ...meal } = share
-      found = currentShare(ctx, group, meal, dinner)
+      found = currentShare(ctx, group, meal, dinner, linksFrom)
       resolved.set(key, found)
     }
     const now = await found
