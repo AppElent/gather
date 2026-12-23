@@ -668,8 +668,9 @@ export default defineSchema({
       v.object({
         category: v.optional(groceryAisleValidator),
         notes: v.optional(v.string()),
-        /** When the row they came from had them set, as its Undo's `setAt`. */
-        at: v.optional(v.number()),
+        /** When the row they came from had each set: its Undo's `aisleAt` and `noteAt`. */
+        aisleAt: v.optional(v.number()),
+        noteAt: v.optional(v.number()),
       }),
     ),
   })
@@ -686,11 +687,12 @@ export default defineSchema({
     taskId: v.id('tasks'),
     listId: v.id('taskLists'),
     /**
-     * When the item's aisle and note were set, as near as is known: a put-back
-     * left as it made them has its snapshot's time, any other item now. Of two
-     * Undos of one item, the later one's are its latest.
+     * When the item's aisle, and its note, were set, as near as is known: on
+     * a put-back that still has the one it was given, that one's time; absent,
+     * this Undo's own. Of two Undos of one item, the later one's is its latest.
      */
-    setAt: v.optional(v.number()),
+    aisleAt: v.optional(v.number()),
+    noteAt: v.optional(v.number()),
   })
     .index('by_group', ['groupId'])
     .index('by_task', ['taskId']),

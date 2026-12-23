@@ -414,29 +414,31 @@ export async function newGroceryUndo(ctx: MutationCtx, group: Doc<'groups'>, tas
     groupId: group._id,
     taskId: task._id,
     listId: task.listId,
-    setAt: made && keepsMade(task, made) ? (made.at ?? 0) : Date.now(),
+    ...(made && task.category === made.category ? { aisleAt: made.aisleAt ?? 0 } : {}),
+    ...(made && keepsMadeNote(task, made) ? { noteAt: made.noteAt ?? 0 } : {}),
   })
+}
+
+/** When the item an Undo is of had its aisle and note set (APP-2025). */
+function setTimes(undo: Doc<'groceryUndos'>) {
+  return {
+    aisleAt: undo.aisleAt ?? undo._creationTime,
+    noteAt: undo.noteAt ?? undo._creationTime,
+  }
 }
 
 type Made = NonNullable<Doc<'groceryRestores'>['made']>
 
-/** The aisle and note a put-back gave `task` when it made it, the latest if several did. */
+/** The aisle and note Undo gave `task`, when a put-back made it: the same on each of its links. */
 async function madeOf(ctx: QueryCtx, group: Doc<'groups'>, task: Doc<'tasks'>) {
   const links = await ctx.db
     .query('groceryRestores')
     .withIndex('by_group_to', (q) => q.eq('groupId', group._id).eq('to', task._id))
     .collect()
-  let made: Made | undefined
-  for (const link of links)
-    if (link.made && (made === undefined || (link.made.at ?? 0) > (made.at ?? 0))) made = link.made
-  return made
+  return links.find((link) => link.made)?.made
 }
 
-/** `task` still has the aisle and note a put-back gave it, or the meals' note since. */
-function keepsMade(task: Doc<'tasks'>, made: Made) {
-  return task.category === made.category && keepsMadeNote(task, made)
-}
-
+/** `task` still has the note Undo gave it, or the meals' note since. */
 function keepsMadeNote(task: Doc<'tasks'>, made: Made) {
   return (task.notes ?? '') === (made.notes ?? '') || task.notes === mealSharesNote(task.mealShares)
 }
@@ -589,8 +591,10 @@ async function currentShare(
  * else the one an Undo put back in its place, through as many as it took.
  * A row of its line on another list, or no grocery list at all, is not it:
  * the person moved it, and it is theirs there. Answers the first row that
- * is, the shares every such row holds (what is back already), and the gone
- * rows passed, so an item put back in their place is linked from each.
+ * is, the shares every such row holds (what is back already), and the rows
+ * passed, gone or moved, so an item put back in their place is linked from
+ * each. A link the row taken from got before it was taken from (`since`)
+ * leads to an item put back beside it, not in its place: not followed.
  */
 async function currentItem(
   ctx: QueryCtx,
@@ -598,6 +602,7 @@ async function currentItem(
   lists: ReadonlySet<string>,
   taskId: Id<'tasks'>,
   listId: Id<'taskLists'>,
+  since?: number,
 ): Promise<{ task: Doc<'tasks'> | null; held: GroceryMealShare[]; passed: Id<'tasks'>[] }> {
   const queue = [taskId]
   const passed: Id<'tasks'>[] = []
@@ -616,16 +621,16 @@ async function currentItem(
     // A row another Undo put back and the person checked off was bought:
     // what it holds is back, and an item put back in its place goes next
     // to it. The row taken from, checked, is still it.
-    // A live row elsewhere is not linked from: it stays the person's, and a
-    // later Undo of its own finds it, not this item.
+    // A checked row beside it was bought: not linked from.
     if (here && (!task.done || at === taskId)) found ??= task
-    else if (!task) passed.push(at)
+    else if (!here) passed.push(at)
     if (here) held.push(...(task.mealShares ?? []))
     const links = await ctx.db
       .query('groceryRestores')
       .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', at))
       .collect()
-    queue.push(...links.map((link) => link.to))
+    for (const link of links)
+      if (at !== taskId || since === undefined || link._creationTime > since) queue.push(link.to)
   }
   return { task: found, held, passed }
 }
@@ -751,7 +756,7 @@ export async function putBackGroceries(
       notes?: string
       mealMade?: boolean
       /** When the row taken from had its aisle and note set: its Undo's. */
-      setAt?: number
+      times?: { aisleAt: number; noteAt: number }
     },
     shares: Shares,
     /** Shares set aside on what was taken that stay set aside (APP-2024). */
@@ -779,7 +784,7 @@ export async function putBackGroceries(
       ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
       ...(retired.length > 0 ? { retiredShares: retired } : {}),
     })
-    const made = { category: item.category, notes: item.notes, at: item.setAt }
+    const made = { category: item.category, notes: item.notes, ...item.times }
     for (const row of from)
       await ctx.db.insert('groceryRestores', { groupId: group._id, from: row, to: id, made })
     // A link to a gone row this one replaces points here instead, so a line
@@ -823,7 +828,7 @@ export async function putBackGroceries(
      * than those a put-back gave `task`, each replaces one the person left.
      */
     taken?: {
-      setAt?: number
+      times?: { aisleAt: number; noteAt: number }
       category?: Doc<'tasks'>['category']
       notes?: string
       mealShares?: readonly GroceryMealShare[]
@@ -863,29 +868,41 @@ export async function putBackGroceries(
     // one they wrote on what was taken comes back with it.
     // Empty where its meals would write one, the person cleared it.
     const ownNote = (task.notes ?? '') !== (mealSharesNote(task.mealShares) ?? '')
-    const made = taken?.setAt !== undefined ? await madeOf(ctx, group, task) : undefined
-    const latest = made && taken && (taken.setAt ?? 0) > (made.at ?? 0) ? taken : undefined
-    const lastNote = latest && made && keepsMadeNote(task, made)
+    // Put back from a snapshot (made): the later of its snapshot and this
+    // one has the row's last aisle, and note, unless the person changed it.
+    const made = await madeOf(ctx, group, task)
+    const times = taken?.times
+    const newerAisle = !!made && !!times && times.aisleAt >= (made.aisleAt ?? 0)
+    const newerNote = !!made && !!times && times.noteAt >= (made.noteAt ?? 0)
+    const lastAisle = newerAisle && task.category === made?.category
+    const lastNote = newerNote && !!made && keepsMadeNote(task, made)
     // The row's last note: the person's, cleared, or the meals'.
     const lastOwn =
-      lastNote && (latest.notes ?? '') !== (mealSharesNote(latest.mealShares) ?? '')
+      lastNote && (taken?.notes ?? '') !== (mealSharesNote(taken?.mealShares) ?? '')
     const notes = lastNote
       ? lastOwn
-        ? latest.notes
+        ? taken?.notes
         : mealSharesNote(mealShares)
       : ownNote
         ? task.notes
-        : (personal ?? mealSharesNote(mealShares))
-    const lastAisle = latest && made && task.category === made.category
-    const category = lastAisle ? latest.category : task.category
-    // What the item has now is as the latest snapshot made it.
-    if (latest)
+        : // An older snapshot's note is not the row's last.
+          ((made && !newerNote ? undefined : personal) ?? mealSharesNote(mealShares))
+    const category = lastAisle ? taken?.category : task.category
+    // Each of its aisle and note this snapshot gave it is as Undo made it,
+    // as of then; one the person changed stays theirs.
+    if (made && times && (lastAisle || lastNote)) {
+      const now = {
+        category: lastAisle ? category : made.category,
+        notes: lastNote ? notes : made.notes,
+        aisleAt: lastAisle ? times.aisleAt : made.aisleAt,
+        noteAt: lastNote ? times.noteAt : made.noteAt,
+      }
       for (const link of await ctx.db
         .query('groceryRestores')
         .withIndex('by_group_to', (q) => q.eq('groupId', group._id).eq('to', task._id))
         .collect())
-        if (link.made)
-          await ctx.db.patch(link._id, { made: { category, notes, at: latest.setAt } })
+        if (link.made) await ctx.db.patch(link._id, { made: now })
+    }
     await ctx.db.patch(task._id, {
       ...(lastAisle ? { category } : {}),
       ...(sum ? { quantity: sum.quantity, unit: sum.unit } : {}),
@@ -926,11 +943,13 @@ export async function putBackGroceries(
   for (const item of taken) {
     // An Undo puts back once: sent again, or after the item was edited by
     // hand, it puts nothing back.
-    let setAt: number | undefined
+    let times: { aisleAt: number; noteAt: number } | undefined
+    let since: number | undefined
     if (item.undoId !== undefined) {
       const undo = await ctx.db.get(item.undoId)
       if (!undo || undo.groupId !== group._id) continue
-      setAt = undo.setAt
+      times = setTimes(undo)
+      since = undo._creationTime
       await ctx.db.delete(undo._id)
     }
     if (item.kind === 'removed') {
@@ -938,13 +957,13 @@ export async function putBackGroceries(
       const { revived, retired } = await setAside(live, item.retiredShares)
       const shares = [...live, ...revived]
       const { task: target, held, passed } = item.taskId
-        ? await currentItem(ctx, group, lists, item.taskId, item.listId)
+        ? await currentItem(ctx, group, lists, item.taskId, item.listId, since)
         : { task: null, held: [], passed: [] }
       if (target) {
         const quantity = amount(item.quantity)
         if (!sameItem(target, item.title) || quantity === false) continue
         const added = { quantity, unit: item.unit }
-        const latest = { setAt, category: item.category, notes: item.notes, mealShares: item.mealShares }
+        const latest = { times, category: item.category, notes: item.notes, mealShares: item.mealShares }
         if (
           await addTo(
             target,
@@ -963,7 +982,7 @@ export async function putBackGroceries(
       // A note the meals wrote names a share that is wanted again too.
       const notes =
         revived.length > 0 && !personalNote(item) ? mealSharesNote(shares) : item.notes
-      if (await create(passed, { ...item, notes, setAt }, shares, retired)) back++
+      if (await create(passed, { ...item, notes, times }, shares, retired)) back++
       continue
     }
     const before = amount(item.before.quantity)
@@ -985,6 +1004,7 @@ export async function putBackGroceries(
       lists,
       item.taskId,
       item.listId,
+      since,
     )
     if (target) {
       if (!sameItem(target, item.after.title)) continue
@@ -1001,7 +1021,7 @@ export async function putBackGroceries(
           target._id === item.taskId ? undefined : personalNote(item.before),
           [],
           {
-            setAt,
+            times,
             category: item.category,
             notes: item.before.notes,
             mealShares: item.before.mealShares,
@@ -1024,7 +1044,7 @@ export async function putBackGroceries(
         quantity,
         unit: item.before.unit,
         notes: personalNote(item.before) ?? mealSharesNote(shares),
-        setAt,
+        times,
         // Only what the meals took: theirs, whatever the item it came off was.
         mealMade: true,
       },

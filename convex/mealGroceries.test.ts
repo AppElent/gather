@@ -2162,6 +2162,174 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     })
   }
 
+  for (const field of ['notes', 'category'] as const) {
+    test('a ' + field + ' change on the recreated row outlasts two later Undos', async () => {
+      const s = await seed({ limits: true })
+      await addWeek(s)
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG,
+        listId: s.list,
+        lines: [
+          {
+            title: 'Kikkererwten',
+            quantity: 2,
+            unit: 'blik',
+            topUp: true,
+            meals: [{ mealId: s.wed, quantity: 2, unit: 'blik', label: 'Pasta · Wed' }],
+          },
+        ],
+      })
+      const a = await remove(s, s.mon)
+      const at = await takeAll(s, s.mon, a.dish)
+      const b = await remove(s, s.thu)
+      const bt = await takeAll(s, s.thu, b.dish)
+      const c = await remove(s, s.wed)
+      const ct = await takeAll(s, s.wed, c.dish)
+      await undo(s, a, at)
+      const [item] = await chickpeas(s)
+      const change = field === 'notes' ? { notes: 'Mine' } : { category: 'other' as const }
+      await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: item._id, ...change })
+      await undo(s, b, bt)
+      await undo(s, c, ct)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 6, ...change }])
+    })
+  }
+
+  test('an edit after the first Undo survives both remaining Undos', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const s = await seed()
+      await addWeek(s)
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 2, unit: 'blik', topUp: true,
+          meals: [{ mealId: s.wed, quantity: 2, unit: 'blik', label: 'Pasta · Wed' }] }],
+      })
+      const snapshots: Array<{
+        meal: Awaited<ReturnType<typeof remove>>
+        taken: Awaited<ReturnType<typeof takeAll>>
+      }> = []
+      for (const id of [s.mon, s.thu, s.wed]) {
+        vi.setSystemTime(Date.now() + 1000)
+        const meal = await remove(s, id)
+        snapshots.push({ meal, taken: await takeAll(s, id, meal.dish) })
+      }
+      const restore = (i: number) => undo(s, snapshots[i].meal, snapshots[i].taken)
+      await restore(0)
+      const [item] = await chickpeas(s)
+      const edit = { notes: 'No salt', category: 'other' as const }
+      await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: item._id, ...edit })
+      await restore(1)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 4, ...edit }])
+      await restore(2)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 6, ...edit }])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('editing only the aisle after Undo does not roll back a newer note', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const s = await seed()
+      await addWeek(s)
+      const update = async (notes: string) => s.as.mutation(api.tasks.update, {
+        groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id, notes, category: 'other',
+      })
+      await update('Organic')
+      const mon = await remove(s, s.mon)
+      const mt = await takeAll(s, s.mon, mon.dish)
+      vi.setSystemTime(Date.now() + 1000)
+      await update('No salt')
+      const thu = await remove(s, s.thu)
+      const tt = await takeAll(s, s.thu, thu.dish)
+      const mon2 = await undo(s, mon, mt)
+      await s.as.mutation(api.tasks.update, {
+        groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id, category: 'tins_sauces',
+      })
+      vi.setSystemTime(Date.now() + 1000)
+      const again = await remove(s, mon2)
+      const taken = await takeAll(s, mon2, again.dish)
+      await undo(s, thu, tt)
+      await undo(s, again, taken)
+      expect(await chickpeas(s)).toMatchObject([
+        { quantity: 4, category: 'tins_sauces', notes: 'No salt' },
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('an older Undo cannot restore a cleared note on shares without labels', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const s = await seed()
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 4, unit: 'blik', topUp: true,
+          meals: [s.mon, s.thu].map(mealId => ({ mealId, quantity: 2, unit: 'blik' as const })) }],
+      })
+      const args = { groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id }
+      await s.as.mutation(api.tasks.update, { ...args, notes: 'Organic' })
+      const mon = await remove(s, s.mon)
+      const mt = await takeAll(s, s.mon, mon.dish)
+      await s.as.mutation(api.tasks.update, { ...args, notes: null })
+      vi.setSystemTime(Date.now() + 1000)
+      const thu = await remove(s, s.thu)
+      const tt = await takeAll(s, s.thu, thu.dish)
+      await undo(s, thu, tt)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      await undo(s, mon, mt)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  test('two reductions stay together when the remaining tins move away', async () => {
+    const s = await seed()
+    await s.as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG, listId: s.list,
+      lines: [{ title: 'Kikkererwten', quantity: 6, unit: 'blik', topUp: true,
+        meals: [s.mon, s.thu, s.wed].map(mealId => ({ mealId, quantity: 2, unit: 'blik' as const })) }],
+    })
+    const mon = await remove(s, s.mon)
+    const mt = await takeAll(s, s.mon, mon.dish)
+    const thu = await remove(s, s.thu)
+    const tt = await takeAll(s, s.thu, thu.dish)
+    const other = await s.t.run(async ctx => ctx.db.insert('taskLists', {
+      groupId: (await ctx.db.get(s.list))!.groupId, name: 'Market',
+      kind: 'groceries', provider: 'local', order: 2,
+    }))
+    await s.as.mutation(api.tasks.moveToList, {
+      groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id, listId: other,
+    })
+    const before = await rows(s.t, other)
+    await undo(s, mon, mt)
+    await undo(s, thu, tt)
+    expect(await rows(s.t, other)).toEqual(before)
+    expect((await chickpeas(s)).map(row => row.quantity)).toEqual([4])
+  })
+
+  test('a later clear survives when both take-offs have the same timestamp', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const s = await seed()
+      await addWeek(s)
+      const args = { groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id }
+      await s.as.mutation(api.tasks.update, { ...args, notes: 'Organic' })
+      const mon = await remove(s, s.mon)
+      const mt = await takeAll(s, s.mon, mon.dish)
+      await s.as.mutation(api.tasks.update, { ...args, notes: null })
+      const thu = await remove(s, s.thu)
+      const tt = await takeAll(s, s.thu, thu.dish)
+      await undo(s, mon, mt)
+      await undo(s, thu, tt)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)
