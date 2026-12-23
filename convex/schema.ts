@@ -659,6 +659,14 @@ export default defineSchema({
     groupId: v.id('groups'),
     from: v.id('tasks'),
     to: v.id('tasks'),
+    /**
+     * The aisle and note the put-back gave `to`, while `to` is the row it
+     * made: a later Undo of `from` may bring the row's last ones while the
+     * person left these as they were.
+     */
+    made: v.optional(
+      v.object({ category: v.optional(groceryAisleValidator), notes: v.optional(v.string()) }),
+    ),
   })
     .index('by_group', ['groupId'])
     .index('by_group_from', ['groupId', 'from'])

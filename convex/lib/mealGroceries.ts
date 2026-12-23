@@ -592,8 +592,9 @@ async function currentItem(
     // A row another Undo put back and the person checked off was bought:
     // what it holds is back, and an item put back in its place goes next
     // to it. The row taken from, checked, is still it.
+    // Not linked from: it stays the person's, not this item's line.
     if (here && (!task.done || at === taskId)) found ??= task
-    else passed.push(at)
+    else if (!here) passed.push(at)
     if (here) held.push(...(task.mealShares ?? []))
     const links = await ctx.db
       .query('groceryRestores')
@@ -751,8 +752,9 @@ export async function putBackGroceries(
       ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
       ...(retired.length > 0 ? { retiredShares: retired } : {}),
     })
+    const made = { category: item.category, notes: item.notes }
     for (const row of from)
-      await ctx.db.insert('groceryRestores', { groupId: group._id, from: row, to: id })
+      await ctx.db.insert('groceryRestores', { groupId: group._id, from: row, to: id, made })
     // A link to a gone row this one replaces points here instead, so a line
     // an item came back in many times is still a step or two long. Not one
     // to a row that also leads to a row the person moved: that row is still
@@ -768,7 +770,7 @@ export async function putBackGroceries(
         .query('groceryRestores')
         .withIndex('by_group_to', (q) => q.eq('groupId', group._id).eq('to', row))
         .collect())
-        await ctx.db.patch(link._id, { to: id })
+        await ctx.db.patch(link._id, { to: id, made: undefined })
     }
     if (from.length > 0) await pruneLinks(ctx, group, 'groceryRestores')
     return true
@@ -790,10 +792,16 @@ export async function putBackGroceries(
     /** Shares set aside on what was taken that stay set aside (APP-2024). */
     retired: Shares = [],
     /**
-     * The aisle of the row as it was last, when `task` was put back in its
-     * place from an earlier snapshot of it: its note is `personal` then.
+     * The row as it was last, when `task` was put back in its place from an
+     * earlier snapshot of it: each of its aisle and note replaces one the
+     * person left as the put-back made it.
      */
-    latest?: { category?: Doc<'tasks'>['category'] },
+    latest?: {
+      made: { category?: Doc<'tasks'>['category']; notes?: string }
+      category?: Doc<'tasks'>['category']
+      notes?: string
+      mealShares?: readonly GroceryMealShare[]
+    },
   ) => {
     // A share of a meal Undo put back while the item was off its list names
     // that meal now, as a share moved with it would.
@@ -829,13 +837,20 @@ export async function putBackGroceries(
     // one they wrote on what was taken comes back with it.
     // Empty where its meals would write one, the person cleared it.
     const ownNote = (task.notes ?? '') !== (mealSharesNote(task.mealShares) ?? '')
-    const notes = latest
-      ? (personal ?? mealSharesNote(mealShares))
+    const lastNote = latest && (task.notes ?? '') === (latest.made.notes ?? '')
+    // The row's last note: the person's, cleared, or the meals'.
+    const lastOwn =
+      lastNote && (latest.notes ?? '') !== (mealSharesNote(latest.mealShares) ?? '')
+    const notes = lastNote
+      ? lastOwn
+        ? latest.notes
+        : mealSharesNote(mealShares)
       : ownNote
         ? task.notes
         : (personal ?? mealSharesNote(mealShares))
+    const lastAisle = latest && task.category === latest.made.category
     await ctx.db.patch(task._id, {
-      ...(latest ? { category: latest.category } : {}),
+      ...(lastAisle ? { category: latest.category } : {}),
       ...(sum ? { quantity: sum.quantity, unit: sum.unit } : {}),
       mealShares,
       notes,
@@ -896,8 +911,9 @@ export async function putBackGroceries(
           .query('groceryRestores')
           .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', item.taskId!))
           .collect()
-        const latest = earlier.some((link) => link.to === target._id)
-          ? { category: item.category }
+        const made = earlier.find((link) => link.to === target._id)?.made
+        const latest = made
+          ? { made, category: item.category, notes: item.notes, mealShares: item.mealShares }
           : undefined
         if (
           await addTo(

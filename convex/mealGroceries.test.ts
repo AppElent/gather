@@ -2024,6 +2024,52 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     })
   }
 
+  test('clearing the note between take-offs sticks when Monday comes back first', async () => {
+    const s = await seed({ limits: true })
+    await addWeek(s)
+    const [item] = await chickpeas(s)
+    const args = { groupSlug: SLUG, taskId: item._id }
+    await s.as.mutation(api.tasks.update, { ...args, notes: 'Organic' })
+    const a = await remove(s, s.mon)
+    const aTaken = await takeAll(s, s.mon, a.dish)
+    await s.as.mutation(api.tasks.update, { ...args, notes: null })
+    const b = await remove(s, s.thu)
+    const bTaken = await takeAll(s, s.thu, b.dish)
+    await undo(s, a, aTaken)
+    await undo(s, b, bTaken)
+    const [back] = await chickpeas(s)
+    expect(back.quantity).toBe(4)
+    expect(back.notes).toBeUndefined()
+  })
+
+  test('a new personal note on the recreated row survives Thursday’s Undo', async () => {
+    const { seeded: s, mon, monTaken, thu, thuTaken } = await twoTakeOffs()
+    await undo(s, mon, monTaken)
+    const [item] = await chickpeas(s)
+    await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: item._id, notes: 'No salt' })
+    await undo(s, thu, thuTaken)
+    const [back] = await chickpeas(s)
+    expect(back.quantity).toBe(4)
+    expect(back.notes).toBe('No salt')
+  })
+
+  test('a later Undo of Monday finds its own row, not the Thursday row put back beside it checked', async () => {
+    const { seeded: s, mon, monTaken, thu, thuTaken } = await twoTakeOffs()
+    const mon2 = await undo(s, mon, monTaken)
+    const [m] = await chickpeas(s)
+    const args = { groupSlug: SLUG, taskId: m._id }
+    await s.as.mutation(api.tasks.update, { ...args, done: true })
+    await undo(s, thu, thuTaken)
+    const th = (await chickpeas(s)).find(row => !row.done)!
+    await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: th._id, title: 'Beans' })
+    await s.as.mutation(api.tasks.update, { ...args, done: false })
+    const again = await remove(s, mon2)
+    const taken = await takeAll(s, mon2, again.dish)
+    expect(taken).toMatchObject([{ kind: 'removed', taskId: m._id, quantity: 2 }])
+    const mon3 = await undo(s, again, taken)
+    expect(await chickpeas(s)).toMatchObject([{ quantity: 2, mealShares: [{ mealId: mon3 }] }])
+  })
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)
