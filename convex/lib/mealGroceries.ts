@@ -424,6 +424,71 @@ export async function linkRestoredMeal(
   })
 }
 
+/**
+ * Records that Undo gave planned meal `mealId` another dish in place
+ * (APP-2027): a swap undone after the old dish's Recipe went. A share of
+ * `from` on an item that was off the lists then, or in an Undo's snapshot,
+ * takes `to` when it comes back, as one on the lists did.
+ */
+export async function linkUndoneDish(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  mealId: Id<'plannedDinners'>,
+  dish: { from: string; to: string },
+) {
+  await linkRestoredMeal(ctx, group, mealId, mealId, dish)
+}
+
+/**
+ * Planned meal `mealId` goes, holding `dish` (APP-2027). When Undo changed
+ * its dish in place before, the dish it held as it went is recorded, as a
+ * link to itself from and to that dish, since a swap since then is nowhere
+ * recorded: a restore of an older row that led here (`goneMealLine`) moves
+ * the shares of the dish it really held. Changes nothing for its shares.
+ */
+export async function recordRemovedDish(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  mealId: Id<'plannedDinners'>,
+  dish: string,
+) {
+  const links = await ctx.db
+    .query('plannedDinnerRestores')
+    .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', mealId))
+    .collect()
+  if (!links.some((link) => link.to === link.from)) return
+  await linkRestoredMeal(ctx, group, mealId, mealId, { from: dish, to: dish })
+}
+
+/** The dish a row held as it went, when `recordRemovedDish` recorded it. */
+function removedDish(links: readonly Doc<'plannedDinnerRestores'>[]) {
+  const records = links
+    .filter((link) => link.to === link.from && link.fromDish === link.toDish)
+    .sort((a, b) => b._creationTime - a._creationTime)
+  return records[0]?.toDish
+}
+
+/**
+ * The dish a share of `dish` names after the dish changes Undo made to its
+ * own row (`linkUndoneDish`) since `since`, in the order they were made: a
+ * change before the share was written did not reach it. With no time known
+ * nothing changes: a share of that dish could be older or newer than any of
+ * them.
+ */
+function dishAfterUndos(
+  links: readonly Doc<'plannedDinnerRestores'>[],
+  dish: string | undefined,
+  since: number | undefined,
+) {
+  if (since === undefined) return dish
+  let now = dish
+  const own = links
+    .filter((link) => link.to === link.from && link._creationTime > since)
+    .sort((a, b) => a._creationTime - b._creationTime)
+  for (const link of own) if (link.fromDish !== undefined && now === link.fromDish) now = link.toDish
+  return now
+}
+
 async function pruneLinks(
   ctx: MutationCtx,
   group: Doc<'groups'>,
@@ -685,15 +750,22 @@ async function currentShare(
       .query('plannedDinnerRestores')
       .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', id))
       .collect(),
+  /**
+   * When the share was as it names it: an Undo's snapshot's time. Unknown
+   * for an item off the grocery lists, whose row's dish changes in place
+   * then do not reach it.
+   */
+  since?: number,
 ): Promise<GroceryMealShare | null> {
-  type Step = { mealId: Id<'plannedDinners'>; dish?: string; at: number }
+  /** `since`: when the share was as it names it, for its row's dish changes. */
+  type Step = { mealId: Id<'plannedDinners'>; dish?: string; at: number; since?: number }
   const as = (step: Step) => ({
     ...share,
     mealId: step.mealId,
     ...(step.dish !== undefined ? { dish: step.dish } : {}),
   })
   const queue: Step[] = [
-    { mealId: share.mealId as Id<'plannedDinners'>, dish: share.dish, at: 0 },
+    { mealId: share.mealId as Id<'plannedDinners'>, dish: share.dish, at: 0, since },
   ]
   const seen = new Set<string>()
   let last = queue[0]
@@ -702,15 +774,30 @@ async function currentShare(
     if (seen.has(step.mealId)) continue
     seen.add(step.mealId)
     const meal = await dinner(step.mealId)
-    if (meal) return meal.groupId === group._id ? as(step) : null
-    const links = await linksFrom(step.mealId as Id<'plannedDinners'>)
-    if (links.length === 0 && step.at >= last.at) last = step
-    for (const link of links)
+    if (meal && meal.groupId !== group._id) return null
+    const all = await linksFrom(step.mealId as Id<'plannedDinners'>)
+    // A dish Undo gave the row in place, after the share was written (APP-2027).
+    step.dish = dishAfterUndos(all, step.dish, step.since)
+    if (meal) return as(step)
+    const restores = all.filter((link) => link.to !== link.from)
+    // With its time known, the share went where the row's first restore since
+    // took it, as one on the list moved: a later replay's shortcut to a newer
+    // row skips what happened to it on the way (APP-2027).
+    const after =
+      step.since === undefined
+        ? restores
+        : restores
+            .filter((link) => link._creationTime > step.since!)
+            .sort((a, b) => a._creationTime - b._creationTime)
+            .slice(0, 1)
+    if (after.length === 0 && step.at >= last.at) last = step
+    for (const link of after)
       queue.push({
         mealId: link.to,
         dish:
           link.fromDish !== undefined && step.dish === link.fromDish ? link.toDish : step.dish,
         at: link._creationTime,
+        since: link._creationTime,
       })
   }
   return as(last)
@@ -782,22 +869,30 @@ export async function goneMealLine(
   dish: string | undefined,
 ) {
   const line: Array<{ mealId: Id<'plannedDinners'>; dish?: string }> = []
-  const queue = [{ mealId: from, dish }]
+  // `since`: when a row was put back (APP-2027).
+  const queue: Array<{ mealId: Id<'plannedDinners'>; dish?: string; since?: number }> = [
+    { mealId: from, dish },
+  ]
   const seen = new Set<string>()
   while (queue.length > 0 && seen.size < RESTORE_HOPS) {
     const at = queue.shift()!
     if (seen.has(at.mealId)) continue
     seen.add(at.mealId)
     if (await ctx.db.get(at.mealId)) continue
-    line.push(at)
-    const links = await ctx.db
+    const all = await ctx.db
       .query('plannedDinnerRestores')
       .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', at.mealId))
       .collect()
-    for (const link of links)
+    // The dish it held as it went: `from`'s is given; a later row's was
+    // recorded when Undo had changed it in place, else is the one it came
+    // back with.
+    const held = at.since === undefined ? at.dish : (removedDish(all) ?? dishAfterUndos(all, at.dish, at.since))
+    line.push({ mealId: at.mealId, dish: held })
+    for (const link of all.filter((each) => each.to !== each.from))
       queue.push({
         mealId: link.to,
-        dish: link.fromDish !== undefined && at.dish === link.fromDish ? link.toDish : at.dish,
+        dish: link.fromDish !== undefined && held === link.fromDish ? link.toDish : held,
+        since: link._creationTime,
       })
   }
   return line
@@ -869,29 +964,47 @@ export async function putBackGroceries(
       : null
   const byFrom = new Map<string, Doc<'plannedDinnerRestores'>[]>()
   for (const link of recent ?? []) byFrom.set(link.from, [...(byFrom.get(link.from) ?? []), link])
+  // Too many to read at once, each dinner's are read once, for every item
+  // and snapshot time that asks.
+  const fromEach = new Map<string, Promise<Doc<'plannedDinnerRestores'>[]>>()
   const linksFrom =
     recent && recent.length <= RECENT_LINKS
       ? async (id: Id<'plannedDinners'>) => byFrom.get(id) ?? []
-      : undefined
+      : (id: Id<'plannedDinners'>) => {
+          let found = fromEach.get(id)
+          if (!found) {
+            found = ctx.db
+              .query('plannedDinnerRestores')
+              .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', id))
+              .collect()
+            fromEach.set(id, found)
+          }
+          return found
+        }
   const resolved = new Map<string, Promise<GroceryMealShare | null>>()
-  const resolve = async (share: GroceryMealShare) => {
-    const key = `${share.mealId}|${share.dish ?? ''}`
+  /** `written`: when the share was as it names it (`currentShare`'s `since`). */
+  const resolve = async (share: GroceryMealShare, written: number | undefined) => {
+    const key = `${share.mealId}|${share.dish ?? ''}|${written ?? ''}`
     let found = resolved.get(key)
     if (!found) {
       const { quantity, unit, label, ...meal } = share
-      found = currentShare(ctx, group, meal, dinner, linksFrom)
+      found = currentShare(ctx, group, meal, dinner, linksFrom, written)
       resolved.set(key, found)
     }
     const now = await found
     return now ? { ...share, mealId: now.mealId, ...(now.dish !== undefined ? { dish: now.dish } : {}) } : null
   }
   /** Shares as any write stores them, naming their meals as they are now. */
-  const checkedShares = async (shares: readonly GroceryMealShare[] | undefined) => {
+  const checkedShares = async (
+    shares: readonly GroceryMealShare[] | undefined,
+    /** When the snapshot was taken: unknown for one from before Undos were recorded. */
+    written: number | undefined,
+  ) => {
     const found: Shares = []
     for (const share of shares ?? []) {
       const part = amount(share.quantity)
       if (part === false) continue
-      const now = await resolve(share)
+      const now = await resolve(share, written)
       if (!now) continue
       found.push({
         ...now,
@@ -998,7 +1111,8 @@ export async function putBackGroceries(
     // A share of a meal Undo put back while the item was off its list names
     // that meal now, as a share moved with it would.
     const now = async (list: readonly GroceryMealShare[]) =>
-      Promise.all(list.map(async (share) => (await resolve(share)) ?? share))
+      // On a grocery list, a dish change in place already reached them.
+      Promise.all(list.map(async (share) => (await resolve(share, Number.POSITIVE_INFINITY)) ?? share))
     const own = (await now(task.mealShares ?? [])) as Shares
     const missing = newShares(await now(held), shares)
     if (missing.length === 0) return false
@@ -1086,11 +1200,15 @@ export async function putBackGroceries(
    * was gone) is wanted again, the rest stay set aside. Only on an item
    * that comes back with a share of its own.
    */
-  const setAside = async (live: Shares, given: readonly GroceryMealShare[] | undefined) => {
+  const setAside = async (
+    live: Shares,
+    given: readonly GroceryMealShare[] | undefined,
+    written: number | undefined,
+  ) => {
     const revived: Shares = []
     const retired: Shares = []
     if (live.length === 0) return { revived, retired }
-    for (const share of await checkedShares(given)) {
+    for (const share of await checkedShares(given, written)) {
       const same = (each: GroceryMealShare) => each.mealId === share.mealId && each.dish === share.dish
       if (live.some(same) || revived.some(same) || retired.some(same)) continue
       const meal = await dinner(share.mealId)
@@ -1120,8 +1238,8 @@ export async function putBackGroceries(
       await ctx.db.delete(undo._id)
     }
     if (item.kind === 'removed') {
-      const live = await checkedShares(item.mealShares)
-      const { revived, retired } = await setAside(live, item.retiredShares)
+      const live = await checkedShares(item.mealShares, since)
+      const { revived, retired } = await setAside(live, item.retiredShares, since)
       const shares = [...live, ...revived]
       const { task: target, held, passed } = item.taskId
         ? await currentItem(ctx, group, lists, item.taskId, item.listId, since, undefined, passOver)
@@ -1155,7 +1273,7 @@ export async function putBackGroceries(
     const before = amount(item.before.quantity)
     const after = amount(item.after.quantity)
     if (before === false || after === false) continue
-    const shares = await checkedShares(takenShares(item.before, item.after))
+    const shares = await checkedShares(takenShares(item.before, item.after), since)
     if (shares.length === 0) continue
     const quantity =
       before === undefined && after === undefined
