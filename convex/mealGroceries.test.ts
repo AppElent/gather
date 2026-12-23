@@ -2330,6 +2330,57 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     }
   })
 
+  test('renaming Monday after Thursday was taken off leaves Thursday’s later Undo intact', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const { seeded: s, mon, monTaken, other } = await movedAfterReduction(true)
+      await undo(s, mon, monTaken)
+      const [m] = await chickpeas(s)
+      const [th] = await rows(s.t, other)
+      await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId: th._id, listId: s.list })
+      vi.setSystemTime(Date.now() + 1000)
+      const thu = await remove(s, s.thu)
+      const taken = await takeAll(s, s.thu, thu.dish)
+      expect(taken).toMatchObject([{ kind: 'removed', taskId: th._id, quantity: 2 }])
+      await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: m._id, title: 'Beans' })
+      const thu2 = await undo(s, thu, taken)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 2, mealShares: [{ mealId: thu2 }] }])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('clearing a restored personal note between Undos sticks on unlabeled shares', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const s = await seed()
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 4, unit: 'blik', topUp: true,
+          meals: [s.mon, s.thu].map(mealId => ({ mealId, quantity: 2, unit: 'blik' as const })) }],
+      })
+      const note = async (notes: string | null) => s.as.mutation(api.tasks.update, {
+        groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id, notes,
+      })
+      await note('Organic')
+      const mon = await remove(s, s.mon)
+      const mt = await takeAll(s, s.mon, mon.dish)
+      vi.setSystemTime(Date.now() + 1000)
+      const thu = await remove(s, s.thu)
+      const tt = await takeAll(s, s.thu, thu.dish)
+      await undo(s, mon, mt)
+      expect((await chickpeas(s))[0].notes).toBe('Organic')
+      await note(null)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      await undo(s, thu, tt)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(4)
+      expect(back.notes).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)

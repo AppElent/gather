@@ -440,7 +440,8 @@ async function madeOf(ctx: QueryCtx, group: Doc<'groups'>, task: Doc<'tasks'>) {
 
 /** `task` still has the note Undo gave it, or the meals' note since. */
 function keepsMadeNote(task: Doc<'tasks'>, made: Made) {
-  return (task.notes ?? '') === (made.notes ?? '') || task.notes === mealSharesNote(task.mealShares)
+  // No note where the meals would write none is not theirs: it was cleared.
+  return (task.notes ?? '') === (made.notes ?? '') || (!!task.notes && task.notes === mealSharesNote(task.mealShares))
 }
 
 /** Prunes Undos of taking groceries off a week old, a few at a time. */
@@ -460,10 +461,12 @@ export async function forgetGroceryUndos(
   taskId: Id<'tasks'>,
   listId: Id<'taskLists'>,
 ) {
-  const queue = [taskId]
+  // Each row with the link it leads here by: an Undo of it made after that
+  // link was does not follow it (as `currentItem`), and is not this item's.
+  const queue: Array<{ at: Id<'tasks'>; linked?: number }> = [{ at: taskId }]
   const seen = new Set<string>()
   while (queue.length > 0 && seen.size < RESTORE_HOPS) {
-    const at = queue.shift()!
+    const { at, linked } = queue.shift()!
     if (seen.has(at)) continue
     seen.add(at)
     // A row still there that it came back in place of is a row of its own.
@@ -472,12 +475,17 @@ export async function forgetGroceryUndos(
       .query('groceryUndos')
       .withIndex('by_task', (q) => q.eq('taskId', at))
       .collect())
-      if (undo.groupId === groupId && undo.listId === listId) await ctx.db.delete(undo._id)
+      if (
+        undo.groupId === groupId &&
+        undo.listId === listId &&
+        (linked === undefined || undo._creationTime < linked)
+      )
+        await ctx.db.delete(undo._id)
     const links = await ctx.db
       .query('groceryRestores')
       .withIndex('by_group_to', (q) => q.eq('groupId', groupId).eq('to', at))
       .collect()
-    queue.push(...links.map((link) => link.from))
+    queue.push(...links.map((link) => ({ at: link.from, linked: link._creationTime })))
   }
 }
 
@@ -867,10 +875,13 @@ export async function putBackGroceries(
     // A note the meals wrote follows them; one the person wrote stays, and
     // one they wrote on what was taken comes back with it.
     // Empty where its meals would write one, the person cleared it.
-    const ownNote = (task.notes ?? '') !== (mealSharesNote(task.mealShares) ?? '')
     // Put back from a snapshot (made): the later of its snapshot and this
     // one has the row's last aisle, and note, unless the person changed it.
     const made = await madeOf(ctx, group, task)
+    // Not the one Undo gave it, the person changed it.
+    const ownNote =
+      (task.notes ?? '') !== (mealSharesNote(task.mealShares) ?? '') ||
+      (!!made && !keepsMadeNote(task, made))
     const times = taken?.times
     const newerAisle = !!made && !!times && times.aisleAt >= (made.aisleAt ?? 0)
     const newerNote = !!made && !!times && times.noteAt >= (made.noteAt ?? 0)
