@@ -364,6 +364,14 @@ export default defineSchema({
      * any other way and on every item from before.
      */
     mealShares: v.optional(v.array(groceryMealShareValidator)),
+    /**
+     * Shares of meals that left the dish they were for (taken off the plan,
+     * or swapped) while the item stayed as it was, because other meals still
+     * want it (APP-2024). They want nothing and are named nowhere; the meal's
+     * Undo, or the meal getting that dish back, puts them back in
+     * `mealShares`. Only on items without an amount.
+     */
+    retiredShares: v.optional(v.array(groceryMealShareValidator)),
     // Put on the list by planned meals and not added to by hand since
     // (APP-1990), so taking groceries off with a meal can tell them apart.
     mealMade: v.optional(v.boolean()),

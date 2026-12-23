@@ -28,6 +28,8 @@ import {
   linkRestoredMeal,
   moveSharesOf,
   putBackGroceries,
+  retireHiddenShares,
+  reviveShares,
   takenValidator,
 } from './lib/mealGroceries'
 import {
@@ -315,6 +317,10 @@ export interface PlanArgs {
  * holds a meal is refused unless `replace` is set; replacing keeps that
  * evening's servings, note and eaters unless new ones are given. A retry
  * with the same `idempotencyKey` answers the first meal (ADR-0046).
+ *
+ * A replaced dish's grocery shares that change nothing visible are set
+ * aside in the same write, and the new dish's set-aside ones come back
+ * (APP-2024).
  */
 export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
   requireDate(args.date)
@@ -345,6 +351,13 @@ export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
           ...(note !== undefined ? { note } : {}),
           ...(eaterIds !== undefined ? { eaterIds } : {}),
         })
+        const was = mealDish(existing)
+        const now = mealDish(fields)
+        if (was !== now) {
+          // The new dish's first, so they count among the dinners still wanting an item.
+          await reviveShares(ctx, group, existing._id, now)
+          await retireHiddenShares(ctx, group, existing._id, was)
+        }
         return existing._id
       }
       return await ctx.db.insert('plannedDinners', {
@@ -470,6 +483,7 @@ export const remove = mutation({
       NOT_FOUND,
     )
     await ctx.db.delete(doc._id)
+    await retireHiddenShares(ctx, group, doc._id, mealDish(doc))
     const recipe = doc.recipeId ? await ctx.db.get(doc.recipeId) : null
     return {
       // The dish as stored, whose groceries are offered (APP-2021).
@@ -577,6 +591,8 @@ export const restore = mutation({
     await moveSharesOf(ctx, group, line, id, dish)
     if (args.groceries)
       await putBackGroceries(ctx, group, user._id, args.groceries)
+    // The shares its removal set aside are its own again (APP-2024).
+    await reviveShares(ctx, group, id, dish)
     return id
   },
 })

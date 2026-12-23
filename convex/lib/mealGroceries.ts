@@ -11,6 +11,7 @@ import {
   type GroceryMealRemoval,
   type GroceryMealShare,
   isGroceryQuantity,
+  isShareOf,
   mealDish,
   mealRemovalChange,
   mealSharesNote,
@@ -90,6 +91,23 @@ export function departedShares(ctx: QueryCtx, group: Doc<'groups'>) {
   }
 }
 
+/** An item as the core grocery helpers read it. */
+function listItem(task: Doc<'tasks'>) {
+  return {
+    id: task._id,
+    title: task.title,
+    done: task.done,
+    quantity: task.quantity,
+    unit: task.unit,
+    meals: task.mealShares,
+  }
+}
+
+/** Whether the person wrote the item's note: one its meals wrote follows them. */
+export function hasOwnNote(task: Doc<'tasks'>): boolean {
+  return !!task.notes && task.notes !== mealSharesNote(task.mealShares)
+}
+
 /**
  * What taking meal `mealId`'s share off `task` does, for the dish it held,
  * with what the person would see change; null when it has no share there,
@@ -104,20 +122,7 @@ export function removalOf(
   departed?: (share: GroceryMealShare) => boolean,
 ) {
   if (task.done || task.repeat) return null
-  const removal = withoutMeal(
-    {
-      id: task._id,
-      title: task.title,
-      done: task.done,
-      quantity: task.quantity,
-      unit: task.unit,
-      meals: task.mealShares,
-    },
-    mealId,
-    dish,
-    task.mealMade === true,
-    departed,
-  )
+  const removal = withoutMeal(listItem(task), mealId, dish, task.mealMade === true, departed)
   if (!removal) return null
   const change = mealRemovalChange(task, removal)
   return change ? { removal, change } : null
@@ -165,7 +170,8 @@ export async function moveMealShares(
 /**
  * `moveMealShares` for several old rows at once (APP-2025), in one pass over
  * the groceries: a share of any of them names `to`, and one of the dish its
- * old row held takes `dish`.
+ * old row held takes `dish`. Set-aside shares move too (APP-2024): the new
+ * row's Undo revives them.
  */
 export async function moveSharesOf(
   ctx: MutationCtx,
@@ -174,21 +180,109 @@ export async function moveSharesOf(
   to: Id<'plannedDinners'>,
   dish: string | undefined,
 ) {
+  if (from.length === 0) return
   const old = new Map<string, string | undefined>(from.map((row) => [row.mealId, row.dish]))
+  const moved = (shares: NonNullable<Doc<'tasks'>['mealShares']>) =>
+    shares.map((share) => {
+      if (!old.has(share.mealId)) return share
+      const was = old.get(share.mealId)
+      return {
+        ...share,
+        mealId: to,
+        ...(was !== undefined && dish !== undefined && share.dish === was ? { dish } : {}),
+      }
+    })
+  const names = (shares: Doc<'tasks'>['mealShares']) => shares?.some((share) => old.has(share.mealId))
   for (const task of await groceries(ctx, group, 'all')) {
-    if (!task.mealShares?.some((share) => old.has(share.mealId))) continue
+    if (!names(task.mealShares) && !names(task.retiredShares)) continue
     await ctx.db.patch(task._id, {
-      mealShares: task.mealShares.map((share) => {
-        if (!old.has(share.mealId)) return share
-        const was = old.get(share.mealId)
-        return {
-          ...share,
-          mealId: to,
-          ...(was !== undefined && dish !== undefined && share.dish === was ? { dish } : {}),
-        }
-      }),
+      ...(task.mealShares ? { mealShares: moved(task.mealShares) } : {}),
+      ...(task.retiredShares ? { retiredShares: moved(task.retiredShares) } : {}),
     })
   }
+}
+
+/**
+ * Meal `mealId` no longer holds `dish` (taken off the plan, or swapped): its
+ * share leaves `mealShares` on every open item without an amount where other
+ * meals still want it, so nothing the person sees changes, and a note the
+ * meals wrote names only them (APP-2024). Such items are never offered, so
+ * nothing else would take the share off. It moves to `retiredShares`, where
+ * the meal's Undo finds it (`reviveShares`): kept on the item, it survives
+ * the item being taken off and put back. Items with an amount, checked ones
+ * and repeating ones are left as they are (`removalOf`).
+ */
+export async function retireHiddenShares(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  mealId: Id<'plannedDinners'>,
+  dish: string,
+): Promise<void> {
+  const departedOn = departedShares(ctx, group)
+  for (const task of await groceries(ctx, group, 'open')) {
+    if (task.repeat || task.quantity !== undefined || task.unit !== undefined) continue
+    const share = task.mealShares?.find((each) => isShareOf(each, mealId, dish))
+    if (!share || task.mealShares?.some((each) => each.quantity !== undefined || each.unit !== undefined))
+      continue
+    const removal = withoutMeal(
+      listItem(task),
+      mealId,
+      dish,
+      task.mealMade === true,
+      await departedOn(task),
+    )
+    if (
+      removal?.kind !== 'keep' ||
+      removal.meals.length === 0 ||
+      mealRemovalChange(task, removal) !== null
+    )
+      continue
+    // Only this meal's share: another departed meal's share is for its own Undo.
+    const shares = (task.mealShares ?? []).filter((each) => each !== share)
+    await ctx.db.patch(task._id, {
+      mealShares: shares,
+      // With the dish it was for, so only that dish revives it.
+      retiredShares: [...(task.retiredShares ?? []), { ...share, dish: share.dish ?? dish }],
+      ...(hasOwnNote(task) ? {} : { notes: mealSharesNote(shares) }),
+    })
+  }
+}
+
+/**
+ * Meal `mealId` holds `dish` again (an Undo, or a swap back): its shares of
+ * that dish that `retireHiddenShares` set aside go back in `mealShares`, and
+ * a note the meals wrote names it again (APP-2024). Checked items too: a
+ * meal's groceries stay its own once bought, as `moveMealShares` keeps them.
+ */
+export async function reviveShares(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  mealId: Id<'plannedDinners'>,
+  dish: string,
+): Promise<void> {
+  for (const task of await groceries(ctx, group, 'all')) {
+    const back = task.retiredShares?.filter((share) => share.mealId === mealId && share.dish === dish)
+    if (!back?.length) continue
+    const rest = task.retiredShares?.filter((share) => !back.includes(share)) ?? []
+    const shares = [
+      ...(task.mealShares ?? []),
+      ...back.filter(
+        (share) => !task.mealShares?.some((each) => each.mealId === share.mealId && each.dish === share.dish),
+      ),
+    ]
+    await ctx.db.patch(task._id, {
+      mealShares: shares,
+      retiredShares: rest.length > 0 ? rest : undefined,
+      ...(hasOwnNote(task) ? {} : { notes: mealSharesNote(shares) }),
+    })
+  }
+}
+
+/** An amount as any write stores it, or false when it is not one. */
+function storedAmount(quantity: number | undefined) {
+  if (quantity === undefined) return undefined
+  const rounded = roundGroceryQuantity(quantity)
+  return isGroceryQuantity(rounded) ? rounded : false
 }
 
 const itemFields = {
@@ -215,6 +309,8 @@ export const takenValidator = v.union(
     order: v.number(),
     category: v.optional(groceryAisleValidator),
     ...itemFields,
+    /** Shares set aside on it (APP-2024): they come back with it. */
+    retiredShares: v.optional(v.array(groceryMealShareValidator)),
   }),
   v.object({
     kind: v.literal('reduced'),
@@ -455,12 +551,7 @@ export async function putBackGroceries(
 ): Promise<number> {
   if (taken.length > MEAL_GROCERIES_MAX) throw new ConvexError('Too many groceries at once')
   const lists = new Set<string>((await groceryLists(ctx, group)).map((list) => list._id))
-  /** An amount as any write stores it, or false when it is not one. */
-  const amount = (quantity: number | undefined) => {
-    if (quantity === undefined) return undefined
-    const rounded = roundGroceryQuantity(quantity)
-    return isGroceryQuantity(rounded) ? rounded : false
-  }
+  const amount = storedAmount
   /** `currentShare`, once per meal and dish in a put-back of many items. */
   const resolved = new Map<string, Promise<GroceryMealShare | null>>()
   const resolve = async (share: GroceryMealShare) => {
@@ -505,6 +596,8 @@ export async function putBackGroceries(
       mealMade?: boolean
     },
     shares: Shares,
+    /** Shares set aside on what was taken that stay set aside (APP-2024). */
+    retired: Shares = [],
   ) => {
     const title = item.title.trim()
     const quantity = amount(item.quantity)
@@ -526,6 +619,7 @@ export async function putBackGroceries(
       done: false,
       createdBy: userId,
       ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
+      ...(retired.length > 0 ? { retiredShares: retired } : {}),
     })
     for (const row of from)
       await ctx.db.insert('groceryRestores', { groupId: group._id, from: row, to: id })
@@ -546,6 +640,8 @@ export async function putBackGroceries(
     mealMade: boolean | undefined,
     /** A note the person wrote on the item as it was taken. */
     personal: string | undefined,
+    /** Shares set aside on what was taken that stay set aside (APP-2024). */
+    retired: Shares = [],
   ) => {
     // A share of a meal Undo put back while the item was off its list names
     // that meal now, as a share moved with it would.
@@ -569,6 +665,14 @@ export async function putBackGroceries(
     const sum = restores ? addGroceryAmounts(task, { quantity, unit: added.unit }) : null
     if (restores && !sum) return false
     const mealShares = [...own, ...missing] as Shares
+    const aside = [
+      ...(task.retiredShares ?? []),
+      ...retired.filter(
+        (share) =>
+          !mealShares.some((each) => each.mealId === share.mealId && each.dish === share.dish) &&
+          !task.retiredShares?.some((each) => each.mealId === share.mealId && each.dish === share.dish),
+      ),
+    ]
     // A note the meals wrote follows them; one the person wrote stays, and
     // one they wrote on what was taken comes back with it.
     const ownNote = task.notes && task.notes !== mealSharesNote(task.mealShares)
@@ -580,8 +684,28 @@ export async function putBackGroceries(
       // An item no meal was left on is the person's: the meals' again when
       // it was theirs before.
       ...(own.length === 0 && mealMade ? { mealMade } : {}),
+      ...(aside.length > (task.retiredShares?.length ?? 0) ? { retiredShares: aside } : {}),
     })
     return true
+  }
+  /**
+   * Shares set aside on a deleted item (APP-2024), as they belong now: one
+   * whose dinner holds its dish again by now (its Undo ran while the item
+   * was gone) is wanted again, the rest stay set aside. Only on an item
+   * that comes back with a share of its own.
+   */
+  const setAside = async (live: Shares, given: readonly GroceryMealShare[] | undefined) => {
+    const revived: Shares = []
+    const retired: Shares = []
+    if (live.length === 0) return { revived, retired }
+    for (const share of await checkedShares(given)) {
+      const same = (each: GroceryMealShare) => each.mealId === share.mealId && each.dish === share.dish
+      if (live.some(same) || revived.some(same) || retired.some(same)) continue
+      const meal = await ctx.db.get(share.mealId)
+      if (meal && mealDish(meal) === share.dish) revived.push(share)
+      else retired.push(share)
+    }
+    return { revived, retired }
   }
   /**
    * Still the item that was taken from: open and called the same. Checked,
@@ -591,7 +715,9 @@ export async function putBackGroceries(
   let back = 0
   for (const item of taken) {
     if (item.kind === 'removed') {
-      const shares = await checkedShares(item.mealShares)
+      const live = await checkedShares(item.mealShares)
+      const { revived, retired } = await setAside(live, item.retiredShares)
+      const shares = [...live, ...revived]
       const { task: target, held, passed } = item.taskId
         ? await currentItem(ctx, group, lists, item.taskId, item.listId)
         : { task: null, held: [], passed: [] }
@@ -599,10 +725,14 @@ export async function putBackGroceries(
         const quantity = amount(item.quantity)
         if (!sameItem(target, item.title) || quantity === false) continue
         const added = { quantity, unit: item.unit }
-        if (await addTo(target, held, shares, added, item.mealMade, personalNote(item))) back++
+        if (await addTo(target, held, shares, added, item.mealMade, personalNote(item), retired))
+          back++
         continue
       }
-      if (await create(passed, item, shares)) back++
+      // A note the meals wrote names a share that is wanted again too.
+      const notes =
+        revived.length > 0 && !personalNote(item) ? mealSharesNote(shares) : item.notes
+      if (await create(passed, { ...item, notes }, shares, retired)) back++
       continue
     }
     const before = amount(item.before.quantity)
