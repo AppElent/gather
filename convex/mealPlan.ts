@@ -23,7 +23,12 @@ import {
 } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import { mealSlotValidator } from './lib/kitchen'
-import { moveMealShares, putBackGroceries, takenValidator } from './lib/mealGroceries'
+import {
+  linkRestoredMeal,
+  moveMealShares,
+  putBackGroceries,
+  takenValidator,
+} from './lib/mealGroceries'
 import {
   eveningEventsIn,
   mealAt,
@@ -554,15 +559,22 @@ export const restore = mutation({
       ],
     }
     const id = await ctx.db.insert('plannedDinners', row)
-    // Before the shares move, so the groceries put back move with them.
+    // Only a row that is gone: one still planned keeps its own groceries.
+    const previous =
+      args.previousId && args.previousId !== id && !(await ctx.db.get(args.previousId))
+        ? args.previousId
+        : undefined
+    // Linked first, so groceries put back by this Undo, or by a later one
+    // whose snapshot still names the old row, land on this one (APP-2025).
+    if (previous)
+      await linkRestoredMeal(ctx, group, previous, id, { from: args.dish, to: mealDish(row) })
     if (args.groceries)
       await putBackGroceries(ctx, group, user._id, args.groceries)
-    // Only a row that is gone: one still planned keeps its own groceries.
-    if (args.previousId && args.previousId !== id && !(await ctx.db.get(args.previousId)))
+    if (previous)
       await moveMealShares(
         ctx,
         group,
-        args.previousId,
+        previous,
         id,
         args.dish !== undefined ? { from: args.dish, to: mealDish(row) } : undefined,
       )

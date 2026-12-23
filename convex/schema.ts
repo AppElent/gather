@@ -627,6 +627,31 @@ export default defineSchema({
     .index('by_group', ['groupId'])
     .index('by_group_date', ['groupId', 'date']),
 
+  // Undo's provenance (APP-2025): Undo of taking a planned meal off puts it
+  // back as a new row, and a grocery item an Undo puts back is a new row too.
+  // A link from each old row to its new one lets a later Undo, whose snapshot
+  // still names the old row, find where it lives now, however often it came
+  // back in between. Its own tables, because the rows in between are deleted
+  // and their links with them would be. Bookkeeping only: never shown, and
+  // pruned after a week, long after any Undo it could serve.
+  plannedDinnerRestores: defineTable({
+    groupId: v.id('groups'),
+    from: v.id('plannedDinners'),
+    to: v.id('plannedDinners'),
+    /** The dish `from` held, and the one `to` holds: shares of that dish take the new one. */
+    fromDish: v.optional(v.string()),
+    toDish: v.string(),
+  })
+    .index('by_group', ['groupId'])
+    .index('by_group_from', ['groupId', 'from']),
+  groceryRestores: defineTable({
+    groupId: v.id('groups'),
+    from: v.id('tasks'),
+    to: v.id('tasks'),
+  })
+    .index('by_group', ['groupId'])
+    .index('by_group_from', ['groupId', 'from']),
+
   // How one Group eats ("Eetvoorkeuren", APP-318): one row per Group, made on
   // its first change. Every preference is optional and absent means the
   // default, which `resolveMealPreferences` (@gather/core/meal-preferences)

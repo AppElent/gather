@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when adding a Convex table, changing what "Export your data" contains, or changing who may see a row or column.
-version: 2.8.0
+version: 2.9.0
 status: current
 ---
 
@@ -37,6 +37,10 @@ everything user-owned belongs to a Group or to a person
   included). No email, Clerk id or user id of anyone leaves; the person's own email
   is in their `users` row.
 - **A Group's time zone goes out with it** (`groups.timeZone`, APP-475).
+- **Undo's links stay out** (APP-2025). `plannedDinnerRestores` and
+  `groceryRestores` record which row an Undo put back for which, so a later
+  Undo finds it. They hold only ids and dish keys, the rows they name go out
+  as themselves, and they are pruned after a week; they go with the Group.
 - **Emergency kit** (APP-1625). A Group's items, batches and review lead
   time go out together. Only the caller's membership includes their reminder
   preference. Command receipts, delivery markers, shortage keys and revision

@@ -7,11 +7,14 @@
  */
 
 import {
+  addGroceryAmounts,
   type GroceryMealRemoval,
   type GroceryMealShare,
   isGroceryQuantity,
   mealDish,
   mealRemovalChange,
+  mealSharesNote,
+  newShares,
   roundGroceryQuantity,
   withoutMeal,
 } from '@gather/core/groceries'
@@ -190,6 +193,8 @@ type ItemFields = Infer<typeof itemObject>
 export const takenValidator = v.union(
   v.object({
     kind: v.literal('removed'),
+    /** The row it was (APP-2025): a later Undo of the same item finds the one put back. */
+    taskId: v.optional(v.id('tasks')),
     listId: v.id('taskLists'),
     title: v.string(),
     order: v.number(),
@@ -199,9 +204,17 @@ export const takenValidator = v.union(
   v.object({
     kind: v.literal('reduced'),
     taskId: v.id('tasks'),
-    /** As `takeOff` left it: put back only while nobody changed it since. */
+    /** As `takeOff` left it: what it took is `before` less this. */
     after: v.object({ title: v.string(), ...itemFields }),
     before: itemObject,
+    /**
+     * Where it was (APP-2025): should another dinner's prompt have taken the
+     * rest off meanwhile, what this one took comes back as an item there.
+     * Absent on snapshots from before.
+     */
+    listId: v.optional(v.id('taskLists')),
+    order: v.optional(v.number()),
+    category: v.optional(groceryAisleValidator),
   }),
 )
 
@@ -231,14 +244,133 @@ function canonical(value: unknown): string {
   )
 }
 
+
+/** How many links one lookup follows at most: far more than Undo ever makes. */
+const RESTORE_HOPS = 32
+
+/** How long Undo's links are kept (APP-2025): far longer than any Undo is held. */
+const RESTORE_LINK_DAYS = 7
+
 /**
- * Puts back what `takeOff` took (APP-2023): an item it deleted comes back on
- * its list, and one it made smaller gets its amount, note and meals back
- * while it is exactly as `takeOff` left it. A snapshot comes from the
- * client, so it is held to the rules any write is: only the Group's grocery
- * lists, amounts that are amounts, and no share of another Group's meal. A
- * share of a meal that is gone stays: its own Undo may bring the meal back
- * and move the share to it. Answers how many came back.
+ * Records that Undo put planned meal `from` back as `to` (APP-2025), so a
+ * snapshot that still names `from` finds `to`. Links older than a week go
+ * as new ones come.
+ */
+export async function linkRestoredMeal(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  from: Id<'plannedDinners'>,
+  to: Id<'plannedDinners'>,
+  dish: { from?: string; to: string },
+) {
+  await ctx.db.insert('plannedDinnerRestores', {
+    groupId: group._id,
+    from,
+    to,
+    ...(dish.from !== undefined ? { fromDish: dish.from } : {}),
+    toDish: dish.to,
+  })
+  await pruneLinks(ctx, group, 'plannedDinnerRestores')
+}
+
+async function pruneLinks(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  table: 'plannedDinnerRestores' | 'groceryRestores',
+) {
+  const cutoff = Date.now() - RESTORE_LINK_DAYS * 24 * 60 * 60 * 1000
+  const old = await ctx.db
+    .query(table)
+    .withIndex('by_group', (q) => q.eq('groupId', group._id).lt('_creationTime', cutoff))
+    .take(16)
+  for (const link of old) await ctx.db.delete(link._id)
+}
+
+/**
+ * `share` as it belongs now (APP-2025): to its meal while that is planned,
+ * else to the row Undo put it back as, through as many Undos as it took. A
+ * share of the dish the old row held takes the dish the new one holds. Null
+ * when its meal is gone for good, or is another Group's.
+ */
+async function currentShare(
+  ctx: QueryCtx,
+  group: Doc<'groups'>,
+  share: GroceryMealShare,
+): Promise<GroceryMealShare | null> {
+  const queue: Array<{ mealId: Id<'plannedDinners'>; dish?: string }> = [
+    { mealId: share.mealId as Id<'plannedDinners'>, dish: share.dish },
+  ]
+  const seen = new Set<string>()
+  while (queue.length > 0 && seen.size < RESTORE_HOPS) {
+    const at = queue.shift()!
+    if (seen.has(at.mealId)) continue
+    seen.add(at.mealId)
+    const meal = await ctx.db.get(at.mealId)
+    if (meal) {
+      if (meal.groupId !== group._id) return null
+      return { ...share, mealId: at.mealId, ...(at.dish !== undefined ? { dish: at.dish } : {}) }
+    }
+    const links = await ctx.db
+      .query('plannedDinnerRestores')
+      .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', at.mealId))
+      .collect()
+    for (const link of links)
+      queue.push({
+        mealId: link.to,
+        dish: link.fromDish !== undefined && at.dish === link.fromDish ? link.toDish : at.dish,
+      })
+  }
+  return null
+}
+
+/**
+ * The grocery item `taskId` is now (APP-2025): the item itself, else the
+ * one an Undo put back in its place, through as many as it took. Only on
+ * the Group's grocery lists; null when there is none.
+ */
+async function currentItem(
+  ctx: QueryCtx,
+  group: Doc<'groups'>,
+  lists: ReadonlySet<string>,
+  taskId: Id<'tasks'>,
+): Promise<Doc<'tasks'> | null> {
+  const queue = [taskId]
+  const seen = new Set<string>()
+  while (queue.length > 0 && seen.size < RESTORE_HOPS) {
+    const at = queue.shift()!
+    if (seen.has(at)) continue
+    seen.add(at)
+    const task = await ctx.db.get(at)
+    if (task) return lists.has(task.listId) ? task : null
+    const links = await ctx.db
+      .query('groceryRestores')
+      .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', at))
+      .collect()
+    queue.push(...links.map((link) => link.to))
+  }
+  return null
+}
+
+/** The shares `before` had and `after` no longer has: what `takeOff` took. */
+function takenShares(before: ItemFields, after: ItemFields) {
+  const kept = new Set((after.mealShares ?? []).map(canonical))
+  return (before.mealShares ?? []).filter((share) => !kept.has(canonical(share)))
+}
+
+type Shares = NonNullable<ItemFields['mealShares']>
+
+/**
+ * Puts back what `takeOff` took (APP-2023): the shares it took off and the
+ * amount that went with them are added back to the item, or to the one an
+ * Undo put back in its place, so Undos of dinners that shared an item give
+ * the same list in any order (APP-2025). With no such item left, what was
+ * taken comes back as a new item on its list. A share already back is not
+ * added twice, so a second Undo of the same changes nothing. A share of a
+ * meal Undo put back names that meal; one of a meal still gone stays, for
+ * its own Undo to move. A snapshot comes from the client, so it is held to
+ * the rules any write is: only the Group's grocery lists, amounts that are
+ * amounts, and no share of another Group's meal. A checked item was bought
+ * and is left alone, and so is one renamed since. Answers how many came back.
  */
 export async function putBackGroceries(
   ctx: MutationCtx,
@@ -248,71 +380,159 @@ export async function putBackGroceries(
 ): Promise<number> {
   if (taken.length > MEAL_GROCERIES_MAX) throw new ConvexError('Too many groceries at once')
   const lists = new Set<string>((await groceryLists(ctx, group)).map((list) => list._id))
-  const allowed = new Map<string, boolean>()
-  /** Not another Group's meal: one of ours, or one that is gone. */
-  const mayName = async (mealId: Id<'plannedDinners'>) => {
-    let known = allowed.get(mealId)
-    if (known === undefined) {
-      const meal = await ctx.db.get(mealId)
-      known = !meal || meal.groupId === group._id
-      allowed.set(mealId, known)
-    }
-    return known
-  }
   /** An amount as any write stores it, or false when it is not one. */
   const amount = (quantity: number | undefined) => {
     if (quantity === undefined) return undefined
     const rounded = roundGroceryQuantity(quantity)
     return isGroceryQuantity(rounded) ? rounded : false
   }
-  const checked = async (fields: ItemFields) => {
-    const quantity = amount(fields.quantity)
-    if (quantity === false) return null
-    const shares: NonNullable<ItemFields['mealShares']> = []
-    for (const share of fields.mealShares ?? []) {
+  /** Shares as any write stores them, naming their meals as they are now. */
+  const checkedShares = async (shares: readonly GroceryMealShare[] | undefined) => {
+    const found: Shares = []
+    for (const share of shares ?? []) {
       const part = amount(share.quantity)
-      if (part === false || !(await mayName(share.mealId))) continue
-      shares.push(part === undefined ? share : { ...share, quantity: part })
+      if (part === false) continue
+      const meal = await ctx.db.get(share.mealId as Id<'plannedDinners'>)
+      if (meal && meal.groupId !== group._id) continue
+      const now = meal ? share : ((await currentShare(ctx, group, share)) ?? share)
+      found.push({
+        ...now,
+        mealId: now.mealId as Id<'plannedDinners'>,
+        ...(part !== undefined ? { quantity: part } : {}),
+      })
     }
-    return {
+    return found
+  }
+  /** A new item with what was taken, linked from the row it replaces. */
+  const create = async (
+    from: Id<'tasks'> | undefined,
+    item: {
+      listId: Id<'taskLists'>
+      title: string
+      order: number
+      category?: Doc<'tasks'>['category']
+      quantity?: number
+      unit?: Doc<'tasks'>['unit']
+      notes?: string
+      mealMade?: boolean
+    },
+    shares: Shares,
+  ) => {
+    const title = item.title.trim()
+    const quantity = amount(item.quantity)
+    if (!lists.has(item.listId) || !title || quantity === false || !Number.isFinite(item.order))
+      return false
+    const fields = {
       quantity,
-      unit: fields.unit,
-      notes: fields.notes,
+      unit: item.unit,
+      notes: item.notes,
+      category: item.category,
       mealShares: shares.length > 0 ? shares : undefined,
       // Made for meals only while one is on it.
-      mealMade: shares.length > 0 ? fields.mealMade : undefined,
+      mealMade: shares.length > 0 ? item.mealMade : undefined,
     }
+    const id = await ctx.db.insert('tasks', {
+      listId: item.listId,
+      title,
+      order: item.order,
+      done: false,
+      createdBy: userId,
+      ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
+    })
+    if (from && from !== id) {
+      await ctx.db.insert('groceryRestores', { groupId: group._id, from, to: id })
+      await pruneLinks(ctx, group, 'groceryRestores')
+    }
+    return true
+  }
+  /**
+   * `shares`, and the amount `added` that went with them, added back to
+   * `task`. A share it has again is back already, and so is its part of
+   * the amount.
+   */
+  const addTo = async (
+    task: Doc<'tasks'>,
+    shares: Shares,
+    added: { quantity?: number; unit?: Doc<'tasks'>['unit'] },
+    mealMade: boolean | undefined,
+  ) => {
+    const missing = newShares(task.mealShares, shares)
+    if (missing.length === 0) return false
+    let quantity = added.quantity
+    if (quantity !== undefined && missing.length < shares.length) {
+      const back = shares
+        .filter((share) => !missing.includes(share) && share.unit === added.unit)
+        .reduce((sum, share) => sum + (share.quantity ?? 0), 0)
+      quantity = Math.max(0, quantity - back)
+    }
+    // No amount taken (an item without one) adds none back.
+    const sum =
+      quantity !== undefined && quantity > 0
+        ? addGroceryAmounts(task, { quantity, unit: added.unit })
+        : null
+    const mealShares = [...(task.mealShares ?? []), ...missing] as Shares
+    // A note the meals wrote follows them; one the person wrote stays.
+    const ownNote = task.notes && task.notes !== mealSharesNote(task.mealShares)
+    await ctx.db.patch(task._id, {
+      ...(sum ? { quantity: sum.quantity, unit: sum.unit } : {}),
+      mealShares,
+      // An item no meal was left on is the person's: the meals' again when
+      // it was theirs before.
+      ...((task.mealShares?.length ?? 0) === 0 && mealMade ? { mealMade } : {}),
+      ...(ownNote ? {} : { notes: mealSharesNote(mealShares) }),
+    })
+    return true
   }
   let back = 0
   for (const item of taken) {
     if (item.kind === 'removed') {
-      const title = item.title.trim()
-      const fields = await checked(item)
-      if (!lists.has(item.listId) || !title || !fields || !Number.isFinite(item.order)) continue
-      await ctx.db.insert('tasks', {
-        listId: item.listId,
-        title,
-        order: item.order,
-        done: false,
-        createdBy: userId,
-        ...(item.category !== undefined ? { category: item.category } : {}),
-        ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
-      })
-      back++
+      const shares = await checkedShares(item.mealShares)
+      const target = item.taskId ? await currentItem(ctx, group, lists, item.taskId) : null
+      if (target) {
+        const quantity = amount(item.quantity)
+        if (target.done || target.title !== item.title.trim() || quantity === false) continue
+        if (await addTo(target, shares, { quantity, unit: item.unit }, item.mealMade)) back++
+        continue
+      }
+      if (await create(item.taskId, item, shares)) back++
       continue
     }
-    const task = await ctx.db.get(item.taskId)
-    if (
-      !task ||
-      task.done ||
-      !lists.has(task.listId) ||
-      canonical({ title: task.title, ...itemState(task) }) !== canonical(item.after)
-    )
+    const before = amount(item.before.quantity)
+    const after = amount(item.after.quantity)
+    if (before === false || after === false) continue
+    const shares = await checkedShares(takenShares(item.before, item.after))
+    if (shares.length === 0) continue
+    const quantity =
+      before === undefined && after === undefined
+        ? undefined
+        : roundGroceryQuantity((before ?? 1) - (after ?? 1))
+    if (quantity !== undefined && !(quantity >= 0)) continue
+    const target = await currentItem(ctx, group, lists, item.taskId)
+    if (target) {
+      if (target.done || target.title !== item.after.title) continue
+      if (await addTo(target, shares, { quantity, unit: item.before.unit }, item.before.mealMade))
+        back++
       continue
-    const fields = await checked(item.before)
-    if (!fields) continue
-    await ctx.db.patch(task._id, fields)
-    back++
+    }
+    // Another dinner's prompt took the rest, and its Undo has not put the
+    // item back yet: what this one took comes back on its own, and that
+    // Undo adds to it.
+    if (item.listId === undefined || item.order === undefined) continue
+    const created = await create(
+      item.taskId,
+      {
+        listId: item.listId,
+        title: item.after.title,
+        order: item.order,
+        category: item.category,
+        quantity,
+        unit: item.before.unit,
+        notes: mealSharesNote(shares),
+        mealMade: item.before.mealMade,
+      },
+      shares,
+    )
+    if (created) back++
   }
   return back
 }
