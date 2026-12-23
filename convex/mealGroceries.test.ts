@@ -2905,6 +2905,44 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect((await rows(s.t, s.list))[0].retiredShares).toHaveLength(20)
   }, 60000)
 
+  test('two reductions still share a replacement after a correction on another list', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const s = await seed()
+      const groupSlug = SLUG
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 6, unit: 'blik', topUp: true,
+          meals: [s.mon, s.thu, s.wed].map(mealId => ({ mealId, quantity: 2, unit: 'blik' as const })) }],
+      })
+      const [original] = await chickpeas(s)
+      const mon = await remove(s, s.mon)
+      const mt = await takeAll(s, s.mon, mon.dish)
+      const thu = await remove(s, s.thu)
+      const tt = await takeAll(s, s.thu, thu.dish)
+      const other = await s.t.run(async ctx => ctx.db.insert('taskLists', {
+        groupId: (await ctx.db.get(s.list))!.groupId, name: 'Market',
+        kind: 'groceries', provider: 'local', order: 2,
+      }))
+      const args = { groupSlug, taskId: original._id }
+      const move = (listId: Id<'taskLists'>) => s.as.mutation(api.tasks.moveToList, { ...args, listId })
+      await move(other)
+      await s.as.mutation(api.tasks.update, { ...args, quantity: 5 })
+      await move(s.list)
+      vi.setSystemTime(Date.now() + 1000)
+      const mon2 = await undo(s, mon, mt)
+      vi.setSystemTime(Date.now() + 1000)
+      const thu2 = await undo(s, thu, tt)
+      const items = await chickpeas(s)
+      expect(items.find(x => x._id === original._id)?.quantity).toBe(5)
+      const back = items.filter(x => x._id !== original._id)
+      expect(back.map(x => x.quantity)).toEqual([4])
+      expect(back[0].mealShares?.map(x => x.mealId).sort()).toEqual([mon2, thu2].sort())
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)

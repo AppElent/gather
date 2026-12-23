@@ -758,7 +758,7 @@ async function currentItem(
     // A checked row beside it was bought: not linked from.
     if (here && !passOver.includes(at) && (!task.done || at === taskId || at === edited))
       found ??= task
-    else if (!here) passed.push(at)
+    else if (!here || passOver.includes(at)) passed.push(at)
     if (here) held.push(...(task.mealShares ?? []))
     const links = await ctx.db
       .query('groceryRestores')
