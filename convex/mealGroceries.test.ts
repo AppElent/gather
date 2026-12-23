@@ -1646,6 +1646,37 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(await chickpeas(s)).toEqual([personal])
   })
 
+  test('Undo leaves the person’s own amount as they corrected it after the last share went', async () => {
+    const s = await seed()
+    await s.as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: s.list,
+      lines: [{ title: 'Kikkererwten', quantity: 3, unit: 'blik', topUp: true }],
+    })
+    await s.as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: s.list,
+      lines: [
+        {
+          title: 'Kikkererwten',
+          quantity: 2,
+          unit: 'blik',
+          topUp: true,
+          meals: [{ mealId: s.mon, quantity: 2, unit: 'blik' }],
+        },
+      ],
+    })
+    const mon = await remove(s, s.mon)
+    const taken = await takeAll(s, s.mon, mon.dish)
+    const [item] = await chickpeas(s)
+    expect(item).toMatchObject({ quantity: 3 })
+    expect(item.mealShares).toBeUndefined()
+    await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId: item._id, quantity: 4 })
+    const [personal] = await chickpeas(s)
+    await undo(s, mon, taken)
+    expect(await chickpeas(s)).toEqual([personal])
+  })
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)

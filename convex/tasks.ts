@@ -871,14 +871,15 @@ export async function changeTask(
   // An item the person renamed or gave another amount is theirs now: taking
   // a planned meal off leaves it (APP-1990).
   // An undo of "more" (`expectedAmount`) only puts back what it was.
-  const edited =
-    task.mealShares !== undefined &&
+  const changedByHand =
     !expectedAmount &&
     ((title !== undefined && title !== task.title) ||
       (quantity !== undefined && (quantity ?? undefined) !== task.quantity) ||
       (unit !== undefined && (unit ?? undefined) !== task.unit))
-  // No Undo of a meal's prompt puts anything back on it either (APP-2025).
-  if (edited) await forgetGroceryUndos(ctx, group._id, taskId)
+  const edited = task.mealShares !== undefined && changedByHand
+  // No Undo of a meal's prompt puts anything back on it either (APP-2025),
+  // also when the prompt left only the person's own amount on it.
+  if (changedByHand) await forgetGroceryUndos(ctx, group._id, taskId)
   await ctx.db.patch(taskId, {
     ...(edited ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined } : {}),
     ...(category !== undefined ? { category } : {}),
