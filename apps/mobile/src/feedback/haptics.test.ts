@@ -47,3 +47,10 @@ test('a later save plays its own success', () => {
   haptics.itemSaved()
   expect(notificationAsync).toHaveBeenCalledTimes(2)
 })
+
+test('only the save that caused the done moment is folded into it', () => {
+  haptics.setCompleted()
+  haptics.itemSaved()
+  haptics.itemSaved()
+  expect(notificationAsync).toHaveBeenCalledTimes(2)
+})

@@ -545,6 +545,27 @@ describe('APP-460 follow-ups', () => {
     expect(after.map((d) => d.date)).toEqual(['2026-11-25', '2026-11-26', '2026-11-27'])
   })
 
+  test('"Plan these" keeps the proposals on the days it did not ask for (APP-1260)', async () => {
+    const { as, drafts } = await proposed()
+    const result = await as.action(api.mealPlanDrafts.propose, {
+      ...PLAN,
+      dates: ['2026-11-28', '2026-11-29'],
+      keepOthers: true,
+    })
+    expect(result).toMatchObject({ count: 2 })
+    const after = await as.query(api.mealPlanDrafts.list, WEEK)
+    expect(after.map((d) => d.date)).toEqual([...drafts.map((d) => d.date), '2026-11-28', '2026-11-29'])
+    expect(after.slice(0, drafts.length).map((d) => d._id)).toEqual(drafts.map((d) => d._id))
+  })
+
+  test('without keepOthers, a plan still replaces the whole open proposal', async () => {
+    const { as, drafts } = await proposed()
+    await as.action(api.mealPlanDrafts.propose, { ...PLAN, dates: ['2026-11-28'] })
+    const after = await as.query(api.mealPlanDrafts.list, WEEK)
+    expect(after.map((d) => d.date)).toEqual(['2026-11-28'])
+    expect(after.some((d) => drafts.some((old) => old._id === d._id))).toBe(false)
+  })
+
   test('a whole-week plan with nothing that fits keeps the open proposal', async () => {
     const { as, drafts } = await proposed()
     const count = await t_write(as, [])

@@ -51,8 +51,10 @@ export const haptics = {
   /** A record was written — a quick add saved, a form submitted. */
   itemSaved() {
     // The done moment this save caused already played (the query can beat
-    // the mutation's callback).
-    if (Date.now() - lastSetCompleted < SAME_OUTCOME_MS) return
+    // the mutation's callback). Only that one save: the next plays its own.
+    const caused = Date.now() - lastSetCompleted < SAME_OUTCOME_MS
+    lastSetCompleted = -Infinity
+    if (caused) return
     success()
   },
 

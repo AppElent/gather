@@ -137,6 +137,8 @@ export function PlanDialog({
       locale,
       wishes,
       wish: wish.trim() ? wish.trim().slice(0, WISH_MAX) : undefined,
+      // "Plan these" keeps the proposals on other days.
+      keepOthers: only ? true : undefined,
     })
       .then((result) => {
         if (result.status === 'limit') {
