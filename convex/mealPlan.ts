@@ -23,7 +23,15 @@ import {
 } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import { mealSlotValidator } from './lib/kitchen'
-import { moveMealShares, putBackGroceries, takenValidator } from './lib/mealGroceries'
+import {
+  moveMealShares,
+  putBackGroceries,
+  putBackRetired,
+  type Retired,
+  retiredValidator,
+  retireHiddenShares,
+  takenValidator,
+} from './lib/mealGroceries'
 import {
   eveningEventsIn,
   mealAt,
@@ -309,8 +317,14 @@ export interface PlanArgs {
  * holds a meal is refused unless `replace` is set; replacing keeps that
  * evening's servings, note and eaters unless new ones are given. A retry
  * with the same `idempotencyKey` answers the first meal (ADR-0046).
+ *
+ * A replaced dish's grocery shares that change nothing visible come off in
+ * the same write (APP-2024); `retired` says which, for the swap's Undo.
  */
-export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
+export async function planMeal(
+  ctx: MutationCtx,
+  args: PlanArgs,
+): Promise<{ id: Id<'plannedDinners'>; retired: Retired[] }> {
   requireDate(args.date)
   const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
   const fields = await candidateFields(ctx, args.groupSlug, group._id, args)
@@ -321,7 +335,8 @@ export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
     ? (await requireInGroup(ctx, args.groupSlug, args.replaceId, NOT_FOUND))
         .doc
     : null
-  return await createOnce(
+  let retired: Retired[] = []
+  const id = await createOnce(
     ctx,
     user._id,
     'plannedDinners',
@@ -339,6 +354,9 @@ export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
           ...(note !== undefined ? { note } : {}),
           ...(eaterIds !== undefined ? { eaterIds } : {}),
         })
+        const was = mealDish(existing)
+        if (was !== mealDish(fields))
+          retired = await retireHiddenShares(ctx, group, existing._id, was)
         return existing._id
       }
       return await ctx.db.insert('plannedDinners', {
@@ -352,6 +370,7 @@ export async function planMeal(ctx: MutationCtx, args: PlanArgs) {
       })
     },
   )
+  return { id, retired }
 }
 
 const planArgs = {
@@ -370,7 +389,7 @@ const planArgs = {
 
 export const plan = mutation({
   args: planArgs,
-  handler: async (ctx, args) => await planMeal(ctx, args),
+  handler: async (ctx, args) => (await planMeal(ctx, args)).id,
 })
 
 /**
@@ -455,6 +474,8 @@ export const remove = mutation({
     servings: v.optional(v.number()),
     note: v.optional(v.string()),
     eaterIds: v.optional(v.array(v.id('users'))),
+    /** Grocery shares it took off unseen (APP-2024): `restore` puts them back. */
+    retired: v.array(retiredValidator),
   }),
   handler: async (ctx, args) => {
     const { group, doc } = await requireInGroup(
@@ -464,6 +485,7 @@ export const remove = mutation({
       NOT_FOUND,
     )
     await ctx.db.delete(doc._id)
+    const retired = await retireHiddenShares(ctx, group, doc._id, mealDish(doc))
     const recipe = doc.recipeId ? await ctx.db.get(doc.recipeId) : null
     return {
       // The dish as stored, whose groceries are offered (APP-2021).
@@ -480,6 +502,7 @@ export const remove = mutation({
       servings: doc.servings,
       note: doc.note,
       eaterIds: doc.eaterIds,
+      retired,
     }
   },
 })
@@ -518,6 +541,8 @@ export const restore = mutation({
      * back with the meal, or not at all when the slot is taken (APP-2023).
      */
     groceries: v.optional(v.array(takenValidator)),
+    /** The grocery shares `remove` took off unseen: they come back too (APP-2024). */
+    retired: v.optional(v.array(retiredValidator)),
   },
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
@@ -557,6 +582,7 @@ export const restore = mutation({
     // Before the shares move, so the groceries put back move with them.
     if (args.groceries)
       await putBackGroceries(ctx, group, user._id, args.groceries)
+    if (args.retired) await putBackRetired(ctx, group, args.retired, args.dish)
     // Only a row that is gone: one still planned keeps its own groceries.
     if (args.previousId && args.previousId !== id && !(await ctx.db.get(args.previousId)))
       await moveMealShares(

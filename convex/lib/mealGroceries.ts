@@ -10,8 +10,10 @@ import {
   type GroceryMealRemoval,
   type GroceryMealShare,
   isGroceryQuantity,
+  isShareOf,
   mealDish,
   mealRemovalChange,
+  mealSharesNote,
   roundGroceryQuantity,
   withoutMeal,
 } from '@gather/core/groceries'
@@ -87,6 +89,23 @@ export function departedShares(ctx: QueryCtx, group: Doc<'groups'>) {
   }
 }
 
+/** An item as the core grocery helpers read it. */
+function listItem(task: Doc<'tasks'>) {
+  return {
+    id: task._id,
+    title: task.title,
+    done: task.done,
+    quantity: task.quantity,
+    unit: task.unit,
+    meals: task.mealShares,
+  }
+}
+
+/** Whether the person wrote the item's note: one its meals wrote follows them. */
+export function hasOwnNote(task: Doc<'tasks'>): boolean {
+  return !!task.notes && task.notes !== mealSharesNote(task.mealShares)
+}
+
 /**
  * What taking meal `mealId`'s share off `task` does, for the dish it held,
  * with what the person would see change; null when it has no share there,
@@ -101,20 +120,7 @@ export function removalOf(
   departed?: (share: GroceryMealShare) => boolean,
 ) {
   if (task.done || task.repeat) return null
-  const removal = withoutMeal(
-    {
-      id: task._id,
-      title: task.title,
-      done: task.done,
-      quantity: task.quantity,
-      unit: task.unit,
-      meals: task.mealShares,
-    },
-    mealId,
-    dish,
-    task.mealMade === true,
-    departed,
-  )
+  const removal = withoutMeal(listItem(task), mealId, dish, task.mealMade === true, departed)
   if (!removal) return null
   const change = mealRemovalChange(task, removal)
   return change ? { removal, change } : null
@@ -172,6 +178,117 @@ export async function moveMealShares(
   }
 }
 
+/**
+ * A share a removal or swap took off an item without the person seeing
+ * anything change (APP-2024), for that write's Undo to put back.
+ */
+export const retiredValidator = v.object({
+  taskId: v.id('tasks'),
+  share: groceryMealShareValidator,
+})
+
+export type Retired = Infer<typeof retiredValidator>
+
+/**
+ * Meal `mealId` no longer holds `dish` (taken off the plan, or swapped): its
+ * share comes off every open item where nothing the person sees changes, so
+ * other dinners still want it, and a note the meals wrote names only them
+ * (APP-2024). Such items are never offered, so nothing else would take the
+ * share off. Items that visibly change are left for the prompt, as are
+ * checked and repeating ones (`removalOf`). Answers what came off, for Undo.
+ */
+export async function retireHiddenShares(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  mealId: Id<'plannedDinners'>,
+  dish: string,
+): Promise<Retired[]> {
+  const retired: Retired[] = []
+  const departedOn = departedShares(ctx, group)
+  for (const task of await groceries(ctx, group, 'open')) {
+    if (retired.length >= MEAL_GROCERIES_MAX) break
+    if (task.repeat || !task.mealShares?.some((share) => isShareOf(share, mealId, dish))) continue
+    const removal = withoutMeal(
+      listItem(task),
+      mealId,
+      dish,
+      task.mealMade === true,
+      await departedOn(task),
+    )
+    if (
+      removal?.kind !== 'keep' ||
+      removal.meals.length === 0 ||
+      mealRemovalChange(task, removal) !== null
+    )
+      continue
+    // Only this meal's share: another departed meal's share is for its own Undo.
+    const share = removal.share as Retired['share']
+    const shares = task.mealShares.filter((each) => each !== share)
+    await ctx.db.patch(task._id, {
+      mealShares: shares,
+      ...(hasOwnNote(task) ? {} : { notes: mealSharesNote(shares) }),
+    })
+    retired.push({ taskId: task._id, share })
+  }
+  return retired
+}
+
+/**
+ * Undo of `retireHiddenShares` (APP-2024): each share goes back on its item,
+ * with the note its meals write, unless the item is gone, off the Group's
+ * grocery lists, or has that share already. Only shares of `dish`, the dish
+ * the Undo brings back: a chain of swaps hands over shares of dishes in
+ * between too. Held to the rules `putBackGroceries` holds a snapshot to.
+ */
+export async function putBackRetired(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  retired: readonly Retired[],
+  dish: string | undefined,
+): Promise<void> {
+  const lists = new Set<string>((await groceryLists(ctx, group)).map((list) => list._id))
+  const mayName = mealNamer(ctx, group)
+  const back = retired
+    .filter(({ share }) => dish === undefined || share.dish === undefined || share.dish === dish)
+    .slice(0, MEAL_GROCERIES_MAX)
+  for (const { taskId, share } of back) {
+    const part = storedAmount(share.quantity)
+    if (part === false || !(await mayName(share.mealId))) continue
+    const task = await ctx.db.get(taskId)
+    if (!task || !lists.has(task.listId)) continue
+    if (task.mealShares?.some((each) => each.mealId === share.mealId && each.dish === share.dish))
+      continue
+    const shares = [
+      ...(task.mealShares ?? []),
+      part === undefined ? share : { ...share, quantity: part },
+    ]
+    await ctx.db.patch(task._id, {
+      mealShares: shares,
+      ...(hasOwnNote(task) ? {} : { notes: mealSharesNote(shares) }),
+    })
+  }
+}
+
+/** Whether a snapshot may name meal `mealId`: one of the Group's, or one that is gone. */
+function mealNamer(ctx: QueryCtx, group: Doc<'groups'>) {
+  const allowed = new Map<string, boolean>()
+  return async (mealId: Id<'plannedDinners'>) => {
+    let known = allowed.get(mealId)
+    if (known === undefined) {
+      const meal = await ctx.db.get(mealId)
+      known = !meal || meal.groupId === group._id
+      allowed.set(mealId, known)
+    }
+    return known
+  }
+}
+
+/** An amount as any write stores it, or false when it is not one. */
+function storedAmount(quantity: number | undefined) {
+  if (quantity === undefined) return undefined
+  const rounded = roundGroceryQuantity(quantity)
+  return isGroceryQuantity(rounded) ? rounded : false
+}
 
 const itemFields = {
   quantity: v.optional(v.number()),
@@ -248,29 +365,13 @@ export async function putBackGroceries(
 ): Promise<number> {
   if (taken.length > MEAL_GROCERIES_MAX) throw new ConvexError('Too many groceries at once')
   const lists = new Set<string>((await groceryLists(ctx, group)).map((list) => list._id))
-  const allowed = new Map<string, boolean>()
-  /** Not another Group's meal: one of ours, or one that is gone. */
-  const mayName = async (mealId: Id<'plannedDinners'>) => {
-    let known = allowed.get(mealId)
-    if (known === undefined) {
-      const meal = await ctx.db.get(mealId)
-      known = !meal || meal.groupId === group._id
-      allowed.set(mealId, known)
-    }
-    return known
-  }
-  /** An amount as any write stores it, or false when it is not one. */
-  const amount = (quantity: number | undefined) => {
-    if (quantity === undefined) return undefined
-    const rounded = roundGroceryQuantity(quantity)
-    return isGroceryQuantity(rounded) ? rounded : false
-  }
+  const mayName = mealNamer(ctx, group)
   const checked = async (fields: ItemFields) => {
-    const quantity = amount(fields.quantity)
+    const quantity = storedAmount(fields.quantity)
     if (quantity === false) return null
     const shares: NonNullable<ItemFields['mealShares']> = []
     for (const share of fields.mealShares ?? []) {
-      const part = amount(share.quantity)
+      const part = storedAmount(share.quantity)
       if (part === false || !(await mayName(share.mealId))) continue
       shares.push(part === undefined ? share : { ...share, quantity: part })
     }

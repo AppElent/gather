@@ -50,6 +50,8 @@ interface Chosen {
   title: string
   /** The slot before the first Choose: Undo puts it back. */
   previous: FunctionReturnType<typeof api.mealIdeas.choose>['previous']
+  /** Grocery shares every Choose since took off unseen: Undo puts them back (APP-2024). */
+  retired?: FunctionReturnType<typeof api.mealIdeas.choose>['retired']
 }
 
 type SwapState =
@@ -314,6 +316,7 @@ export function SwapDialog({
           mealEntryId: alt.mealEntryId,
           title: alt.title,
           previous: own && chosen ? chosen.previous : result.previous,
+          retired: own && chosen ? [...(chosen.retired ?? []), ...result.retired] : result.retired,
         })
       })
       // The slot changed meanwhile: the alternatives stay and the line says
@@ -334,6 +337,7 @@ export function SwapDialog({
         id: last.id,
         chosen: { recipeId: last.recipeId, mealEntryId: last.mealEntryId },
         previous: last.previous,
+        ...(last.retired ? { retired: last.retired } : {}),
       }),
     )
       // Refused when the meal no longer holds the chosen dish: what it holds
@@ -385,6 +389,7 @@ export function SwapDialog({
         id: last.id,
         chosen: { recipeId: last.recipeId, mealEntryId: last.mealEntryId },
         previous: last.previous,
+        ...(last.retired ? { retired: last.retired } : {}),
         ...(groceries ? { groceries } : {}),
       })
         // Refused when the meal holds another dish by now: nothing came back.

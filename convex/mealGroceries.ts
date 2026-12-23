@@ -13,6 +13,7 @@ import { rejectConnectedApps } from './lib/connectedApps'
 import { groceryUnitValidator } from './lib/groceryFields'
 import { requireGroupBySlug } from './lib/groupAccess'
 import {
+  hasOwnNote,
   itemState,
   MEAL_GROCERIES_MAX,
   mealGroceries,
@@ -168,7 +169,7 @@ export const takeOff = mutation({
       }
       const meals = removal.meals as NonNullable<typeof task.mealShares>
       // A note the meals wrote follows them; one the person wrote stays.
-      const ownNote = task.notes && task.notes !== mealSharesNote(task.mealShares)
+      const ownNote = hasOwnNote(task)
       const patch = {
         quantity: removal.amount.quantity,
         unit: removal.amount.unit,
