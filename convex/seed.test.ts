@@ -57,6 +57,79 @@ describe('the Sample household', () => {
     ).toBe(true)
   })
 
+  test('looks like a household that uses the app (APP-1262)', async () => {
+    const t = testConvex()
+    await buildSample(t)
+    const group = await sampleGroup(t)
+    if (!group) throw new Error('no sample group')
+    const groupId = group._id
+    const { lists, tasks, notes } = await t.run(async (ctx) => {
+      const lists = await ctx.db
+        .query('taskLists')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId))
+        .collect()
+      const tasks = (
+        await Promise.all(
+          lists.map((list) =>
+            ctx.db
+              .query('tasks')
+              .withIndex('by_list', (q) => q.eq('listId', list._id))
+              .collect(),
+          ),
+        )
+      ).flat()
+      const notes = await ctx.db
+        .query('notes')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId))
+        .collect()
+      return { lists, tasks, notes }
+    })
+
+    // Every task list carries the kind it was made as.
+    expect(lists.filter((list) => list.kind === undefined)).toEqual([])
+    expect(lists.find((list) => list._id === group.groceryListId)?.kind).toBe(
+      'groceries',
+    )
+    expect(new Set(lists.map((list) => list.kind)).size).toBeGreaterThan(1)
+
+    // Every grocery item has its aisle.
+    const groceries = tasks.filter(
+      (task) => task.listId === group.groceryListId,
+    )
+    expect(groceries.length).toBeGreaterThan(0)
+    expect(groceries.filter((task) => task.category === undefined)).toEqual([])
+
+    // Note titles are unique.
+    const titles = notes.map((note) => note.title)
+    expect(new Set(titles).size).toBe(titles.length)
+  })
+
+  test.each([0, 1, 2, 3, 4, 5, 6])(
+    'plans at least four dinners in the week it runs, %i days after a Monday',
+    async (offset) => {
+      // 2026-12-21 is a Monday.
+      const now = Date.UTC(2026, 11, 21 + offset, 12)
+      const t = testConvex()
+      await t.run(async (ctx) => {
+        const ownerId = await ensureSeedUser(
+          ctx,
+          owner.clerkId,
+          owner.name,
+          owner.email,
+        )
+        await applySample(ctx, ownerId, now)
+      })
+      const dates = await t.run(async (ctx) =>
+        (await ctx.db.query('plannedDinners').collect()).map((d) => d.date),
+      )
+      const monday = new Date(Date.UTC(2026, 11, 21)).toISOString().slice(0, 10)
+      const sunday = new Date(Date.UTC(2026, 11, 27)).toISOString().slice(0, 10)
+      expect(
+        dates.filter((date) => date >= monday && date <= sunday).length,
+      ).toBeGreaterThanOrEqual(4)
+    },
+  )
+
   test('is an ordinary Group with an allocated slug', async () => {
     const t = testConvex()
     await buildSample(t)

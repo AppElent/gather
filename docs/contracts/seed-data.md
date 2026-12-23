@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing the Catalog, the tasting or Retailer Catalog, the Sample household, or any seed entrypoint.
-version: 3.3.0
+version: 3.4.0
 status: current
 ---
 
@@ -55,6 +55,10 @@ callable functions, because every export under `convex/` is deployed API.
   is fake content for dev and previews only. It is wiped and recreated on every
   run, tracked in the `seedRuns` table, with every date anchored to the run.
   Fixtures are handwritten; `faker` only pads lists to test volume.
+- **The Sample household shows the app as it is used** (APP-1262): every
+  task list carries its kind, every grocery item its aisle, no two notes share
+  a title, and the Monday-to-Sunday week of the run has at least four planned
+  dinners, whatever day it runs on.
 - **Emergency kit** (APP-1625). The Sample household uses Europe/Amsterdam.
   Its two water batches and overdue beans are dated relative to the local
   day. Rice has an unknown date and the radio needs none. Sample quantities
@@ -100,6 +104,8 @@ callable functions, because every export under `convex/` is deployed API.
   or retires the entry a card was picked from.
 - `seedLocal` refuses on a cloud deployment and writes nothing there
   (`convex/seedLocal.test.ts`).
+- The Sample household meets its four showcase rules on every day of the
+  week (`convex/seed.test.ts`).
 - The Sample household is *not* idempotent: every run wipes it and builds a
   new one dated from that run. A reset leaves no unreachable rows, and content
   the Sample Group only referenced survives: a real person's recipe is

@@ -1,4 +1,6 @@
 import type { BabyEventType, NutritionFacts } from '@gather/core/domain'
+import type { GroceryAisle } from '@gather/core/groceries'
+import type { TaskListKind } from '@gather/core/task-lists'
 
 /**
  * The Sample household: fake content for dev and preview environments only,
@@ -560,33 +562,68 @@ export interface SampleTask {
   dueTime?: string
   priority?: 1 | 2 | 3 | 4
   labels?: string[]
+  /** The aisle of an item on the grocery list (APP-353), as recognition sets it. */
+  aisle?: GroceryAisle
   author: SampleAuthor
 }
 
 export interface SampleTaskList {
   name: string
+  /** The kind the list was made as (APP-306), so each shows its own face. */
+  kind: TaskListKind
   tasks: SampleTask[]
 }
 
 export const SAMPLE_TASK_LISTS: SampleTaskList[] = [
   {
     name: 'Groceries',
+    kind: 'groceries',
     tasks: [
-      { title: 'Olive oil', done: false, author: 'owner' },
-      { title: 'Feta (two blocks)', done: false, author: 'nora' },
-      { title: 'Rolled oats', done: false, priority: 4, author: 'owner' },
-      { title: 'Nappies, size 3', done: false, priority: 1, author: 'sam' },
+      {
+        title: 'Olive oil',
+        done: false,
+        aisle: 'tins_sauces',
+        author: 'owner',
+      },
+      {
+        title: 'Feta (two blocks)',
+        done: false,
+        aisle: 'cheese_deli',
+        author: 'nora',
+      },
+      {
+        title: 'Rolled oats',
+        done: false,
+        priority: 4,
+        aisle: 'breakfast',
+        author: 'owner',
+      },
+      {
+        title: 'Nappies, size 3',
+        done: false,
+        priority: 1,
+        aisle: 'care_baby',
+        author: 'sam',
+      },
       {
         title: 'Tinned tomatoes ×6',
         done: true,
         checkedDaysAgo: 1,
+        aisle: 'tins_sauces',
         author: 'nora',
       },
-      { title: 'Coffee beans', done: true, checkedDaysAgo: 3, author: 'owner' },
+      {
+        title: 'Coffee beans',
+        done: true,
+        checkedDaysAgo: 3,
+        aisle: 'breakfast',
+        author: 'owner',
+      },
     ],
   },
   {
     name: 'House',
+    kind: 'chores',
     tasks: [
       {
         title: 'Bleed the radiators',
@@ -621,6 +658,7 @@ export const SAMPLE_TASK_LISTS: SampleTaskList[] = [
   },
   {
     name: 'Weekend',
+    kind: 'plain',
     tasks: [
       {
         title: 'Start the ragù by 2pm',
@@ -673,9 +711,16 @@ export const SAMPLE_KITCHEN = {
     { title: 'Penne carbonara', prepMinutes: 20, author: 'nora' as const },
     { title: 'Tomato soup', prepMinutes: 10, author: 'sam' as const },
   ],
+  // Three days either side of the run, so whichever day it runs on, the
+  // Monday-to-Sunday week it falls in has at least four planned dinners.
   dinners: [
+    { recipe: 'tarka-dal', daysAhead: -3 },
+    { recipe: 'chicken-traybake', daysAhead: -2 },
+    { meal: 'Tomato soup', daysAhead: -1 },
     { recipe: 'shakshuka', daysAhead: 0 },
     { meal: 'Penne carbonara', daysAhead: 1 },
+    { recipe: 'lasagne', daysAhead: 2 },
+    { recipe: 'salmon-rice-bowl', daysAhead: 3 },
   ],
   // In stock (APP-314): what the house always wants, all in stock.
   staples: [

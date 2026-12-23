@@ -468,6 +468,7 @@ export async function applySample(
       await ctx.db.insert('taskLists', {
         groupId,
         name: list.name,
+        kind: list.kind,
         provider: 'local',
         order: listOrder++,
       }),
@@ -492,6 +493,7 @@ export async function applySample(
             : {}),
           priority: task.priority,
           labels: task.labels,
+          category: task.aisle,
           createdBy: authors[task.author],
           order: taskOrder++,
         }),
@@ -629,6 +631,7 @@ export async function applySample(
     await ctx.db.insert('taskLists', {
       groupId,
       name: auxListNames(SAMPLE_BABY.name).todos,
+      kind: 'plain',
       provider: 'local',
       order: listOrder++,
     }),
@@ -637,6 +640,7 @@ export async function applySample(
     await ctx.db.insert('taskLists', {
       groupId,
       name: auxListNames(SAMPLE_BABY.name).questions,
+      kind: 'plain',
       provider: 'local',
       order: listOrder++,
     }),
