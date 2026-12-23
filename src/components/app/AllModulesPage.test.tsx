@@ -214,21 +214,17 @@ describe('AllModulesPage', () => {
         land = resolve
       })
     renderInGroup(<AllModulesPage />)
-    reorder()
-    const act1 = () =>
-      order[0] === 'pin'
-        ? fireEvent.click(screen.getByRole('button', { name: 'Pin Groceries' }))
-        : fireEvent.click(screen.getByRole('button', { name: 'Move Tasks down' }))
-    const act2 = () =>
-      order[1] === 'pin'
-        ? screen
-            .queryByRole('button', { name: 'Pin Groceries' })
-            ?.click()
-        : screen
-            .queryByRole('button', { name: 'Move Tasks down' })
-            ?.click()
-    act1()
-    act2()
+    const click = (what: string) => {
+      if (what === 'pin') {
+        fireEvent.click(screen.getByRole('button', { name: 'Pin Groceries' }))
+        return
+      }
+      // Pinning leaves Reorder mode, so open it again to reach the arrows.
+      if (!screen.queryByRole('button', { name: 'Move Tasks down' })) reorder()
+      fireEvent.click(screen.getByRole('button', { name: 'Move Tasks down' }))
+    }
+    click(order[0])
+    click(order[1])
     expect(pins.saves).toHaveLength(1)
     await act(async () => land())
   })
