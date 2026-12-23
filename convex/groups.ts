@@ -153,7 +153,7 @@ export const bySlug = internalQuery({
  * everything else — the membership list of a Group you are not in is not
  * public.
  *
- * A name and a standing, and nothing else. No email, because a Member list is
+ * A name, a photo and a standing, and nothing else. No email, because a Member list is
  * not a reason to hand out addresses; no `inviteCode`, for the reason `bySlug`
  * does not return one either — it is a capability, and a query that answers
  * "who is here" has no business also answering "how do I let someone else in".
@@ -178,6 +178,7 @@ export const members = query({
       .map(({ m, user }) => ({
         userId: user._id,
         name: user.name,
+        imageUrl: user.imageUrl,
         role: m.role,
       }))
       .sort((a, b) => a.name.localeCompare(b.name))

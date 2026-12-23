@@ -270,6 +270,12 @@ export const nl = {
         shareMessage:
           'Doe mee met {group} in Gather: {link}\n\nOf vul onder Groepen de code {code} in.',
       },
+      members: {
+        title: coreNl.settings.members.title,
+        you: coreNl.settings.members.you,
+        admin: coreNl.settings.members.admin,
+        manageOnWeb: 'Leden beheren op het web',
+      },
       /** The zone of the Current Group's "today", in the web's words. */
       timeZone: {
         title: coreNl.settings.group.timeZone,

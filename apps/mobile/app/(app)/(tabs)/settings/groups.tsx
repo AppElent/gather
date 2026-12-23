@@ -6,6 +6,7 @@ import { useGroup } from '../../../../src/group/GroupProvider'
 import { GroupTimeZoneCard } from '../../../../src/group/GroupTimeZoneCard'
 import { InviteCodeCard } from '../../../../src/group/InviteCodeCard'
 import { LeaveOrDeleteGroupSection } from '../../../../src/group/LeaveOrDeleteGroupSection'
+import { MembersCard } from '../../../../src/group/MembersCard'
 import { useI18n } from '../../../../src/i18n'
 import { UI_ICONS } from '../../../../src/theme/icons'
 import { RADIUS, TYPE, useTokens } from '../../../../src/theme/tokens'
@@ -69,6 +70,8 @@ export default function Groups() {
         })}
       </View>
       {/* Inviting is about the Current Group, so it sits right under the list. */}
+      {/* Who is in the Current Group, then how to add somebody. */}
+      <MembersCard />
       <InviteCodeCard />
       <GroupTimeZoneCard />
       <GroupForms onInvited={show} />

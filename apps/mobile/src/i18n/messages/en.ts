@@ -384,6 +384,16 @@ export const en = {
         shareMessage:
           'Join {group} on Gather: {link}\n\nOr enter the code {code} under Groups.',
       },
+      /**
+       * The Current Group's Members, read-only (APP-1262). Roles change on the
+       * web, so the last row sends you there.
+       */
+      members: {
+        title: coreEn.settings.members.title,
+        you: coreEn.settings.members.you,
+        admin: coreEn.settings.members.admin,
+        manageOnWeb: 'Manage members on the web',
+      },
       /** The zone of the Current Group's "today", in the web's words. */
       timeZone: {
         title: coreEn.settings.group.timeZone,
