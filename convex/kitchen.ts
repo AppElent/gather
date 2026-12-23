@@ -152,6 +152,7 @@ export const setGroceryList = mutation({
         ctx,
         now,
         shared.map((task) => task._id),
+        read,
       )
     }
   },

@@ -72,14 +72,18 @@ async function groceries(
  * holding another dish now. Such a share wants nothing any more. Meals are
  * read once each.
  */
-export function departedShares(ctx: QueryCtx, group: Doc<'groups'>) {
+export function departedShares(
+  ctx: QueryCtx,
+  group: Doc<'groups'>,
+  /** How to read a dinner row: one read shared with the caller's. */
+  dinner: (id: Id<'plannedDinners'>) => Promise<Doc<'plannedDinners'> | null> = (id) =>
+    ctx.db.get(id),
+) {
   const dishes = new Map<string, Promise<string | null>>()
   const dishOf = (mealId: Id<'plannedDinners'>) => {
     let found = dishes.get(mealId)
     if (!found) {
-      found = ctx.db
-        .get(mealId)
-        .then((meal) => (meal && meal.groupId === group._id ? mealDish(meal) : null))
+      found = dinner(mealId).then((meal) => (meal && meal.groupId === group._id ? mealDish(meal) : null))
       dishes.set(mealId, found)
     }
     return found
@@ -232,9 +236,10 @@ async function retireHiddenSharesOf(
   ctx: MutationCtx,
   group: Doc<'groups'>,
   meals: ReadonlyArray<{ mealId: Id<'plannedDinners'>; dish: string }>,
+  read: ShareReads = shareReads(ctx, group),
 ): Promise<void> {
   if (meals.length === 0) return
-  const departedOn = departedShares(ctx, group)
+  const departedOn = departedShares(ctx, group, read.dinner)
   for (const stored of await groceries(ctx, group, 'open')) {
     if (stored.repeat || stored.quantity !== undefined || stored.unit !== undefined) continue
     let task = stored
@@ -497,10 +502,14 @@ export async function forgetGroceryUndos(
   ])
   // This item, or none open but this one checked: unchecked, it is where
   // the Undo lands.
-  const landsOn = async (at: Id<'tasks'>, since: number) => {
-    const open = (await currentItem(ctx, group, lists, at, listId, since)).task
+  const landsOn = async (at: Id<'tasks'>, undo: Doc<'groceryUndos'>) => {
+    const since = undo._creationTime
+    const skip = undo.passOver ?? []
+    const open = (await currentItem(ctx, group, lists, at, listId, since, undefined, skip)).task
     if (open) return open._id === taskId
-    return (await currentItem(ctx, group, lists, at, listId, since, taskId)).task?._id === taskId
+    return (
+      (await currentItem(ctx, group, lists, at, listId, since, taskId, skip)).task?._id === taskId
+    )
   }
   const queue: Id<'tasks'>[] = [taskId]
   const seen = new Set<string>()
@@ -515,7 +524,7 @@ export async function forgetGroceryUndos(
       if (undo.groupId !== groupId || undo.listId !== listId) continue
       // Of a row before it: only an Undo that puts back on this item, not
       // one an item beside it takes, or one that makes its own.
-      else if (at === taskId || (await landsOn(at, undo._creationTime)))
+      else if (at === taskId || (await landsOn(at, undo)))
         await ctx.db.delete(undo._id)
       // That one stays usable, and never lands on this item.
       else if (!undo.passOver?.includes(taskId))
@@ -538,22 +547,22 @@ export async function retireSwappedShares(
   ctx: MutationCtx,
   group: Doc<'groups'>,
   taskIds: ReadonlyArray<Id<'tasks'>>,
+  /** Dinner rows read once, shared with `currentSharesOf`'s. */
+  read: ShareReads = shareReads(ctx, group),
 ) {
   const swapped = new Map<string, { mealId: Id<'plannedDinners'>; dish: string }>()
-  const meals = new Map<string, Promise<Doc<'plannedDinners'> | null>>()
   for (const taskId of taskIds) {
     const task = await ctx.db.get(taskId)
     for (const share of task?.mealShares ?? []) {
       if (share.dish === undefined) continue
       const mealId = share.mealId as Id<'plannedDinners'>
-      if (!meals.has(mealId)) meals.set(mealId, ctx.db.get(mealId))
-      const meal = await meals.get(mealId)
+      const meal = await read.dinner(mealId)
       // Removed while it was elsewhere too, as its removal would have.
       if (!meal || (meal.groupId === group._id && mealDish(meal) !== share.dish))
         swapped.set(`${share.mealId}|${share.dish}`, { mealId, dish: share.dish })
     }
   }
-  await retireHiddenSharesOf(ctx, group, [...swapped.values()])
+  await retireHiddenSharesOf(ctx, group, [...swapped.values()], read)
 }
 
 type ShareReads = {
