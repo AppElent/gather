@@ -877,7 +877,7 @@ export async function changeTask(
       (quantity !== undefined && (quantity ?? undefined) !== task.quantity) ||
       (unit !== undefined && (unit ?? undefined) !== task.unit))
   await ctx.db.patch(taskId, {
-    ...(edited ? { mealShares: undefined, mealMade: undefined } : {}),
+    ...(edited ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined } : {}),
     ...(category !== undefined ? { category } : {}),
     ...(quantity !== undefined ? { quantity: quantity ?? undefined } : {}),
     ...(unit !== undefined ? { unit: unit ?? undefined } : {}),

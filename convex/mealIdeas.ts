@@ -35,7 +35,7 @@ import {
 import type { MealSlot } from '@gather/core/meal-planner'
 import { ConvexError, type Infer, v } from 'convex/values'
 import { internal } from './_generated/api'
-import type { Doc } from './_generated/dataModel'
+import type { Doc, Id } from './_generated/dataModel'
 import {
   type ActionCtx,
   action,
@@ -54,8 +54,8 @@ import { mealSlotValidator } from './lib/kitchen'
 import {
   moveMealShares,
   putBackGroceries,
-  putBackRetired,
-  retiredValidator,
+  retireHiddenShares,
+  reviveShares,
   takenValidator,
 } from './lib/mealGroceries'
 import { askIdea, askSwaps, type MealIdeaPromptInput } from './lib/mealIdeasAi'
@@ -430,15 +430,13 @@ export const choose = mutation({
   returns: v.object({
     id: v.id('plannedDinners'),
     previous: v.union(snapshotValidator, v.null()),
-    /** Grocery shares of the old dish it took off unseen (APP-2024): `unchoose` puts them back. */
-    retired: v.array(retiredValidator),
   }),
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
     const replaced = args.replaceId
       ? (await requireInGroup(ctx, args.groupSlug, args.replaceId, NOT_FOUND)).doc
       : null
-    const { id, retired } = await planMeal(ctx, {
+    const id = await planMeal(ctx, {
       groupSlug: args.groupSlug,
       date: args.date,
       slot: args.slot,
@@ -447,7 +445,7 @@ export const choose = mutation({
       replace: replaced !== null,
       replaceId: args.replaceId,
     })
-    return { id, previous: replaced ? snapshotOf(replaced) : null, retired }
+    return { id, previous: replaced ? snapshotOf(replaced) : null }
   },
 })
 
@@ -481,11 +479,6 @@ export const unchoose = mutation({
      * they come back with the dish, or not at all (APP-2023).
      */
     groceries: v.optional(v.array(takenValidator)),
-    /**
-     * The grocery shares `choose` took off unseen, over every Kies since:
-     * those of the dish that comes back return with it (APP-2024).
-     */
-    retired: v.optional(v.array(retiredValidator)),
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
@@ -500,6 +493,7 @@ export const unchoose = mutation({
       return false
     if (!args.previous) {
       await ctx.db.delete(meal._id)
+      await retireHiddenShares(ctx, group, meal._id, mealDish(args.chosen))
       return true
     }
     const title = args.previous.title.trim().slice(0, MAX_TITLE)
@@ -513,12 +507,15 @@ export const unchoose = mutation({
     await ctx.db.patch(meal._id, { title, prepMinutes: args.previous.prepMinutes, ...back })
     // Before the shares move, so the groceries put back move with them.
     if (args.groceries) await putBackGroceries(ctx, group, user._id, args.groceries)
-    if (args.retired) await putBackRetired(ctx, group, args.retired, mealDish(args.previous))
     // A dropped link changes the dish: the old dish's grocery shares take the
     // one it holds now, so taking it off still offers them (APP-2023).
     const from = mealDish(args.previous)
     const to = mealDish(back)
     if (from !== to) await moveMealShares(ctx, group, meal._id, meal._id, { from, to })
+    // The old dish's set-aside shares are wanted again, and the chosen dish's
+    // unseen ones are set aside (APP-2024).
+    await reviveShares(ctx, group, meal._id, to)
+    await retireHiddenShares(ctx, group, meal._id, mealDish(args.chosen))
     return true
   },
 })
@@ -600,7 +597,7 @@ export const saveIdea = mutation({
     const replaceId = replacing?.groupId === group._id ? replacing._id : undefined
     if (!replaceId && (await mealAt(ctx, group._id, args.plan.date, args.plan.slot)))
       return { recipeId, mealId: null }
-    const { id: mealId } = await planMeal(ctx, {
+    const mealId: Id<'plannedDinners'> = await planMeal(ctx, {
       groupSlug: args.groupSlug,
       date: args.plan.date,
       slot: args.plan.slot as MealSlot,

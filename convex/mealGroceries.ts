@@ -163,6 +163,7 @@ export const takeOff = mutation({
           order: task.order,
           ...(task.category !== undefined ? { category: task.category } : {}),
           ...itemState(task),
+          ...(task.retiredShares !== undefined ? { retiredShares: task.retiredShares } : {}),
         })
         removed++
         continue

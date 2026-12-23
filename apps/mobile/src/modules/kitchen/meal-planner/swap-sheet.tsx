@@ -55,8 +55,6 @@ interface Chosen {
   title: string
   /** The slot before the first Kies: Undo puts it back. */
   previous: Snapshot
-  /** Grocery shares every Kies since took off unseen: Undo puts them back (APP-2024). */
-  retired?: FunctionReturnType<typeof api.mealIdeas.choose>['retired']
 }
 
 type SwapState =
@@ -210,7 +208,6 @@ export function SwapSheet({
         id: last.id,
         chosen: { recipeId: last.recipeId, mealEntryId: last.mealEntryId },
         previous: last.previous,
-        ...(last.retired ? { retired: last.retired } : {}),
         ...(groceries ? { groceries } : {}),
       })
         // Refused when the meal holds another dish by now: nothing came back.
@@ -394,7 +391,6 @@ export function SwapSheet({
           mealEntryId: alt.mealEntryId,
           title: alt.title,
           previous: own && chosen ? chosen.previous : result.previous,
-          retired: own && chosen ? [...(chosen.retired ?? []), ...result.retired] : result.retired,
         })
       })
       .catch(() => {
@@ -420,7 +416,6 @@ export function SwapSheet({
         id: last.id,
         chosen: { recipeId: last.recipeId, mealEntryId: last.mealEntryId },
         previous: last.previous,
-        ...(last.retired ? { retired: last.retired } : {}),
       }),
     )
       // Refused when the meal no longer holds the chosen dish: what it holds
