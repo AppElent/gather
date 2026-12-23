@@ -16,7 +16,6 @@ import {
   mealDish,
   mealRemovalChange,
   mealSharesNote,
-  newShares,
   roundGroceryQuantity,
   withoutMeal,
 } from '@gather/core/groceries'
@@ -954,90 +953,118 @@ export async function putBackGroceries(
         .collect(),
     )
   }
+  /** One meal and one dish, as `newShares` matches them. */
+  const sameMeal = (a: GroceryMealShare, b: GroceryMealShare) =>
+    a.mealId === b.mealId && (a.dish === undefined || b.dish === undefined || a.dish === b.dish)
+  const measured = (share: GroceryMealShare) =>
+    share.quantity !== undefined || share.unit !== undefined
   /**
-   * Two shares for one meal and dish whose amounts add up: a tin and grams
-   * are two needs, even of one dinner.
+   * Two shares for one meal and dish that are one need: both without an
+   * amount, or with amounts that add up. A tin and grams are two needs, and
+   * so are a share without an amount and one with, even of one dinner.
    */
   const sameNeed = (a: GroceryMealShare, b: GroceryMealShare) =>
-    a.mealId === b.mealId &&
-    (a.dish === undefined || b.dish === undefined || a.dish === b.dish) &&
-    (addGroceryAmounts(a, b) !== null || addGroceryAmounts(b, a) !== null)
-  /** `a` and `b` less one of each pair `match` makes: what each has over the other. */
-  const unpaired = (
-    a: readonly GroceryMealShare[],
-    b: readonly GroceryMealShare[],
-    match: (x: GroceryMealShare, y: GroceryMealShare) => boolean,
+    sameMeal(a, b) &&
+    measured(a) === measured(b) &&
+    (!measured(a) || addGroceryAmounts(a, b) !== null || addGroceryAmounts(b, a) !== null)
+  /**
+   * Pairs each of `b` with one of `a` that `match` takes, each used once:
+   * what of `a` is left, what of `b` found none, and the pairs.
+   */
+  const pairUp = <A extends GroceryMealShare, B extends GroceryMealShare>(
+    a: readonly A[],
+    b: readonly B[],
+    match: (x: A, y: B) => boolean,
   ) => {
     const left = [...a]
-    const right: GroceryMealShare[] = []
+    const unmatched: B[] = []
+    const pairs: Array<[A, B]> = []
     for (const share of b) {
       const at = left.findIndex((each) => match(each, share))
-      if (at >= 0) left.splice(at, 1)
-      else right.push(share)
+      if (at < 0) unmatched.push(share)
+      else pairs.push([left.splice(at, 1)[0], share])
     }
-    return [left, right] as const
+    return { left, unmatched, pairs }
   }
   const named = (list: readonly GroceryMealShare[]) =>
     Promise.all(list.map(async (share) => (await resolve(share)) ?? share))
-  /** Shares added beside since the take-off that a put-back already counted, by list and name. */
+  /**
+   * Shares on the list that an earlier snapshot of this put-back already
+   * counted as back, by list and item name (APP-2026): each counts once.
+   */
   const used = new Map<string, GroceryMealShare[]>()
   /**
-   * Which of `shares` the list holds again (APP-2026): another open item of
-   * the same name on `listId` holds a share now that it did not hold once
-   * the take-off was done (`recorded`), as the week menu adds one for a
-   * dinner whose share was off the list. That item is not the one taken
-   * from, so nothing is put back onto it, but the list has that dinner's
-   * part again. Each such share counts once, for one of `shares` it adds up
-   * with, across the whole put-back: `use` records it once the put-back of
-   * `shares` is done. Rows of the item's own line (`line`) count through
-   * `currentItem`. An Undo from before records nothing: none held.
+   * Which of `shares` are back already, each covered by one share the list
+   * holds, used once across the whole put-back (APP-2026):
+   * - one a row of the item's own line holds (`lineHeld`, as `currentItem`
+   *   answers it): what is back already;
+   * - else one another open item of the same name on `listId` holds now that
+   *   it did not hold once the take-off was done (`recorded`), as the week
+   *   menu adds one for a dinner whose share was off the list. That item is
+   *   not the one taken from, so nothing is put back onto it, but the list
+   *   has that dinner's part again. It covers a share of the same need only.
+   *   An Undo from before records nothing: none of these.
+   * `use` records what covered them once the put-back goes ahead.
    */
-  const heldBeside = async (
+  const coveredOf = async (
     listId: Id<'taskLists'>,
     title: string,
     line: readonly Id<'tasks'>[],
+    lineHeld: readonly GroceryMealShare[],
     recorded: readonly GroceryMealShare[] | undefined,
     shares: Shares,
-  ): Promise<{ held: GroceryMealShare[]; use: () => void }> => {
-    const none = { held: [], use: () => {} }
+  ): Promise<{ covered: Shares; use: () => void }> => {
     const key = groceryKey(title)
-    if (!key || recorded === undefined || shares.length === 0) return none
+    const slot = `${listId}|${key}`
+    const spent = key ? (used.get(slot) ?? []) : []
+    // What is back on the line already: its shares, less any an earlier
+    // snapshot counted.
+    const onLine = pairUp(await named(lineHeld), spent, sameNeed).left
+    const byLine = pairUp(onLine, shares, sameMeal)
+    const covered: Shares = byLine.pairs.map(([, share]) => share)
+    const took: GroceryMealShare[] = byLine.pairs.map(([held]) => held)
+    const rest = byLine.unmatched
+    const done = { covered, use: () => key && used.set(slot, [...spent, ...took]) }
+    if (!key || recorded === undefined || rest.length === 0) return done
     const now = (openBefore.get(listId) ?? [])
       .filter((row) => !line.includes(row._id) && groceryKey(row.title) === key)
       .flatMap((row) => row.mealShares ?? [])
-    // A share still as it was cancels out unread; only the rest are looked up.
-    const [newer, older] = unpaired(
+    // A share still as it was cancels out unread. Only one of a meal still
+    // to come back can cover anything; only those, and recorded ones that
+    // could be them, are looked up.
+    const exact = pairUp(
       now,
       recorded,
       (a, b) => a.mealId === b.mealId && a.dish === b.dish && a.unit === b.unit,
     )
-    if (newer.length === 0) return none
-    const [added] = unpaired(await named(newer), await named(older), sameNeed)
-    const slot = `${listId}|${key}`
-    const [pool] = unpaired(added, used.get(slot) ?? [], sameNeed)
-    const held: GroceryMealShare[] = []
-    const took: GroceryMealShare[] = []
-    for (const share of shares) {
-      const at = pool.findIndex((each) => sameNeed(each, share))
-      if (at < 0) continue
-      held.push(share)
-      took.push(...pool.splice(at, 1))
+    const meals = new Set(rest.map((share) => share.mealId as string))
+    const newer = await named(exact.left.filter((share) => meals.has(share.mealId)))
+    if (newer.length === 0) return done
+    const dishes = new Set(newer.map((share) => share.dish))
+    const older = await named(
+      exact.unmatched.filter((share) => share.dish === undefined || dishes.has(share.dish)),
+    )
+    const added = pairUp(newer, older, sameNeed).left
+    const pool = pairUp(added, spent, sameNeed).left
+    const beside = pairUp(pool, rest, sameNeed)
+    for (const [held, share] of beside.pairs) {
+      covered.push(share)
+      took.push(held)
     }
-    return { held, use: () => used.set(slot, [...(used.get(slot) ?? []), ...took]) }
+    return done
   }
   /**
-   * The shares not `held` yet, and the part of `added` that goes with them:
-   * a share the list has again is back already, and so is its part of the
-   * amount. The part is reckoned in the snapshot's unit: 1000 g back of a
-   * kilo taken is all of it.
+   * The shares not `covered`, and the part of `added` that goes with them:
+   * a covered share is back already, and so is its part of the amount. The
+   * part is reckoned in the snapshot's unit: 1000 g back of a kilo taken is
+   * all of it.
    */
-  const notHeld = async (
-    held: readonly GroceryMealShare[],
+  const notHeld = (
+    covered: readonly GroceryMealShare[],
     shares: Shares,
     added: { quantity?: number; unit?: Doc<'tasks'>['unit'] },
   ) => {
-    const now = await Promise.all(held.map(async (share) => (await resolve(share)) ?? share))
-    const missing = newShares(now, shares) as Shares
+    const missing = shares.filter((share) => !covered.includes(share))
     let quantity = added.quantity
     if (quantity !== undefined && missing.length < shares.length) {
       let back: { quantity?: number; unit?: Doc<'tasks'>['unit'] } = { quantity: 0, unit: added.unit }
@@ -1119,8 +1146,8 @@ export async function putBackGroceries(
    */
   const addTo = async (
     task: Doc<'tasks'>,
-    /** The shares every row of the item's line on its list holds. */
-    held: readonly GroceryMealShare[],
+    /** Which of `shares` are back already (`coveredOf`). */
+    covered: readonly GroceryMealShare[],
     shares: Shares,
     added: { quantity?: number; unit?: Doc<'tasks'>['unit'] },
     mealMade: boolean | undefined,
@@ -1146,7 +1173,7 @@ export async function putBackGroceries(
     const now = async (list: readonly GroceryMealShare[]) =>
       Promise.all(list.map(async (share) => (await resolve(share)) ?? share))
     const own = (await now(task.mealShares ?? [])) as Shares
-    const { missing, quantity } = await notHeld(held, shares, added)
+    const { missing, quantity } = notHeld(covered, shares, added)
     if (missing.length === 0) return false
     // No amount taken (an item without one) adds none back. One that no
     // longer adds up (the person changed its unit since) leaves the item as
@@ -1266,17 +1293,17 @@ export async function putBackGroceries(
       const { task: target, held, passed, line } = item.taskId
         ? await currentItem(ctx, group, lists, item.taskId, item.listId, since, undefined, passOver)
         : { task: null, held: [], passed: [], line: [] }
-      const beside = await heldBeside(item.listId, item.title, line, recorded, shares)
       if (target) {
         const quantity = amount(item.quantity)
         if (!sameItem(target, item.title) || quantity === false) continue
         const added = { quantity, unit: item.unit }
         const latest = { times, category: item.category, notes: item.notes, mealShares: item.mealShares }
-        beside.use()
+        const known = await coveredOf(item.listId, item.title, line, held, recorded, shares)
+        known.use()
         if (
           await addTo(
             target,
-            [...held, ...beside.held],
+            known.covered,
             shares,
             added,
             item.mealMade,
@@ -1292,7 +1319,8 @@ export async function putBackGroceries(
       // amount too: the rest comes back on its own (APP-2026).
       const quantity = amount(item.quantity)
       if (quantity === false) continue
-      const { missing, quantity: rest } = await notHeld(beside.held, shares, {
+      const beside = await coveredOf(item.listId, item.title, line, [], recorded, shares)
+      const { missing, quantity: rest } = notHeld(beside.covered, shares, {
         quantity,
         unit: item.unit,
       })
@@ -1336,15 +1364,15 @@ export async function putBackGroceries(
       undefined,
       passOver,
     )
-    const beside = await heldBeside(item.listId, item.after.title, line, recorded, shares)
     if (target) {
       if (!sameItem(target, item.after.title)) continue
       const added = { quantity, unit: item.before.unit }
-      beside.use()
+      const known = await coveredOf(item.listId, item.after.title, line, held, recorded, shares)
+      known.use()
       if (
         await addTo(
           target,
-          [...held, ...beside.held],
+          known.covered,
           shares,
           added,
           item.before.mealMade,
@@ -1367,7 +1395,8 @@ export async function putBackGroceries(
     // Another dinner's prompt took the rest, and its Undo has not put the
     // item back yet: what this one took comes back on its own, and that
     // Undo adds to it. Less a share another item of its name holds.
-    const { missing, quantity: rest } = await notHeld(beside.held, shares, {
+    const beside = await coveredOf(item.listId, item.after.title, line, [], recorded, shares)
+    const { missing, quantity: rest } = notHeld(beside.covered, shares, {
       quantity,
       unit: item.before.unit,
     })

@@ -1642,9 +1642,130 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     const mon = await remove(s, s.mon)
     const taken = await takeAll(s, s.mon, mon.dish)
     expect(taken).toHaveLength(100)
+    // Every neighbour's dinners change before the Undo.
+    await s.t.run(async (ctx) => {
+      const groupId = (await ctx.db.get(s.list))!.groupId
+      for (const row of await ctx.db
+        .query('tasks')
+        .withIndex('by_list', (q) => q.eq('listId', s.list))
+        .collect()) {
+        if (!row.title.startsWith('Item ')) continue
+        const meals = []
+        for (let j = 0; j < 18; j++)
+          meals.push(
+            await ctx.db.insert('plannedDinners', {
+              groupId,
+              date: new Date(Date.UTC(2027, 2, 1 + j)).toISOString().slice(0, 10),
+              title: 'Stew',
+              slot: 'dinner',
+            }),
+          )
+        await ctx.db.patch(row._id, { mealShares: meals.map((mealId) => ({ mealId })) })
+      }
+    })
     await undo(s, mon, taken)
     expect((await rows(s.t, s.list)).filter((row) => row.title.startsWith('Item '))).toHaveLength(200)
   }, 60000)
+
+  test('one top-up counts for one of two reduced items, not both (APP-2026)', async () => {
+    const seeded = await seed()
+    const { as, t, list, mon, wed, thu } = seeded
+    const dish = await dishOf(seeded, mon)
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [
+        {
+          title: 'Kikkererwten',
+          quantity: 6,
+          unit: 'blik',
+          topUp: true,
+          meals: [mon, wed, thu].map((mealId) => ({ mealId, quantity: 2, unit: 'blik' as const })),
+        },
+      ],
+    })
+    const [row] = await chickpeas(seeded)
+    const { _id, _creationTime, ...copy } = row
+    await t.run((ctx) => ctx.db.insert('tasks', { ...copy, order: 99 }))
+    const monRemoved = await remove(seeded, mon)
+    const thuRemoved = await remove(seeded, thu)
+    const taken = await takeAll(seeded, mon, dish)
+    expect(taken.map((each) => each.kind)).toEqual(['reduced', 'reduced'])
+    const thu2 = await undo(seeded, thuRemoved)
+    await addFor(seeded, thu2)
+    await undo(seeded, monRemoved, taken)
+    const items = await chickpeas(seeded)
+    expect(items.reduce((sum, each) => sum + (each.quantity ?? 0), 0)).toBe(12)
+  })
+
+  test('a re-added share without an amount covers only one without an amount (APP-2026)', async () => {
+    const seeded = await seed()
+    const { as, t, list, mon, thu } = seeded
+    const dish = await dishOf(seeded, mon)
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [
+        {
+          title: 'Tomaten',
+          quantity: 4,
+          unit: 'blik',
+          topUp: true,
+          meals: [mon, thu].map((mealId) => ({ mealId, quantity: 2, unit: 'blik' as const })),
+        },
+        {
+          title: 'Tomaten',
+          quantity: 400,
+          unit: 'g',
+          topUp: true,
+          meals: [{ mealId: mon, quantity: 400, unit: 'g' }, { mealId: thu }],
+        },
+      ],
+    })
+    const monRemoved = await remove(seeded, mon)
+    const thuRemoved = await remove(seeded, thu)
+    const taken = await takeAll(seeded, mon, dish)
+    const thu2 = await undo(seeded, thuRemoved)
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [{ title: 'Tomaten', topUp: true, meals: [{ mealId: thu2 }] }],
+    })
+    await undo(seeded, monRemoved, taken)
+    const items = (await rows(t, list)).filter((row) => row.title === 'Tomaten')
+    const total = (unit: string) =>
+      items.filter((row) => row.unit === unit).reduce((sum, row) => sum + (row.quantity ?? 0), 0)
+    expect(total('blik')).toBe(4)
+    expect(total('g')).toBe(400)
+  })
+
+  test('a share a snapshot has twice is covered once by one re-added share (APP-2026)', async () => {
+    const seeded = await seed()
+    const { as, list, mon, thu } = seeded
+    const dish = await dishOf(seeded, mon)
+    await as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: list,
+      lines: [
+        {
+          title: 'Kikkererwten',
+          quantity: 6,
+          unit: 'blik',
+          topUp: true,
+          meals: [mon, thu, thu].map((mealId) => ({ mealId, quantity: 2, unit: 'blik' as const })),
+        },
+      ],
+    })
+    const monRemoved = await remove(seeded, mon)
+    const thuRemoved = await remove(seeded, thu)
+    const taken = await takeAll(seeded, mon, dish)
+    expect(await chickpeas(seeded)).toHaveLength(0)
+    const thu2 = await undo(seeded, thuRemoved)
+    await addFor(seeded, thu2)
+    await undo(seeded, monRemoved, taken)
+    const items = await chickpeas(seeded)
+    expect(items.reduce((sum, each) => sum + (each.quantity ?? 0), 0)).toBe(6)
+  })
 
   test('a share on another item does not keep this one’s from coming back (APP-2026)', async () => {
     const { seeded, mon, thu, taken } = await oneTakeOff()
