@@ -1395,7 +1395,8 @@ export const moveToList = mutation({
       // A subtask moved on its own leaves its parent behind (APP-304).
       parentTaskId: undefined,
     })
-    if (onGroceryList) await retireSwappedShares(ctx, group, [task._id])
+    if (onGroceryList)
+      await retireSwappedShares(ctx, group, [{ mealShares: shares ? shares.mealShares : task.mealShares }])
     if (grocery) await askAiOnce(ctx, group._id, grocery, task._id)
     // A parent takes its subtasks along, in their order, behind it. Onto a
     // grocery list, which has no subtasks, they stay behind as tasks of

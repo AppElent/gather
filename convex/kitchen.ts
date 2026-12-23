@@ -1,5 +1,5 @@
 import { v } from 'convex/values'
-import type { Id } from './_generated/dataModel'
+import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query } from './_generated/server'
 import * as calendar from './calendar'
 import { isGroceryList } from './lib/groceryCategories'
@@ -144,16 +144,13 @@ export const setGroceryList = mutation({
         .collect()
       const shared = items.filter((task) => task.mealShares?.length || task.retiredShares?.length)
       const read = shareReads(ctx, now)
+      const remapped: Pick<Doc<'tasks'>, 'mealShares'>[] = []
       for (const task of shared) {
         const shares = await currentSharesOf(ctx, now, task, read)
         if (shares) await ctx.db.patch(task._id, shares)
+        remapped.push(shares ?? task)
       }
-      await retireSwappedShares(
-        ctx,
-        now,
-        shared.map((task) => task._id),
-        read,
-      )
+      await retireSwappedShares(ctx, now, remapped, read)
     }
   },
 })

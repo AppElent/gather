@@ -483,8 +483,9 @@ export async function pruneGroceryUndos(ctx: MutationCtx, group: Doc<'groups'>) 
 /**
  * Item `taskId` on `listId` was edited by hand (APP-2025): it is the
  * person's now, so no Undo of taking groceries off it, or off a row it came
- * back in place of on that list, puts anything back on it. One taken off
- * the line's row on another list is that list's.
+ * back in place of on that list, puts anything back on it. Such an Undo
+ * that lands on another row stays usable but passes over this one, as one
+ * of another list does, should the item move there.
  */
 export async function forgetGroceryUndos(
   ctx: MutationCtx,
@@ -521,12 +522,13 @@ export async function forgetGroceryUndos(
       .query('groceryUndos')
       .withIndex('by_task', (q) => q.eq('taskId', at))
       .collect())
-      if (undo.groupId !== groupId || undo.listId !== listId) continue
+      if (undo.groupId !== groupId) continue
       // Of a row before it: only an Undo that puts back on this item, not
       // one an item beside it takes, or one that makes its own.
-      else if (at === taskId || (await landsOn(at, undo)))
+      else if (undo.listId === listId && (at === taskId || (await landsOn(at, undo))))
         await ctx.db.delete(undo._id)
-      // That one stays usable, and never lands on this item.
+      // That one stays usable, and never lands on this item: also one of
+      // another list, should the item move there.
       else if (!undo.passOver?.includes(taskId))
         await ctx.db.patch(undo._id, { passOver: [...(undo.passOver ?? []), taskId] })
     const links = await ctx.db
@@ -546,14 +548,14 @@ export async function forgetGroceryUndos(
 export async function retireSwappedShares(
   ctx: MutationCtx,
   group: Doc<'groups'>,
-  taskIds: ReadonlyArray<Id<'tasks'>>,
+  /** The items as they are now. */
+  tasks: ReadonlyArray<Pick<Doc<'tasks'>, 'mealShares'>>,
   /** Dinner rows read once, shared with `currentSharesOf`'s. */
   read: ShareReads = shareReads(ctx, group),
 ) {
   const swapped = new Map<string, { mealId: Id<'plannedDinners'>; dish: string }>()
-  for (const taskId of taskIds) {
-    const task = await ctx.db.get(taskId)
-    for (const share of task?.mealShares ?? []) {
+  for (const task of tasks) {
+    for (const share of task.mealShares ?? []) {
       if (share.dish === undefined) continue
       const mealId = share.mealId as Id<'plannedDinners'>
       const meal = await read.dinner(mealId)
