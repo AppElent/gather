@@ -1328,6 +1328,146 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(offer.find((row) => row.title === 'Kikkererwten')?.change).toEqual({ kind: 'remove' })
   })
 
+  test('Monday’s Undo between two swaps of Thursday undone to none still offers 4 → 2 (APP-2027)', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const dish = await dishOf(seeded, seeded.mon)
+    const swap = () =>
+      seeded.as.mutation(api.mealIdeas.choose, {
+        groupSlug: SLUG,
+        date: THU,
+        slot: 'dinner',
+        recipeId: seeded.puttanesca,
+        replaceId: seeded.thu,
+      })
+    const unswap = (chosen: Awaited<ReturnType<typeof swap>>) =>
+      seeded.as.mutation(api.mealIdeas.unchoose, {
+        groupSlug: SLUG,
+        id: chosen.id,
+        chosen: { recipeId: seeded.puttanesca },
+        previous: chosen.previous,
+      })
+    const first = await swap()
+    const mon = await remove(seeded, seeded.mon)
+    const taken = await takeAll(seeded, seeded.mon, dish)
+    await seeded.t.run((ctx) => ctx.db.delete(seeded.curry))
+    await unswap(first)
+    const second = await swap()
+    const mon2 = await undo(seeded, mon, taken)
+    await unswap(second)
+    await expectBoth(seeded, mon2, seeded.thu)
+  })
+
+  /** Curry out of the Group's reach (another Group's, unshared), or shared with it again. */
+  async function curryShared(seeded: Seeded, shared: boolean) {
+    await seeded.t.run(async (ctx) => {
+      const home = (await ctx.db.get(seeded.list))!.groupId
+      const other = (await ctx.db.get(seeded.foreign))!.groupId
+      await ctx.db.patch(seeded.curry, { groupId: other, sharedGroupIds: shared ? [home] : [] })
+    })
+  }
+
+  /** Thursday's own sheet for curry again: two more tins on the item. */
+  async function addThursday(seeded: Seeded) {
+    await seeded.as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: seeded.list,
+      source: 'Week menu',
+      lines: [
+        {
+          title: 'Kikkererwten',
+          quantity: 2,
+          unit: 'blik',
+          topUp: true,
+          source: 'Curry · Thu',
+          meals: [{ mealId: seeded.thu, quantity: 2, unit: 'blik', label: 'Curry · Thu' }],
+        },
+      ],
+    })
+  }
+
+  /** Thursday swapped to pasta and back after curry went out of reach, then curry shared again and chosen. */
+  async function curryBackOnThursday() {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const chosen = await seeded.as.mutation(api.mealIdeas.choose, {
+      groupSlug: SLUG,
+      date: THU,
+      slot: 'dinner',
+      recipeId: seeded.puttanesca,
+      replaceId: seeded.thu,
+    })
+    await curryShared(seeded, false)
+    await seeded.as.mutation(api.mealIdeas.unchoose, {
+      groupSlug: SLUG,
+      id: chosen.id,
+      chosen: { recipeId: seeded.puttanesca },
+      previous: chosen.previous,
+    })
+    expect(await dishOf(seeded, seeded.thu)).toBe('none')
+    await curryShared(seeded, true)
+    const again = await seeded.as.mutation(api.mealIdeas.choose, {
+      groupSlug: SLUG,
+      date: THU,
+      slot: 'dinner',
+      recipeId: seeded.curry,
+      replaceId: seeded.thu,
+    })
+    await addThursday(seeded)
+    return { seeded, again }
+  }
+
+  /** What removing Monday offers for the chickpeas. */
+  async function mondayOffer(seeded: Seeded, mon: Id<'plannedDinners'>) {
+    await seeded.as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: mon })
+    const [item] = await chickpeas(seeded)
+    const offer = await seeded.as.query(api.mealGroceries.offer, {
+      groupSlug: SLUG,
+      mealId: mon,
+      dish: item.mealShares!.find((share) => share.mealId === mon)!.dish!,
+    })
+    return offer.find((row) => row.title === 'Kikkererwten')?.change
+  }
+
+  test('a dinner restored after its Recipe went out of reach again moves its fresh share, not an old dish’s (APP-2027)', async () => {
+    const { seeded } = await curryBackOnThursday()
+    const thu = await remove(seeded, seeded.thu)
+    await curryShared(seeded, false)
+    const thu2 = await undo(seeded, thu)
+    expect(await dishOf(seeded, thu2)).toBe('none')
+    const [item] = await chickpeas(seeded)
+    expect(item.mealShares?.find((share) => share.mealId === thu2 && share.quantity === 2)?.dish).toBe('none')
+    expect(await mondayOffer(seeded, seeded.mon)).toEqual({ kind: 'less', to: { quantity: 4, unit: 'blik' } })
+  })
+
+  test('a share written after its Recipe came back is not moved by the old dish change (APP-2027)', async () => {
+    const { seeded, again } = await curryBackOnThursday()
+    const [item] = await chickpeas(seeded)
+    const other = await seeded.t.run(async (ctx) =>
+      ctx.db.insert('taskLists', {
+        groupId: (await ctx.db.get(seeded.list))!.groupId,
+        name: 'Klusjes',
+        provider: 'local',
+        order: 2,
+      }),
+    )
+    await seeded.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId: item._id, listId: other })
+    await seeded.as.mutation(api.mealIdeas.unchoose, {
+      groupSlug: SLUG,
+      id: again.id,
+      chosen: { recipeId: seeded.curry },
+      previous: again.previous,
+    })
+    await seeded.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId: item._id, listId: seeded.list })
+    const [back] = await chickpeas(seeded)
+    // Thursday holds none: its old share is wanted, its fresh curry one stays curry, departed.
+    expect(back.mealShares?.filter((share) => share.mealId === seeded.thu).map((share) => share.dish).sort()).toEqual(
+      ['none', `recipe:${seeded.curry}`].sort(),
+    )
+    // Monday's 2 and Thursday's departed 2 go; Thursday's wanted 2 stay.
+    expect(await mondayOffer(seeded, seeded.mon)).toEqual({ kind: 'less', to: { quantity: 2, unit: 'blik' } })
+  })
+
   test('three dinners on one item, Undo of the second removal before the first', async () => {
     const seeded = await seed()
     const { as, t, list, wed, thu, mon } = seeded
