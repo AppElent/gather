@@ -1188,6 +1188,62 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     await expectBoth(seeded, mon2, thu2)
   })
 
+  /** Thursday's chickpeas added again by hand, as the week menu does. */
+  async function addFor(seeded: Seeded, mealId: Id<'plannedDinners'>, title = 'Kikkererwten') {
+    await seeded.as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: seeded.list,
+      source: 'Week menu',
+      lines: [
+        {
+          title,
+          quantity: 2,
+          unit: 'blik',
+          topUp: true,
+          meals: [{ mealId, quantity: 2, unit: 'blik', label: 'Curry · Thu' }],
+        },
+      ],
+    })
+  }
+
+  test('a share another item of its name holds again is not put back twice (APP-2026)', async () => {
+    const { seeded, mon, thu, taken } = await oneTakeOff()
+    const thu2 = await undo(seeded, thu)
+    await addFor(seeded, thu2)
+    expect(await chickpeas(seeded)).toHaveLength(1)
+    const mon2 = await undo(seeded, mon, taken)
+    const items = await chickpeas(seeded)
+    // Monday's 2 tins come back on their own; Thursday's stay on the row added for it.
+    expect(items.reduce((sum, row) => sum + (row.quantity ?? 0), 0)).toBe(4)
+    const shares = items.flatMap((row) => row.mealShares ?? [])
+    expect(shares.map((share) => share.mealId).sort()).toEqual([mon2, thu2].sort())
+    const back = items.find((row) => row.mealShares?.some((share) => share.mealId === mon2))!
+    expect(back).toMatchObject({ quantity: 2, unit: 'blik' })
+    expect(back.notes ?? '').not.toContain('Thu')
+  })
+
+  test('the same item written another way still holds its share (APP-2026)', async () => {
+    const { seeded, mon, thu, taken } = await oneTakeOff()
+    const thu2 = await undo(seeded, thu)
+    await addFor(seeded, thu2, 'kikkererwten')
+    const mon2 = await undo(seeded, mon, taken)
+    const items = (await rows(seeded.t, seeded.list)).filter(
+      (row) => row.title.toLowerCase() === 'kikkererwten',
+    )
+    expect(items.reduce((sum, row) => sum + (row.quantity ?? 0), 0)).toBe(4)
+    expect(
+      items.flatMap((row) => row.mealShares ?? []).map((share) => share.mealId).sort(),
+    ).toEqual([mon2, thu2].sort())
+  })
+
+  test('a share on another item does not keep this one’s from coming back (APP-2026)', async () => {
+    const { seeded, mon, thu, taken } = await oneTakeOff()
+    const thu2 = await undo(seeded, thu)
+    await addFor(seeded, thu2, 'Uien')
+    const mon2 = await undo(seeded, mon, taken)
+    await expectBoth(seeded, mon2, thu2)
+  })
+
   test('two takeOffs, Undo Thursday then Monday', async () => {
     const { seeded, mon, thu, monTaken, thuTaken } = await twoTakeOffs()
     const thu2 = await undo(seeded, thu, thuTaken)

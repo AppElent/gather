@@ -10,6 +10,7 @@ import {
   addGroceryAmounts,
   type GroceryMealRemoval,
   type GroceryMealShare,
+  groceryKey,
   isGroceryQuantity,
   isShareOf,
   mealDish,
@@ -737,10 +738,17 @@ async function currentItem(
   edited?: Id<'tasks'>,
   /** Rows the person edited while the Undo landed elsewhere: never it. */
   passOver: ReadonlyArray<string> = [],
-): Promise<{ task: Doc<'tasks'> | null; held: GroceryMealShare[]; passed: Id<'tasks'>[] }> {
+): Promise<{
+  task: Doc<'tasks'> | null
+  held: GroceryMealShare[]
+  passed: Id<'tasks'>[]
+  /** The rows of its line on `listId`. */
+  line: Id<'tasks'>[]
+}> {
   const queue = [taskId]
   const passed: Id<'tasks'>[] = []
   const held: GroceryMealShare[] = []
+  const line: Id<'tasks'>[] = []
   let found: Doc<'tasks'> | null = null
   const seen = new Set<string>()
   while (queue.length > 0 && seen.size < RESTORE_HOPS) {
@@ -759,7 +767,10 @@ async function currentItem(
     if (here && !passOver.includes(at) && (!task.done || at === taskId || at === edited))
       found ??= task
     else if (!here || passOver.includes(at)) passed.push(at)
-    if (here) held.push(...(task.mealShares ?? []))
+    if (here) {
+      held.push(...(task.mealShares ?? []))
+      line.push(at)
+    }
     const links = await ctx.db
       .query('groceryRestores')
       .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', at))
@@ -767,7 +778,7 @@ async function currentItem(
     for (const link of links)
       if (at !== taskId || since === undefined || link._creationTime > since) queue.push(link.to)
   }
-  return { task: found, held, passed }
+  return { task: found, held, passed, line }
 }
 
 /**
@@ -901,6 +912,50 @@ export async function putBackGroceries(
     }
     return found
   }
+  /**
+   * Shares another open item of the same name on `listId` holds (APP-2026):
+   * one added for a dinner by hand (the week menu) while that dinner's share
+   * was off the list. It is not the item taken from, so nothing is put back
+   * onto it, but the list has that dinner's part already. Rows of the item's
+   * own line (`line`) count through `currentItem`.
+   */
+  const heldBeside = async (
+    listId: Id<'taskLists'>,
+    title: string,
+    line: readonly Id<'tasks'>[],
+  ): Promise<GroceryMealShare[]> => {
+    const key = groceryKey(title)
+    if (!key || !lists.has(listId)) return []
+    const rows = await ctx.db
+      .query('tasks')
+      .withIndex('by_list_and_done', (q) => q.eq('listId', listId).eq('done', false))
+      .collect()
+    return rows
+      .filter((row) => !line.includes(row._id) && groceryKey(row.title) === key)
+      .flatMap((row) => row.mealShares ?? [])
+  }
+  /**
+   * The shares not `held` yet, and the part of `added` that goes with them:
+   * a share the list has again is back already, and so is its part of the
+   * amount. The part is reckoned in the snapshot's unit: 1000 g back of a
+   * kilo taken is all of it.
+   */
+  const notHeld = async (
+    held: readonly GroceryMealShare[],
+    shares: Shares,
+    added: { quantity?: number; unit?: Doc<'tasks'>['unit'] },
+  ) => {
+    const now = await Promise.all(held.map(async (share) => (await resolve(share)) ?? share))
+    const missing = newShares(now, shares) as Shares
+    let quantity = added.quantity
+    if (quantity !== undefined && missing.length < shares.length) {
+      let back: { quantity?: number; unit?: Doc<'tasks'>['unit'] } = { quantity: 0, unit: added.unit }
+      for (const share of shares)
+        if (!missing.includes(share)) back = addGroceryAmounts(back, share) ?? back
+      quantity = roundGroceryQuantity(Math.max(0, quantity - (back.quantity ?? 0)))
+    }
+    return { missing, quantity }
+  }
   /** A new item with what was taken, linked from the row it replaces. */
   const create = async (
     /** The rows of its line it takes the place of: gone, or moved off its list. */
@@ -1000,16 +1055,8 @@ export async function putBackGroceries(
     const now = async (list: readonly GroceryMealShare[]) =>
       Promise.all(list.map(async (share) => (await resolve(share)) ?? share))
     const own = (await now(task.mealShares ?? [])) as Shares
-    const missing = newShares(await now(held), shares)
+    const { missing, quantity } = await notHeld(held, shares, added)
     if (missing.length === 0) return false
-    let quantity = added.quantity
-    if (quantity !== undefined && missing.length < shares.length) {
-      // In the snapshot's unit: 1000 g back of a kilo taken is all of it.
-      let back: { quantity?: number; unit?: Doc<'tasks'>['unit'] } = { quantity: 0, unit: added.unit }
-      for (const share of shares)
-        if (!missing.includes(share)) back = addGroceryAmounts(back, share) ?? back
-      quantity = roundGroceryQuantity(Math.max(0, quantity - (back.quantity ?? 0)))
-    }
     // No amount taken (an item without one) adds none back. One that no
     // longer adds up (the person changed its unit since) leaves the item as
     // they made it: no share without its amount.
@@ -1123,9 +1170,10 @@ export async function putBackGroceries(
       const live = await checkedShares(item.mealShares)
       const { revived, retired } = await setAside(live, item.retiredShares)
       const shares = [...live, ...revived]
-      const { task: target, held, passed } = item.taskId
+      const { task: target, held, passed, line } = item.taskId
         ? await currentItem(ctx, group, lists, item.taskId, item.listId, since, undefined, passOver)
-        : { task: null, held: [], passed: [] }
+        : { task: null, held: [], passed: [], line: [] }
+      const beside = await heldBeside(item.listId, item.title, line)
       if (target) {
         const quantity = amount(item.quantity)
         if (!sameItem(target, item.title) || quantity === false) continue
@@ -1134,7 +1182,7 @@ export async function putBackGroceries(
         if (
           await addTo(
             target,
-            held,
+            [...held, ...beside],
             shares,
             added,
             item.mealMade,
@@ -1146,10 +1194,19 @@ export async function putBackGroceries(
           back++
         continue
       }
-      // A note the meals wrote names a share that is wanted again too.
+      // A share another item of its name holds stays there, its part of the
+      // amount too: the rest comes back on its own (APP-2026).
+      const quantity = amount(item.quantity)
+      if (quantity === false) continue
+      const { missing, quantity: rest } = await notHeld(beside, shares, { quantity, unit: item.unit })
+      if (shares.length > 0 && missing.length === 0) continue
+      // A note the meals wrote names a share that is wanted again too, and
+      // none that stayed on the other item.
       const notes =
-        revived.length > 0 && !personalNote(item) ? mealSharesNote(shares) : item.notes
-      if (await create(passed, { ...item, notes, times }, shares, retired)) back++
+        (revived.length > 0 || missing.length < shares.length) && !personalNote(item)
+          ? mealSharesNote(missing)
+          : item.notes
+      if (await create(passed, { ...item, quantity: rest, notes, times }, missing, retired)) back++
       continue
     }
     const before = amount(item.before.quantity)
@@ -1165,7 +1222,7 @@ export async function putBackGroceries(
     // A snapshot from before lists were recorded cannot tell the item's
     // list from another's: it puts nothing back.
     if (item.listId === undefined || item.order === undefined) continue
-    const { task: target, held, passed } = await currentItem(
+    const { task: target, held, passed, line } = await currentItem(
       ctx,
       group,
       lists,
@@ -1175,13 +1232,14 @@ export async function putBackGroceries(
       undefined,
       passOver,
     )
+    const beside = await heldBeside(item.listId, item.after.title, line)
     if (target) {
       if (!sameItem(target, item.after.title)) continue
       const added = { quantity, unit: item.before.unit }
       if (
         await addTo(
           target,
-          held,
+          [...held, ...beside],
           shares,
           added,
           item.before.mealMade,
@@ -1203,7 +1261,12 @@ export async function putBackGroceries(
     }
     // Another dinner's prompt took the rest, and its Undo has not put the
     // item back yet: what this one took comes back on its own, and that
-    // Undo adds to it.
+    // Undo adds to it. Less a share another item of its name holds.
+    const { missing, quantity: rest } = await notHeld(beside, shares, {
+      quantity,
+      unit: item.before.unit,
+    })
+    if (missing.length === 0) continue
     const created = await create(
       passed,
       {
@@ -1211,14 +1274,14 @@ export async function putBackGroceries(
         title: item.after.title,
         order: item.order,
         category: item.category,
-        quantity,
+        quantity: rest,
         unit: item.before.unit,
-        notes: personalNote(item.before) ?? mealSharesNote(shares),
+        notes: personalNote(item.before) ?? mealSharesNote(missing),
         times,
         // Only what the meals took: theirs, whatever the item it came off was.
         mealMade: true,
       },
-      shares,
+      missing,
     )
     if (created) back++
   }
