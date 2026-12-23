@@ -12,12 +12,11 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { fmt, useMessages } from '../../lib/i18n'
 import { moduleLink } from '../../lib/links'
-import {reorderWebPins, webPins} from '../../lib/webPins'
+import { onWebNav, reorderWebPins, webPins } from '../../lib/webPins'
 import { buttonClass } from './buttons'
 import { InsetList, InsetRow, SectionFooter, SectionLabel } from './InsetList'
 import { ModuleTile } from './ModuleTile'
 import { RowMenu } from './RowMenu'
-import { Pill } from './ShellPrimitives'
 import { useRequiredCurrentGroup } from './useCurrentGroup'
 
 /**
@@ -28,14 +27,15 @@ import { useRequiredCurrentGroup } from './useCurrentGroup'
  * what you personally see first. It is a page rather than a sidebar section so
  * that the desktop sidebar and the mobile dock can end in the same place.
  *
- * Pin and Unpin live in each row's `⋯` menu, and the arrows that move a pin
- * only appear in Reorder mode (web-shell_final.md, "Module page"), so the list
- * reads as a list until you ask to change it.
+ * Each Module appears once (APP-1262): a pinned one only under Your pins,
+ * where Unpin lives in its row's `⋯` menu and the arrows that move it appear
+ * in Reorder mode (web-shell_final.md, "Module page"); the rest sit in their
+ * groups with a Pin button, and unpinning puts a Module back in its group.
  */
 export function AllModulesPage() {
   const { slug: groupSlug } = useRequiredCurrentGroup()
   const messages = useMessages()
-  const { allModules, marks } = messages.shell
+  const { allModules } = messages.shell
   const { loading } = messages.common.errors
   // This Group's pins, not the reader's everywhere-pins (ADR-0005) — the page
   // is inside a Group and every pin it shows or writes is about that one.
@@ -94,7 +94,9 @@ export function AllModulesPage() {
         ? `[data-pin="${left[Math.min(unpinned.at, left.length - 1)]}"]`
         : `[data-module="${unpinned.id}"]`
     pageRef.current
-      ?.querySelector<HTMLElement>(`${row} [data-row-menu]`)
+      ?.querySelector<HTMLElement>(
+        left.length > 0 ? `${row} [data-row-menu]` : `${row} button`,
+      )
       ?.focus()
   }, [unpinned, loaded, order])
 
@@ -227,14 +229,20 @@ export function AllModulesPage() {
         ) : null}
       </section>
 
+      {/* Each Module once (APP-1262): a pinned one lives in Your pins only,
+          and the groups below hold the rest, each with its Pin button. */}
       {MODULE_GROUPS.map((group) => {
+        const unpinned = byGroup[group].filter(
+          (module) => onWebNav(module) && !ids.includes(module.id),
+        )
+        if (loaded && unpinned.length === 0) return null
         const heading = messages.modules.groups[group]
         const headingId = `modules-${group}`
         return (
           <section key={group} aria-labelledby={headingId}>
             <SectionLabel id={headingId}>{heading}</SectionLabel>
             <InsetList>
-              {byGroup[group].filter(module => module.status !== 'absent').map((module) => (
+              {unpinned.map((module) => (
                 <InsetRow
                   key={module.id}
                   title={label(module)}
@@ -242,21 +250,20 @@ export function AllModulesPage() {
                   leading={
                     <ModuleTile group={module.group} icon={module.icon} />
                   }
-                  trailing={
-                    module.status === 'placeholder' ? (
-                      <Pill>{marks.soon}</Pill>
-                    ) : ids.includes(module.id) ? (
-                      <span className="text-footnote">{allModules.pinned}</span>
-                    ) : undefined
-                  }
-                  // Until the pins arrive, Pin and Unpin would be guesses.
-                  menu={
+                  // Until the pins arrive, Pin would be a guess.
+                  controls={
                     loaded ? (
                       <span data-module={module.id}>
-                        <RowMenu
-                          item={label(module)}
-                          actions={[pinAction(module)]}
-                        />
+                        <button
+                          type="button"
+                          className={buttonClass.small}
+                          aria-label={fmt(allModules.pinModule, {
+                            module: label(module),
+                          })}
+                          onClick={() => write(togglePin(stored, module.id))}
+                        >
+                          {allModules.pin}
+                        </button>
                       </span>
                     ) : undefined
                   }

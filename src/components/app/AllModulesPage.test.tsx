@@ -87,10 +87,7 @@ describe('AllModulesPage', () => {
     renderInGroup(<AllModulesPage />)
     reorder()
     fireEvent.click(screen.getByRole('button', { name: 'Move Tasks down' }))
-    fireEvent.click(
-      screen.getAllByRole('button', { name: 'Actions for Recipes' })[0],
-    )
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Unpin' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pin Groceries' }))
     expect(status()).toHaveTextContent('')
   })
 
@@ -112,9 +109,10 @@ describe('AllModulesPage', () => {
     expect(menus('Tasks')[0]).toHaveFocus()
     unpin('Notes', ['tasks'])
     expect(menus('Tasks')[0]).toHaveFocus()
+    // With no pin left, focus goes to the Module's Pin button in its group.
     unpin('Tasks', [])
-    expect(menus('Tasks')).toHaveLength(1)
-    expect(menus('Tasks')[0]).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Actions for Tasks' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Pin Tasks' })).toHaveFocus()
   })
 
   test('the arrows wait for Reorder, and Done puts them away', () => {
@@ -140,14 +138,20 @@ describe('AllModulesPage', () => {
     expect(screen.getByRole('button', { name: 'Reorder' })).toBeInTheDocument()
   })
 
-  test("a Module's row menu pins it", () => {
+  test('shows each Module once: pinned ones only under Your pins (APP-1262)', () => {
     renderInGroup(<AllModulesPage />)
-    const menus = screen.getAllByRole('button', { name: /^Actions for / })
-    // Every Module once in its group, and each pin once more at the top.
-    expect(menus.length).toBeGreaterThan(3)
-    const groceries = screen.getByRole('button', { name: 'Actions for Groceries' })
-    fireEvent.click(groceries)
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Pin' }))
+    // Each pin has its menu once, and no Pin button below.
+    expect(screen.getAllByRole('button', { name: 'Actions for Recipes' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Pin Recipes' })).toBeNull()
+    expect(screen.getAllByText('Recipes')).toHaveLength(1)
+    // Modules the web leaves to the phone are not listed at all.
+    expect(screen.queryByText('Recurring costs')).toBeNull()
+    expect(screen.queryByText('Savings goals')).toBeNull()
+  })
+
+  test("an unpinned Module's Pin button pins it", () => {
+    renderInGroup(<AllModulesPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pin Groceries' }))
     expect(pins.saves).toEqual([
       {
         groupSlug: 'jansen-household',
@@ -156,9 +160,10 @@ describe('AllModulesPage', () => {
     ])
   })
 
-  test('no row menu until the pins have loaded', () => {
+  test('no row menu or Pin button until the pins have loaded', () => {
     pins.value = undefined
     renderInGroup(<AllModulesPage />)
     expect(screen.queryByRole('button', { name: /^Actions for / })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Pin / })).toBeNull()
   })
 })

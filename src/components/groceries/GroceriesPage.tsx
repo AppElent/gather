@@ -900,27 +900,6 @@ export function GroceriesPage({
           </CompletedSection>
 
           {waitingSection}
-
-          {activeList.writable ? (
-            <InsetList>
-              <InsetRow
-                title={
-                  <span className="font-semibold text-[var(--ink)]">
-                    {g.web.fromRecipe}
-                  </span>
-                }
-                footnote={g.web.fromRecipeSub}
-                leading={
-                  <BookOpen
-                    className="size-5 text-[var(--accent-text)]"
-                    aria-hidden="true"
-                  />
-                }
-                chevron
-                onClick={() => setFromRecipeOpen(true)}
-              />
-            </InsetList>
-          ) : null}
         </>
       )}
     </>

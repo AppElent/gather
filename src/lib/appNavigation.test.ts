@@ -44,10 +44,9 @@ describe('the navigation list', () => {
     expect(ids(['recipes', 'seances'])).toEqual(['home', 'recipes', 'all'])
   })
 
-  test('marks a Module that is not built yet', () => {
+  test('leaves out a pinned Module the web leaves to the phone (APP-1262)', () => {
     const items = navItems(['recipes', 'savings-goals'], en)
-    expect(items.find((i) => i.id === 'savings-goals')?.placeholder).toBe(true)
-    expect(items.find((i) => i.id === 'recipes')?.placeholder).toBe(false)
+    expect(items.map((i) => i.id)).toEqual(['home', 'recipes', 'all'])
   })
 })
 
@@ -140,9 +139,11 @@ describe('where the jump-to palette can send you', () => {
     expect(labels()).toContain('All')
   })
 
-  test('offers every web Module and omits phone-only Modules', () => {
+  test('offers every live web Module and omits those the web leaves to the phone', () => {
     const offered = jumpTargets(en).map((t) => t.id)
-    for (const module of MODULES) {      expect(offered.includes(module.id)).toBe(module.status !== 'absent')    }
+    for (const module of MODULES) {
+      expect(offered.includes(module.id)).toBe(module.status === 'live')
+    }
   })
 
   test('sends Home and All to the same places the sidebar does', () => {

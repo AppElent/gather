@@ -179,12 +179,9 @@ export function RecentPanel({
           })}
         </div>
       )}
-      {recent && recent.length > 0 ? (
-        mode === 'page' ? (
-          <SectionFooter>{r.footnote}</SectionFooter>
-        ) : (
-          <p className="m-0 text-footnote text-[var(--muted)]">{r.footnote}</p>
-        )
+      {/* The panel already opens with one helper line (APP-1262). */}
+      {mode === 'page' && recent && recent.length > 0 ? (
+        <SectionFooter>{r.footnote}</SectionFooter>
       ) : null}
     </>
   )

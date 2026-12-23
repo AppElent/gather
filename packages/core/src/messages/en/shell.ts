@@ -175,6 +175,11 @@ export const shell = {
   },
 
   placeholder: {
+    /** A Module the web leaves to the phone (APP-1262). */
+    onPhone: 'This Module is on the phone app.',
+    appStore: 'App Store',
+    googlePlay: 'Google Play',
+    getItOn: 'Get it on {store}',
     planned: 'Module planned',
     whatWillLiveHere: 'What will live here',
     body: 'This module is listed in every group already, so navigation, sharing, and the mobile layout are ready before the full workflow is implemented.',
