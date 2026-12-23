@@ -51,7 +51,13 @@ import {
   requireInGroup,
 } from './lib/groupAccess'
 import { mealSlotValidator } from './lib/kitchen'
-import { moveMealShares, putBackGroceries, takenValidator } from './lib/mealGroceries'
+import {
+  moveMealShares,
+  putBackGroceries,
+  retireHiddenShares,
+  reviveShares,
+  takenValidator,
+} from './lib/mealGroceries'
 import { askIdea, askSwaps, type MealIdeaPromptInput } from './lib/mealIdeasAi'
 import { mealAt, mealPreferencesOf, membersOf } from './lib/mealPlan'
 import { recipePhotoSigner } from './lib/photoAddresses'
@@ -487,6 +493,7 @@ export const unchoose = mutation({
       return false
     if (!args.previous) {
       await ctx.db.delete(meal._id)
+      await retireHiddenShares(ctx, group, meal._id, mealDish(args.chosen))
       return true
     }
     const title = args.previous.title.trim().slice(0, MAX_TITLE)
@@ -505,6 +512,12 @@ export const unchoose = mutation({
     const from = mealDish(args.previous)
     const to = mealDish(back)
     if (from !== to) await moveMealShares(ctx, group, meal._id, meal._id, { from, to })
+    // The old dish's set-aside shares are wanted again, and the chosen dish's
+    // unseen ones are set aside (APP-2024).
+    await reviveShares(ctx, group, meal._id, to)
+    // A chain of Kies that ended on the dish it brings back leaves it wanted.
+    const chosen = mealDish(args.chosen)
+    if (chosen !== to) await retireHiddenShares(ctx, group, meal._id, chosen)
     return true
   },
 })
