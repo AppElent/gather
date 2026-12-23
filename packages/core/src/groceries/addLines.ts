@@ -360,8 +360,17 @@ function planAdds(
       if (plan) return plan
     }
     const listed = line.topUp && same.find((item) => item.listed)
-    if (listed)
+    if (listed) {
+      // Units that do not add up ("400 g" on "2 blik"): the meals still want
+      // the item (APP-2023), so taking another meal off keeps it. They claim
+      // no part of its amount.
+      listed.meals = sharesOnto(
+        listed.meals,
+        newShares(listed.meals, unmeasured(line.meals)),
+        'add',
+      )
       return { kind: 'covered', by: listed.id, have: amountOf(listed) }
+    }
     open.push({
       id: pendingItemId(index),
       key,
@@ -690,6 +699,70 @@ export function mealDish(meal: {
   return 'none'
 }
 
+/** What a write over a planned meal replaced, as the server reports it (APP-2023). */
+export interface ReplacedMeal {
+  dish: string
+  title: string
+}
+
+/**
+ * Whether a write over what Kies left found it still there (`previous` is
+ * that dish): then what the slot held before the first Kies is still what
+ * the writes replaced. Otherwise a member's swap came in between, and
+ * `previous` is (APP-2023).
+ */
+export function replacedOwn(
+  previous:
+    | { recipeId?: string | null; mealEntryId?: string | null }
+    | null
+    | undefined,
+  chosen: { recipeId?: string | null; mealEntryId?: string | null } | null | undefined,
+): boolean {
+  return !!previous && !!chosen && mealDish(previous) === mealDish(chosen)
+}
+
+/** A replaced meal's snapshot (`mealIdeas.choose`'s `previous`) as its dish and title. */
+export function replacedMeal(
+  previous:
+    | { title: string; recipeId?: string | null; mealEntryId?: string | null }
+    | null
+    | undefined,
+): ReplacedMeal | null {
+  return previous ? { dish: mealDish(previous), title: previous.title } : null
+}
+
+/**
+ * The dinner whose groceries to offer once `dish` holds its place (APP-2023):
+ * `shown` (the planner's meal, for its id and Undo) as the dish the server
+ * says the write replaced. Null when nothing was shown, the write replaced
+ * nothing (the slot was empty by then: another member removed the meal), or
+ * the dish did not change.
+ */
+export function offerAfterReplace<Meal extends { dish: string; title: string }>(
+  shown: Meal | undefined,
+  dish: string,
+  was: ReplacedMeal | null,
+): Meal | null {
+  if (!shown || !was) return null
+  return was.dish !== dish ? { ...shown, dish: was.dish, title: was.title } : null
+}
+
+/**
+ * After Pick that Choose yourself opened over what Kies left (`holds`, its
+ * dish), with `handed` the dish before the first Kies (APP-2023). Pick's
+ * write found the Kies dish still there: `handed`'s groceries are the ones
+ * to offer. Otherwise a member's swap came between, and `was` is.
+ */
+export function offerAfterHandover<Meal extends { dish: string; title: string }>(
+  handed: Meal,
+  holds: string,
+  dish: string,
+  was: ReplacedMeal | null,
+): Meal | null {
+  if (was && was.dish === holds) return handed.dish !== dish ? handed : null
+  return offerAfterReplace(handed, dish, was)
+}
+
 /**
  * Whether `share` is what meal `mealId` asked for while it held `dish`. A
  * share from before dishes were recorded counts for any dish.
@@ -722,35 +795,43 @@ export type GroceryMealRemoval =
  * on the list: such an item goes once no meal is left on it. An item the
  * person added to only shrinks, by the meal's amount, and stays. The amount
  * never drops below what the other meals still ask for, and a share in a unit
- * the item's amount does not add up with takes nothing off.
+ * the item's amount does not add up with takes nothing off. Other meals that
+ * still want it without an amount in its unit keep the amount it has: how
+ * much they need is not known.
+ *
+ * `departed` names other shares whose meal is off the plan or holds another
+ * dish now (APP-2023): they want nothing any more, so they neither keep the
+ * item nor stay on it.
  */
 export function withoutMeal(
   item: GroceryListItem,
   mealId: string,
   dish: string,
   mealMade: boolean,
+  departed: (share: GroceryMealShare) => boolean = () => false,
 ): GroceryMealRemoval | null {
   const share = item.meals?.find((meal) => isShareOf(meal, mealId, dish))
   if (!share) return null
-  const meals = (item.meals ?? []).filter((meal) => meal !== share)
+  const rest = (item.meals ?? []).filter((meal) => meal !== share)
+  const meals = rest.filter((meal) => !departed(meal))
+  // A departed meal's amount goes too: its own offer finds the share gone.
+  const alsoGone = rest
+    .filter((meal) => departed(meal))
+    .reduce((sum, meal) => sum + (amountIn(item.unit, meal) ?? 0), 0)
   const amount = amountOf(item)
   const measured = share.quantity !== undefined || share.unit !== undefined
-  const taken = measured ? amountIn(item.unit, share) : null
+  const taken = measured ? amountIn(item.unit, share) : alsoGone > 0 ? 0 : null
   const left =
-    taken === null ? null : roundGroceryQuantity((item.quantity ?? 1) - taken)
+    taken === null ? null : roundGroceryQuantity((item.quantity ?? 1) - taken - alsoGone)
   if (mealMade && meals.length === 0 && (!measured || (left !== null && !(left > 0))))
     return { kind: 'delete', share }
   if (left === null || (!mealMade && !(left > 0)))
     return { kind: 'keep', share, amount, meals }
   const others = sharesIn(item.unit, meals) ?? 0
   const quantity = Math.max(left, others)
-  return {
-    kind: 'keep',
-    share,
-    // Only meals that named no amount are left: the item is one of it again.
-    amount: quantity > 0 ? { quantity, ...unitOf(item.unit) } : {},
-    meals,
-  }
+  // Only meals without an amount in its unit are left: they keep what it has.
+  if (!(quantity > 0)) return { kind: 'keep', share, amount, meals }
+  return { kind: 'keep', share, amount: { quantity, ...unitOf(item.unit) }, meals }
 }
 
 /**

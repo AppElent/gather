@@ -23,7 +23,7 @@ import {
 } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import { mealSlotValidator } from './lib/kitchen'
-import { moveMealShares } from './lib/mealGroceries'
+import { moveMealShares, putBackGroceries, takenValidator } from './lib/mealGroceries'
 import {
   eveningEventsIn,
   mealAt,
@@ -513,11 +513,16 @@ export const restore = mutation({
      * new row holds, which differs when its Recipe has gone (APP-2021).
      */
     dish: v.optional(v.string()),
+    /**
+     * What taking its groceries off took (`mealGroceries.takeOff`): they come
+     * back with the meal, or not at all when the slot is taken (APP-2023).
+     */
+    groceries: v.optional(v.array(takenValidator)),
   },
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
     requireDate(args.date)
-    const { group } = await requireGroupBySlug(ctx, args.groupSlug)
+    const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
     const title = args.title.trim().slice(0, MAX_TITLE)
     if (!title) throw new ConvexError('A meal needs a title')
     if (await mealAt(ctx, group._id, args.date, args.slot))
@@ -549,6 +554,9 @@ export const restore = mutation({
       ],
     }
     const id = await ctx.db.insert('plannedDinners', row)
+    // Before the shares move, so the groceries put back move with them.
+    if (args.groceries)
+      await putBackGroceries(ctx, group, user._id, args.groceries)
     // Only a row that is gone: one still planned keeps its own groceries.
     if (args.previousId && args.previousId !== id && !(await ctx.db.get(args.previousId)))
       await moveMealShares(

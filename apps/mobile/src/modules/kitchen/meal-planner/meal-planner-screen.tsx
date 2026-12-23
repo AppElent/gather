@@ -11,6 +11,7 @@
 
 import { MenuView } from '@expo/ui/community/menu'
 import { addDays, mondayStart, parseIsoDate } from '@gather/core/civil-date'
+import { offerAfterHandover, offerAfterReplace, type ReplacedMeal } from '@gather/core/groceries'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { busyEvent, clock, daySlots, dinnersPlanned, eatersOf, eatingLabel, mealIn, mealMeta, shareText, shortDate, weekdayName, weekRange } from '@gather/core/week-menu'
 import { draftIn, storedWishes } from '@gather/core/week-menu-plan'
@@ -93,6 +94,12 @@ type Sheet =
       replacing?: Id<'plannedDinners'>
       /** The replaced dish, whose groceries are offered after (APP-2021). */
       offer?: GroceriesOffMeal
+      /**
+       * From Choose yourself over what Kies left (APP-2023): the dish before
+       * Kies, and the dish Kies left (`holds`), for Pick to settle which
+       * groceries to offer. Over a proposal there was no dish before Kies.
+       */
+      handed?: { meal?: GroceriesOffMeal; holds: string }
     }
   /** The week's ingredients onto the grocery list (APP-321). */
   | { kind: 'groceries' }
@@ -208,10 +215,23 @@ export function MealPlannerScreen() {
     setSheet({ kind: 'groceries-off', meal: waitingOffer })
     setWaitingOffer(null)
   }, [sheet, waitingOffer])
-  /** Once another dish holds its place, the old dish's groceries are offered (APP-2021). */
-  const offerAfter = (offer: GroceriesOffMeal | undefined, dish: string, from: Sheet) => {
-    if (offer && offer.dish !== dish) offerGroceries(offer, from)
+  /**
+   * Once another dish holds its place, the old dish's groceries are offered
+   * (APP-2021): the one the server says it replaced (APP-2023).
+   */
+  const offerAfter = (
+    offer: GroceriesOffMeal | undefined,
+    dish: string,
+    was: ReplacedMeal | null,
+    from: Sheet,
+    undo?: GroceriesOffMeal['undo'],
+  ) => {
+    const meal = offerAfterReplace(offer, dish, was)
+    if (meal) offerGroceries({ ...meal, undo }, from)
   }
+  /** The meal shown, or over a proposal the dinner a Kies put there: `was` names its dish. */
+  const shownOr = (shown: GroceriesOffMeal | undefined, id: Id<'plannedDinners'> | undefined) =>
+    shown ?? (id ? { id, dish: '', title: '' } : undefined)
   const openMeal = typeof meal === 'string' && meal ? meal : undefined
   const mealKey = openMeal ? `${openMeal}#${openLink ?? ''}` : undefined
   const [seenMeal, setSeenMeal] = useState<string | undefined>(undefined)
@@ -845,7 +865,20 @@ export function MealPlannerScreen() {
           replacing={sheet.replacing}
           week={data}
           onClose={closeIf('pick')}
-          onReplaced={(dish) => offerAfter(sheet.offer, dish, sheet)}
+          onReplaced={(dish, was) => {
+            const { handed } = sheet
+            if (!handed?.meal) {
+              // Over a proposal: only a member's dish that Pick replaced.
+              if (handed && was?.dish === handed.holds) return
+              return offerAfter(shownOr(sheet.offer, sheet.replacing), dish, was, sheet)
+            }
+            const meal = offerAfterHandover(handed.meal, handed.holds, dish, was)
+            // Pick's dish is in the slot now: the swap's Undo has nothing left to undo.
+            if (meal) offerGroceries({ ...meal, undo: undefined }, sheet)
+          }}
+          onLeft={() => {
+            if (sheet.handed?.meal) offerGroceries(sheet.handed.meal, sheet)
+          }}
           onFailed={() => showToast({ message: words.failed })}
         />
       ) : null}
@@ -858,20 +891,27 @@ export function MealPlannerScreen() {
           current={sheet.current}
           data={data}
           onClose={closeIf('swap')}
-          onChooseYourself={(replacedBy) => {
-            // Another dish already took the meal's place: its old groceries
-            // are asked about once Pick closes, whatever Pick does.
-            const handed = replacedBy !== undefined && sheet.offer?.dish !== replacedBy
-            if (handed && sheet.offer) setWaitingOffer(sheet.offer)
+          onChooseYourself={(replacedBy, was, inSlot, undo) => {
+            // Another dish already took the meal's place: Pick settles which
+            // groceries to offer once its own write says what it replaced.
+            const handedOffer =
+              replacedBy !== undefined
+                ? offerAfterReplace(shownOr(sheet.offer, inSlot), replacedBy, was ?? null)
+                : null
             setSheet({
               kind: 'pick',
               date: sheet.date,
               slot: sheet.slot,
-              replacing: sheet.replacing,
-              offer: handed ? undefined : sheet.offer,
+              replacing: inSlot,
+              offer: handedOffer ? undefined : sheet.offer,
+              ...(replacedBy && (handedOffer || !sheet.offer)
+                ? { handed: { meal: handedOffer ? { ...handedOffer, undo } : undefined, holds: replacedBy } }
+                : {}),
             })
           }}
-          onReplaced={(dish) => offerAfter(sheet.offer, dish, sheet)}
+          onReplaced={(dish, was, meal, undo) =>
+            offerAfter(shownOr(sheet.offer, meal), dish, was, sheet, undo)
+          }
           onSaved={(message) => showToast({ message })}
         />
       ) : null}
@@ -880,7 +920,9 @@ export function MealPlannerScreen() {
           key={`${sheet.meal.id}-${sheet.meal.dish}`}
           meal={sheet.meal}
           onClose={closeOnly(sheet)}
-          onDone={(message) => showToast({ message })}
+          onDone={(message, undo) =>
+            showToast({ message, ...(undo ? { undo: { label: words.undo, onPress: undo } } : {}) })
+          }
         />
       ) : null}
       {data && sheet?.kind === 'groceries' ? (

@@ -9,7 +9,7 @@
  * reasons come from `describeClashes` (one line, however many "controleer zelf") and `clashReasons`.
  */
 import { localMidnight } from '@gather/core/civil-date'
-import { mealDish } from '@gather/core/groceries'
+import { mealDish, type ReplacedMeal, replacedMeal } from '@gather/core/groceries'
 import {
   eligibleDinnerCandidates,
   type MealSlot,
@@ -25,7 +25,7 @@ import {
 } from '@gather/core/meal-preferences'
 import { weekdayName } from '@gather/core/week-menu'
 import { useMutation } from 'convex/react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   Pressable,
   ScrollView,
@@ -57,6 +57,7 @@ export function PickSheet({
   week,
   onClose,
   onReplaced,
+  onLeft,
   onFailed,
 }: {
   date: string
@@ -66,9 +67,15 @@ export function PickSheet({
   onClose: () => void
   /**
    * The replaced meal now holds the pick, as its dish (`mealDish`): the old
-   * dish's groceries are offered, unless it is the same dish (APP-2021).
+   * dish's groceries are offered, unless it is the same dish (APP-2021);
+   * `was` is the meal the server says it replaced (APP-2023).
    */
-  onReplaced?: (dish: string) => void
+  onReplaced?: (dish: string, was: ReplacedMeal | null) => void
+  /**
+   * Left without a pick, or the pick failed: what the slot held stays, for
+   * Choose yourself's handed-over groceries (APP-2023).
+   */
+  onLeft?: () => void
   onFailed: () => void
 }) {
   const { group } = useGroup()
@@ -80,6 +87,8 @@ export function PickSheet({
     groupSlug: group.slug,
   })
   const plan = useMutation(api.mealPlan.plan)
+  // Replacing goes through Kies, which says what it replaced (APP-2023).
+  const replace = useMutation(api.mealIdeas.choose)
   const addQuick = useMutation(api.kitchen.addMealEntry)
   const updateQuick = useMutation(api.kitchen.updateMealEntry)
   const removeQuick = useMutation(api.kitchen.removeMealEntry)
@@ -143,23 +152,23 @@ export function PickSheet({
     limit,
   )
 
+  const picked = useRef(false)
   const choose = (pick: { recipeId?: Id<'recipes'>; mealEntryId?: Id<'mealEntries'> }) => {
+    picked.current = true
     onClose()
-    plan({
-      groupSlug: group.slug,
-      date,
-      slot,
-      ...pick,
-      replace: Boolean(replacing),
-      replaceId: replacing,
-    })
-      .then(() => {
+    const at = { groupSlug: group.slug, date, slot, ...pick }
+    const write = replacing
+      ? replace({ ...at, replaceId: replacing }).then((result) => replacedMeal(result.previous))
+      : plan(at).then(() => null)
+    write
+      .then((was) => {
         haptics.itemSaved()
-        if (replacing) onReplaced?.(mealDish(pick))
+        if (replacing) onReplaced?.(mealDish(pick), was)
       })
       .catch(() => {
         haptics.actionFailed()
         onFailed()
+        onLeft?.()
       })
   }
 
@@ -195,7 +204,10 @@ export function PickSheet({
   return (
     <NativeSheet
       title={fmt(pickWords.title, { slot: words.slots[slot], weekday: weekdayWord })}
-      onClose={onClose}
+      onClose={() => {
+        if (!picked.current) onLeft?.()
+        onClose()
+      }}
       maxHeight={0.9}
       fill
       background="ground"

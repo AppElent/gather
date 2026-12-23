@@ -367,7 +367,7 @@ describe('the meal panel', () => {
 
   test("removing asks which of the dinner's groceries go, and takes off only those (APP-2021)", async () => {
     state.queries['mealGroceries:offer'] = groceries
-    state.answers['mealGroceries:takeOff'] = { removed: 0, reduced: 1, skipped: 0 }
+    state.answers['mealGroceries:takeOff'] = { removed: 0, reduced: 1, skipped: 0, taken: [] }
     show(<MealPlannerPage search={{ meal: 'm1' }} />)
     fireEvent.click(screen.getByRole('button', { name: 'Remove from week menu' }))
     const dialog = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
@@ -447,9 +447,121 @@ describe('the meal panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Choose yourself' }))
     const pick = await screen.findByRole('dialog', { name: /^Dinner/ })
     fireEvent.click(within(pick).getByRole('button', { name: /^Pasta/ }))
-    await waitFor(() => expect(calls('mealPlan:plan')).toHaveLength(1))
+    await waitFor(() => expect(calls('mealIdeas:choose')).toHaveLength(1))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(screen.queryByRole('dialog', { name: /groceries/ })).toBeNull()
+  })
+
+  test('a swap that raced another member offers the dish the server says it replaced (APP-2023)', async () => {
+    state.queries['mealPlan:week'] = week([meal('m1', day(0), 'Pasta', { recipeId: 'r0' })])
+    state.queries['mealGroceries:offer'] = groceries
+    state.answers['mealGroceries:takeOff'] = { removed: 1, reduced: 0, skipped: 0, taken: [] }
+    state.answers['mealIdeas:swap'] = {
+      status: 'ai',
+      left: 29,
+      alternatives: [{ recipeId: 'r1', title: 'Soup', reason: 'Quick' }],
+    }
+    // Someone made it curry meanwhile: that is what this Choose replaced.
+    state.answers['mealIdeas:choose'] = { id: 'm1', previous: { title: 'Curry', recipeId: 'r5' } }
+    show(<MealPlannerPage search={{ meal: 'm1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Something else' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Choose Soup/ }))
+    await screen.findByRole('button', { name: 'Undo' })
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+    expect(within(dialog).getByText(/Curry/)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove 2' }))
+    await waitFor(() =>
+      expect(calls('mealGroceries:takeOff')).toEqual([
+        expect.objectContaining({ mealId: 'm1', dish: 'recipe:r5' }),
+      ]),
+    )
+  })
+
+  test('a second Choose over a proposal that raced a member offers the dish it replaced (APP-2023)', async () => {
+    state.queries['mealPlanDrafts:list'] = [draft('d1', day(1), 'Stew')]
+    state.queries['mealGroceries:offer'] = groceries
+    state.answers['mealIdeas:swap'] = {
+      status: 'ai',
+      left: 29,
+      alternatives: [
+        { recipeId: 'r1', title: 'Soup', reason: 'Quick' },
+        { recipeId: 'r7', title: 'Tacos', reason: 'Fun' },
+      ],
+    }
+    state.answers['mealIdeas:choose'] = { id: 'm9', previous: null }
+    show(<MealPlannerPage search={{ draft: 'd1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Choose something else for/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Choose Soup/ }))
+    await screen.findByRole('button', { name: 'Undo' })
+    // A member made the soup curry: the next Choose replaced the curry.
+    state.answers['mealIdeas:choose'] = { id: 'm9', previous: { title: 'Curry', recipeId: 'r5' } }
+    fireEvent.click(screen.getByRole('button', { name: /^Choose Tacos/ }))
+    await waitFor(() => expect(calls('mealIdeas:choose')).toHaveLength(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+    expect(within(dialog).getByText(/Curry/)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove 2' }))
+    await waitFor(() =>
+      expect(calls('mealGroceries:takeOff')).toEqual([
+        expect.objectContaining({ mealId: 'm9', dish: 'recipe:r5' }),
+      ]),
+    )
+  })
+
+  test.each([
+    ['offers a member’s dish it replaced', { title: 'Curry', recipeId: 'r5' }, true],
+    ['offers nothing for the dish Kies left', { title: 'Soup', recipeId: 'r1' }, false],
+  ])('Pick after Choose yourself over a proposal %s (APP-2023)', async (_name, previous, offers) => {
+    state.queries['mealPlanDrafts:list'] = [draft('d1', day(1), 'Stew')]
+    state.queries['mealGroceries:offer'] = groceries
+    state.queries['mealPlan:candidates'] = {
+      recipes: [{ _id: 'r7', title: 'Tacos', ingredients: [], tags: [] }],
+      mealEntries: [],
+    }
+    state.answers['mealIdeas:swap'] = {
+      status: 'ai',
+      left: 29,
+      alternatives: [{ recipeId: 'r1', title: 'Soup', reason: 'Quick' }],
+    }
+    state.answers['mealIdeas:idea'] = { status: 'limit' }
+    state.answers['mealIdeas:choose'] = { id: 'm9', previous: null }
+    show(<MealPlannerPage search={{ draft: 'd1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Choose something else for/ }))
+    const swap = await screen.findByRole('dialog')
+    fireEvent.click(await within(swap).findByRole('button', { name: /^Choose Soup/ }))
+    await within(swap).findByRole('button', { name: 'Undo' })
+    fireEvent.click(within(swap).getByRole('button', { name: /New idea/ }))
+    const idea = await screen.findByRole('dialog', { name: 'New idea' })
+    fireEvent.click(await within(idea).findByRole('button', { name: 'Choose yourself' }))
+    const pick = await screen.findByRole('dialog', { name: /^Dinner/ })
+    state.answers['mealIdeas:choose'] = { id: 'm9', previous }
+    fireEvent.click(within(pick).getByRole('button', { name: /^Tacos/ }))
+    await waitFor(() => expect(calls('mealIdeas:choose')).toHaveLength(2))
+    expect(calls('mealIdeas:choose')[1]).toEqual(expect.objectContaining({ replaceId: 'm9' }))
+    if (offers) {
+      const offer = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+      expect(within(offer).getByText(/Curry/)).toBeTruthy()
+    } else {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(screen.queryByRole('dialog', { name: /groceries\?/ })).toBeNull()
+    }
+  })
+
+  test("Undo after taking a removed dinner's groceries off brings both back in one write (APP-2023)", async () => {
+    const taken = [{ kind: 'reduced', taskId: 't2', after: { quantity: 2, unit: 'blik' }, before: { quantity: 4, unit: 'blik' } }]
+    state.queries['mealGroceries:offer'] = groceries
+    state.answers['mealGroceries:takeOff'] = { removed: 0, reduced: 1, skipped: 0, taken }
+    show(<MealPlannerPage search={{ meal: 'm1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from week menu' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+    // The meal's own Undo is gone once the groceries are on their way.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove 2' }))
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    await screen.findByText('Grocery list updated.')
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(calls('mealPlan:restore')).toEqual([expect.objectContaining({ groceries: taken })]))
+    expect(calls('mealGroceries:putBack')).toEqual([])
   })
 
   test('closing a swap while its Choose is on the way still offers the old groceries, once', async () => {
@@ -511,7 +623,7 @@ describe('the meal panel', () => {
       fireEvent.click(await screen.findByRole('button', { name: /^Save and put on/ }))
       fireEvent.click(screen.getByRole('button', { name: 'Close' }))
       expect(offers()).toHaveLength(0)
-      saved({ recipeId: 'r9', mealId: 'm1' })
+      saved({ recipeId: 'r9', mealId: 'm1', previous: { title: 'Pasta', recipeId: 'r0' } })
       await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(offers()).toHaveLength(1)
@@ -526,6 +638,59 @@ describe('the meal panel', () => {
       await waitFor(() => expect(calls('mealIdeas:unchoose')).toHaveLength(1))
       fireEvent.click(screen.getByRole('button', { name: 'Close' }))
       await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+    })
+
+    test('Pick after Choose yourself offers what its own write replaced (APP-2023)', async () => {
+      state.answers['mealIdeas:idea'] = { status: 'limit' }
+      state.queries['mealPlan:candidates'] = {
+        recipes: [{ _id: 'r7', title: 'Tacos', ingredients: [], tags: [] }],
+        mealEntries: [],
+      }
+      show(<MealPlannerPage search={{ meal: 'm1' }} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Something else' }))
+      const swap = await screen.findByRole('dialog')
+      fireEvent.click(await within(swap).findByRole('button', { name: /^Choose Soup/ }))
+      await within(swap).findByRole('button', { name: 'Undo' })
+      fireEvent.click(within(swap).getByRole('button', { name: /New idea/ }))
+      const idea = await screen.findByRole('dialog', { name: 'New idea' })
+      fireEvent.click(await within(idea).findByRole('button', { name: 'Choose yourself' }))
+      const pick = await screen.findByRole('dialog', { name: /^Dinner/ })
+      expect(offers()).toHaveLength(0)
+      // A member made the soup curry meanwhile: Pick's write replaced the curry.
+      state.answers['mealIdeas:choose'] = { id: 'm1', previous: { title: 'Curry', recipeId: 'r5' } }
+      fireEvent.click(within(pick).getByRole('button', { name: /^Tacos/ }))
+      const offer = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+      expect(within(offer).getByText(/Curry/)).toBeTruthy()
+      expect(offers()).toHaveLength(1)
+    })
+
+    test('Pick after Choose yourself, left without a pick, offers the dish before Kies (APP-2023)', async () => {
+      state.answers['mealIdeas:idea'] = { status: 'limit' }
+      show(<MealPlannerPage search={{ meal: 'm1' }} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Something else' }))
+      const swap = await screen.findByRole('dialog')
+      fireEvent.click(await within(swap).findByRole('button', { name: /^Choose Soup/ }))
+      await within(swap).findByRole('button', { name: 'Undo' })
+      fireEvent.click(within(swap).getByRole('button', { name: /New idea/ }))
+      const idea = await screen.findByRole('dialog', { name: 'New idea' })
+      fireEvent.click(await within(idea).findByRole('button', { name: 'Choose yourself' }))
+      const pick = await screen.findByRole('dialog', { name: /^Dinner/ })
+      fireEvent.click(within(pick).getByRole('button', { name: 'Close' }))
+      const offer = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+      expect(within(offer).getByText(/Pasta/)).toBeTruthy()
+      // Its Undo still undoes the swap, groceries and all.
+      const taken = [{ kind: 'reduced', taskId: 't2', after: { quantity: 2 }, before: { quantity: 4 } }]
+      state.answers['mealGroceries:takeOff'] = { removed: 0, reduced: 1, skipped: 0, taken }
+      state.answers['mealIdeas:unchoose'] = true
+      fireEvent.click(within(offer).getByRole('button', { name: 'Remove 2' }))
+      await screen.findByText('Grocery list updated.')
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+      await waitFor(() =>
+        expect(calls('mealIdeas:unchoose')).toEqual([
+          expect.objectContaining({ id: 'm1', previous: { title: 'Pasta', recipeId: 'r0' }, groceries: taken }),
+        ]),
+      )
+      expect(calls('mealGroceries:putBack')).toEqual([])
     })
 
     test('closing while Choose yourself waits opens no Pick, and still offers', async () => {

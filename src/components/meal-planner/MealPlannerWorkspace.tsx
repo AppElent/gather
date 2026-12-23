@@ -1,4 +1,5 @@
 import { addDays } from '@gather/core/civil-date'
+import { offerAfterHandover, offerAfterReplace, type ReplacedMeal } from '@gather/core/groceries'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { storedWishes } from '@gather/core/week-menu-plan'
 import { useQuery } from 'convex/react'
@@ -36,6 +37,12 @@ type OpenDialog =
       replacing?: Id<'plannedDinners'>
       /** The replaced dish, whose groceries are offered after (APP-2021). */
       offer?: GroceriesOffMeal
+      /**
+       * From Choose yourself over what Kies left (APP-2023): the dish before
+       * Kies, and the dish Kies left (`holds`), for Pick to settle which
+       * groceries to offer. Over a proposal there was no dish before Kies.
+       */
+      handed?: { meal?: GroceriesOffMeal; holds: string }
     }
   | { kind: 'plan' }
   | ({ kind: 'swap' } & SwapTarget)
@@ -126,10 +133,23 @@ function WorkspaceOf({
     cover(dialog)
     return () => cover(null)
   }, [dialog, cover])
-  /** The old dish's groceries, once another dish holds its place; `from` let it go. */
-  const offerAfter = (replaced: GroceriesOffMeal | undefined, dish: string, from: OpenDialog) => {
-    if (replaced && replaced.dish !== dish) offerGroceries(replaced, from)
+  /**
+   * The old dish's groceries, once another dish holds its place: the one the
+   * server says it replaced (APP-2023); `from` let it go.
+   */
+  const offerAfter = (
+    shown: GroceriesOffMeal | undefined,
+    dish: string,
+    was: ReplacedMeal | null,
+    from: OpenDialog,
+    undo?: GroceriesOffMeal['undo'],
+  ) => {
+    const meal = offerAfterReplace(shown, dish, was)
+    if (meal) offerGroceries({ ...meal, undo }, from)
   }
+  /** The meal shown, or over a proposal the dinner a Kies put there: `was` names its dish. */
+  const shownOr = (shown: GroceriesOffMeal | undefined, meal: Id<'plannedDinners'> | undefined) =>
+    shown ?? (meal ? { id: meal, dish: '', title: '' } : undefined)
 
   return (
     <WorkspaceContext
@@ -143,7 +163,20 @@ function WorkspaceOf({
           replacing={dialog.replacing}
           week={data}
           onClose={close}
-          onReplaced={(dish) => offerAfter(dialog.offer, dish, dialog)}
+          onReplaced={(dish, was) => {
+            const { handed } = dialog
+            if (!handed?.meal) {
+              // Over a proposal: only a member's dish that Pick replaced.
+              if (handed && was?.dish === handed.holds) return
+              return offerAfter(shownOr(dialog.offer, dialog.replacing), dish, was, dialog)
+            }
+            const meal = offerAfterHandover(handed.meal, handed.holds, dish, was)
+            // Pick's dish is in the slot now: the swap's Undo has nothing left to undo.
+            if (meal) offerGroceries({ ...meal, undo: undefined }, dialog)
+          }}
+          onLeft={() => {
+            if (dialog.handed?.meal) offerGroceries(dialog.handed.meal, dialog)
+          }}
         />
       ) : null}
       {data && list && dialog?.kind === 'plan' ? (
@@ -167,21 +200,27 @@ function WorkspaceOf({
           {...dialog}
           data={data}
           onClose={close}
-          onChooseYourself={(replacing, replacedBy) => {
-            // Another dish already took the meal's place: its old groceries
-            // are asked about once Pick closes, whatever Pick does.
-            const handed = replacedBy !== undefined && dialog.offer?.dish !== replacedBy
-            // Asked while this Swap still covers the page: it waits for Pick to close.
-            if (handed && dialog.offer) offerGroceries(dialog.offer)
+          onChooseYourself={(replacing, replacedBy, was, undo) => {
+            // Another dish already took the meal's place: Pick settles which
+            // groceries to offer once its own write says what it replaced.
+            const handedOffer =
+              replacedBy !== undefined
+                ? offerAfterReplace(shownOr(dialog.offer, replacing), replacedBy, was ?? null)
+                : null
             open({
               kind: 'pick',
               date: dialog.date,
               slot: dialog.slot,
               replacing,
-              offer: replacing && !handed ? dialog.offer : undefined,
+              offer: replacing && !handedOffer ? dialog.offer : undefined,
+              ...(replacedBy && (handedOffer || !dialog.offer)
+                ? { handed: { meal: handedOffer ? { ...handedOffer, undo } : undefined, holds: replacedBy } }
+                : {}),
             })
           }}
-          onReplaced={(dish) => offerAfter(dialog.offer, dish, dialog)}
+          onReplaced={(dish, was, meal, undo) =>
+            offerAfter(shownOr(dialog.offer, meal), dish, was, dialog, undo)
+          }
         />
       ) : null}
       {data && dialog?.kind === 'groceries' ? (

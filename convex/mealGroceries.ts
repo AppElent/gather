@@ -2,7 +2,8 @@
  * "Also remove 3 groceries?" (APP-2021): after a planned meal is taken off
  * the plan or swapped for another dish, the app asks which of the groceries
  * that dish put on the list go too. `offer` names them and what would change;
- * `takeOff` changes only the items the person kept ticked.
+ * `takeOff` changes only the items the person kept ticked, and `putBack` is
+ * its Undo (APP-2023).
  */
 
 import { mealDish, mealSharesNote } from '@gather/core/groceries'
@@ -11,7 +12,15 @@ import { mutation, query } from './_generated/server'
 import { rejectConnectedApps } from './lib/connectedApps'
 import { groceryUnitValidator } from './lib/groceryFields'
 import { requireGroupBySlug } from './lib/groupAccess'
-import { MEAL_GROCERIES_MAX, mealGroceries, type removalOf } from './lib/mealGroceries'
+import {
+  itemState,
+  MEAL_GROCERIES_MAX,
+  mealGroceries,
+  putBackGroceries,
+  type removalOf,
+  type Taken,
+  takenValidator,
+} from './lib/mealGroceries'
 import { deleteSubtasks } from './lib/subtasks'
 import { cancelSend } from './lib/taskReminders'
 import { purgeCompletionsOfTask } from './lib/taskRepeat'
@@ -103,13 +112,20 @@ export const offer = query({
  */
 export const takeOff = mutation({
   args: { ...mealArgs, items: v.array(confirmedValidator) },
-  returns: v.object({ removed: v.number(), reduced: v.number(), skipped: v.number() }),
+  returns: v.object({
+    removed: v.number(),
+    reduced: v.number(),
+    skipped: v.number(),
+    /** What changed, as it was: `putBack` puts it back (APP-2023). */
+    taken: v.array(takenValidator),
+  }),
   handler: async (ctx, args) => {
     await rejectConnectedApps(ctx)
     const { group } = await requireGroupBySlug(ctx, args.groupSlug)
     if (args.items.length > MEAL_GROCERIES_MAX)
       throw new ConvexError('Too many groceries at once')
-    const skipAll = { removed: 0, reduced: 0, skipped: args.items.length }
+    const skipAll = { removed: 0, reduced: 0, skipped: args.items.length, taken: [] }
+    const taken: Taken[] = []
     // The meal holds the offered dish again (an Undo meanwhile): its
     // groceries are wanted after all.
     const meal = await ctx.db.get(args.mealId)
@@ -139,22 +155,55 @@ export const takeOff = mutation({
         await cancelSend(ctx, task)
         await purgeCompletionsOfTask(ctx, task._id)
         await ctx.db.delete(task._id)
+        taken.push({
+          kind: 'removed',
+          listId: task.listId,
+          title: task.title,
+          order: task.order,
+          ...(task.category !== undefined ? { category: task.category } : {}),
+          ...itemState(task),
+        })
         removed++
         continue
       }
       const meals = removal.meals as NonNullable<typeof task.mealShares>
       // A note the meals wrote follows them; one the person wrote stays.
       const ownNote = task.notes && task.notes !== mealSharesNote(task.mealShares)
-      await ctx.db.patch(task._id, {
+      const patch = {
         quantity: removal.amount.quantity,
         unit: removal.amount.unit,
         mealShares: meals.length > 0 ? meals : undefined,
         // No meal left on it: whatever is left is the person's.
         ...(meals.length === 0 ? { mealMade: undefined } : {}),
         ...(ownNote ? {} : { notes: mealSharesNote(meals) }),
+      }
+      await ctx.db.patch(task._id, patch)
+      const after = { ...task, ...patch }
+      taken.push({
+        kind: 'reduced',
+        taskId: task._id,
+        after: { title: task.title, ...itemState(after) },
+        before: itemState(task),
       })
       reduced++
     }
-    return { removed, reduced, skipped: args.items.length - removed - reduced }
+    return { removed, reduced, skipped: args.items.length - removed - reduced, taken }
+  },
+})
+
+/**
+ * Undo for `takeOff` (APP-2023): an item it took off comes back on its list,
+ * and one it made smaller gets its amount and meals back while it still has
+ * the amount `takeOff` left. Lists that are no longer the Group's grocery
+ * lists, and items changed since, are left alone. Answers how many came back.
+ * Only for the app's Undo, so connected apps are refused (ADR-0046).
+ */
+export const putBack = mutation({
+  args: { groupSlug: v.string(), taken: v.array(takenValidator) },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    await rejectConnectedApps(ctx)
+    const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
+    return await putBackGroceries(ctx, group, user._id, args.taken)
   },
 })

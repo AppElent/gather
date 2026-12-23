@@ -7,6 +7,7 @@ import type { Id } from '../../../convex/_generated/dataModel'
 import { fmt, plural, useI18n } from '../../lib/i18n'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import type { Draft, PlannedMeal, WeekData } from './data'
+import type { TakenGroceries } from './GroceriesOffDialog'
 import { useMealPlannerNotices } from './MealPlannerNotices'
 
 export interface MealChanges {
@@ -22,7 +23,12 @@ export function useMealActions(
    * After a meal is taken off the plan, as the server took it off (its dish
    * then, not as the page last showed it): its groceries are offered (APP-2021).
    */
-  onRemoved?: (meal: { id: Id<'plannedDinners'>; dish: string; title: string }) => void,
+  onRemoved?: (meal: {
+    id: Id<'plannedDinners'>
+    dish: string
+    title: string
+    undo: (groceries?: TakenGroceries) => void
+  }) => void,
 ) {
   const { slug: groupSlug } = useRequiredCurrentGroup()
   const { locale, messages: t } = useI18n()
@@ -135,13 +141,14 @@ export function useMealActions(
     remove(meal: PlannedMeal) {
       removeMeal({ groupSlug, id: meal._id })
         .then((removed) => {
-          show({
-            message: fmt(words.removed, { title: removed.title }),
-            undo: () => {
-              restoreMeal({ groupSlug, ...removed }).catch(() => fail())
-            },
-          })
-          onRemoved?.({ id: removed.previousId, dish: removed.dish, title: removed.title })
+          // With what taking its groceries off took, they come back with it.
+          const undo = (groceries?: TakenGroceries) => {
+            restoreMeal({ groupSlug, ...removed, ...(groceries ? { groceries } : {}) }).catch(() =>
+              fail(),
+            )
+          }
+          show({ message: fmt(words.removed, { title: removed.title }), undo })
+          onRemoved?.({ id: removed.previousId, dish: removed.dish, title: removed.title, undo })
         })
         .catch(() => fail())
     },

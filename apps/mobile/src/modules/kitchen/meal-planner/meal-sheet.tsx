@@ -246,16 +246,18 @@ function MealSheetBody({
     close(false)
     remove({ groupSlug: group.slug, id: meal._id })
       .then((removed) => {
-        onRemoved({ id: removed.previousId, dish: removed.dish, title: removed.title })
-        showToast({
-          message: fmt(words.removed, { title: removed.title }),
-          undo: {
-            label: words.undo,
-            onPress: () => {
-              restore({ groupSlug: group.slug, ...removed }).catch(() =>
-                showToast({ message: words.failed }),
-              )
-            },
+        // The groceries prompt comes up next: it holds this toast until it
+        // closes, so its Undo never sits behind the sheet (APP-2023).
+        onRemoved({
+          id: removed.previousId,
+          dish: removed.dish,
+          title: removed.title,
+          toast: fmt(words.removed, { title: removed.title }),
+          // With what taking its groceries off took, they come back with it.
+          undo: (groceries) => {
+            restore({ groupSlug: group.slug, ...removed, ...(groceries ? { groceries } : {}) }).catch(
+              () => showToast({ message: words.failed }),
+            )
           },
         })
       })

@@ -9,9 +9,12 @@ import {
   mealSharesNote,
   mergeMealShares,
   newShares,
+  offerAfterHandover,
+  offerAfterReplace,
   planGroceryAdds,
   planGroceryAddsWithShares,
   readIngredientLine,
+  replacedMeal,
   scaleGroceryQuantity,
   sharesOnto,
   withoutMeal,
@@ -657,12 +660,156 @@ describe('taking a meal off its groceries (APP-2021)', () => {
     )
   })
 
+  test('an amountless share keeps an item another meal measured (APP-2023)', () => {
+    const tins: GroceryListItem = {
+      id: 't',
+      title: 'Tomaten',
+      done: false,
+      quantity: 2,
+      unit: 'blik',
+      meals: [
+        { mealId: 'wed', dish: A, quantity: 2, unit: 'blik' },
+        { mealId: 'thu', dish: B },
+      ],
+    }
+    const removal = withoutMeal(tins, 'wed', A, true)
+    expect(removal).toMatchObject({
+      kind: 'keep',
+      amount: { quantity: 2, unit: 'blik' },
+      meals: [{ mealId: 'thu' }],
+    })
+    expect(removal && mealRemovalChange(tins, removal)).toBeNull()
+  })
+
+  test('a share whose meal departed neither keeps the item nor stays on it (APP-2023)', () => {
+    const oil: GroceryListItem = {
+      id: 'o',
+      title: 'Olijfolie',
+      done: false,
+      meals: [
+        { mealId: 'wed', dish: A },
+        { mealId: 'thu', dish: B },
+      ],
+    }
+    const gone = (share: { mealId: string }) => share.mealId === 'wed'
+    const removal = withoutMeal(oil, 'thu', B, true, gone)
+    expect(removal?.kind).toBe('delete')
+    expect(removal && mealRemovalChange(oil, removal)).toEqual({ kind: 'remove' })
+    // Measured: the departed share no longer holds the amount up, and leaves the item.
+    const eggs: GroceryListItem = {
+      id: 'e',
+      title: 'Eieren',
+      done: false,
+      quantity: 6,
+      meals: [
+        { mealId: 'wed', dish: A, quantity: 4 },
+        { mealId: 'thu', dish: B, quantity: 2 },
+        { mealId: 'fri', dish: B, quantity: 2 },
+      ],
+    }
+    // Its amount goes with it, so Friday's is all that is left.
+    expect(withoutMeal(eggs, 'thu', B, true, gone)).toMatchObject({
+      kind: 'keep',
+      amount: { quantity: 2 },
+      meals: [{ mealId: 'fri' }],
+    })
+  })
+
+  test('two dinners removed before either takes its groceries off: the first takes both amounts (APP-2023)', () => {
+    const eggs: GroceryListItem = {
+      id: 'e',
+      title: 'Eieren',
+      done: false,
+      quantity: 4,
+      meals: [
+        { mealId: 'wed', dish: A, quantity: 2 },
+        { mealId: 'thu', dish: B, quantity: 2 },
+      ],
+    }
+    const gone = (share: { mealId: string }) => share.mealId === 'wed'
+    expect(withoutMeal(eggs, 'thu', B, true, gone)?.kind).toBe('delete')
+    // Not made for meals: what the person had stays.
+    const own = withoutMeal({ ...eggs, quantity: 5 }, 'thu', B, false, gone)
+    expect(own).toMatchObject({ kind: 'keep', amount: { quantity: 1 }, meals: [] })
+  })
+
+  test('the groceries offered after a replace are the dish the server replaced (APP-2023)', () => {
+    const shown = { id: 'wed', dish: A, title: 'Puttanesca' }
+    expect(replacedMeal(null)).toBeNull()
+    const was = replacedMeal({ title: 'Curry', recipeId: 'curry' })
+    expect(was).toEqual({ dish: B, title: 'Curry' })
+    // Someone swapped it to curry first: curry's groceries, not puttanesca's.
+    expect(offerAfterReplace(shown, 'entry:toast', was)).toEqual({ id: 'wed', dish: B, title: 'Curry' })
+    // The write replaced nothing (another member removed the meal): nothing to offer.
+    expect(offerAfterReplace(shown, 'entry:toast', null)).toBeNull()
+    // The dish did not change, or nothing was shown: nothing to offer.
+    expect(offerAfterReplace(shown, B, was)).toBeNull()
+    expect(offerAfterReplace(undefined, B, was)).toBeNull()
+  })
+
+  test('after Choose yourself, Pick offers the dish before Kies unless a member swapped between (APP-2023)', () => {
+    const handed = { id: 'wed', dish: A, title: 'Puttanesca' }
+    const kies = 'entry:soup'
+    // Pick's write found the Kies dish: the dish before Kies is offered.
+    expect(offerAfterHandover(handed, kies, 'entry:toast', { dish: kies, title: 'Soup' })).toBe(handed)
+    // Picked the old dish back: nothing to offer.
+    expect(offerAfterHandover(handed, kies, A, { dish: kies, title: 'Soup' })).toBeNull()
+    // A member swapped the soup for curry meanwhile: the curry's groceries.
+    expect(offerAfterHandover(handed, kies, 'entry:toast', { dish: B, title: 'Curry' })).toEqual({
+      id: 'wed',
+      dish: B,
+      title: 'Curry',
+    })
+    // A member removed the meal meanwhile: nothing was replaced.
+    expect(offerAfterHandover(handed, kies, 'entry:toast', null)).toBeNull()
+  })
+
   test("a swapped meal's new dish gets a share beside the old dish's", () => {
     const old = [{ mealId: 'wed', dish: A, quantity: 300, unit: 'g' as const }]
     const next = [{ mealId: 'wed', dish: B, quantity: 2, unit: 'g' as const }]
     expect(mergeMealShares(old, next, 'add')).toEqual([...old, ...next])
     expect(mergeMealShares(old, next, 'replace')).toEqual([...old, ...next])
     expect(newShares(old, next)).toEqual(next)
+  })
+})
+
+describe('a covered line in a unit the item does not add up with (APP-2023)', () => {
+  test('records its meal without claiming part of the item', () => {
+    const { plans, shares } = planGroceryAddsWithShares(
+      [
+        {
+          id: 't',
+          title: 'Tomaten',
+          quantity: 2,
+          unit: 'blik',
+          done: false,
+          meals: [{ mealId: 'wed', dish: 'recipe:a', quantity: 2, unit: 'blik' }],
+        },
+      ],
+      [
+        {
+          title: 'Tomaten',
+          quantity: 400,
+          unit: 'g',
+          topUp: true,
+          meals: [{ mealId: 'thu', dish: 'recipe:b', label: 'Curry', quantity: 400, unit: 'g' }],
+        },
+      ],
+    )
+    expect(plans.map((plan) => plan.kind)).toEqual(['covered'])
+    expect(shares.get('t')).toEqual([
+      { mealId: 'wed', dish: 'recipe:a', quantity: 2, unit: 'blik' },
+      { mealId: 'thu', dish: 'recipe:b', label: 'Curry' },
+    ])
+  })
+
+  test('on an item typed by hand records nothing', () => {
+    const { plans, shares } = planGroceryAddsWithShares(
+      [{ id: 't', title: 'Tomaten', quantity: 2, unit: 'blik', done: false }],
+      [{ title: 'Tomaten', quantity: 400, unit: 'g', topUp: true, meals: [{ mealId: 'thu', quantity: 400, unit: 'g' }] }],
+    )
+    expect(plans.map((plan) => plan.kind)).toEqual(['covered'])
+    expect(shares.size).toBe(0)
   })
 })
 
