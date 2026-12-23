@@ -1263,6 +1263,29 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(items[0].quantity).toBe(4)
   })
 
+  test('a note the person wrote comes back in either order', async () => {
+    for (const order of ['mon-first', 'thu-first'] as const) {
+      const seeded = await seed()
+      await addWeek(seeded)
+      const [item] = await chickpeas(seeded)
+      await seeded.t.run((ctx) => ctx.db.patch(item._id, { notes: 'De biologische' }))
+      const dish = await dishOf(seeded, seeded.mon)
+      const mon = await remove(seeded, seeded.mon)
+      const monTaken = await takeAll(seeded, seeded.mon, dish)
+      const thu = await remove(seeded, seeded.thu)
+      const thuTaken = await takeAll(seeded, seeded.thu, dish)
+      if (order === 'mon-first') {
+        await undo(seeded, mon, monTaken)
+        await undo(seeded, thu, thuTaken)
+      } else {
+        await undo(seeded, thu, thuTaken)
+        await undo(seeded, mon, monTaken)
+      }
+      const [back] = await chickpeas(seeded)
+      expect(back).toMatchObject({ quantity: 4, notes: 'De biologische' })
+    }
+  })
+
   test('a put-back never changes an item of the same name on another list', async () => {
     const { seeded, monTaken, thuTaken } = await twoTakeOffs()
     const { t, as } = seeded

@@ -359,6 +359,11 @@ function takenShares(before: ItemFields, after: ItemFields) {
 
 type Shares = NonNullable<ItemFields['mealShares']>
 
+/** The item's note when the person wrote it, not its meals. */
+function personalNote(fields: ItemFields) {
+  return fields.notes && fields.notes !== mealSharesNote(fields.mealShares) ? fields.notes : undefined
+}
+
 /**
  * Puts back what `takeOff` took (APP-2023): the shares it took off and the
  * amount that went with them are added back to the item, or to the one an
@@ -455,6 +460,8 @@ export async function putBackGroceries(
     shares: Shares,
     added: { quantity?: number; unit?: Doc<'tasks'>['unit'] },
     mealMade: boolean | undefined,
+    /** A note the person wrote on the item as it was taken. */
+    personal: string | undefined,
   ) => {
     const missing = newShares(task.mealShares, shares)
     if (missing.length === 0) return false
@@ -471,15 +478,17 @@ export async function putBackGroceries(
         ? addGroceryAmounts(task, { quantity, unit: added.unit })
         : null
     const mealShares = [...(task.mealShares ?? []), ...missing] as Shares
-    // A note the meals wrote follows them; one the person wrote stays.
+    // A note the meals wrote follows them; one the person wrote stays, and
+    // one they wrote on what was taken comes back with it.
     const ownNote = task.notes && task.notes !== mealSharesNote(task.mealShares)
+    const notes = ownNote ? task.notes : (personal ?? mealSharesNote(mealShares))
     await ctx.db.patch(task._id, {
       ...(sum ? { quantity: sum.quantity, unit: sum.unit } : {}),
       mealShares,
+      notes,
       // An item no meal was left on is the person's: the meals' again when
       // it was theirs before.
       ...((task.mealShares?.length ?? 0) === 0 && mealMade ? { mealMade } : {}),
-      ...(ownNote ? {} : { notes: mealSharesNote(mealShares) }),
     })
     return true
   }
@@ -491,7 +500,8 @@ export async function putBackGroceries(
       if (target) {
         const quantity = amount(item.quantity)
         if (target.done || target.title !== item.title.trim() || quantity === false) continue
-        if (await addTo(target, shares, { quantity, unit: item.unit }, item.mealMade)) back++
+        const added = { quantity, unit: item.unit }
+        if (await addTo(target, shares, added, item.mealMade, personalNote(item))) back++
         continue
       }
       if (await create(item.taskId, item, shares)) back++
@@ -510,7 +520,8 @@ export async function putBackGroceries(
     const target = await currentItem(ctx, group, lists, item.taskId)
     if (target) {
       if (target.done || target.title !== item.after.title) continue
-      if (await addTo(target, shares, { quantity, unit: item.before.unit }, item.before.mealMade))
+      const added = { quantity, unit: item.before.unit }
+      if (await addTo(target, shares, added, item.before.mealMade, personalNote(item.before)))
         back++
       continue
     }
@@ -527,7 +538,7 @@ export async function putBackGroceries(
         category: item.category,
         quantity,
         unit: item.before.unit,
-        notes: mealSharesNote(shares),
+        notes: personalNote(item.before) ?? mealSharesNote(shares),
         mealMade: item.before.mealMade,
       },
       shares,
