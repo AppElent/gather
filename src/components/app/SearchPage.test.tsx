@@ -35,8 +35,10 @@ vi.mock('../../../convex/_generated/api', () => ({
 
 
 const navigate = vi.fn()
+const router = vi.hoisted(() => ({ latestLocation: { pathname: '/search' } }))
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
+  useRouter: () => router,
   createFileRoute: () => () => ({}),
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
@@ -58,6 +60,7 @@ beforeEach(() => {
   convex.search = [row('r1', 'Pea soup'), row('n1', 'Soup ideas', { type: 'note' })]
   convex.asked = []
   navigate.mockClear()
+  router.latestLocation.pathname = '/search'
 })
 afterEach(() => vi.useRealTimers())
 
@@ -129,6 +132,32 @@ describe('SearchPage', () => {
     fireEvent.change(field, { target: { value: 'soup pots' } })
     rerender(<SearchPage search={{ q: 'soup pot' }} />)
     expect(field).toHaveValue('soup pots')
+  })
+
+  test('a result opened before the URL write is not pulled back', () => {
+    renderInGroup(<SearchPage search={{ q: 'soup' }} />)
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: 'soup pot' },
+    })
+    // A result was opened; its page is still loading.
+    router.latestLocation.pathname = '/recipes/r1'
+    act(() => vi.advanceTimersByTime(300))
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  test("drops a Who that is not one of the Group's Members", () => {
+    show({ q: 'soup', who: 'u_gone' })
+    const { search } = navigate.mock.calls.at(-1)?.[0]
+    expect(search({ q: 'soup', who: 'u_gone' })).toEqual({
+      q: 'soup',
+      who: undefined,
+    })
+  })
+
+  test('says it is searching while the answer is on its way', () => {
+    convex.search = undefined
+    show({ q: 'soup' })
+    expect(screen.getByRole('status')).toHaveTextContent('Searching…')
   })
 
   test('below two letters, asks for more', () => {

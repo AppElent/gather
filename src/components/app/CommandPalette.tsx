@@ -97,13 +97,13 @@ export function CommandPalette({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on q only
   useEffect(() => setActiveId(null), [q])
 
-  // The listbox scrolls, so the chosen option is kept in view.
+  // The listbox scrolls, so the chosen option is kept in view, also when
+  // results arriving above it push it down.
   useEffect(() => {
-    if (activeId)
-      document
-        .getElementById(`${listId}-${activeId}`)
-        ?.scrollIntoView?.({ block: 'nearest' })
-  }, [activeId, listId])
+    if (!activeId) return
+    const id = inputRef.current?.getAttribute('aria-activedescendant')
+    if (id) document.getElementById(id)?.scrollIntoView?.({ block: 'nearest' })
+  })
 
   if (!open) return null
 

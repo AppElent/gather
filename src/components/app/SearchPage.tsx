@@ -1,6 +1,6 @@
 import { moduleById, moduleText } from '@gather/core/modules'
 import { WHEN_VALUES, type WhenFilter } from '@gather/core/search-filters'
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
@@ -34,6 +34,7 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
   const { locale, messages } = useI18n()
   const t = messages.shell.search
   const navigate = useNavigate()
+  const router = useRouter()
   const { current } = useCurrentGroup()
   const [q, setQ] = useState(search.q ?? '')
   const filters: SearchPageFilters = {
@@ -63,6 +64,8 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
   // The field writes the URL as it settles, without a history entry per key.
   useEffect(() => {
     const timer = setTimeout(() => {
+      // A result was opened and its page is still loading: leave it be.
+      if (router.latestLocation.pathname !== linkTo('search').to) return
       const trimmed = q.trim()
       if (trimmed === written.current) return
       written.current = trimmed
@@ -76,7 +79,7 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
       })
     }, 300)
     return () => clearTimeout(timer)
-  }, [q, navigate])
+  }, [q, navigate, router])
 
   const setFilter = (patch: SearchPageFilters) =>
     navigate({
@@ -84,6 +87,18 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
       search: (prev: SearchPageSearch) => ({ ...prev, ...patch }),
       replace: true,
     })
+  // A Who from a former Member, or a mistyped one, cannot be shown in the
+  // picker, so it is dropped rather than quietly filtering.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once the Members arrive
+  useEffect(() => {
+    if (
+      members !== undefined &&
+      filters.who !== undefined &&
+      !members.some((member) => member.userId === filters.who)
+    )
+      setFilter({ who: undefined })
+  }, [members, filters.who])
+
   const filtered = Boolean(filters.module || filters.who || filters.when)
   const results = result.results ?? []
   const loading = result.active && result.results === undefined
@@ -193,14 +208,20 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
       </div>
 
       <p role="status" aria-live="polite" className="sr-only">
-        {result.active && !loading
-          ? plural(locale, results.length, t.count)
-          : ''}
+        {!result.active
+          ? ''
+          : loading
+            ? messages.shell.palette.searching
+            : plural(locale, results.length, t.count)}
       </p>
 
-      {!result.active ? (
+      {!current ? null : !result.active ? (
         <p className="m-0 text-subhead text-[var(--muted)]">{t.hint}</p>
-      ) : loading ? null : results.length === 0 ? (
+      ) : loading ? (
+        <p aria-hidden="true" className="m-0 text-subhead text-[var(--muted)]">
+          {messages.shell.palette.searching}
+        </p>
+      ) : results.length === 0 ? (
         <div className="grid justify-items-start gap-2">
           <p className="m-0 text-subhead text-[var(--muted)]">
             {filtered ? t.noFilteredResults : t.noResults}
