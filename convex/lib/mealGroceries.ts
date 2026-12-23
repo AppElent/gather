@@ -955,28 +955,75 @@ export async function putBackGroceries(
     )
   }
   /**
-   * Shares another open item of the same name on `listId` holds now that it
-   * did not hold once the take-off was done (`recorded`), as the week menu
-   * adds one for a dinner whose share was off the list (APP-2026). That item
-   * is not the one taken from, so nothing is put back onto it, but the list
-   * has that dinner's part again. Rows of the item's own line (`line`) count
-   * through `currentItem`. An Undo from before records nothing: none.
+   * Two shares for one meal and dish whose amounts add up: a tin and grams
+   * are two needs, even of one dinner.
+   */
+  const sameNeed = (a: GroceryMealShare, b: GroceryMealShare) =>
+    a.mealId === b.mealId &&
+    (a.dish === undefined || b.dish === undefined || a.dish === b.dish) &&
+    (addGroceryAmounts(a, b) !== null || addGroceryAmounts(b, a) !== null)
+  /** `a` and `b` less one of each pair `match` makes: what each has over the other. */
+  const unpaired = (
+    a: readonly GroceryMealShare[],
+    b: readonly GroceryMealShare[],
+    match: (x: GroceryMealShare, y: GroceryMealShare) => boolean,
+  ) => {
+    const left = [...a]
+    const right: GroceryMealShare[] = []
+    for (const share of b) {
+      const at = left.findIndex((each) => match(each, share))
+      if (at >= 0) left.splice(at, 1)
+      else right.push(share)
+    }
+    return [left, right] as const
+  }
+  const named = (list: readonly GroceryMealShare[]) =>
+    Promise.all(list.map(async (share) => (await resolve(share)) ?? share))
+  /** Shares added beside since the take-off that a put-back already counted, by list and name. */
+  const used = new Map<string, GroceryMealShare[]>()
+  /**
+   * Which of `shares` the list holds again (APP-2026): another open item of
+   * the same name on `listId` holds a share now that it did not hold once
+   * the take-off was done (`recorded`), as the week menu adds one for a
+   * dinner whose share was off the list. That item is not the one taken
+   * from, so nothing is put back onto it, but the list has that dinner's
+   * part again. Each such share counts once, for one of `shares` it adds up
+   * with, across the whole put-back: `use` records it once the put-back of
+   * `shares` is done. Rows of the item's own line (`line`) count through
+   * `currentItem`. An Undo from before records nothing: none held.
    */
   const heldBeside = async (
     listId: Id<'taskLists'>,
     title: string,
     line: readonly Id<'tasks'>[],
     recorded: readonly GroceryMealShare[] | undefined,
-  ): Promise<GroceryMealShare[]> => {
+    shares: Shares,
+  ): Promise<{ held: GroceryMealShare[]; use: () => void }> => {
+    const none = { held: [], use: () => {} }
     const key = groceryKey(title)
-    if (!key || recorded === undefined) return []
+    if (!key || recorded === undefined || shares.length === 0) return none
     const now = (openBefore.get(listId) ?? [])
       .filter((row) => !line.includes(row._id) && groceryKey(row.title) === key)
       .flatMap((row) => row.mealShares ?? [])
-    if (now.length === 0) return []
-    const named = (list: readonly GroceryMealShare[]) =>
-      Promise.all(list.map(async (share) => (await resolve(share)) ?? share))
-    return newShares(await named(recorded), await named(now))
+    // A share still as it was cancels out unread; only the rest are looked up.
+    const [newer, older] = unpaired(
+      now,
+      recorded,
+      (a, b) => a.mealId === b.mealId && a.dish === b.dish && a.unit === b.unit,
+    )
+    if (newer.length === 0) return none
+    const [added] = unpaired(await named(newer), await named(older), sameNeed)
+    const slot = `${listId}|${key}`
+    const [pool] = unpaired(added, used.get(slot) ?? [], sameNeed)
+    const held: GroceryMealShare[] = []
+    const took: GroceryMealShare[] = []
+    for (const share of shares) {
+      const at = pool.findIndex((each) => sameNeed(each, share))
+      if (at < 0) continue
+      held.push(share)
+      took.push(...pool.splice(at, 1))
+    }
+    return { held, use: () => used.set(slot, [...(used.get(slot) ?? []), ...took]) }
   }
   /**
    * The shares not `held` yet, and the part of `added` that goes with them:
@@ -1219,16 +1266,17 @@ export async function putBackGroceries(
       const { task: target, held, passed, line } = item.taskId
         ? await currentItem(ctx, group, lists, item.taskId, item.listId, since, undefined, passOver)
         : { task: null, held: [], passed: [], line: [] }
-      const beside = await heldBeside(item.listId, item.title, line, recorded)
+      const beside = await heldBeside(item.listId, item.title, line, recorded, shares)
       if (target) {
         const quantity = amount(item.quantity)
         if (!sameItem(target, item.title) || quantity === false) continue
         const added = { quantity, unit: item.unit }
         const latest = { times, category: item.category, notes: item.notes, mealShares: item.mealShares }
+        beside.use()
         if (
           await addTo(
             target,
-            [...held, ...beside],
+            [...held, ...beside.held],
             shares,
             added,
             item.mealMade,
@@ -1244,7 +1292,11 @@ export async function putBackGroceries(
       // amount too: the rest comes back on its own (APP-2026).
       const quantity = amount(item.quantity)
       if (quantity === false) continue
-      const { missing, quantity: rest } = await notHeld(beside, shares, { quantity, unit: item.unit })
+      const { missing, quantity: rest } = await notHeld(beside.held, shares, {
+        quantity,
+        unit: item.unit,
+      })
+      beside.use()
       if (shares.length > 0 && missing.length === 0) continue
       // A note the meals wrote names a share that is wanted again too, and
       // none that stayed on the other item.
@@ -1284,14 +1336,15 @@ export async function putBackGroceries(
       undefined,
       passOver,
     )
-    const beside = await heldBeside(item.listId, item.after.title, line, recorded)
+    const beside = await heldBeside(item.listId, item.after.title, line, recorded, shares)
     if (target) {
       if (!sameItem(target, item.after.title)) continue
       const added = { quantity, unit: item.before.unit }
+      beside.use()
       if (
         await addTo(
           target,
-          [...held, ...beside],
+          [...held, ...beside.held],
           shares,
           added,
           item.before.mealMade,
@@ -1314,10 +1367,11 @@ export async function putBackGroceries(
     // Another dinner's prompt took the rest, and its Undo has not put the
     // item back yet: what this one took comes back on its own, and that
     // Undo adds to it. Less a share another item of its name holds.
-    const { missing, quantity: rest } = await notHeld(beside, shares, {
+    const { missing, quantity: rest } = await notHeld(beside.held, shares, {
       quantity,
       unit: item.before.unit,
     })
+    beside.use()
     if (missing.length === 0) continue
     const none = rest === 0 && quantity !== 0
     const created = await create(
