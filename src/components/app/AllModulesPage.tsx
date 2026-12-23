@@ -113,11 +113,11 @@ export function AllModulesPage() {
   }, [pinnedNow, order])
 
   // One change at a time: each is built from the pins Convex last sent, so a
-  // second click before the first lands would overwrite it.
+  // second change before the first lands would overwrite it. Pins, unpins
+  // and moves all go through here.
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
-  const write = (next: string[]) => {
-    if (saving) return
+  const write = (next: string[], onFail?: () => void) => {
     setAnnouncement('')
     setFailed(false)
     setSaving(true)
@@ -126,14 +126,18 @@ export function AllModulesPage() {
         // A refused change leaves its row, so there is no focus to move later.
         setUnpinned(null)
         setPinnedNow(null)
+        setFocusNext(null)
+        onFail?.()
         setFailed(true)
       })
       .finally(() => setSaving(false))
   }
 
   const move = (module: ModuleDef, direction: 'up' | 'down') => {
+    if (saving) return
     const next = movePin(ids, module.id, direction)
     const at = next.indexOf(module.id)
+    write(reorderWebPins(stored, next), () => setAnnouncement(''))
     if (direction === 'up' && at === 0) setFocusNext(`${module.id}:down`)
     if (direction === 'down' && at === next.length - 1) {
       setFocusNext(`${module.id}:up`)
@@ -144,12 +148,6 @@ export function AllModulesPage() {
         position: at + 1,
         total: next.length,
       }),
-    )
-    savePins({ groupSlug, moduleIds: reorderWebPins(stored, next) }).catch(
-      () => {
-        setAnnouncement('')
-        setFailed(true)
-      },
     )
   }
 
@@ -165,6 +163,8 @@ export function AllModulesPage() {
   })
   const pin = (module: ModuleDef) => {
     if (saving) return
+    // Reorder mode hides the row menus, and focus goes to the new pin's menu.
+    setReorderMode(false)
     setPinnedNow(module.id)
     write(togglePin(stored, module.id))
   }
@@ -230,7 +230,8 @@ export function AllModulesPage() {
                     <>
                       <button
                         type="button"
-                        className={buttonClass.smallRound}
+                        className={`${buttonClass.smallRound} aria-disabled:opacity-40`}
+                        aria-disabled={saving || undefined}
                         disabled={index === 0}
                         data-move={`${module.id}:up`}
                         aria-label={fmt(allModules.moveUp, {
@@ -242,7 +243,8 @@ export function AllModulesPage() {
                       </button>
                       <button
                         type="button"
-                        className={buttonClass.smallRound}
+                        className={`${buttonClass.smallRound} aria-disabled:opacity-40`}
+                        aria-disabled={saving || undefined}
                         disabled={index === pinned.length - 1}
                         data-move={`${module.id}:down`}
                         aria-label={fmt(allModules.moveDown, {
@@ -291,7 +293,7 @@ export function AllModulesPage() {
                       <span data-module={module.id}>
                         <button
                           type="button"
-                          className={buttonClass.small}
+                          className={`${buttonClass.small} aria-disabled:opacity-40`}
                           // aria-disabled, not disabled: the button keeps
                           // focus while the change is saved.
                           aria-disabled={saving || undefined}
