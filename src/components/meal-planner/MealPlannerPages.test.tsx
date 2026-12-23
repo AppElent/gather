@@ -509,6 +509,45 @@ describe('the meal panel', () => {
     )
   })
 
+  test.each([
+    ['offers a member’s dish it replaced', { title: 'Curry', recipeId: 'r5' }, true],
+    ['offers nothing for the dish Kies left', { title: 'Soup', recipeId: 'r1' }, false],
+  ])('Pick after Choose yourself over a proposal %s (APP-2023)', async (_name, previous, offers) => {
+    state.queries['mealPlanDrafts:list'] = [draft('d1', day(1), 'Stew')]
+    state.queries['mealGroceries:offer'] = groceries
+    state.queries['mealPlan:candidates'] = {
+      recipes: [{ _id: 'r7', title: 'Tacos', ingredients: [], tags: [] }],
+      mealEntries: [],
+    }
+    state.answers['mealIdeas:swap'] = {
+      status: 'ai',
+      left: 29,
+      alternatives: [{ recipeId: 'r1', title: 'Soup', reason: 'Quick' }],
+    }
+    state.answers['mealIdeas:idea'] = { status: 'limit' }
+    state.answers['mealIdeas:choose'] = { id: 'm9', previous: null }
+    show(<MealPlannerPage search={{ draft: 'd1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Choose something else for/ }))
+    const swap = await screen.findByRole('dialog')
+    fireEvent.click(await within(swap).findByRole('button', { name: /^Choose Soup/ }))
+    await within(swap).findByRole('button', { name: 'Undo' })
+    fireEvent.click(within(swap).getByRole('button', { name: /New idea/ }))
+    const idea = await screen.findByRole('dialog', { name: 'New idea' })
+    fireEvent.click(await within(idea).findByRole('button', { name: 'Choose yourself' }))
+    const pick = await screen.findByRole('dialog', { name: /^Dinner/ })
+    state.answers['mealIdeas:choose'] = { id: 'm9', previous }
+    fireEvent.click(within(pick).getByRole('button', { name: /^Tacos/ }))
+    await waitFor(() => expect(calls('mealIdeas:choose')).toHaveLength(2))
+    expect(calls('mealIdeas:choose')[1]).toEqual(expect.objectContaining({ replaceId: 'm9' }))
+    if (offers) {
+      const offer = await screen.findByRole('dialog', { name: 'Also remove 2 groceries?' })
+      expect(within(offer).getByText(/Curry/)).toBeTruthy()
+    } else {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(screen.queryByRole('dialog', { name: /groceries\?/ })).toBeNull()
+    }
+  })
+
   test("Undo after taking a removed dinner's groceries off brings both back in one write (APP-2023)", async () => {
     const taken = [{ kind: 'reduced', taskId: 't2', after: { quantity: 2, unit: 'blik' }, before: { quantity: 4, unit: 'blik' } }]
     state.queries['mealGroceries:offer'] = groceries

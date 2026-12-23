@@ -41,9 +41,6 @@ everything user-owned belongs to a Group or to a person
   time go out together. Only the caller's membership includes their reminder
   preference. Command receipts, delivery markers, shortage keys and revision
   numbers are internal bookkeeping and stay out.
-- **A restored dinner's link stays out** (APP-2023). `plannedDinners.restoredFrom`
-  names the removed dinner an Undo put back, so groceries put back later find
-  it. It is bookkeeping, not something a Group typed.
 - **Groups by slug.** A Group id becomes the Group's slug when it is one of the
   person's Groups and is dropped otherwise, so the file names no Group they
   cannot see.

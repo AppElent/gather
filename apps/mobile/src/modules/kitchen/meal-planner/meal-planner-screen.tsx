@@ -97,9 +97,9 @@ type Sheet =
       /**
        * From Choose yourself over what Kies left (APP-2023): the dish before
        * Kies, and the dish Kies left (`holds`), for Pick to settle which
-       * groceries to offer.
+       * groceries to offer. Over a proposal there was no dish before Kies.
        */
-      handed?: { meal: GroceriesOffMeal; holds: string }
+      handed?: { meal?: GroceriesOffMeal; holds: string }
     }
   /** The week's ingredients onto the grocery list (APP-321). */
   | { kind: 'groceries' }
@@ -867,13 +867,17 @@ export function MealPlannerScreen() {
           onClose={closeIf('pick')}
           onReplaced={(dish, was) => {
             const { handed } = sheet
-            if (!handed) return offerAfter(sheet.offer, dish, was, sheet)
+            if (!handed?.meal) {
+              // Over a proposal: only a member's dish that Pick replaced.
+              if (handed && was?.dish === handed.holds) return
+              return offerAfter(shownOr(sheet.offer, sheet.replacing), dish, was, sheet)
+            }
             const meal = offerAfterHandover(handed.meal, handed.holds, dish, was)
             // Pick's dish is in the slot now: the swap's Undo has nothing left to undo.
             if (meal) offerGroceries({ ...meal, undo: undefined }, sheet)
           }}
           onLeft={() => {
-            if (sheet.handed) offerGroceries(sheet.handed.meal, sheet)
+            if (sheet.handed?.meal) offerGroceries(sheet.handed.meal, sheet)
           }}
           onFailed={() => showToast({ message: words.failed })}
         />
@@ -900,8 +904,8 @@ export function MealPlannerScreen() {
               slot: sheet.slot,
               replacing: inSlot,
               offer: handedOffer ? undefined : sheet.offer,
-              ...(handedOffer && replacedBy
-                ? { handed: { meal: { ...handedOffer, undo }, holds: replacedBy } }
+              ...(replacedBy && (handedOffer || !sheet.offer)
+                ? { handed: { meal: handedOffer ? { ...handedOffer, undo } : undefined, holds: replacedBy } }
                 : {}),
             })
           }}

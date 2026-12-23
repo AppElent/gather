@@ -40,9 +40,9 @@ type OpenDialog =
       /**
        * From Choose yourself over what Kies left (APP-2023): the dish before
        * Kies, and the dish Kies left (`holds`), for Pick to settle which
-       * groceries to offer.
+       * groceries to offer. Over a proposal there was no dish before Kies.
        */
-      handed?: { meal: GroceriesOffMeal; holds: string }
+      handed?: { meal?: GroceriesOffMeal; holds: string }
     }
   | { kind: 'plan' }
   | ({ kind: 'swap' } & SwapTarget)
@@ -165,13 +165,17 @@ function WorkspaceOf({
           onClose={close}
           onReplaced={(dish, was) => {
             const { handed } = dialog
-            if (!handed) return offerAfter(dialog.offer, dish, was, dialog)
+            if (!handed?.meal) {
+              // Over a proposal: only a member's dish that Pick replaced.
+              if (handed && was?.dish === handed.holds) return
+              return offerAfter(shownOr(dialog.offer, dialog.replacing), dish, was, dialog)
+            }
             const meal = offerAfterHandover(handed.meal, handed.holds, dish, was)
             // Pick's dish is in the slot now: the swap's Undo has nothing left to undo.
             if (meal) offerGroceries({ ...meal, undo: undefined }, dialog)
           }}
           onLeft={() => {
-            if (dialog.handed) offerGroceries(dialog.handed.meal, dialog)
+            if (dialog.handed?.meal) offerGroceries(dialog.handed.meal, dialog)
           }}
         />
       ) : null}
@@ -209,7 +213,9 @@ function WorkspaceOf({
               slot: dialog.slot,
               replacing,
               offer: replacing && !handedOffer ? dialog.offer : undefined,
-              ...(handedOffer && replacedBy ? { handed: { meal: { ...handedOffer, undo }, holds: replacedBy } } : {}),
+              ...(replacedBy && (handedOffer || !dialog.offer)
+                ? { handed: { meal: handedOffer ? { ...handedOffer, undo } : undefined, holds: replacedBy } }
+                : {}),
             })
           }}
           onReplaced={(dish, was, meal, undo) =>

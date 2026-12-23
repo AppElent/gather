@@ -259,34 +259,6 @@ export async function putBackGroceries(
     }
     return known
   }
-  type Share = NonNullable<ItemFields['mealShares']>[number]
-  const restored = new Map<string, Id<'plannedDinners'>>()
-  /**
-   * A share's dinner as it is now: one that is gone may have come back by an
-   * Undo, under a new id (`restoredFrom`), before these groceries did.
-   */
-  const now = async (share: Share): Promise<Share> => {
-    let id = restored.get(share.mealId)
-    if (id === undefined) {
-      id = (await ctx.db.get(share.mealId))
-        ? share.mealId
-        : ((
-            await ctx.db
-              .query('plannedDinners')
-              .withIndex('by_group_restored_from', (q) =>
-                q.eq('groupId', group._id).eq('restoredFrom', share.mealId),
-              )
-              .first()
-          )?._id ?? share.mealId)
-      restored.set(share.mealId, id)
-    }
-    return id === share.mealId ? share : { ...share, mealId: id }
-  }
-  /** An item's state with its shares naming their dinners as they are now. */
-  const current = async ({ mealShares, ...rest }: ItemFields & { title: string }) => ({
-    ...rest,
-    ...(mealShares ? { mealShares: await Promise.all(mealShares.map(now)) } : {}),
-  })
   /** An amount as any write stores it, or false when it is not one. */
   const amount = (quantity: number | undefined) => {
     if (quantity === undefined) return undefined
@@ -300,8 +272,7 @@ export async function putBackGroceries(
     for (const share of fields.mealShares ?? []) {
       const part = amount(share.quantity)
       if (part === false || !(await mayName(share.mealId))) continue
-      const named = await now(share)
-      shares.push(part === undefined ? named : { ...named, quantity: part })
+      shares.push(part === undefined ? share : { ...share, quantity: part })
     }
     return {
       quantity,
@@ -330,22 +301,14 @@ export async function putBackGroceries(
       back++
       continue
     }
-    // Exactly as takeOff left it, or nothing comes back. Its row may be
-    // gone and back by another Undo (it took the rest off): then the open
-    // item in that state is the one.
-    const after = canonical(await current(item.after))
-    const matches = async (task: Doc<'tasks'>) =>
-      !task.done &&
-      lists.has(task.listId) &&
-      canonical(await current({ title: task.title, ...itemState(task) })) === after
-    let task = await ctx.db.get(item.taskId)
-    if (!task)
-      for (const each of await groceries(ctx, group, 'open'))
-        if (each.title === item.after.title && (await matches(each))) {
-          task = each
-          break
-        }
-    if (!task || !(await matches(task))) continue
+    const task = await ctx.db.get(item.taskId)
+    if (
+      !task ||
+      task.done ||
+      !lists.has(task.listId) ||
+      canonical({ title: task.title, ...itemState(task) }) !== canonical(item.after)
+    )
+      continue
     const fields = await checked(item.before)
     if (!fields) continue
     await ctx.db.patch(task._id, fields)

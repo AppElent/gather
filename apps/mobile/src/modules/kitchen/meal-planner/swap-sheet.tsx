@@ -105,8 +105,8 @@ export function SwapSheet({
   onClose: () => void
   /** Zelf kiezen from the Limit card. */
   /**
-   * Once the writes on their way are done, with the dish now in `replacing`'s
-   * place if another dish took it: the screen then still offers the old
+   * Once the writes on their way are done, with the dish Kies left in the
+   * slot, if any: the screen then still offers the old
    * dish's groceries (APP-2021), with what the server says the writes
    * replaced, the dinner in the slot and the Undo of the last Kies (APP-2023).
    */
@@ -445,7 +445,8 @@ export function SwapSheet({
         if (dish) onReplaced?.(dish, was.current, slotMeal.current, undo)
         return
       }
-      onChooseYourself(dish, was.current, chosenNow.current?.id ?? replacing, undo)
+      // What Kies left, even over a proposal: Pick offers only a member's dish it replaced.
+      onChooseYourself(holds.current ?? undefined, was.current, chosenNow.current?.id ?? replacing, undo)
     })
   }
 

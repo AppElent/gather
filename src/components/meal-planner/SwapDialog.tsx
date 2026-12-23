@@ -110,12 +110,11 @@ export function SwapDialog({
     meal: Id<'plannedDinners'> | undefined,
     undo?: GroceriesOffMeal['undo'],
   ) => void
-  /** From the Limit card: Pick for this slot. */
-  /** With what is planned in the slot now, if anything. */
   /**
-   * With what is planned in the slot now, if anything, once the writes on
-   * their way are done; and the dish now in `replacing`'s place, if another
-   * dish took it, whose old groceries the planner then still offers (APP-2021),
+   * From the Limit card: Pick for this slot. With what is planned in the slot
+   * now, if anything, once the writes on their way are done; and the dish Kies
+   * left there, if any, whose predecessor's groceries the planner then still
+   * offers (APP-2021),
    * with what the server says it replaced and the Undo of the last Kies
    * (APP-2023).
    */
@@ -416,7 +415,8 @@ export function SwapDialog({
         if (dish) onReplaced?.(dish, was.current, slotMeal.current, undo)
         return
       }
-      onChooseYourself(inSlot, dish, was.current, undo)
+      // What Kies left, even over a proposal: Pick offers only a member's dish it replaced.
+      onChooseYourself(inSlot, holds.current ?? undefined, was.current, undo)
     })
   }
 
