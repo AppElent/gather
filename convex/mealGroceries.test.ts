@@ -1983,6 +1983,47 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect((await chickpeas(s))[0].notes).toBeUndefined()
   })
 
+  for (const first of ['Mon', 'Thu']) {
+    test('checking Monday’s tins on the second list leaves Thursday’s Undo intact, ' + first + ' first', async () => {
+      const { seeded: s, mon, monTaken, other } = await movedAfterReduction(true)
+      const thu = await remove(s, s.thu)
+      const thuTaken = await takeAll(s, s.thu, thu.dish)
+      expect(thuTaken).toMatchObject([{ kind: 'removed', listId: other, quantity: 2 }])
+      const restoreThu = () => undo(s, thu, thuTaken)
+      const early = first === 'Thu' ? await restoreThu() : undefined
+      await undo(s, mon, monTaken)
+      const [m] = await chickpeas(s)
+      const args = { groupSlug: SLUG, taskId: m._id }
+      await s.as.mutation(api.tasks.moveToList, { ...args, listId: other })
+      await s.as.mutation(api.tasks.update, { ...args, done: true })
+      const thu2 = early ?? await restoreThu()
+      const items = await rows(s.t, other)
+      expect(items.filter(x => x.done)).toMatchObject([{ _id: m._id, quantity: 2 }])
+      expect(items.filter(x => !x.done)).toMatchObject([{ quantity: 2, mealShares: [{ mealId: thu2 }] }])
+    })
+  }
+
+  for (const first of ['Mon', 'Thu']) {
+    test('an aisle correction between take-offs survives Undo, ' + first + ' first', async () => {
+      const s = await seed({ limits: true })
+      await addWeek(s)
+      const [item] = await chickpeas(s)
+      const args = { groupSlug: SLUG, taskId: item._id }
+      await s.as.mutation(api.tasks.update, { ...args, category: 'other', notes: 'Organic' })
+      const a = await remove(s, s.mon)
+      const aTaken = await takeAll(s, s.mon, a.dish)
+      await s.as.mutation(api.tasks.update, { ...args, category: 'tins_sauces', notes: 'No salt' })
+      const b = await remove(s, s.thu)
+      const bTaken = await takeAll(s, s.thu, b.dish)
+      const mon = () => undo(s, a, aTaken)
+      const thu = () => undo(s, b, bTaken)
+      for (const restore of first === 'Mon' ? [mon, thu] : [thu, mon]) await restore()
+      expect(await chickpeas(s)).toMatchObject([
+        { quantity: 4, category: 'tins_sauces', notes: 'No salt' },
+      ])
+    })
+  }
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)

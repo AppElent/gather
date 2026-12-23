@@ -588,10 +588,13 @@ async function currentItem(
     // Another Group's row is none of this one's: not followed, not linked.
     if (task && !lists.has(task.listId) && (await ctx.db.get(task.listId))?.groupId !== group._id)
       continue
-    if (task && lists.has(task.listId) && task.listId === listId) {
-      found ??= task
-      held.push(...(task.mealShares ?? []))
-    } else passed.push(at)
+    const here = task !== null && lists.has(task.listId) && task.listId === listId
+    // A row another Undo put back and the person checked off was bought:
+    // what it holds is back, and an item put back in its place goes next
+    // to it. The row taken from, checked, is still it.
+    if (here && (!task.done || at === taskId)) found ??= task
+    else passed.push(at)
+    if (here) held.push(...(task.mealShares ?? []))
     const links = await ctx.db
       .query('groceryRestores')
       .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', at))
@@ -786,6 +789,11 @@ export async function putBackGroceries(
     personal: string | undefined,
     /** Shares set aside on what was taken that stay set aside (APP-2024). */
     retired: Shares = [],
+    /**
+     * The aisle of the row as it was last, when `task` was put back in its
+     * place from an earlier snapshot of it: its note is `personal` then.
+     */
+    latest?: { category?: Doc<'tasks'>['category'] },
   ) => {
     // A share of a meal Undo put back while the item was off its list names
     // that meal now, as a share moved with it would.
@@ -821,8 +829,13 @@ export async function putBackGroceries(
     // one they wrote on what was taken comes back with it.
     // Empty where its meals would write one, the person cleared it.
     const ownNote = (task.notes ?? '') !== (mealSharesNote(task.mealShares) ?? '')
-    const notes = ownNote ? task.notes : (personal ?? mealSharesNote(mealShares))
+    const notes = latest
+      ? (personal ?? mealSharesNote(mealShares))
+      : ownNote
+        ? task.notes
+        : (personal ?? mealSharesNote(mealShares))
     await ctx.db.patch(task._id, {
+      ...(latest ? { category: latest.category } : {}),
       ...(sum ? { quantity: sum.quantity, unit: sum.unit } : {}),
       mealShares,
       notes,
@@ -877,7 +890,27 @@ export async function putBackGroceries(
         const quantity = amount(item.quantity)
         if (!sameItem(target, item.title) || quantity === false) continue
         const added = { quantity, unit: item.unit }
-        if (await addTo(target, held, shares, added, item.mealMade, personalNote(item), retired))
+        // Put back in this row's place from a snapshot taken before it went:
+        // this one, taken as it went, has its aisle and note as they were last.
+        const earlier = await ctx.db
+          .query('groceryRestores')
+          .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', item.taskId!))
+          .collect()
+        const latest = earlier.some((link) => link.to === target._id)
+          ? { category: item.category }
+          : undefined
+        if (
+          await addTo(
+            target,
+            held,
+            shares,
+            added,
+            item.mealMade,
+            personalNote(item),
+            retired,
+            latest,
+          )
+        )
           back++
         continue
       }
