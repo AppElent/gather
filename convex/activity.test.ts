@@ -404,6 +404,28 @@ describe('who is in the Group', () => {
     ])
   })
 
+  test('each Member with their photo, and no email (APP-1262)', async () => {
+    const { t } = await seed()
+    await t.run(async (ctx) => {
+      const users = await ctx.db.query('users').collect()
+      const aliceRow = users.find((u) => u.name === 'Alice')
+      if (aliceRow)
+        await ctx.db.patch(aliceRow._id, {
+          imageUrl: 'https://img.example/alice.png',
+        })
+    })
+
+    const members = await t
+      .withIdentity(alice)
+      .query(api.groups.members, { slug: JANSEN })
+
+    expect(members.map((m) => [m.name, m.imageUrl])).toEqual([
+      ['Alice', 'https://img.example/alice.png'],
+      ['Bob', undefined],
+    ])
+    expect(JSON.stringify(members)).not.toContain('@')
+  })
+
   test('a one-member Group lists exactly its one Member', async () => {
     const { t } = await seed()
 
