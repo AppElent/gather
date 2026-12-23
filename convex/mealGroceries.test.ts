@@ -1468,6 +1468,30 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(await mondayOffer(seeded, seeded.mon)).toEqual({ kind: 'less', to: { quantity: 2, unit: 'blik' } })
   })
 
+  test('a fresh share of the dish its dinner still holds keeps it when its Recipe goes out of reach again (APP-2027)', async () => {
+    const { seeded } = await curryBackOnThursday()
+    const [item] = await chickpeas(seeded)
+    const other = await seeded.t.run(async (ctx) =>
+      ctx.db.insert('taskLists', {
+        groupId: (await ctx.db.get(seeded.list))!.groupId,
+        name: 'Klusjes',
+        provider: 'local',
+        order: 2,
+      }),
+    )
+    await seeded.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId: item._id, listId: other })
+    await curryShared(seeded, false)
+    await seeded.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId: item._id, listId: seeded.list })
+    // Thursday still holds curry: its fresh share stays curry, wanted.
+    expect(await dishOf(seeded, seeded.thu)).toBe(`recipe:${seeded.curry}`)
+    const [back] = await chickpeas(seeded)
+    expect(back.mealShares?.filter((share) => share.mealId === seeded.thu).map((share) => share.dish).sort()).toEqual(
+      ['none', `recipe:${seeded.curry}`].sort(),
+    )
+    // Monday's 2 and Thursday's departed `none` 2 go; the fresh curry 2 stay.
+    expect(await mondayOffer(seeded, seeded.mon)).toEqual({ kind: 'less', to: { quantity: 2, unit: 'blik' } })
+  })
+
   test('three dinners on one item, Undo of the second removal before the first', async () => {
     const seeded = await seed()
     const { as, t, list, wed, thu, mon } = seeded

@@ -763,6 +763,9 @@ async function currentShare(
     seen.add(step.mealId)
     const meal = await dinner(step.mealId)
     if (meal && meal.groupId !== group._id) return null
+    // A share of the dish its row holds is wanted as it is, however old a
+    // dish change of the same name (a Recipe shared again, chosen again).
+    if (meal && step.dish === mealDish(meal)) return as(step)
     const all = await linksFrom(step.mealId as Id<'plannedDinners'>)
     // A dish Undo gave the row in place, after the share was written (APP-2027).
     step.dish = await dishAfterUndos(ctx, group, all, step.dish, step.since)
