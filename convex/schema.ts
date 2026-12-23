@@ -623,9 +623,13 @@ export default defineSchema({
     note: v.optional(v.string()),
     // Absent: the Group's default eaters for that evening.
     eaterIds: v.optional(v.array(v.id('users'))),
+    // The removed dinner an Undo put back as this one: groceries put back
+    // later still name that one, and follow it here (APP-2023).
+    restoredFrom: v.optional(v.id('plannedDinners')),
   })
     .index('by_group', ['groupId'])
-    .index('by_group_date', ['groupId', 'date']),
+    .index('by_group_date', ['groupId', 'date'])
+    .index('by_group_restored_from', ['groupId', 'restoredFrom']),
 
   // How one Group eats ("Eetvoorkeuren", APP-318): one row per Group, made on
   // its first change. Every preference is optional and absent means the

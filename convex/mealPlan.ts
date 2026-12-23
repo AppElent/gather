@@ -532,11 +532,15 @@ export const restore = mutation({
     const members = new Set(
       (await membersOf(ctx, group._id)).map((member) => member.userId),
     )
+    // Only a row that is gone: one still planned keeps its own groceries.
+    const previousId =
+      args.previousId && !(await ctx.db.get(args.previousId)) ? args.previousId : undefined
     const row = {
       groupId: group._id,
       date: args.date,
       slot: args.slot,
       title,
+      ...(previousId ? { restoredFrom: previousId } : {}),
       prepMinutes:
         args.prepMinutes !== undefined &&
         Number.isFinite(args.prepMinutes) &&
@@ -557,15 +561,13 @@ export const restore = mutation({
     // Before the shares move, so the groceries put back move with them.
     if (args.groceries)
       await putBackGroceries(ctx, group, user._id, args.groceries)
-    // Only a row that is gone: one still planned keeps its own groceries.
-    if (args.previousId && args.previousId !== id && !(await ctx.db.get(args.previousId)))
-      await moveMealShares(
-        ctx,
-        group,
-        args.previousId,
-        id,
-        args.dish !== undefined ? { from: args.dish, to: mealDish(row) } : undefined,
-      )
+    if (previousId) {
+      const dish = args.dish !== undefined ? { from: args.dish, to: mealDish(row) } : undefined
+      await moveMealShares(ctx, group, previousId, id, dish)
+      // The groceries put back already name this row (`restoredFrom`): they take its dish too.
+      if (args.groceries && dish && dish.from !== dish.to)
+        await moveMealShares(ctx, group, id, id, dish)
+    }
     return id
   },
 })

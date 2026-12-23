@@ -161,7 +161,8 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   // An index of `recipes.sharedGroupIds`, which goes out with each recipe.
   recipeShares: { exclude: 'bookkeeping' },
   mealEntries: { scope: 'group', index: 'by_group' },
-  plannedDinners: { scope: 'group', index: 'by_group' },
+  // `restoredFrom` links an Undo's dinner to the removed one: bookkeeping.
+  plannedDinners: { scope: 'group', index: 'by_group', omit: ['restoredFrom'] },
   mealPreferences: { scope: 'group', index: 'by_group' },
   // Plan mijn week's open proposal (APP-319): Group content for a day.
   mealPlanDrafts: { scope: 'group', index: 'by_group' },

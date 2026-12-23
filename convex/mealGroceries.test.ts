@@ -1040,6 +1040,49 @@ describe('grocery prompt attribution edge cases (APP-2023)', () => {
     expect(item?.mealShares?.map((share) => share.mealId).sort()).toEqual([mon2, thu2].sort())
   })
 
+  test('Undo of two removals in the other order still brings back both dinners’ parts', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const { as, t, list, thu, mon } = seeded
+    const dish = await dishOf(seeded, thu)
+    const { recipeId: thuRecipe, ...thuRemoved } = await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: thu })
+    const { recipeId: monRecipe, ...monRemoved } = await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: mon })
+    const monday = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: mon, dish })
+    const { taken } = await as.mutation(api.mealGroceries.takeOff, { groupSlug: SLUG, mealId: mon, dish, items: confirmAll(monday) })
+    // Thursday comes back before the item does: its share follows it still.
+    const thu2 = await as.mutation(api.mealPlan.restore, { groupSlug: SLUG, recipeId: thuRecipe, ...thuRemoved })
+    const mon2 = await as.mutation(api.mealPlan.restore, { groupSlug: SLUG, recipeId: monRecipe, ...monRemoved, groceries: taken })
+    const item = (await rows(t, list)).find((row) => row.title === 'Kikkererwten')
+    expect(item?.quantity).toBe(4)
+    expect(item?.mealShares?.map((share) => share.mealId).sort()).toEqual([mon2, thu2].sort())
+    // Removing Monday again takes only its own two tins.
+    await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: mon2 })
+    const again = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: mon2, dish })
+    await as.mutation(api.mealGroceries.takeOff, { groupSlug: SLUG, mealId: mon2, dish, items: confirmAll(again) })
+    expect((await rows(t, list)).find((row) => row.title === 'Kikkererwten')?.quantity).toBe(2)
+  })
+
+  test('two Undos in a row bring back what each removal took, when the second took the rest', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const { as, t, list, thu, mon } = seeded
+    const dish = await dishOf(seeded, thu)
+    const { recipeId: monRecipe, ...monRemoved } = await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: mon })
+    const monday = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: mon, dish })
+    const { taken: monTaken } = await as.mutation(api.mealGroceries.takeOff, { groupSlug: SLUG, mealId: mon, dish, items: confirmAll(monday) })
+    expect((await rows(t, list)).find((row) => row.title === 'Kikkererwten')?.quantity).toBe(2)
+    const { recipeId: thuRecipe, ...thuRemoved } = await as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: thu })
+    const thursday = await as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: thu, dish })
+    const { taken: thuTaken } = await as.mutation(api.mealGroceries.takeOff, { groupSlug: SLUG, mealId: thu, dish, items: confirmAll(thursday) })
+    expect((await rows(t, list)).find((row) => row.title === 'Kikkererwten')).toBeUndefined()
+    // Undo Thursday puts the item back as a new row; Monday's Undo finds it.
+    const thu2 = await as.mutation(api.mealPlan.restore, { groupSlug: SLUG, recipeId: thuRecipe, ...thuRemoved, groceries: thuTaken })
+    const mon2 = await as.mutation(api.mealPlan.restore, { groupSlug: SLUG, recipeId: monRecipe, ...monRemoved, groceries: monTaken })
+    const item = (await rows(t, list)).find((row) => row.title === 'Kikkererwten')
+    expect(item?.quantity).toBe(4)
+    expect(item?.mealShares?.map((share) => share.mealId).sort()).toEqual([mon2, thu2].sort())
+  })
+
   test('a snapshot cannot name another Group’s dinner, or an amount that rounds to nothing', async () => {
     const seeded = await seed()
     await addWeek(seeded)
