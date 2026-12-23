@@ -5,6 +5,7 @@
  * The key is hashed here and only the hash goes further. A refusal is a status
  * and a keyed body, the same kinds every other refusal of a Group has.
  */
+import { amsterdamDayOf, amsterdamDayStart } from '@gather/core/energy'
 import {
   groupRefusal,
   type WatchRefusalCode,
@@ -77,6 +78,27 @@ async function admitted(
   return { refusal: groupRefused(answer.reason) }
 }
 
+const MINUTE_MS = 60_000
+const QUARTER_HOUR_MS = 15 * MINUTE_MS
+
+/**
+ * Coarsens `now` to the finest boundary each Watch query actually depends on,
+ * so Convex can cache repeated reads instead of missing on every millisecond:
+ * - `energy` only uses `amsterdamDayOf(now)` (one key per Amsterdam day).
+ * - `groceries` only uses `completionDay` (every IANA zone offset is a
+ *   multiple of 15 minutes).
+ * - `modules` and `today` compare timed tasks at minute precision (`HH:MM`).
+ */
+export function watchQueryNow(
+  module: 'modules' | 'groceries' | 'today' | 'energy',
+  now: number,
+): number {
+  if (module === 'energy') return amsterdamDayStart(amsterdamDayOf(now))
+  if (module === 'groceries')
+    return Math.floor(now / QUARTER_HOUR_MS) * QUARTER_HOUR_MS
+  return Math.floor(now / MINUTE_MS) * MINUTE_MS
+}
+
 /** One Module's answer. */
 export const read = (
   module: 'modules' | 'groceries' | 'today' | 'cards' | 'energy',
@@ -98,7 +120,7 @@ export const read = (
     }
     const answer = await ctx.runQuery(internal.watchReads[module], {
       keyHash,
-      now: Date.now(),
+      now: watchQueryNow(module, Date.now()),
     })
     return answer.ok ? json(200, answer.data) : groupRefused(answer.reason)
   })

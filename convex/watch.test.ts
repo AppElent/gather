@@ -23,6 +23,7 @@ import type { Doc, Id } from './_generated/dataModel'
 import { MCP_WRITE_SCOPE } from './lib/connectedApps'
 import { completionDay } from './lib/taskRepeat'
 import { watchBarcode } from './lib/watchBarcodes'
+import { watchQueryNow } from './lib/watchHttp'
 import { bearerKey, hashWatchKey, newWatchKey } from './lib/watchKeys'
 import { MAX_CHANGES } from './lib/watchRateLimits'
 import { LAST_SEEN_STEP_MS, MAX_WATCHES } from './watch'
@@ -1654,6 +1655,36 @@ describe('changes', () => {
       await post(t, key, 'x'.repeat(64 * 1024 + 1)),
       413,
       'watch:bad-request',
+    )
+  })
+})
+
+describe('watchQueryNow', () => {
+  test('coarsens timestamps per module so Convex can cache repeated reads', () => {
+    // 2026-12-23 in Europe/Amsterdam (CET, UTC+1)
+    const morning = Date.UTC(2026, 11, 23, 8, 12, 34, 567)
+    const evening = Date.UTC(2026, 11, 23, 21, 59, 59, 999)
+    const nextDay = Date.UTC(2026, 11, 23, 23, 0, 0, 0) // 00:00 CET on Dec 24
+
+    expect(watchQueryNow('energy', morning)).toBe(
+      watchQueryNow('energy', evening),
+    )
+    expect(watchQueryNow('energy', nextDay)).toBeGreaterThan(
+      watchQueryNow('energy', evening),
+    )
+
+    expect(watchQueryNow('groceries', Date.UTC(2026, 11, 23, 8, 14, 59, 999))).toBe(
+      Date.UTC(2026, 11, 23, 8, 0, 0, 0),
+    )
+    expect(watchQueryNow('groceries', Date.UTC(2026, 11, 23, 8, 15, 0, 0))).toBe(
+      Date.UTC(2026, 11, 23, 8, 15, 0, 0),
+    )
+
+    expect(watchQueryNow('today', morning)).toBe(
+      Date.UTC(2026, 11, 23, 8, 12, 0, 0),
+    )
+    expect(watchQueryNow('modules', morning)).toBe(
+      Date.UTC(2026, 11, 23, 8, 12, 0, 0),
     )
   })
 })
