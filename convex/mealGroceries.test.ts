@@ -1689,6 +1689,28 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(await s.t.run((ctx) => ctx.db.get(theirs))).not.toBeNull()
   })
 
+  test('a put-back naming another Group’s item never links to it', async () => {
+    const s = await seed()
+    await addWeek(s)
+    const mon = await remove(s, s.mon)
+    const [taken] = (await takeAll(s, s.mon, mon.dish)) as Array<{ kind: 'reduced' } & Record<string, unknown>>
+    const foreign = await s.t.run(async (ctx) => {
+      const other = (await ctx.db.query('groups').collect()).find((group) => group.slug === 'other')!
+      const listId = await ctx.db.insert('taskLists', { groupId: other._id, name: 'Lijst', provider: 'local', order: 0 })
+      const user = (await ctx.db.query('users').first())!._id
+      return await ctx.db.insert('tasks', { listId, title: 'Kikkererwten', order: 0, done: false, createdBy: user })
+    })
+    const [item] = await chickpeas(s)
+    await s.t.run((ctx) => ctx.db.delete(item._id))
+    const { undoId, ...legacy } = taken
+    await s.as.mutation(api.mealGroceries.putBack, {
+      groupSlug: SLUG,
+      taken: [{ ...legacy, taskId: foreign } as never],
+    })
+    const links = await s.t.run((ctx) => ctx.db.query('groceryRestores').collect())
+    expect(links.some((link) => link.from === foreign)).toBe(false)
+  })
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)

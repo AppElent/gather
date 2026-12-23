@@ -552,6 +552,9 @@ async function currentItem(
     if (seen.has(at)) continue
     seen.add(at)
     const task = await ctx.db.get(at)
+    // Another Group's row is none of this one's: not followed, not linked.
+    if (task && !lists.has(task.listId) && (await ctx.db.get(task.listId))?.groupId !== group._id)
+      continue
     if (task && lists.has(task.listId) && task.listId === listId) {
       found ??= task
       held.push(...(task.mealShares ?? []))
