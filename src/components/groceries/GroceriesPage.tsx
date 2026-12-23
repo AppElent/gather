@@ -320,6 +320,10 @@ export function GroceriesPage({
   const loadingLists = allLists === undefined
   const loadingTasks =
     Boolean(activeList && activeList.provider === 'local') && tasks === undefined
+  // An empty list offers "From a recipe" in its empty state, so the header
+  // does not offer it a second time.
+  const showsEmptyState =
+    !loadingTasks && openTasks.length === 0 && checkedTasks.length === 0
 
   const header = (
     <WashHeader
@@ -540,7 +544,7 @@ export function GroceriesPage({
         }
         trailing={
           <>
-            {activeList.writable ? (
+            {activeList.writable && !showsEmptyState ? (
               <button
                 type="button"
                 aria-label={g.web.fromRecipe}
@@ -684,7 +688,7 @@ export function GroceriesPage({
 
       {loadingTasks ? (
         <ListLoadingState label={messages.common.errors.loading} />
-      ) : openTasks.length === 0 && checkedTasks.length === 0 ? (
+      ) : showsEmptyState ? (
         <>
         <EmptyState
           kind="nothing-yet"

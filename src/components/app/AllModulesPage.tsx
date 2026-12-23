@@ -100,13 +100,35 @@ export function AllModulesPage() {
       ?.focus()
   }, [unpinned, loaded, order])
 
+  // Pinning takes the Module's row, and the focus on its Pin button, out of
+  // its group once Convex answers. Focus moves to the Module's new pin.
+  const [pinnedNow, setPinnedNow] = useState<string | null>(null)
+  useEffect(() => {
+    if (!pinnedNow || !order.split(',').includes(pinnedNow)) return
+    setPinnedNow(null)
+    if (document.activeElement !== document.body) return
+    pageRef.current
+      ?.querySelector<HTMLElement>(`[data-pin="${pinnedNow}"] [data-row-menu]`)
+      ?.focus()
+  }, [pinnedNow, order])
+
+  // One change at a time: each is built from the pins Convex last sent, so a
+  // second click before the first lands would overwrite it.
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
   const write = (next: string[]) => {
+    if (saving) return
     setAnnouncement('')
-    // A refused unpin leaves its row, so there is no focus to move later.
-    void savePins({ groupSlug, moduleIds: next }).catch((error: unknown) => {
-      setUnpinned(null)
-      throw error
-    })
+    setFailed(false)
+    setSaving(true)
+    savePins({ groupSlug, moduleIds: next })
+      .catch(() => {
+        // A refused change leaves its row, so there is no focus to move later.
+        setUnpinned(null)
+        setPinnedNow(null)
+        setFailed(true)
+      })
+      .finally(() => setSaving(false))
   }
 
   const move = (module: ModuleDef, direction: 'up' | 'down') => {
@@ -123,20 +145,28 @@ export function AllModulesPage() {
         total: next.length,
       }),
     )
-    savePins({ groupSlug, moduleIds: reorderWebPins(stored,next) }).catch(() => setAnnouncement(''))
+    savePins({ groupSlug, moduleIds: reorderWebPins(stored, next) }).catch(
+      () => {
+        setAnnouncement('')
+        setFailed(true)
+      },
+    )
   }
 
   const label = (module: ModuleDef) => moduleText(module, messages).label
-  const pinAction = (module: ModuleDef) => {
-    const isOn = ids.includes(module.id)
-    return {
-      id: isOn ? 'unpin' : 'pin',
-      label: isOn ? allModules.unpin : allModules.pin,
-      onSelect: () => {
-        if (isOn) setUnpinned({ id: module.id, at: ids.indexOf(module.id) })
-        write(togglePin(stored, module.id))
-      },
-    }
+  const unpinAction = (module: ModuleDef) => ({
+    id: 'unpin',
+    label: allModules.unpin,
+    onSelect: () => {
+      if (saving) return
+      setUnpinned({ id: module.id, at: ids.indexOf(module.id) })
+      write(togglePin(stored, module.id))
+    },
+  })
+  const pin = (module: ModuleDef) => {
+    if (saving) return
+    setPinnedNow(module.id)
+    write(togglePin(stored, module.id))
   }
 
   return (
@@ -170,6 +200,11 @@ export function AllModulesPage() {
         <p role="status" aria-live="polite" className="sr-only">
           {announcement}
         </p>
+        {failed ? (
+          <p role="alert" className="m-0 mb-2 text-subhead text-[var(--danger)]">
+            {allModules.saveFailed}
+          </p>
+        ) : null}
         {pinned.length === 0 ? (
           <p className="m-0 rounded-[var(--radius-card)] bg-[var(--surface)] px-4 py-3.5 text-subhead text-[var(--muted)]">
             {loaded ? allModules.nothingPinned : loading}
@@ -186,7 +221,7 @@ export function AllModulesPage() {
                   <span data-pin={module.id}>
                     <RowMenu
                       item={label(module)}
-                      actions={[pinAction(module)]}
+                      actions={[unpinAction(module)]}
                     />
                   </span>
                 }
@@ -257,10 +292,13 @@ export function AllModulesPage() {
                         <button
                           type="button"
                           className={buttonClass.small}
+                          // aria-disabled, not disabled: the button keeps
+                          // focus while the change is saved.
+                          aria-disabled={saving || undefined}
                           aria-label={fmt(allModules.pinModule, {
                             module: label(module),
                           })}
-                          onClick={() => write(togglePin(stored, module.id))}
+                          onClick={() => pin(module)}
                         >
                           {allModules.pin}
                         </button>

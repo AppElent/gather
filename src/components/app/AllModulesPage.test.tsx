@@ -12,13 +12,15 @@ import { renderInGroup } from './testing'
 const pins = vi.hoisted(() => ({
   value: undefined as string[] | undefined,
   saves: [] as unknown[],
+  /** What the next save answers; a resolved promise unless a test says. */
+  answer: () => Promise.resolve() as Promise<unknown>,
 }))
 
 vi.mock('convex/react', () => ({
   useQuery: () => pins.value,
   useMutation: () => (args: unknown) => {
     pins.saves.push(args)
-    return Promise.resolve()
+    return pins.answer()
   },
 }))
 
@@ -35,6 +37,7 @@ vi.mock('@tanstack/react-router', () => ({
 beforeEach(() => {
   pins.value = ['recipes', 'tasks', 'notes']
   pins.saves = []
+  pins.answer = () => Promise.resolve()
 })
 
 const status = () => screen.getByRole('status')
@@ -91,26 +94,26 @@ describe('AllModulesPage', () => {
     expect(status()).toHaveTextContent('')
   })
 
-  test('focus follows an unpin to the pin that took its place', () => {
+  test('focus follows an unpin to the pin that took its place', async () => {
     const { rerender } = renderInGroup(<AllModulesPage />)
-    const unpin = (name: string, left: string[]) => {
+    const unpin = async (name: string, left: string[]) => {
       const button = screen.getAllByRole('button', {
         name: `Actions for ${name}`,
       })[0]
       fireEvent.click(button)
       fireEvent.click(screen.getByRole('menuitem', { name: 'Unpin' }))
       pins.value = left
-      act(() => rerender(<AllModulesPage />))
+      await act(async () => rerender(<AllModulesPage />))
     }
     const menus = (name: string) =>
       screen.getAllByRole('button', { name: `Actions for ${name}` })
 
-    unpin('Recipes', ['tasks', 'notes'])
+    await unpin('Recipes', ['tasks', 'notes'])
     expect(menus('Tasks')[0]).toHaveFocus()
-    unpin('Notes', ['tasks'])
+    await unpin('Notes', ['tasks'])
     expect(menus('Tasks')[0]).toHaveFocus()
     // With no pin left, focus goes to the Module's Pin button in its group.
-    unpin('Tasks', [])
+    await unpin('Tasks', [])
     expect(screen.queryByRole('button', { name: 'Actions for Tasks' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Pin Tasks' })).toHaveFocus()
   })
@@ -158,6 +161,56 @@ describe('AllModulesPage', () => {
         moduleIds: ['recipes', 'tasks', 'notes', 'groceries'],
       },
     ])
+  })
+
+  test('focus follows a pin to its new row under Your pins', async () => {
+    const { rerender } = renderInGroup(<AllModulesPage />)
+    const pin = screen.getByRole('button', { name: 'Pin Groceries' })
+    pin.focus()
+    fireEvent.click(pin)
+
+    // Convex answers with the new pins, and the Pin button's row goes.
+    pins.value = ['recipes', 'tasks', 'notes', 'groceries']
+    await act(async () => rerender(<AllModulesPage />))
+
+    expect(screen.queryByRole('button', { name: 'Pin Groceries' })).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Actions for Groceries' }),
+    ).toHaveFocus()
+  })
+
+  test('a second Pin waits for the first to be saved, so neither is lost', async () => {
+    let land = () => {}
+    pins.answer = () =>
+      new Promise<void>((resolve) => {
+        land = resolve
+      })
+    const { rerender } = renderInGroup(<AllModulesPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pin Groceries' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pin Calendar' }))
+    expect(pins.saves).toHaveLength(1)
+
+    pins.value = ['recipes', 'tasks', 'notes', 'groceries']
+    await act(async () => {
+      land()
+      rerender(<AllModulesPage />)
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Pin Calendar' }))
+    expect(pins.saves.at(-1)).toEqual({
+      groupSlug: 'jansen-household',
+      moduleIds: ['recipes', 'tasks', 'notes', 'groceries', 'calendar'],
+    })
+  })
+
+  test('says so when a pin cannot be saved', async () => {
+    pins.answer = () => Promise.reject(new Error('offline'))
+    renderInGroup(<AllModulesPage />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Pin Groceries' }))
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Could not save your pins. Try again.',
+    )
   })
 
   test('no row menu or Pin button until the pins have loaded', () => {

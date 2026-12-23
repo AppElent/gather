@@ -127,7 +127,7 @@ export const shell = {
     reorder: 'Volgorde wijzigen',
     reorderDone: 'Klaar',
     reorderHint: 'Zet elke module omhoog of omlaag en kies dan Klaar.',
-    pinned: 'Vastgezet',
+    saveFailed: 'Je vastgezette modules konden niet worden opgeslagen. Probeer het opnieuw.',
   },
 
   placeholder: {

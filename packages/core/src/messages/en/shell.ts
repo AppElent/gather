@@ -170,8 +170,8 @@ export const shell = {
     reorder: 'Reorder',
     reorderDone: 'Done',
     reorderHint: 'Move each pin up or down, then choose Done.',
-    /** A row's mark that this Module is pinned here. */
-    pinned: 'Pinned',
+    /** Said when a pin, unpin or move could not be saved. */
+    saveFailed: 'Could not save your pins. Try again.',
   },
 
   placeholder: {
