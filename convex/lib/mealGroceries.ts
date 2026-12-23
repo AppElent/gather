@@ -471,10 +471,11 @@ export async function noteBesideShares(ctx: MutationCtx, taken: readonly Taken[]
       open.set(listId, rows)
     }
     const key = groceryKey(item.kind === 'removed' ? item.title : item.after.title)
-    const beside = rows
-      .filter((row) => row._id !== item.taskId && !!key && groceryKey(row.title) === key)
+    if (!key) continue
+    const shares = rows
+      .filter((row) => row._id !== item.taskId && groceryKey(row.title) === key)
       .flatMap((row) => row.mealShares ?? [])
-    await ctx.db.patch(item.undoId, { beside })
+    await ctx.db.patch(item.undoId, { beside: { key, shares } })
   }
 }
 
@@ -752,6 +753,14 @@ async function currentShare(
  * each. A link the row taken from got before it was taken from (`since`)
  * leads to an item put back beside it, not in its place: not followed.
  */
+/** A share an item on the list holds, with `at`: the item, and its place there. */
+type HeldShare = GroceryMealShare & { at: string }
+
+/** The shares `task` holds, each told apart from any other row's or place's. */
+function heldOn(task: Doc<'tasks'>): HeldShare[] {
+  return (task.mealShares ?? []).map((share, place) => ({ ...share, at: `${task._id}#${place}` }))
+}
+
 async function currentItem(
   ctx: QueryCtx,
   group: Doc<'groups'>,
@@ -765,14 +774,15 @@ async function currentItem(
   passOver: ReadonlyArray<string> = [],
 ): Promise<{
   task: Doc<'tasks'> | null
-  held: GroceryMealShare[]
+  /** The shares its line holds, each with `at`: its row and place there. */
+  held: HeldShare[]
   passed: Id<'tasks'>[]
   /** The rows of its line on `listId`. */
   line: Id<'tasks'>[]
 }> {
   const queue = [taskId]
   const passed: Id<'tasks'>[] = []
-  const held: GroceryMealShare[] = []
+  const held: HeldShare[] = []
   const line: Id<'tasks'>[] = []
   let found: Doc<'tasks'> | null = null
   const seen = new Set<string>()
@@ -793,7 +803,7 @@ async function currentItem(
       found ??= task
     else if (!here || passOver.includes(at)) passed.push(at)
     if (here) {
-      held.push(...(task.mealShares ?? []))
+      held.push(...heldOn(task))
       line.push(at)
     }
     const links = await ctx.db
@@ -986,70 +996,84 @@ export async function putBackGroceries(
     }
     return { left, unmatched, pairs }
   }
-  const named = (list: readonly GroceryMealShare[]) =>
-    Promise.all(list.map(async (share) => (await resolve(share)) ?? share))
+  const named = <T extends GroceryMealShare>(list: readonly T[]) =>
+    Promise.all(list.map(async (share) => ((await resolve(share)) as T | null) ?? share))
   /**
-   * Shares on the list that an earlier snapshot of this put-back already
-   * counted as back, by list and item name (APP-2026): each counts once.
+   * The shares on the list an earlier snapshot of this put-back already
+   * counted as back, each by its row and place (APP-2026): each counts once.
    */
-  const used = new Map<string, GroceryMealShare[]>()
+  const used = new Set<string>()
   /**
    * Which of `shares` are back already, each covered by one share the list
    * holds, used once across the whole put-back (APP-2026):
    * - one a row of the item's own line holds (`lineHeld`, as `currentItem`
-   *   answers it): what is back already;
+   *   answers it), of the same meal and dish, both with an amount or both
+   *   without: what is back already;
    * - else one another open item of the same name on `listId` holds now that
-   *   it did not hold once the take-off was done (`recorded`), as the week
-   *   menu adds one for a dinner whose share was off the list. That item is
-   *   not the one taken from, so nothing is put back onto it, but the list
-   *   has that dinner's part again. It covers a share of the same need only.
-   *   An Undo from before records nothing: none of these.
+   *   it did not hold once the take-off was done, nor got back from an Undo
+   *   since (`recorded`), as the week menu adds one for a dinner whose share
+   *   was off the list. That item is not the one taken from, so nothing is
+   *   put back onto it, but the list has that dinner's part again. It covers
+   *   a share of the same need only. An Undo from before records nothing:
+   *   none of these.
    * `use` records what covered them once the put-back goes ahead.
    */
   const coveredOf = async (
     listId: Id<'taskLists'>,
     title: string,
     line: readonly Id<'tasks'>[],
-    lineHeld: readonly GroceryMealShare[],
-    recorded: readonly GroceryMealShare[] | undefined,
+    lineHeld: readonly HeldShare[],
+    recorded: Doc<'groceryUndos'>['beside'],
     shares: Shares,
   ): Promise<{ covered: Shares; use: () => void }> => {
     const key = groceryKey(title)
-    const slot = `${listId}|${key}`
-    const spent = key ? (used.get(slot) ?? []) : []
-    // What is back on the line already: its shares, less any an earlier
-    // snapshot counted.
-    const onLine = pairUp(await named(lineHeld), spent, sameNeed).left
-    const byLine = pairUp(onLine, shares, sameMeal)
+    const free = <T extends HeldShare>(list: readonly T[]) => list.filter((share) => !used.has(share.at))
+    const onLine = await named(free(lineHeld))
+    const byLine = pairUp(
+      onLine,
+      shares,
+      (a, b) => sameMeal(a, b) && measured(a) === measured(b),
+    )
     const covered: Shares = byLine.pairs.map(([, share]) => share)
-    const took: GroceryMealShare[] = byLine.pairs.map(([held]) => held)
+    const took: string[] = byLine.pairs.map(([held]) => held.at)
     const rest = byLine.unmatched
-    const done = { covered, use: () => key && used.set(slot, [...spent, ...took]) }
-    if (!key || recorded === undefined || rest.length === 0) return done
+    const done = { covered, use: () => took.forEach((at) => used.add(at)) }
+    if (!key || recorded?.key !== key || rest.length === 0) return done
     const now = (openBefore.get(listId) ?? [])
       .filter((row) => !line.includes(row._id) && groceryKey(row.title) === key)
-      .flatMap((row) => row.mealShares ?? [])
+      .flatMap(heldOn)
     // A share still as it was cancels out unread. Only one of a meal still
     // to come back can cover anything; only those, and recorded ones that
     // could be them, are looked up.
     const exact = pairUp(
       now,
-      recorded,
+      recorded.shares,
       (a, b) => a.mealId === b.mealId && a.dish === b.dish && a.unit === b.unit,
     )
     const meals = new Set(rest.map((share) => share.mealId as string))
-    const newer = await named(exact.left.filter((share) => meals.has(share.mealId)))
+    // A share names its meal as it was when written: one of a meal still
+    // planned is that meal, so only one of a meal to come back, or of one
+    // an Undo put back since, can be one of them. With the links since read
+    // at once, those are the meals they lead from.
+    const mayBe = async (share: GroceryMealShare) =>
+      meals.has(share.mealId) ||
+      (linksFrom
+        ? byFrom.has(share.mealId)
+        : !(await dinner(share.mealId as Id<'plannedDinners'>)))
+    const candidates: HeldShare[] = []
+    for (const share of exact.left) if (await mayBe(share)) candidates.push(share)
+    const newer = (await named(candidates)).filter((share) => meals.has(share.mealId))
     if (newer.length === 0) return done
     const dishes = new Set(newer.map((share) => share.dish))
-    const older = await named(
-      exact.unmatched.filter((share) => share.dish === undefined || dishes.has(share.dish)),
-    )
-    const added = pairUp(newer, older, sameNeed).left
-    const pool = pairUp(added, spent, sameNeed).left
-    const beside = pairUp(pool, rest, sameNeed)
+    const older: GroceryMealShare[] = []
+    for (const share of exact.unmatched)
+      if ((share.dish === undefined || dishes.has(share.dish)) && (await mayBe(share)))
+        older.push(share)
+    const added = pairUp(newer, await named(older), sameNeed).left
+    const beside = pairUp(free(added), rest, sameNeed)
     for (const [held, share] of beside.pairs) {
       covered.push(share)
-      took.push(held)
+      took.push(held.at)
     }
     return done
   }
@@ -1073,6 +1097,20 @@ export async function putBackGroceries(
       quantity = roundGroceryQuantity(Math.max(0, quantity - (back.quantity ?? 0)))
     }
     return { missing, quantity }
+  }
+  /**
+   * The shares this put-back puts on each list's items, by name (APP-2026):
+   * another Undo of that name on that list counts them as there before it,
+   * not added for their dinners again.
+   */
+  const placed = new Map<string, { listId: Id<'taskLists'>; key: string; shares: Shares }>()
+  const place = (listId: Id<'taskLists'>, title: string, shares: Shares) => {
+    const key = groceryKey(title)
+    if (!key) return
+    const slot = `${listId}|${key}`
+    const at = placed.get(slot) ?? { listId, key, shares: [] }
+    at.shares.push(...shares)
+    placed.set(slot, at)
   }
   /** A new item with what was taken, linked from the row it replaces. */
   const create = async (
@@ -1116,6 +1154,7 @@ export async function putBackGroceries(
       ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
       ...(retired.length > 0 ? { retiredShares: retired } : {}),
     })
+    if (shares.length > 0) place(item.listId, title, shares)
     const made = { category: item.category, notes: item.notes, ...item.times }
     for (const row of from)
       await ctx.db.insert('groceryRestores', { groupId: group._id, from: row, to: id, made })
@@ -1233,6 +1272,7 @@ export async function putBackGroceries(
         .collect())
         if (link.made) await ctx.db.patch(link._id, { made: now })
     }
+    place(task.listId, task.title, missing)
     await ctx.db.patch(task._id, {
       ...(lastAisle ? { category } : {}),
       ...(sum ? { quantity: sum.quantity, unit: sum.unit } : {}),
@@ -1276,7 +1316,7 @@ export async function putBackGroceries(
     let times: { aisleAt: number; noteAt: number } | undefined
     let since: number | undefined
     let passOver: Id<'tasks'>[] = []
-    let recorded: GroceryMealShare[] | undefined
+    let recorded: Doc<'groceryUndos'>['beside']
     if (item.undoId !== undefined) {
       const undo = await ctx.db.get(item.undoId)
       if (!undo || undo.groupId !== group._id) continue
@@ -1422,5 +1462,18 @@ export async function putBackGroceries(
     )
     if (created) back++
   }
+  // Shares this put-back put on items of a name are there before any other
+  // Undo of that name on that list: none of them added for a dinner again.
+  for (const listId of new Set([...placed.values()].map((at) => at.listId)))
+    for (const undo of await ctx.db
+      .query('groceryUndos')
+      .withIndex('by_list', (q) => q.eq('listId', listId))
+      .collect()) {
+      const at = undo.beside && placed.get(`${listId}|${undo.beside.key}`)
+      if (!undo.beside || !at || undo.groupId !== group._id) continue
+      await ctx.db.patch(undo._id, {
+        beside: { key: undo.beside.key, shares: [...undo.beside.shares, ...at.shares] },
+      })
+    }
   return back
 }

@@ -699,16 +699,20 @@ export default defineSchema({
      */
     passOver: v.optional(v.array(v.id('tasks'))),
     /**
-     * The shares other open items of the same name on its list held once
-     * the take-off was done (APP-2026). One they hold at the Undo that is
-     * not here was added since, as the week menu adds one for a dinner whose
-     * share was off the list: that dinner's part is on the list again, and
-     * the Undo leaves it out. Absent on Undos from before.
+     * The shares other open items of the same name (`key`, as `groceryKey`
+     * gives it) on its list held once the take-off was done, and those an
+     * Undo put back onto such items since (APP-2026). One they hold at the
+     * Undo that is not here was added since, as the week menu adds one for a
+     * dinner whose share was off the list: that dinner's part is on the list
+     * again, and the Undo leaves it out. Absent on Undos from before.
      */
-    beside: v.optional(v.array(groceryMealShareValidator)),
+    beside: v.optional(
+      v.object({ key: v.string(), shares: v.array(groceryMealShareValidator) }),
+    ),
   })
     .index('by_group', ['groupId'])
-    .index('by_task', ['taskId']),
+    .index('by_task', ['taskId'])
+    .index('by_list', ['listId']),
 
   // How one Group eats ("Eetvoorkeuren", APP-318): one row per Group, made on
   // its first change. Every preference is optional and absent means the

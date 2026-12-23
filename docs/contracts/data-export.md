@@ -41,8 +41,9 @@ everything user-owned belongs to a Group or to a person
   `groceryRestores` record which row an Undo put back for which, so a later
   Undo finds it, and `groceryUndos` marks an Undo of taking groceries off
   that is not used yet. They hold ids and dish keys, and an unused Undo also
-  the meal shares other items of its name held at the take-off (APP-2026):
-  copies of what those items hold, which go out with them. The rows they
+  the meal shares other items of its name held at the take-off, or got back
+  from another Undo since (APP-2026): copies of what those items hold, which
+  go out with them. The rows they
   name go out as themselves. An item's links and unused Undos a week old are
   pruned as new ones are made, a dinner's links stay, and all go with the
   Group.
