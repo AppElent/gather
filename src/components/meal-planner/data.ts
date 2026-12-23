@@ -89,25 +89,6 @@ export function recordLink(
     : { ...linkTo('mealProposal', { draftId: id }), search }
 }
 
-/** How many of the week's slots hold a meal, and which slots the Group plans. */
-export function weekSummary(data: PureWeekData, from: string) {
-  let total = 0
-  let planned = 0
-  const slots = new Set<MealSlot>()
-  for (let index = 0; index < 7; index++) {
-    const date = addDays(from, index)
-    for (const slot of daySlots(data.preferences, date, data.meals)) {
-      total++
-      slots.add(slot)
-      if (mealIn(data.meals, date, slot)) planned++
-    }
-  }
-  const inOrder = (['breakfast', 'lunch', 'dinner'] as const).filter((slot) =>
-    slots.has(slot),
-  )
-  return { total, planned, slots: inOrder }
-}
-
 /** How many a meal, or an empty slot's proposal, is for. */
 export function eatingCount(
   data: PureWeekData,

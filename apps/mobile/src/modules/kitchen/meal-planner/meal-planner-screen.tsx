@@ -10,11 +10,11 @@
  */
 
 import { MenuView } from '@expo/ui/community/menu'
-import { addDays, mondayStart, parseIsoDate } from '@gather/core/civil-date'
+import { addDays, mondayStart, parseIsoDate, todayIn } from '@gather/core/civil-date'
 import { offerAfterHandover, offerAfterReplace, type ReplacedMeal } from '@gather/core/groceries'
 import type { MealSlot } from '@gather/core/meal-planner'
-import { busyEvent, clock, daySlots, dinnersPlanned, eatersOf, eatingLabel, mealIn, mealMeta, shareText, shortDate, weekdayName, weekRange } from '@gather/core/week-menu'
-import { draftIn, storedWishes } from '@gather/core/week-menu-plan'
+import { busyEvent, clock, daySlots, dinnersPlanned, eatersOf, eatingLabel, mealIn, mealMeta, shareText, shortDate, summaryLine, weekdayName, weekIsPlanned, weekRange } from '@gather/core/week-menu'
+import { draftIn, storedWishes, weekEntries } from '@gather/core/week-menu-plan'
 import { useAction, useMutation } from 'convex/react'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { useHeaderHeight } from 'expo-router/react-navigation'
@@ -52,6 +52,7 @@ import {
   TYPE,
   useTokens,
 } from '../../../theme/tokens'
+import { DoneCheck, useDoneMoment } from '../../../ui/done-state'
 import { InsetList, InsetRow } from '../../../ui/inset-list'
 import { ModuleHeaderButtons } from '../../../ui/module-header-buttons'
 import { moduleTile } from '../../../ui/module-tile'
@@ -65,6 +66,7 @@ import { dayLinkKey, useDayLink } from './day-link'
 import { type GroceriesOffMeal, GroceriesOffSheet } from './groceries-off-sheet'
 import { MealGroceriesSheet } from './meal-groceries-sheet'
 import { MealSheet } from './meal-sheet'
+import { OpenEvenings } from './open-evenings'
 import { EmptyThumb, GroceriesPill, MealThumb, MemberCoins } from './parts'
 import { PickSheet } from './pick-sheet'
 import { type PlanOutcome, PlanSheet } from './plan-sheet'
@@ -110,8 +112,8 @@ type Sheet =
       servings: number
       meal: { id: string; title: string; date: string }
     }
-  /** Plan mijn week's start sheet (APP-319). */
-  | { kind: 'plan' }
+  /** Plan mijn week's start sheet (APP-319); `only` from "Plan these" (APP-1260). */
+  | { kind: 'plan'; only?: string[] }
   /** Iets anders and Nieuw idee for one slot (APP-320). */
   | {
       kind: 'swap'
@@ -271,10 +273,25 @@ export function MealPlannerScreen() {
   )
   const [regenerating, setRegenerating] = useState<string | null>(null)
   const [accepting, setAccepting] = useState(false)
-  const days = useMemo(
-    () => Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)),
-    [weekStart],
-  )
+  // The open evenings the person unfolded, for this week only (APP-1260).
+  const [unfolded, setUnfolded] = useState<{ week: string; dates: string[] }>({
+    week: weekStart,
+    dates: [],
+  })
+  const today = todayIn(group.timeZone)
+  const entries = useMemo(() => {
+    if (!data) return []
+    const expanded = new Set(unfolded.week === weekStart ? unfolded.dates : [])
+    // A link to a day shows that day, never a folded row.
+    if (openDay) expanded.add(openDay)
+    return weekEntries(data, drafts, weekStart, today, expanded)
+  }, [data, drafts, weekStart, today, unfolded, openDay])
+  const unfold = (date: string) =>
+    setUnfolded((current) => ({
+      week: weekStart,
+      dates: [...(current.week === weekStart ? current.dates : []), date],
+    }))
+  const firstDay = entries.find((entry) => entry.kind === 'day')
 
   const goWeek = useCallback(
     (step: number) => {
@@ -413,7 +430,16 @@ export function MealPlannerScreen() {
     },
   }
 
-  const planned = data ? dinnersPlanned(data.meals, weekStart) : 0
+  const count = data
+    ? dinnersPlanned(data, weekStart)
+    : { planned: 0, total: 0 }
+  const weekPlanned = weekIsPlanned(count)
+  // Filling the last open dinner while watching: one haptic, the check pops.
+  const popDone = useDoneMoment(
+    Boolean(data) && weekPlanned,
+    `${group.slug}/${weekStart}`,
+    words.weekPlanned,
+  )
   const memberCount = data?.members.length ?? 0
   const dragTarget = drag ? dropTarget(drag.meal, hover) : null
 
@@ -601,7 +627,10 @@ export function MealPlannerScreen() {
               group={tile.group}
               glyph={tile.glyph}
               summary={{
-                count: plural(locale, planned, words.summary),
+                count: summaryLine(count, words),
+                icon: weekPlanned ? (
+                  <DoneCheck group="kitchen" pop={popDone} />
+                ) : undefined,
                 scope: data
                   ? plural(locale, memberCount, words.people)
                   : undefined,
@@ -704,7 +733,18 @@ export function MealPlannerScreen() {
             ) : null}
 
             {data
-              ? days.map((date) => (
+              ? entries.map((entry) => {
+                  if (entry.kind === 'open')
+                    return (
+                      <OpenEvenings
+                        key={`open-${entry.dates[0]}`}
+                        dates={entry.dates}
+                        onShow={unfold}
+                        onPlan={() => setSheet({ kind: 'plan', only: entry.dates })}
+                      />
+                    )
+                  const { date } = entry
+                  return (
                   <View
                     key={date}
                     ref={(view) => {
@@ -719,6 +759,7 @@ export function MealPlannerScreen() {
                     <Day
                       date={date}
                       data={data}
+                      whoEats={firstDay?.kind === 'day' && firstDay.date === date}
                       target={dragTarget === date}
                       dragging={drag?.meal._id ?? null}
                       rowRef={(id, view) => rowRefs.current.set(id, view)}
@@ -740,7 +781,8 @@ export function MealPlannerScreen() {
                       onRegenerate={onRegenerate}
                     />
                   </View>
-                ))
+                  )
+                })
               : null}
 
             {data && data.meals.length > 0 ? (
@@ -805,10 +847,11 @@ export function MealPlannerScreen() {
 
       {data && sheet?.kind === 'plan' ? (
         <PlanSheet
-          key={weekStart}
+          key={`${weekStart}-${sheet.only?.join(',') ?? 'week'}`}
           weekStart={weekStart}
           data={data}
           stored={storedWishes(drafts)}
+          only={sheet.only}
           onClose={() => setSheet(null)}
           onPlanned={onPlanned}
           onChooseYourself={(date, slot) => setSheet({ kind: 'pick', date, slot })}
@@ -941,6 +984,7 @@ export function MealPlannerScreen() {
 function Day({
   date,
   data,
+  whoEats,
   target,
   dragging,
   rowRef,
@@ -956,6 +1000,8 @@ function Day({
 }: {
   date: string
   data: WeekData
+  /** The first day shown carries the coins' "Who eats" caption (APP-1260). */
+  whoEats: boolean
   target: boolean
   dragging: string | null
   rowRef: (id: string, view: HostInstance | null) => void
@@ -1025,6 +1071,7 @@ function Day({
             members={data.members}
             eaters={eaters}
             label={eatingLabel(data.members, eaters, words, locale)}
+            caption={whoEats && !bare ? words.whoEats : undefined}
           />
         ) : null}
       </View>

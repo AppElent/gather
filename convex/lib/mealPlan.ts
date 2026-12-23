@@ -45,7 +45,12 @@ export async function membersOf(ctx: QueryCtx, groupId: Id<'groups'>) {
   )
   return users
     .filter((user): user is Doc<'users'> => user !== null)
-    .map((user) => ({ userId: user._id, name: user.name }))
+    // The photo is for the who-eats coins (APP-1260), as `groups.members` has it.
+    .map((user) => ({
+      userId: user._id,
+      name: user.name,
+      imageUrl: user.imageUrl ?? null,
+    }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 

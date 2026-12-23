@@ -4,6 +4,7 @@ import { weekRange } from '@gather/core/week-menu'
 import {
   defaultPlanSlots,
   emptyTargets,
+  flippedFor,
   type PlanUse,
   planDays,
   planSlotChoices,
@@ -51,12 +52,15 @@ export function PlanDialog({
   weekStart,
   data,
   stored,
+  only,
   onClose,
   onPlanned,
   onChooseYourself,
 }: {
   weekStart: string
   data: WeekData
+  /** "Plan these": the dialog opens on just these days' dinners (APP-1260). */
+  only?: readonly string[]
   /** What the week's open proposal was planned with. */
   stored?: { wishes: WeekPlanWish[]; wish: string }
   onClose: () => void
@@ -79,15 +83,17 @@ export function PlanDialog({
     () => planSlotChoices(data.preferences),
     [data.preferences],
   )
+  const today = todayIn(group.timeZone)
   const [slots, setSlots] = useState<MealSlot[]>(() => defaultPlanSlots(choices))
-  const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set())
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(() =>
+    only ? flippedFor(weekStart, only, today) : new Set(),
+  )
   const [wish, setWish] = useState(stored?.wish ?? '')
   const [wishes, setWishes] = useState<WeekPlanWish[]>(stored?.wishes ?? [])
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [overCap, setOverCap] = useState(false)
 
-  const today = todayIn(group.timeZone)
   const days = planDays(weekStart, data, choices, slots, flipped, today)
   const fillDates = days
     .filter((day) => day.state === 'fill')

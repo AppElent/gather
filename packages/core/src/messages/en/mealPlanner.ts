@@ -6,10 +6,21 @@ export const mealPlanner = {
     lunch: 'Choose lunch',
     dinner: 'Choose dinner',
   },
-  summary: {
-    one: '{count} of 7 dinners planned',
-    other: '{count} of 7 dinners planned',
+  /** The header's count, by the number of days with dinner on (APP-1260). */
+  summaryOf: {
+    one: '{count} of {total} dinner planned',
+    other: '{count} of {total} dinners planned',
   },
+  weekPlanned: 'Week planned',
+  /** Open evenings folded into one row (APP-1260). */
+  openEvenings: {
+    one: '{count} evening open',
+    other: '{count} evenings open',
+  },
+  planThese: 'Plan these',
+  planTheseLabel: 'Plan the open evenings: {days}',
+  showDay: 'Show {day}',
+  whoEats: 'Who eats',
   people: { one: '{count} person', other: '{count} people' },
   previousWeek: 'Previous week',
   nextWeek: 'Next week',
@@ -253,7 +264,6 @@ export const mealPlanner = {
   },
   /** The web's week page (APP-322); everything else it says is above. */
   web: {
-    count: '{count} of {total} planned',
     thisWeek: 'This week',
     today: 'today',
     toGroceries: 'To groceries',

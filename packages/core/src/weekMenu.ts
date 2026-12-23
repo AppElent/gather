@@ -38,6 +38,8 @@ export interface PlannedMeal {
 export interface Member {
   userId: string
   name: string
+  /** The Member's profile photo, for the who-eats coins (APP-1260). */
+  imageUrl?: string | null
 }
 
 /** A week of the planner, as `mealPlan.week` returns it (the fields read here). */
@@ -249,11 +251,42 @@ export function busyEvent<T extends PlannerEvent>(events: readonly T[], date: st
   return eveningEvents(events, date)[0]
 }
 
-/** The dinners planned this week, for the header's summary. */
-export function dinnersPlanned(meals: readonly PlannedMeal[], from: string) {
-  const days = new Set(Array.from({ length: 7 }, (_, i) => addDays(from, i)))
-  return meals.filter((meal) => meal.slot === 'dinner' && days.has(meal.date))
-    .length
+/**
+ * The header's count, the same on phone and web (APP-1260): of the week's
+ * days whose dinner slot is on, how many have a dinner planned. A dinner on a
+ * day with dinner off still shows in its day, but is not counted.
+ */
+export function dinnersPlanned(
+  data: Pick<WeekData, 'meals' | 'preferences'>,
+  from: string,
+): { planned: number; total: number } {
+  let planned = 0
+  let total = 0
+  for (let index = 0; index < 7; index++) {
+    const date = addDays(from, index)
+    if (!enabledSlots(data.preferences, weekdayIndex(date)).includes('dinner'))
+      continue
+    total++
+    if (mealIn(data.meals, date, 'dinner')) planned++
+  }
+  return { planned, total }
+}
+
+/** Every dinner the Group plans this week is planned: "Week planned". */
+export function weekIsPlanned(count: { planned: number; total: number }) {
+  return count.total > 0 && count.planned >= count.total
+}
+
+/** The header's count: "3 of 5 dinners planned", or "Week planned". */
+export function summaryLine(
+  count: { planned: number; total: number },
+  words: Pick<Words, 'summaryOf' | 'weekPlanned'>,
+) {
+  if (weekIsPlanned(count)) return words.weekPlanned
+  return fmt(count.total === 1 ? words.summaryOf.one : words.summaryOf.other, {
+    count: count.planned,
+    total: count.total,
+  })
 }
 
 /** Plain text for the share sheet: one line per planned meal. */

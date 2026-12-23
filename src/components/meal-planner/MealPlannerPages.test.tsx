@@ -154,7 +154,10 @@ describe('the week', () => {
   test('seven day cards, what is planned and the summary', () => {
     show(<MealPlannerPage search={{}} />)
     expect(screen.getAllByTestId(/^day-/)).toHaveLength(7)
-    expect(document.body.textContent?.includes('2 of 9 planned')).toBeTruthy()
+    // Dinners only, over the days with dinner on (APP-1260).
+    expect(screen.getByTestId('wash-summary').textContent).toBe(
+      '2 of 7 dinners planned · 2 people',
+    )
     expect(within(row(day(0))).getByRole('link', { name: /Pasta/ })).toBeTruthy()
     expect(
       within(row(day(1))).getByRole('button', { name: /choose something/i }),
@@ -178,6 +181,47 @@ describe('the week', () => {
     show(<MealPlannerPage search={{}} />)
     drag(row(day(0)), row(day(0)))
     expect(calls('mealPlan:move')).toEqual([])
+  })
+
+  test('next week offers its open evenings to Plan my week, on just those days', () => {
+    state.queries['mealPlan:week'] = week([
+      meal('n1', day(7), 'Pasta'),
+      meal('n2', day(9), 'Tacos'),
+    ])
+    show(<MealPlannerPage search={{ week: day(7) }} />)
+    const bar = screen.getByTestId('open-evenings')
+    expect(bar.textContent).toContain('5 evenings open')
+    fireEvent.click(within(bar).getByRole('button', { name: /Plan the open evenings/ }))
+    // Monday and Wednesday are planned; the other five fill.
+    expect(screen.getByRole('button', { name: 'Make a plan for 5 days' })).toBeTruthy()
+  })
+
+  test('below lg, open evenings in a row fold into one card and a day unfolds', () => {
+    window.matchMedia = ((media: string) => ({
+      matches: false,
+      media,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia
+    state.queries['mealPlan:week'] = week([meal('n1', day(7), 'Pasta')])
+    show(<MealPlannerPage search={{ week: day(7) }} />)
+    const folded = screen.getByTestId('open-evenings')
+    expect(folded.textContent).toContain('6 evenings open')
+    expect(screen.getAllByTestId(/^day-/)).toHaveLength(1)
+    fireEvent.click(within(folded).getAllByRole('button', { name: /^Show / })[1])
+    // Wednesday unfolds; Tuesday is a lone open day, Thursday to Sunday stay folded.
+    expect(screen.getAllByTestId(/^day-/)).toHaveLength(3)
+    expect(screen.getByTestId('open-evenings').textContent).toContain('4 evenings open')
+  })
+
+  test('every dinner planned: the header says Week planned', () => {
+    state.queries['mealPlan:week'] = week(
+      [0, 1, 2, 3, 4, 5, 6].map((index) => meal(`w${index}`, day(index), `Meal ${index}`)),
+    )
+    show(<MealPlannerPage search={{}} />)
+    expect(screen.getByTestId('wash-summary').textContent).toContain('Week planned')
+    expect(screen.getByTestId('done-check')).toBeTruthy()
+    expect(screen.queryByTestId('open-evenings')).toBeNull()
   })
 
   test('a refused move says so', async () => {

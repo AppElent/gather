@@ -13,6 +13,7 @@ import {
   awayAt,
   busyEvent,
   clock,
+  daySlots,
   eatersOf,
   joinNames,
   mealIn,
@@ -108,6 +109,88 @@ export function emptyTargets(
       .filter((slot) => !mealIn(data.meals, date, slot))
       .map((slot) => ({ date, slot })),
   )
+}
+
+/**
+ * The days Plan mijn week fills when it opens on just `dates` ("Plan these",
+ * APP-1260): the days whose default (fill from today on) must be flipped.
+ */
+export function flippedFor(
+  weekStart: string,
+  dates: readonly string[],
+  today: string,
+): Set<string> {
+  const wanted = new Set(dates)
+  const flipped = new Set<string>()
+  for (let index = 0; index < 7; index++) {
+    const date = addDays(weekStart, index)
+    if (date >= today !== wanted.has(date)) flipped.add(date)
+  }
+  return flipped
+}
+
+/**
+ * The evenings still open this week (APP-1260): from today on, the days whose
+ * dinner slot is on and holds neither a meal nor a proposal.
+ */
+export function openEvenings(
+  data: Pick<WeekData, 'meals' | 'preferences'>,
+  drafts: readonly Pick<Draft, 'date' | 'slot'>[],
+  weekStart: string,
+  today: string,
+): string[] {
+  return Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)).filter(
+    (date) =>
+      date >= today &&
+      daySlots(data.preferences, date, []).includes('dinner') &&
+      !mealIn(data.meals, date, 'dinner') &&
+      !draftIn(drafts, date, 'dinner'),
+  )
+}
+
+/** One entry of the phone's week: a day, or a run of open evenings folded into one row. */
+export type WeekEntry =
+  | { kind: 'day'; date: string }
+  | { kind: 'open'; dates: string[] }
+
+/**
+ * The phone's week with open evenings folded (APP-1260): two or more days in
+ * a row that are open evenings with nothing else planned (no lunch, no
+ * proposal) become one row. A day the person opened (`expanded`) shows as a
+ * day again and splits the run.
+ */
+export function weekEntries(
+  data: Pick<WeekData, 'meals' | 'preferences'>,
+  drafts: readonly Pick<Draft, 'date' | 'slot'>[],
+  weekStart: string,
+  today: string,
+  expanded: ReadonlySet<string> = new Set(),
+): WeekEntry[] {
+  const open = new Set(openEvenings(data, drafts, weekStart, today))
+  const folds = (date: string) =>
+    open.has(date) &&
+    !expanded.has(date) &&
+    daySlots(data.preferences, date, data.meals).every(
+      (slot) => !mealIn(data.meals, date, slot) && !draftIn(drafts, date, slot),
+    )
+  const entries: WeekEntry[] = []
+  let run: string[] = []
+  const flush = () => {
+    if (run.length >= 2) entries.push({ kind: 'open', dates: run })
+    else for (const date of run) entries.push({ kind: 'day', date })
+    run = []
+  }
+  for (let index = 0; index < 7; index++) {
+    const date = addDays(weekStart, index)
+    if (folds(date)) {
+      run.push(date)
+      continue
+    }
+    flush()
+    entries.push({ kind: 'day', date })
+  }
+  flush()
+  return entries
 }
 
 /**

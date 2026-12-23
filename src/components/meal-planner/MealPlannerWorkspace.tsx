@@ -44,7 +44,8 @@ type OpenDialog =
        */
       handed?: { meal?: GroceriesOffMeal; holds: string }
     }
-  | { kind: 'plan' }
+  /** Plan my week; `only` from "Plan these" (APP-1260). */
+  | { kind: 'plan'; only?: string[] }
   | ({ kind: 'swap' } & SwapTarget)
   | { kind: 'groceries' }
   | {
@@ -181,8 +182,10 @@ function WorkspaceOf({
       ) : null}
       {data && list && dialog?.kind === 'plan' ? (
         <PlanDialog
+          key={dialog.only?.join(',') ?? 'week'}
           weekStart={from}
           data={data}
+          only={dialog.only}
           stored={storedWishes(list)}
           onClose={close}
           onPlanned={(outcome) => {

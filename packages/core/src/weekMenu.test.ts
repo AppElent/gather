@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { resolveMealPreferences } from './mealPreferences'
+import { resolveMealPreferences, type Weekday } from './mealPreferences'
 
-import { en } from './messages'
+import { en, nl } from './messages'
 import {
   daySlots,
   dinnersPlanned,
@@ -11,6 +11,7 @@ import {
   mealMeta,
   type PlannedMeal,
   shortNames,
+  summaryLine,
   type WeekData,
   weekdayInText,
   weekdayName,
@@ -92,14 +93,60 @@ describe('week menu', () => {
   test('the summary counts this week’s dinners only', () => {
     expect(
       dinnersPlanned(
-        [
-          meal({}),
-          meal({ slot: 'lunch' }),
-          meal({ date: '2026-12-01' }),
-        ],
+        {
+          meals: [
+            meal({}),
+            meal({ slot: 'lunch' }),
+            meal({ date: '2026-12-01' }),
+          ],
+          preferences,
+        },
         '2026-11-23',
       ),
-    ).toBe(1)
+    ).toEqual({ planned: 1, total: 7 })
+  })
+
+  test('a week with two dinner-off days counts over the other five', () => {
+    // Dinner on Monday to Friday only; a dinner someone still planned on
+    // Saturday shows in its day but is not counted.
+    const weekdays = {
+      ...preferences,
+      slots: {
+        ...preferences.slots,
+        dinner: {
+          ...preferences.slots.dinner,
+          days: [0, 1, 2, 3, 4] as Weekday[],
+        },
+      },
+    }
+    const meals = [
+      meal({ date: '2026-11-23' }),
+      meal({ date: '2026-11-24' }),
+      meal({ date: '2026-11-28' }),
+    ]
+    const count = dinnersPlanned({ meals, preferences: weekdays }, '2026-11-23')
+    expect(count).toEqual({ planned: 2, total: 5 })
+    expect(summaryLine(count, words)).toBe('2 of 5 dinners planned')
+    expect(summaryLine(count, nl.mealPlanner)).toBe('2 van 5 avondeten gepland')
+    const all = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27']
+    const full = dinnersPlanned(
+      { meals: all.map((date) => meal({ date })), preferences: weekdays },
+      '2026-11-23',
+    )
+    expect(summaryLine(full, words)).toBe('Week planned')
+  })
+
+  test('a week with dinner off everywhere is never “planned”', () => {
+    const off = {
+      ...preferences,
+      slots: {
+        ...preferences.slots,
+        dinner: { ...preferences.slots.dinner, enabled: false },
+      },
+    }
+    const count = dinnersPlanned({ meals: [], preferences: off }, '2026-11-23')
+    expect(count).toEqual({ planned: 0, total: 0 })
+    expect(summaryLine(count, words)).toBe('0 of 0 dinners planned')
   })
 })
 
