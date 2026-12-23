@@ -1670,6 +1670,53 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
       expect(await mondayOffer(seeded, mon2)).toEqual({ kind: 'remove' })
     })
 
+  for (const order of ['Monday back last', 'Monday back before the replay'] as const)
+    test(`a replay of a pasta restore past a row undone to none offers 4 → 2 in either order (${order}, APP-2027)`, async () => {
+      const seeded = await seed()
+      await addWeek(seeded)
+      const dish = await dishOf(seeded, seeded.mon)
+      const pasta = (replaceId: Id<'plannedDinners'>) =>
+        seeded.as.mutation(api.mealIdeas.choose, {
+          groupSlug: SLUG,
+          date: THU,
+          slot: 'dinner',
+          recipeId: seeded.puttanesca,
+          replaceId,
+        })
+      await pasta(seeded.thu)
+      const mon = await remove(seeded, seeded.mon)
+      const taken = await takeAll(seeded, seeded.mon, dish)
+      const thu = await remove(seeded, seeded.thu)
+      const thu2 = await undo(seeded, thu)
+      await seeded.as.mutation(api.mealIdeas.choose, {
+        groupSlug: SLUG,
+        date: THU,
+        slot: 'dinner',
+        recipeId: seeded.curry,
+        replaceId: thu2,
+      })
+      const back = await pasta(thu2)
+      await seeded.t.run((ctx) => ctx.db.delete(seeded.curry))
+      await seeded.as.mutation(api.mealIdeas.unchoose, {
+        groupSlug: SLUG,
+        id: back.id,
+        chosen: { recipeId: seeded.puttanesca },
+        previous: back.previous,
+      })
+      expect(await dishOf(seeded, thu2)).toBe('none')
+      let mon2: Id<'plannedDinners'>
+      if (order === 'Monday back last') {
+        await remove(seeded, thu2)
+        await undo(seeded, thu)
+        mon2 = await undo(seeded, mon, taken)
+      } else {
+        mon2 = await undo(seeded, mon, taken)
+        await remove(seeded, thu2)
+        await undo(seeded, thu)
+      }
+      expect(await mondayOffer(seeded, mon2)).toEqual({ kind: 'less', to: { quantity: 2, unit: 'blik' } })
+    })
+
   test('three dinners on one item, Undo of the second removal before the first', async () => {
     const seeded = await seed()
     const { as, t, list, wed, thu, mon } = seeded
@@ -2257,6 +2304,45 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     await undo(s, mon, taken)
     expect(await rows(s.t, s.list)).toHaveLength(100)
   }, 60000)
+
+  test('putting back 100 items with 34 set-aside dinners after a thousand restore links stays within limits (APP-2027)', async () => {
+    const s = await seed({ limits: true })
+    const ids = await s.t.run(async (ctx) => {
+      const groupId = (await ctx.db.get(s.list))!.groupId
+      const meals = []
+      for (let i = 0; i < 34; i++)
+        meals.push(
+          await ctx.db.insert('plannedDinners', {
+            groupId,
+            date: new Date(Date.UTC(2027, 1, 1 + i)).toISOString().slice(0, 10),
+            title: 'Soup',
+            slot: 'dinner',
+          }),
+        )
+      return meals
+    })
+    for (const batch of [ids.slice(0, 17), [...ids.slice(17), s.mon]])
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG,
+        listId: s.list,
+        lines: Array.from({ length: 100 }, (_, i) => ({
+          title: 'Item ' + i,
+          topUp: true,
+          meals: batch.map((mealId) => ({ mealId })),
+        })),
+      })
+    for (const id of ids) await remove(s, id)
+    const mon = await remove(s, s.mon)
+    const taken = await takeAll(s, s.mon, mon.dish)
+    // An unrelated dinner's first Undo replayed and its row removed, 45 times:
+    // over a thousand restore links since the snapshot.
+    const wed = await remove(s, s.wed)
+    for (let i = 0; i < 45; i++) await remove(s, await undo(s, wed))
+    const links = await s.t.run(async (ctx) => (await ctx.db.query('plannedDinnerRestores').collect()).length)
+    expect(links).toBeGreaterThan(1000)
+    await undo(s, mon, taken)
+    expect(await rows(s.t, s.list)).toHaveLength(100)
+  }, 120000)
 
   test('an item back on its list after eight days still names the dinner Undo put back', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })

@@ -964,10 +964,23 @@ export async function putBackGroceries(
       : null
   const byFrom = new Map<string, Doc<'plannedDinnerRestores'>[]>()
   for (const link of recent ?? []) byFrom.set(link.from, [...(byFrom.get(link.from) ?? []), link])
+  // Too many to read at once, each dinner's are read once, for every item
+  // and snapshot time that asks.
+  const fromEach = new Map<string, Promise<Doc<'plannedDinnerRestores'>[]>>()
   const linksFrom =
     recent && recent.length <= RECENT_LINKS
       ? async (id: Id<'plannedDinners'>) => byFrom.get(id) ?? []
-      : undefined
+      : (id: Id<'plannedDinners'>) => {
+          let found = fromEach.get(id)
+          if (!found) {
+            found = ctx.db
+              .query('plannedDinnerRestores')
+              .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', id))
+              .collect()
+            fromEach.set(id, found)
+          }
+          return found
+        }
   const resolved = new Map<string, Promise<GroceryMealShare | null>>()
   /** `written`: when the share was as it names it (`currentShare`'s `since`). */
   const resolve = async (share: GroceryMealShare, written: number | undefined) => {
