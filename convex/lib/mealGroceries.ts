@@ -461,12 +461,13 @@ export async function forgetGroceryUndos(
   taskId: Id<'tasks'>,
   listId: Id<'taskLists'>,
 ) {
-  // Each row with the link it leads here by: an Undo of it made after that
-  // link was does not follow it (as `currentItem`), and is not this item's.
-  const queue: Array<{ at: Id<'tasks'>; linked?: number }> = [{ at: taskId }]
+  const group = await ctx.db.get(groupId)
+  if (!group) return
+  const lists = new Set<string>((await groceryLists(ctx, group)).map((list) => list._id))
+  const queue: Id<'tasks'>[] = [taskId]
   const seen = new Set<string>()
   while (queue.length > 0 && seen.size < RESTORE_HOPS) {
-    const { at, linked } = queue.shift()!
+    const at = queue.shift()!
     if (seen.has(at)) continue
     seen.add(at)
     // A row still there that it came back in place of is a row of its own.
@@ -478,14 +479,18 @@ export async function forgetGroceryUndos(
       if (
         undo.groupId === groupId &&
         undo.listId === listId &&
-        (linked === undefined || undo._creationTime < linked)
+        // Of a row before it: only an Undo that puts back on this item, not
+        // one an item beside it takes, or one that makes its own.
+        (at === taskId ||
+          (await currentItem(ctx, group, lists, at, listId, undo._creationTime)).task?._id ===
+            taskId)
       )
         await ctx.db.delete(undo._id)
     const links = await ctx.db
       .query('groceryRestores')
       .withIndex('by_group_to', (q) => q.eq('groupId', groupId).eq('to', at))
       .collect()
-    queue.push(...links.map((link) => ({ at: link.from, linked: link._creationTime })))
+    queue.push(...links.map((link) => link.from))
   }
 }
 
@@ -840,6 +845,8 @@ export async function putBackGroceries(
       category?: Doc<'tasks'>['category']
       notes?: string
       mealShares?: readonly GroceryMealShare[]
+      /** The row taken from had a note of the person's, and they cleared it since. */
+      cleared?: boolean
     },
   ) => {
     // A share of a meal Undo put back while the item was off its list names
@@ -881,7 +888,8 @@ export async function putBackGroceries(
     // Not the one Undo gave it, the person changed it.
     const ownNote =
       (task.notes ?? '') !== (mealSharesNote(task.mealShares) ?? '') ||
-      (!!made && !keepsMadeNote(task, made))
+      (!!made && !keepsMadeNote(task, made)) ||
+      taken?.cleared === true
     const times = taken?.times
     const newerAisle = !!made && !!times && times.aisleAt >= (made.aisleAt ?? 0)
     const newerNote = !!made && !!times && times.noteAt >= (made.noteAt ?? 0)
@@ -1036,6 +1044,7 @@ export async function putBackGroceries(
             category: item.category,
             notes: item.before.notes,
             mealShares: item.before.mealShares,
+            cleared: target._id === item.taskId && !target.notes && !!personalNote(item.after),
           },
         )
       )
