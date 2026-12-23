@@ -685,6 +685,7 @@ describe('what the file contains', () => {
       { table: 'recipeShares', reason: 'bookkeeping' },
       { table: 'plannedDinnerRestores', reason: 'bookkeeping' },
       { table: 'groceryRestores', reason: 'bookkeeping' },
+      { table: 'groceryUndos', reason: 'bookkeeping' },
       { table: 'tastingCatalog', reason: 'reference-data' },
       { table: 'retailerCatalog', reason: 'reference-data' },
       { table: 'energyPrices', reason: 'reference-data' },

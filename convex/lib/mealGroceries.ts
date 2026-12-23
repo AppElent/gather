@@ -302,6 +302,8 @@ type ItemFields = Infer<typeof itemObject>
 export const takenValidator = v.union(
   v.object({
     kind: v.literal('removed'),
+    /** The Undo it is (APP-2025): putting it back uses it up. Absent on snapshots from before. */
+    undoId: v.optional(v.id('groceryUndos')),
     /** The row it was (APP-2025): a later Undo of the same item finds the one put back. */
     taskId: v.optional(v.id('tasks')),
     listId: v.id('taskLists'),
@@ -314,6 +316,7 @@ export const takenValidator = v.union(
   }),
   v.object({
     kind: v.literal('reduced'),
+    undoId: v.optional(v.id('groceryUndos')),
     taskId: v.id('tasks'),
     /** As `takeOff` left it: what it took is `before` less this. */
     after: v.object({ title: v.string(), ...itemFields }),
@@ -390,7 +393,7 @@ export async function linkRestoredMeal(
 async function pruneLinks(
   ctx: MutationCtx,
   group: Doc<'groups'>,
-  table: 'plannedDinnerRestores' | 'groceryRestores',
+  table: 'plannedDinnerRestores' | 'groceryRestores' | 'groceryUndos',
 ) {
   const cutoff = Date.now() - RESTORE_LINK_DAYS * 24 * 60 * 60 * 1000
   const old = await ctx.db
@@ -398,6 +401,84 @@ async function pruneLinks(
     .withIndex('by_group', (q) => q.eq('groupId', group._id).lt('_creationTime', cutoff))
     .take(16)
   for (const link of old) await ctx.db.delete(link._id)
+}
+
+/**
+ * A new Undo of taking groceries off item `taskId` (APP-2025), for the
+ * snapshot `takeOff` answers: putting it back uses it up.
+ */
+export async function newGroceryUndo(ctx: MutationCtx, group: Doc<'groups'>, taskId: Id<'tasks'>) {
+  return await ctx.db.insert('groceryUndos', { groupId: group._id, taskId })
+}
+
+/** Prunes Undos of taking groceries off a week old, a few at a time. */
+export async function pruneGroceryUndos(ctx: MutationCtx, group: Doc<'groups'>) {
+  await pruneLinks(ctx, group, 'groceryUndos')
+}
+
+/**
+ * Item `taskId` was edited by hand (APP-2025): it is the person's now, so
+ * no Undo of taking groceries off it, or off a row it came back in place
+ * of, puts anything back on it.
+ */
+export async function forgetGroceryUndos(
+  ctx: MutationCtx,
+  groupId: Id<'groups'>,
+  taskId: Id<'tasks'>,
+) {
+  const queue = [taskId]
+  const seen = new Set<string>()
+  while (queue.length > 0 && seen.size < RESTORE_HOPS) {
+    const at = queue.shift()!
+    if (seen.has(at)) continue
+    seen.add(at)
+    for (const undo of await ctx.db
+      .query('groceryUndos')
+      .withIndex('by_task', (q) => q.eq('taskId', at))
+      .collect())
+      await ctx.db.delete(undo._id)
+    const links = await ctx.db
+      .query('groceryRestores')
+      .withIndex('by_group_to', (q) => q.eq('groupId', groupId).eq('to', at))
+      .collect()
+    queue.push(...links.map((link) => link.from))
+  }
+}
+
+/**
+ * Shares as they belong now (APP-2025), for an item that comes onto a
+ * grocery list: a share of a dinner Undo put back while it was elsewhere
+ * names that dinner, as one moved with it would, and a set-aside share
+ * whose dinner holds its dish again is wanted again (APP-2024). Null when
+ * nothing changes.
+ */
+export async function currentSharesOf(
+  ctx: QueryCtx,
+  group: Doc<'groups'>,
+  task: Doc<'tasks'>,
+): Promise<Pick<Doc<'tasks'>, 'mealShares' | 'retiredShares' | 'notes'> | null> {
+  if (!task.mealShares?.length && !task.retiredShares?.length) return null
+  const now = async (share: GroceryMealShare) => (await currentShare(ctx, group, share)) ?? share
+  const same = (a: GroceryMealShare, b: GroceryMealShare) => a.mealId === b.mealId && a.dish === b.dish
+  const live: GroceryMealShare[] = []
+  for (const share of task.mealShares ?? []) live.push(await now(share))
+  const aside: GroceryMealShare[] = []
+  for (const share of task.retiredShares ?? []) {
+    const moved = await now(share)
+    if (live.some((each) => same(each, moved)) || aside.some((each) => same(each, moved))) continue
+    const meal = await ctx.db.get(moved.mealId as Id<'plannedDinners'>)
+    if (meal && meal.groupId === group._id && mealDish(meal) === moved.dish) live.push(moved)
+    else aside.push(moved)
+  }
+  const changed =
+    canonical(live) !== canonical(task.mealShares ?? []) ||
+    canonical(aside) !== canonical(task.retiredShares ?? [])
+  if (!changed) return null
+  return {
+    mealShares: live.length > 0 ? (live as Doc<'tasks'>['mealShares']) : undefined,
+    retiredShares: aside.length > 0 ? (aside as Doc<'tasks'>['retiredShares']) : undefined,
+    notes: hasOwnNote(task) ? task.notes : mealSharesNote(live),
+  }
 }
 
 /**
@@ -623,6 +704,23 @@ export async function putBackGroceries(
     })
     for (const row of from)
       await ctx.db.insert('groceryRestores', { groupId: group._id, from: row, to: id })
+    // A link to a gone row this one replaces points here instead, so a line
+    // an item came back in many times is still a step or two long. Not one
+    // to a row that also leads to a row the person moved: that row is still
+    // the item's, and the line keeps reaching it.
+    for (const row of from) {
+      if (await ctx.db.get(row)) continue
+      const onward = await ctx.db
+        .query('groceryRestores')
+        .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', row))
+        .collect()
+      if (onward.some((link) => link.to !== id)) continue
+      for (const link of await ctx.db
+        .query('groceryRestores')
+        .withIndex('by_group_to', (q) => q.eq('groupId', group._id).eq('to', row))
+        .collect())
+        await ctx.db.patch(link._id, { to: id })
+    }
     if (from.length > 0) await pruneLinks(ctx, group, 'groceryRestores')
     return true
   }
@@ -714,6 +812,13 @@ export async function putBackGroceries(
   const sameItem = (task: Doc<'tasks'>, title: string) => !task.done && task.title === title.trim()
   let back = 0
   for (const item of taken) {
+    // An Undo puts back once: sent again, or after the item was edited by
+    // hand, it puts nothing back.
+    if (item.undoId !== undefined) {
+      const undo = await ctx.db.get(item.undoId)
+      if (!undo || undo.groupId !== group._id) continue
+      await ctx.db.delete(undo._id)
+    }
     if (item.kind === 'removed') {
       const live = await checkedShares(item.mealShares)
       const { revived, retired } = await setAside(live, item.retiredShares)

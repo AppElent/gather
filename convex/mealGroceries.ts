@@ -17,6 +17,8 @@ import {
   itemState,
   MEAL_GROCERIES_MAX,
   mealGroceries,
+  newGroceryUndo,
+  pruneGroceryUndos,
   putBackGroceries,
   type removalOf,
   type Taken,
@@ -158,6 +160,7 @@ export const takeOff = mutation({
         await ctx.db.delete(task._id)
         taken.push({
           kind: 'removed',
+          undoId: await newGroceryUndo(ctx, group, task._id),
           taskId: task._id,
           listId: task.listId,
           title: task.title,
@@ -184,6 +187,7 @@ export const takeOff = mutation({
       const after = { ...task, ...patch }
       taken.push({
         kind: 'reduced',
+        undoId: await newGroceryUndo(ctx, group, task._id),
         taskId: task._id,
         after: { title: task.title, ...itemState(after) },
         before: itemState(task),
@@ -193,6 +197,7 @@ export const takeOff = mutation({
       })
       reduced++
     }
+    if (taken.length > 0) await pruneGroceryUndos(ctx, group)
     return { removed, reduced, skipped: args.items.length - removed - reduced, taken }
   },
 })

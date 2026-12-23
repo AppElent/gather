@@ -53,6 +53,7 @@ import {
   requireInGroup,
 } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
+import { currentSharesOf, forgetGroceryUndos } from './lib/mealGroceries'
 import {
   completeSubtasks,
   deleteSubtasks,
@@ -876,6 +877,8 @@ export async function changeTask(
     ((title !== undefined && title !== task.title) ||
       (quantity !== undefined && (quantity ?? undefined) !== task.quantity) ||
       (unit !== undefined && (unit ?? undefined) !== task.unit))
+  // No Undo of a meal's prompt puts anything back on it either (APP-2025).
+  if (edited) await forgetGroceryUndos(ctx, group._id, taskId)
   await ctx.db.patch(taskId, {
     ...(edited ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined } : {}),
     ...(category !== undefined ? { category } : {}),
@@ -1369,7 +1372,11 @@ export const moveToList = mutation({
             await recentListItems(ctx, args.listId),
           )
         : null
+    // Onto a grocery list, its meals' shares name them as they are now: an
+    // Undo that ran while it was elsewhere did not reach it (APP-2025).
+    const shares = onGroceryList ? await currentSharesOf(ctx, group, task) : null
     await ctx.db.patch(task._id, {
+      ...(shares ?? {}),
       listId: args.listId,
       order: await endOfList(ctx, args.listId),
       category: keptAisle ?? grocery?.aisle,

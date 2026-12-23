@@ -659,7 +659,19 @@ export default defineSchema({
     to: v.id('tasks'),
   })
     .index('by_group', ['groupId'])
-    .index('by_group_from', ['groupId', 'from']),
+    .index('by_group_from', ['groupId', 'from'])
+    .index('by_group_to', ['groupId', 'to']),
+  // One Undo of taking groceries off with a meal, not yet used: what
+  // `takeOff` took names it, and putting it back uses it up, so a snapshot
+  // puts back once however often it is sent. Editing the item by hand uses
+  // it up too: it is the person's now.
+  groceryUndos: defineTable({
+    groupId: v.id('groups'),
+    /** The item it took from. */
+    taskId: v.id('tasks'),
+  })
+    .index('by_group', ['groupId'])
+    .index('by_task', ['taskId']),
 
   // How one Group eats ("Eetvoorkeuren", APP-318): one row per Group, made on
   // its first change. Every preference is optional and absent means the
