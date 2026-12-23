@@ -472,11 +472,12 @@ export async function putBackGroceries(
         .reduce((sum, share) => sum + (share.quantity ?? 0), 0)
       quantity = Math.max(0, quantity - back)
     }
-    // No amount taken (an item without one) adds none back.
-    const sum =
-      quantity !== undefined && quantity > 0
-        ? addGroceryAmounts(task, { quantity, unit: added.unit })
-        : null
+    // No amount taken (an item without one) adds none back. One that no
+    // longer adds up (the person changed its unit since) leaves the item as
+    // they made it: no share without its amount.
+    const restores = quantity !== undefined && quantity > 0
+    const sum = restores ? addGroceryAmounts(task, { quantity, unit: added.unit }) : null
+    if (restores && !sum) return false
     const mealShares = [...(task.mealShares ?? []), ...missing] as Shares
     // A note the meals wrote follows them; one the person wrote stays, and
     // one they wrote on what was taken comes back with it.

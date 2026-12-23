@@ -1286,6 +1286,22 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     }
   })
 
+  test('an item whose unit was changed since is left as the person made it', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const dish = await dishOf(seeded, seeded.mon)
+    await remove(seeded, seeded.mon)
+    const monTaken = await takeAll(seeded, seeded.mon, dish)
+    const [item] = await chickpeas(seeded)
+    await seeded.t.run((ctx) =>
+      ctx.db.patch(item._id, { quantity: 400, unit: 'g', mealShares: undefined, mealMade: undefined }),
+    )
+    expect(await seeded.as.mutation(api.mealGroceries.putBack, { groupSlug: SLUG, taken: monTaken })).toBe(0)
+    const [after] = await chickpeas(seeded)
+    expect(after).toMatchObject({ quantity: 400, unit: 'g' })
+    expect(after.mealShares).toBeUndefined()
+  })
+
   test('a put-back never changes an item of the same name on another list', async () => {
     const { seeded, monTaken, thuTaken } = await twoTakeOffs()
     const { t, as } = seeded
