@@ -55,6 +55,7 @@ import {
   linkUndoneDish,
   moveMealShares,
   putBackGroceries,
+  recordRemovedDish,
   retireHiddenShares,
   reviveShares,
   takenValidator,
@@ -494,6 +495,7 @@ export const unchoose = mutation({
       return false
     if (!args.previous) {
       await ctx.db.delete(meal._id)
+      await recordRemovedDish(ctx, group, meal._id, mealDish(args.chosen))
       await retireHiddenShares(ctx, group, meal._id, mealDish(args.chosen))
       return true
     }

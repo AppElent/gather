@@ -440,6 +440,35 @@ export async function linkUndoneDish(
 }
 
 /**
+ * Planned meal `mealId` goes, holding `dish` (APP-2027). When Undo changed
+ * its dish in place before, the dish it held as it went is recorded, as a
+ * link to itself from and to that dish, since a swap since then is nowhere
+ * recorded: a restore of an older row that led here (`goneMealLine`) moves
+ * the shares of the dish it really held. Changes nothing for its shares.
+ */
+export async function recordRemovedDish(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  mealId: Id<'plannedDinners'>,
+  dish: string,
+) {
+  const links = await ctx.db
+    .query('plannedDinnerRestores')
+    .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', mealId))
+    .collect()
+  if (!links.some((link) => link.to === link.from)) return
+  await linkRestoredMeal(ctx, group, mealId, mealId, { from: dish, to: dish })
+}
+
+/** The dish a row held as it went, when `recordRemovedDish` recorded it. */
+function removedDish(links: readonly Doc<'plannedDinnerRestores'>[]) {
+  const records = links
+    .filter((link) => link.to === link.from && link.fromDish === link.toDish)
+    .sort((a, b) => b._creationTime - a._creationTime)
+  return records[0]?.toDish
+}
+
+/**
  * The dish a share of `dish` names after the dish changes Undo made to its
  * own row (`linkUndoneDish`) since `since`, in the order they were made: a
  * change before the share was written did not reach it. With no time known
@@ -746,9 +775,6 @@ async function currentShare(
     seen.add(step.mealId)
     const meal = await dinner(step.mealId)
     if (meal && meal.groupId !== group._id) return null
-    // A share of the dish its row holds is wanted as it is, however old a
-    // dish change of the same name (a Recipe shared again, chosen again).
-    if (meal && step.dish === mealDish(meal)) return as(step)
     const all = await linksFrom(step.mealId as Id<'plannedDinners'>)
     // A dish Undo gave the row in place, after the share was written (APP-2027).
     step.dish = dishAfterUndos(all, step.dish, step.since)
@@ -833,9 +859,7 @@ export async function goneMealLine(
   dish: string | undefined,
 ) {
   const line: Array<{ mealId: Id<'plannedDinners'>; dish?: string }> = []
-  // `since`: when a row was put back. `from`'s dish is the one it held as it
-  // went; a later row's dish changes in place since it came back count too
-  // (APP-2027).
+  // `since`: when a row was put back (APP-2027).
   const queue: Array<{ mealId: Id<'plannedDinners'>; dish?: string; since?: number }> = [
     { mealId: from, dish },
   ]
@@ -849,7 +873,10 @@ export async function goneMealLine(
       .query('plannedDinnerRestores')
       .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', at.mealId))
       .collect()
-    const held = dishAfterUndos(all, at.dish, at.since)
+    // The dish it held as it went: `from`'s is given; a later row's was
+    // recorded when Undo had changed it in place, else is the one it came
+    // back with.
+    const held = at.since === undefined ? at.dish : (removedDish(all) ?? dishAfterUndos(all, at.dish, at.since))
     line.push({ mealId: at.mealId, dish: held })
     for (const link of all.filter((each) => each.to !== each.from))
       queue.push({

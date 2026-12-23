@@ -28,6 +28,7 @@ import {
   linkRestoredMeal,
   moveSharesOf,
   putBackGroceries,
+  recordRemovedDish,
   retireHiddenShares,
   reviveShares,
   takenValidator,
@@ -483,6 +484,7 @@ export const remove = mutation({
       NOT_FOUND,
     )
     await ctx.db.delete(doc._id)
+    await recordRemovedDish(ctx, group, doc._id, mealDish(doc))
     await retireHiddenShares(ctx, group, doc._id, mealDish(doc))
     const recipe = doc.recipeId ? await ctx.db.get(doc.recipeId) : null
     return {

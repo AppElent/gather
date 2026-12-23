@@ -1525,6 +1525,105 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     await expectBoth(seeded, mon2, thu3)
   })
 
+  for (const order of ['Monday back first', 'Thursday restored first'] as const)
+    test(`a Recipe chosen again after a swap undone to none: Monday's prompt is the same in either order (${order}, APP-2027)`, async () => {
+      const seeded = await seed()
+      await addWeek(seeded)
+      const dish = await dishOf(seeded, seeded.mon)
+      const chosen = await seeded.as.mutation(api.mealIdeas.choose, {
+        groupSlug: SLUG,
+        date: THU,
+        slot: 'dinner',
+        recipeId: seeded.puttanesca,
+        replaceId: seeded.thu,
+      })
+      const mon = await remove(seeded, seeded.mon)
+      const taken = await takeAll(seeded, seeded.mon, dish)
+      await curryShared(seeded, false)
+      await seeded.as.mutation(api.mealIdeas.unchoose, {
+        groupSlug: SLUG,
+        id: chosen.id,
+        chosen: { recipeId: seeded.puttanesca },
+        previous: chosen.previous,
+      })
+      await curryShared(seeded, true)
+      await seeded.as.mutation(api.mealIdeas.choose, {
+        groupSlug: SLUG,
+        date: THU,
+        slot: 'dinner',
+        recipeId: seeded.curry,
+        replaceId: seeded.thu,
+      })
+      let mon2: Id<'plannedDinners'>
+      if (order === 'Monday back first') {
+        mon2 = await undo(seeded, mon, taken)
+        await undo(seeded, await remove(seeded, seeded.thu))
+      } else {
+        await undo(seeded, await remove(seeded, seeded.thu))
+        mon2 = await undo(seeded, mon, taken)
+      }
+      // Thursday's tins were for the curry it swapped away from, then for
+      // none: chosen again is a new curry, as it would be on the list.
+      expect(await mondayOffer(seeded, mon2)).toEqual({ kind: 'remove' })
+    })
+
+  test('an old restore replayed after the row it led to was chosen again moves that choice’s fresh share (APP-2027)', async () => {
+    const seeded = await seed()
+    await addWeek(seeded)
+    const thu = await remove(seeded, seeded.thu)
+    const thu2 = await undo(seeded, thu)
+    const chosen = await seeded.as.mutation(api.mealIdeas.choose, {
+      groupSlug: SLUG,
+      date: THU,
+      slot: 'dinner',
+      recipeId: seeded.puttanesca,
+      replaceId: thu2,
+    })
+    await curryShared(seeded, false)
+    await seeded.as.mutation(api.mealIdeas.unchoose, {
+      groupSlug: SLUG,
+      id: chosen.id,
+      chosen: { recipeId: seeded.puttanesca },
+      previous: chosen.previous,
+    })
+    await curryShared(seeded, true)
+    await seeded.as.mutation(api.mealIdeas.choose, {
+      groupSlug: SLUG,
+      date: THU,
+      slot: 'dinner',
+      recipeId: seeded.curry,
+      replaceId: thu2,
+    })
+    // Coconut milk for the curry chosen again: a fresh share of its dish.
+    await seeded.as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG,
+      listId: seeded.list,
+      source: 'Week menu',
+      lines: [
+        {
+          title: 'Kokosmelk',
+          quantity: 1,
+          unit: 'blik',
+          topUp: true,
+          source: 'Curry · Thu',
+          meals: [{ mealId: thu2, quantity: 1, unit: 'blik', label: 'Curry · Thu' }],
+        },
+      ],
+    })
+    await remove(seeded, thu2)
+    await curryShared(seeded, false)
+    // Thursday's first Undo, replayed: it comes back on none.
+    const thu3 = await undo(seeded, thu)
+    expect(await dishOf(seeded, thu3)).toBe('none')
+    // The fresh curry share went with the row: it takes the dish thu3 holds,
+    // so taking thu3 off offers the coconut milk.
+    const [milk] = (await rows(seeded.t, seeded.list)).filter((row) => row.title === 'Kokosmelk')
+    expect(milk.mealShares?.map((share) => [share.mealId, share.dish])).toEqual([[thu3, 'none']])
+    await seeded.as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: thu3 })
+    const offer = await seeded.as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: thu3, dish: 'none' })
+    expect(offer.map((row) => row.title).sort()).toEqual(['Kikkererwten', 'Kokosmelk'])
+  })
+
   test('three dinners on one item, Undo of the second removal before the first', async () => {
     const seeded = await seed()
     const { as, t, list, wed, thu, mon } = seeded
