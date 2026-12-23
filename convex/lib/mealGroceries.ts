@@ -439,6 +439,8 @@ export async function forgetGroceryUndos(
     const at = queue.shift()!
     if (seen.has(at)) continue
     seen.add(at)
+    // A row still there that it came back in place of is a row of its own.
+    if (at !== taskId && (await ctx.db.get(at))) continue
     for (const undo of await ctx.db
       .query('groceryUndos')
       .withIndex('by_task', (q) => q.eq('taskId', at))
@@ -450,6 +452,27 @@ export async function forgetGroceryUndos(
       .collect()
     queue.push(...links.map((link) => link.from))
   }
+}
+
+/**
+ * After `currentSharesOf` (APP-2025): a share of a dinner that holds
+ * another dish by now (a swap, or its Undo, while the item was elsewhere)
+ * is set aside as the swap would have set it aside (APP-2024).
+ */
+export async function retireSwappedShares(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  taskId: Id<'tasks'>,
+) {
+  const task = await ctx.db.get(taskId)
+  const swapped = new Map<string, { mealId: Id<'plannedDinners'>; dish: string }>()
+  for (const share of task?.mealShares ?? []) {
+    if (share.dish === undefined) continue
+    const meal = await ctx.db.get(share.mealId as Id<'plannedDinners'>)
+    if (meal && meal.groupId === group._id && mealDish(meal) !== share.dish)
+      swapped.set(`${share.mealId}|${share.dish}`, { mealId: meal._id, dish: share.dish })
+  }
+  for (const { mealId, dish } of swapped.values()) await retireHiddenShares(ctx, group, mealId, dish)
 }
 
 /**
@@ -499,6 +522,9 @@ async function currentShare(
   ctx: QueryCtx,
   group: Doc<'groups'>,
   share: GroceryMealShare,
+  /** How to read a dinner row: a put-back reads each once. */
+  dinner: (id: Id<'plannedDinners'>) => Promise<Doc<'plannedDinners'> | null> = (id) =>
+    ctx.db.get(id),
 ): Promise<GroceryMealShare | null> {
   type Step = { mealId: Id<'plannedDinners'>; dish?: string; at: number }
   const as = (step: Step) => ({
@@ -515,7 +541,7 @@ async function currentShare(
     const step = queue.shift()!
     if (seen.has(step.mealId)) continue
     seen.add(step.mealId)
-    const meal = await ctx.db.get(step.mealId)
+    const meal = await dinner(step.mealId)
     if (meal) return meal.groupId === group._id ? as(step) : null
     const links = await ctx.db
       .query('plannedDinnerRestores')
@@ -643,6 +669,16 @@ export async function putBackGroceries(
   if (taken.length > MEAL_GROCERIES_MAX) throw new ConvexError('Too many groceries at once')
   const lists = new Set<string>((await groceryLists(ctx, group)).map((list) => list._id))
   const amount = storedAmount
+  /** A dinner row, once per put-back of many items. */
+  const dinners = new Map<string, Promise<Doc<'plannedDinners'> | null>>()
+  const dinner = (id: Id<'plannedDinners'>) => {
+    let found = dinners.get(id)
+    if (!found) {
+      found = ctx.db.get(id)
+      dinners.set(id, found)
+    }
+    return found
+  }
   /** `currentShare`, once per meal and dish in a put-back of many items. */
   const resolved = new Map<string, Promise<GroceryMealShare | null>>()
   const resolve = async (share: GroceryMealShare) => {
@@ -650,7 +686,7 @@ export async function putBackGroceries(
     let found = resolved.get(key)
     if (!found) {
       const { quantity, unit, label, ...meal } = share
-      found = currentShare(ctx, group, meal)
+      found = currentShare(ctx, group, meal, dinner)
       resolved.set(key, found)
     }
     const now = await found
@@ -783,7 +819,8 @@ export async function putBackGroceries(
     ]
     // A note the meals wrote follows them; one the person wrote stays, and
     // one they wrote on what was taken comes back with it.
-    const ownNote = task.notes && task.notes !== mealSharesNote(task.mealShares)
+    // Empty where its meals would write one, the person cleared it.
+    const ownNote = (task.notes ?? '') !== (mealSharesNote(task.mealShares) ?? '')
     const notes = ownNote ? task.notes : (personal ?? mealSharesNote(mealShares))
     await ctx.db.patch(task._id, {
       ...(sum ? { quantity: sum.quantity, unit: sum.unit } : {}),
@@ -802,16 +839,6 @@ export async function putBackGroceries(
    * was gone) is wanted again, the rest stay set aside. Only on an item
    * that comes back with a share of its own.
    */
-  /** A dinner row, once per put-back of many items. */
-  const dinners = new Map<string, Promise<Doc<'plannedDinners'> | null>>()
-  const dinner = (id: Id<'plannedDinners'>) => {
-    let found = dinners.get(id)
-    if (!found) {
-      found = ctx.db.get(id)
-      dinners.set(id, found)
-    }
-    return found
-  }
   const setAside = async (live: Shares, given: readonly GroceryMealShare[] | undefined) => {
     const revived: Shares = []
     const retired: Shares = []

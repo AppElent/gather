@@ -53,7 +53,7 @@ import {
   requireInGroup,
 } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
-import { currentSharesOf, forgetGroceryUndos } from './lib/mealGroceries'
+import { currentSharesOf, forgetGroceryUndos, retireSwappedShares } from './lib/mealGroceries'
 import {
   completeSubtasks,
   deleteSubtasks,
@@ -1395,6 +1395,7 @@ export const moveToList = mutation({
       // A subtask moved on its own leaves its parent behind (APP-304).
       parentTaskId: undefined,
     })
+    if (onGroceryList) await retireSwappedShares(ctx, group, task._id)
     if (grocery) await askAiOnce(ctx, group._id, grocery, task._id)
     // A parent takes its subtasks along, in their order, behind it. Onto a
     // grocery list, which has no subtasks, they stay behind as tasks of
