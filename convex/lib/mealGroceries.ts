@@ -489,7 +489,12 @@ export async function forgetGroceryUndos(
 ) {
   const group = await ctx.db.get(groupId)
   if (!group) return
-  const lists = new Set<string>((await groceryLists(ctx, group)).map((list) => list._id))
+  // Its own list too, while it is not a grocery list: its Undos are for
+  // when it is one again.
+  const lists = new Set<string>([
+    listId,
+    ...(await groceryLists(ctx, group)).map((list) => list._id),
+  ])
   // This item, or none open but this one checked: unchecked, it is where
   // the Undo lands.
   const landsOn = async (at: Id<'tasks'>, since: number) => {
@@ -507,14 +512,14 @@ export async function forgetGroceryUndos(
       .query('groceryUndos')
       .withIndex('by_task', (q) => q.eq('taskId', at))
       .collect())
-      if (
-        undo.groupId === groupId &&
-        undo.listId === listId &&
-        // Of a row before it: only an Undo that puts back on this item, not
-        // one an item beside it takes, or one that makes its own.
-        (at === taskId || (await landsOn(at, undo._creationTime)))
-      )
+      if (undo.groupId !== groupId || undo.listId !== listId) continue
+      // Of a row before it: only an Undo that puts back on this item, not
+      // one an item beside it takes, or one that makes its own.
+      else if (at === taskId || (await landsOn(at, undo._creationTime)))
         await ctx.db.delete(undo._id)
+      // That one stays usable, and never lands on this item.
+      else if (!undo.passOver?.includes(taskId))
+        await ctx.db.patch(undo._id, { passOver: [...(undo.passOver ?? []), taskId] })
     const links = await ctx.db
       .query('groceryRestores')
       .withIndex('by_group_to', (q) => q.eq('groupId', groupId).eq('to', at))
@@ -551,6 +556,35 @@ export async function retireSwappedShares(
   await retireHiddenSharesOf(ctx, group, [...swapped.values()])
 }
 
+type ShareReads = {
+  dinner: (id: Id<'plannedDinners'>) => Promise<Doc<'plannedDinners'> | null>
+  linksFrom: (id: Id<'plannedDinners'>) => Promise<Doc<'plannedDinnerRestores'>[]>
+}
+
+/** Reads of dinner rows and their links for `currentSharesOf`, each once. */
+export function shareReads(ctx: QueryCtx, group: Doc<'groups'>): ShareReads {
+  const dinners = new Map<string, Promise<Doc<'plannedDinners'> | null>>()
+  const links = new Map<string, Promise<Doc<'plannedDinnerRestores'>[]>>()
+  const once = <T>(memo: Map<string, Promise<T>>, id: string, read: () => Promise<T>) => {
+    let found = memo.get(id)
+    if (!found) {
+      found = read()
+      memo.set(id, found)
+    }
+    return found
+  }
+  return {
+    dinner: (id) => once(dinners, id, () => ctx.db.get(id)),
+    linksFrom: (id) =>
+      once(links, id, () =>
+        ctx.db
+          .query('plannedDinnerRestores')
+          .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', id))
+          .collect(),
+      ),
+  }
+}
+
 /**
  * Shares as they belong now (APP-2025), for an item that comes onto a
  * grocery list: a share of a dinner Undo put back while it was elsewhere
@@ -562,9 +596,12 @@ export async function currentSharesOf(
   ctx: QueryCtx,
   group: Doc<'groups'>,
   task: Doc<'tasks'>,
+  /** Dinner rows and their links, read once each across many items. */
+  read: ShareReads = shareReads(ctx, group),
 ): Promise<Pick<Doc<'tasks'>, 'mealShares' | 'retiredShares' | 'notes'> | null> {
   if (!task.mealShares?.length && !task.retiredShares?.length) return null
-  const now = async (share: GroceryMealShare) => (await currentShare(ctx, group, share)) ?? share
+  const now = async (share: GroceryMealShare) =>
+    (await currentShare(ctx, group, share, read.dinner, read.linksFrom)) ?? share
   const same = (a: GroceryMealShare, b: GroceryMealShare) => a.mealId === b.mealId && a.dish === b.dish
   const live: GroceryMealShare[] = []
   for (const share of task.mealShares ?? []) live.push(await now(share))
@@ -572,7 +609,7 @@ export async function currentSharesOf(
   for (const share of task.retiredShares ?? []) {
     const moved = await now(share)
     if (live.some((each) => same(each, moved)) || aside.some((each) => same(each, moved))) continue
-    const meal = await ctx.db.get(moved.mealId as Id<'plannedDinners'>)
+    const meal = await read.dinner(moved.mealId as Id<'plannedDinners'>)
     if (meal && meal.groupId === group._id && mealDish(meal) === moved.dish) live.push(moved)
     else aside.push(moved)
   }
@@ -657,6 +694,8 @@ async function currentItem(
   since?: number,
   /** A row that is it even checked: one edited by hand, unchecked later. */
   edited?: Id<'tasks'>,
+  /** Rows the person edited while the Undo landed elsewhere: never it. */
+  passOver: ReadonlyArray<string> = [],
 ): Promise<{ task: Doc<'tasks'> | null; held: GroceryMealShare[]; passed: Id<'tasks'>[] }> {
   const queue = [taskId]
   const passed: Id<'tasks'>[] = []
@@ -676,7 +715,8 @@ async function currentItem(
     // what it holds is back, and an item put back in its place goes next
     // to it. The row taken from, checked, is still it.
     // A checked row beside it was bought: not linked from.
-    if (here && (!task.done || at === taskId || at === edited)) found ??= task
+    if (here && !passOver.includes(at) && (!task.done || at === taskId || at === edited))
+      found ??= task
     else if (!here) passed.push(at)
     if (here) held.push(...(task.mealShares ?? []))
     const links = await ctx.db
@@ -1029,11 +1069,13 @@ export async function putBackGroceries(
     // hand, it puts nothing back.
     let times: { aisleAt: number; noteAt: number } | undefined
     let since: number | undefined
+    let passOver: Id<'tasks'>[] = []
     if (item.undoId !== undefined) {
       const undo = await ctx.db.get(item.undoId)
       if (!undo || undo.groupId !== group._id) continue
       times = setTimes(undo)
       since = undo._creationTime
+      passOver = undo.passOver ?? []
       await ctx.db.delete(undo._id)
     }
     if (item.kind === 'removed') {
@@ -1041,7 +1083,7 @@ export async function putBackGroceries(
       const { revived, retired } = await setAside(live, item.retiredShares)
       const shares = [...live, ...revived]
       const { task: target, held, passed } = item.taskId
-        ? await currentItem(ctx, group, lists, item.taskId, item.listId, since)
+        ? await currentItem(ctx, group, lists, item.taskId, item.listId, since, undefined, passOver)
         : { task: null, held: [], passed: [] }
       if (target) {
         const quantity = amount(item.quantity)
@@ -1089,6 +1131,8 @@ export async function putBackGroceries(
       item.taskId,
       item.listId,
       since,
+      undefined,
+      passOver,
     )
     if (target) {
       if (!sameItem(target, item.after.title)) continue

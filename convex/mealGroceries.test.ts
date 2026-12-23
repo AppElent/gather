@@ -2604,6 +2604,79 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect((await s.t.run(ctx => ctx.db.get(taskId)))?.retiredShares).toHaveLength(20)
   }, 60000)
 
+  test('reopening a corrected row leaves the pending Undo on the other open row', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const s = await seed()
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 6, unit: 'blik', topUp: true,
+          meals: [s.mon, s.thu, s.wed].map(mealId => ({ mealId, quantity: 2, unit: 'blik' as const })) }],
+      })
+      const take = async (id: Id<'plannedDinners'>) => {
+        vi.setSystemTime(Date.now() + 1000)
+        const meal = await remove(s, id)
+        const taken = await takeAll(s, id, meal.dish)
+        return () => undo(s, meal, taken)
+      }
+      const monday = await take(s.mon)
+      const thursday = await take(s.thu)
+      const wednesday = await take(s.wed)
+      await monday()
+      const [bought] = await chickpeas(s)
+      const args = { groupSlug: SLUG, taskId: bought._id }
+      await s.as.mutation(api.tasks.update, { ...args, done: true })
+      vi.setSystemTime(Date.now() + 1000)
+      const thu = await thursday()
+      const open = (await chickpeas(s)).find(row => !row.done)!
+      await s.as.mutation(api.tasks.update, { ...args, quantity: 3 })
+      await s.as.mutation(api.tasks.update, { ...args, done: false })
+      const wed = await wednesday()
+      const back = await chickpeas(s)
+      expect([bought, open].map(x => back.find(y => y._id === x._id)?.quantity)).toEqual([3, 4])
+      expect(back.find(x => x._id === open._id)?.mealShares?.map(x => x.mealId).sort()).toEqual([thu, wed].sort())
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('reselecting 100 groceries with 14 shared set-aside dinners stays within limits', async () => {
+    const s = await seed({ limits: true })
+    const ids = await s.t.run(async ctx => {
+      const groupId = (await ctx.db.get(s.list))!.groupId
+      const meals = []
+      for (let i = 0; i < 14; i++)
+        meals.push(await ctx.db.insert('plannedDinners', {
+          groupId, date: new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10),
+          title: 'Soup', slot: 'dinner',
+        }))
+      return meals
+    })
+    await s.as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG, listId: s.list,
+      lines: Array.from({ length: 100 }, (_, i) => ({
+        title: 'Item ' + i, topUp: true,
+        meals: [...ids, s.mon].map(mealId => ({ mealId })),
+      })),
+    })
+    for (const id of ids) await remove(s, id)
+    expect((await rows(s.t, s.list))[0].retiredShares).toHaveLength(14)
+    await s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId: null })
+    await s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId: s.list })
+    expect(await rows(s.t, s.list)).toHaveLength(100)
+  }, 60000)
+
+  test('deleting a put-back on a temporarily deselected list keeps it gone', async () => {
+    const { seeded: s, mon, monTaken, thu, thuTaken } = await twoTakeOffs()
+    await undo(s, mon, monTaken)
+    const [item] = await chickpeas(s)
+    await s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId: null })
+    await s.as.mutation(api.tasks.remove, { groupSlug: SLUG, taskId: item._id })
+    await s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId: s.list })
+    await undo(s, thu, thuTaken)
+    expect((await chickpeas(s)).map(x => x.quantity)).toEqual([])
+  })
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)

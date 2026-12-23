@@ -693,6 +693,11 @@ export default defineSchema({
      */
     aisleAt: v.optional(v.number()),
     noteAt: v.optional(v.number()),
+    /**
+     * Rows the person edited by hand while this Undo landed on another row:
+     * theirs, so it never lands on them, also once they are unchecked.
+     */
+    passOver: v.optional(v.array(v.id('tasks'))),
   })
     .index('by_group', ['groupId'])
     .index('by_task', ['taskId']),

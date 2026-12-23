@@ -4,7 +4,7 @@ import { mutation, query } from './_generated/server'
 import * as calendar from './calendar'
 import { isGroceryList } from './lib/groceryCategories'
 import { requireGroupBySlug, requireInGroup } from './lib/groupAccess'
-import { currentSharesOf, retireSwappedShares } from './lib/mealGroceries'
+import { currentSharesOf, retireSwappedShares, shareReads } from './lib/mealGroceries'
 
 /** The Pantry, alphabetical. */
 export const pantry = query({
@@ -143,8 +143,9 @@ export const setGroceryList = mutation({
         .withIndex('by_list_and_done', (q) => q.eq('listId', joins))
         .collect()
       const shared = items.filter((task) => task.mealShares?.length || task.retiredShares?.length)
+      const read = shareReads(ctx, now)
       for (const task of shared) {
-        const shares = await currentSharesOf(ctx, now, task)
+        const shares = await currentSharesOf(ctx, now, task, read)
         if (shares) await ctx.db.patch(task._id, shares)
       }
       await retireSwappedShares(
