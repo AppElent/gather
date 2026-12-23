@@ -2129,6 +2129,39 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     expect(await chickpeas(s)).toMatchObject([{ quantity: 2, mealShares: [{ mealId: thu2 }] }])
   })
 
+  for (const order of ['ABC', 'CBA']) {
+    test('three dinners’ notes end as the last one written, undone ' + order, async () => {
+      const s = await seed({ limits: true })
+      await addWeek(s)
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG,
+        listId: s.list,
+        lines: [
+          {
+            title: 'Kikkererwten',
+            quantity: 2,
+            unit: 'blik',
+            topUp: true,
+            meals: [{ mealId: s.wed, quantity: 2, unit: 'blik', label: 'Pasta · Wed' }],
+          },
+        ],
+      })
+      const [item] = await chickpeas(s)
+      const args = { groupSlug: SLUG, taskId: item._id }
+      const a = await remove(s, s.mon)
+      const at = await takeAll(s, s.mon, a.dish)
+      await s.as.mutation(api.tasks.update, { ...args, notes: 'Organic' })
+      const b = await remove(s, s.thu)
+      const bt = await takeAll(s, s.thu, b.dish)
+      await s.as.mutation(api.tasks.update, { ...args, notes: 'No salt' })
+      const c = await remove(s, s.wed)
+      const ct = await takeAll(s, s.wed, c.dish)
+      const undos = { A: () => undo(s, a, at), B: () => undo(s, b, bt), C: () => undo(s, c, ct) }
+      for (const key of order) await undos[key as keyof typeof undos]()
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 6, notes: 'No salt' }])
+    })
+  }
+
   test('a snapshot sent again after the item moved to another grocery list puts nothing back', async () => {
     const s = await seed()
     await addWeek(s)
