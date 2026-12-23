@@ -221,33 +221,56 @@ export async function retireHiddenShares(
   mealId: Id<'plannedDinners'>,
   dish: string,
 ): Promise<void> {
+  await retireHiddenSharesOf(ctx, group, [{ mealId, dish }])
+}
+
+/**
+ * `retireHiddenShares` for several meals at once (APP-2025), in one read of
+ * the open groceries: each item is read once, however many meals went.
+ */
+async function retireHiddenSharesOf(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  meals: ReadonlyArray<{ mealId: Id<'plannedDinners'>; dish: string }>,
+): Promise<void> {
+  if (meals.length === 0) return
   const departedOn = departedShares(ctx, group)
-  for (const task of await groceries(ctx, group, 'open')) {
-    if (task.repeat || task.quantity !== undefined || task.unit !== undefined) continue
-    const share = task.mealShares?.find((each) => isShareOf(each, mealId, dish))
-    if (!share || task.mealShares?.some((each) => each.quantity !== undefined || each.unit !== undefined))
-      continue
-    const removal = withoutMeal(
-      listItem(task),
-      mealId,
-      dish,
-      task.mealMade === true,
-      await departedOn(task),
-    )
-    if (
-      removal?.kind !== 'keep' ||
-      removal.meals.length === 0 ||
-      mealRemovalChange(task, removal) !== null
-    )
-      continue
-    // Only this meal's share: another departed meal's share is for its own Undo.
-    const shares = (task.mealShares ?? []).filter((each) => each !== share)
-    await ctx.db.patch(task._id, {
-      mealShares: shares,
-      // With the dish it was for, so only that dish revives it.
-      retiredShares: [...(task.retiredShares ?? []), { ...share, dish: share.dish ?? dish }],
-      ...(hasOwnNote(task) ? {} : { notes: mealSharesNote(shares) }),
-    })
+  for (const stored of await groceries(ctx, group, 'open')) {
+    if (stored.repeat || stored.quantity !== undefined || stored.unit !== undefined) continue
+    let task = stored
+    for (const { mealId, dish } of meals) {
+      const share = task.mealShares?.find((each) => isShareOf(each, mealId, dish))
+      if (!share || task.mealShares?.some((each) => each.quantity !== undefined || each.unit !== undefined))
+        continue
+      const removal = withoutMeal(
+        listItem(task),
+        mealId,
+        dish,
+        task.mealMade === true,
+        await departedOn(task),
+      )
+      if (
+        removal?.kind !== 'keep' ||
+        removal.meals.length === 0 ||
+        mealRemovalChange(task, removal) !== null
+      )
+        continue
+      // Only this meal's share: another departed meal's share is for its own Undo.
+      const shares = (task.mealShares ?? []).filter((each) => each !== share)
+      task = {
+        ...task,
+        mealShares: shares,
+        // With the dish it was for, so only that dish revives it.
+        retiredShares: [...(task.retiredShares ?? []), { ...share, dish: share.dish ?? dish }],
+        ...(hasOwnNote(task) ? {} : { notes: mealSharesNote(shares) }),
+      }
+    }
+    if (task !== stored)
+      await ctx.db.patch(task._id, {
+        mealShares: task.mealShares,
+        retiredShares: task.retiredShares,
+        notes: task.notes,
+      })
   }
 }
 
@@ -467,6 +490,13 @@ export async function forgetGroceryUndos(
   const group = await ctx.db.get(groupId)
   if (!group) return
   const lists = new Set<string>((await groceryLists(ctx, group)).map((list) => list._id))
+  // This item, or none open but this one checked: unchecked, it is where
+  // the Undo lands.
+  const landsOn = async (at: Id<'tasks'>, since: number) => {
+    const open = (await currentItem(ctx, group, lists, at, listId, since)).task
+    if (open) return open._id === taskId
+    return (await currentItem(ctx, group, lists, at, listId, since, taskId)).task?._id === taskId
+  }
   const queue: Id<'tasks'>[] = [taskId]
   const seen = new Set<string>()
   while (queue.length > 0 && seen.size < RESTORE_HOPS) {
@@ -482,9 +512,7 @@ export async function forgetGroceryUndos(
         undo.listId === listId &&
         // Of a row before it: only an Undo that puts back on this item, not
         // one an item beside it takes, or one that makes its own.
-        (at === taskId ||
-          (await currentItem(ctx, group, lists, at, listId, undo._creationTime)).task?._id ===
-            taskId)
+        (at === taskId || (await landsOn(at, undo._creationTime)))
       )
         await ctx.db.delete(undo._id)
     const links = await ctx.db
@@ -504,19 +532,23 @@ export async function forgetGroceryUndos(
 export async function retireSwappedShares(
   ctx: MutationCtx,
   group: Doc<'groups'>,
-  taskId: Id<'tasks'>,
+  taskIds: ReadonlyArray<Id<'tasks'>>,
 ) {
-  const task = await ctx.db.get(taskId)
   const swapped = new Map<string, { mealId: Id<'plannedDinners'>; dish: string }>()
-  for (const share of task?.mealShares ?? []) {
-    if (share.dish === undefined) continue
-    const mealId = share.mealId as Id<'plannedDinners'>
-    const meal = await ctx.db.get(mealId)
-    // Removed while it was elsewhere too, as its removal would have.
-    if (!meal || (meal.groupId === group._id && mealDish(meal) !== share.dish))
-      swapped.set(`${share.mealId}|${share.dish}`, { mealId, dish: share.dish })
+  const meals = new Map<string, Promise<Doc<'plannedDinners'> | null>>()
+  for (const taskId of taskIds) {
+    const task = await ctx.db.get(taskId)
+    for (const share of task?.mealShares ?? []) {
+      if (share.dish === undefined) continue
+      const mealId = share.mealId as Id<'plannedDinners'>
+      if (!meals.has(mealId)) meals.set(mealId, ctx.db.get(mealId))
+      const meal = await meals.get(mealId)
+      // Removed while it was elsewhere too, as its removal would have.
+      if (!meal || (meal.groupId === group._id && mealDish(meal) !== share.dish))
+        swapped.set(`${share.mealId}|${share.dish}`, { mealId, dish: share.dish })
+    }
   }
-  for (const { mealId, dish } of swapped.values()) await retireHiddenShares(ctx, group, mealId, dish)
+  await retireHiddenSharesOf(ctx, group, [...swapped.values()])
 }
 
 /**
@@ -623,6 +655,8 @@ async function currentItem(
   taskId: Id<'tasks'>,
   listId: Id<'taskLists'>,
   since?: number,
+  /** A row that is it even checked: one edited by hand, unchecked later. */
+  edited?: Id<'tasks'>,
 ): Promise<{ task: Doc<'tasks'> | null; held: GroceryMealShare[]; passed: Id<'tasks'>[] }> {
   const queue = [taskId]
   const passed: Id<'tasks'>[] = []
@@ -642,7 +676,7 @@ async function currentItem(
     // what it holds is back, and an item put back in its place goes next
     // to it. The row taken from, checked, is still it.
     // A checked row beside it was bought: not linked from.
-    if (here && (!task.done || at === taskId)) found ??= task
+    if (here && (!task.done || at === taskId || at === edited)) found ??= task
     else if (!here) passed.push(at)
     if (here) held.push(...(task.mealShares ?? []))
     const links = await ctx.db

@@ -1,7 +1,10 @@
 import { v } from 'convex/values'
+import type { Id } from './_generated/dataModel'
 import { mutation, query } from './_generated/server'
 import * as calendar from './calendar'
+import { isGroceryList } from './lib/groceryCategories'
 import { requireGroupBySlug, requireInGroup } from './lib/groupAccess'
+import { currentSharesOf, retireSwappedShares } from './lib/mealGroceries'
 
 /** The Pantry, alphabetical. */
 export const pantry = query({
@@ -118,6 +121,7 @@ export const setGroceryList = mutation({
   args: { groupSlug: v.string(), listId: v.union(v.id('taskLists'), v.null()) },
   handler: async (ctx, args) => {
     const { group } = await requireGroupBySlug(ctx, args.groupSlug)
+    let joins: Id<'taskLists'> | null = null
     if (args.listId) {
       const { doc: list } = await requireInGroup(
         ctx,
@@ -125,10 +129,30 @@ export const setGroceryList = mutation({
         args.listId,
         'Task list not found',
       )
+      if (list.provider === 'local' && !isGroceryList(group, list)) joins = list._id
       if (list.kind !== 'groceries')
         await ctx.db.patch(list._id, { kind: 'groceries' })
     }
     await ctx.db.patch(group._id, { groceryListId: args.listId ?? undefined })
+    // Its items come onto a grocery list: their meals' shares name them as
+    // they are now, as an item moved onto one does (APP-2025).
+    const now = joins && (await ctx.db.get(group._id))
+    if (joins && now) {
+      const items = await ctx.db
+        .query('tasks')
+        .withIndex('by_list_and_done', (q) => q.eq('listId', joins))
+        .collect()
+      const shared = items.filter((task) => task.mealShares?.length || task.retiredShares?.length)
+      for (const task of shared) {
+        const shares = await currentSharesOf(ctx, now, task)
+        if (shares) await ctx.db.patch(task._id, shares)
+      }
+      await retireSwappedShares(
+        ctx,
+        now,
+        shared.map((task) => task._id),
+      )
+    }
   },
 })
 
