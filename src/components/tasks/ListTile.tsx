@@ -1,4 +1,4 @@
-import type { TaskListIcon } from '@gather/core/task-lists'
+import { plainListMark, type TaskListIcon } from '@gather/core/task-lists'
 import type { TaskList } from '@gather/core/task-model'
 import { Link2 } from 'lucide-react'
 import { ModuleTile, type TileSize } from '../app/ModuleTile'
@@ -19,9 +19,37 @@ export function ListTile({
   list,
   size = 's',
 }: {
-  list: Pick<TaskList, 'provider' | 'icon' | 'color'>
+  list: Pick<TaskList, 'provider' | 'icon' | 'color'> &
+    Partial<Pick<TaskList, 'kind' | 'name' | 'grocery'>>
   size?: TileSize
 }) {
+  // A plain list wears its initial on a tint (APP-1262), so plain lists
+  // side by side look different. Only at the row size it was drawn for.
+  const mark =
+    // A grocery list from before kinds reads as plain, but keeps its cart.
+    list.provider === 'local' &&
+    size === 's' &&
+    !list.grocery &&
+    list.kind &&
+    list.name
+      ? plainListMark({ ...list, kind: list.kind, name: list.name })
+      : null
+  if (mark) {
+    return (
+      <span
+        aria-hidden="true"
+        data-tile={size}
+        data-list-mark={mark.color}
+        style={{
+          backgroundColor: `var(--${mark.color}-wash)`,
+          color: `var(--${mark.color}-text)`,
+        }}
+        className="inline-flex size-[var(--size-tile-s)] shrink-0 items-center justify-center rounded-[var(--radius-tile-s)] font-rounded text-subhead font-bold"
+      >
+        {mark.initial}
+      </span>
+    )
+  }
   if (list.provider === 'local') {
     return (
       <ModuleTile group={list.color} icon={LIST_GLYPHS[list.icon]} size={size} />

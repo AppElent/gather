@@ -127,10 +127,15 @@ export const shell = {
     reorder: 'Volgorde wijzigen',
     reorderDone: 'Klaar',
     reorderHint: 'Zet elke module omhoog of omlaag en kies dan Klaar.',
-    pinned: 'Vastgezet',
+    saveFailed: 'Je vastgezette modules konden niet worden opgeslagen. Probeer het opnieuw.',
   },
 
   placeholder: {
+    /** A Module the web leaves to the phone (APP-1262). */
+    onPhone: 'Deze module staat in de telefoonapp.',
+    appStore: 'App Store',
+    googlePlay: 'Google Play',
+    getItOn: 'Download via {store}',
     planned: 'Module gepland',
     whatWillLiveHere: 'Wat hier komt',
     body: 'Deze module staat al in elke Groep, zodat navigatie, delen en de mobiele indeling klaar zijn voordat de rest gebouwd is.',

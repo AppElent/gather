@@ -716,7 +716,6 @@ export const tasks = {
       moveToList: 'Move to list',
       moveToListTitle: 'Move “{name}” to list',
       fromRecipe: 'From a recipe',
-      fromRecipeSub: 'Ingredients merged with what is already on the list',
       panelLabel: 'Recent and In stock',
       recentIntro: 'Plus puts it back on the list with its last amount.',
       itemTitle: 'Item',

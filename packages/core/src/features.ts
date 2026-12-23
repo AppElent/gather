@@ -493,7 +493,7 @@ export const FEATURES = defineFeatures([
     kind: 'product',
     status: 'exclusive',
     platforms: ['mobile'],
-    reason: `Daily capture is the phone's goal (${ADR}). The web route is a placeholder (planned-web-modules).`,
+    reason: `Daily capture is the phone's goal (${ADR}). The web route says it is on the phone app and stays out of web navigation (APP-1262).`,
     routes: { mobile: ['(app)/(tabs)/all/recurring-costs/**'] },
   },
   {
@@ -511,7 +511,7 @@ export const FEATURES = defineFeatures([
     kind: 'product',
     status: 'exclusive',
     platforms: ['mobile'],
-    reason: `Daily capture is the phone's goal (${ADR}). The web route is a placeholder (planned-web-modules).`,
+    reason: `Daily capture is the phone's goal (${ADR}). The web route says it is on the phone app and stays out of web navigation (APP-1262).`,
     routes: { mobile: ['(app)/(tabs)/all/savings-goals/**'] },
   },
   {

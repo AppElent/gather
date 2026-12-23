@@ -177,6 +177,34 @@ export function taskListFace(list: {
 }
 
 /**
+ * How a plain list that kept its kind's face is told apart (APP-1262): the
+ * first letter of its name, tinted by a colour the name picks, so two plain
+ * lists side by side do not look the same. `null` for a list of another kind
+ * or one whose icon or colour was chosen.
+ */
+export function plainListMark(list: {
+  kind: TaskListKind
+  name: string
+  icon: TaskListIcon
+  color: TaskListColor
+}): { initial: string; color: TaskListColor } | null {
+  const template = TASK_LIST_TEMPLATES.plain
+  if (
+    list.kind !== 'plain' ||
+    list.icon !== template.icon ||
+    list.color !== template.color
+  )
+    return null
+  const name = list.name.trim()
+  const initial = Array.from(name)[0]?.toLocaleUpperCase() ?? ''
+  if (!initial) return null
+  let hash = 0
+  for (const char of name.toLocaleLowerCase())
+    hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0
+  return { initial, color: TASK_LIST_COLORS[hash % TASK_LIST_COLORS.length] }
+}
+
+/**
  * Whether checking an item keeps it in place. A packing list is ticked off
  * and later reset for the next trip, so its checked items stay where they are
  * instead of going into Completed.

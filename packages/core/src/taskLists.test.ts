@@ -8,6 +8,7 @@ import {
   groupBySection,
   iconChoices,
   normalizeTaskUrl,
+  plainListMark,
   TASK_LIST_KINDS,
   TASK_LIST_TEMPLATES,
   taskListFace,
@@ -200,5 +201,29 @@ describe('who a task can be given to (APP-302, ADR-0021 capabilities)', () => {
       expect(en.tasks.assignee.unavailable[reason]).toContain('{provider}')
       expect(nl.tasks.assignee.unavailable[reason]).toContain('{provider}')
     }
+  })
+})
+
+describe('plainListMark (APP-1262)', () => {
+  const plain = { kind: 'plain', icon: 'list', color: 'home' } as const
+  it('marks a plain list with its initial and a colour its name picks', () => {
+    const mark = plainListMark({ ...plain, name: '  weekend' })
+    expect(mark?.initial).toBe('W')
+    expect(mark).toEqual(plainListMark({ ...plain, name: 'Weekend' }))
+  })
+  it('gives different names different tints', () => {
+    const names = ['Weekend', 'House', 'Garden', 'Holiday', 'Work', 'Books']
+    const colors = new Set(
+      names.map((name) => plainListMark({ ...plain, name })?.color),
+    )
+    expect(colors.size).toBeGreaterThan(1)
+  })
+  it('leaves other kinds and chosen faces alone', () => {
+    expect(
+      plainListMark({ kind: 'chores', icon: 'sparkles', color: 'home', name: 'A' }),
+    ).toBeNull()
+    expect(plainListMark({ ...plain, icon: 'gift', name: 'A' })).toBeNull()
+    expect(plainListMark({ ...plain, color: 'money', name: 'A' })).toBeNull()
+    expect(plainListMark({ ...plain, name: ' ' })).toBeNull()
   })
 })

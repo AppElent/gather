@@ -574,7 +574,6 @@ export const tasks = {
       moveToList: 'Verplaatsen naar lijst',
       moveToListTitle: '“{name}” verplaatsen naar lijst',
       fromRecipe: 'Uit een recept',
-      fromRecipeSub: 'Ingrediënten samengevoegd met wat er al staat',
       panelLabel: 'Recent en In huis',
       recentIntro:
         'Plus zet het terug op de lijst, met de laatste hoeveelheid.',

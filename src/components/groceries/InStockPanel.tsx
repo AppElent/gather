@@ -274,13 +274,10 @@ export function InStockPanel({ groupSlug, mode = 'panel' }: InStockPanelProps) {
 
       {addBlock}
 
+      {/* The panel already opens with one helper line (APP-1262). */}
       {mode === 'page' ? (
         <SectionFooter>{words.footnote}</SectionFooter>
-      ) : (
-        <p className="m-0 text-footnote text-[var(--muted)]">
-          {words.footnote}
-        </p>
-      )}
+      ) : null}
       {dialog}
     </div>
   )

@@ -1,7 +1,7 @@
 import { Link, useLocation } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import { Search } from 'lucide-react'
-import { type ReactNode, useId } from 'react'
+import { useId } from 'react'
 import { api } from '../../../convex/_generated/api'
 import type { NavItem } from '../../lib/appNavigation'
 import { useMessages } from '../../lib/i18n'
@@ -11,7 +11,6 @@ import { AccountMenu } from './AccountMenu'
 import { AddMenu } from './AddMenu'
 import { GroupSwitcher } from './GroupSwitcher'
 import { ModuleTile } from './ModuleTile'
-import { Pill } from './ShellPrimitives'
 import { useCurrentGroup } from './useCurrentGroup'
 import { useNavigation } from './useNavigation'
 
@@ -53,7 +52,7 @@ export function Sidebar({
   onReportIssue,
 }: SidebarProps) {
   const { pathname } = useLocation()
-  const { sidebar, nav, marks } = useMessages().shell
+  const { sidebar, nav } = useMessages().shell
   const { items, activeId } = useNavigation()
   const counts = useOpenCounts(items)
   const pinnedLabel = useId()
@@ -112,7 +111,6 @@ export function Sidebar({
                     item={item}
                     activeId={activeId}
                     count={counts[item.id]}
-                    soon={item.placeholder ? <Pill>{marks.soon}</Pill> : null}
                   />
                 ))}
               </div>
@@ -151,12 +149,10 @@ function Row({
   item,
   activeId,
   count,
-  soon,
 }: {
   item: NavItem
   activeId: string | null
   count?: number
-  soon?: ReactNode
 }) {
   const current = item.id === activeId
   return (
@@ -169,7 +165,6 @@ function Row({
     >
       <ModuleTile icon={item.icon} group={item.group} />
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      {soon}
       {/* A space, so the link's name reads "Tasks 16", not "Tasks16". */}
       {count ? ' ' : null}
       {count ? (

@@ -12,12 +12,11 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { fmt, useMessages } from '../../lib/i18n'
 import { moduleLink } from '../../lib/links'
-import {reorderWebPins, webPins} from '../../lib/webPins'
+import { onWebNav, reorderWebPins, webPins } from '../../lib/webPins'
 import { buttonClass } from './buttons'
 import { InsetList, InsetRow, SectionFooter, SectionLabel } from './InsetList'
 import { ModuleTile } from './ModuleTile'
 import { RowMenu } from './RowMenu'
-import { Pill } from './ShellPrimitives'
 import { useRequiredCurrentGroup } from './useCurrentGroup'
 
 /**
@@ -28,14 +27,15 @@ import { useRequiredCurrentGroup } from './useCurrentGroup'
  * what you personally see first. It is a page rather than a sidebar section so
  * that the desktop sidebar and the mobile dock can end in the same place.
  *
- * Pin and Unpin live in each row's `⋯` menu, and the arrows that move a pin
- * only appear in Reorder mode (web-shell_final.md, "Module page"), so the list
- * reads as a list until you ask to change it.
+ * Each Module appears once (APP-1262): a pinned one only under Your pins,
+ * where Unpin lives in its row's `⋯` menu and the arrows that move it appear
+ * in Reorder mode (web-shell_final.md, "Module page"); the rest sit in their
+ * groups with a Pin button, and unpinning puts a Module back in its group.
  */
 export function AllModulesPage() {
   const { slug: groupSlug } = useRequiredCurrentGroup()
   const messages = useMessages()
-  const { allModules, marks } = messages.shell
+  const { allModules } = messages.shell
   const { loading } = messages.common.errors
   // This Group's pins, not the reader's everywhere-pins (ADR-0005) — the page
   // is inside a Group and every pin it shows or writes is about that one.
@@ -94,22 +94,50 @@ export function AllModulesPage() {
         ? `[data-pin="${left[Math.min(unpinned.at, left.length - 1)]}"]`
         : `[data-module="${unpinned.id}"]`
     pageRef.current
-      ?.querySelector<HTMLElement>(`${row} [data-row-menu]`)
+      ?.querySelector<HTMLElement>(
+        left.length > 0 ? `${row} [data-row-menu]` : `${row} button`,
+      )
       ?.focus()
   }, [unpinned, loaded, order])
 
-  const write = (next: string[]) => {
+  // Pinning takes the Module's row, and the focus on its Pin button, out of
+  // its group once Convex answers. Focus moves to the Module's new pin.
+  const [pinnedNow, setPinnedNow] = useState<string | null>(null)
+  useEffect(() => {
+    if (!pinnedNow || !order.split(',').includes(pinnedNow)) return
+    setPinnedNow(null)
+    if (document.activeElement !== document.body) return
+    pageRef.current
+      ?.querySelector<HTMLElement>(`[data-pin="${pinnedNow}"] [data-row-menu]`)
+      ?.focus()
+  }, [pinnedNow, order])
+
+  // One change at a time: each is built from the pins Convex last sent, so a
+  // second change before the first lands would overwrite it. Pins, unpins
+  // and moves all go through here.
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const write = (next: string[], onFail?: () => void) => {
     setAnnouncement('')
-    // A refused unpin leaves its row, so there is no focus to move later.
-    void savePins({ groupSlug, moduleIds: next }).catch((error: unknown) => {
-      setUnpinned(null)
-      throw error
-    })
+    setFailed(false)
+    setSaving(true)
+    savePins({ groupSlug, moduleIds: next })
+      .catch(() => {
+        // A refused change leaves its row, so there is no focus to move later.
+        setUnpinned(null)
+        setPinnedNow(null)
+        setFocusNext(null)
+        onFail?.()
+        setFailed(true)
+      })
+      .finally(() => setSaving(false))
   }
 
   const move = (module: ModuleDef, direction: 'up' | 'down') => {
+    if (saving) return
     const next = movePin(ids, module.id, direction)
     const at = next.indexOf(module.id)
+    write(reorderWebPins(stored, next), () => setAnnouncement(''))
     if (direction === 'up' && at === 0) setFocusNext(`${module.id}:down`)
     if (direction === 'down' && at === next.length - 1) {
       setFocusNext(`${module.id}:up`)
@@ -121,20 +149,24 @@ export function AllModulesPage() {
         total: next.length,
       }),
     )
-    savePins({ groupSlug, moduleIds: reorderWebPins(stored,next) }).catch(() => setAnnouncement(''))
   }
 
   const label = (module: ModuleDef) => moduleText(module, messages).label
-  const pinAction = (module: ModuleDef) => {
-    const isOn = ids.includes(module.id)
-    return {
-      id: isOn ? 'unpin' : 'pin',
-      label: isOn ? allModules.unpin : allModules.pin,
-      onSelect: () => {
-        if (isOn) setUnpinned({ id: module.id, at: ids.indexOf(module.id) })
-        write(togglePin(stored, module.id))
-      },
-    }
+  const unpinAction = (module: ModuleDef) => ({
+    id: 'unpin',
+    label: allModules.unpin,
+    onSelect: () => {
+      if (saving) return
+      setUnpinned({ id: module.id, at: ids.indexOf(module.id) })
+      write(togglePin(stored, module.id))
+    },
+  })
+  const pin = (module: ModuleDef) => {
+    if (saving) return
+    // Reorder mode hides the row menus, and focus goes to the new pin's menu.
+    setReorderMode(false)
+    setPinnedNow(module.id)
+    write(togglePin(stored, module.id))
   }
 
   return (
@@ -168,6 +200,11 @@ export function AllModulesPage() {
         <p role="status" aria-live="polite" className="sr-only">
           {announcement}
         </p>
+        {failed ? (
+          <p role="alert" className="m-0 mb-2 text-subhead text-[var(--danger)]">
+            {allModules.saveFailed}
+          </p>
+        ) : null}
         {pinned.length === 0 ? (
           <p className="m-0 rounded-[var(--radius-card)] bg-[var(--surface)] px-4 py-3.5 text-subhead text-[var(--muted)]">
             {loaded ? allModules.nothingPinned : loading}
@@ -184,7 +221,7 @@ export function AllModulesPage() {
                   <span data-pin={module.id}>
                     <RowMenu
                       item={label(module)}
-                      actions={[pinAction(module)]}
+                      actions={[unpinAction(module)]}
                     />
                   </span>
                 }
@@ -193,7 +230,8 @@ export function AllModulesPage() {
                     <>
                       <button
                         type="button"
-                        className={buttonClass.smallRound}
+                        className={`${buttonClass.smallRound} aria-disabled:opacity-40`}
+                        aria-disabled={saving || undefined}
                         disabled={index === 0}
                         data-move={`${module.id}:up`}
                         aria-label={fmt(allModules.moveUp, {
@@ -205,7 +243,8 @@ export function AllModulesPage() {
                       </button>
                       <button
                         type="button"
-                        className={buttonClass.smallRound}
+                        className={`${buttonClass.smallRound} aria-disabled:opacity-40`}
+                        aria-disabled={saving || undefined}
                         disabled={index === pinned.length - 1}
                         data-move={`${module.id}:down`}
                         aria-label={fmt(allModules.moveDown, {
@@ -227,14 +266,20 @@ export function AllModulesPage() {
         ) : null}
       </section>
 
+      {/* Each Module once (APP-1262): a pinned one lives in Your pins only,
+          and the groups below hold the rest, each with its Pin button. */}
       {MODULE_GROUPS.map((group) => {
+        const unpinned = byGroup[group].filter(
+          (module) => onWebNav(module) && !ids.includes(module.id),
+        )
+        if (loaded && unpinned.length === 0) return null
         const heading = messages.modules.groups[group]
         const headingId = `modules-${group}`
         return (
           <section key={group} aria-labelledby={headingId}>
             <SectionLabel id={headingId}>{heading}</SectionLabel>
             <InsetList>
-              {byGroup[group].filter(module => module.status !== 'absent').map((module) => (
+              {unpinned.map((module) => (
                 <InsetRow
                   key={module.id}
                   title={label(module)}
@@ -242,21 +287,23 @@ export function AllModulesPage() {
                   leading={
                     <ModuleTile group={module.group} icon={module.icon} />
                   }
-                  trailing={
-                    module.status === 'placeholder' ? (
-                      <Pill>{marks.soon}</Pill>
-                    ) : ids.includes(module.id) ? (
-                      <span className="text-footnote">{allModules.pinned}</span>
-                    ) : undefined
-                  }
-                  // Until the pins arrive, Pin and Unpin would be guesses.
-                  menu={
+                  // Until the pins arrive, Pin would be a guess.
+                  controls={
                     loaded ? (
                       <span data-module={module.id}>
-                        <RowMenu
-                          item={label(module)}
-                          actions={[pinAction(module)]}
-                        />
+                        <button
+                          type="button"
+                          className={`${buttonClass.small} aria-disabled:opacity-40`}
+                          // aria-disabled, not disabled: the button keeps
+                          // focus while the change is saved.
+                          aria-disabled={saving || undefined}
+                          aria-label={fmt(allModules.pinModule, {
+                            module: label(module),
+                          })}
+                          onClick={() => pin(module)}
+                        >
+                          {allModules.pin}
+                        </button>
                       </span>
                     ) : undefined
                   }

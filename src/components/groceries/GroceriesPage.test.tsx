@@ -196,6 +196,16 @@ describe('the list', () => {
     expect(state.navigated[0].search).toEqual({ list: 'l2' })
   })
 
+  test('offers From a recipe once, whether the list has items or not (APP-1262)', () => {
+    const { unmount } = renderInGroup(<GroceriesPage />)
+    expect(screen.getAllByRole('button', { name: 'From a recipe' })).toHaveLength(1)
+    unmount()
+
+    state.queries['tasks:listByList'] = () => []
+    renderInGroup(<GroceriesPage />)
+    expect(screen.getAllByRole('button', { name: 'From a recipe' })).toHaveLength(1)
+  })
+
   test('a Group without a grocery list is offered one', () => {
     state.queries['taskLists:list'] = []
     renderInGroup(<GroceriesPage />)

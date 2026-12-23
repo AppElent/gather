@@ -23,7 +23,7 @@ import {
   moduleLink,
   ROUTES,
 } from './links'
-import { webPins } from './webPins'
+import { onWebNav, webPins } from './webPins'
 
 /**
  * The strings this file needs to say what it is returning.
@@ -41,8 +41,6 @@ export interface NavItem {
   label: string
   icon: string
   link: AppLink
-  /** Declared but not built yet. */
-  placeholder: boolean
   /** A Module's group, whose tile it wears; none for Home and All. */
   group?: ModuleGroup
 }
@@ -62,7 +60,6 @@ function moduleItem(module: ModuleDef, messages: NavMessages): NavItem {
     label: moduleText(module, messages).label,
     icon: module.icon,
     link: moduleLink(module),
-    placeholder: module.status === 'placeholder',
     group: module.group,
   }
 }
@@ -88,7 +85,6 @@ export function navItems(
       label: messages.shell.nav.home,
       icon: 'Home',
       link: linkTo(HOME),
-      placeholder: false,
     },
     ...webPins(pins).map((module) => moduleItem(module, messages)),
     {
@@ -96,7 +92,6 @@ export function navItems(
       label: messages.shell.nav.all,
       icon: 'Grid2X2',
       link: linkTo(ALL),
-      placeholder: false,
     },
   ]
 }
@@ -182,7 +177,7 @@ export function jumpTargets(messages: NavMessages): JumpTarget[] {
   const nav = messages.shell.nav
   return [
     { id: HOME, label: nav.home, link: linkTo(HOME) },
-    ...WEB_MODULES.map((module) => ({
+    ...WEB_MODULES.filter(onWebNav).map((module) => ({
       id: module.id,
       label: moduleText(module, messages).label,
       link: moduleLink(module),
