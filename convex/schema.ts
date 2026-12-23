@@ -632,8 +632,9 @@ export default defineSchema({
   // A link from each old row to its new one lets a later Undo, whose snapshot
   // still names the old row, find where it lives now, however often it came
   // back in between. Its own tables, because the rows in between are deleted
-  // and their links with them would be. Bookkeeping only: never shown, and
-  // pruned after a week, long after any Undo it could serve.
+  // and their links with them would be. Bookkeeping only: never shown; a
+  // link a week old goes a few at a time as new ones are made, long after
+  // any Undo it could serve.
   plannedDinnerRestores: defineTable({
     groupId: v.id('groups'),
     from: v.id('plannedDinners'),
