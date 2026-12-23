@@ -3,8 +3,8 @@
   "repository": "AppElent/developer-home",
   "scope": "project",
   "ref": "main",
-  "commit": "1d004891a5552d77d20276b9415f9c8055d94205",
-  "manifestHash": "5d5084ea015a3f31c4ba7f051f581c8d12282d52070e44f6935d002a35724d29",
+  "commit": "3ad8f95548703b9a427e2bd647bf43bef293f2e9",
+  "manifestHash": "7bb585026be6ec56ef9f78160ec0a0b5138b3fc538e0b93600c516a2eb1174bf",
   "files": {
     "docs/adr/.template.md": {
       "sha256": "f28b286102fb1a00512455a06896e5da3c47d67a14b0ee6c08fa84258af24adf",
@@ -135,8 +135,8 @@
       "sha256": "2b5fc7ca3a68216d3c63124808e073c093899f5020312349ee9be43246a75b35"
     },
     "docs/standards/baseline.md": {
-      "sha256": "22fb4b34f95824cacd46ebfc1fd20c0b63611cf8d7a976df134de40044b13c37",
-      "version": "3.1.0"
+      "sha256": "741325eeffe9d786cef9f8527206b02a7652883b3cc1d265785adb23f6755430",
+      "version": "3.2.0"
     },
     "docs/standards/baseline/toolkit.md": {
       "sha256": "6ae4d778fa3086cf0c3537f50c60f3ec9c303e364f273b3789feac988c5cee91",
@@ -214,8 +214,8 @@
       "version": "1.0.3"
     },
     "docs/standards/mcp.md": {
-      "sha256": "8de24a6de22f97c3b9adb79a115f08d10de66e23a5218ea39b13a29892320b29",
-      "version": "5.0.0"
+      "sha256": "afda05d01911cdb06c8200b14f97629663b57ee0af6ca6521c61aaad24ccaa6d",
+      "version": "5.1.0"
     },
     "docs/standards/mobile-baseline.md": {
       "sha256": "2db8d0ef89521e6cdfbe98c28a365d2d4f508bfdfcf2c86f296fd497a71b20cd",
@@ -276,7 +276,7 @@
       "version": "2.1.0"
     },
     "docs/standards/verification.md": {
-      "sha256": "195eec17ec57733ec38db53a2df13d1ced81b5e8a23b36964cfa03832ace6b1c",
+      "sha256": "5158d45f24c1df3769a36a6cc92a586b85f85890fd9b51fc482cccb1580b7b44",
       "version": "3.0.0"
     },
     "docs/standards/web-baseline.md": {
@@ -322,7 +322,7 @@
       "sha256": "c333e3050d5e859a80da04a673ef1f9493e2157af15fb820e9eb5ee49bf33147"
     },
     "scripts/check-project.mjs": {
-      "sha256": "7d66b45d4d194ba3b102f35bb0698968eefb31d3e20c506a598c8549c63cf3a3"
+      "sha256": "1e110c869a94df3864303aebdd1a0ede936a34d86ed39cf6f03790d36f5ab60a"
     },
     "scripts/env.mjs": {
       "sha256": "9347b3602296c5d9d31b7fab503e2ef696886f2f3de4c9899d44b459e8add087"
@@ -441,8 +441,8 @@
       "sha256": "8799204e2d6b21697f3639bdfe66e943de0550a56ada4321736c80fb6e7a07f5"
     },
     "docs/standards/mobile-distribution.md": {
-      "sha256": "d2b7ae2a28a68d04bb98d04b97a2212b3ccc53b51789e09aa3943be561f4ce44",
-      "version": "5.1.0"
+      "sha256": "017f945fa42df2ef4b94deece1734cc5046d077a35ae8255becdc80bf90c71e3",
+      "version": "5.2.0"
     },
     "docs/standards/baseline/templates/biome.fragment.json": {
       "sha256": "b9dd169a93273be50cad537983871ab1a066698002887ce803b94b165c096951"
@@ -465,7 +465,7 @@
       "version": "1.1.0"
     },
     "docs/standards/sentry-monitoring/examples/convex-sentry.mjs": {
-      "sha256": "f6cd3d75195ae7fad1083eeb1ab6f347f40ced85d189d6232e4c1c1a2c78648f"
+      "sha256": "816346569fe7e81dcb5a60ad22348f70e4db626ce246d6cc2fbbb034e881d883"
     },
     "scripts/lib/env/routing.mjs": {
       "sha256": "6c8818945acef97af6638089cc79d72342c91df5c361a25a8a3312b9a240a89a"
@@ -494,14 +494,14 @@
       "version": "4.1.0"
     },
     "docs/standards/agent-permissions.md": {
-      "sha256": "922236d714ffdd400672871d74beb5de07ce5e7bf771e7abbf2c229534e41773",
-      "version": "4.2.0"
+      "sha256": "c7b29a4b25a6aef48d29b649694e1a112621dceed7d5eaee2fb3709df2688270",
+      "version": "4.4.0"
     },
     "docs/standards/agent-permissions/irreversible-guard.mjs": {
-      "sha256": "8a4e3f146334dde101c4e3dc4bb1db831249948dae32525556dfbdbb49f604b6"
+      "sha256": "6f80915655a7469cbb23d514e4eb728b43eafc2feb4d592404572b5448db50b7"
     },
     "scripts/lib/project/agent-permissions.mjs": {
-      "sha256": "834f102c96374dbc3fcff1731fc880ef44d7357be2c05d35e34c1995d4592df9"
+      "sha256": "418dbd5c1e2520c08659f63b8971feec57f5f4d80abe14e8629504efb8b831d9"
     },
     "docs/standards/mobile-run.md": {
       "sha256": "8c87a9e3e71c76dee820d5442c129a1727f64bc16112e71ae78b77a43af4ab68",
@@ -527,7 +527,7 @@
       "sha256": "199f109d13479c8eae08aafa6dfc64dd3a009b09da0cec6bafd54529214f3d5c"
     },
     "docs/standards/verification/stop-checks.mjs": {
-      "sha256": "1fb27fe00abf18c54ab495bed8a34b6496ea752f0a73d8125915f15048ed46a3"
+      "sha256": "56def58da7131f7645829a48a5c09d644fd3204b1bee6862bf1962797e80d5fc"
     },
     "scripts/lib/project/stop-checks.mjs": {
       "sha256": "4e4873885048843cf609c9aa052a8dc48842b6c838b2d127c73bb5cbe85ea8e4"
@@ -689,8 +689,8 @@
       "version": "1.0.0"
     },
     "docs/standards/mcp/clerk-cimd.md": {
-      "sha256": "9edafaca03abe92b44e43b150fb57591bb8a2848b24b4788860cb80c90a94c49",
-      "version": "1.0.0"
+      "sha256": "b44f585f4013b2bfa29e4aa34c05f95b0afa49e8adac803ff4ab8f41c5f4ffb6",
+      "version": "1.1.0"
     },
     "docs/standards/mcp/extensions.md": {
       "sha256": "6389f24d5cebd3e5b9a4ce4c77da9539b03e2312f4a9f2c9b95b437c90b8c1f8",
@@ -709,8 +709,8 @@
       "version": "1.0.0"
     },
     "docs/standards/mobile-distribution/builds-tool.md": {
-      "sha256": "676987a85fcee7b069612af1c81176db53646386e6b36cf942cdfb7931ae1c68",
-      "version": "1.0.0"
+      "sha256": "ab161a905e3fb961dde9fd4274999070759fdfdb20726e8e3644ba77ecb9b9bd",
+      "version": "1.1.0"
     },
     "docs/standards/mobile-distribution/ci.md": {
       "sha256": "0d437a0277bb7100162dbeb97346f771ca662f8654d230e8a525c8106e3870c6",
@@ -741,8 +741,8 @@
       "version": "1.0.0"
     },
     "docs/standards/sentry-monitoring/convex.md": {
-      "sha256": "d7ec572680cd352564dcf37cfbe57d3cc2bb8b14d3498320cbe7691bbe4cc305",
-      "version": "1.0.0"
+      "sha256": "5cb940cc02b8841d86a2b49ba351b9124d42cc67a0f1184d8893d36f2b382ed8",
+      "version": "1.1.0"
     },
     "docs/standards/sentry-monitoring/feedback.md": {
       "sha256": "12b41dac2cc5c82f34f48d1d12b7a2154ed8e5c9c2effea9180961113d157f86",
@@ -753,19 +753,31 @@
       "version": "1.0.0"
     },
     "scripts/agent-settings.mjs": {
-      "sha256": "4b815272b29ec859f28fb5f8f626c4155648c18cb0dcbe4ef4bd9c7e3449ca1a"
+      "sha256": "4d11e80513a2e8233c47b0d8f0fc736bd27d72486027fbfdf2ad2b06fd97ca41"
     },
     "scripts/lib/project/source-rules.mjs": {
       "sha256": "130bb9dff4636ca6422fdd0a1262c0e4e18fd209a14534fee81fb2c32ad9d802"
     },
     "scripts/weakened-checks.mjs": {
       "sha256": "aead651ab678dbd1c860223e16baf37f1447b682bd3f34b0a2a155b4b9ae79a1"
+    },
+    "docs/standards/agent-permissions/environment-guards.md": {
+      "sha256": "262df7ebfa55a679a3b44e3854aa8333f630e5b2604773e5c20385b366000395",
+      "version": "1.0.0"
+    },
+    "docs/standards/agent-permissions/merge-gate.md": {
+      "sha256": "511f3e206cb396f3a2d4b0485dbe57a23d0da82e25ca7d68b4ed60cfa9d92b29",
+      "version": "1.1.1"
+    },
+    "docs/standards/review.md": {
+      "sha256": "3adfee4e99b068d07fed799670dfb5d7421abffd455fd2af7c7e9d631c2eb82c",
+      "version": "1.0.0"
     }
   },
   "blocks": {
     "AGENTS.md": "5dd11c522805ab3041f27582a641d667534c3594f06ab023a435219f3894dcea",
     "CLAUDE.md": "05ec656f72dec6d13b6d836753684ba24107ef1a96e0ee4e980a4df1ad8141a5",
-    "CODING_STANDARDS.md": "e06690df747fc2fc886e29452bf3ee464812b7d830c5940279a41b005dac5220",
+    "CODING_STANDARDS.md": "1a4e650113dd8f1e79b4d338bcacc4652c33009007038da8ca6ff9bb9647662b",
     "DESIGN_SYSTEM.md": "31dbf9585857225ca1e3e2123036d938f569d1fb429233452a169c870ebf7a09"
   }
 }
