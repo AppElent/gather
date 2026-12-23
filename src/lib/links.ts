@@ -56,6 +56,8 @@ export const ROUTES = {
   whatsNew: '/settings/whats-new',
   account: '/account',
   groups: '/groups',
+  // Group search, with the filters ⌘K leaves out (APP-1262).
+  search: '/search',
 
   newRecipe: '/recipes/new',
   recipe: '/recipes/$recipeId',

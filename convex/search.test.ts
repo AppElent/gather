@@ -123,6 +123,62 @@ describe('Group search filter fields', () => {
   })
 })
 
+describe('Group search tells a grocery item from a task (APP-1262)', () => {
+  test("carries the task's list kind, and none for a list without one", async () => {
+    const t = testConvex()
+    await t.run(async (ctx) => {
+      const aliceId = await ctx.db.insert('users', {
+        clerkId: alice.subject,
+        name: alice.name,
+        email: alice.email,
+      })
+      const groupId = await seedGroup(ctx, {
+        name: 'Home',
+        slug: 'search-kinds',
+        inviteCode: 'search-kinds',
+      })
+      await seedMember(ctx, groupId, aliceId, 'admin')
+      const groceries = await ctx.db.insert('taskLists', {
+        groupId,
+        name: 'Groceries',
+        provider: 'local',
+        kind: 'groceries',
+        order: 0,
+      })
+      const old = await ctx.db.insert('taskLists', {
+        groupId,
+        name: 'Old',
+        provider: 'local',
+        order: 1,
+      })
+      for (const [listId, title] of [
+        [groceries, 'Oat milk'],
+        [old, 'Milk the goat'],
+      ] as const)
+        await ctx.db.insert('tasks', {
+          listId,
+          title,
+          done: false,
+          order: 0,
+          createdBy: aliceId,
+        })
+    })
+
+    const results = await t.withIdentity(alice).query(api.search.group, {
+      groupSlug: 'search-kinds',
+      query: 'milk',
+      accepts: ['task'],
+    })
+
+    expect(results.find((r) => r.title === 'Oat milk')?.listKind).toBe(
+      'groceries',
+    )
+    expect(results.find((r) => r.title === 'Milk the goat')).not.toHaveProperty(
+      'listKind',
+    )
+  })
+})
+
 describe('Group search for loyalty cards', () => {
   const bob = {
     subject: 'search_bob',

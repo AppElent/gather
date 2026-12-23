@@ -29,6 +29,7 @@ import { Route as AppMealPlannerRouteImport } from './routes/_app/meal-planner'
 import { Route as AppPantryRouteImport } from './routes/_app/pantry'
 import { Route as AppRecurringCostsRouteImport } from './routes/_app/recurring-costs'
 import { Route as AppSavingsGoalsRouteImport } from './routes/_app/savings-goals'
+import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppTasksRouteImport } from './routes/_app/tasks'
 import { Route as AppBabyIndexRouteImport } from './routes/_app/baby/index'
 import { Route as AppBabyNewRouteImport } from './routes/_app/baby/new'
@@ -186,6 +187,11 @@ const AppRecurringCostsRoute = AppRecurringCostsRouteImport.update({
 const AppSavingsGoalsRoute = AppSavingsGoalsRouteImport.update({
   id: '/savings-goals',
   path: '/savings-goals',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSearchRoute = AppSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTasksRoute = AppTasksRouteImport.update({
@@ -509,6 +515,7 @@ export interface FileRoutesByFullPath {
   '/pantry': typeof AppPantryRoute
   '/recurring-costs': typeof AppRecurringCostsRoute
   '/savings-goals': typeof AppSavingsGoalsRoute
+  '/search': typeof AppSearchRoute
   '/tasks': typeof AppTasksRouteWithChildren
   '/baby/new': typeof AppBabyNewRoute
   '/baby/settings': typeof AppBabySettingsRoute
@@ -587,6 +594,7 @@ export interface FileRoutesByTo {
   '/pantry': typeof AppPantryRoute
   '/recurring-costs': typeof AppRecurringCostsRoute
   '/savings-goals': typeof AppSavingsGoalsRoute
+  '/search': typeof AppSearchRoute
   '/': typeof AppIndexRoute
   '/baby/new': typeof AppBabyNewRoute
   '/baby/settings': typeof AppBabySettingsRoute
@@ -668,6 +676,7 @@ export interface FileRoutesById {
   '/_app/pantry': typeof AppPantryRoute
   '/_app/recurring-costs': typeof AppRecurringCostsRoute
   '/_app/savings-goals': typeof AppSavingsGoalsRoute
+  '/_app/search': typeof AppSearchRoute
   '/_app/tasks': typeof AppTasksRouteWithChildren
   '/_app/': typeof AppIndexRoute
   '/_app/baby/new': typeof AppBabyNewRoute
@@ -751,6 +760,7 @@ export interface FileRouteTypes {
     | '/pantry'
     | '/recurring-costs'
     | '/savings-goals'
+    | '/search'
     | '/tasks'
     | '/baby/new'
     | '/baby/settings'
@@ -829,6 +839,7 @@ export interface FileRouteTypes {
     | '/pantry'
     | '/recurring-costs'
     | '/savings-goals'
+    | '/search'
     | '/'
     | '/baby/new'
     | '/baby/settings'
@@ -909,6 +920,7 @@ export interface FileRouteTypes {
     | '/_app/pantry'
     | '/_app/recurring-costs'
     | '/_app/savings-goals'
+    | '/_app/search'
     | '/_app/tasks'
     | '/_app/'
     | '/_app/baby/new'
@@ -1123,6 +1135,13 @@ declare module '@tanstack/react-router' {
       path: '/savings-goals'
       fullPath: '/savings-goals'
       preLoaderRoute: typeof AppSavingsGoalsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/search': {
+      id: '/_app/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof AppSearchRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/tasks': {
@@ -1590,6 +1609,7 @@ interface AppRouteChildren {
   AppPantryRoute: typeof AppPantryRoute
   AppRecurringCostsRoute: typeof AppRecurringCostsRoute
   AppSavingsGoalsRoute: typeof AppSavingsGoalsRoute
+  AppSearchRoute: typeof AppSearchRoute
   AppTasksRoute: typeof AppTasksRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
   AppBabyNewRoute: typeof AppBabyNewRoute
@@ -1654,6 +1674,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppPantryRoute: AppPantryRoute,
   AppRecurringCostsRoute: AppRecurringCostsRoute,
   AppSavingsGoalsRoute: AppSavingsGoalsRoute,
+  AppSearchRoute: AppSearchRoute,
   AppTasksRoute: AppTasksRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
   AppBabyNewRoute: AppBabyNewRoute,

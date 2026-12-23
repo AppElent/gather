@@ -91,6 +91,11 @@ const resultValidator = v.object({
   tags: v.array(v.string()),
   excerpt: v.string(),
   listName: v.optional(v.string()),
+  /**
+   * A task's list kind, so the web opens a grocery item at its Groceries
+   * address (APP-1262). Older phone builds ignore it.
+   */
+  listKind: v.optional(v.string()),
   dueDate: v.optional(v.string()),
   dueTime: v.optional(v.string()), // HH:MM (APP-1259)
   kind: v.optional(v.string()),
@@ -436,6 +441,7 @@ export const group = query({
               tags: [],
               excerpt: '',
               listName: list.name,
+              ...(list.kind ? { listKind: list.kind } : {}),
               dueDate: task.dueDate,
               ...(task.dueTime ? { dueTime: task.dueTime } : {}),
               done: task.done,

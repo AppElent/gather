@@ -312,11 +312,14 @@ export const FEATURES = defineFeatures([
   {
     id: 'search',
     kind: 'product',
-    status: 'exclusive',
-    platforms: ['mobile'],
-    reason: `The Search tab is a phone destination (ADR-0018) for finding something mid-day (${ADR}).`,
-    // A Module's search button pushes the same screen inside All (APP-613).
-    routes: { mobile: ['(app)/(tabs)/search/**', '(app)/(tabs)/all/search'] },
+    status: 'parity',
+    platforms: ['web', 'mobile'],
+    // The phone's Search tab (ADR-0018); on the web, ⌘K and `/search` (ADR-0056).
+    routes: {
+      web: ['_app/search'],
+      // A Module's search button pushes the same screen inside All (APP-613).
+      mobile: ['(app)/(tabs)/search/**', '(app)/(tabs)/all/search'],
+    },
   },
   {
     id: 'quick-add',

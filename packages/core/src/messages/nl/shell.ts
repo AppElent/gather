@@ -41,6 +41,49 @@ export const shell = {
 
   palette: {
     placeholder: 'Ga naar…',
+    searchPlaceholder: 'Zoek of ga naar…',
+    results: 'Resultaten',
+    pages: "Pagina's",
+    add: 'Toevoegen',
+    searching: 'Zoeken…',
+    noResults: 'Geen resultaten in deze groep.',
+    seeAll: 'Alle resultaten bekijken',
+    count: { one: '{count} item', other: '{count} items' },
+  },
+
+  search: {
+    title: 'Zoeken',
+    placeholder: 'Zoek in deze groep',
+    label: 'Zoek in deze groep',
+    hint: 'Typ minstens twee letters.',
+    noResults: 'Niets gevonden.',
+    noFilteredResults: 'Niets gevonden met deze filters.',
+    clearFilters: 'Filters wissen',
+    count: { one: '{count} resultaat', other: '{count} resultaten' },
+    linkedNotSearched: 'Taken op Todoist- en Notion-lijsten worden niet doorzocht.',
+    filters: {
+      module: 'Module',
+      allModules: 'Alle modules',
+      who: 'Wie',
+      anyone: 'Iedereen',
+      when: 'Wanneer',
+      anytime: 'Altijd',
+      whenValues: {
+        today: 'Vandaag',
+        week: 'Deze week',
+        month: 'Deze maand',
+        earlier: 'Eerder',
+      },
+    },
+    types: {
+      recipe: 'Recept',
+      task: 'Taak',
+      grocery: 'Boodschap',
+      note: 'Notitie',
+      tasting: 'Proeverij',
+      calendarEvent: 'Afspraak',
+      loyaltyCard: 'Klantkaart',
+    },
   },
 
   groupSwitcher: {
