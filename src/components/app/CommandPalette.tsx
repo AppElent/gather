@@ -172,6 +172,8 @@ export function CommandPalette({
   }
 
   const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // An IME uses Enter and the arrows to compose and pick characters.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       if (options.length === 0) return

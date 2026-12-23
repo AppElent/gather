@@ -122,6 +122,15 @@ describe('CommandPalette', () => {
     })
   })
 
+  test('leaves Enter and the arrows to an IME while it composes', () => {
+    const field = open()
+    type(field, 'soup')
+    fireEvent.keyDown(field, { key: 'ArrowDown', isComposing: true })
+    expect(field.getAttribute('aria-activedescendant')).toMatch(/result-recipe-r1/)
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
   test('See all results carries the query to /search', () => {
     const field = open()
     type(field, ' soup ')
