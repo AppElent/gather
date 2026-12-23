@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when changing web, phone or TV error reporting, the privacy scrubber, source-map upload, or the Sentry variables.
-version: 1.3.0
+version: 1.4.0
 ---
 
 # Sentry (web, phone and TV)
@@ -119,8 +119,16 @@ value as `VITE_SENTRY_DSN`) and `CONVEX_DEPLOYMENT`, which the script uses when 
 ### Production
 
 Since 30 Nov 2026 the deployment reports its own failed crons and scheduled
-jobs (APP-1032); the incident inbox on Eric's Mac that forwarded production
-failures is off. `convex/jobFailures.ts` runs every cron's target through
+jobs (APP-1032). The incident inbox on Eric's Mac (developer-home
+`services/incident-inbox`) also tails production `convex logs` with the
+toolkit forwarder's rules, the same `executionErrorEvent` as
+`scripts/convex-sentry.mjs`, and sends other failed executions under
+`app=gather-convex`. It leaves out a `ConvexError` a client received (any
+caller but `Scheduler` and `Cron`), for the same reason the clients do: it is
+a refusal the function meant to send, such as the `groups:not-signed-in`
+every mounted query answers while the phone restores a dropped session
+(APP-2100). A `ConvexError` in a scheduled job or cron, and every other
+throw, is still sent with its `func` tag. `convex/jobFailures.ts` runs every cron's target through
 `jobFailures.runCron`, which makes each run a scheduled job. Its hourly
 `report` cron reads the jobs created since its last run from
 `_scheduled_functions` and watches each one that has not succeeded
@@ -153,13 +161,13 @@ Maintainer's hourly incident check files new Sentry issues in Linear.
   client-side stack. It is sent under the client's own tag (`gather-web`,
   `gather-mobile`), never `gather-convex`. An expected `ConvexError` (a refusal)
   is left out, and so is an action the client rejects because its connection
-  dropped. The SDK marks the error as captured, so an error boundary or
+  dropped. The server-side forwarder leaves the same refusals out (above). The SDK marks the error as captured, so an error boundary or
   the unhandled-rejection handler does not send it again with its message.
   A `useQuery` failure throws into render and is reported as any render
   error is; the scrubber withholds its `[CONVEX …]` message text.
 
-Do not run `pnpm sentry:convex` against production: Sentry would get each
-scheduled failure twice.
+Do not run `pnpm sentry:convex` against production: the incident inbox already reads it, and Sentry would get each
+failure twice.
 
 ## Local reporting is off
 
