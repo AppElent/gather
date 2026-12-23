@@ -45,43 +45,12 @@ export function OpenEvenings({
     >
       <View style={[styles.row, bare && styles.wrap]}>
         {bare ? null : <EmptyThumb />}
-        <View style={styles.text}>
-          <Text
-            accessibilityRole="header"
-            style={[styles.title, { color: tokens.ink }]}
-          >
-            {plural(locale, dates.length, words.openEvenings)}
-          </Text>
-          <View style={styles.chips}>
-            {dates.map((date, index) => (
-              <Pressable
-                key={date}
-                testID={`meal-open-${date}`}
-                accessibilityRole="button"
-                accessibilityLabel={fmt(words.showDay, {
-                  day: `${names[index]} ${shortDate(date, locale)}`,
-                })}
-                hitSlop={slop}
-                onPress={() => {
-                  haptics.selectionChanged()
-                  onShow(date)
-                }}
-                style={({ pressed }) => [
-                  styles.chip,
-                  { backgroundColor: tokens.surface2 },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Text
-                  maxFontSizeMultiplier={2}
-                  style={[styles.chipLabel, { color: tokens.ink }]}
-                >
-                  {`${t.mealPreferences.dayShort[weekdayIndex(date)]} ${Number(date.slice(8))}`}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
+        <Text
+          accessibilityRole="header"
+          style={[styles.title, { color: tokens.ink }]}
+        >
+          {plural(locale, dates.length, words.openEvenings)}
+        </Text>
         <Pressable
           testID="meal-plan-these"
           accessibilityRole="button"
@@ -104,6 +73,35 @@ export function OpenEvenings({
           </Text>
         </Pressable>
       </View>
+      <View style={styles.chips}>
+        {dates.map((date, index) => (
+          <Pressable
+            key={date}
+            testID={`meal-open-${date}`}
+            accessibilityRole="button"
+            accessibilityLabel={fmt(words.showDay, {
+              day: `${names[index]} ${shortDate(date, locale)}`,
+            })}
+            hitSlop={slop}
+            onPress={() => {
+              haptics.selectionChanged()
+              onShow(date)
+            }}
+            style={({ pressed }) => [
+              styles.chip,
+              { backgroundColor: tokens.surface2 },
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text
+              maxFontSizeMultiplier={2}
+              style={[styles.chipLabel, { color: tokens.ink }]}
+            >
+              {`${t.mealPreferences.dayShort[weekdayIndex(date)]} ${Number(date.slice(8))}`}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
     </View>
   )
 }
@@ -116,11 +114,11 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     paddingHorizontal: SPACE[4],
     paddingVertical: SPACE[3],
+    gap: SPACE[3],
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE[3] },
   wrap: { flexWrap: 'wrap' },
-  text: { flex: 1, minWidth: 140, gap: SPACE[2] },
-  title: { ...TYPE.bodyStrong },
+  title: { ...TYPE.bodyStrong, flex: 1, minWidth: 120 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE[2] },
   chip: {
     minHeight: CHIP,
