@@ -28,7 +28,6 @@ import {
   groceryMealShareValidator,
   groceryUnitValidator,
 } from './groceryFields'
-import { isVisibleToGroups } from './groupAccess'
 
 /** At most this many items are offered, or taken off at once. */
 export const MEAL_GROCERIES_MAX = 100
@@ -443,42 +442,22 @@ export async function linkUndoneDish(
 /**
  * The dish a share of `dish` names after the dish changes Undo made to its
  * own row (`linkUndoneDish`) since `since`, in the order they were made: a
- * change before the share was written did not reach it. With no such time
- * known (an item that was off the grocery lists for a while), a change
- * applies only while the dish it left is still one the Group cannot see: a
- * share of that dish written since could only come after it came back.
+ * change before the share was written did not reach it. With no time known
+ * nothing changes: a share of that dish could be older or newer than any of
+ * them.
  */
-async function dishAfterUndos(
-  ctx: QueryCtx,
-  group: Doc<'groups'>,
+function dishAfterUndos(
   links: readonly Doc<'plannedDinnerRestores'>[],
   dish: string | undefined,
   since: number | undefined,
 ) {
+  if (since === undefined) return dish
   let now = dish
   const own = links
-    .filter((link) => link.to === link.from && (since === undefined || link._creationTime > since))
+    .filter((link) => link.to === link.from && link._creationTime > since)
     .sort((a, b) => a._creationTime - b._creationTime)
-  for (const link of own) {
-    if (link.fromDish === undefined || now !== link.fromDish) continue
-    if (since === undefined && (await dishVisible(ctx, group, link.fromDish))) continue
-    now = link.toDish
-  }
+  for (const link of own) if (link.fromDish !== undefined && now === link.fromDish) now = link.toDish
   return now
-}
-
-/** Whether the Group can plan `dish` (`mealDish`) now: a Recipe it sees, or a quick meal of its own. */
-async function dishVisible(ctx: QueryCtx, group: Doc<'groups'>, dish: string) {
-  const [kind, id] = dish.split(':')
-  if (kind === 'recipe') {
-    const recipe = await ctx.db.get(id as Id<'recipes'>)
-    return recipe !== null && isVisibleToGroups(recipe, [group._id])
-  }
-  if (kind === 'entry') {
-    const entry = await ctx.db.get(id as Id<'mealEntries'>)
-    return entry !== null && entry.groupId === group._id
-  }
-  return true
 }
 
 async function pruneLinks(
@@ -742,7 +721,11 @@ async function currentShare(
       .query('plannedDinnerRestores')
       .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', id))
       .collect(),
-  /** When the share was as it names it: an Undo's snapshot's time; unknown for an item off the lists. */
+  /**
+   * When the share was as it names it: an Undo's snapshot's time. Unknown
+   * for an item off the grocery lists, whose row's dish changes in place
+   * then do not reach it.
+   */
   since?: number,
 ): Promise<GroceryMealShare | null> {
   /** `since`: when the share was as it names it, for its row's dish changes. */
@@ -768,7 +751,7 @@ async function currentShare(
     if (meal && step.dish === mealDish(meal)) return as(step)
     const all = await linksFrom(step.mealId as Id<'plannedDinners'>)
     // A dish Undo gave the row in place, after the share was written (APP-2027).
-    step.dish = await dishAfterUndos(ctx, group, all, step.dish, step.since)
+    step.dish = dishAfterUndos(all, step.dish, step.since)
     if (meal) return as(step)
     const links = all.filter((link) => link.to !== link.from)
     if (links.length === 0 && step.at >= last.at) last = step
@@ -850,24 +833,29 @@ export async function goneMealLine(
   dish: string | undefined,
 ) {
   const line: Array<{ mealId: Id<'plannedDinners'>; dish?: string }> = []
-  const queue = [{ mealId: from, dish }]
+  // `since`: when a row was put back. `from`'s dish is the one it held as it
+  // went; a later row's dish changes in place since it came back count too
+  // (APP-2027).
+  const queue: Array<{ mealId: Id<'plannedDinners'>; dish?: string; since?: number }> = [
+    { mealId: from, dish },
+  ]
   const seen = new Set<string>()
   while (queue.length > 0 && seen.size < RESTORE_HOPS) {
     const at = queue.shift()!
     if (seen.has(at.mealId)) continue
     seen.add(at.mealId)
     if (await ctx.db.get(at.mealId)) continue
-    line.push(at)
-    const links = await ctx.db
+    const all = await ctx.db
       .query('plannedDinnerRestores')
       .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', at.mealId))
       .collect()
-    // A row's dish changes in place (APP-2027) came before it went: the dish
-    // it held then is the one named here already.
-    for (const link of links.filter((each) => each.to !== each.from))
+    const held = dishAfterUndos(all, at.dish, at.since)
+    line.push({ mealId: at.mealId, dish: held })
+    for (const link of all.filter((each) => each.to !== each.from))
       queue.push({
         mealId: link.to,
-        dish: link.fromDish !== undefined && at.dish === link.fromDish ? link.toDish : at.dish,
+        dish: link.fromDish !== undefined && held === link.fromDish ? link.toDish : held,
+        since: link._creationTime,
       })
   }
   return line
