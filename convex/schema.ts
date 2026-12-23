@@ -635,6 +635,73 @@ export default defineSchema({
     .index('by_group', ['groupId'])
     .index('by_group_date', ['groupId', 'date']),
 
+  // Undo's provenance (APP-2025): Undo of taking a planned meal off puts it
+  // back as a new row, and a grocery item an Undo puts back is a new row too.
+  // A link from each old row to its new one lets a later Undo, whose snapshot
+  // still names the old row, find where it lives now, however often it came
+  // back in between. Its own tables, because the rows in between are deleted
+  // and their links with them would be. Bookkeeping only: never shown. A
+  // dinner's links stay while the Group does: an item off the grocery lists
+  // for weeks still finds its dinners when it comes back. An item's links go
+  // a week on, a few at a time as new ones are made, long after any Undo
+  // they could serve.
+  plannedDinnerRestores: defineTable({
+    groupId: v.id('groups'),
+    from: v.id('plannedDinners'),
+    to: v.id('plannedDinners'),
+    /** The dish `from` held, and the one `to` holds: shares of that dish take the new one. */
+    fromDish: v.optional(v.string()),
+    toDish: v.string(),
+  })
+    .index('by_group', ['groupId'])
+    .index('by_group_from', ['groupId', 'from']),
+  groceryRestores: defineTable({
+    groupId: v.id('groups'),
+    from: v.id('tasks'),
+    to: v.id('tasks'),
+    /**
+     * The aisle and note the put-back gave `to`, while `to` is the row it
+     * made: a later Undo of `from` may bring the row's last ones while the
+     * person left these as they were.
+     */
+    made: v.optional(
+      v.object({
+        category: v.optional(groceryAisleValidator),
+        notes: v.optional(v.string()),
+        /** When the row they came from had each set: its Undo's `aisleAt` and `noteAt`. */
+        aisleAt: v.optional(v.number()),
+        noteAt: v.optional(v.number()),
+      }),
+    ),
+  })
+    .index('by_group', ['groupId'])
+    .index('by_group_from', ['groupId', 'from'])
+    .index('by_group_to', ['groupId', 'to']),
+  // One Undo of taking groceries off with a meal, not yet used: what
+  // `takeOff` took names it, and putting it back uses it up, so a snapshot
+  // puts back once however often it is sent. Editing the item by hand uses
+  // it up too: it is the person's now.
+  groceryUndos: defineTable({
+    groupId: v.id('groups'),
+    /** The item it took from, and the list it was on: an item is the list's. */
+    taskId: v.id('tasks'),
+    listId: v.id('taskLists'),
+    /**
+     * When the item's aisle, and its note, were set, as near as is known: on
+     * a put-back that still has the one it was given, that one's time; absent,
+     * this Undo's own. Of two Undos of one item, the later one's is its latest.
+     */
+    aisleAt: v.optional(v.number()),
+    noteAt: v.optional(v.number()),
+    /**
+     * Rows the person edited by hand while this Undo landed on another row:
+     * theirs, so it never lands on them, also once they are unchecked.
+     */
+    passOver: v.optional(v.array(v.id('tasks'))),
+  })
+    .index('by_group', ['groupId'])
+    .index('by_task', ['taskId']),
+
   // How one Group eats ("Eetvoorkeuren", APP-318): one row per Group, made on
   // its first change. Every preference is optional and absent means the
   // default, which `resolveMealPreferences` (@gather/core/meal-preferences)

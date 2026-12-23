@@ -162,6 +162,10 @@ const EXPORT_TABLES: { [T in TableNames]: ExportTreatment<T> } = {
   recipeShares: { exclude: 'bookkeeping' },
   mealEntries: { scope: 'group', index: 'by_group' },
   plannedDinners: { scope: 'group', index: 'by_group' },
+  // Which row an Undo put back for which (APP-2025): no household content.
+  plannedDinnerRestores: { exclude: 'bookkeeping' },
+  groceryRestores: { exclude: 'bookkeeping' },
+  groceryUndos: { exclude: 'bookkeeping' },
   mealPreferences: { scope: 'group', index: 'by_group' },
   // Plan mijn week's open proposal (APP-319): Group content for a day.
   mealPlanDrafts: { scope: 'group', index: 'by_group' },

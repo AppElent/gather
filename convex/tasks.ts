@@ -53,6 +53,7 @@ import {
   requireInGroup,
 } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
+import { currentSharesOf, forgetGroceryUndos, retireSwappedShares } from './lib/mealGroceries'
 import {
   completeSubtasks,
   deleteSubtasks,
@@ -870,12 +871,15 @@ export async function changeTask(
   // An item the person renamed or gave another amount is theirs now: taking
   // a planned meal off leaves it (APP-1990).
   // An undo of "more" (`expectedAmount`) only puts back what it was.
-  const edited =
-    task.mealShares !== undefined &&
+  const changedByHand =
     !expectedAmount &&
     ((title !== undefined && title !== task.title) ||
       (quantity !== undefined && (quantity ?? undefined) !== task.quantity) ||
       (unit !== undefined && (unit ?? undefined) !== task.unit))
+  const edited = task.mealShares !== undefined && changedByHand
+  // No Undo of a meal's prompt puts anything back on it either (APP-2025),
+  // also when the prompt left only the person's own amount on it.
+  if (changedByHand) await forgetGroceryUndos(ctx, group._id, taskId, task.listId)
   await ctx.db.patch(taskId, {
     ...(edited ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined } : {}),
     ...(category !== undefined ? { category } : {}),
@@ -1184,6 +1188,10 @@ export const remove = mutation({
     await deleteSubtasks(ctx, task._id)
     await cancelSend(ctx, task)
     await purgeCompletionsOfTask(ctx, args.taskId)
+    // Deleted by hand, it stays gone: no Undo of a meal's prompt brings it
+    // back (APP-2025).
+    const list = await ctx.db.get(task.listId)
+    if (list) await forgetGroceryUndos(ctx, list.groupId, task._id, task.listId)
     await ctx.db.delete(args.taskId)
   },
 })
@@ -1369,7 +1377,11 @@ export const moveToList = mutation({
             await recentListItems(ctx, args.listId),
           )
         : null
+    // Onto a grocery list, its meals' shares name them as they are now: an
+    // Undo that ran while it was elsewhere did not reach it (APP-2025).
+    const shares = onGroceryList ? await currentSharesOf(ctx, group, task) : null
     await ctx.db.patch(task._id, {
+      ...(shares ?? {}),
       listId: args.listId,
       order: await endOfList(ctx, args.listId),
       category: keptAisle ?? grocery?.aisle,
@@ -1383,6 +1395,8 @@ export const moveToList = mutation({
       // A subtask moved on its own leaves its parent behind (APP-304).
       parentTaskId: undefined,
     })
+    if (onGroceryList)
+      await retireSwappedShares(ctx, group, [{ mealShares: shares ? shares.mealShares : task.mealShares }])
     if (grocery) await askAiOnce(ctx, group._id, grocery, task._id)
     // A parent takes its subtasks along, in their order, behind it. Onto a
     // grocery list, which has no subtasks, they stay behind as tasks of

@@ -17,6 +17,8 @@ import {
   itemState,
   MEAL_GROCERIES_MAX,
   mealGroceries,
+  newGroceryUndo,
+  pruneGroceryUndos,
   putBackGroceries,
   type removalOf,
   type Taken,
@@ -158,6 +160,8 @@ export const takeOff = mutation({
         await ctx.db.delete(task._id)
         taken.push({
           kind: 'removed',
+          undoId: await newGroceryUndo(ctx, group, task),
+          taskId: task._id,
           listId: task.listId,
           title: task.title,
           order: task.order,
@@ -183,21 +187,27 @@ export const takeOff = mutation({
       const after = { ...task, ...patch }
       taken.push({
         kind: 'reduced',
+        undoId: await newGroceryUndo(ctx, group, task),
         taskId: task._id,
         after: { title: task.title, ...itemState(after) },
         before: itemState(task),
+        listId: task.listId,
+        order: task.order,
+        ...(task.category !== undefined ? { category: task.category } : {}),
       })
       reduced++
     }
+    if (taken.length > 0) await pruneGroceryUndos(ctx, group)
     return { removed, reduced, skipped: args.items.length - removed - reduced, taken }
   },
 })
 
 /**
- * Undo for `takeOff` (APP-2023): an item it took off comes back on its list,
- * and one it made smaller gets its amount and meals back while it still has
- * the amount `takeOff` left. Lists that are no longer the Group's grocery
- * lists, and items changed since, are left alone. Answers how many came back.
+ * Undo for `takeOff` (APP-2023): the meals it took off an item, and the
+ * amount that went with them, are added back, in any order with other Undos
+ * (APP-2025); an item it took off comes back on its list. Lists that are no
+ * longer the Group's grocery lists, and items checked or renamed since, are
+ * left alone. Answers how many came back.
  * Only for the app's Undo, so connected apps are refused (ADR-0046).
  */
 export const putBack = mutation({

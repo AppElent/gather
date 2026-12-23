@@ -729,6 +729,36 @@ const GROUP_CONTENT: {
         .withIndex('by_group', (q) => q.eq('groupId', groupId)),
     ),
 
+  plannedDinnerRestores: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'plannedDinnerRestores',
+      ctx.db
+        .query('plannedDinnerRestores')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
+  groceryRestores: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'groceryRestores',
+      ctx.db
+        .query('groceryRestores')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
+  groceryUndos: (ctx, groupId, page) =>
+    drain(
+      ctx,
+      page,
+      'groceryUndos',
+      ctx.db
+        .query('groceryUndos')
+        .withIndex('by_group', (q) => q.eq('groupId', groupId)),
+    ),
+
   mealPreferences: (ctx, groupId, page) =>
     drain(
       ctx,
