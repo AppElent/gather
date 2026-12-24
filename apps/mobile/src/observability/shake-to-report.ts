@@ -73,29 +73,30 @@ export function holdShakeToReport(): () => void {
   }
 }
 
-/** Holds begun by a touch, each with the time of the touch that began it. */
-const touchHolds = new Map<() => void, number>()
+const touchHolds = new Set<() => void>()
 
 /**
- * Pauses shake-to-report from a touch that may open a native menu until the
- * next touch anywhere in the app (APP-456). On iOS a SwiftUI menu says neither
- * that it opened nor that it closed, but while it is open it takes every touch,
- * so the app's next touch means it is gone. `touchedAt` is the touch's
- * `nativeEvent.timestamp`; release is idempotent.
+ * Pauses shake-to-report until the returned release runs or the app sees its
+ * next touch, whichever is first (APP-456). For a presentation that may not
+ * say when it closed (a SwiftUI menu says neither that it opened nor that it
+ * closed; a share whose follow-up dialog is cancelled never answers): while it
+ * is up it takes every touch, so the app's next touch means it is gone. A hold
+ * begun while a touch is dispatched outlives that touch: the root view's
+ * capture handler has already run for it. Release is idempotent.
  */
-export function holdUntilNextTouch(touchedAt: number): () => void {
+export function holdUntilNextTouch(): () => void {
   const release = holdShakeToReport()
   const end = () => {
     touchHolds.delete(end)
     release()
   }
-  touchHolds.set(end, touchedAt)
+  touchHolds.add(end)
   return end
 }
 
-/** Ends the holds an earlier touch began. The root view calls it on every touch. */
-export function releaseTouchHolds(touchedAt: number) {
-  for (const [end, at] of touchHolds) if (at < touchedAt) end()
+/** Ends every touch hold. The root view calls it as each touch starts. */
+export function releaseTouchHolds() {
+  for (const end of [...touchHolds]) end()
 }
 
 /** Pauses shake-to-report while `active` is true, for a visible sheet or modal. */

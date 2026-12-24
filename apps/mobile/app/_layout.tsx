@@ -144,9 +144,7 @@ function RootLayout() {
                   <GestureHandlerRootView
                     style={styles.root}
                     // Any touch means an open native menu is gone (APP-456).
-                    onTouchStartCapture={(event) =>
-                      releaseTouchHolds(event.nativeEvent.timestamp)
-                    }
+                    onTouchStartCapture={releaseTouchHolds}
                   >
                     <BottomSheetModalProvider>
                       <NativeChrome>

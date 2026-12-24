@@ -149,9 +149,7 @@
         "!apps/mobile/src/convex/queries.ts",
         "!apps/mobile/src/auth/useViewer.ts",
         "!apps/mobile/src/convex/api.ts",
-        "!apps/mobile/src/observability/native-presentation.ts",
-        "!apps/mobile/src/ui/menu.tsx",
-        "!apps/mobile/src/observability/presented.ts"
+        "!apps/mobile/src/observability/native-presentation.ts"
       ],
       "linter": {
         "enabled": true,

@@ -192,29 +192,23 @@ it('ignores a second release of the same hold', () => {
   expect(listening()).toHaveBeenCalledTimes(2)
 })
 
-it('holds from a touch that may open a menu until a later touch anywhere (APP-456)', () => {
+it('holds until the next touch anywhere in the app (APP-456)', () => {
   startShakeToReport(Sentry)
-  holdUntilNextTouch(100)
+  holdUntilNextTouch()
   expect(paused()).toHaveBeenCalledTimes(1)
-
-  // The same touch reaching the root does not end it.
-  releaseTouchHolds(100)
-  settle()
-  expect(listening()).toHaveBeenCalledTimes(1)
-
-  releaseTouchHolds(250)
+  releaseTouchHolds()
   settle()
   expect(listening()).toHaveBeenCalledTimes(2)
 })
 
-it('ends a touch hold early when the menu runs an action', () => {
+it('ends a touch hold early when its release runs', () => {
   startShakeToReport(Sentry)
-  const release = holdUntilNextTouch(100)
+  const release = holdUntilNextTouch()
   release()
   settle()
   expect(listening()).toHaveBeenCalledTimes(2)
   // A later touch has nothing left to release.
-  releaseTouchHolds(200)
+  releaseTouchHolds()
   settle()
   expect(listening()).toHaveBeenCalledTimes(2)
 })
