@@ -53,7 +53,14 @@ import {
   requireInGroup,
 } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
-import { currentSharesOf, forgetGroceryUndos, retireSwappedShares } from './lib/mealGroceries'
+import {
+  currentSharesOf,
+  forgetGroceryUndos,
+  leaveBoundary,
+  leaveOf,
+  leftGroceriesOf,
+  retireSwappedShares,
+} from './lib/mealGroceries'
 import {
   completeSubtasks,
   deleteSubtasks,
@@ -881,7 +888,9 @@ export async function changeTask(
   // also when the prompt left only the person's own amount on it.
   if (changedByHand) await forgetGroceryUndos(ctx, group._id, taskId, task.listId)
   await ctx.db.patch(taskId, {
-    ...(edited ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined } : {}),
+    ...(edited
+      ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined, leftGroceries: undefined }
+      : {}),
     ...(category !== undefined ? { category } : {}),
     ...(quantity !== undefined ? { quantity: quantity ?? undefined } : {}),
     ...(unit !== undefined ? { unit: unit ?? undefined } : {}),
@@ -1379,9 +1388,26 @@ export const moveToList = mutation({
         : null
     // Onto a grocery list, its meals' shares name them as they are now: an
     // Undo that ran while it was elsewhere did not reach it (APP-2025).
-    const shares = onGroceryList ? await currentSharesOf(ctx, group, task) : null
+    // A dish Undo gave them in place since it left the lists reaches them
+    // too (APP-2045).
+    const shares = onGroceryList
+      ? await currentSharesOf(ctx, group, task, undefined, leftGroceriesOf(group, task, from))
+      : null
+    // Off the grocery lists, it keeps when it left them (APP-2045), and so
+    // do its subtasks: the Group's newest dinner link then, read once.
+    let boundary: Promise<number> | undefined
+    const once = () => {
+      boundary ??= leaveBoundary(ctx, group)
+      return boundary
+    }
+    const to = list
     await ctx.db.patch(task._id, {
       ...(shares ?? {}),
+      ...(onGroceryList
+        ? task.leftGroceries !== undefined
+          ? { leftGroceries: undefined }
+          : {}
+        : await leaveOf(ctx, group, task, from, to, once)),
       listId: args.listId,
       order: await endOfList(ctx, args.listId),
       category: keptAisle ?? grocery?.aisle,
@@ -1412,6 +1438,7 @@ export const moveToList = mutation({
     }
     for (const subtask of subtasks) {
       await ctx.db.patch(subtask._id, {
+        ...(await leaveOf(ctx, group, subtask, from, to, once)),
         listId: args.listId,
         order: await endOfList(ctx, args.listId),
         sectionId: undefined,

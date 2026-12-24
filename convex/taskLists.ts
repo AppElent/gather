@@ -26,6 +26,7 @@ import {
 import { requireGroupBySlug, requireInGroup } from './lib/groupAccess'
 import { deleteTaskList } from './lib/groupCascade'
 import { createOnce, IDEMPOTENCY_KEY_REQUIRED, idempotencyKeyValidator } from './lib/idempotency'
+import { listLeftGroceries } from './lib/mealGroceries'
 import { nextOrder } from './lib/order'
 import { DUE_TIME_WITHOUT_DATE, NOT_A_DUE_TIME } from './lib/taskDueTime'
 import {
@@ -272,7 +273,13 @@ export const create = mutation({
             args.keepGroceryList === true &&
             current !== null &&
             current.groupId === groupId
-          if (!keeps) await ctx.db.patch(groupId, { groceryListId: listId })
+          if (!keeps) {
+            // The list it named, unless of kind `groceries`, is no grocery
+            // list now: its items leave the lists (APP-2045).
+            const group = current && current.groupId === groupId ? await ctx.db.get(groupId) : null
+            if (group && current) await listLeftGroceries(ctx, group, current._id)
+            await ctx.db.patch(groupId, { groceryListId: listId })
+          }
         }
         return listId
       },
