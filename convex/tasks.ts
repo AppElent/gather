@@ -882,18 +882,21 @@ export async function changeTask(
       (quantity !== undefined && (quantity ?? undefined) !== task.quantity) ||
       (unit !== undefined && (unit ?? undefined) !== task.unit))
   const edited = task.mealShares !== undefined && changedByHand
-  // A grocery note cleared by hand stays empty: no meal label comes back
-  // in it (APP-2034).
+  // A grocery note written or cleared by hand is the person's: no meal
+  // label is written in it (APP-2034). Also on an item of a meal's that is
+  // off the grocery lists for now.
   const noteChanged = notes !== undefined && (notes || undefined) !== (task.notes || undefined)
-  const noteCleared = onGroceryList && noteChanged && !notes && !changedByHand
+  const groceryNote =
+    noteChanged && (onGroceryList || !!task.mealShares?.length || !!task.retiredShares?.length)
+  const noteByHand = groceryNote && !changedByHand
   // Newer than what any pending Undo of taking groceries off would give it.
-  if (onGroceryList && noteChanged) await noteEditedByHand(ctx, group._id, taskId)
+  if (groceryNote) await noteEditedByHand(ctx, group._id, taskId)
   // No Undo of a meal's prompt puts anything back on it either (APP-2025),
   // also when the prompt left only the person's own amount on it.
   if (changedByHand) await forgetGroceryUndos(ctx, group._id, taskId, task.listId)
   await ctx.db.patch(taskId, {
     ...(edited ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined } : {}),
-    ...(noteCleared ? { noteCleared: true } : notes || changedByHand ? { noteCleared: undefined } : {}),
+    ...(noteByHand ? { noteByHand: true } : changedByHand ? { noteByHand: undefined } : {}),
     ...(category !== undefined ? { category } : {}),
     ...(quantity !== undefined ? { quantity: quantity ?? undefined } : {}),
     ...(unit !== undefined ? { unit: unit ?? undefined } : {}),

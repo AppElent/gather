@@ -2936,14 +2936,59 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
       expect(back.notes).toBeUndefined()
     })
 
+    test('a hand-typed note reading as one dinner’s label stays when both have labels', async () => {
+      const s = await seed()
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 4, unit: 'blik', topUp: true,
+          meals: [{ mealId: s.mon, quantity: 2, unit: 'blik', label: 'Mon' },
+            { mealId: s.thu, quantity: 2, unit: 'blik', label: 'Thu' }] }],
+      })
+      const note = async (notes: string | null) => s.as.mutation(api.tasks.update, {
+        groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id, notes,
+      })
+      await note('Organic')
+      const { mon, mt, thu, tt } = await takeBoth(s, () => note(null))
+      await undo(s, mon, mt)
+      expect((await chickpeas(s))[0].notes).toBe('Organic')
+      vi.setSystemTime(Date.now() + 1000)
+      await note('Mon')
+      await undo(s, thu, tt)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 4, notes: 'Mon' }])
+    })
+
+    for (const first of ['mon', 'thu'] as const)
+      test(`a note cleared while the item was off the grocery lists stays empty (${first} first)`, async () => {
+        const { s, note } = await mixed()
+        await note('Organic')
+        const mon = await remove(s, s.mon)
+        const mt = await takeAll(s, s.mon, mon.dish)
+        const taskId = (await chickpeas(s))[0]._id
+        const chores = await s.t.run(async ctx => ctx.db.insert('taskLists', {
+          groupId: (await ctx.db.get(s.list))!.groupId, name: 'Chores', provider: 'local', order: 2,
+        }))
+        await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId, listId: chores })
+        await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId, notes: null })
+        await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId, listId: s.list })
+        vi.setSystemTime(Date.now() + 1000)
+        const thu = await remove(s, s.thu)
+        const tt = await takeAll(s, s.thu, thu.dish)
+        const undos = { mon: () => undo(s, mon, mt), thu: () => undo(s, thu, tt) }
+        await undos[first]()
+        await undos[first === 'mon' ? 'thu' : 'mon']()
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(4)
+        expect(back.notes).toBeUndefined()
+      })
+
     test('changing the amount by hand drops the cleared mark', async () => {
       const { s, note } = await mixed()
       await note(null)
-      expect((await chickpeas(s))[0].noteCleared).toBe(true)
+      expect((await chickpeas(s))[0].noteByHand).toBe(true)
       await s.as.mutation(api.tasks.update, {
         groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id, quantity: 10,
       })
-      expect((await chickpeas(s))[0].noteCleared).toBeUndefined()
+      expect((await chickpeas(s))[0].noteByHand).toBeUndefined()
     })
 
     test('a note the person changed to other text keeps that text', async () => {
