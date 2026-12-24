@@ -33,7 +33,7 @@ import {
 import { KeyboardExtender } from 'react-native-keyboard-controller'
 
 import { useI18n } from '../i18n'
-import { SIZE, SPACE, TYPE, useTokens } from '../theme/tokens'
+import { RADIUS, SIZE, SPACE, TYPE, useTokens } from '../theme/tokens'
 
 /** iOS 26 draws an extender in the keyboard's own glass capsule. */
 function keyboardHasGlass() {
@@ -60,7 +60,7 @@ function KeyboardDoneBar({
         style={[
           styles.accessory,
           keyboardHasGlass()
-            ? styles.inGlass
+            ? [styles.inGlass, { backgroundColor: tokens.surface }]
             : {
                 backgroundColor: tokens.surface,
                 borderTopColor: tokens.hair,
@@ -167,8 +167,13 @@ export function useKeyboardDoneBar({
 const styles = StyleSheet.create({
   holder: { position: 'absolute', width: 0, height: 0 },
   // The glass capsule is inset 20 pt from each side while the bar spans the
-  // screen beneath it, so the buttons keep their gutter inside the capsule.
-  inGlass: { paddingHorizontal: SPACE[4] + 20 },
+  // screen beneath it. The bar fills the capsule with the surface colour: the
+  // glass alone can be mid-grey behind white labels in dark mode.
+  inGlass: {
+    marginHorizontal: 20,
+    borderRadius: RADIUS.pill,
+    borderCurve: 'continuous',
+  },
   accessory: {
     flexDirection: 'row',
     justifyContent: 'space-between',

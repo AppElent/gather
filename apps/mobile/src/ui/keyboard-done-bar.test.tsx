@@ -52,6 +52,7 @@ vi.mock('../i18n', () => ({
   useI18n: () => ({ t: { actions: { done: 'Done', next: 'Next' } } }),
 }))
 vi.mock('../theme/tokens', () => ({
+  RADIUS: { pill: 999 },
   SIZE: { hitMin: 44 },
   SPACE: { 1: 4, 2: 8, 4: 16 },
   TYPE: { body: {}, bodyStrong: {} },
