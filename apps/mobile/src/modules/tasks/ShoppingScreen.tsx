@@ -13,6 +13,12 @@
  * "Done shopping" is the list's Clear checked: the checked items leave the
  * list for Recent, and the staples among them were already back in stock the
  * moment they were checked (`restockCheckedStaples`).
+ *
+ * Checking the last open item ends the trip in "All done" (APP-1255): the
+ * shared done check (`ui/done-state`), how many items in how many minutes
+ * since the mode opened, and the Undo pill for that last check. Without
+ * signal the checks wait in the grocery outbox, and Done shopping leaves
+ * without clearing: Clear checked needs the server.
  */
 import { Stack, useIsFocused, useRouter } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
@@ -20,11 +26,14 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { Id } from '../../convex/api'
+import { useGroceryOffline } from '../../features/grocery-offline/sync/grocery-offline-context'
+import { GroceryOfflineNotice } from '../../features/grocery-offline/sync/grocery-offline-notice'
 import { haptics } from '../../feedback/haptics'
 import { fmt, plural, useI18n } from '../../i18n'
 import { useHideTabBarWhile } from '../../shell/tabBarVisibility'
 import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, SIZE, SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
+import { DoneCheck, useDoneMoment } from '../../ui/done-state'
 import { InsetList, useInsetSeparator } from '../../ui/inset-list'
 import { useKeepAwakeWhile } from '../../ui/use-keep-awake-while'
 import { moduleHref } from '../moduleDestination'
@@ -57,6 +66,13 @@ export function ShoppingScreen({ listId }: { listId: string }) {
   const focused = useIsFocused()
   const [last, setLast] = useState<Task | null>(null)
   const [finishing, setFinishing] = useState(false)
+  const offline = useGroceryOffline()
+  const { connected } = offline
+  // Checks made without signal still on their way: clearing now would stamp
+  // the trip before they land, and they would come back as Checked.
+  const syncing = offline.changes.some((each) => each.listId === listId)
+  // The trip is timed from the moment the mode opened.
+  const [startedAt] = useState(() => Date.now())
 
   // What the mode shows grows and never shrinks while it lasts. The rows
   // only count once Convex has answered, as `useLingering` waits for.
@@ -91,6 +107,8 @@ export function ShoppingScreen({ listId }: { listId: string }) {
   }
   const sections = aisleSections(rows, list?.aisleOrder)
   const { done, total } = shoppingProgress(rows)
+  const allDone = total > 0 && done === total
+  const popDone = useDoneMoment(ready ? allDone : undefined, listId, words.allDone)
 
   const leave = () => {
     if (router.canGoBack()) router.back()
@@ -144,7 +162,7 @@ export function ShoppingScreen({ listId }: { listId: string }) {
       return
     }
     actions
-      .setDoneInList(listId, false, [task.id])
+      .setDoneInList(listId, false, [task.id], [task.title])
       .catch(() => haptics.actionFailed())
   }
 
@@ -155,7 +173,7 @@ export function ShoppingScreen({ listId }: { listId: string }) {
     const clearable = tasks.some((task) =>
       inCheckedSection(task, list?.checkedClearedAt ?? null),
     )
-    if (!clearable) {
+    if (!clearable || !connected || syncing) {
       leave()
       return
     }
@@ -250,6 +268,18 @@ export function ShoppingScreen({ listId }: { listId: string }) {
             />
           </View>
         </View>
+
+        <GroceryOfflineNotice />
+
+        {ready && allDone ? (
+          <AllDone
+            pop={popDone}
+            label={words.allDone}
+            trip={plural(locale, total, words.trip)}
+            items={total}
+            startedAt={startedAt}
+          />
+        ) : null}
 
         {ready && rows.length === 0 ? (
           <Text style={[styles.empty, { color: tokens.muted }]}>
@@ -348,6 +378,46 @@ export function ShoppingScreen({ listId }: { listId: string }) {
         ) : null}
       </View>
     </>
+  )
+}
+
+/**
+ * The trip's end: the shared done check in the Kitchen's text colour, and
+ * "N items in M min" from when the mode opened, at least one minute.
+ */
+function AllDone({
+  pop,
+  label,
+  trip,
+  items,
+  startedAt,
+}: {
+  pop: boolean
+  label: string
+  /** `words.trip` for `items`, with `{minutes}` still to fill. */
+  trip: string
+  items: number
+  startedAt: number
+}) {
+  const tokens = useTokens('kitchen')
+  // The minutes are read when the trip ends, and stay put after.
+  const [minutes] = useState(() =>
+    Math.max(1, Math.round((Date.now() - startedAt) / 60_000)),
+  )
+  const summary = fmt(trip, { count: items, minutes })
+  return (
+    <View
+      testID="shopping-all-done"
+      accessible
+      accessibilityLabel={`${label}. ${summary}`}
+      style={[styles.allDone, { backgroundColor: tokens.surface }]}
+    >
+      <View style={styles.allDoneHead}>
+        <DoneCheck group="kitchen" pop={pop} size={22} />
+        <Text style={[styles.allDoneTitle, { color: tokens.ink }]}>{label}</Text>
+      </View>
+      <Text style={[styles.allDoneTrip, { color: tokens.muted }]}>{summary}</Text>
+    </View>
   )
 }
 
@@ -455,6 +525,16 @@ const styles = StyleSheet.create({
   track: { height: 8, borderRadius: RADIUS.pill, overflow: 'hidden' },
   fill: { height: 8, borderRadius: RADIUS.pill },
   empty: { ...TYPE.subhead, textAlign: 'center' },
+  allDone: {
+    alignItems: 'center',
+    gap: SPACE[1],
+    borderRadius: RADIUS.card,
+    paddingVertical: SPACE[5],
+    paddingHorizontal: SPACE[4],
+  },
+  allDoneHead: { flexDirection: 'row', alignItems: 'center', gap: SPACE[2] },
+  allDoneTitle: { ...TYPE.title3, fontWeight: '700' },
+  allDoneTrip: { ...TYPE.subhead, ...TABULAR },
   section: { gap: SPACE[2] },
   aisle: {
     ...TYPE.title3,

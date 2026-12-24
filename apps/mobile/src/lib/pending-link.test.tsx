@@ -41,6 +41,9 @@ vi.mock('expo-router', () => {
   }
 })
 vi.mock('../auth/ConvexSessionGate', () => ({ ConvexSessionGate: empty }))
+vi.mock('../features/grocery-offline/fallback/use-session-lost-groceries', () => ({
+  useSessionLostGroceries: () => undefined,
+}))
 vi.mock('../auth/useSignOut', () => ({ useSignOut: empty }))
 vi.mock('../components/GroupPending', () => ({ GroupPending: empty }))
 vi.mock('../components/NoGroup', () => ({ NoGroup: empty }))

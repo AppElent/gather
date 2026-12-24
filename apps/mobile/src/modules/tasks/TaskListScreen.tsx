@@ -48,6 +48,7 @@ import { useEdgeScroll } from '../../arrange/edgeScroll'
 import { readAhLastPush } from '../../features/ah/ah-last-push'
 import { isAhList, NAAR_AH_OFFERED } from '../../features/ah/ah-list'
 import { NaarAhSheet } from '../../features/ah/naar-ah-sheet'
+import { useGroceryOffline } from '../../features/grocery-offline/sync/grocery-offline-context'
 import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
@@ -183,6 +184,10 @@ export function TaskList({
     tasks,
     list?.grocery === true && (list.sync === 'live' || list.sync === 'synced'),
   )
+  // Checks made without signal still on their way: Clear checked waits for
+  // them (APP-1255), as Done shopping does.
+  const offline = useGroceryOffline()
+  const syncing = offline.changes.some((each) => each.listId === list?.id)
 
   if (!list) {
     // The only way here is deleting the list from its own screen, which pops.
@@ -229,6 +234,9 @@ export function TaskList({
   // being linked and being read-only are separate facts that only coincide
   // while every provider is read-only.
   const linked = list.provider !== 'local'
+  // An item added without signal has no server row to order by yet
+  // (APP-1255): the list cannot be reordered until it syncs.
+  const waiting = tasks.some((task) => task.waitingToSync)
   const notice = linked ? syncNotice(list, refreshed, t) : null
 
   const confirmDeleteList = () => {
@@ -366,12 +374,18 @@ export function TaskList({
                 .join(', ')
             : undefined
         }
-        onOpen={() => openTask(task)}
-        menu={{
-          reorder: !linked,
-          sections: sectioned,
-          onAction: (action) => taskSheets.onAction(task, action),
-        }}
+        // An item added without signal has no server row yet (APP-1255):
+        // nothing to open, move or delete until it syncs.
+        onOpen={task.waitingToSync ? undefined : () => openTask(task)}
+        menu={
+          task.waitingToSync
+            ? undefined
+            : {
+                reorder: !linked && !waiting,
+                sections: sectioned,
+                onAction: (action) => taskSheets.onAction(task, action),
+              }
+        }
       />
     )
   }
@@ -447,7 +461,7 @@ export function TaskList({
                     id: 'reorder',
                     title: t.actions.reorder,
                     image: 'arrow.up.arrow.down',
-                    attributes: { disabled: !list.writable || linked },
+                    attributes: { disabled: !list.writable || linked || waiting },
                   },
                   {
                     id: 'rename',
@@ -481,7 +495,7 @@ export function TaskList({
                           id: 'clear-checked',
                           title: t.tasks.grocery.clearChecked,
                           image: 'checkmark.circle.badge.xmark' as const,
-                          attributes: { disabled: clearable === 0 },
+                          attributes: { disabled: clearable === 0 || syncing },
                         },
                         {
                           id: 'suggestions',
@@ -886,7 +900,10 @@ function TaskMeta({
   const repeat = task.repeat
     ? describeRepeat(task.repeat, t.tasks.repeat.summary, locale)
     : task.repeatText
+  // Added without signal: amount and aisle come when it syncs (APP-1255).
+  const waiting = grocery && task.waitingToSync
   const shown =
+    waiting ||
     buy.length > 0 ||
     origin ||
     (display.due && task.dueDate) ||
@@ -900,6 +917,11 @@ function TaskMeta({
 
   return (
     <View style={styles.metaRow}>
+      {waiting ? (
+        <Text style={[styles.meta, { color: tokens.muted }]}>
+          {t.tasks.grocery.offline.waiting}
+        </Text>
+      ) : null}
       {buy.length > 0 ? (
         <Text style={[styles.meta, { color: tokens.muted }]}>
           {buy.join(' \u00b7 ')}

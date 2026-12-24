@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  changesOf,
+  type GroceryChangeBody,
+  isOfflineId,
+  markedSent,
+  type OutboxChange,
+  type OverlayRow,
+  overlayRows,
+  refusedOffline,
+  withChange,
+  withoutChange,
+} from './grocery-outbox'
+
+let next = 0
+function change(body: GroceryChangeBody, extra: Partial<OutboxChange> = {}): OutboxChange {
+  next += 1
+  return {
+    id: `c${next}`,
+    groupId: 'g-home',
+    listId: 'list',
+    title: 'melk',
+    today: '2026-12-24',
+    at: 1000 + next,
+    change: body,
+    ...extra,
+  }
+}
+
+const row = (id: string, title: string, done = false, order = 1) => ({
+  _id: id,
+  listId: 'list',
+  title,
+  done,
+  order,
+})
+
+describe('withChange', () => {
+  it('keeps changes in the order they were made', () => {
+    const a = change({ kind: 'check', taskId: 't1' })
+    const b = change({ kind: 'add', listId: 'list', text: 'kaas' })
+    expect(withChange(withChange([], a), b)).toEqual([a, b])
+  })
+
+  it('cancels a check by the uncheck of the same item still waiting', () => {
+    const check = change({ kind: 'check', taskId: 't1' })
+    const other = change({ kind: 'check', taskId: 't2' })
+    const queue = withChange(withChange([], check), other)
+    expect(withChange(queue, change({ kind: 'uncheck', taskId: 't1' }))).toEqual([other])
+  })
+
+  it('takes the same check twice as one change', () => {
+    const check = change({ kind: 'check', taskId: 't1' })
+    expect(withChange([check], change({ kind: 'check', taskId: 't1' }))).toEqual([check])
+  })
+
+  it('takes the same put back twice as one change', () => {
+    const back = change({ kind: 'putBack', taskId: 't9', listId: 'list' })
+    const again = change({ kind: 'putBack', taskId: 't9', listId: 'list' })
+    expect(withChange([back], again)).toEqual([back])
+  })
+
+  it('never folds into a change already sent: an Undo goes after it', () => {
+    const check = change({ kind: 'check', taskId: 't1' })
+    const sent = markedSent([check], check.id)
+    expect(sent[0].sent).toBe(true)
+    const undo = change({ kind: 'uncheck', taskId: 't1' })
+    expect(withChange(sent, undo)).toEqual([...sent, undo])
+    // The same check again still adds nothing.
+    expect(withChange(sent, change({ kind: 'check', taskId: 't1' }))).toEqual(sent)
+  })
+})
+
+describe('withoutChange', () => {
+  it('takes back a change not yet sent, and keeps one that was', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'kaas' })
+    expect(withoutChange([add], add.id)).toEqual([])
+    const sent = markedSent([add], add.id)
+    expect(withoutChange(sent, add.id)).toEqual(sent)
+  })
+})
+
+describe('changesOf', () => {
+  it('keeps only one Group’s changes', () => {
+    const home = change({ kind: 'check', taskId: 't1' })
+    const shed = change({ kind: 'check', taskId: 't2' }, { groupId: 'g-shed' })
+    expect(changesOf([home, shed], 'g-shed')).toEqual([shed])
+  })
+})
+
+describe('overlayRows', () => {
+  it('applies checks and unchecks, leaving the rows untouched', () => {
+    const rows: OverlayRow[] = [row('t1', 'melk'), { ...row('t2', 'kaas', true), doneAt: 5 }]
+    const result = overlayRows(rows, 'list', [
+      change({ kind: 'check', taskId: 't1' }),
+      change({ kind: 'uncheck', taskId: 't2' }),
+    ])
+    expect(result[0]).toMatchObject({ _id: 't1', done: true })
+    expect(result[0].doneAt).toBeGreaterThan(0)
+    expect(result[1]).toEqual(row('t2', 'kaas', false))
+    expect(rows[0].done).toBe(false)
+  })
+
+  it('draws an add as a waiting row at the end, unparsed', () => {
+    const add = change({ kind: 'add', listId: 'list', text: '2 pak melk' })
+    const result = overlayRows([row('t1', 'brood', false, 4)], 'list', [add])
+    expect(result.at(-1)).toEqual({
+      _id: `offline:${add.id}`,
+      listId: 'list',
+      title: '2 pak melk',
+      done: false,
+      order: 5,
+    })
+    expect(isOfflineId(result.at(-1)?._id ?? '')).toBe(true)
+  })
+
+  it('draws a put back with its amount and aisle, unless the name is open', () => {
+    const back = change(
+      { kind: 'putBack', taskId: 'old', listId: 'list' },
+      { title: 'kaas', quantity: 1, unit: 'stuk', category: 'dairy' },
+    )
+    expect(overlayRows([row('t1', 'melk')], 'list', [back]).at(-1)).toMatchObject({
+      title: 'kaas',
+      quantity: 1,
+      unit: 'stuk',
+      category: 'dairy',
+    })
+    expect(overlayRows([row('t1', 'Kaas')], 'list', [back])).toHaveLength(1)
+  })
+
+  it('checks open subtasks with their parent for "Complete all"', () => {
+    const rows: OverlayRow[] = [
+      row('t1', 'pasta'),
+      { ...row('s1', 'penne'), parentTaskId: 't1' },
+      row('t2', 'kaas'),
+    ]
+    const result = overlayRows(rows, 'list', [
+      change({ kind: 'check', taskId: 't1', withSubtasks: true }),
+    ])
+    expect(result.map((each) => each.done)).toEqual([true, true, false])
+  })
+
+  it('ignores changes of another list', () => {
+    const add = change({ kind: 'add', listId: 'other', text: 'kaas' }, { listId: 'other' })
+    expect(overlayRows([row('t1', 'melk')], 'list', [add])).toEqual([row('t1', 'melk')])
+  })
+})
+
+describe('refusedOffline', () => {
+  const uncheck = () => change({ kind: 'uncheck', taskId: 't1' })
+
+  it('refuses unchecking a repeating item whose check was sent', () => {
+    const sent = change({ kind: 'check', taskId: 't1' }, { sent: true, repeats: true })
+    expect(refusedOffline([sent], uncheck())).toBe(true)
+  })
+
+  it('takes it while that check is unsent, or the item does not repeat', () => {
+    const unsent = change({ kind: 'check', taskId: 't1' }, { repeats: true })
+    const plain = change({ kind: 'check', taskId: 't1' }, { sent: true })
+    expect(refusedOffline([unsent], uncheck())).toBe(false)
+    expect(refusedOffline([plain], uncheck())).toBe(false)
+    expect(refusedOffline([], uncheck())).toBe(false)
+  })
+})

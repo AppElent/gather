@@ -680,6 +680,16 @@ _Avoid_: Demo data, Dummy data, Test data, Seed data
 **Connected-only**:
 Gather mobile v1's network posture. A live connection is required for service
 data and service actions; it promises neither cached content nor offline writes.
+Groceries on the phone are the one exception
+([ADR-0057](docs/adr/0057-groceries-work-offline-on-the-phone.md)): without
+signal, the last synced grocery lists still show, and check, uncheck, put back
+and a free-text add wait in the **Grocery outbox**.
+
+**Grocery outbox**:
+The ordered changes made to grocery lists on the phone without signal, kept
+on the phone per account until `groceryChanges.apply` has taken each one, once
+per change id. A change the server cannot apply is reported, never dropped
+silently.
 
 **Unavailable**:
 The state in which Gather cannot reach the service it needs while a person's

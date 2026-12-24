@@ -10,9 +10,27 @@ const zone: { timeZone?: string } = {}
 const sent: { name: string; args: unknown }[] = []
 /** What a mutation answers, by name; nothing by default. */
 const answers: Record<string, unknown> = {}
+/** The outbox's waiting changes; none by default. */
+const outbox: { listId: string }[] = []
 
 vi.mock('../../group/GroupProvider', () => ({
   useGroup: () => ({ group: { slug: 'our-household', ...zone } }),
+}))
+// Connected, nothing waiting: the offline outbox (APP-1255) stays out of it.
+vi.mock('../../features/grocery-offline/sync/grocery-offline-context', () => ({
+  useGroceryOffline: () => ({
+    connected: true,
+    changes: outbox,
+    copy: undefined,
+    dropped: [],
+    dismissDropped: () => {},
+    enqueue: () => 'unused',
+  }),
+}))
+// The Group's lists, read for routing while the outbox drains (APP-1255).
+vi.mock('../../convex/queries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../convex/queries')>()),
+  useQuery: () => undefined,
 }))
 vi.mock('convex/react', () => ({
   useAction: vi.fn(),
@@ -38,6 +56,7 @@ import {
   ensureExternalLists,
   externalEntry,
   externalSnapshot,
+  goesToOutbox,
   indexModel,
   LinkedWriteError,
   listFace,
@@ -52,6 +71,7 @@ import {
   taskSections,
   toggleInPlace,
   useTaskActions,
+  withOfflineGroceries,
   writeLinkedTask,
 } from './store'
 import type { TaskList } from './types'
@@ -529,6 +549,20 @@ describe('what the writes send', () => {
       },
     ])
   })
+  test('Clear checked waits for checks still on their way to that list', async () => {
+    outbox.push({ listId: 'groceries' })
+    const actions = useTaskActions()
+    try {
+      sent.length = 0
+      await expect(actions.clearChecked('groceries')).rejects.toThrow()
+      expect(sent).toEqual([])
+      await actions.clearChecked('chores')
+      expect(sent.map((each) => each.name)).toEqual(['taskLists:clearCheckedUndoable'])
+    } finally {
+      outbox.length = 0
+    }
+  })
+
   test('a line onto a grocery list goes with its amount read off', async () => {
     sent.length = 0
     await useTaskActions().addTask('groceries', '2 pakken melk', true)
@@ -1402,4 +1436,76 @@ test('a move is left once by its own screen, then told once by the next (APP-821
   expect(takeMove('a')).toBeNull()
   expect(takeMove()).toBe(news)
   expect(takeMove()).toBeNull()
+})
+
+describe('withOfflineGroceries (APP-1255)', () => {
+  const lists = [
+    { _id: 'g', provider: 'local', grocery: true },
+    { _id: 't', provider: 'local', grocery: false },
+  ] as never
+  const melk = { _id: 'm', listId: 'g', title: 'melk', done: false, order: 1 }
+  const check = {
+    id: 'c1',
+    groupId: 'g-home',
+    listId: 'g',
+    title: 'melk',
+    today: '2026-12-24',
+    at: 5,
+    change: { kind: 'check' as const, taskId: 'm' },
+  }
+
+  test('answers live rows as they are with nothing waiting', () => {
+    const live = { g: [melk] }
+    expect(withOfflineGroceries(lists, live, { rows: undefined, changes: [] })).toBe(live)
+  })
+
+  test('reads a grocery list from the copy where Convex has nothing', () => {
+    const copy = { lists: [{ list: { _id: 'g' }, rows: [melk] }] }
+    const result = withOfflineGroceries(lists, {}, { rows: copy, changes: [] })
+    expect(result.g).toEqual([melk])
+    expect(result.t).toBeUndefined()
+  })
+
+  test('lays waiting changes over the live rows', () => {
+    const result = withOfflineGroceries(lists, { g: [melk] }, { rows: undefined, changes: [check] })
+    expect((result.g as (typeof melk)[])[0].done).toBe(true)
+  })
+})
+
+describe('goesToOutbox (APP-1255)', () => {
+  const copy = { groupId: 'g-home', lists: [{ list: { _id: 'ah' } }] }
+  const live = [
+    { _id: 'ah', provider: 'local', grocery: true },
+    { _id: 'new', provider: 'local', grocery: true },
+    { _id: 'todo', provider: 'local', grocery: false },
+  ] as const
+  const state = (over: Partial<Parameters<typeof goesToOutbox>[1]>) => ({
+    connected: true,
+    draining: false,
+    groupId: 'g-home',
+    copy,
+    live: [...live],
+    ...over,
+  })
+
+  test('connected with an empty outbox, nothing is queued', () => {
+    expect(goesToOutbox('ah', state({}))).toBe(false)
+  })
+
+  test('while the outbox drains, a grocery list newer than the copy is queued too', () => {
+    expect(goesToOutbox('new', state({ draining: true }))).toBe(true)
+    expect(goesToOutbox('todo', state({ draining: true }))).toBe(false)
+  })
+
+  test('without signal, the grocery lists Convex last named', () => {
+    expect(goesToOutbox('new', state({ connected: false }))).toBe(true)
+    expect(goesToOutbox('todo', state({ connected: false }))).toBe(false)
+  })
+
+  test('without signal and no answer from Convex, the copy’s lists of the Current Group', () => {
+    const none = { connected: false, live: undefined }
+    expect(goesToOutbox('ah', state(none))).toBe(true)
+    expect(goesToOutbox('new', state(none))).toBe(false)
+    expect(goesToOutbox('ah', state({ ...none, groupId: 'g-shed' }))).toBe(false)
+  })
 })

@@ -30,6 +30,11 @@ import { AccountDeleteProvider } from '../../src/features/account/delete/account
 import { AccountDeleteUnderwayScreen } from '../../src/features/account/delete/account-delete-underway-screen'
 import { NamePromptSheet } from '../../src/features/account/name-prompt/name-prompt-sheet'
 import { HomeWizardReader } from '../../src/features/energy/homewizard/homewizard-reader'
+import { useSessionLostGroceries } from '../../src/features/grocery-offline/fallback/use-session-lost-groceries'
+import {
+  GroceryOfflineProvider,
+  GroceryOutboxProvider,
+} from '../../src/features/grocery-offline/sync/grocery-offline-provider'
 import {
   HomeWidgetsNeutral,
   HomeWidgetsSync,
@@ -80,6 +85,9 @@ function SignedOutRedirect({ afterSignOut }: { afterSignOut: boolean }) {
 
 export default function AppLayout() {
   const { isSignedIn } = useAuth()
+  // Groceries stand in for the session gate's wait when the connection took
+  // the session with it mid-trip (APP-1255).
+  const offlineGroceries = useSessionLostGroceries()
   const [wasSignedIn, setWasSignedIn] = useState(false)
   if (isSignedIn && !wasSignedIn) setWasSignedIn(true)
   const tokens = useTokens()
@@ -137,7 +145,11 @@ export default function AppLayout() {
         />
       )}
     >
-      <ConvexSessionGate pending={<GroupPending />} onSignOut={signOut}>
+      <ConvexSessionGate
+        pending={<GroupPending />}
+        offline={offlineGroceries}
+        onSignOut={signOut}
+      >
         {/* Asks nothing at launch; registers this phone's token when allowed. */}
         <PushPermissionProvider>
         {/* A task reminder's Done button (APP-305). */}
@@ -147,6 +159,9 @@ export default function AppLayout() {
         <NamePromptSheet />
         {/* Outside the Group gate too: an invite is for somebody with no Group. */}
         <InviteLinkCapture />
+        {/* Groceries' outbox (APP-1255) goes out above the Group gate, so a
+            Member removed from their last Group still has it answered. */}
+        <GroceryOutboxProvider>
         <GroupProvider
           pending={<GroupPending />}
           none={
@@ -168,6 +183,9 @@ export default function AppLayout() {
           {/* Pairs this phone's Apple Watch by itself (APP-658); needs the
               Current Group, and Settings › Apple Watch reads it. */}
           <WatchPairingProvider>
+          {/* Groceries keep working without signal (APP-1255): the copy of
+              the Current Group's grocery lists, and the outbox. */}
+          <GroceryOfflineProvider>
           <Stack
             layout={({ state, descriptors, children }) => (
               <ShakeToReportGate
@@ -187,8 +205,10 @@ export default function AppLayout() {
             <Stack.Screen name="join" />
             <Stack.Screen name="drop" />
           </Stack>
+          </GroceryOfflineProvider>
           </WatchPairingProvider>
         </GroupProvider>
+        </GroceryOutboxProvider>
         </PushPermissionProvider>
       </ConvexSessionGate>
     </AccountDeleteProvider>

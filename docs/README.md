@@ -21,7 +21,7 @@ Design studies: [designs/](../designs/).
 
 ## Decisions
 
-A new ADR takes the number after the highest (0056 next).
+A new ADR takes the number after the highest (0058 next).
 
 | ID | Decision | Status | Domain | Key implementation references |
 | --- | --- | --- | --- | --- |
@@ -81,3 +81,4 @@ A new ADR takes the number after the highest (0056 next).
 | [0054](adr/0054-a-note-body-is-markdown-one-line-per-block.md) | A note's body is Markdown, one line per block | accepted | notes | `packages/core/src/noteMarkdown.ts`, `apps/mobile/src/modules/notes/NoteBody.tsx`, `convex/lib/noteSearch.ts`, ADR-0029 |
 | [0055](adr/0055-track-emergency-stock-by-batch.md) | Track emergency stock by batch | accepted | emergency kit | `convex/emergencyKit.ts`, `convex/lib/kitReminders.ts`, ADR-0042 |
 | [0056](adr/0056-group-search-is-on-the-web-too.md) | Group search is on the web too | accepted | platforms | `packages/core/src/features.ts`, `src/components/app/CommandPalette.tsx`, ADR-0042, ADR-0047 |
+| [0057](adr/0057-groceries-work-offline-on-the-phone.md) | Groceries work offline on the phone | accepted | groceries, mobile | `convex/groceryChanges.ts`, `apps/mobile/src/features/grocery-offline/`, `apps/mobile/src/convex/lastKnown.ts`, ADR-0047 |

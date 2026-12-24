@@ -25,6 +25,7 @@ import {
 } from 'react-native'
 
 import { type AhLastPush, ahPushWhen } from '../../features/ah/ah-last-push'
+import { GroceryOfflineNotice } from '../../features/grocery-offline/sync/grocery-offline-notice'
 import { haptics } from '../../feedback/haptics'
 import { fmt, plural, useI18n } from '../../i18n'
 import type { Glyph } from '../../theme/glyph'
@@ -145,6 +146,7 @@ export function GroceryListBody({
 
   return (
     <>
+      <GroceryOfflineNotice />
       <View style={styles.actions}>
         {/* Shopping checks items off, and Recent puts them back onto this
             list, so a list Gather cannot write to (a linked one) has

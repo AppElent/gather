@@ -484,6 +484,37 @@ export const tasks = {
       checked: '{name} afgevinkt',
       finish: 'Klaar met winkelen',
       empty: 'Niets meer te halen op deze lijst.',
+      allDone: 'Alles gehaald',
+      trip: {
+        one: '{count} item in {minutes} min',
+        other: '{count} items in {minutes} min',
+      },
+    },
+    offline: {
+      banner: {
+        zero: 'Offline',
+        one: 'Offline · {count} wijziging wacht',
+        other: 'Offline · {count} wijzigingen wachten',
+      },
+      waiting: 'Wacht op verbinding',
+      notApplied: {
+        one: '{count} wijziging niet doorgevoerd',
+        other: '{count} wijzigingen niet doorgevoerd',
+      },
+      reason: {
+        removed: '{name} is verwijderd',
+        'list-gone': 'de lijst van {name} bestaat niet meer',
+        'not-a-member': 'je zit niet meer in dit huishouden',
+        'key-reused': '{name} kon niet worden bewaard',
+        failed: '{name} kon niet worden bewaard',
+      },
+      dismiss: 'Sluiten',
+      addPlaceholder: 'Item toevoegen',
+      add: 'Toevoegen',
+      checkedSection: 'Afgevinkt',
+      recentSection: 'Eerder gekocht',
+      putBack: '{name} terug op de lijst zetten',
+      emptyList: 'Niets op deze lijst.',
     },
     recent: {
       title: 'Recent',

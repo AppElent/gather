@@ -36,7 +36,7 @@ import * as Sentry from '@sentry/react-native'
 import type { ErrorBoundaryProps } from 'expo-router'
 import { ErrorBoundary as RouterErrorBoundary, Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { LogBox, StyleSheet, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -52,6 +52,12 @@ import { AppConvexProvider } from '../src/convex/provider'
 import { DropProvider } from '../src/drop/DropProvider'
 // Defines the widgets' background task at load, before iOS can ask for it.
 import '../src/features/home-widgets/background-refresh'
+import { OfflineGroceries } from '../src/features/grocery-offline/fallback/offline-groceries'
+import {
+  OfflineSwitch,
+  type OfflineView,
+} from '../src/features/grocery-offline/fallback/offline-switch'
+import { useOfflineGroceries } from '../src/features/grocery-offline/fallback/use-offline-groceries'
 import { forgetHomeWidgets } from '../src/features/home-widgets/forget-home-widgets'
 import {
   OfflineCopyBoundary,
@@ -175,24 +181,46 @@ function RootNavigator() {
 
   // The offline fallback's cards, held through a Try again (APP-143).
   const offline = useOfflineCards(mode, userId)
+  // And the grocery lists, with the outbox they write to (APP-1255).
+  const groceries = useOfflineGroceries(mode, userId)
+  const [offlineView, setOfflineView] = useState<OfflineView>('groceries')
+  const holding = offline.retrying || groceries.retrying
 
   // Still behind the splash. Rendering nothing is the point.
-  if (mode === 'splash' && !offline.retrying) return null
+  if (mode === 'splash' && !holding) return null
 
-  if (mode === 'unavailable' || offline.retrying) {
+  if (mode === 'unavailable' || holding) {
     const gate = <AuthUnavailable onRetry={retry} retrying={retrying} />
-    // The gate's offline fallback (APP-143): display-only views of the saved
-    // Loyalty cards, which make no Convex calls. Every protected screen stays
-    // behind the gate; once Convex authenticates, `mode` leaves `unavailable`
-    // and the router below replaces this.
-    if (offline.cards.length === 0) return gate
+    // The gate's offline fallback (APP-143, APP-1255): the saved grocery
+    // lists, whose changes wait in the outbox, and display-only views of the
+    // saved Loyalty cards; neither makes a Convex call. Every protected
+    // screen stays behind the gate; once Convex authenticates, `mode` leaves
+    // `unavailable` and the router below replaces this.
+    const cards = offline.cards.length > 0
+    const lists = (groceries.copy?.lists.length ?? 0) > 0
+    if (!cards && !lists) return gate
+    const busy = retrying || holding
+    const header =
+      cards && lists ? (
+        <OfflineSwitch view={offlineView} onChange={setOfflineView} />
+      ) : undefined
     return (
       <OfflineCopyBoundary fallback={gate}>
-        <OfflineLoyaltyCards
-          cards={offline.cards}
-          onRetry={retry}
-          retrying={retrying || offline.retrying}
-        />
+        {lists && (offlineView === 'groceries' || !cards) ? (
+          <OfflineGroceries
+            offline={groceries}
+            onRetry={retry}
+            retrying={busy}
+            header={header}
+          />
+        ) : (
+          <OfflineLoyaltyCards
+            cards={offline.cards}
+            onRetry={retry}
+            retrying={busy}
+            header={header}
+          />
+        )}
       </OfflineCopyBoundary>
     )
   }

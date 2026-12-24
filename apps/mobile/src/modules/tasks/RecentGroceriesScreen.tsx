@@ -69,7 +69,7 @@ export function RecentGroceries({ listId }: { listId: string }) {
   const putBack = (row: RecentRow) => {
     haptics.itemSaved()
     setKept((current) => new Map(current).set(row._id, row))
-    actions.putBack(row._id, listId).catch(() => {
+    actions.putBack(row._id, listId, row).catch(() => {
       haptics.actionFailed()
       setKept((current) => {
         const next = new Map(current)

@@ -1804,11 +1804,25 @@ export const putBack = mutation({
     if (!list || list.groupId !== group._id)
       throw new ConvexError(taskRefusal('not-found'))
     requireWritableGroceryList(group, list)
-    const open = await openItemNamed(ctx, args.listId, task.title)
-    if (open) return open._id
-    return await insertOpenCopy(ctx, args.listId, user._id, task)
+    return await putBackOnto(ctx, list._id, user._id, task)
   },
 })
+
+/**
+ * `putBack` once both lists are checked: the open item of that name already
+ * on the list, or a new open copy. The phone's offline replay
+ * (`groceryChanges.apply`, APP-1255) shares it.
+ */
+export async function putBackOnto(
+  ctx: MutationCtx,
+  listId: Id<'taskLists'>,
+  userId: Id<'users'>,
+  task: Doc<'tasks'>,
+): Promise<Id<'tasks'>> {
+  const open = await openItemNamed(ctx, listId, task.title)
+  if (open) return open._id
+  return await insertOpenCopy(ctx, listId, userId, task)
+}
 
 /** An open copy of a checked grocery item at the end of a list. */
 async function insertOpenCopy(
