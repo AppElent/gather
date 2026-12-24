@@ -12,7 +12,8 @@
  * A tap menu holds from the touch's start. A hold menu (`shouldOpenOnLongPress`)
  * holds only once the touch has lasted `LONG_PRESS_HOLD_MS`, short of the
  * system's long press: a tap on its row, which opens a screen and no menu,
- * holds nothing.
+ * holds nothing, and neither does a touch that moves past `DRAG_SLOP` first,
+ * which is a scroll.
  *
  * The holding view is `display: contents`: it lays out nothing, and touches on
  * the menu still reach it through the React tree. Android, where shake is off,
@@ -33,6 +34,13 @@ export type { MenuAction, NativeActionEvent } from '@expo/ui/community/menu'
 /** How long a touch on a hold menu lasts before shake pauses for it. */
 export const LONG_PRESS_HOLD_MS = 300
 
+/** How far a touch on a hold menu moves before it is a drag and opens nothing. */
+export const DRAG_SLOP = 10
+
+interface TouchPoint {
+  nativeEvent: { pageX: number; pageY: number }
+}
+
 const CONTENTS: ViewStyle = { display: 'contents' }
 
 export function MenuView({
@@ -41,6 +49,7 @@ export function MenuView({
 }: MenuComponentProps & { ref?: Ref<MenuComponentRef> }) {
   const held = useRef<() => void>(undefined)
   const pending = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const start = useRef({ x: 0, y: 0 })
 
   const wait = () => {
     clearTimeout(pending.current)
@@ -66,11 +75,18 @@ export function MenuView({
   return (
     <View
       style={CONTENTS}
-      onTouchStart={() => {
+      onTouchStart={({ nativeEvent }: TouchPoint) => {
         wait()
         if (props.shouldOpenOnLongPress) {
+          start.current = { x: nativeEvent.pageX, y: nativeEvent.pageY }
           pending.current = setTimeout(hold, LONG_PRESS_HOLD_MS)
         } else hold()
+      }}
+      onTouchMove={({ nativeEvent }: TouchPoint) => {
+        if (pending.current === undefined) return
+        const dx = nativeEvent.pageX - start.current.x
+        const dy = nativeEvent.pageY - start.current.y
+        if (Math.hypot(dx, dy) > DRAG_SLOP) wait()
       }}
       // A touch that ends before the long press opened no menu. A cancelled
       // one may be the menu taking the touch, so it still holds.
