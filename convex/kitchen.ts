@@ -1,10 +1,17 @@
+import { groceryAddFields } from '@gather/core/groceries'
 import { v } from 'convex/values'
-import type { Doc, Id } from './_generated/dataModel'
+import type { Doc } from './_generated/dataModel'
 import { mutation, query } from './_generated/server'
 import * as calendar from './calendar'
 import { isGroceryList } from './lib/groceryCategories'
 import { requireGroupBySlug, requireInGroup } from './lib/groupAccess'
-import { currentSharesOf, retireSwappedShares, shareReads } from './lib/mealGroceries'
+import {
+  currentSharesOf,
+  leftGroceriesOf,
+  listLeftGroceries,
+  retireSwappedShares,
+  shareReads,
+} from './lib/mealGroceries'
 
 /** The Pantry, alphabetical. */
 export const pantry = query({
@@ -121,7 +128,7 @@ export const setGroceryList = mutation({
   args: { groupSlug: v.string(), listId: v.union(v.id('taskLists'), v.null()) },
   handler: async (ctx, args) => {
     const { group } = await requireGroupBySlug(ctx, args.groupSlug)
-    let joins: Id<'taskLists'> | null = null
+    let joins: Doc<'taskLists'> | null = null
     if (args.listId) {
       const { doc: list } = await requireInGroup(
         ctx,
@@ -129,26 +136,50 @@ export const setGroceryList = mutation({
         args.listId,
         'Task list not found',
       )
-      if (list.provider === 'local' && !isGroceryList(group, list)) joins = list._id
-      if (list.kind !== 'groceries')
-        await ctx.db.patch(list._id, { kind: 'groceries' })
+      if (list.provider === 'local' && !isGroceryList(group, list)) joins = list
+      // A grocery list again: when it stopped being one is spent (APP-2045).
+      if (list.kind !== 'groceries' || list.leftGroceriesAt !== undefined)
+        await ctx.db.patch(list._id, { kind: 'groceries', leftGroceriesAt: undefined })
     }
+    // The list it named, unless it is one of kind `groceries`, is no
+    // grocery list now: its items leave the lists (APP-2045).
+    if (group.groceryListId && group.groceryListId !== args.listId)
+      await listLeftGroceries(ctx, group, group.groceryListId)
     await ctx.db.patch(group._id, { groceryListId: args.listId ?? undefined })
-    // Its items come onto a grocery list: their meals' shares name them as
-    // they are now, as an item moved onto one does (APP-2025).
+    // Its items come onto a grocery list as an item moved onto one does:
+    // their meals' shares name them as they are now (APP-2025), and an item a
+    // meal asked for reads its amount back out of its title ("4 blik
+    // kikkererwten"), so a removed dinner can take its share off (APP-2035).
+    // A grocery list has no subtasks: a subtask of such an item becomes an
+    // item of its own, so a removed dinner taking its parent off leaves it.
     const now = joins && (await ctx.db.get(group._id))
     if (joins && now) {
       const items = await ctx.db
         .query('tasks')
-        .withIndex('by_list_and_done', (q) => q.eq('listId', joins))
+        .withIndex('by_list_and_done', (q) => q.eq('listId', joins._id))
         .collect()
-      const shared = items.filter((task) => task.mealShares?.length || task.retiredShares?.length)
       const read = shareReads(ctx, now, true)
       const remapped: Pick<Doc<'tasks'>, 'mealShares'>[] = []
-      for (const task of shared) {
-        const shares = await currentSharesOf(ctx, now, task, read)
-        if (shares) await ctx.db.patch(task._id, shares)
-        remapped.push(shares ?? task)
+      const isShared = (task: Doc<'tasks'>) =>
+        Boolean(task.mealShares?.length || task.retiredShares?.length)
+      const mealItems = new Set<string>(items.filter(isShared).map((task) => task._id))
+      for (const task of items) {
+        const shared = mealItems.has(task._id)
+        const fields =
+          shared && task.quantity === undefined && task.unit === undefined
+            ? groceryAddFields(task.title)
+            : null
+        const amount = fields && fields.title !== task.title ? fields : null
+        // A record it keeps of leaving no longer holds once the list
+        // leaves again (`leftGroceriesOf`): nothing to clear (APP-2045).
+        const shares = shared
+          ? await currentSharesOf(ctx, now, task, read, leftGroceriesOf(group, task, joins))
+          : null
+        const detach =
+          task.parentTaskId && mealItems.has(task.parentTaskId) ? { parentTaskId: undefined } : null
+        if (amount || shares || detach)
+          await ctx.db.patch(task._id, { ...amount, ...shares, ...detach })
+        if (shared) remapped.push(shares ?? task)
       }
       await retireSwappedShares(ctx, now, remapped, read)
     }

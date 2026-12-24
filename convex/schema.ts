@@ -291,6 +291,13 @@ export default defineSchema({
     // kind is a plain list, and an absent icon or colour is the kind's own
     // (`taskListFace` in `@gather/core/task-lists`).
     kind: v.optional(taskListKindValidator),
+    /**
+     * When the list stopped being a grocery list (APP-2045): the Group named
+     * another, or none. Its items' meal shares were as they name them then
+     * (`leftGroceriesOf`). Cleared when it is a grocery list again. Absent on
+     * every other list.
+     */
+    leftGroceriesAt: v.optional(v.number()),
     icon: v.optional(taskListIconValidator),
     color: v.optional(taskListColorValidator),
     /**
@@ -372,6 +379,22 @@ export default defineSchema({
      * `mealShares`. Only on items without an amount.
      */
     retiredShares: v.optional(v.array(groceryMealShareValidator)),
+    /**
+     * When an item with meal shares that moved onto list `listId`, no
+     * grocery list, left the grocery lists (APP-2045): the Group's newest
+     * dinner link then (`leaveBoundary`), or null when that is unknown (it
+     * left before this was kept). Its shares were as they name them then.
+     * It holds only while the item is on that list and the list's own
+     * `leftGroceriesAt` is still `listAt`; else the list's counts
+     * (`leftGroceriesOf`). Absent on items that never moved so.
+     */
+    leftGroceries: v.optional(
+      v.object({
+        at: v.union(v.number(), v.null()),
+        listId: v.id('taskLists'),
+        listAt: v.optional(v.number()),
+      }),
+    ),
     // Put on the list by planned meals and not added to by hand since
     // (APP-1990), so taking groceries off with a meal can tell them apart.
     mealMade: v.optional(v.boolean()),

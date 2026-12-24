@@ -766,8 +766,9 @@ export function shareReads(
  * Shares as they belong now (APP-2025), for an item that comes onto a
  * grocery list: a share of a dinner Undo put back while it was elsewhere
  * names that dinner, as one moved with it would, and a set-aside share
- * whose dinner holds its dish again is wanted again (APP-2024). Null when
- * nothing changes.
+ * whose dinner holds its dish again is wanted again (APP-2024). A dish Undo
+ * gave a dinner in place since the item left the lists reaches its share
+ * too (APP-2045). Null when nothing changes.
  */
 export async function currentSharesOf(
   ctx: QueryCtx,
@@ -775,10 +776,12 @@ export async function currentSharesOf(
   task: Doc<'tasks'>,
   /** Dinner rows and their links, read once each across many items. */
   read: ShareReads = shareReads(ctx, group),
+  /** When it left the grocery lists (`leftGroceriesOf`), if known. */
+  since?: number,
 ): Promise<Pick<Doc<'tasks'>, 'mealShares' | 'retiredShares' | 'notes'> | null> {
   if (!task.mealShares?.length && !task.retiredShares?.length) return null
   const now = async (share: GroceryMealShare) =>
-    (await currentShare(ctx, group, share, read.dinner, read.linksFrom)) ?? share
+    (await currentShare(ctx, group, share, read.dinner, read.linksFrom, since)) ?? share
   const same = (a: GroceryMealShare, b: GroceryMealShare) => a.mealId === b.mealId && a.dish === b.dish
   const live: GroceryMealShare[] = []
   for (const share of task.mealShares ?? []) live.push(await now(share))
@@ -802,6 +805,84 @@ export async function currentSharesOf(
 }
 
 /**
+ * Where an item's shares stand as it leaves the grocery lists now
+ * (APP-2045): the Group's newest dinner link. A dish change Undo makes
+ * after is a link newer than it, whatever the clock says; none older is.
+ */
+export async function leaveBoundary(ctx: QueryCtx, group: Doc<'groups'>) {
+  const last = await ctx.db
+    .query('plannedDinnerRestores')
+    .withIndex('by_group', (q) => q.eq('groupId', group._id))
+    .order('desc')
+    .first()
+  return last?._creationTime ?? 0
+}
+
+/**
+ * When `task`, on list `list`, left the grocery lists (APP-2045): its own
+ * record while it is on the list it moved onto and that list has not left
+ * the lists again since, else the list's, from when it stopped being one
+ * with the item on it. Unknown on a grocery list, and for what left before
+ * either was kept.
+ */
+export function leftGroceriesOf(
+  group: Doc<'groups'>,
+  task: Doc<'tasks'>,
+  list: Doc<'taskLists'> | null,
+) {
+  if (!list || isGroceryList(group, list)) return undefined
+  const own = task.leftGroceries
+  if (own && own.listId === list._id && own.listAt === list.leftGroceriesAt) return own.at ?? undefined
+  return list.leftGroceriesAt
+}
+
+/**
+ * The leave record `task` takes as it moves from list `from` onto `to`, no
+ * grocery list (APP-2045): its shares are as they name them as it leaves
+ * the grocery lists, so a dish Undo gives their dinner in place while it is
+ * elsewhere reaches them as it comes back (`currentSharesOf`). From one
+ * such list to another it keeps when it left them, unknown included: never
+ * the time `to` left them, which may be after.
+ */
+export async function leaveOf(
+  ctx: QueryCtx,
+  group: Doc<'groups'>,
+  task: Doc<'tasks'>,
+  from: Doc<'taskLists'> | null,
+  to: Doc<'taskLists'>,
+  /** Reads the boundary once for a parent and its subtasks. */
+  boundary: () => Promise<number> = () => leaveBoundary(ctx, group),
+): Promise<Pick<Doc<'tasks'>, 'leftGroceries'>> {
+  if (!task.mealShares?.length && !task.retiredShares?.length) return {}
+  const at = from && isGroceryList(group, from) ? await boundary() : (leftGroceriesOf(group, task, from) ?? null)
+  return {
+    leftGroceries: {
+      at,
+      listId: to._id,
+      ...(to.leftGroceriesAt !== undefined ? { listAt: to.leftGroceriesAt } : {}),
+    },
+  }
+}
+
+/**
+ * List `listId` stops being a grocery list (APP-2045): the Group names
+ * another, or none, and it is no list of kind `groceries`. Its items leave
+ * the grocery lists with it: the list records when, read for each item as
+ * it moves or the list comes back (`leftGroceriesOf`), so a list of any
+ * size costs one write. A record an item on it kept from before no longer
+ * holds: the list's time changed.
+ */
+export async function listLeftGroceries(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  listId: Id<'taskLists'>,
+) {
+  const list = await ctx.db.get(listId)
+  if (!list || list.groupId !== group._id || list.kind === 'groceries') return
+  await ctx.db.patch(list._id, { leftGroceriesAt: await leaveBoundary(ctx, group) })
+}
+
+/**
  * `share` as it belongs now (APP-2025): to its meal while that is planned,
  * else to the row Undo put it back as, through as many Undos as it took. A
  * share of the dish the old row held takes the dish the new one holds. With
@@ -822,8 +903,9 @@ async function currentShare(
       .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', id))
       .collect(),
   /**
-   * When the share was as it names it: an Undo's snapshot's time. Unknown
-   * for an item off the grocery lists, whose row's dish changes in place
+   * When the share was as it names it: an Undo's snapshot's time, or when
+   * its item left the grocery lists (APP-2045). Unknown for an item that
+   * left them before that was recorded: its row's dish changes in place
    * then do not reach it.
    */
   since?: number,
