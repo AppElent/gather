@@ -110,6 +110,9 @@ export const shell = {
         month: 'This month',
         earlier: 'Earlier',
       },
+      status: 'Status',
+      anyStatus: 'Any',
+      statusValues: { open: 'Open', done: 'Done' },
     },
     types: {
       recipe: 'Recipe',

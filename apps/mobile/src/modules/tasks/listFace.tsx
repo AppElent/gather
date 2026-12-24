@@ -9,6 +9,7 @@
  */
 import {
   iconChoices,
+  plainListMark,
   TASK_LIST_COLORS,
   type TaskListColor,
   type TaskListIcon,
@@ -30,10 +31,50 @@ export function ListTile({
   list,
   size,
 }: {
-  list: Pick<TaskList, 'provider' | 'icon' | 'color'>
+  list: Pick<TaskList, 'provider' | 'icon' | 'color'> &
+    Partial<Pick<TaskList, 'kind' | 'name' | 'grocery'>>
   size: TileSize
 }) {
   const tokens = useTokens()
+  // A plain list wears its initial on a tint (APP-1262, as the web's
+  // `ListTile`), so plain lists side by side look different. Only at the row
+  // size it was drawn for.
+  const mark =
+    // A grocery list from before kinds reads as plain, but keeps its cart.
+    list.provider === 'local' &&
+    size === 's' &&
+    !list.grocery &&
+    list.kind &&
+    list.name
+      ? plainListMark({ ...list, kind: list.kind, name: list.name })
+      : null
+  if (mark) {
+    const tint = tokens.tintOf(mark.color)
+    const metrics = TILE_METRICS[size]
+    return (
+      <View
+        testID="list-mark"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[
+          styles.tile,
+          {
+            width: metrics.box,
+            height: metrics.box,
+            borderRadius: metrics.radius,
+            backgroundColor: tint.wash,
+          },
+        ]}
+      >
+        <Text
+          maxFontSizeMultiplier={1.2}
+          style={[TYPE.cardLabel, { color: tokens.ink }]}
+        >
+          {mark.initial}
+        </Text>
+      </View>
+    )
+  }
   if (list.provider === 'local') {
     return (
       <ModuleTile

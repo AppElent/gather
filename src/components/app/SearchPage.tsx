@@ -1,5 +1,10 @@
 import { moduleById, moduleText } from '@gather/core/modules'
-import { WHEN_VALUES, type WhenFilter } from '@gather/core/search-filters'
+import {
+  STATUS_VALUES,
+  type StatusFilter,
+  WHEN_VALUES,
+  type WhenFilter,
+} from '@gather/core/search-filters'
 import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from 'convex/react'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -12,6 +17,7 @@ import {
   SEARCH_MODULES,
   type SearchModuleId,
   type SearchPageFilters,
+  type SearchResult,
 } from '../../lib/groupSearch'
 import { plural, useI18n } from '../../lib/i18n'
 import { linkTo } from '../../lib/links'
@@ -28,7 +34,8 @@ export type SearchPageSearch = SearchPageFilters & { q?: string }
 /**
  * The Current Group's search with the phone's filters (APP-1262): ⌘K's
  * "See all results" lands here with the query, and Module, Who and When narrow
- * it. Every value lives in the URL, so a search can be shared or reloaded.
+ * it, with Status beside the Tasks Module (APP-2119). Every value lives in the
+ * URL, so a search can be shared or reloaded.
  */
 export function SearchPage({ search }: { search: SearchPageSearch }) {
   const { locale, messages } = useI18n()
@@ -41,6 +48,7 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
     module: search.module,
     who: search.who,
     when: search.when,
+    status: search.status,
   }
   const result = useGroupSearch(q, filters)
   const members = useQuery(
@@ -48,7 +56,13 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
     current ? { slug: current.slug } : 'skip',
   )
   const hasLinked = useHasLinkedLists(current?.slug)
-  const ids = { field: useId(), module: useId(), who: useId(), when: useId() }
+  const ids = {
+    field: useId(),
+    module: useId(),
+    who: useId(),
+    when: useId(),
+    status: useId(),
+  }
 
   // The query this page last wrote to the URL. A URL query that differs from
   // it came from outside (⌘K's "See all results", Back) and replaces the
@@ -99,9 +113,15 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
       setFilter({ who: undefined })
   }, [members, filters.who])
 
-  const filtered = Boolean(filters.module || filters.who || filters.when)
+  const filtered = Boolean(
+    filters.module || filters.who || filters.when || filters.status,
+  )
   const results = result.results ?? []
   const loading = result.active && result.results === undefined
+  // A changed search keeps the rows before it, faded and out of reach, until
+  // its answer comes (APP-2119); only a first search says "Searching…".
+  const stale = loading ? result.previous : undefined
+  const withStatus = filters.module === 'tasks'
 
   const moduleLabel = (id: SearchModuleId) => {
     const module = moduleById(id)
@@ -130,7 +150,9 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
           autoFocus
           className={inputClass}
         />
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div
+          className={`grid gap-3 ${withStatus ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}
+        >
           <div className="grid gap-1">
             <label
               htmlFor={ids.module}
@@ -141,13 +163,15 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
             <select
               id={ids.module}
               value={filters.module ?? ''}
-              onChange={(e) =>
-                setFilter({
-                  module: (e.target.value || undefined) as
-                    | SearchModuleId
-                    | undefined,
-                })
-              }
+              onChange={(e) => {
+                const module = (e.target.value || undefined) as
+                  | SearchModuleId
+                  | undefined
+                // Status means nothing once the Module is not Tasks.
+                setFilter(
+                  module === 'tasks' ? { module } : { module, status: undefined },
+                )
+              }}
               className={inputClass}
             >
               <option value="">{t.filters.allModules}</option>
@@ -204,6 +228,35 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
               ))}
             </select>
           </div>
+          {withStatus ? (
+            <div className="grid gap-1">
+              <label
+                htmlFor={ids.status}
+                className="text-footnote font-semibold text-[var(--muted)]"
+              >
+                {t.filters.status}
+              </label>
+              <select
+                id={ids.status}
+                value={filters.status ?? ''}
+                onChange={(e) =>
+                  setFilter({
+                    status: (e.target.value || undefined) as
+                      | StatusFilter
+                      | undefined,
+                  })
+                }
+                className={inputClass}
+              >
+                <option value="">{t.filters.anyStatus}</option>
+                {STATUS_VALUES.map((value) => (
+                  <option key={value} value={value}>
+                    {t.filters.statusValues[value]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -217,6 +270,15 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
 
       {!current ? null : !result.active ? (
         <p className="m-0 text-subhead text-[var(--muted)]">{t.hint}</p>
+) : stale ? (
+        <div
+          data-stale=""
+          aria-busy="true"
+          inert
+          className="opacity-50 transition-opacity"
+        >
+          <ResultRows rows={stale} label={t.title} />
+        </div>
       ) : loading ? (
         <p aria-hidden="true" className="m-0 text-subhead text-[var(--muted)]">
           {messages.shell.palette.searching}
@@ -235,6 +297,7 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
                   module: undefined,
                   who: undefined,
                   when: undefined,
+                  status: undefined,
                 })
               }
             >
@@ -243,23 +306,7 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
           ) : null}
         </div>
       ) : (
-        <InsetList label={t.title}>
-          {results.map((row) => {
-            const link = resultLink(row)
-            const tile = resultTile(row)
-            return (
-              <InsetRow
-                key={`${row.type}-${row.id}`}
-                title={row.title}
-                footnote={resultContext(row, messages, locale)}
-                leading={
-                  tile ? <ModuleTile group={tile.group} icon={tile.icon} /> : null
-                }
-                link={link ?? undefined}
-              />
-            )
-          })}
-        </InsetList>
+        <ResultRows rows={results} label={t.title} />
       )}
 
       {hasLinked && q.trim().length >= MIN_QUERY ? (
@@ -268,5 +315,35 @@ export function SearchPage({ search }: { search: SearchPageSearch }) {
         </p>
       ) : null}
     </div>
+  )
+}
+
+/** The result rows, each opening its record. */
+function ResultRows({
+  rows,
+  label,
+}: {
+  rows: readonly SearchResult[]
+  label: string
+}) {
+  const { locale, messages } = useI18n()
+  return (
+    <InsetList label={label}>
+      {rows.map((row) => {
+        const link = resultLink(row)
+        const tile = resultTile(row)
+        return (
+          <InsetRow
+            key={`${row.type}-${row.id}`}
+            title={row.title}
+            footnote={resultContext(row, messages, locale)}
+            leading={
+              tile ? <ModuleTile group={tile.group} icon={tile.icon} /> : null
+            }
+            link={link ?? undefined}
+          />
+        )
+      })}
+    </InsetList>
   )
 }

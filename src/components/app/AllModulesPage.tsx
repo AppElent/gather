@@ -155,6 +155,8 @@ export function AllModulesPage() {
   const unpinAction = (module: ModuleDef) => ({
     id: 'unpin',
     label: allModules.unpin,
+    // Disabled while a change saves, as the arrows and the Pin button are.
+    disabled: saving,
     onSelect: () => {
       if (saving) return
       setUnpinned({ id: module.id, at: ids.indexOf(module.id) })

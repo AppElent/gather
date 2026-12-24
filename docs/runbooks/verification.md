@@ -74,6 +74,16 @@ login needs a `pk_test_…` Clerk key and `VITE_TEST_USER_*` (local only);
 Settings → Sample data (dev, and previews while `enable-sample-data` is `true` in
 Infisical `staging`) loads the Sample household around the signed-in account.
 
+Light and dark screenshots: after sign-in, the theme the account saved
+(Settings → Appearance, kept in Clerk `unsafeMetadata.theme`) wins over the
+browser's colour scheme (`src/lib/auth/ThemeSync.tsx`). The test account is
+shared, so leave its Appearance on **Auto**; then the browser decides, and one
+session gives both: T3's `preview_set_appearance`, Playwright's
+`colorScheme: 'dark'`, or Chrome DevTools → Rendering → `prefers-color-scheme`.
+If the pages stay light, the account was left on Light: choose Auto in
+Settings → Appearance. Choosing Dark there changes it for every agent, so put
+it back to Auto afterwards.
+
 ### A local backend in a worktree
 
 Runs the web app on an anonymous Convex backend of the worktree's own, without

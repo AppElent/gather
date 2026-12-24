@@ -1,6 +1,6 @@
 import { todayIn } from '@gather/core/civil-date'
 import { useQuery } from 'convex/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import {
   inModule,
@@ -30,6 +30,13 @@ export type GroupSearch = {
    * earlier query's or another Group's results cannot be shown or opened.
    */
   results: SearchResult[] | undefined
+  /**
+   * While a changed search is on its way, the rows of the one before it, for
+   * this same Group (APP-2119), so a page can keep them on screen, faded,
+   * instead of flashing empty. Undefined for a first search, once the new
+   * answer is in, and whenever `results` is set.
+   */
+  previous: SearchResult[] | undefined
 }
 
 /**
@@ -59,6 +66,7 @@ export function useGroupSearch(
           ...(kind ? { kind } : {}),
           ...(lists ? { lists } : {}),
           ...(filters.who ? { createdBy: filters.who } : {}),
+          ...(filters.status ? { status: filters.status } : {}),
           ...(filters.when
             ? {
                 when: filters.when,
@@ -72,9 +80,29 @@ export function useGroupSearch(
   // Until the field has settled on what is typed now, the rows answer an
   // earlier query: nothing is current yet.
   const settledOnTyped = asking && settled === typed
+  const active = groupSlug !== undefined && typed.length >= MIN_QUERY
+  const results = useMemo(
+    () =>
+      settledOnTyped && rows !== undefined
+        ? inModule(rows, filters.module)
+        : undefined,
+    [settledOnTyped, rows, filters.module],
+  )
+  // The last answer, and whose it was: never shown for another Group, and
+  // forgotten once the field is too short to search.
+  const [last, setLast] = useState<{
+    group: string | undefined
+    rows: SearchResult[]
+  } | null>(null)
+  if (results !== undefined && last?.rows !== results)
+    setLast({ group: groupSlug, rows: results })
+  if (!active && last !== null) setLast(null)
   return {
-    active: groupSlug !== undefined && typed.length >= MIN_QUERY,
-    results:
-      settledOnTyped && rows !== undefined ? inModule(rows, filters.module) : undefined,
+    active,
+    results,
+    previous:
+      active && results === undefined && last?.group === groupSlug
+        ? last?.rows
+        : undefined,
   }
 }

@@ -4,7 +4,7 @@ import { createElement, type ReactNode } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 import { mount } from '../testing/dom'
-import { MANAGE_MEMBERS_URL, MembersCard } from './MembersCard'
+import { MembersCard, manageMembersUrl } from './MembersCard'
 
 type Member = {
   userId: string
@@ -37,7 +37,7 @@ vi.mock('../convex/api', () => ({ api: { groups: { members: '' } } }))
 vi.mock('../convex/queries', () => ({ useQuery: () => state.members }))
 vi.mock('../auth/useViewer', () => ({ useViewer: () => state.me }))
 vi.mock('./GroupProvider', () => ({
-  useGroup: () => ({ group: { slug: 'jansen' } }),
+  useGroup: () => ({ group: { _id: 'g-jansen', slug: 'jansen' } }),
 }))
 vi.mock('../feedback/openWebPage', () => ({
   openWebPage: async (url: string) => {
@@ -110,11 +110,13 @@ test('lists each Member with their photo or initials, You and Admin', () => {
   expect(bram?.querySelector('i')).toBeNull()
 })
 
-test('sends role changes to the web', () => {
+test("sends role changes to the web, for the phone's own Group (APP-2119)", () => {
   const { container } = mount(createElement(MembersCard))
   find(container, 'manage-members-on-web')?.click()
-  expect(state.opened).toEqual([MANAGE_MEMBERS_URL])
-  expect(MANAGE_MEMBERS_URL).toMatch(/^https:\/\/.+\/group-settings$/)
+  expect(state.opened).toEqual([manageMembersUrl('g-jansen')])
+  expect(manageMembersUrl('g-jansen')).toMatch(
+    /^https:\/\/.+\/group-settings\?group=g-jansen$/,
+  )
 })
 
 test('while the Members load, only the way to the web shows', () => {

@@ -229,6 +229,29 @@ describe('AllModulesPage', () => {
     await act(async () => land())
   })
 
+  test('Unpin looks disabled while a pin saves, and does nothing (APP-2119)', async () => {
+    let land = () => {}
+    pins.answer = () =>
+      new Promise<void>((resolve) => {
+        land = resolve
+      })
+    renderInGroup(<AllModulesPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pin Groceries' }))
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Actions for Tasks' })[0],
+    )
+    const unpin = screen.getByRole('menuitem', { name: 'Unpin' })
+    expect(unpin).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(unpin)
+    expect(pins.saves).toHaveLength(1)
+    // The menu stays open on the faded action.
+    expect(screen.getByRole('menuitem', { name: 'Unpin' })).toBeInTheDocument()
+    await act(async () => land())
+    expect(screen.getByRole('menuitem', { name: 'Unpin' })).not.toHaveAttribute(
+      'aria-disabled',
+    )
+  })
+
   test('pinning in Reorder mode leaves it, and focus goes to the new pin', async () => {
     const { rerender } = renderInGroup(<AllModulesPage />)
     reorder()

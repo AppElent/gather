@@ -26,6 +26,11 @@ export interface RowMenuAction {
   /** Drawn in `danger`: a destructive action. */
   danger?: boolean
   icon?: ReactNode
+  /**
+   * Shown but not available, such as while an earlier change saves: it stays
+   * in the menu and reachable by the arrow keys, faded, and does nothing.
+   */
+  disabled?: boolean
 }
 
 export function RowMenu({
@@ -155,11 +160,13 @@ export function RowMenu({
               type="button"
               role="menuitem"
               tabIndex={-1}
+              aria-disabled={action.disabled || undefined}
               onClick={() => {
+                if (action.disabled) return
                 close(true)
                 action.onSelect()
               }}
-              className={`flex min-h-11 items-center gap-2.5 rounded-[8px] px-3 text-left text-body whitespace-nowrap hover:bg-[var(--surface-2)] focus:bg-[var(--surface-2)] focus:outline-none ${
+              className={`flex min-h-11 aria-disabled:cursor-default aria-disabled:opacity-40 items-center gap-2.5 rounded-[8px] px-3 text-left text-body whitespace-nowrap hover:bg-[var(--surface-2)] focus:bg-[var(--surface-2)] focus:outline-none ${
                 action.danger ? 'text-[var(--danger)]' : 'text-[var(--ink)]'
               }`}
             >

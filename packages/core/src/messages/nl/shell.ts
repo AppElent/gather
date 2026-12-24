@@ -74,6 +74,9 @@ export const shell = {
         month: 'Deze maand',
         earlier: 'Eerder',
       },
+      status: 'Status',
+      anyStatus: 'Alle',
+      statusValues: { open: 'Open', done: 'Gedaan' },
     },
     types: {
       recipe: 'Recept',
