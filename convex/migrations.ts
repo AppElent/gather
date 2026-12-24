@@ -13,6 +13,7 @@ import {
 } from '@convex-dev/migrations'
 import { energyExportTerms } from '@gather/core/energy'
 import { components, internal } from './_generated/api'
+import type { Doc } from './_generated/dataModel'
 import { internalQuery } from './_generated/server'
 import { savedSplitPot, savedSplitSettles } from './lib/savedSplitPot'
 import schema from './schema'
@@ -74,8 +75,8 @@ export const status = internalQuery({
  * The counts the deploy step publishes under the series, which a batch cannot
  * write to the run summary itself. Counts and ids only. Read after the series
  * completes, so it describes the data as the migrations left it. Reads the
- * whole of `splitScenarios`, which is fine at Gather's size; the deploy step
- * only warns when it fails.
+ * whole of `splitScenarios` and `recipeShares`, which is fine at Gather's
+ * size; the deploy step only warns when it fails.
  */
 export const report = internalQuery({
   args: {},
@@ -88,6 +89,35 @@ export const report = internalQuery({
     for (const scenario of await ctx.db.query('splitScenarios').collect())
       if (!savedSplitSettles(scenario)) unbalanced++
     add('migrateSplitScenarios', 'unbalanced', unbalanced)
+
+    // APP-976, read-only: `recipeShares` rows no recipe backs, either because
+    // the recipe is gone or because its `sharedGroupIds` no longer names the
+    // row's Group. Reads every row and its recipe once. Remove once the
+    // production count is recorded on APP-976.
+    const recipes = new Map<string, Doc<'recipes'> | null>()
+    let missingRecipe = 0
+    let unshared = 0
+    for (const share of await ctx.db.query('recipeShares').collect()) {
+      let recipe = recipes.get(share.recipeId)
+      if (recipe === undefined) {
+        recipe = await ctx.db.get(share.recipeId)
+        recipes.set(share.recipeId, recipe)
+      }
+      if (recipe === null) missingRecipe++
+      else if (!recipe.sharedGroupIds.includes(share.groupId)) unshared++
+    }
+    rows.push(
+      {
+        migration: 'recipeShares',
+        count: 'orphaned: recipe gone',
+        value: missingRecipe,
+      },
+      {
+        migration: 'recipeShares',
+        count: 'orphaned: Group not shared',
+        value: unshared,
+      },
+    )
 
     return rows
   },
