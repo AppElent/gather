@@ -683,12 +683,11 @@ export const todoistAdapter: TaskProviderAdapter = {
         fetchImpl,
       ),
       // Without the account's own id its people are still its people; only
-      // which of them is the connection goes unknown (APP-875).
+      // which of them is the connection goes unknown (APP-875). Any refusal
+      // counts: the project was just read with the same token, and a token
+      // that no longer works fails the collaborators too.
       todoistRequest<{ id: string }>(accessToken, '/user', fetchImpl).catch(
-        (error: unknown) => {
-          if (error instanceof ProviderAuthError) throw error
-          return null
-        },
+        () => null,
       ),
     ])
     return {

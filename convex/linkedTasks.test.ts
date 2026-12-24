@@ -833,9 +833,9 @@ describe('who a linked task is given to (APP-405)', () => {
     expect(sent).toEqual([])
   })
 
-  test('without its own account, the project still has its people (APP-875)', async () => {
+  test.each([401, 403, 503])('without its own account (%i), the project still has its people (APP-875)', async (userStatus) => {
     const seeded = await seed()
-    sharedProject({ uid: 'B', userStatus: 503 })
+    sharedProject({ uid: 'B', userStatus })
     expect(await read(seeded)).toMatchObject({
       status: 'ok',
       tasks: [{ assigneeName: 'Bob' }],

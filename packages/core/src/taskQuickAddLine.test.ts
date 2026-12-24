@@ -61,4 +61,24 @@ describe('quickAddScope (APP-875)', () => {
     // "@Sam" alone is either of them, so neither.
     expect(read('Call @Sam').assigneeId).toBeUndefined()
   })
+  it('reads a longer name whole, never as a shorter Member inside it', () => {
+    const sams = [
+      { id: 'sam', name: 'Sam' },
+      { id: 'dijk', name: 'Sam van Dijk' },
+    ]
+    // Only Sam is in the project.
+    const scope = quickAddScope(todoist(['sam']), sams)
+    const read = (line: string) =>
+      parseOnly(line, { ...context, members: scope.members }, scope.kinds, scope.assignees)
+    expect(read('Call @Sam van Dijk')).toMatchObject({ title: 'Call @Sam van Dijk' })
+    expect(read('Call @Sam van Dijk').assigneeId).toBeUndefined()
+    expect(read('Call @Sam about tiles')).toMatchObject({
+      title: 'Call about tiles',
+      assigneeId: 'sam',
+    })
+    const both = quickAddScope(todoist(['sam', 'dijk']), sams)
+    expect(
+      parseOnly('Call @Sam van Dijk today', { ...context, members: both.members }, both.kinds, both.assignees),
+    ).toMatchObject({ title: 'Call', assigneeId: 'dijk' })
+  })
 })

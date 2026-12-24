@@ -528,7 +528,11 @@ const MATCHERS: Matcher[] = [
   },
 ]
 
-/** `@Name` or `@First Last`: the longest that is a Member. */
+/**
+ * `@Name`, `@First Last` or a longer name: the longest run of words that is
+ * one Member's whole name, so `@Sam van Dijk` is never `Sam` (APP-875).
+ * Failing that, one word that is a single Member's name or first name.
+ */
 const memberMatches = (
   text: string,
   members: readonly QuickAddMember[],
@@ -538,22 +542,38 @@ const memberMatches = (
     .filter((m) => m.name.trim())
     .map((m) => ({
       ...m,
-      full: fold(m.name),
-      first: fold(m.name).split(/\s+/)[0],
+      full: fold(m.name).trim().split(/\s+/).join(' '),
+      first: fold(m.name).trim().split(/\s+/)[0],
     }))
+  const longest = Math.max(...named.map((n) => n.full.split(' ').length), 1)
   const found: { start: number; end: number; value: Value }[] = []
-  const at = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}][\p{L}\p{N}'’-]*)(?:\s+([\p{L}\p{N}][\p{L}\p{N}'’-]*))?/gu
+  const word = "[\\p{L}\\p{N}][\\p{L}\\p{N}'’-]*"
+  const at = new RegExp(
+    `(?<![\\p{L}\\p{N}_@])@(${word})((?:\\s+${word}){0,${longest - 1}})`,
+    'gu',
+  )
   for (const m of text.matchAll(at)) {
     const start = m.index
-    const one = fold(m[1])
-    const two = m[2] === undefined ? null : `${one} ${fold(m[2])}`
-    const byFull = two ? named.filter((n) => n.full === two) : []
+    // Each word's end in `text`, so a match ends after its last word.
+    const words: { folded: string; end: number }[] = []
+    for (const w of m[0].slice(1).matchAll(new RegExp(word, 'gu'))) {
+      words.push({ folded: fold(w[0]), end: start + 1 + w.index + w[0].length })
+    }
     let hit: (typeof named)[number] | undefined
-    let end = start + 1 + m[1].length
-    if (byFull.length === 1) {
-      hit = byFull[0]
-      end = start + m[0].length
-    } else {
+    let end = words[0].end
+    for (let count = words.length; count >= 2 && !hit; count--) {
+      const typed = words
+        .slice(0, count)
+        .map((w) => w.folded)
+        .join(' ')
+      const byFull = named.filter((n) => n.full === typed)
+      if (byFull.length === 1) {
+        hit = byFull[0]
+        end = words[count - 1].end
+      }
+    }
+    if (!hit) {
+      const one = words[0].folded
       const exact = named.filter((n) => n.full === one)
       const first = named.filter((n) => n.first === one)
       hit =
