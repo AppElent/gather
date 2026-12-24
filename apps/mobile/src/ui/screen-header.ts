@@ -22,13 +22,16 @@ export const PHOTO_HEIGHT = 290
  */
 export const WASH_OVERSCROLL = 1000
 
-/** The options of a Module screen with no photo. */
-export function washScreenOptions(title: string) {
+/**
+ * The options of a Module screen with no photo. `largeTitle: false` keeps the
+ * title inline, for a screen that needs its height on a short phone (APP-2123).
+ */
+export function washScreenOptions(title: string, largeTitle = true) {
   return {
     headerShown: true,
     title,
     headerTransparent: true,
-    headerLargeTitle: true,
+    headerLargeTitle: largeTitle,
     headerShadowVisible: false,
     headerLargeTitleShadowVisible: false,
   } as const

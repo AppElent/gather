@@ -187,6 +187,40 @@ export function PlanSheet({
       maxHeight={0.92}
       fill
       background="ground"
+      footer={
+        // The ask stays in reach on a short screen (APP-2123).
+        limited ? undefined : (
+          <View style={styles.footer}>
+            {failed ? (
+              <Text accessibilityLiveRegion="polite" style={[styles.footnote, styles.center, { color: tokens.danger }]}>
+                {failed}
+              </Text>
+            ) : null}
+            <PrimaryButton
+              label={
+                !online
+                  ? plan.offline
+                  : busy
+                    ? plan.working
+                    : fillDates.length === 0
+                      ? plan.ctaNothing
+                      : plural(locale, fillDates.length, plan.cta)
+              }
+              testID="plan-submit"
+              spark
+              busy={busy}
+              disabled={!online || targets.length === 0}
+              onPress={submit}
+              minHeight={50}
+            />
+            {usage ? (
+              <Text style={[styles.footnote, styles.center, { color: tokens.muted }]}>
+                {fmt(plan.cost, { left: usage.left, limit: usage.limit })}
+              </Text>
+            ) : null}
+          </View>
+        )
+      }
     >
       <ScrollView
         automaticallyAdjustKeyboardInsets
@@ -362,35 +396,6 @@ export function PlanSheet({
               </InsetList>
             </View>
 
-            <View style={styles.section}>
-              {failed ? (
-                <Text accessibilityLiveRegion="polite" style={[styles.footnote, styles.center, { color: tokens.danger }]}>
-                  {failed}
-                </Text>
-              ) : null}
-              <PrimaryButton
-                label={
-                  !online
-                    ? plan.offline
-                    : busy
-                      ? plan.working
-                      : fillDates.length === 0
-                        ? plan.ctaNothing
-                        : plural(locale, fillDates.length, plan.cta)
-                }
-                testID="plan-submit"
-                spark
-                busy={busy}
-                disabled={!online || targets.length === 0}
-                onPress={submit}
-                minHeight={50}
-              />
-              {usage ? (
-                <Text style={[styles.footnote, styles.center, { color: tokens.muted }]}>
-                  {fmt(plan.cost, { left: usage.left, limit: usage.limit })}
-                </Text>
-              ) : null}
-            </View>
           </>
         )}
       </ScrollView>
@@ -497,6 +502,7 @@ export function PrimaryButton({
 const styles = StyleSheet.create({
   body: { gap: SPACE[5], paddingTop: SPACE[4], paddingBottom: SPACE[6] },
   section: { gap: SPACE[2] },
+  footer: { gap: SPACE[2], paddingTop: SPACE[2] },
   heading: { ...TYPE.footnoteStrong, paddingHorizontal: SPACE[1] },
   card: { borderRadius: RADIUS.card, borderCurve: 'continuous', padding: SPACE[3], gap: SPACE[3] },
   grid: { flexDirection: 'row', gap: SPACE[1] },

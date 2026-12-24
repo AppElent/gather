@@ -47,6 +47,7 @@ export function WashHeader({
   summary,
   accessory,
   tile,
+  compact = false,
 }: {
   group: ModuleGroup
   glyph: Glyph
@@ -55,18 +56,20 @@ export function WashHeader({
   tile?: ReactNode
   /** Under the summary: the grocery list's store pill (APP-313). */
   accessory?: ReactNode
+  /** On a short phone: the summary alone, without the tile (APP-2123). */
+  compact?: boolean
 }) {
   const tokens = useTokens()
   const tint = tokens.tintOf(group)
 
   return (
-    <View style={styles.wrap}>
+    <View style={[styles.wrap, compact && styles.wrapCompact]}>
       <View
         pointerEvents="none"
         style={[styles.wash, { backgroundColor: tint.wash }]}
       />
       <View style={styles.row}>
-        {tile ?? <ModuleTile group={group} glyph={glyph} size="l" />}
+        {compact ? null : (tile ?? <ModuleTile group={group} glyph={glyph} size="l" />)}
         <View style={styles.side}>
           <View style={styles.lines}>
             <View style={styles.summaryRow}>
@@ -104,6 +107,11 @@ const styles = StyleSheet.create({
     paddingBottom: SPACE[5],
     // Lists start `space-4` below the wash, on `ground`.
     marginBottom: SPACE[4],
+  },
+  wrapCompact: {
+    paddingTop: 0,
+    paddingBottom: SPACE[2],
+    marginBottom: SPACE[2],
   },
   wash: {
     position: 'absolute',
