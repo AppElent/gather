@@ -135,13 +135,21 @@ export function useKeyboardDoneBar({
     Platform.OS === 'ios' &&
     (keyboardType === 'decimal-pad' || keyboardType === 'number-pad')
   const inputKey = `keyboard-${keyboardType ?? 'default'}`
-  // The key of the field that has focus. A remount for a new `keyboardType`
-  // may not report a blur, and an extender left enabled would attach to the
-  // next field anywhere on screen, so focus counts only for the current key.
-  const [focusedKey, setFocusedKey] = useState<string | null>(null)
-  const focused = focusedKey === inputKey
-  const onFocus = useCallback(() => setFocusedKey(inputKey), [inputKey])
-  const onBlur = useCallback(() => setFocusedKey(null), [])
+  // A remount for a new `keyboardType` may not report a blur, and an extender
+  // left enabled would attach to the next field anywhere on screen. So focus
+  // is dropped whenever the key changes, and only a new `onFocus` restores it,
+  // even when the type changes back (APP-755 review).
+  const [focus, setFocus] = useState({ key: inputKey, focused: false })
+  if (focus.key !== inputKey) setFocus({ key: inputKey, focused: false })
+  const focused = focus.key === inputKey && focus.focused
+  const onFocus = useCallback(
+    () => setFocus({ key: inputKey, focused: true }),
+    [inputKey],
+  )
+  const onBlur = useCallback(
+    () => setFocus((now) => ({ ...now, focused: false })),
+    [],
+  )
   if (!needsBar) {
     return { accessory: null, onFocus, onBlur, inputKey }
   }

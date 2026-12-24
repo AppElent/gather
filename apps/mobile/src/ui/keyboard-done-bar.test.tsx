@@ -115,6 +115,12 @@ describe('useKeyboardDoneBar', () => {
     type = 'number-pad'
     m.rerender(<Switching />)
     expect(extender(m.container)).toBe('off')
+    // Back to the first keypad without a new focus: still off.
+    type = 'decimal-pad'
+    m.rerender(<Switching />)
+    expect(extender(m.container)).toBe('off')
+    act(() => probe.onFocus())
+    expect(extender(m.container)).toBe('on')
   })
 
   test('Next shows only where there is a next field', () => {
