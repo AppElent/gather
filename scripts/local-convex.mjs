@@ -5,6 +5,8 @@
  *   node scripts/local-convex.mjs prepare   env file, backend state and ports
  *   node scripts/local-convex.mjs seed      Sample household with hourly energy
  *   node scripts/local-convex.mjs phone     phone app on the iOS simulator
+ *   node scripts/local-convex.mjs phone-env only the phone's env file, for a
+ *                                           run that starts its own simulator
  *
  * The Convex commands after `prepare` are typed separately, so the
  * convex-local guard sees each one. Prints variable names and the local
@@ -374,14 +376,15 @@ async function main([command], root = process.cwd()) {
     console.log(
       `Sample household ready (/${groupSlug}); hourly energy follows within a minute.`,
     )
-  } else if (command === 'phone') {
+  } else if (command === 'phone' || command === 'phone-env') {
     const url = await ownBackendUrl(root)
     const { filled, dropped } = await preparePhoneEnvFile(root, url)
     console.log(`${PHONE_ENV_FILE}: ${filled ? 'written' : 'already filled'}`)
     if (dropped.length) console.log(`Replaced: ${dropped.join(', ')}`)
     console.log(`EXPO_PUBLIC_CONVEX_URL: ${url}`)
-    startPhone(root, url)
-  } else throw new Error('Use: local-convex.mjs prepare | seed | phone')
+    if (command === 'phone') startPhone(root, url)
+  } else
+    throw new Error('Use: local-convex.mjs prepare | seed | phone | phone-env')
 }
 
 if (

@@ -5,14 +5,12 @@
       "L_ALL": "All",
       "L_RECIPES": "Recipes",
       "L_WINES": "Wines",
-      "L_LOYALTY_CARDS": "Loyalty cards",
       "L_BACK": "Back"
     },
     "nl": {
       "L_ALL": "Alles",
       "L_RECIPES": "Recepten",
       "L_WINES": "Wijnen",
-      "L_LOYALTY_CARDS": "Klantkaarten",
       "L_BACK": "Vorige"
     }
   }

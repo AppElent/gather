@@ -6,15 +6,17 @@
 #
 # Start the run with EXPO_PUBLIC_LIVE_MODULES_ONLY=1 so the dev client shows
 # what the store build shows: Modules live on the phone only
-# (src/modules/buildModules.ts). Only those Modules are visited here. The dev
-# account signs in through the dev shortcut; a reinstall keeps the Clerk session in the keychain, so the
-# shortcut is tapped only when the welcome screen is up. Nothing on these
-# screens may show an email address or a dev label.
+# (src/modules/buildModules.ts). Only those Modules are visited here, and not
+# Loyalty cards: their logos and names are other companies' brands (APP-560).
+# The dev account signs in through the dev shortcut; a reinstall keeps the
+# Clerk session in the keychain, so the shortcut is tapped only when the
+# welcome screen is up. Nothing on these screens may show an email address,
+# a dev label or another company's brand.
 appId: com.appelent.gather.dev
 ---
 - extendedWaitUntil:
     visible:
-      id: "welcome-dev-sign-in|home-settings"
+      id: "welcome-dev-sign-in|home-settings|whats-new-got-it"
     timeout: 90000
 - runFlow:
     when:
@@ -23,12 +25,37 @@ appId: com.appelent.gather.dev
     commands:
       - tapOn:
           id: welcome-dev-sign-in
+# A fresh install shows the release notice over Home once (APP-1956); it
+# covers home-settings, so wait for either and close the notice first.
 - extendedWaitUntil:
     visible:
-      id: home-settings
+      id: "whats-new-got-it|home-settings"
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 5000
+- runFlow:
+    when:
+      visible:
+        id: whats-new-got-it
+    commands:
+      - tapOn:
+          id: whats-new-got-it
+- extendedWaitUntil:
+    visible:
+      id: home-settings
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+# Home offers the daily notifications once; decline it so Home shows the day.
+- runFlow:
+    when:
+      visible:
+        id: daily-push-offer-no-thanks
+    commands:
+      - tapOn:
+          id: daily-push-offer-no-thanks
+      - waitForAnimationToEnd:
+          timeout: 5000
 - takeScreenshot: 01-home
 
 - tapOn: ${L_ALL}
@@ -49,6 +76,25 @@ appId: com.appelent.gather.dev
 - takeScreenshot: 03-recipes
 
 - runFlow: back-to-all.yaml
+- scrollUntilVisible:
+    element:
+      id: "all-row-.*-meal-planner"
+    centerElement: true
+- tapOn:
+    id: "all-row-.*-meal-planner"
+- extendedWaitUntil:
+    visible:
+      id: meal-planner-week
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 04-meal-planner
+
+- runFlow: back-to-all.yaml
+- scrollUntilVisible:
+    element:
+      id: "all-row-.*-tasks"
+    centerElement: true
 - tapOn:
     id: "all-row-.*-tasks"
 - extendedWaitUntil:
@@ -57,7 +103,7 @@ appId: com.appelent.gather.dev
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 5000
-- takeScreenshot: 04-tasks
+- takeScreenshot: 05-tasks
 
 - runFlow: back-to-all.yaml
 - scrollUntilVisible:
@@ -71,18 +117,5 @@ appId: com.appelent.gather.dev
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 5000
-- takeScreenshot: 05-wines
+- takeScreenshot: 06-wines
 
-- runFlow: back-to-all.yaml
-- scrollUntilVisible:
-    element:
-      id: "all-row-.*-loyalty-cards"
-    centerElement: true
-- tapOn:
-    id: "all-row-.*-loyalty-cards"
-- extendedWaitUntil:
-    visible: ${L_LOYALTY_CARDS}
-    timeout: 15000
-- waitForAnimationToEnd:
-    timeout: 5000
-- takeScreenshot: 06-loyalty-cards

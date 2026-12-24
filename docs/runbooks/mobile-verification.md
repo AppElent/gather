@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when building, running, or verifying the phone app on a device or emulator, including the simulator app on a local Convex backend, Naar AH on a mock of AH, a Release build on the simulator, the Apple Watch app, store screenshots, a Drop and the quick-actions entry points.
-version: 1.10.0
+version: 1.11.0
 ---
 
 # Mobile verification
@@ -354,9 +354,26 @@ EXPO_PUBLIC_LIVE_MODULES_ONLY=1 node ~/Developer/developer-home/toolkit/scripts/
 
 `EXPO_PUBLIC_LIVE_MODULES_ONLY=1` makes the development client show only what
 the store build shows (`src/modules/moduleVisibility.ts`). The flow signs in
-with the dev shortcut, so the shots show the development test account's
-Group; check every shot for an email address, a dev label or a LogBox toast
-before anyone uploads it. Uploading is a separate, deliberate step.
+with the dev shortcut, so the shots show the test account's Current Group.
+Run it on the worktree's own backend with the Sample household (APP-560), not
+on shared dev, whose Groups hold test names and may lag `main`:
+
+1. Steps 1 to 4 of [a local backend in a worktree](verification.md#a-local-backend-in-a-worktree)
+   (`pnpm local:seed` makes the Sample household the Current Group).
+2. Point `apps/mobile/.env.local` at that backend without starting a
+   simulator, because the script claims its own:
+
+   ```sh
+   pnpm local:phone-env
+   ```
+3. Run the command above.
+4. Back to shared dev afterwards, as under
+   [the simulator app on a local backend](#the-simulator-app-on-a-local-backend).
+
+The flow closes the release notice and declines the daily-notification offer
+on Home, and skips Loyalty cards, whose logos and names are other companies'
+brands. Check every shot for an email address, a dev label, a LogBox toast or a
+brand before anyone uploads it. Uploading is a separate, deliberate step.
 
 ## Watching query subscriptions
 
