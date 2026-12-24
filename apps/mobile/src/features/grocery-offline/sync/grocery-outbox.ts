@@ -72,6 +72,18 @@ export function refusedOffline(changes: readonly OutboxChange[], next: OutboxCha
   return last?.change.kind === 'check' && last.sent === true && last.repeats === true
 }
 
+/** Whether the row `rowId` was last checked, not unchecked, in the queue. */
+function checkedSince(changes: readonly OutboxChange[], rowId: string) {
+  const last = [...changes]
+    .reverse()
+    .find(
+      (each) =>
+        (each.change.kind === 'check' || each.change.kind === 'uncheck') &&
+        each.change.taskId === rowId,
+    )
+  return last?.change.kind === 'check'
+}
+
 /**
  * The queue with `next` added. A check and the uncheck of the same item still
  * waiting cancel out (an Undo, or a tap back), so nothing is sent for either;
@@ -99,11 +111,14 @@ export function withChange(
     if (last?.change.kind === kind) return [...changes]
   }
   if (kind === 'putBack') {
+    // Twice only while the first copy is still open: one checked off since
+    // may be put back again.
     const twice = changes.some(
       (each) =>
         each.change.kind === 'putBack' &&
         sameItem(each, next) &&
-        each.listId === next.listId,
+        each.listId === next.listId &&
+        !checkedSince(changes, `${OFFLINE_ID_PREFIX}${each.id}`),
     )
     if (twice) return [...changes]
   }
@@ -124,6 +139,26 @@ export function withoutChange(changes: readonly OutboxChange[], id: string) {
       each.id !== id &&
       !(!each.sent && 'taskId' in each.change && each.change.taskId === row),
   )
+}
+
+/**
+ * The queue once the server answered for change `id` (APP-2128). The checks
+ * and unchecks of the row it drew, `offline:<id>`, then name the item it
+ * became, `taskId`, so they find it on the live list and the server never
+ * guesses; with no `taskId` (it was refused) they go with it.
+ */
+export function withSettled(
+  changes: readonly OutboxChange[],
+  id: string,
+  taskId?: string,
+): OutboxChange[] {
+  const row = `${OFFLINE_ID_PREFIX}${id}`
+  return changes.flatMap((each) => {
+    if (each.id === id) return []
+    if (!('taskId' in each.change) || each.change.taskId !== row) return [each]
+    if (!taskId) return []
+    return [{ ...each, change: { ...each.change, taskId } }]
+  })
 }
 
 /** The queue with `id` marked as sent. */
@@ -157,9 +192,9 @@ const keyOf = (title: string) => groceryKey(parseGroceryLine(title).name)
 /**
  * A grocery list's rows as this phone shows them while changes wait: checks
  * and unchecks applied, and an add or a put back as a row of its own at the
- * end, with an `offline:` id, which a later check or uncheck names (the
- * server resolves it through the add's receipt, APP-2128). A put back of a name already open on the list
- * adds nothing, as the server does. `rows` is untouched.
+ * end, with an `offline:` id, which a later check or uncheck names until the
+ * server answers with the item it became (`withSettled`, APP-2128). A put
+ * back of a name already open on the list adds nothing, as the server does. `rows` is untouched.
  */
 export function overlayRows<R extends OverlayRow>(
   rows: readonly R[],

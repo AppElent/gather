@@ -33,6 +33,7 @@ import {
   useState,
 } from 'react'
 
+import { OFFLINE_BANNER_DELAY_MS, useLostFor } from '../../../availability/useLostFor'
 import { api, type Id } from '../../../convex/api'
 import { readDurable, removeDurable, writeDurable } from '../../../convex/lastKnown'
 import { useLiveQueries, useLiveQuery } from '../../../convex/queries'
@@ -60,14 +61,9 @@ import {
   refusedOffline,
   withChange,
   withoutChange,
+  withSettled,
 } from './grocery-outbox'
 import { replayOutbox } from './grocery-replay'
-
-/**
- * How long the connection must stay gone before the offline banner shows
- * (APP-2128): a reconnect shorter than this does not flash it.
- */
-export const OFFLINE_BANNER_DELAY_MS = 1000
 
 /** How long a run waits before sending a change again after a failure. */
 export const RETRY_MS = 5000
@@ -186,7 +182,7 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
       alive: () => alive,
       read: () => changesRef.current,
       sending: (id) => setChanges(markedSent(changesRef.current, id)),
-      remove: (id) => setChanges(changesRef.current.filter((each) => each.id !== id)),
+      remove: (id, taskId) => setChanges(withSettled(changesRef.current, id, taskId)),
       apply: (each) =>
         apply({
           groupId: each.groupId,
@@ -310,6 +306,7 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
     offline,
     changes,
     dropped,
+    unseen,
     dismissDropped,
     seeDropped,
     add,
@@ -353,6 +350,7 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
       changes,
       copy: copy.current,
       dropped,
+      unseen: unseen.length,
       dismissDropped,
       seeDropped,
       enqueue,
@@ -365,6 +363,7 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
       offline,
       changes,
       dropped,
+      unseen,
       dismissDropped,
       seeDropped,
       enqueue,
@@ -377,22 +376,6 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
   return <GroceryOfflineContext value={value}>{children}</GroceryOfflineContext>
 }
 
-/**
- * True once `connected` has been false for `delay`, false again the moment
- * it is back: a blip of the socket is not a lost signal (APP-2128).
- */
-export function useLostFor(connected: boolean, delay: number): boolean {
-  const [lost, setLost] = useState(false)
-  useEffect(() => {
-    if (connected) {
-      setLost(false)
-      return
-    }
-    const timer = setTimeout(() => setLost(true), delay)
-    return () => clearTimeout(timer)
-  }, [connected, delay])
-  return lost && !connected
-}
 
 /**
  * The Current Group's copy, kept up to date while connected: every local

@@ -4,6 +4,8 @@
  * list. It stays until dismissed here or seen on a grocery list, which shows
  * the same refusals itself (`GroceryOfflineNotice`). Above the Group gate, as
  * the outbox is, so a Member removed from their last Group still hears it.
+ * At most three lines, the dismiss beside the first: many refusals or large
+ * text never push it off screen; the grocery list shows them in full.
  */
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -13,6 +15,8 @@ import { UI_ICONS } from '../../../theme/icons'
 import { SPACE, TYPE, useTokens } from '../../../theme/tokens'
 import { notAppliedText } from './grocery-offline-notice'
 import { useDroppedElsewhere } from './grocery-offline-provider'
+
+const MAX_LINES = 3
 
 export function GroceryDroppedNotice() {
   const tokens = useTokens()
@@ -34,7 +38,10 @@ export function GroceryDroppedNotice() {
         },
       ]}
     >
-      <Text style={[TYPE.footnote, styles.text, { color: tokens.ink }]}>
+      <Text
+        numberOfLines={MAX_LINES}
+        style={[TYPE.footnote, styles.text, { color: tokens.ink }]}
+      >
         {fmt(words.elsewhere, { text: notAppliedText(t, locale, unseen) })}
       </Text>
       <Pressable
@@ -58,7 +65,7 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 10,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: SPACE[3],
     paddingHorizontal: SPACE[4],
     paddingBottom: SPACE[2],

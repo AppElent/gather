@@ -37,6 +37,8 @@ export type GroceryOfflineValue = {
   /** The Current Group's copy, for reads Convex cannot answer. */
   copy: GroceryCopy | undefined
   dropped: readonly DroppedChange[]
+  /** How many of `dropped` no grocery list has shown yet (APP-2128). */
+  unseen: number
   dismissDropped: () => void
   /** The refusals were shown on a grocery list (APP-2128). */
   seeDropped: () => void
@@ -55,6 +57,7 @@ const INERT: GroceryOfflineValue = {
   changes: [],
   copy: undefined,
   dropped: [],
+  unseen: 0,
   dismissDropped: () => {},
   seeDropped: () => {},
   enqueue: () => {

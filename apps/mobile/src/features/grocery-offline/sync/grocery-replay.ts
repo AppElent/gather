@@ -21,7 +21,10 @@ export type DropReason =
   | 'key-reused'
   | 'failed'
 
-export type ApplyAnswer = { ok: true } | { ok: false; dropped: Exclude<DropReason, 'failed'> }
+/** `taskId`: the item an applied change applied to, or an add became. */
+export type ApplyAnswer =
+  | { ok: true; taskId?: string }
+  | { ok: false; dropped: Exclude<DropReason, 'failed'> }
 
 export type ReplayDeps = {
   /** False once the run's account or session is gone: nothing more is sent. */
@@ -33,8 +36,11 @@ export type ReplayDeps = {
    * when it could not be kept.
    */
   sending: (id: string) => boolean
-  /** Takes one change off the queue, by id; false when it could not. */
-  remove: (id: string) => boolean
+  /**
+   * Takes one change off the queue, by id, with the item it became when it
+   * was applied (`withSettled`); false when it could not.
+   */
+  remove: (id: string, taskId?: string) => boolean
   apply: (change: OutboxChange) => Promise<ApplyAnswer>
   /** Records a refusal, kept, before the change leaves the queue; false when not kept. */
   dropped: (change: OutboxChange, reason: DropReason) => boolean
@@ -66,6 +72,6 @@ export async function replayOutbox(deps: ReplayDeps): Promise<'done' | 'retry'> 
     }
     if (!deps.alive()) return 'done'
     if (!answer.ok && !deps.dropped(first, answer.dropped)) return 'retry'
-    if (!deps.remove(first.id)) return 'retry'
+    if (!deps.remove(first.id, answer.ok ? answer.taskId : undefined)) return 'retry'
   }
 }

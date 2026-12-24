@@ -50,9 +50,10 @@ vi.mock('../../../ui/composer-drafts', () => ({
   newSaveKey: () => `k${++state.key}`,
 }))
 
-const { GroceryOfflineProvider, GroceryOutboxProvider, OFFLINE_BANNER_DELAY_MS, useDroppedElsewhere } =
+const { GroceryOfflineProvider, GroceryOutboxProvider, useDroppedElsewhere } =
   await import('./grocery-offline-provider')
 const { useGroceryOffline } = await import('./grocery-offline-context')
+const { OFFLINE_BANNER_DELAY_MS } = await import('../../../availability/useLostFor')
 const { readOutbox } = await import('./grocery-offline-store')
 
 function fakeStore() {
