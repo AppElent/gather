@@ -86,6 +86,8 @@ export const linkedTaskWriteValidator = v.union(
     dueTime: v.optional(v.string()), // HH:MM (APP-1259)
     priority: v.optional(taskPriorityValidator),
     labels: v.optional(v.array(v.string())),
+    /** A Member who is in the provider's project (APP-875). */
+    assigneeId: v.optional(v.id('users')),
     /** The same key makes one task, however often it is sent. */
     requestKey: v.optional(v.string()),
   }),

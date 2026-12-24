@@ -7,6 +7,7 @@ import { parseCents } from '@gather/core/finance'
 import { subtasksOf } from '@gather/core/subtasks'
 import {
   assigneeUnavailable,
+  canChooseAssignee,
   chosenAssignee,
   hasLinkAndPrice,
   normalizeTaskUrl,
@@ -361,6 +362,13 @@ function Fields({
   const late = useTaskLate(task)
   /** A linked list Gather cannot write shows only what is set. */
   const shown = (set: boolean) => list.writable || set
+  // Why Who cannot be given here, under the row, as the phone says (APP-875).
+  const whoOff = local ? null : assigneeUnavailable(list)
+  const whoNote = whoOff
+    ? fmt(t.tasks.assignee.unavailable[whoOff], {
+        provider: providerName(list.provider),
+      })
+    : undefined
 
   return (
     <FieldGroup label={words.fields}>
@@ -454,10 +462,11 @@ function Fields({
                 (task.assigneeName || t.tasks.assignee.someone))
           }
           editor={
-            editable && assigneeUnavailable(list) === null
+            editable && canChooseAssignee(list, task)
               ? (close) => <WhoEditor task={task} list={list} onClose={close} />
               : undefined
           }
+          note={whoNote}
         />
       ) : null}
       {local ? (

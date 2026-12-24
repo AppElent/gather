@@ -61,7 +61,7 @@ export function Checklist({
           <TaskComposer
             listId={listId}
             placeholder={addLabel}
-            linked={list !== undefined && list.provider !== 'local'}
+            list={list}
           />
         ) : (
           <View style={styles.readOnly}>

@@ -132,7 +132,7 @@ export function SubtaskSection({
               listId={list.id}
               placeholder={words.add}
               parent={task}
-              linked={list.provider !== 'local'}
+              list={list}
               onFailed={() => showAlert(words.failed)}
             />
           ) : null}

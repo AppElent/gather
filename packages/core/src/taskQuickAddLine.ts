@@ -4,6 +4,7 @@
  * shortcuts beside them.
  */
 import { addDays, daysBetween, localMidnight, mondayStart } from './civilDate'
+import { assignablePeople, assigneeUnavailable } from './taskLists'
 import {
   parseQuickAdd,
   type QuickAdd,
@@ -20,6 +21,23 @@ import {
 
 /** What a line can read for a linked list's task (APP-448). */
 export const LINKED_KINDS: readonly QuickAddKind[] = ['date', 'label']
+
+/** Also @Member, where the list's tasks can be given to Members (APP-875). */
+const LINKED_KINDS_WITH_WHO: readonly QuickAddKind[] = [...LINKED_KINDS, 'member']
+
+/**
+ * What a line typed for `list` reads, and which Members `@name` can be: all
+ * of them on a Gather list; on a linked list, the Members its provider can
+ * give a task to, and only while it can (APP-875).
+ */
+export function quickAddScope<T extends { id: string }>(
+  list: Parameters<typeof assigneeUnavailable>[0] | undefined,
+  people: readonly T[],
+): { kinds: readonly QuickAddKind[] | undefined; members: readonly T[] } {
+  if (!list || list.provider === 'local') return { kinds: undefined, members: people }
+  if (assigneeUnavailable(list) !== null) return { kinds: LINKED_KINDS, members: [] }
+  return { kinds: LINKED_KINDS_WITH_WHO, members: assignablePeople(list, people) }
+}
 
 /** A line read for only these details: the rest of it stays the title. */
 export function parseOnly(

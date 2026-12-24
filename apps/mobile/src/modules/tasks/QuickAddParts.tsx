@@ -7,7 +7,9 @@
  * recognition; its words stay in the title as plain text.
  */
 import { localIsoDate } from '@gather/core/civil-date'
+import type { TaskList } from '@gather/core/task-model'
 import type { QuickAdd, QuickAddKind } from '@gather/core/task-quick-add'
+import { quickAddScope } from '@gather/core/task-quick-add-line'
 import { type ComponentRef, type Ref, useMemo, useState } from 'react'
 import {
   Pressable,
@@ -29,6 +31,9 @@ import { useGroupToday } from './store'
 
 const pad = (value: number) => String(value).padStart(2, '0')
 
+/** What quick add needs to know of the list it adds to. */
+export type QuickAddScopeList = Pick<TaskList, 'provider' | 'writable' | 'assignable'>
+
 /**
  * The line being typed, what it reads as, and the chips dismissed on it.
  * Without `recognise` (a grocery list, a subtask) the line is only a title.
@@ -37,10 +42,26 @@ const pad = (value: number) => String(value).padStart(2, '0')
 export function useQuickAddLine(
   recognise = true,
   initial?: { line: string; dismissed: readonly string[] },
-  /** The only details to read, where the list cannot hold the others. */
-  kinds?: readonly QuickAddKind[],
+  /**
+   * The list it adds to: a linked one reads only the details its provider
+   * can hold, and @Member only for whom it can give a task to (APP-875).
+   */
+  list?: QuickAddScopeList,
 ) {
-  const { people } = useTaskPeople()
+  const { people: everyone } = useTaskPeople()
+  const provider = list?.provider
+  const writable = list?.writable
+  const assignable = list?.assignable
+  const { kinds, members: people } = useMemo(
+    () =>
+      quickAddScope(
+        provider === undefined
+          ? undefined
+          : { provider, writable: writable ?? false, assignable },
+        everyone,
+      ),
+    [provider, writable, assignable, everyone],
+  )
   const [line, setLine] = useState(initial?.line ?? '')
   const [dismissed, setDismissed] = useState<readonly string[]>(
     initial?.dismissed ?? [],

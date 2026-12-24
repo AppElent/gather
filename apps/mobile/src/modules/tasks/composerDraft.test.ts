@@ -104,6 +104,13 @@ describe('the task a draft saves', () => {
     expect(task.reminder).toBeUndefined()
   })
 
+  test('a linked list keeps its Member only where it can give tasks to Members (APP-875)', () => {
+    const line = 'Bellen @Daan'
+    const composed = composedTask(drafted(line), parse(line))
+    expect(linkedTask(composed, true)).toMatchObject({ assigneeId: 'daan' })
+    expect(linkedTask(composed).assigneeId).toBeUndefined()
+  })
+
   test('in a Group a day ahead, a bare time stays due on Group today while reminding on the phone’s day', () => {
     const line = 'Pills at 22:00'
     const parsed = parseQuickAdd(line, {

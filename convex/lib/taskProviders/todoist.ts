@@ -428,6 +428,9 @@ const writer: TaskProviderWriter = {
             ...(task.dueDate ? { due: newDue(task.dueDate, task.dueTime) } : {}),
             ...(task.priority ? { priority: apiPriority(task.priority) } : {}),
             ...(task.labels?.length ? { labels: task.labels } : {}),
+            ...(task.responsibleId
+              ? { responsible_uid: task.responsibleId }
+              : {}),
           },
         },
       ],
@@ -679,7 +682,14 @@ export const todoistAdapter: TaskProviderAdapter = {
         'results',
         fetchImpl,
       ),
-      todoistRequest<{ id: string }>(accessToken, '/user', fetchImpl),
+      // Without the account's own id its people are still its people; only
+      // which of them is the connection goes unknown (APP-875).
+      todoistRequest<{ id: string }>(accessToken, '/user', fetchImpl).catch(
+        (error: unknown) => {
+          if (error instanceof ProviderAuthError) throw error
+          return null
+        },
+      ),
     ])
     return {
       shared: true,
@@ -687,7 +697,7 @@ export const todoistAdapter: TaskProviderAdapter = {
         id,
         name,
         email,
-        self: id === me.id,
+        self: id === me?.id,
       })),
     }
   },

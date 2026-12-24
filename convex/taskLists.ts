@@ -49,6 +49,7 @@ import {
   ProviderAuthError,
   ProviderTaskNotFoundError,
   type SourceConfig,
+  type SourcePeople,
   type TaskProviderWriter,
   type TaskUpdate,
   type UnifiedTask,
@@ -667,18 +668,39 @@ export const matchableMembers = internalQuery({
   },
 })
 
-/** A linked list's people, and which Members they are. */
+/**
+ * How long a list waits for its people before it loads without them
+ * (APP-875): a provider that hangs on them would hold the tasks back until
+ * the client gives up on the whole read.
+ */
+export const PEOPLE_WAIT_MS = 5_000
+
+/**
+ * A linked list's people, and which Members they are. With `waitMs`, asking
+ * the provider is given up after that long, and the call throws.
+ */
 async function peopleOf(
   ctx: ActionCtx,
   args: { listId: Id<'taskLists'>; groupSlug: string },
   conn: Doc<'integrationConnections'>,
   config: SourceConfig,
+  waitMs?: number,
 ): Promise<MatchedPeople | null> {
-  const source = await getAdapter(conn.provider).fetchPeople?.(
-    conn.accessToken,
-    config,
-  )
-  if (!source) return null
+  const adapter = getAdapter(conn.provider)
+  if (!adapter.fetchPeople) return null
+  const controller = new AbortController()
+  const timer =
+    waitMs === undefined ? undefined : setTimeout(() => controller.abort(), waitMs)
+  let source: SourcePeople
+  try {
+    source = await adapter.fetchPeople(
+      conn.accessToken,
+      config,
+      (input, init) => fetch(input, { ...init, signal: controller.signal }),
+    )
+  } finally {
+    clearTimeout(timer)
+  }
   const members = await ctx.runQuery(internal.taskLists.matchableMembers, {
     listId: args.listId,
     groupSlug: args.groupSlug,
@@ -746,7 +768,7 @@ export const getTasks = action({
       const [tasks, people] = await Promise.all([
         getAdapter(list.provider).fetchTasks(conn.accessToken, config),
         // Not knowing who is in it does not keep the list from loading.
-        peopleOf(ctx, args, conn, config).catch(() => null),
+        peopleOf(ctx, args, conn, config, PEOPLE_WAIT_MS).catch(() => null),
       ])
       return {
         status: 'ok',
@@ -826,9 +848,10 @@ function runWrite(
 ): Promise<WriteOutcome> {
   switch (write.kind) {
     case 'create': {
-      const { kind: _, requestKey, ...task } = write
+      const { kind: _, requestKey, assigneeId: __, ...task } = write
       return writer.createTask(accessToken, config, {
         ...task,
+        ...(responsibleId ? { responsibleId } : {}),
         ...(requestKey && REQUEST_KEY.test(requestKey) ? { requestKey } : {}),
       })
     }
@@ -920,12 +943,16 @@ export const writeTask = action({
     try {
       let people: Awaited<ReturnType<typeof peopleOf>> | undefined
       let responsibleId: string | null | undefined
-      if (write.kind === 'update' && write.assigneeId !== undefined) {
+      const assigneeId =
+        write.kind === 'update' || write.kind === 'create'
+          ? write.assigneeId
+          : undefined
+      if (assigneeId !== undefined) {
         responsibleId = null
-        if (write.assigneeId !== null) {
+        if (assigneeId !== null) {
           people = await peopleOf(ctx, args, conn, config)
           responsibleId = [...(people?.matched ?? [])].find(
-            ([, memberId]) => memberId === write.assigneeId,
+            ([, memberId]) => memberId === assigneeId,
           )?.[0]
           if (!responsibleId) {
             return { status: 'error', reason: 'not-assignable' }

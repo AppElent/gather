@@ -57,6 +57,8 @@ export type LinkedTaskWrite =
       dueTime?: string
       priority?: Priority
       labels?: string[]
+      /** A Member in the provider's project (APP-875). */
+      assigneeId?: string
       requestKey?: string
     }
   | {

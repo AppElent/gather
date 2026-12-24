@@ -15,6 +15,7 @@ import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { CONNECTED_APP_READ_ONLY } from './lib/connectedApps'
 import { IDEMPOTENCY_KEY_REQUIRED } from './lib/idempotency'
+import { PEOPLE_WAIT_MS } from './taskLists'
 
 const HOME = 'linked-home'
 const AWAY = 'linked-away'
@@ -652,9 +653,11 @@ test('a Group deleted while the provider answers keeps no token (APP-877)', asyn
 describe('who a linked task is given to (APP-405)', () => {
   const SECRET = 'bob@elsewhere.example'
   /** A shared project with Alice (the connection's account), Carla and Bob. */
-  function sharedProject(
-    given: { uid: string | null; peopleStatus?: () => number },
-  ) {
+  function sharedProject(given: {
+    uid: string | null
+    peopleStatus?: () => number
+    userStatus?: number
+  }) {
     const sent: Record<string, unknown>[] = []
     todoistAnswers((method, path, body) => {
       if (method === 'POST') {
@@ -691,7 +694,9 @@ describe('who a linked task is given to (APP-405)', () => {
             next_cursor: null,
           })
         case '/user':
-          return json({ id: 'A' })
+          return given.userStatus
+            ? json({}, given.userStatus)
+            : json({ id: 'A' })
         default:
           return json({}, 404)
       }
@@ -769,6 +774,77 @@ describe('who a linked task is given to (APP-405)', () => {
       reason: 'not-assignable',
     })
     expect(sent).toEqual([])
+  })
+
+  test('a new task is given to a Member as it is made (APP-875)', async () => {
+    const seeded = await seed()
+    await seeded.t.run((ctx) =>
+      seedMember(ctx, seeded.home, seeded.carlaId, 'member'),
+    )
+    const sent = sharedProject({ uid: null })
+    expect(
+      await seeded.t.withIdentity(alice).action(api.taskLists.writeTask, {
+        listId: seeded.todoist.listId,
+        groupSlug: HOME,
+        write: { ...create, assigneeId: seeded.carlaId },
+      }),
+    ).toMatchObject({ status: 'ok' })
+    expect(sent).toEqual([
+      expect.objectContaining({ content: 'Buy soil', responsible_uid: 'C' }),
+    ])
+  })
+
+  test('a new task is not made for someone the project does not have (APP-875)', async () => {
+    const seeded = await seed()
+    const sent = sharedProject({ uid: null })
+    expect(
+      await seeded.t.withIdentity(alice).action(api.taskLists.writeTask, {
+        listId: seeded.todoist.listId,
+        groupSlug: HOME,
+        write: { ...create, assigneeId: seeded.carlaId },
+      }),
+    ).toEqual({ status: 'error', reason: 'not-assignable' })
+    expect(sent).toEqual([])
+  })
+
+  test('without its own account, the project still has its people (APP-875)', async () => {
+    const seeded = await seed()
+    sharedProject({ uid: 'B', userStatus: 503 })
+    expect(await read(seeded)).toMatchObject({
+      status: 'ok',
+      tasks: [{ assigneeName: 'Bob' }],
+      // Alice was known only as the connection's account.
+      assignable: { shared: true, memberIds: [] },
+    })
+  })
+
+  test('people that do not answer hold the list back no longer than its wait (APP-875)', async () => {
+    const seeded = await seed()
+    vi.stubGlobal('fetch', (input: string, init: RequestInit = {}) => {
+      const path = new URL(input).pathname.replace('/api/v1', '')
+      if (path === '/tasks') {
+        return Promise.resolve(
+          json({
+            results: [{ id: 't1', content: 'Call plumber', priority: 1, project_id: 'proj' }],
+            next_cursor: null,
+          }),
+        )
+      }
+      // Answers nothing until it is given up on.
+      return new Promise((_, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+      })
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const reading = read(seeded)
+      await vi.advanceTimersByTimeAsync(PEOPLE_WAIT_MS)
+      const result = await reading
+      expect(result).toMatchObject({ status: 'ok', tasks: [{ externalId: 't1' }] })
+      expect(result).not.toHaveProperty('assignable')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test('a write that landed while its people could not be read asks for a refresh', async () => {

@@ -124,3 +124,16 @@ test.each([
   expect(show(assignable)).toContain(reason)
   expect(menu()).toBeUndefined()
 })
+
+test('with no Member recognised, Nobody still takes it from someone who is no Member (APP-875)', () => {
+  const bob = { assigneeName: 'Bob' }
+  const text = show({ shared: true, memberIds: [] }, bob)
+  expect(text).toContain('Bob')
+  // The reason stays, so it is clear why Nobody is the one choice.
+  expect(text).toContain('recognised')
+  expect(menu()?.actions).toEqual([
+    { id: '__nobody__', title: 'Nobody', state: 'off' },
+  ])
+  menu()?.onPressAction({ nativeEvent: { event: '__nobody__' } })
+  expect(seen.setAssignee).toHaveBeenCalledWith(task(bob), null)
+})

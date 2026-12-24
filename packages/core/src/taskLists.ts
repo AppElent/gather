@@ -312,6 +312,22 @@ export function assigneeUnavailable(list: {
   return null
 }
 
+/**
+ * Whether a task's Who row opens (APP-875): where its list can give tasks to
+ * people, or, where no Member is recognised, to take a task back from
+ * someone who is no Member. Then Nobody is its one choice.
+ */
+export function canChooseAssignee(
+  list: Parameters<typeof assigneeUnavailable>[0],
+  task: { assigneeId?: string; assigneeName?: string },
+): boolean {
+  const unavailable = assigneeUnavailable(list)
+  return (
+    unavailable === null ||
+    (unavailable === 'noMembers' && chosenAssignee(task) !== null)
+  )
+}
+
 /** The Members a list's tasks can be given to. */
 export function assignablePeople<T extends { id: string }>(
   list: { provider: TaskProviderId; assignable?: Assignable },

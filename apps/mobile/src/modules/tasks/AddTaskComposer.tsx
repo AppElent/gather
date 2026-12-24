@@ -22,6 +22,7 @@
 import { useAuth } from '@clerk/expo'
 import { DateTimePicker } from '@expo/ui/community/datetime-picker'
 import { localIsoDate } from '@gather/core/civil-date'
+import { quickAddScope } from '@gather/core/task-quick-add-line'
 import { presetClock, type ReminderPreset } from '@gather/core/task-reminders'
 import {
   describeRepeat,
@@ -67,7 +68,6 @@ import {
   draftAfterHold,
   emptyDraft,
   isDirty,
-  LINKED_KINDS,
   lineAfterChoice,
   linkedTask,
   nextDraft,
@@ -94,6 +94,7 @@ import {
 import {
   type ComposedDetails,
   listFace,
+  useAssignable,
   useLocalTaskState,
   useTaskActions,
   useTaskLists,
@@ -251,7 +252,20 @@ function TaskComposerCard({
   }, [lists, placeListId])
   const target = offered ? quickAddTarget(offered, listId) : undefined
   const linked = target !== undefined && target.provider !== 'local'
-  const quick = useQuickAddLine(true, kept, linked ? LINKED_KINDS : undefined)
+  // Whom its provider can give a task to, as its list last answered (APP-875).
+  const assignable = useAssignable(linked ? target._id : undefined)
+  const targetProvider = target?.provider
+  const targetWrites = target?.provider === 'local' || Boolean(target?.capabilities?.write)
+  const scopeList = useMemo(
+    () =>
+      targetProvider === undefined
+        ? undefined
+        : { provider: targetProvider, writable: targetWrites, assignable },
+    [targetProvider, targetWrites, assignable],
+  )
+  const scope = useMemo(() => quickAddScope(scopeList, people), [scopeList, people])
+  const givesTo = linked && Boolean(scope.kinds?.includes('member'))
+  const quick = useQuickAddLine(true, kept, scopeList)
   const { line, parsed, today } = quick
   const [body, setBody] = useState(kept.body)
   const [showBody, setShowBody] = useState(kept.showBody)
@@ -338,7 +352,7 @@ function TaskComposerCard({
   }, [partKeys])
 
   const composed = composedTask(draft, parsed)
-  const task = linked ? linkedTask(composed) : composed
+  const task = linked ? linkedTask(composed, givesTo) : composed
   const canSave = Boolean(task.title && target)
   const anchor = task.dueDate ?? today
   const repeatRule = task.repeat
@@ -583,7 +597,7 @@ function TaskComposerCard({
   ]
 
   const whoMenu: MenuAction[] = [
-    ...people.map((person) => ({
+    ...scope.members.map((person) => ({
       id: `who:${person.id}`,
       title: person.name,
       state: task.assigneeId === person.id ? ('on' as const) : ('off' as const),
@@ -826,8 +840,9 @@ function TaskComposerCard({
       testID: 'composer-chip-repeat',
     },
   ]
+  const linkedDetails = givesTo ? [...LINKED_DETAILS, 'who'] : LINKED_DETAILS
   const details = linked
-    ? everyDetail.filter((chip) => LINKED_DETAILS.includes(chip.id))
+    ? everyDetail.filter((chip) => linkedDetails.includes(chip.id))
     : everyDetail
   const head = listChip ? [listChip] : []
   const chips = [...head, ...details.filter((chip) => chip.always || chip.set)]
@@ -864,7 +879,7 @@ function TaskComposerCard({
   ]
   const moreItems = linked
     ? everyItem.filter((item) =>
-        LINKED_DETAILS.includes(item.id.replace('more:', '')),
+        linkedDetails.includes(item.id.replace('more:', '')),
       )
     : everyItem
   const allDetailsItem: ComposerMoreItem = {

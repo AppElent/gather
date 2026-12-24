@@ -30,10 +30,14 @@ import { useInsetSeparator } from '../../ui/inset-list'
 import { AssigneeCoin, useTaskPeople } from './assignee'
 import { useCompleteTask } from './completeTask'
 import { Checkbox } from './components'
-import { LINKED_KINDS } from './composerDraft'
 import { useFresh } from './freshTasks'
 import { TASK_ICONS } from './icons'
-import { QuickAddChips, QuickAddInput, useQuickAddLine } from './QuickAddParts'
+import {
+  QuickAddChips,
+  QuickAddInput,
+  type QuickAddScopeList,
+  useQuickAddLine,
+} from './QuickAddParts'
 import { LinkedWriteError, useTaskActions } from './store'
 import { taskMenuActions } from './taskMenu'
 import type { Task } from './types'
@@ -327,7 +331,7 @@ export function TaskComposer({
   placeholder,
   sectionId,
   parent,
-  linked = false,
+  list,
   onFailed,
 }: {
   listId: string
@@ -336,8 +340,8 @@ export function TaskComposer({
   sectionId?: string
   /** Adds a subtask of this task instead (APP-304). */
   parent?: Pick<Task, 'id' | 'listId'>
-  /** The list is linked: the line reads only what its provider can hold. */
-  linked?: boolean
+  /** Its list, once known: a linked one reads only what its provider holds. */
+  list?: QuickAddScopeList
   /** Hears a line that could not be added, which is put back in the field. */
   onFailed?: () => void
 }) {
@@ -355,7 +359,7 @@ export function TaskComposer({
     restore,
     dismiss,
     reset,
-  } = useQuickAddLine(recognise, undefined, linked ? LINKED_KINDS : undefined)
+  } = useQuickAddLine(recognise, undefined, list)
   const { t } = useI18n()
   const writeFailed = useWriteFailed()
 
