@@ -456,7 +456,8 @@ Tonight, Groceries and Today (APP-1256) draw only the snapshot the app writes
 to the App Group (`widgets/snapshot.json`, written by the local module
 `modules/home-widgets/`). They never fetch, so the app must have run signed in
 with a Group once. While the app is closed, a background task refreshes that
-snapshot when iOS allows it and the app is still in memory (APP-1839, below). Add them from the Home Screen's edit mode ("Edit" → "Add
+snapshot when iOS allows it, also after iOS killed the app (APP-1839,
+APP-1902, below). Add them from the Home Screen's edit mode ("Edit" → "Add
 Widget", search for the app's name) and from the Lock Screen's customize
 screen, in a development build with the widget extension.
 
@@ -482,12 +483,14 @@ signed-in app schedules it. iOS picks the moment, often overnight.
 - **Only on a phone.** `expo-background-task` turns itself off on a
   simulator (`supportsBackgroundTasks()` is false there), so neither of the
   forced runs below does anything in one.
-- **Only while suspended.** React Native starts when a scene connects, and
-  iOS connects none when it launches a killed app for a background task, so a
-  run then loads no JavaScript and expires. Test with the app sent to the
-  background, not swiped away.
+- **Also after iOS killed the app, in release builds (APP-1902).** iOS
+  connects no scene when it launches a killed app for a background task, so
+  `plugins/headless-react-native/` starts React Native without one: the
+  bundle runs `index.ts`, which defines the task, and the run loads Clerk
+  itself. A development build starts JavaScript only with a scene, so there
+  test with the app sent to the background, not swiped away.
 
-To force a run on a phone with a development build:
+To force a run on a phone with a development build, app suspended:
 
 1. Run the app signed in with a Group until the widgets show it, then send
    the app to the background. The footer shows the "Updated" time.
@@ -501,3 +504,25 @@ To force a run on a phone with a development build:
 4. The widget shows the change, and its "Updated" time is the time of that
    run. Signed out in Clerk, or removed from the Group, the run puts the
    widgets back to "Open Gather" instead.
+
+With the app killed, on a Preview build (`pnpm builds build gather preview
+ios`) on a phone:
+
+1. Open the app signed in with a Group until the widgets show it, then swipe
+   it away in the app switcher.
+2. Change something in that Group from another client.
+3. iOS cannot be made to launch a killed app for the task, so leave the phone
+   on its charger, locked, on Wi-Fi, until iOS runs it (usually overnight).
+   With the phone connected, Console.app filtered on the app's process shows
+   `[HeadlessReactNative] Starting React Native without a scene` when it does.
+4. The widget shows the change, with the run's "Updated" time.
+5. Open the app: it starts as usual, and Console shows `A scene connects to
+   the host started without one`. That scene reuses the running JavaScript, so
+   the app has one React root.
+
+The handover itself also shows on the simulator, in a Release build ([A
+Release build on the iOS simulator](#a-release-build-on-the-ios-simulator)):
+`xcrun simctl launch <udid> com.appelent.gather.dev -GatherHeadlessStart`
+starts the host before the scene connects. The app must open on its usual
+screen, signed in, and `xcrun simctl spawn <udid> log show --last 1m
+--predicate 'eventMessage CONTAINS "HeadlessReactNative"'` shows both lines.

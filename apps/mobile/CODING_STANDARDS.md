@@ -22,7 +22,7 @@ Apply the shared [mobile coding](../../docs/standards/mobile-coding.md),
 - **`EXPO_PUBLIC_*` are inlined at bundle time**
   ([mobile baseline](../../docs/standards/mobile-baseline.md#build-and-release-boundaries)).
   `EXPO_PUBLIC_CONVEX_URL` and `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` are
-  required — `src/auth/config.ts` and `src/convex/provider.tsx` throw at import
+  required — `src/auth/config.ts` and `src/convex/url.ts` throw at import
   without them.
 - **Local files** are read with `expo-file-system`
   ([mobile coding](../../docs/standards/mobile-coding.md)); Convex answers an
