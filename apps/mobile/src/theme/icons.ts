@@ -41,6 +41,7 @@ import CircleEllipsis from 'lucide-react-native/icons/circle-ellipsis'
 import CircleMinus from 'lucide-react-native/icons/circle-minus'
 import CirclePlus from 'lucide-react-native/icons/circle-plus'
 import Clock from 'lucide-react-native/icons/clock'
+import CloudOff from 'lucide-react-native/icons/cloud-off'
 import Copy from 'lucide-react-native/icons/copy'
 import CreditCard from 'lucide-react-native/icons/credit-card'
 import Download from 'lucide-react-native/icons/download'
@@ -148,6 +149,8 @@ export const UI_ICONS = {
   /** A row that opens a menu of choices (Add to groceries' To list). */
   ChevronsUpDown: glyph(ChevronsUpDown, 'chevron.up.chevron.down'),
   CircleAlert: glyph(CircleAlert, 'exclamationmark.circle'),
+  /** A grocery list read from the phone's copy, without signal (APP-1255). */
+  CloudOff: glyph(CloudOff, 'icloud.slash'),
   /**
    * Edit mode's two verbs, drawn the way iOS draws them in an editing list:
    * filled circles, red to take away and green to put back, so the pair reads

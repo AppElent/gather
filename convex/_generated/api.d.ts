@@ -35,6 +35,7 @@ import type * as energySources from "../energySources.js";
 import type * as energySuppliers from "../energySuppliers.js";
 import type * as energyUsage from "../energyUsage.js";
 import type * as groceryCategories from "../groceryCategories.js";
+import type * as groceryChanges from "../groceryChanges.js";
 import type * as groceryLines from "../groceryLines.js";
 import type * as groceryPrune from "../groceryPrune.js";
 import type * as groceryRetailerProducts from "../groceryRetailerProducts.js";
@@ -225,6 +226,7 @@ declare const fullApi: ApiFromModules<{
   energySuppliers: typeof energySuppliers;
   energyUsage: typeof energyUsage;
   groceryCategories: typeof groceryCategories;
+  groceryChanges: typeof groceryChanges;
   groceryLines: typeof groceryLines;
   groceryPrune: typeof groceryPrune;
   groceryRetailerProducts: typeof groceryRetailerProducts;

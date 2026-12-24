@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+
+import type { GroceryCopy } from '../sync/grocery-offline-store'
+import type { OutboxChange } from '../sync/grocery-outbox'
+import { offlineLists, offlineListView } from './offline-groceries-view'
+
+const row = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
+  _id: id,
+  listId: 'ah',
+  title,
+  done: false,
+  order: 1,
+  ...extra,
+})
+
+const copy = {
+  v: 1,
+  groupSlug: 'home',
+  groupName: 'Home',
+  savedAt: 1,
+  lists: [
+    {
+      list: { _id: 'jumbo', name: 'Jumbo', order: 2, aisleOrder: null },
+      rows: [],
+    },
+    {
+      list: { _id: 'ah', name: 'AH', order: 1, aisleOrder: null },
+      rows: [
+        row('t1', 'melk', { category: 'dairy', order: 2 }),
+        row('t2', 'appels', { category: 'produce', order: 1 }),
+        row('t3', 'kaas', { done: true, doneAt: 5, category: 'dairy' }),
+        row('sub', 'halfvol', { parentTaskId: 't1' }),
+      ],
+    },
+  ],
+  recent: [
+    { _id: 'r1', listId: 'ah', title: 'Melk', doneAt: 3 },
+    { _id: 'r2', listId: 'ah', title: 'brood', doneAt: 2 },
+    { _id: 'r3', listId: 'ah', title: 'brood', doneAt: 1 },
+  ],
+} as unknown as GroceryCopy
+
+const check: OutboxChange = {
+  id: 'c1',
+  groupSlug: 'home',
+  listId: 'ah',
+  title: 'melk',
+  today: '2026-12-24',
+  at: 9,
+  change: { kind: 'check', taskId: 't1' },
+}
+
+describe('offlineListView', () => {
+  it('lists the copy’s lists in the order Tasks draws them', () => {
+    expect(offlineLists(copy).map((list) => list._id)).toEqual(['ah', 'jumbo'])
+  })
+
+  it('groups open items by aisle, without subtasks', () => {
+    const view = offlineListView(copy, 'ah', [])
+    expect(view?.sections.map((section) => section.aisle)).toEqual(['produce', 'dairy'])
+    expect(view?.open).toBe(2)
+    expect(view?.checked.map((each) => each._id)).toEqual(['t3'])
+  })
+
+  it('lays the outbox over the rows, the newest check first', () => {
+    const view = offlineListView(copy, 'ah', [check])
+    expect(view?.open).toBe(1)
+    expect(view?.checked.map((each) => each._id)).toEqual(['t1', 't3'])
+  })
+
+  it('ignores another Group’s changes', () => {
+    expect(offlineListView(copy, 'ah', [{ ...check, groupSlug: 'shed' }])?.open).toBe(2)
+  })
+
+  it('leaves out of Recent what is open, once per name', () => {
+    const view = offlineListView(copy, 'ah', [])
+    expect(view?.recent.map((each) => each._id)).toEqual(['r2'])
+  })
+
+  it('has nothing for a list not in the copy', () => {
+    expect(offlineListView(copy, 'gone', [])).toBeUndefined()
+  })
+})

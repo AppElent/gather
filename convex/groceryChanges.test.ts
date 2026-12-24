@@ -1,0 +1,240 @@
+import { describe, expect, test } from 'vitest'
+import {
+  alice,
+  bob,
+  seedGroup,
+  seedMember,
+  testConvex,
+} from '../test/convexHarness'
+import { api } from './_generated/api'
+import type { Id } from './_generated/dataModel'
+import type { GroceryChange } from './groceryChanges'
+
+/**
+ * The phone's offline grocery replay (APP-1255), through the real function:
+ * each change applies once per id, a refusal is answered and never thrown,
+ * and nothing reaches another Group.
+ */
+
+async function seed() {
+  const t = testConvex()
+  const ids = await t.run(async (ctx) => {
+    const user = (clerk: typeof alice) =>
+      ctx.db.insert('users', {
+        clerkId: clerk.subject,
+        name: clerk.name,
+        email: clerk.email,
+      })
+    const a = await user(alice)
+    const b = await user(bob)
+    const home = await seedGroup(ctx, { name: 'Home', slug: 'home-1255' })
+    const shed = await seedGroup(ctx, { name: 'Shed', slug: 'shed-1255' })
+    await seedMember(ctx, home, a, 'admin')
+    await seedMember(ctx, home, b, 'member')
+    await seedMember(ctx, shed, b, 'admin')
+    const list = (
+      groupId: Id<'groups'>,
+      name: string,
+      kind?: 'groceries',
+      provider: 'local' | 'todoist' = 'local',
+    ) =>
+      ctx.db.insert('taskLists', { groupId, name, provider, order: 0, kind })
+    const groceries = await list(home, 'Boodschappen')
+    const market = await list(home, 'Markt', 'groceries')
+    const chores = await list(home, 'Klusjes')
+    const linked = await list(home, 'Todoist', 'groceries', 'todoist')
+    const shedGroceries = await list(shed, 'Schuur')
+    await ctx.db.patch(home, { groceryListId: groceries })
+    await ctx.db.patch(shed, { groceryListId: shedGroceries })
+    const item = (listId: Id<'taskLists'>, title: string, done = false) =>
+      ctx.db.insert('tasks', {
+        listId,
+        title,
+        done,
+        createdBy: a,
+        order: 0,
+        ...(done ? { doneAt: Date.now() } : {}),
+      })
+    return {
+      a,
+      home,
+      groceries,
+      market,
+      chores,
+      linked,
+      shedGroceries,
+      melk: await item(groceries, 'melk'),
+      kaas: await item(groceries, 'kaas', true),
+      bezem: await item(chores, 'bezem'),
+      hout: await item(shedGroceries, 'hout'),
+    }
+  })
+  const as = t.withIdentity(alice)
+  const apply = (changeId: string, change: GroceryChange, groupSlug = 'home-1255') =>
+    as.mutation(api.groceryChanges.apply, { groupSlug, changeId, change })
+  return { t, as, apply, ...ids }
+}
+
+describe('replay', () => {
+  test('a check applies once per change id, and is a check, not a toggle', async () => {
+    const s = await seed()
+    const check = { kind: 'check' as const, taskId: s.melk }
+    expect(await s.apply('c1', check)).toEqual({ ok: true })
+    expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(true)
+    // Sent again after a lost answer: still checked, not toggled back.
+    expect(await s.apply('c1', check)).toEqual({ ok: true })
+    // Another phone checked it too: a second check leaves it checked.
+    expect(await s.apply('c2', check)).toEqual({ ok: true })
+    expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(true)
+    expect(await s.apply('u1', { kind: 'uncheck', taskId: s.melk })).toEqual({
+      ok: true,
+    })
+    expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(false)
+  })
+
+  test('an add gets its amount and aisle, once', async () => {
+    const s = await seed()
+    const add = { kind: 'add' as const, listId: s.groceries, text: '2 pakken melk' }
+    expect(await s.apply('a1', add)).toEqual({ ok: true })
+    expect(await s.apply('a1', add)).toEqual({ ok: true })
+    const rows = await s.t.run((ctx) =>
+      ctx.db
+        .query('tasks')
+        .filter((q) => q.eq(q.field('listId'), s.groceries))
+        .collect(),
+    )
+    const added = rows.filter((row) => row._id !== s.melk && row._id !== s.kaas)
+    expect(added).toHaveLength(1)
+    expect(added[0]).toMatchObject({ title: 'melk', quantity: 2, unit: 'pak' })
+    expect(added[0]!.category).toBeDefined()
+  })
+
+  test('a put back adds an open copy once, on another grocery list too', async () => {
+    const s = await seed()
+    const back = { kind: 'putBack' as const, taskId: s.kaas, listId: s.market }
+    expect(await s.apply('p1', back)).toEqual({ ok: true })
+    expect(await s.apply('p2', back)).toEqual({ ok: true })
+    const open = await s.t.run((ctx) =>
+      ctx.db
+        .query('tasks')
+        .filter((q) =>
+          q.and(q.eq(q.field('listId'), s.market), q.eq(q.field('done'), false)),
+        )
+        .collect(),
+    )
+    expect(open.map((row) => row.title)).toEqual(['kaas'])
+    // The checked one stays in the history.
+    expect((await s.t.run((ctx) => ctx.db.get(s.kaas)))!.done).toBe(true)
+  })
+
+  test('a deleted item still counts as applied for a change already received', async () => {
+    const s = await seed()
+    const check = { kind: 'check' as const, taskId: s.melk }
+    await s.apply('c1', check)
+    await s.t.run((ctx) => ctx.db.delete(s.melk))
+    expect(await s.apply('c1', check)).toEqual({ ok: true })
+  })
+
+  test('a change id used for another item is refused', async () => {
+    const s = await seed()
+    await s.apply('c1', { kind: 'check', taskId: s.melk })
+    expect(await s.apply('c1', { kind: 'check', taskId: s.kaas })).toEqual({
+      ok: false,
+      dropped: 'key-reused',
+    })
+  })
+})
+
+describe('refusals are answered, never thrown', () => {
+  test('an item another Member removed', async () => {
+    const s = await seed()
+    await s.t.run((ctx) => ctx.db.delete(s.melk))
+    expect(await s.apply('c1', { kind: 'check', taskId: s.melk })).toEqual({
+      ok: false,
+      dropped: 'removed',
+    })
+    expect(
+      await s.apply('p1', { kind: 'putBack', taskId: s.melk, listId: s.groceries }),
+    ).toEqual({ ok: false, dropped: 'removed' })
+  })
+
+  test('a list that is gone, no grocery list, or linked', async () => {
+    const s = await seed()
+    for (const listId of [s.chores, s.linked]) {
+      expect(await s.apply(`a-${listId}`, { kind: 'add', listId, text: 'x' })).toEqual({
+        ok: false,
+        dropped: 'list-gone',
+      })
+    }
+    expect(await s.apply('c1', { kind: 'check', taskId: s.bezem })).toEqual({
+      ok: false,
+      dropped: 'list-gone',
+    })
+    await s.t.run((ctx) => ctx.db.delete(s.market))
+    expect(
+      await s.apply('p1', { kind: 'putBack', taskId: s.kaas, listId: s.market }),
+    ).toEqual({ ok: false, dropped: 'list-gone' })
+    expect(await s.apply('x', { kind: 'add', listId: 'nonsense', text: 'x' })).toEqual({
+      ok: false,
+      dropped: 'list-gone',
+    })
+  })
+
+  test('a Group the caller is no longer in', async () => {
+    const s = await seed()
+    await s.t.run(async (ctx) => {
+      const rows = await ctx.db.query('memberships').collect()
+      for (const row of rows)
+        if (row.userId === s.a && row.groupId === s.home) await ctx.db.delete(row._id)
+    })
+    expect(await s.apply('c1', { kind: 'check', taskId: s.melk })).toEqual({
+      ok: false,
+      dropped: 'not-a-member',
+    })
+    expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(false)
+  })
+
+  test('signed out is thrown, so the phone keeps the outbox', async () => {
+    const s = await seed()
+    await expect(
+      s.t.mutation(api.groceryChanges.apply, {
+        groupSlug: 'home-1255',
+        changeId: 'c1',
+        change: { kind: 'check', taskId: s.melk },
+      }),
+    ).rejects.toThrow()
+  })
+})
+
+describe('Group isolation', () => {
+  test("another Group's item or list is out of reach, named by either Group", async () => {
+    const s = await seed()
+    expect(await s.apply('c1', { kind: 'check', taskId: s.hout })).toEqual({
+      ok: false,
+      dropped: 'removed',
+    })
+    expect(
+      await s.apply('a1', { kind: 'add', listId: s.shedGroceries, text: 'x' }),
+    ).toEqual({ ok: false, dropped: 'list-gone' })
+    // Alice is not in Shed at all.
+    expect(
+      await s.apply('c2', { kind: 'check', taskId: s.hout }, 'shed-1255'),
+    ).toEqual({ ok: false, dropped: 'not-a-member' })
+    expect((await s.t.run((ctx) => ctx.db.get(s.hout)))!.done).toBe(false)
+  })
+
+  test('a receipt is per account: the same id from another Member applies', async () => {
+    const s = await seed()
+    await s.apply('c1', { kind: 'check', taskId: s.melk })
+    await s.apply('u1', { kind: 'uncheck', taskId: s.melk })
+    const answer = await s.t
+      .withIdentity(bob)
+      .mutation(api.groceryChanges.apply, {
+        groupSlug: 'home-1255',
+        changeId: 'c1',
+        change: { kind: 'check', taskId: s.melk },
+      })
+    expect(answer).toEqual({ ok: true })
+    expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(true)
+  })
+})

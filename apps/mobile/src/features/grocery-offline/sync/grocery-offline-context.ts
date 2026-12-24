@@ -1,0 +1,55 @@
+/**
+ * The offline state of Groceries (APP-1255, ADR-0057), as screens and the
+ * tasks store read it. Kept apart from the provider so that reading it pulls
+ * in nothing the provider needs (Clerk, the copy's subscriptions).
+ */
+import { createContext, use } from 'react'
+
+import type { GroceryCopy } from './grocery-offline-store'
+import type { GroceryChangeBody, OutboxChange } from './grocery-outbox'
+import type { DropReason } from './grocery-replay'
+
+/** A change the server did not apply, until the Member has seen it. */
+export type DroppedChange = { id: string; title: string; reason: DropReason }
+
+/** What a screen gives to queue a change; the rest is filled in here. */
+export type NewChange = {
+  listId: string
+  title: string
+  change: GroceryChangeBody
+  quantity?: number
+  unit?: string
+  category?: string
+}
+
+export type GroceryOfflineValue = {
+  /** Convex is connected and knows the account: writes go straight there. */
+  connected: boolean
+  /** Every change still waiting, oldest first, of every Group. */
+  changes: readonly OutboxChange[]
+  /** The Current Group's copy, for reads Convex cannot answer. */
+  copy: GroceryCopy | undefined
+  dropped: readonly DroppedChange[]
+  dismissDropped: () => void
+  /** Queues a change of the Current Group; answers its id. */
+  enqueue: (change: NewChange) => string
+}
+
+const INERT: GroceryOfflineValue = {
+  connected: true,
+  changes: [],
+  copy: undefined,
+  dropped: [],
+  dismissDropped: () => {},
+  enqueue: () => {
+    throw new Error('No GroceryOfflineProvider')
+  },
+}
+
+export const GroceryOfflineContext = createContext<GroceryOfflineValue>(INERT)
+
+/** The offline state of Groceries; inert (always connected) outside the provider. */
+export function useGroceryOffline(): GroceryOfflineValue {
+  return use(GroceryOfflineContext)
+}
+

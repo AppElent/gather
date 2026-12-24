@@ -16,6 +16,7 @@ import {
   type GroceryRetailer,
   type GroceryUnit,
   groceryAddFields,
+  groceryLineText,
 } from '@gather/core/groceries'
 import {
   completeKey,
@@ -71,6 +72,13 @@ import {
 } from 'react'
 import { api, type Doc, type Id } from '../../convex/api'
 import { useQueries, useQuery } from '../../convex/queries'
+import { useGroceryOffline } from '../../features/grocery-offline/sync/grocery-offline-context'
+import {
+  changesOf,
+  isOfflineId,
+  type OutboxChange,
+  overlayRows,
+} from '../../features/grocery-offline/sync/grocery-outbox'
 import { useGroup } from '../../group/GroupProvider'
 import { newSaveKey } from '../../ui/composer-drafts'
 import { type ComposedTask, parsedTask } from './composerDraft'
@@ -311,9 +319,50 @@ function useListsOf(lists: readonly ListRow[]) {
     () => localTaskQueries(lists, group.slug),
     [lists, group.slug],
   )
-  const local = useQueries(localQueries)
+  const live = useQueries(localQueries)
+  const offline = useGroceryOffline()
+  const local = withOfflineGroceries(lists, live, {
+    rows: offline.connected ? undefined : offline.copy,
+    changes: changesOf(offline.changes, group.slug),
+  })
   const { linked, refresh } = useLinkedLists(lists)
-  return { ...mergeTasks(lists, local, linked), refresh }
+  const merged = mergeTasks(lists, local, linked)
+  return { ...merged, tasks: markWaiting(merged.tasks), refresh }
+}
+
+/**
+ * A local grocery list's rows as this phone shows them (APP-1255): Convex's
+ * answer, or without signal the copy kept on the phone where Convex has none,
+ * with the changes still in the outbox laid over either.
+ */
+export function withOfflineGroceries(
+  lists: readonly Pick<ListRow, '_id' | 'provider' | 'grocery'>[],
+  live: Readonly<Record<string, unknown>>,
+  offline: {
+    rows: { lists: { list: { _id: string }; rows: unknown[] }[] } | undefined
+    changes: readonly OutboxChange[]
+  },
+): Readonly<Record<string, unknown>> {
+  if (!offline.rows && offline.changes.length === 0) return live
+  const result: Record<string, unknown> = { ...live }
+  for (const list of lists) {
+    if (list.provider !== 'local' || !list.grocery) continue
+    let rows = live[list._id]
+    if (!Array.isArray(rows))
+      rows =
+        offline.rows?.lists.find((each) => each.list._id === list._id)?.rows ?? rows
+    if (Array.isArray(rows))
+      result[list._id] = overlayRows(rows as Doc<'tasks'>[], list._id, offline.changes)
+  }
+  return result
+}
+
+/** An outbox row is drawn as waiting to sync, and cannot be tapped yet. */
+function markWaiting(tasks: Task[]): Task[] {
+  if (!tasks.some((task) => isOfflineId(task.id))) return tasks
+  return tasks.map((task) =>
+    isOfflineId(task.id) ? { ...task, pending: true, waitingToSync: true } : task,
+  )
 }
 
 function everyMinute(onChange: () => void) {
@@ -382,7 +431,13 @@ export function useGroupClock(): ClockNow {
  */
 export function useTaskLists(): readonly ListRow[] | undefined {
   const { group } = useGroup()
-  return useQuery(api.taskLists.list, { groupSlug: group.slug })
+  const live = useQuery(api.taskLists.list, { groupSlug: group.slug })
+  const { connected, copy } = useGroceryOffline()
+  // Without signal, and nothing from Convex: the grocery lists kept on the
+  // phone (APP-1255). Every other list waits for the connection.
+  if (live !== undefined || connected || copy?.groupSlug !== group.slug)
+    return live
+  return copy.lists.map((each) => each.list)
 }
 
 /** Every list in the Current Group, and every task on them. */
@@ -616,6 +671,16 @@ function linkedListOf(task: TaskRef) {
 export function useTaskActions() {
   const { group } = useGroup()
   const groupSlug = group.slug
+  const offline = useGroceryOffline()
+  /**
+   * Without signal, a check, uncheck, put back or add on a local grocery list
+   * goes into the outbox instead (APP-1255, ADR-0057); nothing else does. The
+   * copy holds exactly the Current Group's local grocery lists.
+   */
+  const queued = (listId: string) =>
+    !offline.connected &&
+    offline.copy?.groupSlug === groupSlug &&
+    offline.copy.lists.some((each) => each.list._id === listId)
   const add = useMutation(api.tasks.add)
   const toggle = useMutation(api.tasks.toggleDone).withOptimisticUpdate(
     toggleInPlace,
@@ -805,13 +870,19 @@ export function useTaskActions() {
      * an installed app that sends only the line keeps it as typed (APP-309).
      * `sectionId` is the section the composer sits in (APP-357).
      */
-    addTask: (
+    addTask: async (
       listId: string,
       title: string,
       grocery = false,
       sectionId?: string,
-    ) =>
-      add({
+    ): Promise<string> =>
+      grocery && queued(listId)
+        ? offline.enqueue({
+            listId,
+            title,
+            change: { kind: 'add', listId, text: title },
+          })
+        : add({
         listId: listId as Id<'taskLists'>,
         groupSlug,
         ...(grocery ? groceryAddFields(title) : { title }),
@@ -845,10 +916,24 @@ export function useTaskActions() {
      * phone's own day goes along, so "after done" counts from it.
      */
     toggleTask: async (
-      task: TaskRef & Pick<Task, 'title'>,
+      task: TaskRef & Pick<Task, 'title'> & Partial<Pick<Task, 'done'>>,
       options: { withSubtasks?: boolean } = {},
     ) => {
       const linkedId = linkedListOf(task)
+      if (
+        !linkedId &&
+        task.listId &&
+        task.done !== undefined &&
+        queued(task.listId) &&
+        !isOfflineId(task.id)
+      ) {
+        offline.enqueue({
+          listId: task.listId,
+          title: task.title,
+          change: { kind: task.done ? 'uncheck' : 'check', taskId: task.id },
+        })
+        return null
+      }
       if (linkedId) {
         const row = externalSnapshot()
           .get(linkedId)
@@ -1006,13 +1091,31 @@ export function useTaskActions() {
     ) =>
       setAppearance({ listId: id as Id<'taskLists'>, groupSlug, ...face }),
     /** Every item on a list, or only `ids`, checked or unchecked at once. */
-    setDoneInList: (listId: string, done: boolean, ids?: string[]) =>
-      setDoneInList({
+    setDoneInList: async (
+      listId: string,
+      done: boolean,
+      ids?: string[],
+      /** The items' names, for the outbox (APP-1255), in the order of `ids`. */
+      titles?: string[],
+    ) => {
+      if (ids && queued(listId)) {
+        ids.forEach((taskId, i) => {
+          if (isOfflineId(taskId)) return
+          offline.enqueue({
+            listId,
+            title: titles?.[i] ?? '',
+            change: { kind: done ? 'check' : 'uncheck', taskId },
+          })
+        })
+        return ids
+      }
+      return await setDoneInList({
         listId: listId as Id<'taskLists'>,
         groupSlug,
         done,
         taskIds: ids as Id<'tasks'>[] | undefined,
-      }),
+      })
+    },
     setUrl: (id: string, url: string | null) => patch(id, { url }),
     setPrice: (id: string, priceCents: number | null) =>
       patch(id, { priceCents }),
@@ -1099,12 +1202,31 @@ export function useTaskActions() {
         retailer,
       }),
     /** A Recent item back onto a grocery list, with its amount and aisle. */
-    putBack: (taskId: string, listId: string) =>
-      putBack({
-        taskId: taskId as Id<'tasks'>,
-        listId: listId as Id<'taskLists'>,
-        groupSlug,
-      }),
+    putBack: async (
+      taskId: string,
+      listId: string,
+      /** What the outbox shows until the server answers (APP-1255). */
+      item?: {
+        title: string
+        quantity?: number
+        unit?: string
+        category?: string
+      },
+    ): Promise<string> =>
+      item && queued(listId)
+        ? offline.enqueue({
+            listId,
+            title: item.title,
+            ...(item.quantity !== undefined ? { quantity: item.quantity } : {}),
+            ...(item.unit ? { unit: item.unit } : {}),
+            ...(item.category ? { category: item.category } : {}),
+            change: { kind: 'putBack', taskId, listId },
+          })
+        : await putBack({
+            taskId: taskId as Id<'tasks'>,
+            listId: listId as Id<'taskLists'>,
+            groupSlug,
+          }),
     /**
      * A grocery list's "Put back all" (APP-427): open copies of its checked
      * items, which stay in the history. Answers the copies, for the undo.
@@ -1135,8 +1257,20 @@ export function useTaskActions() {
         unit?: GroceryUnit
         addedVia?: TaskAddedVia
       },
-    ) =>
-      add({
+    ): Promise<string> =>
+      queued(listId)
+        ? Promise.resolve(
+            offline.enqueue({
+              listId,
+              title: item.title,
+              change: {
+                kind: 'add',
+                listId,
+                text: groceryLineText(item.title, item.quantity, item.unit),
+              },
+            }),
+          )
+        : add({
         listId: listId as Id<'taskLists'>,
         groupSlug,
         title: item.title,
@@ -1155,6 +1289,20 @@ export function useTaskActions() {
       item: ComposedGrocery,
       saveKey: string,
     ): Promise<{ taskId: string } & GroceryDetails> => {
+      if (queued(listId)) {
+        // Without signal only the line goes into the outbox, as typed; the
+        // server reads its amount and aisle on sync (APP-1255).
+        const taskId = offline.enqueue({
+          listId,
+          title: item.title,
+          change: {
+            kind: 'add',
+            listId,
+            text: groceryLineText(item.title, item.quantity, item.unit),
+          },
+        })
+        return { taskId, staple: undefined, retry: undefined }
+      }
       const today = todayIn(group.timeZone)
       const taskId = await add({
         listId: listId as Id<'taskLists'>,
@@ -1235,7 +1383,11 @@ export function useTaskActions() {
  */
 export function useRecentGroceries() {
   const { group } = useGroup()
-  return useQuery(api.tasks.recentGroceries, { groupSlug: group.slug })
+  const live = useQuery(api.tasks.recentGroceries, { groupSlug: group.slug })
+  const { connected, copy } = useGroceryOffline()
+  if (live !== undefined || connected || copy?.groupSlug !== group.slug)
+    return live
+  return copy.recent
 }
 
 const HOUR_MS = 60 * 60_000

@@ -14,6 +14,17 @@ const answers: Record<string, unknown> = {}
 vi.mock('../../group/GroupProvider', () => ({
   useGroup: () => ({ group: { slug: 'our-household', ...zone } }),
 }))
+// Connected, nothing waiting: the offline outbox (APP-1255) stays out of it.
+vi.mock('../../features/grocery-offline/sync/grocery-offline-context', () => ({
+  useGroceryOffline: () => ({
+    connected: true,
+    changes: [],
+    copy: undefined,
+    dropped: [],
+    dismissDropped: () => {},
+    enqueue: () => 'unused',
+  }),
+}))
 vi.mock('convex/react', () => ({
   useAction: vi.fn(),
   useConvex: () => ({
@@ -52,6 +63,7 @@ import {
   taskSections,
   toggleInPlace,
   useTaskActions,
+  withOfflineGroceries,
   writeLinkedTask,
 } from './store'
 import type { TaskList } from './types'
@@ -1402,4 +1414,38 @@ test('a move is left once by its own screen, then told once by the next (APP-821
   expect(takeMove('a')).toBeNull()
   expect(takeMove()).toBe(news)
   expect(takeMove()).toBeNull()
+})
+
+describe('withOfflineGroceries (APP-1255)', () => {
+  const lists = [
+    { _id: 'g', provider: 'local', grocery: true },
+    { _id: 't', provider: 'local', grocery: false },
+  ] as never
+  const melk = { _id: 'm', listId: 'g', title: 'melk', done: false, order: 1 }
+  const check = {
+    id: 'c1',
+    groupSlug: 'home',
+    listId: 'g',
+    title: 'melk',
+    today: '2026-12-24',
+    at: 5,
+    change: { kind: 'check' as const, taskId: 'm' },
+  }
+
+  test('answers live rows as they are with nothing waiting', () => {
+    const live = { g: [melk] }
+    expect(withOfflineGroceries(lists, live, { rows: undefined, changes: [] })).toBe(live)
+  })
+
+  test('reads a grocery list from the copy where Convex has nothing', () => {
+    const copy = { lists: [{ list: { _id: 'g' }, rows: [melk] }] }
+    const result = withOfflineGroceries(lists, {}, { rows: copy, changes: [] })
+    expect(result.g).toEqual([melk])
+    expect(result.t).toBeUndefined()
+  })
+
+  test('lays waiting changes over the live rows', () => {
+    const result = withOfflineGroceries(lists, { g: [melk] }, { rows: undefined, changes: [check] })
+    expect((result.g as (typeof melk)[])[0].done).toBe(true)
+  })
 })

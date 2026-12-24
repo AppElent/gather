@@ -886,7 +886,10 @@ function TaskMeta({
   const repeat = task.repeat
     ? describeRepeat(task.repeat, t.tasks.repeat.summary, locale)
     : task.repeatText
+  // Added without signal: amount and aisle come when it syncs (APP-1255).
+  const waiting = grocery && task.waitingToSync
   const shown =
+    waiting ||
     buy.length > 0 ||
     origin ||
     (display.due && task.dueDate) ||
@@ -900,6 +903,11 @@ function TaskMeta({
 
   return (
     <View style={styles.metaRow}>
+      {waiting ? (
+        <Text style={[styles.meta, { color: tokens.muted }]}>
+          {t.tasks.grocery.offline.waiting}
+        </Text>
+      ) : null}
       {buy.length > 0 ? (
         <Text style={[styles.meta, { color: tokens.muted }]}>
           {buy.join(' \u00b7 ')}

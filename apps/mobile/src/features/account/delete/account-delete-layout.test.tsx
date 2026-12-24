@@ -110,6 +110,10 @@ vi.mock('../../../auth/useSignOut', () => ({
   useEndSession: () => () => setSignedIn(false),
   useSignOut: () => () => setSignedIn(false),
 }))
+// Groceries offline (APP-1255) is not what this layout test is about.
+vi.mock('../../grocery-offline/sync/grocery-offline-provider', () => ({
+  GroceryOfflineProvider: ({ children }: { children: ReactNode }) => children,
+}))
 vi.mock('../../../auth/ConvexSessionGate', () => ({
   ConvexSessionGate: ({ children }: { children: ReactNode }) => children,
 }))

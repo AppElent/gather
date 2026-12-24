@@ -1,0 +1,148 @@
+/**
+ * Groceries' outbox (APP-1255, ADR-0057): the check, uncheck, put back and
+ * add a Member made on this phone without signal, in the order they were
+ * made, until `groceryChanges.apply` has taken each one.
+ *
+ * Pure: what a new change does to the queue, what the queue does to a list's
+ * rows, and what each change sends. Storage is `grocery-offline-store.ts`.
+ */
+import { groceryKey, parseGroceryLine } from '@gather/core/groceries'
+
+/** A change as the server takes it (`convex/groceryChanges.ts`). */
+export type GroceryChangeBody =
+  | { kind: 'check'; taskId: string }
+  | { kind: 'uncheck'; taskId: string }
+  | { kind: 'putBack'; taskId: string; listId: string }
+  | { kind: 'add'; listId: string; text: string }
+
+/** One queued change, with what this phone needs to show and send it. */
+export type OutboxChange = {
+  /** Its change id: the server applies it once per id. */
+  id: string
+  groupSlug: string
+  /** The list it shows on: the item's own list, or where it is put or added. */
+  listId: string
+  /** The item's name, for the "not applied" notice. */
+  title: string
+  /** The phone's day when it was made, for a repeating item. */
+  today: string
+  at: number
+  /** A put back's amount and aisle, shown until the server answers. */
+  quantity?: number
+  unit?: string
+  category?: string
+  change: GroceryChangeBody
+}
+
+/** The id of a row the outbox drew: an add or a put back still waiting. */
+export const OFFLINE_ID_PREFIX = 'offline:'
+export const isOfflineId = (id: string) => id.startsWith(OFFLINE_ID_PREFIX)
+
+/** The longest add the server takes, as `groceryChanges.MAX_ADD_LENGTH`. */
+export const MAX_ADD_LENGTH = 500
+
+const sameItem = (a: OutboxChange, b: OutboxChange) =>
+  'taskId' in a.change &&
+  'taskId' in b.change &&
+  a.change.taskId === b.change.taskId
+
+/**
+ * The queue with `next` added. A check and the uncheck of the same item still
+ * waiting cancel out (an Undo, or a tap back), so nothing is sent for either;
+ * the same check twice, or the same put back twice, is one change.
+ */
+export function withChange(
+  changes: readonly OutboxChange[],
+  next: OutboxChange,
+): OutboxChange[] {
+  const { kind } = next.change
+  if (kind === 'check' || kind === 'uncheck') {
+    const last = [...changes]
+      .reverse()
+      .find(
+        (each) =>
+          sameItem(each, next) &&
+          (each.change.kind === 'check' || each.change.kind === 'uncheck'),
+      )
+    if (last?.change.kind === kind) return [...changes]
+    if (last) return changes.filter((each) => each !== last)
+  }
+  if (kind === 'putBack') {
+    const twice = changes.some(
+      (each) =>
+        each.change.kind === 'putBack' &&
+        sameItem(each, next) &&
+        each.listId === next.listId,
+    )
+    if (twice) return [...changes]
+  }
+  return [...changes, next]
+}
+
+/** The changes of one Group, in their order. */
+export function changesOf(changes: readonly OutboxChange[], groupSlug: string) {
+  return changes.filter((each) => each.groupSlug === groupSlug)
+}
+
+/** The fields of a task row the overlay reads and writes. */
+export type OverlayRow = {
+  _id: string
+  listId: string
+  title: string
+  done: boolean
+  order: number
+  doneAt?: number
+  category?: string
+  quantity?: number
+  unit?: string
+  parentTaskId?: string
+}
+
+const keyOf = (title: string) => groceryKey(parseGroceryLine(title).name)
+
+/**
+ * A grocery list's rows as this phone shows them while changes wait: checks
+ * and unchecks applied, and an add or a put back as a row of its own at the
+ * end, with an `offline:` id. A put back of a name already open on the list
+ * adds nothing, as the server does. `rows` is untouched.
+ */
+export function overlayRows<R extends OverlayRow>(
+  rows: readonly R[],
+  listId: string,
+  changes: readonly OutboxChange[],
+): R[] {
+  const mine = changes.filter((each) => each.listId === listId)
+  if (mine.length === 0) return [...rows]
+  let result = [...rows]
+  let order = Math.max(0, ...rows.map((row) => row.order))
+  for (const each of mine) {
+    const { change } = each
+    if (change.kind === 'check' || change.kind === 'uncheck') {
+      const done = change.kind === 'check'
+      result = result.map((row) => {
+        if (row._id !== change.taskId || row.done === done) return row
+        const next = { ...row, done }
+        if (done) next.doneAt = each.at
+        else delete next.doneAt
+        return next
+      })
+      continue
+    }
+    if (change.kind === 'putBack') {
+      const key = keyOf(each.title)
+      if (result.some((row) => !row.done && keyOf(row.title) === key)) continue
+    }
+    order += 1
+    result.push({
+      _id: `${OFFLINE_ID_PREFIX}${each.id}`,
+      listId,
+      title: change.kind === 'add' ? change.text : each.title,
+      done: false,
+      order,
+      ...(each.category ? { category: each.category } : {}),
+      ...(each.quantity !== undefined ? { quantity: each.quantity } : {}),
+      ...(each.unit ? { unit: each.unit } : {}),
+    } as R)
+  }
+  return result
+}

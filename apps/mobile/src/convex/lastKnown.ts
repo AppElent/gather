@@ -16,6 +16,13 @@
  * sign-out deletes the marker and every entry together (`clearLastKnown`).
  *
  * The allowlists of what persists live in `queries.ts`, not here.
+ *
+ * Durable entries (APP-1255, ADR-0057) are the one exception to "every key
+ * names the bundle": Groceries' offline copy and its outbox of changes made
+ * without signal must outlive an over-the-air update applied while offline.
+ * They name the account only and carry their own shape version. They are
+ * deleted with everything else on confirmed sign-out, and when Convex confirms
+ * another account here; the entry bound never evicts them.
  */
 import { convexToJson, jsonToConvex, type Value } from 'convex/values'
 
@@ -38,6 +45,9 @@ export function setStoreForTests(fake: KvStore | undefined) {
 
 const PREFIX = 'qc|'
 const MARKER = `${PREFIX}confirmed-account`
+const DURABLE = `${PREFIX}d|`
+/** Durable values above this are not written. */
+export const MAX_DURABLE_LENGTH = 500_000
 /** Values above this are not written; recorded in `CODING_STANDARDS.md`. */
 export const MAX_VALUE_LENGTH = 100_000
 /** At most this many entries; recorded in `CODING_STANDARDS.md`. */
@@ -76,6 +86,18 @@ export function entryKey(scope: string, name: string, args: Value) {
   }
 }
 
+/** The key prefix of one account's durable entries, in any bundle. */
+function durableScope(account: string) {
+  return `${DURABLE}${JSON.stringify([account])}|`
+}
+
+/** The key of one durable entry of an account. */
+export function durableKey(account: string, name: string) {
+  return `${durableScope(account)}${name}`
+}
+
+const isDurable = (key: string) => key.startsWith(DURABLE)
+
 function cacheKeys(): string[] {
   return store().getAllKeysSync().filter((key: string) =>
     key.startsWith(PREFIX),
@@ -98,7 +120,9 @@ export function writeEntry(key: string, value: Value) {
       store().removeItemSync(key)
       return
     }
-    const others = cacheKeys().filter((k) => k !== key && k !== MARKER)
+    const others = cacheKeys().filter(
+      (k) => k !== key && k !== MARKER && !isDurable(k),
+    )
     // Any eviction will do for a disposable copy; no LRU bookkeeping.
     for (const old of others.slice(0, Math.max(0, others.length - MAX_ENTRIES + 1)))
       store().removeItemSync(old)
@@ -118,8 +142,10 @@ export function writeEntry(key: string, value: Value) {
 export function confirmAccount(account: string) {
   try {
     const keep = diskScope(account)
+    const durable = durableScope(account)
     for (const key of cacheKeys())
-      if (key !== MARKER && !key.startsWith(keep)) store().removeItemSync(key)
+      if (key !== MARKER && !key.startsWith(keep) && !key.startsWith(durable))
+        store().removeItemSync(key)
     store().setItemSync(MARKER, account)
   } catch {
     // Without the marker the offline fallback shows nothing; that is allowed.
@@ -182,5 +208,46 @@ export function readOfflineEntry(
     return key ? readEntry(key) : undefined
   } catch {
     return undefined
+  }
+}
+
+/**
+ * A durable value of an account (plain JSON), or `undefined` on a miss or any
+ * failure. Only for the account Convex last confirmed on this phone, so the
+ * offline fallback never reads another account's.
+ */
+export function readDurable(account: string, name: string): unknown {
+  try {
+    if (confirmedAccount() !== account) return undefined
+    const raw = store().getItemSync(durableKey(account, name))
+    return raw === null ? undefined : JSON.parse(raw)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Writes a durable value of the confirmed account; `false` when it was not
+ * written (another account, too large, or a storage failure), so a caller
+ * holding the only copy of a change knows.
+ */
+export function writeDurable(account: string, name: string, value: unknown): boolean {
+  try {
+    if (confirmedAccount() !== account) return false
+    const raw = JSON.stringify(value)
+    if (raw.length > MAX_DURABLE_LENGTH) return false
+    store().setItemSync(durableKey(account, name), raw)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Deletes one durable value of an account. */
+export function removeDurable(account: string, name: string) {
+  try {
+    store().removeItemSync(durableKey(account, name))
+  } catch {
+    // A miss next time, nothing worse.
   }
 }

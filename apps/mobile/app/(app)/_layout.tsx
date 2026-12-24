@@ -30,6 +30,7 @@ import { AccountDeleteProvider } from '../../src/features/account/delete/account
 import { AccountDeleteUnderwayScreen } from '../../src/features/account/delete/account-delete-underway-screen'
 import { NamePromptSheet } from '../../src/features/account/name-prompt/name-prompt-sheet'
 import { HomeWizardReader } from '../../src/features/energy/homewizard/homewizard-reader'
+import { GroceryOfflineProvider } from '../../src/features/grocery-offline/sync/grocery-offline-provider'
 import {
   HomeWidgetsNeutral,
   HomeWidgetsSync,
@@ -168,6 +169,9 @@ export default function AppLayout() {
           {/* Pairs this phone's Apple Watch by itself (APP-658); needs the
               Current Group, and Settings › Apple Watch reads it. */}
           <WatchPairingProvider>
+          {/* Groceries keep working without signal (APP-1255): the copy of
+              the Current Group's grocery lists, and the outbox. */}
+          <GroceryOfflineProvider>
           <Stack
             layout={({ state, descriptors, children }) => (
               <ShakeToReportGate
@@ -187,6 +191,7 @@ export default function AppLayout() {
             <Stack.Screen name="join" />
             <Stack.Screen name="drop" />
           </Stack>
+          </GroceryOfflineProvider>
           </WatchPairingProvider>
         </GroupProvider>
         </PushPermissionProvider>

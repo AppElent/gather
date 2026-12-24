@@ -29,10 +29,13 @@ export function OfflineLoyaltyCards({
   cards,
   onRetry,
   retrying,
+  header,
 }: {
   cards: OfflineCard[]
   onRetry: () => void
   retrying: boolean
+  /** Above the title: the switch to the offline groceries (APP-1255). */
+  header?: ReactNode
 }) {
   const tokens = useTokens('home')
   const insets = useSafeAreaInsets()
@@ -53,6 +56,7 @@ export function OfflineLoyaltyCards({
           { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32 },
         ]}
       >
+        {open ? null : header}
         {open ? (
           <Pressable
             testID="loyalty-card-offline-back"

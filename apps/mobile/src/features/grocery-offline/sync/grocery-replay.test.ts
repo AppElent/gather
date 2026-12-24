@@ -1,0 +1,80 @@
+import { ConvexError } from 'convex/values'
+import { describe, expect, it, vi } from 'vitest'
+
+import type { OutboxChange } from './grocery-outbox'
+import { type ApplyAnswer, replayOutbox } from './grocery-replay'
+
+const change = (id: string): OutboxChange => ({
+  id,
+  groupSlug: 'home',
+  listId: 'list',
+  title: id,
+  today: '2026-12-24',
+  at: 1,
+  change: { kind: 'check', taskId: id },
+})
+
+function queue(ids: string[], answer: (change: OutboxChange) => Promise<ApplyAnswer>) {
+  let changes = ids.map(change)
+  const sent: string[] = []
+  const dropped = vi.fn()
+  const run = () =>
+    replayOutbox({
+      read: () => changes,
+      remove: (id) => {
+        changes = changes.filter((each) => each.id !== id)
+      },
+      apply: (each) => {
+        sent.push(each.id)
+        return answer(each)
+      },
+      dropped,
+    })
+  return { run, sent, dropped, left: () => changes.map((each) => each.id) }
+}
+
+describe('replayOutbox', () => {
+  it('sends every change once, oldest first', async () => {
+    const q = queue(['a', 'b', 'c'], async () => ({ ok: true }))
+    expect(await q.run()).toBe('done')
+    expect(q.sent).toEqual(['a', 'b', 'c'])
+    expect(q.left()).toEqual([])
+  })
+
+  it('reports a dropped change and still applies the rest', async () => {
+    const q = queue(['a', 'b'], async (each) =>
+      each.id === 'a' ? { ok: false, dropped: 'removed' } : { ok: true },
+    )
+    expect(await q.run()).toBe('done')
+    expect(q.dropped).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), 'removed')
+    expect(q.sent).toEqual(['a', 'b'])
+  })
+
+  it('stops on a lost connection with the change still first', async () => {
+    const q = queue(['a', 'b'], async (each) => {
+      if (each.id === 'b') throw new Error('connection lost')
+      return { ok: true }
+    })
+    expect(await q.run()).toBe('retry')
+    expect(q.left()).toEqual(['b'])
+    expect(q.dropped).not.toHaveBeenCalled()
+  })
+
+  it('keeps everything while the server does not know the account', async () => {
+    const q = queue(['a'], async () => {
+      throw new ConvexError('Not signed in')
+    })
+    expect(await q.run()).toBe('retry')
+    expect(q.left()).toEqual(['a'])
+  })
+
+  it('reports any other refusal as failed and moves on', async () => {
+    const q = queue(['a', 'b'], async (each) => {
+      if (each.id === 'a') throw new ConvexError('Change id too long')
+      return { ok: true }
+    })
+    expect(await q.run()).toBe('done')
+    expect(q.dropped).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), 'failed')
+    expect(q.left()).toEqual([])
+  })
+})

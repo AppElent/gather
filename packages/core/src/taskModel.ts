@@ -165,6 +165,12 @@ export interface Task {
   /** A write to it is on its way to the provider. */
   pending?: true
   /**
+   * A grocery item added or put back on the phone without signal (APP-1255):
+   * it waits in the outbox, unparsed, and gets its amount and aisle on sync.
+   * Always `pending` too.
+   */
+  waitingToSync?: true
+  /**
    * The task it is a step of (APP-304); absent on a task of its own. A list
    * draws a subtask under its parent only, never as a row.
    */

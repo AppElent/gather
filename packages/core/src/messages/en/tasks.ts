@@ -616,6 +616,48 @@ export const tasks = {
       checked: '{name} checked',
       finish: 'Done shopping',
       empty: 'Nothing left to buy on this list.',
+      /** The trip's end (APP-1255): the last open item checked. */
+      allDone: 'All done',
+      /** Under All done, when Shopping mode timed the trip. */
+      trip: {
+        one: '{count} item in {minutes} min',
+        other: '{count} items in {minutes} min',
+      },
+    },
+    /**
+     * Groceries without signal on the phone (APP-1255, ADR-0057): the notice
+     * over a grocery list and the offline fallback.
+     */
+    offline: {
+      /** Without signal; `{count}` changes wait in the outbox. */
+      banner: {
+        zero: 'Offline',
+        one: 'Offline · {count} change waiting',
+        other: 'Offline · {count} changes waiting',
+      },
+      /** An item added or put back without signal, on its row. */
+      waiting: 'Waiting to sync',
+      /** Changes the server refused once the signal was back. */
+      notApplied: {
+        one: '{count} change not applied',
+        other: '{count} changes not applied',
+      },
+      /** Why, per item. */
+      reason: {
+        removed: '{name} was removed',
+        'list-gone': 'the list of {name} is gone',
+        'not-a-member': 'you are no longer in this household',
+        'key-reused': '{name} could not be saved',
+        failed: '{name} could not be saved',
+      },
+      dismiss: 'Dismiss',
+      /** The offline fallback's add field. */
+      addPlaceholder: 'Add an item',
+      add: 'Add',
+      checkedSection: 'Checked',
+      recentSection: 'Bought before',
+      putBack: 'Put {name} back on the list',
+      emptyList: 'Nothing on this list.',
     },
     recent: {
       title: 'Recent',

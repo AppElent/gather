@@ -1,0 +1,179 @@
+/**
+ * One grocery change the phone made without signal (APP-1255, ADR-0057): its
+ * outbox replays them in order once Convex is back, one call per change.
+ * Modelled on the Watch's `watchChanges.apply`, through the same code the
+ * connected mutations use (`tasks.changeTask` for `toggleDone`,
+ * `tasks.putBackOnto` for `putBack`, `tasks.prepareTask` for `add`), with the
+ * same ownership and access checks.
+ *
+ * Each change is its own transaction, so one that is refused leaves the rest
+ * of the outbox alone, and it is applied once per change id: a phone that lost
+ * the answer sends it again. The receipt is an `idempotencyKeys` row in the
+ * same transaction, under `phone:`, apart from the Watch's `watch:` keys. A
+ * receipt whose row has since been deleted still counts, as for the Watch.
+ *
+ * A change that cannot apply is answered, not thrown, so the phone can say
+ * which one was dropped ("1 change not applied: melk was removed") and go on
+ * with the next. Only a caller Convex does not know throws: the phone keeps
+ * the outbox until it is signed in again.
+ */
+import { groceryAddFields } from '@gather/core/groceries'
+import { ConvexError, type Infer, v } from 'convex/values'
+import type { Doc, Id } from './_generated/dataModel'
+import { type MutationCtx, mutation } from './_generated/server'
+import { isGroceryList } from './lib/groceryCategories'
+import { resolveGroupBySlug } from './lib/groupAccess'
+import { changeTask, prepareTask, putBackOnto } from './tasks'
+
+/** Longer change ids are refused: a phone makes UUIDs. */
+export const MAX_CHANGE_ID_LENGTH = 100
+/** A typed line longer than this is cut, as no real grocery line is. */
+export const MAX_ADD_LENGTH = 500
+
+export const groceryChangeValidator = v.union(
+  v.object({ kind: v.literal('check'), taskId: v.string() }),
+  v.object({ kind: v.literal('uncheck'), taskId: v.string() }),
+  v.object({
+    kind: v.literal('putBack'),
+    /** The checked item put back, on this list or another grocery list. */
+    taskId: v.string(),
+    listId: v.string(),
+  }),
+  /** A line as typed; it gets its amount and aisle here, as `tasks.add` does. */
+  v.object({ kind: v.literal('add'), listId: v.string(), text: v.string() }),
+)
+export type GroceryChange = Infer<typeof groceryChangeValidator>
+
+/**
+ * Why a change was not applied: the item is gone (another Member deleted it,
+ * or it is in no list of this Group), the list is gone or no longer a grocery
+ * list Gather can write to, the caller left the Group, or the id was already
+ * used for another change.
+ */
+export const groceryChangeDrop = v.union(
+  v.literal('removed'),
+  v.literal('list-gone'),
+  v.literal('not-a-member'),
+  v.literal('key-reused'),
+)
+export type GroceryChangeDrop = Infer<typeof groceryChangeDrop>
+
+const result = v.union(
+  v.object({ ok: v.literal(true) }),
+  v.object({ ok: v.literal(false), dropped: groceryChangeDrop }),
+)
+type Result = Infer<typeof result>
+const dropped = (reason: GroceryChangeDrop): Result => ({
+  ok: false,
+  dropped: reason,
+})
+
+/** A local grocery list of the Group, or null: elsewhere and nowhere are one. */
+async function groceryListOf(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  listId: string,
+): Promise<Doc<'taskLists'> | null> {
+  const id = ctx.db.normalizeId('taskLists', listId)
+  const list = id && (await ctx.db.get(id))
+  if (!list || list.groupId !== group._id) return null
+  if (!isGroceryList(group, list) || list.provider !== 'local') return null
+  return list
+}
+
+/** An item of the Group with its list, or null as above. */
+async function itemOf(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  taskId: string,
+): Promise<{ task: Doc<'tasks'>; list: Doc<'taskLists'> } | null> {
+  const id = ctx.db.normalizeId('tasks', taskId)
+  const task = id && (await ctx.db.get(id))
+  const list = task && (await ctx.db.get(task.listId))
+  if (!task || !list || list.groupId !== group._id) return null
+  return { task, list }
+}
+
+export const apply = mutation({
+  args: {
+    groupSlug: v.string(),
+    changeId: v.string(),
+    change: groceryChangeValidator,
+    /** The phone's day when the change was made, for a repeating item. */
+    today: v.optional(v.string()),
+  },
+  returns: result,
+  handler: async (ctx, { groupSlug, changeId, change, today }) => {
+    if (changeId.length === 0 || changeId.length > MAX_CHANGE_ID_LENGTH)
+      throw new ConvexError('Invalid change id')
+    const resolved = await resolveGroupBySlug(ctx, groupSlug)
+    if (!resolved.ok) {
+      if (resolved.reason === 'not-signed-in')
+        throw new ConvexError('Not signed in')
+      return dropped('not-a-member')
+    }
+    const { user, group } = resolved
+
+    const receiptKey = `phone:grocery.${change.kind}:${changeId}`
+    const receipt = await ctx.db
+      .query('idempotencyKeys')
+      .withIndex('by_user_and_key', (q) =>
+        q.eq('userId', user._id).eq('key', receiptKey),
+      )
+      // `first`, not `unique`: merging duplicate accounts may leave two rows.
+      .first()
+    if (receipt) {
+      if (change.kind !== 'add' && change.kind !== 'putBack') {
+        if (receipt.docId !== change.taskId) return dropped('key-reused')
+      }
+      return { ok: true as const }
+    }
+    const applied = async (taskId: Id<'tasks'>): Promise<Result> => {
+      await ctx.db.insert('idempotencyKeys', {
+        userId: user._id,
+        key: receiptKey,
+        table: 'tasks',
+        docId: taskId,
+      })
+      return { ok: true }
+    }
+
+    if (change.kind === 'add') {
+      const list = await groceryListOf(ctx, group, change.listId)
+      if (!list) return dropped('list-gone')
+      const text = change.text.trim().slice(0, MAX_ADD_LENGTH)
+      if (!text) throw new ConvexError('Empty item')
+      const insert = await prepareTask(
+        ctx,
+        { user, group, list },
+        { listId: list._id, ...groceryAddFields(text) },
+      )
+      return await applied(await insert())
+    }
+
+    const found = await itemOf(ctx, group, change.taskId)
+    if (!found) return dropped('removed')
+
+    if (change.kind === 'putBack') {
+      if (!(await groceryListOf(ctx, group, found.list._id))) return dropped('list-gone')
+      const list = await groceryListOf(ctx, group, change.listId)
+      if (!list) return dropped('list-gone')
+      return await applied(await putBackOnto(ctx, list._id, user._id, found.task))
+    }
+
+    const { task } = found
+    const list = await groceryListOf(ctx, group, found.list._id)
+    if (!list) return dropped('list-gone')
+    const done = change.kind === 'check'
+    // A check, not a toggle: the item already as asked (another Member did
+    // the same meanwhile) is left alone.
+    if (task.done !== done) {
+      await changeTask(
+        ctx,
+        { user, group, list, task },
+        { taskId: task._id, done, ...(today ? { today } : {}) },
+      )
+    }
+    return await applied(task._id)
+  },
+})
