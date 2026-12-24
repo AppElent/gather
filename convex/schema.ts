@@ -376,6 +376,13 @@ export default defineSchema({
     // (APP-1990), so taking groceries off with a meal can tell them apart.
     mealMade: v.optional(v.boolean()),
     /**
+     * The person cleared the note of an item planned meals put on the list
+     * (APP-2034): empty is theirs, so no meal label comes back in it, also
+     * through taking groceries off and their Undo. Absent everywhere else;
+     * writing a note again, or a meal writing one, drops it.
+     */
+    noteCleared: v.optional(v.boolean()),
+    /**
      * When the task was last checked (APP-310); cleared when it is unchecked.
      * Absent on open tasks and on tasks checked before it existed. A grocery
      * list's Recent is its checked items, newest first, read through
@@ -695,6 +702,8 @@ export default defineSchema({
      */
     aisleAt: v.optional(v.number()),
     noteAt: v.optional(v.number()),
+    /** The item's note was one the person cleared (`tasks.noteCleared`, APP-2034). */
+    noteCleared: v.optional(v.boolean()),
     /**
      * Rows the person edited by hand while this Undo landed on another row:
      * theirs, so it never lands on them, also once they are unchecked.

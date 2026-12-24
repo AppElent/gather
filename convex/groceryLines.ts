@@ -263,7 +263,7 @@ export const add = mutation({
           quantity: plan.to.quantity,
           unit: plan.to.unit,
           // The item and its note stay the person's when no meal asked.
-          ...(!line.meals?.length && note && !task.notes ? { notes: note } : {}),
+          ...(!line.meals?.length && note && !task.notes ? { notes: note, noteCleared: undefined } : {}),
           // An amount no meal asked for: the item is partly the person's.
           ...(task.mealMade && !line.meals?.length ? { mealMade: undefined } : {}),
         })
@@ -309,7 +309,7 @@ export const add = mutation({
       const notes = ownNote ? mealSharesNote(meals) : undefined
       await ctx.db.patch(task._id, {
         mealShares: meals as MealShare[],
-        ...(notes && notes !== task.notes ? { notes } : {}),
+        ...(notes && notes !== task.notes ? { notes, noteCleared: undefined } : {}),
       })
     }
     return { added, merged, covered }

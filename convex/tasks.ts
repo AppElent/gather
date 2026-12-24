@@ -877,11 +877,17 @@ export async function changeTask(
       (quantity !== undefined && (quantity ?? undefined) !== task.quantity) ||
       (unit !== undefined && (unit ?? undefined) !== task.unit))
   const edited = task.mealShares !== undefined && changedByHand
+  // A note the meals' item had, cleared by hand, stays empty (APP-2034).
+  const noteCleared =
+    notes !== undefined && !notes && !!task.notes && !!task.mealShares?.length && !edited
   // No Undo of a meal's prompt puts anything back on it either (APP-2025),
   // also when the prompt left only the person's own amount on it.
   if (changedByHand) await forgetGroceryUndos(ctx, group._id, taskId, task.listId)
   await ctx.db.patch(taskId, {
-    ...(edited ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined } : {}),
+    ...(edited
+      ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined, noteCleared: undefined }
+      : {}),
+    ...(noteCleared ? { noteCleared: true } : notes ? { noteCleared: undefined } : {}),
     ...(category !== undefined ? { category } : {}),
     ...(quantity !== undefined ? { quantity: quantity ?? undefined } : {}),
     ...(unit !== undefined ? { unit: unit ?? undefined } : {}),
