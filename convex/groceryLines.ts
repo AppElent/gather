@@ -307,7 +307,7 @@ export const add = mutation({
     for (const [id, given] of shares) {
       const item = before.get(id)
       if (!item) continue
-      const meals = labeledNow(given as MealShare[], item.mealShares)
+      const meals = labeledNow(given as MealShare[], item.mealShares, item.noteByHandAt !== undefined)
       if (args.sharesOnly && !coveredBy.has(id)) continue
       const task = await ctx.db.get(item._id)
       if (!task) continue
@@ -331,18 +331,28 @@ export const add = mutation({
 type MealShare = Infer<typeof groceryMealShareValidator>
 
 /**
- * `meals`, a label of a meal `had` has no share of yet stamped as written
- * now (APP-2034): a note the person wrote or cleared before keeps it.
+ * `meals` with their labels' history (APP-2034). A label of a meal `had` has
+ * no share of yet is written now, so a note the person wrote or cleared
+ * before keeps it. A meal's share it had keeps its label as it was, also
+ * when a new amount takes its place: one a hand note took off (`muted`)
+ * stays off.
  */
-function labeledNow(meals: MealShare[], had?: readonly MealShare[]): MealShare[]
-function labeledNow(meals: MealShare[] | undefined, had?: readonly MealShare[]): MealShare[] | undefined
-function labeledNow(meals: MealShare[] | undefined, had: readonly MealShare[] = []) {
+function labeledNow(meals: MealShare[], had?: readonly MealShare[], muted?: boolean): MealShare[]
+function labeledNow(
+  meals: MealShare[] | undefined,
+  had?: readonly MealShare[],
+  muted?: boolean,
+): MealShare[] | undefined
+function labeledNow(meals: MealShare[] | undefined, had: readonly MealShare[] = [], muted = false) {
   const at = Date.now()
-  return meals?.map((share) =>
-    share.label && !had.some((each) => each.mealId === share.mealId)
-      ? { ...share, labeledAt: at }
-      : share,
-  )
+  return meals?.map((share) => {
+    const { label, labeledAt: _, ...rest } = share
+    const before = had.find((each) => each.mealId === share.mealId && each.dish === share.dish)
+    if (!before) return label ? { ...rest, label, labeledAt: at } : rest
+    if (before.label)
+      return label ? { ...rest, label, ...(before.labeledAt !== undefined ? { labeledAt: before.labeledAt } : {}) } : rest
+    return muted || !label ? rest : { ...rest, label, labeledAt: at }
+  })
 }
 
 /** Shares on one line, at most a week of a Group's meals. */

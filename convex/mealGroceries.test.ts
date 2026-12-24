@@ -3637,6 +3637,124 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
       }
     }
 
+    // From the seventh review (APP-2034).
+
+    test('clear on original row, add Wednesday, undo Monday, remove Wednesday',async()=>{
+      const {s,note} = await mixed('both')
+      tick()
+      const mon = await takeOne(s,s.mon)
+      await note(null)
+      tick()
+      await addWed(s)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      tick()
+      await mon()
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      await takeOne(s,s.wed)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+    })
+    for (const original of ['Organic', 'Curry · Mon, Curry · Thu']) {
+      test('clear '+original+', add Wed on original row before taking Thu and Wed, undo Wed Thu Mon',async()=>{
+        const {s,note} = await mixed('both')
+        if(original==='Organic') await note(original)
+        tick()
+        const mon = await takeOne(s,s.mon)
+        await note(null)
+        tick()
+        await addWed(s)
+        expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+        tick()
+        const thu = await takeOne(s,s.thu)
+        const wed = await takeOne(s,s.wed)
+        expect(await chickpeas(s)).toHaveLength(0)
+        await wed()
+        await thu()
+        expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+        await mon()
+        expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      })
+    }
+
+
+    for (const first of ['mon','thu'] as const) {
+      test('Organic cleared between removals, Wed comes and goes BEFORE Thursday removal, '+first+' first', async()=>{
+        const {s,note} = await mixed()
+        await note('Organic')
+        tick()
+        const mon = await takeOne(s,s.mon)
+        await note(null)
+        tick()
+        await addWed(s)
+        tick()
+        await takeOne(s,s.wed)
+        expect((await chickpeas(s))[0].notes).toBeUndefined()
+        const thu = await takeOne(s,s.thu)
+        expect(await chickpeas(s)).toHaveLength(0)
+        if(first==='mon') { await mon(); await thu() } else { await thu(); await mon() }
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(4)
+        expect(back.notes).toBeUndefined()
+      })
+    }
+    for (const qty of [2,3]) {
+      test('Wed top-up to '+qty+' between Monday and Thursday Undo must keep its label',async()=>{
+        const {s,note}=await mixed()
+        await note('Organic')
+        tick()
+        const {mon,mt,thu,tt}=await takeBoth(s,()=>note(null))
+        tick()
+        await undo(s,mon,mt)
+        tick()
+        await addWed(s)
+        const stamp=(await chickpeas(s))[0].mealShares?.find(x=>x.mealId===s.wed)?.labeledAt
+        expect(stamp).toEqual(expect.any(Number))
+        tick()
+        await s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list, lines:[{title:'Kikkererwten',quantity:qty,unit:'blik',topUp:true,meals:[{mealId:s.wed,quantity:qty,unit:'blik',label:'Curry · Wed'}]}]})
+        expect((await chickpeas(s))[0].mealShares?.find(x=>x.mealId===s.wed)?.labeledAt).toBe(stamp)
+        tick()
+        await undo(s,thu,tt)
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(4+qty)
+        expect(back.notes).toBe('Curry · Wed')
+      })
+    }
+
+
+
+    for(const qty of [2,3]) {
+      test('top-up Monday to '+qty+' after clearing note, then take both off and undo',async()=>{
+        const {s,note} = await mixed()
+        tick()
+        await note(null)
+        tick()
+        await s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list, lines:[{title:'Kikkererwten',quantity:qty,unit:'blik',topUp:true,meals:[{mealId:s.mon,quantity:qty,unit:'blik',label:'Curry · Mon'}]}]})
+        expect((await chickpeas(s))[0].notes).toBeUndefined()
+        tick()
+        const mon = await takeOne(s,s.mon)
+        const thu = await takeOne(s,s.thu)
+        await thu()
+        await mon()
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(2+qty)
+        expect(back.notes).toBeUndefined()
+      })
+    }
+    test('unmeasured Wednesday between Undos gets a stamp and survives',async()=>{
+      const {s,note} = await mixed()
+      await note('Organic')
+      tick()
+      const {mon,mt,thu,tt}=await takeBoth(s,()=>note(null))
+      tick()
+      await undo(s,mon,mt)
+      tick()
+      await s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list, sharesOnly:true,lines:[{title:'Kikkererwten',topUp:true,meals:[{mealId:s.wed,label:'Curry · Wed'}]}]})
+      expect((await chickpeas(s))[0].mealShares?.find(x=>x.mealId===s.wed)?.labeledAt).toEqual(expect.any(Number))
+      tick()
+      await undo(s,thu,tt)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+    })
+
+
     test('changing the amount by hand drops the cleared mark', async () => {
       const { s, note } = await mixed()
       await note(null)

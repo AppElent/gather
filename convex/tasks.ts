@@ -907,7 +907,11 @@ export async function changeTask(
     ...(edited
       ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined, leftGroceries: undefined }
       : {}),
-    ...(noteByHand ? { noteByHand: true } : changedByHand ? { noteByHand: undefined } : {}),
+    ...(noteByHand
+      ? { noteByHand: true, noteByHandAt: Date.now() }
+      : changedByHand
+        ? { noteByHand: undefined, noteByHandAt: undefined }
+        : {}),
     // The note takes the place of the labels of the meals on it now.
     ...(noteByHand && task.mealShares?.some((share) => share.label)
       ? { mealShares: unlabeled(task.mealShares) }
