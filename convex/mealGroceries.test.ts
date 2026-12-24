@@ -280,7 +280,14 @@ describe('groceries remember their meals (APP-1990)', () => {
     ).toEqual({ added: 0, merged: 0, covered: 1 })
     const spaghetti = (await rows(t, list)).find((row) => row.title === 'Spaghetti')
     expect(spaghetti?.mealShares).toEqual([
-      { mealId: wed, dish: PUTTANESCA, quantity: 300, unit: 'g', label: 'Pasta puttanesca · Wed' },
+      {
+        mealId: wed,
+        dish: PUTTANESCA,
+        quantity: 300,
+        unit: 'g',
+        label: 'Pasta puttanesca · Wed',
+        labeledAt: expect.any(Number),
+      },
     ])
   })
 })
@@ -3457,6 +3464,178 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
       await undo(s, thu, tt)
       expect((await chickpeas(s))[0].notes).toBe('Organic')
     })
+
+    // From the sixth review (APP-2034).
+    const tick = () => vi.setSystemTime(Date.now()+1000)
+    test('a cleared personal note must not return when a newer meal label comes and goes', async () => {
+      const s = await seed()
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 4, unit: 'blik', topUp: true,
+          meals: [s.mon,s.thu].map(mealId => ({mealId,quantity:2,unit:'blik' as const})) }],
+      })
+      const note = async (notes: string|null) => s.as.mutation(api.tasks.update, {
+        groupSlug:SLUG,taskId:(await chickpeas(s))[0]._id,notes,
+      })
+      await note('Organic')
+      const {mon,mt,thu,tt} = await takeBoth(s,()=>note(null))
+      tick()
+      await undo(s,thu,tt)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      tick()
+      await addWed(s)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      tick()
+      await takeOne(s,s.wed)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      tick()
+      await undo(s,mon,mt)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(4)
+      expect(back.notes).toBeUndefined()
+    })
+    for (const first of ['thu','mon'] as const) {
+      test('personal note cleared between removals, add Wed between undos, '+first+' first', async () => {
+        const {s,note} = await mixed()
+        await note('Organic')
+        const {mon,mt,thu,tt} = await takeBoth(s,()=>note(null))
+        const undos = {mon:()=>undo(s,mon,mt),thu:()=>undo(s,thu,tt)}
+        tick()
+        await undos[first]()
+        tick()
+        await addWed(s)
+        expect((await chickpeas(s))[0].notes).toBe(first==='thu'?'Curry · Wed':'Organic')
+        tick()
+        await undos[first==='thu'?'mon':'thu']()
+        expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+        tick()
+        await takeOne(s,s.wed)
+        expect((await chickpeas(s))[0].notes).toBeUndefined()
+      })
+    }
+    test('clear a personal note on the restored row, add and take Wed, undo Thu', async () => {
+      const {s,note} = await mixed()
+      await note('Organic')
+      const {mon,mt,thu,tt} = await takeBoth(s)
+      tick()
+      await undo(s,mon,mt)
+      tick()
+      await note(null)
+      tick()
+      await addWed(s)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      tick()
+      await takeOne(s,s.wed)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      tick()
+      await undo(s,thu,tt)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+    })
+    test('a live share whose label was cleared stays muted after one reduction and Undo', async () => {
+      const {s,note} = await mixed('both')
+      await note(null)
+      const mon = await takeOne(s,s.mon)
+      await mon()
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      await addWed(s)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      await takeOne(s,s.wed)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+    })
+    for (const withWed of [false,true]) {
+      test('Organic cleared between removals, Thursday restored, '+(withWed?'Wednesday added and removed, ':'')+'Monday restored', async () => {
+        const {s,note} = await mixed()
+        await note('Organic')
+        const {mon,mt,thu,tt} = await takeBoth(s,()=>note(null))
+        tick()
+        await undo(s,thu,tt)
+        expect((await chickpeas(s))[0].notes).toBeUndefined()
+        if (withWed) {
+          tick()
+          await addWed(s)
+          expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+          tick()
+          await takeOne(s,s.wed)
+          expect((await chickpeas(s))[0].notes).toBeUndefined()
+        }
+        tick()
+        await undo(s,mon,mt)
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(4)
+        expect(back.notes).toBeUndefined()
+      })
+    }
+    test('clear Organic on original row after Monday goes, add Wednesday, undo Monday', async () => {
+      const {s,note} = await mixed()
+      await note('Organic')
+      const mon = await takeOne(s,s.mon)
+      await note(null)
+      tick()
+      await addWed(s)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      tick()
+      await mon()
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+    })
+    for (const first of ['thu','mon'] as const) {
+      test('clear while Thursday is left on the row, '+first+' first, add and remove Wednesday after both undos', async () => {
+        const {s,note} = await mixed('both')
+        const {mon,mt,thu,tt} = await takeBoth(s,()=>note(null))
+        const undos = {mon:()=>undo(s,mon,mt),thu:()=>undo(s,thu,tt)}
+        tick()
+        await undos[first]()
+        tick()
+        await undos[first==='thu'?'mon':'thu']()
+        expect((await chickpeas(s))[0].notes).toBeUndefined()
+        tick()
+        await addWed(s)
+        expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+        tick()
+        await takeOne(s,s.wed)
+        expect((await chickpeas(s))[0].notes).toBeUndefined()
+      })
+    }
+    for (const style of ['untouched','cleared'] as const) {
+      for (const order of ['monFirst','thuFirst','viaChores'] as const) {
+        test(style+' retired through '+order, async () => {
+          const s = await seed()
+          const add = async (meals: {mealId:Id<'plannedDinners'>, label:string}[]) => s.as.mutation(api.groceryLines.add,{
+            groupSlug:SLUG,listId:s.list, lines:[{title:'Kikkererwten',topUp:true,meals}]
+          })
+          await add([{mealId:s.mon,label:'Mon'},{mealId:s.thu,label:'Thu'}])
+          if(style==='cleared') await s.as.mutation(api.tasks.update,{groupSlug:SLUG,taskId:(await chickpeas(s))[0]._id,notes:null})
+          const mon = await remove(s,s.mon)
+          expect((await chickpeas(s))[0].retiredShares).toHaveLength(1)
+          tick()
+          const thu = await takeOne(s,s.thu)
+          expect(await chickpeas(s)).toHaveLength(0)
+          if(order==='monFirst') await undo(s,mon)
+          await thu()
+          if(order==='thuFirst') await undo(s,mon)
+          if(order==='viaChores') {
+            const chores = await s.t.run(async ctx => ctx.db.insert('taskLists', {
+              groupId: (await ctx.db.get(s.list))!.groupId, name: 'Chores', provider: 'local', order: 2,
+            }))
+            const taskId = (await chickpeas(s))[0]._id
+            const move = (listId:Id<'taskLists'>) => s.as.mutation(api.tasks.moveToList,{groupSlug:SLUG,taskId,listId})
+            await move(chores)
+            tick()
+            await undo(s,mon)
+            tick()
+            await move(s.list)
+          }
+          const [row] = await chickpeas(s)
+          expect(row.retiredShares).toBeUndefined()
+          expect(row.mealShares).toHaveLength(2)
+          expect(row.notes).toBe(style==='cleared'?undefined:'Thu, Mon')
+          tick()
+          await add([{mealId:s.wed,label:'Wed'}])
+          expect((await chickpeas(s))[0].notes).toBe(style==='cleared'?'Wed':'Thu, Mon, Wed')
+          await remove(s,s.wed)
+          expect((await chickpeas(s))[0].notes).toBe(style==='cleared'?undefined:'Thu, Mon')
+        })
+      }
+    }
 
     test('changing the amount by hand drops the cleared mark', async () => {
       const { s, note } = await mixed()

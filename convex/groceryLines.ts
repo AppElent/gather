@@ -281,7 +281,7 @@ export const add = mutation({
         groceryLineText(line.title, line.quantity, line.unit),
         recent,
       )
-      const meals = shares.get(pendingItemId(index)) as MealShare[] | undefined
+      const meals = labeledNow(shares.get(pendingItemId(index)) as MealShare[] | undefined)
       const notes = mealSharesNote(meals) ?? note
       const taskId = await ctx.db.insert('tasks', {
         listId: args.listId,
@@ -304,9 +304,10 @@ export const add = mutation({
     const before = new Map(items.map((item) => [item._id as string, item]))
     // Shares only: an item only covered lines name, never one a line would grow.
     const coveredBy = new Set(plans.flatMap((plan) => (plan.kind === 'covered' ? [plan.by] : [])))
-    for (const [id, meals] of shares) {
+    for (const [id, given] of shares) {
       const item = before.get(id)
       if (!item) continue
+      const meals = labeledNow(given as MealShare[], item.mealShares)
       if (args.sharesOnly && !coveredBy.has(id)) continue
       const task = await ctx.db.get(item._id)
       if (!task) continue
@@ -328,6 +329,21 @@ export const add = mutation({
 })
 
 type MealShare = Infer<typeof groceryMealShareValidator>
+
+/**
+ * `meals`, a label of a meal `had` has no share of yet stamped as written
+ * now (APP-2034): a note the person wrote or cleared before keeps it.
+ */
+function labeledNow(meals: MealShare[], had?: readonly MealShare[]): MealShare[]
+function labeledNow(meals: MealShare[] | undefined, had?: readonly MealShare[]): MealShare[] | undefined
+function labeledNow(meals: MealShare[] | undefined, had: readonly MealShare[] = []) {
+  const at = Date.now()
+  return meals?.map((share) =>
+    share.label && !had.some((each) => each.mealId === share.mealId)
+      ? { ...share, labeledAt: at }
+      : share,
+  )
+}
 
 /** Shares on one line, at most a week of a Group's meals. */
 const LINE_MEALS_MAX = 21

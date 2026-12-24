@@ -19,6 +19,12 @@ export const groceryMealShareValidator = v.object({
   unit: v.optional(groceryUnitValidator),
   /** The dish the meal held (`mealDish`, APP-2021); absent on older shares. */
   dish: v.optional(v.string()),
+  /**
+   * When adding the meal's groceries wrote `label` on the item (APP-2034):
+   * a note written or cleared by hand before then still takes it. Absent on
+   * older shares, which count as labeled before any such note.
+   */
+  labeledAt: v.optional(v.number()),
 })
 
 /** A store a grocery list can be for (APP-1185): Albert Heijn, for now. */

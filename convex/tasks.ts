@@ -62,6 +62,7 @@ import {
   mayGetGroceriesBack,
   noteEditedByHand,
   retireSwappedShares,
+  unlabeled,
 } from './lib/mealGroceries'
 import {
   completeSubtasks,
@@ -907,6 +908,13 @@ export async function changeTask(
       ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined, leftGroceries: undefined }
       : {}),
     ...(noteByHand ? { noteByHand: true } : changedByHand ? { noteByHand: undefined } : {}),
+    // The note takes the place of the labels of the meals on it now.
+    ...(noteByHand && task.mealShares?.some((share) => share.label)
+      ? { mealShares: unlabeled(task.mealShares) }
+      : {}),
+    ...(noteByHand && task.retiredShares?.some((share) => share.label)
+      ? { retiredShares: unlabeled(task.retiredShares) }
+      : {}),
     ...(category !== undefined ? { category } : {}),
     ...(quantity !== undefined ? { quantity: quantity ?? undefined } : {}),
     ...(unit !== undefined ? { unit: unit ?? undefined } : {}),

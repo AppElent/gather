@@ -704,6 +704,12 @@ export default defineSchema({
         /** When the row they came from had each set: its Undo's `aisleAt` and `noteAt`. */
         aisleAt: v.optional(v.number()),
         noteAt: v.optional(v.number()),
+        /**
+         * When the person last wrote or cleared `to`'s note by hand, as far
+         * as put-backs know (APP-2034): text from an Undo older than that
+         * does not come back over it, also after a meal wrote a note since.
+         */
+        byHandAt: v.optional(v.number()),
       }),
     ),
   })
