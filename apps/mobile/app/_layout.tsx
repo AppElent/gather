@@ -25,9 +25,6 @@
  * replaced automatically if Clerk turns up late.
  */
 
-// First, so a crash while the rest of the module graph loads is still reported.
-import '../src/observability/init'
-
 import { ClerkProvider, useAuth, useClerk } from '@clerk/expo'
 import { resourceCache } from '@clerk/expo/resource-cache'
 import { tokenCache } from '@clerk/expo/token-cache'
@@ -50,8 +47,6 @@ import { ConnectionLostBanner } from '../src/components/ConnectionLostBanner'
 import { clearLastKnown } from '../src/convex/lastKnown'
 import { AppConvexProvider } from '../src/convex/provider'
 import { DropProvider } from '../src/drop/DropProvider'
-// Defines the widgets' background task at load, before iOS can ask for it.
-import '../src/features/home-widgets/background-refresh'
 import { OfflineGroceries } from '../src/features/grocery-offline/fallback/offline-groceries'
 import {
   OfflineSwitch,
@@ -59,6 +54,7 @@ import {
 } from '../src/features/grocery-offline/fallback/offline-switch'
 import { useOfflineGroceries } from '../src/features/grocery-offline/fallback/use-offline-groceries'
 import { forgetHomeWidgets } from '../src/features/home-widgets/forget-home-widgets'
+import { headlessClerk } from '../src/features/home-widgets/headless-clerk'
 import {
   OfflineCopyBoundary,
   OfflineLoyaltyCards,
@@ -82,6 +78,10 @@ import { NativeChrome } from '../src/theme/NativeChrome'
 // purpose, and the warning covers the whole screen in the dev client. Silenced
 // by exact prefix so that any *other* Clerk warning still gets through.
 LogBox.ignoreLogs(['Clerk: Clerk has been loaded with development keys'])
+
+// A React root is starting: `ClerkProvider` loads Clerk from here on, also for
+// the widgets' background refresh (APP-1902).
+headlessClerk.markReactRootStarted()
 
 SplashScreen.preventAutoHideAsync()
 SplashScreen.setOptions({ duration: 220, fade: true })

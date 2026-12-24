@@ -110,7 +110,8 @@
       "./plugins/with-extension-versions",
       "./plugins/with-watch-core",
       "./plugins/with-watch-logos",
-      "./plugins/disable-shake-to-edit"
+      "./plugins/disable-shake-to-edit",
+      "./plugins/with-headless-react-native"
     ],
     "locales": {
       "en": "./locales/en.json",

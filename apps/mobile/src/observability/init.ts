@@ -1,6 +1,6 @@
 /**
- * Starts Sentry. Imported first by `app/_layout.tsx` so a crash during the
- * rest of module evaluation is still reported. A no-op without
+ * Starts Sentry. Imported first by `index.ts`, the bundle's entry, so a crash
+ * during the rest of module evaluation is still reported. A no-op without
  * `EXPO_PUBLIC_SENTRY_DSN`, and in a development bundle unless
  * `EXPO_PUBLIC_SENTRY_DEBUG=1`. Also owns the report form (APP-439).
  *

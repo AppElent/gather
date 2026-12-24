@@ -8,15 +8,16 @@
  * One run is `refreshHomeWidgets`; this module gives it the real Clerk token,
  * the Convex HTTP client and the App Group.
  *
- * The task is defined when the bundle loads (`app/_layout.tsx` imports this
- * module) and scheduled only where widgets exist: iOS with the local module
- * (`homeWidgetsSupported`).
+ * The task is defined when the bundle loads (`index.ts` imports this module
+ * before the router) and scheduled only where widgets exist: iOS with the
+ * local module (`homeWidgetsSupported`).
  *
- * **It runs only while Gather is suspended in memory.** React Native starts
- * when a scene connects (`ExpoAppSceneDelegate`), and iOS connects none when
- * it launches a killed app in the background; with no headless app loader in
- * a built app, no JavaScript runs and the run expires. Simulators run no
- * background tasks at all (`supportsBackgroundTasks`); check it on a phone.
+ * **It runs after iOS killed the app too (APP-1902).** iOS then connects no
+ * scene, so `plugins/headless-react-native/` starts React Native without one
+ * in release builds. No route renders and no `ClerkProvider` mounts, so a run
+ * loads Clerk itself (`headless-clerk.ts`). Debug builds start JavaScript only
+ * with a scene. Simulators run no background tasks at all
+ * (`supportsBackgroundTasks`); check it on a phone.
  */
 import { getClerkInstance } from '@clerk/expo'
 import { resourceCache } from '@clerk/expo/resource-cache'
@@ -31,7 +32,7 @@ import {
 } from '../../../modules/home-widgets'
 import { publishableKey } from '../../auth/config'
 import { api } from '../../convex/api'
-import { CONVEX_URL } from '../../convex/provider'
+import { CONVEX_URL } from '../../convex/url'
 import { initialLocale } from '../../i18n'
 import {
   lastGroceryListKey,
@@ -39,8 +40,9 @@ import {
   readPreference,
 } from '../../prefs/localPreference'
 import { appScheme } from './app-scheme'
-import { convexTokenFrom, whenClerkLoaded } from './clerk-convex-token'
+import { convexTokenFrom, loadThenWait } from './clerk-convex-token'
 import { forgetHomeWidgets } from './forget-home-widgets'
+import { headlessClerk } from './headless-clerk'
 import { refreshHomeWidgets } from './refresh-home-widgets'
 
 export const HOME_WIDGETS_TASK = 'gather-home-widgets-refresh'
@@ -49,20 +51,46 @@ export const HOME_WIDGETS_TASK = 'gather-home-widgets-refresh'
 const MINIMUM_INTERVAL_MINUTES = 60
 
 /**
- * The app's providers load Clerk, also when iOS starts the app for this task.
- * A run that starts first waits for them, well inside iOS's time for a run.
+ * The app's providers load Clerk, or `headlessClerk` does when no React root
+ * started. A run waits for it, well inside iOS's time for a run.
  */
 const CLERK_WAIT_MS = 15_000
 
+/**
+ * What `ClerkProvider` passes to `load` on a phone, for a load without it.
+ * `sdkMetadata` is left to clerk-js: it only labels the requests.
+ */
+const HEADLESS_LOAD_OPTIONS = {
+  publishableKey,
+  standardBrowser: false,
+  experimental: {
+    rethrowOfflineNetworkErrors: true,
+    runtimeEnvironment: 'headless',
+  },
+}
+
+/** The provider's instance; created with its options when the run is first. */
+function clerkInstance() {
+  try {
+    // Without options, so the provider's token cache stays in place.
+    return getClerkInstance()
+  } catch {
+    return getClerkInstance({
+      publishableKey,
+      tokenCache,
+      __experimental_resourceCache: resourceCache,
+    })
+  }
+}
+
 async function convexToken(): Promise<string | null> {
-  // The provider's options, so the instance is the same whoever asks first.
-  const clerk = getClerkInstance({
-    publishableKey,
-    tokenCache,
-    __experimental_resourceCache: resourceCache,
-  })
+  const clerk = clerkInstance()
   return convexTokenFrom(
-    await whenClerkLoaded(clerk, { timeoutMs: CLERK_WAIT_MS }),
+    await loadThenWait(
+      clerk,
+      () => headlessClerk.load(clerk, HEADLESS_LOAD_OPTIONS),
+      { timeoutMs: CLERK_WAIT_MS },
+    ),
   )
 }
 
