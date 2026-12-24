@@ -149,6 +149,10 @@ export function MealPlannerScreen() {
   // At the accessibility sizes the words need the whole row.
   const screenSize = useWindowDimensions()
   const bare = isAccessibilityTextSize(screenSize.fontScale)
+  // An iPhone SE: an inline title, the wash's summary without its tile, and
+  // Plan my week, Groceries and Preferences in one row, so three days sit
+  // above the fold (APP-2123).
+  const short = screenSize.height < SHORT_SCREEN && !bare
   const insets = useSafeAreaInsets()
   // iOS rests the content below the see-through header and its expanded large
   // title, at offset -restInset: offset 0 already hides the content's top
@@ -552,7 +556,7 @@ export function MealPlannerScreen() {
     <View ref={rootRef} collapsable={false} style={styles.root}>
       <Stack.Screen
         options={{
-          ...washScreenOptions(t.modules.byId['meal-planner'].label),
+          ...washScreenOptions(t.modules.byId['meal-planner'].label, !short),
           // iOS 26 pops on a swipe anywhere; here a sideways swipe changes the
           // week, so only the edge swipe goes back.
           fullScreenGestureEnabled: false,
@@ -624,6 +628,7 @@ export function MealPlannerScreen() {
         >
           {tile ? (
             <WashHeader
+              compact={short}
               group={tile.group}
               glyph={tile.glyph}
               summary={{
@@ -638,7 +643,7 @@ export function MealPlannerScreen() {
             />
           ) : null}
           <View
-            style={styles.content}
+            style={[styles.content, short && styles.contentShort]}
             onLayout={(event) => {
               contentTop.current = event.nativeEvent.layout.y
             }}
@@ -684,48 +689,67 @@ export function MealPlannerScreen() {
               </RoundButton>
             </View>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={words.plan.open}
-              testID="meal-planner-plan"
-              disabled={!data}
-              onPress={() => setSheet({ kind: 'plan' })}
-              style={({ pressed }) => [
-                styles.pill,
-                { backgroundColor: tokens.accent },
-                pressed && styles.pressed,
-              ]}
-            >
-              <UI_ICONS.Spark
-                size={18}
-                color={tokens.onAccent}
-                strokeWidth={2}
-              />
-              <Text
-                maxFontSizeMultiplier={2}
-                style={[styles.pillLabel, { color: tokens.onAccent }]}
-              >
-                {words.plan.open}
-              </Text>
-            </Pressable>
-            <View style={styles.actions}>
-              <GroceriesPill
-                label={words.groceries}
+            <View style={short ? styles.actions : styles.stack}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={words.plan.open}
+                testID="meal-planner-plan"
                 disabled={!data}
-                onPress={() => setSheet({ kind: 'groceries' })}
-              />
-              <RoundButton
-                label={words.preferences}
-                testID="meal-planner-preferences"
-                onPress={openPreferences}
-                size={SIZE.hitMin}
+                onPress={() => setSheet({ kind: 'plan' })}
+                style={({ pressed }) => [
+                  styles.pill,
+                  short && styles.grow,
+                  { backgroundColor: tokens.accent },
+                  pressed && styles.pressed,
+                ]}
               >
-                <UI_ICONS.Sliders
+                <UI_ICONS.Spark
                   size={18}
-                  color={tokens.ink}
+                  color={tokens.onAccent}
                   strokeWidth={2}
                 />
-              </RoundButton>
+                <Text
+                  maxFontSizeMultiplier={2}
+                  style={[styles.pillLabel, { color: tokens.onAccent }]}
+                >
+                  {words.plan.open}
+                </Text>
+              </Pressable>
+              <View style={styles.actions}>
+                {short ? (
+                  <RoundButton
+                    label={words.groceries}
+                    testID="meal-planner-groceries"
+                    disabled={!data}
+                    onPress={() => setSheet({ kind: 'groceries' })}
+                    size={SIZE.hitMin}
+                  >
+                    <UI_ICONS.Cart
+                      size={18}
+                      color={tokens.ink}
+                      strokeWidth={2}
+                    />
+                  </RoundButton>
+                ) : (
+                  <GroceriesPill
+                    label={words.groceries}
+                    disabled={!data}
+                    onPress={() => setSheet({ kind: 'groceries' })}
+                  />
+                )}
+                <RoundButton
+                  label={words.preferences}
+                  testID="meal-planner-preferences"
+                  onPress={openPreferences}
+                  size={SIZE.hitMin}
+                >
+                  <UI_ICONS.Sliders
+                    size={18}
+                    color={tokens.ink}
+                    strokeWidth={2}
+                  />
+                </RoundButton>
+              </View>
             </View>
 
             {data && (drafts.length > 0 || showBar) ? (
@@ -1224,12 +1248,14 @@ function RoundButton({
   onPress,
   children,
   size = 36,
+  disabled = false,
 }: {
   label: string
   testID: string
   onPress: () => void
   children: React.ReactNode
   size?: number
+  disabled?: boolean
 }) {
   const tokens = useTokens()
   const slop = Math.max(0, (SIZE.hitMin - size) / 2)
@@ -1239,6 +1265,8 @@ function RoundButton({
       accessibilityLabel={label}
       testID={testID}
       hitSlop={slop}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
       onPress={onPress}
       style={({ pressed }) => [
         styles.round,
@@ -1256,9 +1284,15 @@ function RoundButton({
   )
 }
 
+/** Below this window height (an iPhone SE is 667 pt) the week's top tightens. */
+const SHORT_SCREEN = 700
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingHorizontal: SPACE[4], gap: SPACE[4] },
+  contentShort: { gap: SPACE[3] },
+  stack: { gap: SPACE[4] },
+  grow: { flexGrow: 1 },
   headerButton: { padding: 6 },
   weekRow: {
     flexDirection: 'row',

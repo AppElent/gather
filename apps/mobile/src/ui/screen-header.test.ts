@@ -24,6 +24,12 @@ describe('washScreenOptions', () => {
       headerLargeTitleShadowVisible: false,
     })
   })
+
+  test('keeps the title inline on a short phone (APP-2123)', () => {
+    const options = washScreenOptions('Meal planner', false)
+    expect(options.headerLargeTitle).toBe(false)
+    expect(options.headerTransparent).toBe(true)
+  })
 })
 
 describe('pendingScreenOptions', () => {
