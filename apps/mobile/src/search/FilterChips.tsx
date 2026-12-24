@@ -7,13 +7,13 @@
  * unselected is surface with a hairline. Who, When and Status open the
  * system menu; the Module chip opens the Module sheet, and its ✕ sets All.
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-
 import { fmt, useI18n } from '../i18n'
 import { UI_ICONS } from '../theme/icons'
 import { RADIUS, TYPE, useTokens } from '../theme/tokens'
+import { MenuView } from '../ui/menu'
 
 const CHIP_HEIGHT = 36
 

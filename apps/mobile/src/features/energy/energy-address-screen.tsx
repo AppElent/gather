@@ -3,7 +3,7 @@
  * Sources: any Member renames it or changes its linked House; an admin
  * removes it, after an alert that lists exactly what goes with it.
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import { checkEnergySiteName, ENERGY_LIMITS } from '@gather/core/energy'
 import { energyRemovalLines } from '@gather/core/energy-present'
 import { readEnergyRefusal } from '@gather/core/refusals'
@@ -25,6 +25,7 @@ import { RADIUS, SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { Button } from '../../ui/button'
 import { Field } from '../../ui/field'
 import { FieldsScrollView } from '../../ui/fields-scroll-view'
+import { MenuView } from '../../ui/menu'
 import { SectionLabel } from '../../ui/section-label'
 
 type Address = NonNullable<FunctionReturnType<typeof api.energy.address>>

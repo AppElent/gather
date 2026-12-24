@@ -9,7 +9,7 @@
  * Choosing an aisle is also the Group's choice for the name from then on; the
  * server keeps it (`groceryCategoryOverrides`).
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import {
   formatGroceryAmount,
   GROCERY_AISLES,
@@ -22,7 +22,6 @@ import {
 } from '@gather/core/groceries'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-
 import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
 import { fmt, useI18n } from '../../i18n'
@@ -30,6 +29,7 @@ import { showAlert } from '../../observability/native-presentation'
 import { UI_ICONS } from '../../theme/icons'
 import { SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { Card } from '../../ui/card'
+import { MenuView } from '../../ui/menu'
 import { radioProps } from '../../ui/radio-props'
 import { useAisleOf } from '../kitchen/add-to-groceries/use-aisles'
 import { useTaskActions, type WholeAmount } from './store'

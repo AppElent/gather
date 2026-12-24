@@ -4,7 +4,7 @@
  * data is from), each channel with the one source it comes from, and the
  * sources to add. Connecting Home Assistant is for admins.
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import { amsterdamDayOf } from '@gather/core/energy'
 import {
   type EnergyChannelRow,
@@ -24,7 +24,6 @@ import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { api, type Id } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
@@ -36,6 +35,7 @@ import { moduleHref } from '../../modules/moduleDestination'
 import { UI_ICONS } from '../../theme/icons'
 import { SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { InsetList, InsetRow } from '../../ui/inset-list'
+import { MenuView } from '../../ui/menu'
 import { moduleTile } from '../../ui/module-tile'
 import { washScreenOptions } from '../../ui/screen-header'
 import { SectionLabel } from '../../ui/section-label'

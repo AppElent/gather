@@ -15,7 +15,7 @@
  * holder, the note and the photos survive "Change store"; `storeSeed` hands
  * it the new store's fields to take over.
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import { BARCODE_FORMATS, type BarcodeFormat } from '@gather/core/barcodes'
 import {
   DEFAULT_STORE_COLOR,
@@ -31,7 +31,6 @@ import {
   type TextInputInstance,
   View,
 } from 'react-native'
-
 import { PhotoField } from '../../../components/PhotoField'
 import { api } from '../../../convex/api'
 import { haptics } from '../../../feedback/haptics'
@@ -40,6 +39,7 @@ import { UI_ICONS } from '../../../theme/icons'
 import { RADIUS, TYPE, useTokens } from '../../../theme/tokens'
 import { Button } from '../../../ui/button'
 import { Field } from '../../../ui/field'
+import { MenuView } from '../../../ui/menu'
 import { radioProps } from '../../../ui/radio-props'
 import { CardBarcode } from './card-barcode'
 import {

@@ -9,7 +9,6 @@
  * the meal sheet's move grid is the accessible path to the same thing.
  */
 
-import { MenuView } from '@expo/ui/community/menu'
 import { addDays, mondayStart, parseIsoDate, todayIn } from '@gather/core/civil-date'
 import { offerAfterHandover, offerAfterReplace, type ReplacedMeal } from '@gather/core/groceries'
 import type { MealSlot } from '@gather/core/meal-planner'
@@ -24,7 +23,6 @@ import {
   type HostInstance,
   Platform,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -42,6 +40,7 @@ import { useQuery } from '../../../convex/queries'
 import { haptics } from '../../../feedback/haptics'
 import { useGroup } from '../../../group/GroupProvider'
 import { fmt, plural, useI18n } from '../../../i18n'
+import { shareSheet } from '../../../observability/presented'
 import { moduleSettingsRoute } from '../../../settings/module-pages'
 import { UI_ICONS } from '../../../theme/icons'
 import {
@@ -54,6 +53,7 @@ import {
 } from '../../../theme/tokens'
 import { DoneCheck, useDoneMoment } from '../../../ui/done-state'
 import { InsetList, InsetRow } from '../../../ui/inset-list'
+import { MenuView } from '../../../ui/menu'
 import { ModuleHeaderButtons } from '../../../ui/module-header-buttons'
 import { moduleTile } from '../../../ui/module-tile'
 import { washScreenOptions } from '../../../ui/screen-header'
@@ -449,7 +449,7 @@ export function MealPlannerScreen() {
 
   const share = () => {
     if (!data) return
-    Share.share({ message: shareText(data, weekStart, words, locale) }).catch(
+    shareSheet({ message: shareText(data, weekStart, words, locale) }).catch(
       () => {},
     )
   }

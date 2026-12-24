@@ -12,7 +12,7 @@
  * disagree. An existing one keeps its own day, which a clamped due date (the
  * 30th of a rule on the 31st) no longer shows.
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import { localMidnight } from '@gather/core/civil-date'
 import {
   AFTER_DONE_UNITS,
@@ -29,13 +29,13 @@ import {
 } from '@gather/core/task-repeat'
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-
 import { NativeSheet } from '../../components/NativeSheet'
 import { Segmented } from '../../components/Segmented'
 import { haptics } from '../../feedback/haptics'
 import { fmt, useI18n } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, SIZE, SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
+import { MenuView } from '../../ui/menu'
 import { useSheetDraft } from '../../ui/sheet-drafts'
 import { type Draft, draftRule, repeatDraft } from './repeatDraft'
 import { useGroupToday, useTaskActions } from './store'

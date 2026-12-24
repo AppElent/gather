@@ -14,7 +14,6 @@
  *   write to also says so and hides its composer.
  */
 
-import { type MenuAction, MenuView } from '@expo/ui/community/menu'
 import { aisleOrder, isGroceryAisle } from '@gather/core/groceries'
 import { readTaskRefusal } from '@gather/core/refusals'
 import { reorderWithSubtasks, topLevelTasks } from '@gather/core/subtasks'
@@ -43,7 +42,6 @@ import {
 // until reorder moves to the v3 gesture hooks.
 import { LegacyScrollView as ScrollView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { useEdgeScroll } from '../../arrange/edgeScroll'
 import { readAhLastPush } from '../../features/ah/ah-last-push'
 import { isAhList, NAAR_AH_OFFERED } from '../../features/ah/ah-list'
@@ -58,6 +56,7 @@ import { RADIUS, SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { CompletedSection } from '../../ui/completed-section'
 import { InsetList } from '../../ui/inset-list'
 import { ADD_BUTTON_CLEARANCE } from '../../ui/keyboard-composer'
+import { type MenuAction, MenuView } from '../../ui/menu'
 import { moduleTile } from '../../ui/module-tile'
 import { washScreenOptions } from '../../ui/screen-header'
 import { useUndoToast } from '../../ui/undo-toast'

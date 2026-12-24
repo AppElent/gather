@@ -11,7 +11,6 @@
  * other, so the Member can still change every field before Save.
  */
 
-import { MenuView } from '@expo/ui/community/menu'
 import {
   POT_CATEGORIES,
   type PotCategory,
@@ -31,6 +30,7 @@ import { haptics } from '../../feedback/haptics'
 import { fmt } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, TYPE } from '../../theme/tokens'
+import { MenuView } from '../../ui/menu'
 import { CheckRow } from './potUi'
 import { Card, Notice, PrimaryButton, useMoneyTokens } from './ui'
 import { useFinances } from './useFinances'

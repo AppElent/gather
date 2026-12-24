@@ -2,16 +2,16 @@
  * Which store a grocery list is for (APP-1185): `Albert Heijn` or `Geen`, from
  * a native menu on the row. In the list's settings and in New list.
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import {
   type GroceryRetailer,
   isGroceryRetailer,
 } from '@gather/core/groceries'
 import { StyleSheet, Text, useWindowDimensions } from 'react-native'
-
 import { useI18n } from '../../i18n'
 import { TYPE, useTokens } from '../../theme/tokens'
 import { InsetRow } from '../../ui/inset-list'
+import { MenuView } from '../../ui/menu'
 import { isAccessibilityTextSize } from '../../ui/text-scale'
 
 const NONE = 'none'

@@ -1,4 +1,3 @@
-import { type MenuAction, MenuView } from '@expo/ui/community/menu'
 import { type ReactNode, useState } from 'react'
 import {
   type StyleProp,
@@ -6,8 +5,8 @@ import {
   View,
   type ViewStyle,
 } from 'react-native'
-
 import { haptics } from '../feedback/haptics'
+import { type MenuAction, MenuView } from '../ui/menu'
 
 /**
  * Platform menu with UI-only actions; callers retain their data ownership.

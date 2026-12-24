@@ -4,7 +4,7 @@
  * measures, the tariff for the grid, and the statistic, found by searching.
  * One already listed, or of another unit, shows greyed out with the reason.
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import {
   ENERGY_CHANNEL_ORDER,
   type EnergyChannelKind,
@@ -17,7 +17,6 @@ import { energyChannelName } from '@gather/core/energy-present'
 import type { FunctionReturnType } from 'convex/server'
 import { useState } from 'react'
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
-
 import { NativeSheet } from '../../components/NativeSheet'
 import { SearchField } from '../../components/SearchField'
 import { Segmented } from '../../components/Segmented'
@@ -27,6 +26,7 @@ import { fmt, useI18n } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, SIZE, SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { InsetListItem, useInsetSeparator } from '../../ui/inset-list'
+import { MenuView } from '../../ui/menu'
 import { radioProps } from '../../ui/radio-props'
 
 type Tested = FunctionReturnType<typeof api.energyHomeAssistant.test>

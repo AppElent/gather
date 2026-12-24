@@ -11,7 +11,6 @@
  * A photo is a line of it (APP-349, `NotePhotos`).
  */
 import { useAuth } from '@clerk/expo'
-import { MenuView } from '@expo/ui/community/menu'
 import {
   isNoteTooLong,
   NOTE_MAX_CHARS,
@@ -30,7 +29,6 @@ import {
   TextInput,
   View,
 } from 'react-native'
-
 import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
 import { fmt, useI18n } from '../../i18n'
@@ -40,6 +38,7 @@ import { useRecordRecent } from '../../search/recentRecordsStore'
 import { UI_ICONS } from '../../theme/icons'
 import { TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { draftKey } from '../../ui/composer-drafts'
+import { MenuView } from '../../ui/menu'
 import { useUndoToast } from '../../ui/undo-toast'
 import { useDebouncedText } from '../../ui/use-debounced-text'
 import {

@@ -13,7 +13,7 @@
  * Holding a card opens the native context menu (Unpin, Open), whose actions
  * the caller supplies. No counts and no badges.
  */
-import type { MenuAction } from '@expo/ui/community/menu'
+
 import { Image } from 'expo-image'
 import type { ReactNode } from 'react'
 import {
@@ -23,7 +23,6 @@ import {
   Text,
   View,
 } from 'react-native'
-
 import { NativeContextMenu } from '../components/NativeContextMenu'
 import type { Glyph } from '../theme/glyph'
 import {
@@ -34,6 +33,7 @@ import {
   TYPE,
   useTokens,
 } from '../theme/tokens'
+import type { MenuAction } from './menu'
 
 /** The photo's height on a photo card. */
 const PINNED_PHOTO_HEIGHT = 104

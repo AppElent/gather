@@ -68,6 +68,7 @@ import { LocaleProvider, useI18n } from '../src/i18n'
 import { sentryEnabled, setFeedbackLocale } from '../src/observability/init'
 import { useNavigationBreadcrumbs } from '../src/observability/navigation'
 import { reportError } from '../src/observability/report'
+import { releaseTouchHolds } from '../src/observability/shake-to-report'
 import { HomeScreenActionLinks } from '../src/shell/HomeScreenActionLinks'
 import { AppearanceProvider } from '../src/theme/appearance'
 import { NativeChrome } from '../src/theme/NativeChrome'
@@ -140,7 +141,11 @@ function RootLayout() {
             <AppConvexProvider>
               <AvailabilityProvider>
                 <SafeAreaProvider>
-                  <GestureHandlerRootView style={styles.root}>
+                  <GestureHandlerRootView
+                    style={styles.root}
+                    // Any touch means an open native menu is gone (APP-456).
+                    onTouchStartCapture={releaseTouchHolds}
+                  >
                     <BottomSheetModalProvider>
                       <NativeChrome>
                         <RootNavigator />

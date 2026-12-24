@@ -8,7 +8,7 @@
  * swipes, and VoiceOver's actions) offers the rest. A list Gather may not
  * write to keeps Open only.
  */
-import type { MenuAction } from '@expo/ui/community/menu'
+
 import { useRef } from 'react'
 import {
   type AccessibilityActionEvent,
@@ -23,7 +23,6 @@ import ReanimatedSwipeable, {
   type SwipeableMethods,
   SwipeDirection,
 } from 'react-native-gesture-handler/ReanimatedSwipeable'
-
 import { NativeContextMenu } from '../../components/NativeContextMenu'
 import { useTrailingPanel } from '../../components/SwipeableRow'
 import { haptics } from '../../feedback/haptics'
@@ -32,6 +31,7 @@ import { UI_ICONS } from '../../theme/icons'
 import { SIZE, SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { CompletedSection } from '../../ui/completed-section'
 import { InsetList, useInsetSeparator } from '../../ui/inset-list'
+import type { MenuAction } from '../../ui/menu'
 import { useGroceryAmountText } from './GroceryFields'
 import { repeatInSentence, waitingWhen } from './groceryList'
 import { TASK_ICONS } from './icons'

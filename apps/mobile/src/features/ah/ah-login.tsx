@@ -15,11 +15,12 @@ import {
   parseAhCallback,
 } from '@gather/core/grocery-ah'
 import { type RefObject, useRef, useState } from 'react'
-import { Share, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 
 import { haptics } from '../../feedback/haptics'
 import { fmt, useI18n } from '../../i18n'
 import { openAuthSessionAsync } from '../../observability/native-presentation'
+import { shareSheet } from '../../observability/presented'
 import { reportAhLogin } from '../../observability/report'
 import { UI_ICONS } from '../../theme/icons'
 import { SPACE, TYPE, useTokens } from '../../theme/tokens'
@@ -272,7 +273,7 @@ export function AhPaste({
   // The login runs on a computer, where no AH app takes the appie://
   // redirect; the link is how it gets there.
   const onShare = () =>
-    void Share.share({ message: ahAuthorizeUrl(ahHosts()) }).catch(() => {})
+    void shareSheet({ message: ahAuthorizeUrl(ahHosts()) }).catch(() => {})
 
   const steps = [words.pasteStep1, words.pasteStep2, words.pasteStep3]
   return (

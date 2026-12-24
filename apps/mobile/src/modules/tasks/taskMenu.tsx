@@ -8,15 +8,15 @@
  * the menu — that being the one action a list has and a cross-list strip
  * cannot.
  */
-import type { MenuAction } from '@expo/ui/community/menu'
+
 import { todayIn } from '@gather/core/civil-date'
 import { useIsFocused } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-
 import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
 import { fmt, type Messages, useI18n } from '../../i18n'
+import type { MenuAction } from '../../ui/menu'
 import { useUndoToast } from '../../ui/undo-toast'
 import { useCompleteTask } from './completeTask'
 import { DueTimeSheet } from './DueTimeSheet'

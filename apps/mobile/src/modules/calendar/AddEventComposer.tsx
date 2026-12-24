@@ -21,7 +21,6 @@
  */
 import { useAuth } from '@clerk/expo'
 import { DateTimePicker } from '@expo/ui/community/datetime-picker'
-import type { MenuAction } from '@expo/ui/community/menu'
 import type { CalendarColor, CalendarPerson } from '@gather/core/calendar'
 import { addDays, hourIn, localIsoDate, todayIn } from '@gather/core/civil-date'
 import { useMutation } from 'convex/react'
@@ -34,7 +33,6 @@ import {
   TextInput,
   View,
 } from 'react-native'
-
 import { useAvailability } from '../../availability/AvailabilityProvider'
 import { DateTimeWheel } from '../../components/DateTimeField'
 import { api, type Id } from '../../convex/api'
@@ -57,6 +55,7 @@ import {
   type ComposerMoreItem,
   KeyboardComposer,
 } from '../../ui/keyboard-composer'
+import type { MenuAction } from '../../ui/menu'
 import { ModuleTile } from '../../ui/module-tile'
 import {
   type ComposedEvent,

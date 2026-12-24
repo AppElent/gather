@@ -14,7 +14,9 @@ import {
   DISMISS_SETTLE_MS,
   hasPresentedRoute,
   holdShakeToReport,
+  holdUntilNextTouch,
   isPresentedRoute,
+  releaseTouchHolds,
   resetShakeToReportForTests,
   startShakeToReport,
   useShakeToReportBlocker,
@@ -58,7 +60,7 @@ afterEach(() => {
 })
 
 it('listens for shakes once started with nothing presented', () => {
-  startShakeToReport()
+  startShakeToReport(Sentry)
   expect(listening()).toHaveBeenCalledTimes(1)
 })
 
@@ -67,7 +69,7 @@ it('stays off outside iOS', async () => {
   const os = Platform.OS
   Object.assign(Platform, { OS: 'android' })
   try {
-    startShakeToReport()
+    startShakeToReport(Sentry)
     expect(listening()).not.toHaveBeenCalled()
   } finally {
     Object.assign(Platform, { OS: os })
@@ -75,7 +77,7 @@ it('stays off outside iOS', async () => {
 })
 
 it('pauses while a sheet is presented and resumes after the last one closes', () => {
-  startShakeToReport()
+  startShakeToReport(Sentry)
   const view = mount(
     <>
       <Blocker active />
@@ -108,12 +110,12 @@ it('pauses while a sheet is presented and resumes after the last one closes', ()
 
 it('never starts listening under a sheet that opened before start', () => {
   mount(<Blocker active />)
-  startShakeToReport()
+  startShakeToReport(Sentry)
   expect(listening()).not.toHaveBeenCalled()
 })
 
 it('treats a visible Modal as presented and a hidden one as not', () => {
-  startShakeToReport()
+  startShakeToReport(Sentry)
   const view = mount(<Modal visible={false} />)
   expect(paused()).not.toHaveBeenCalled()
 
@@ -147,7 +149,7 @@ it('finds a presented route among a stack of plain pushes', () => {
 })
 
 it('treats a presented route in the stack as a blocker', () => {
-  startShakeToReport()
+  startShakeToReport(Sentry)
   const state = { routes: [{ key: 'home' }, { key: 'sheet' }] }
   const descriptors = {
     home: { options: {} },
@@ -161,7 +163,7 @@ it('treats a presented route in the stack as a blocker', () => {
 })
 
 it('holds shake imperatively, counting every hold until its own release settles', () => {
-  startShakeToReport()
+  startShakeToReport(Sentry)
   const first = holdShakeToReport()
   const second = holdShakeToReport()
   expect(paused()).toHaveBeenCalledTimes(1)
@@ -177,7 +179,7 @@ it('holds shake imperatively, counting every hold until its own release settles'
 })
 
 it('ignores a second release of the same hold', () => {
-  startShakeToReport()
+  startShakeToReport(Sentry)
   const held = holdShakeToReport()
   const other = holdShakeToReport()
   held()
@@ -186,6 +188,27 @@ it('ignores a second release of the same hold', () => {
   // `other` still holds: a double release must not have eaten its count.
   expect(listening()).toHaveBeenCalledTimes(1)
   other()
+  settle()
+  expect(listening()).toHaveBeenCalledTimes(2)
+})
+
+it('holds until the next touch anywhere in the app (APP-456)', () => {
+  startShakeToReport(Sentry)
+  holdUntilNextTouch()
+  expect(paused()).toHaveBeenCalledTimes(1)
+  releaseTouchHolds()
+  settle()
+  expect(listening()).toHaveBeenCalledTimes(2)
+})
+
+it('ends a touch hold early when its release runs', () => {
+  startShakeToReport(Sentry)
+  const release = holdUntilNextTouch()
+  release()
+  settle()
+  expect(listening()).toHaveBeenCalledTimes(2)
+  // A later touch has nothing left to release.
+  releaseTouchHolds()
   settle()
   expect(listening()).toHaveBeenCalledTimes(2)
 })

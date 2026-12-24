@@ -17,7 +17,7 @@
  * the rows to Usage, Prices, Costs per month, Meter readings, Contract and
  * Sources (designs/energy, sections 1 and 11).
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import { amsterdamIsoDate } from '@gather/core/civil-date'
 import {
   amsterdamDayOf,
@@ -45,7 +45,6 @@ import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { api, type Id } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
@@ -59,6 +58,7 @@ import { Button } from '../../ui/button'
 import { Card } from '../../ui/card'
 import { Field } from '../../ui/field'
 import { InsetList, InsetRow } from '../../ui/inset-list'
+import { MenuView } from '../../ui/menu'
 import { moduleTile } from '../../ui/module-tile'
 import { radioProps } from '../../ui/radio-props'
 import { washScreenOptions } from '../../ui/screen-header'

@@ -12,7 +12,7 @@
  *
  * Rows for what the house has in stock (Groceries' In stock) start unticked.
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import {
   formatGroceryAmount,
   type GroceryAmount,
@@ -63,6 +63,7 @@ import {
   useTokens,
 } from '../../../theme/tokens'
 import { Button } from '../../../ui/button'
+import { MenuView } from '../../../ui/menu'
 import { ModuleTile } from '../../../ui/module-tile'
 import { RecordThumb } from '../../../ui/record-thumb'
 import { SectionLabel } from '../../../ui/section-label'

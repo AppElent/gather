@@ -5,7 +5,7 @@
  * Every item wears an SF Symbol, as every chip wears an icon: the type asks
  * for one, so a kind cannot add an item without it.
  */
-import type { MenuAction } from '@expo/ui/community/menu'
+import type { MenuAction } from './menu'
 
 /** Its icon: an SF Symbol name on iOS. */
 export type ComposerMoreIcon = NonNullable<MenuAction['image']>

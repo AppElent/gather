@@ -24,6 +24,7 @@ import { File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
 
 import { api } from '../../../convex/api'
+import { whilePresented } from '../../../observability/presented'
 
 /** Why an export did not reach the share sheet, for the screen to say. */
 export type ExportFailure = 'unavailable' | 'failed'
@@ -58,10 +59,13 @@ export async function exportMyData(
   const file = new File(Paths.cache, exportFileName(now))
   file.create()
   file.write(serializeExport(data))
-  await Sharing.shareAsync(file.uri, {
-    mimeType: 'application/json',
-    UTI: 'public.json',
-  })
+  // Held while the sheet is open (APP-456).
+  await whilePresented(() =>
+    Sharing.shareAsync(file.uri, {
+      mimeType: 'application/json',
+      UTI: 'public.json',
+    }),
+  )
 }
 
 /**

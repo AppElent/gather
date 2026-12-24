@@ -30,7 +30,7 @@
  *   Android Back, a share or link from another app) is `onClose`, and the kind keeps what was typed
  *   (`composer-drafts.ts`). Nothing asks to confirm.
  */
-import { type MenuAction, MenuView } from '@expo/ui/community/menu'
+
 import {
   type ComponentRef,
   type ReactNode,
@@ -69,7 +69,6 @@ import {
   SafeAreaProvider,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context'
-
 import { openSheet } from '../components/openSheets'
 import { useI18n } from '../i18n'
 import type { Glyph } from '../theme/glyph'
@@ -82,6 +81,7 @@ import {
   dragOutcome,
 } from './composer-gestures'
 import { type ComposerMoreItem, composerMoreMenu } from './composer-menu'
+import { type MenuAction, MenuView } from './menu'
 import { Modal } from './modal'
 
 export type { ComposerMoreItem } from './composer-menu'

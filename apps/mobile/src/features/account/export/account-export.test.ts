@@ -8,6 +8,10 @@ const sharing = vi.hoisted(() => ({
 }))
 
 vi.mock('expo-sharing', () => sharing)
+// Holds shake-to-report around the sheet (APP-456); react-native is not loaded here.
+vi.mock('../../../observability/presented', () => ({
+  whilePresented: <T>(open: () => Promise<T>) => open(),
+}))
 vi.mock('expo-file-system', () => {
   class File {
     constructor(
