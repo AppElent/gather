@@ -234,8 +234,9 @@ export function nextCookingMinutes(
 }
 
 /**
- * One write from the screen: any subset of the preferences. `null` clears a
- * value back to its default (the servings override, the budget).
+ * Any subset of the preferences, as one per-item change or a whole-value write
+ * resolves to. `null` clears a value back to its default (the servings
+ * override, the budget).
  */
 export interface MealPreferencesPatch {
   servingsPerMeal?: number | null
@@ -252,6 +253,16 @@ export interface MealPreferencesPatch {
   cuisines?: Cuisine[]
   smart?: Record<SmartSwitch, boolean>
 }
+
+/**
+ * What `mealPreferences.update` takes: the single values only. Lists, slots,
+ * cooking times and smart switches change one item at a time
+ * (`MealPreferencesListChange`), so a concurrent edit is never lost (APP-574).
+ */
+export type MealPreferencesValuesPatch = Pick<
+  MealPreferencesPatch,
+  'servingsPerMeal' | 'noRepeatDays' | 'meatFreeNights' | 'weeklyBudgetCents'
+>
 
 export type MealPreferencesField = keyof MealPreferencesPatch | 'memberDefault'
 

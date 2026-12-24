@@ -95,13 +95,19 @@ describe('mealPreferences.update', () => {
         dislike,
         on: true,
       })
+    await asBob.mutation(api.mealPreferences.setCookingMinutes, {
+      groupSlug: 'home',
+      day: 6,
+      minutes: null,
+    })
+    await asBob.mutation(api.mealPreferences.setFishDay, {
+      groupSlug: 'home',
+      day: 4,
+      on: true,
+    })
     await asBob.mutation(api.mealPreferences.update, {
       groupSlug: 'home',
-      patch: {
-        cookingMinutes: [20, 20, 20, 20, 20, 60, null],
-        fishDays: [4],
-        weeklyBudgetCents: 8550,
-      },
+      patch: { weeklyBudgetCents: 8550 },
     })
     const seen = await t
       .withIdentity(alice)
@@ -472,26 +478,29 @@ describe('mealPreferences: per-item lists (APP-446)', () => {
     ).rejects.toThrow()
   })
 
-  test('the whole-list `update` still works for a phone from before', async () => {
-    const { t } = await seed()
-    await t.withIdentity(alice).mutation(api.mealPreferences.update, {
-      groupSlug: 'home',
-      patch: {
-        cuisines: ['asian'],
-        fishDays: [3],
-        leftoverDays: [0],
+  test('the whole-patch write no longer takes the cuisines, days or slots', async () => {
+    const { t, home } = await seed()
+    const patches = [
+      { cuisines: ['asian'] },
+      { fishDays: [3] },
+      { leftoverDays: [0] },
+      {
         slots: {
           breakfast: { enabled: true, days: [0] },
           lunch: { enabled: false, days: [] },
           dinner: { enabled: true, days: [1, 2] },
         },
       },
-    })
-    const prefs = await prefsOf(t, bob)
-    expect(prefs.cuisines).toEqual(['asian'])
-    expect(prefs.fishDays).toEqual([3])
-    expect(prefs.leftoverDays).toEqual([0])
-    expect(prefs.slots.dinner.days).toEqual([1, 2])
+    ]
+    for (const patch of patches)
+      await expect(
+        t.withIdentity(alice).mutation(api.mealPreferences.update, {
+          groupSlug: 'home',
+          // @ts-expect-error these change one item at a time (APP-574)
+          patch,
+        }),
+      ).rejects.toThrow()
+    expect(await rowOf(t, home)).toBeNull()
   })
 })
 
@@ -563,26 +572,20 @@ describe('mealPreferences: cooking minutes and smart switches per field (APP-573
     expect(await rowOf(t, home)).toBeNull()
   })
 
-  test('the whole-value `update` still works for a phone from before', async () => {
-    const { t } = await seed()
-    await t.withIdentity(alice).mutation(api.mealPreferences.update, {
-      groupSlug: 'home',
-      patch: {
-        cookingMinutes: [20, 20, 20, 20, 20, 45, null],
-        smart: { useStock: false, useCalendar: false, preferHighRated: true },
-      },
-    })
-    await t.withIdentity(bob).mutation(api.mealPreferences.setCookingMinutes, {
-      groupSlug: 'home',
-      day: 1,
-      minutes: 60,
-    })
-    const prefs = await prefsOf(t, bob)
-    expect(prefs.cookingMinutes).toEqual([20, 60, 20, 20, 20, 45, null])
-    expect(prefs.smart).toEqual({
-      useStock: false,
-      useCalendar: false,
-      preferHighRated: true,
-    })
+  test('the whole-patch write no longer takes the cooking minutes or smart switches', async () => {
+    const { t, home } = await seed()
+    const patches = [
+      { cookingMinutes: [20, 20, 20, 20, 20, 45, null] },
+      { smart: { useStock: false, useCalendar: false, preferHighRated: true } },
+    ]
+    for (const patch of patches)
+      await expect(
+        t.withIdentity(alice).mutation(api.mealPreferences.update, {
+          groupSlug: 'home',
+          // @ts-expect-error these change one item at a time (APP-574)
+          patch,
+        }),
+      ).rejects.toThrow()
+    expect(await rowOf(t, home)).toBeNull()
   })
 })

@@ -10,7 +10,6 @@
 import {
   listChangePatch,
   type MealPreferencesListChange,
-  type MealPreferencesPatch,
   normalizeMealPreferencesPatch,
   resolveMealPreferences,
 } from '@gather/core/meal-preferences'
@@ -95,16 +94,16 @@ async function write(
 }
 
 /**
- * Change any subset of the preferences. `null` sets the servings back to
- * "same as who eats" and removes the budget.
+ * Change any subset of the single values: servings, no-repeat days, meat-free
+ * nights and the budget. `null` sets the servings back to "same as who eats"
+ * and removes the budget. Lists, slots, cooking times and smart switches each
+ * have their own per-item function below.
  */
 export const update = mutation({
   args: { groupSlug: v.string(), patch: mealPreferencesPatchValidator },
   handler: async (ctx, args) => {
     const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
-    const normalized = normalizeMealPreferencesPatch(
-      args.patch as MealPreferencesPatch,
-    )
+    const normalized = normalizeMealPreferencesPatch(args.patch)
     if (!normalized.ok)
       throw new ConvexError(mealPreferencesRefusal(normalized.field))
     const { servingsPerMeal, weeklyBudgetCents, ...rest } = normalized.patch
@@ -216,8 +215,8 @@ export const setDislike = mutation({
 /**
  * The cuisines, the fish and leftover days and a slot's days and switch are
  * also written one item at a time (APP-446), for the same reason as the safety
- * lists. `update` still takes them as whole lists, so a phone from before
- * these functions keeps saving through it.
+ * lists. `setSlotDay` and `setSlotEnabled` rebuild `slots` from the row read in
+ * the same transaction, so two Members changing two slots both keep theirs.
  */
 export const setCuisine = mutation({
   args: { groupSlug: v.string(), cuisine: cuisineValidator, on: v.boolean() },
@@ -281,8 +280,7 @@ export const setSlotEnabled = mutation({
 
 /**
  * One day's cooking time (APP-573): `null` is "no maximum". Only that day is
- * written, so two Members changing two days at once both keep theirs. `update`
- * still takes all seven, for a phone from before this function.
+ * written, so two Members changing two days at once both keep theirs.
  */
 export const setCookingMinutes = mutation({
   args: {
@@ -300,7 +298,7 @@ export const setCookingMinutes = mutation({
 
 /**
  * One smart switch on or off (APP-573), the other two kept as they are in the
- * row. `update` still takes the whole object, for a phone from before.
+ * row.
  */
 export const setSmartSwitch = mutation({
   args: { groupSlug: v.string(), key: smartSwitchValidator, on: v.boolean() },
