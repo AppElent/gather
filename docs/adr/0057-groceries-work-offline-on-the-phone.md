@@ -112,8 +112,9 @@ anywhere else. The web stays connected-only.
   waits, and Done shopping's clear. Done shopping just leaves.
 - An app opened without signal shows the fallback as soon as a request to the
   backend fails without an answer, which it does at once without signal or in
-  aeroplane mode. A slow or captive network still waits for the gate's splash
-  timeout. A list already open when the signal goes queues at once; the
+  aeroplane mode, once Clerk has restored the account the saved copy belongs
+  to (so the gate never shows first). A slow or captive network still waits
+  for the gate's splash timeout. A list already open when the signal goes queues at once; the
   groceries' offline line and the app's connection banner show after the
   connection has been gone for a second, so a short reconnect flashes
   neither.
