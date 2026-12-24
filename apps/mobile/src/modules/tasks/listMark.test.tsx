@@ -93,9 +93,8 @@ test('a plain list row draws its initial on the tint plainListMark picks', () =>
   const tile = view.container.querySelector('[data-testid="list-mark"]')
   expect(tile?.textContent).toBe('W')
   expect(tile?.getAttribute('data-bg')).toBe(`${mark.color}-wash`)
-  expect(tile?.querySelector('span')?.getAttribute('data-color')).toBe(
-    `${mark.color}-text`,
-  )
+  // Group-coloured text on a wash fails 4.5:1 (contrast.test.ts): ink.
+  expect(tile?.querySelector('span')?.getAttribute('data-color')).toBe('ink')
 })
 
 test.each([

@@ -68,7 +68,7 @@ export function ListTile({
       >
         <Text
           maxFontSizeMultiplier={1.2}
-          style={[TYPE.cardLabel, { color: tint.text }]}
+          style={[TYPE.cardLabel, { color: tokens.ink }]}
         >
           {mark.initial}
         </Text>
