@@ -1238,8 +1238,14 @@ export function useTaskActions() {
      * cleared and the one it replaced; the undo passes both back, so it puts
      * back only this clear, never one another Member made since (APP-403).
      */
-    clearChecked: (listId: string) =>
-      clearChecked({ listId: listId as Id<'taskLists'>, groupSlug }),
+    // Not while checks made without signal are still on their way to this
+    // list (APP-1255): the clear would stamp the trip before they land, and
+    // they would come back as Checked.
+    clearChecked: async (listId: string) => {
+      if (offline.changes.some((each) => each.listId === listId))
+        throw new Error('Checks are still on their way')
+      return await clearChecked({ listId: listId as Id<'taskLists'>, groupSlug })
+    },
     restoreCheckedCleared: (
       listId: string,
       cleared: { clearedAt: number; previous: number | null },

@@ -10,6 +10,8 @@ const zone: { timeZone?: string } = {}
 const sent: { name: string; args: unknown }[] = []
 /** What a mutation answers, by name; nothing by default. */
 const answers: Record<string, unknown> = {}
+/** The outbox's waiting changes; none by default. */
+const outbox: { listId: string }[] = []
 
 vi.mock('../../group/GroupProvider', () => ({
   useGroup: () => ({ group: { slug: 'our-household', ...zone } }),
@@ -18,7 +20,7 @@ vi.mock('../../group/GroupProvider', () => ({
 vi.mock('../../features/grocery-offline/sync/grocery-offline-context', () => ({
   useGroceryOffline: () => ({
     connected: true,
-    changes: [],
+    changes: outbox,
     copy: undefined,
     dropped: [],
     dismissDropped: () => {},
@@ -547,6 +549,20 @@ describe('what the writes send', () => {
       },
     ])
   })
+  test('Clear checked waits for checks still on their way to that list', async () => {
+    outbox.push({ listId: 'groceries' })
+    const actions = useTaskActions()
+    try {
+      sent.length = 0
+      await expect(actions.clearChecked('groceries')).rejects.toThrow()
+      expect(sent).toEqual([])
+      await actions.clearChecked('chores')
+      expect(sent.map((each) => each.name)).toEqual(['taskLists:clearCheckedUndoable'])
+    } finally {
+      outbox.length = 0
+    }
+  })
+
   test('a line onto a grocery list goes with its amount read off', async () => {
     sent.length = 0
     await useTaskActions().addTask('groceries', '2 pakken melk', true)

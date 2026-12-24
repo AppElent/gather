@@ -48,6 +48,7 @@ import { useEdgeScroll } from '../../arrange/edgeScroll'
 import { readAhLastPush } from '../../features/ah/ah-last-push'
 import { isAhList, NAAR_AH_OFFERED } from '../../features/ah/ah-list'
 import { NaarAhSheet } from '../../features/ah/naar-ah-sheet'
+import { useGroceryOffline } from '../../features/grocery-offline/sync/grocery-offline-context'
 import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
@@ -183,6 +184,10 @@ export function TaskList({
     tasks,
     list?.grocery === true && (list.sync === 'live' || list.sync === 'synced'),
   )
+  // Checks made without signal still on their way: Clear checked waits for
+  // them (APP-1255), as Done shopping does.
+  const offline = useGroceryOffline()
+  const syncing = offline.changes.some((each) => each.listId === list?.id)
 
   if (!list) {
     // The only way here is deleting the list from its own screen, which pops.
@@ -490,7 +495,7 @@ export function TaskList({
                           id: 'clear-checked',
                           title: t.tasks.grocery.clearChecked,
                           image: 'checkmark.circle.badge.xmark' as const,
-                          attributes: { disabled: clearable === 0 },
+                          attributes: { disabled: clearable === 0 || syncing },
                         },
                         {
                           id: 'suggestions',
