@@ -1481,9 +1481,15 @@ describe('goesToOutbox (APP-1255)', () => {
     expect(goesToOutbox('todo', state({ draining: true }))).toBe(false)
   })
 
-  test('without signal, only the copy’s lists of the Current Group', () => {
-    expect(goesToOutbox('ah', state({ connected: false }))).toBe(true)
-    expect(goesToOutbox('new', state({ connected: false }))).toBe(false)
-    expect(goesToOutbox('ah', state({ connected: false, groupId: 'g-shed' }))).toBe(false)
+  test('without signal, the grocery lists Convex last named', () => {
+    expect(goesToOutbox('new', state({ connected: false }))).toBe(true)
+    expect(goesToOutbox('todo', state({ connected: false }))).toBe(false)
+  })
+
+  test('without signal and no answer from Convex, the copy’s lists of the Current Group', () => {
+    const none = { connected: false, live: undefined }
+    expect(goesToOutbox('ah', state(none))).toBe(true)
+    expect(goesToOutbox('new', state(none))).toBe(false)
+    expect(goesToOutbox('ah', state({ ...none, groupId: 'g-shed' }))).toBe(false)
   })
 })

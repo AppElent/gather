@@ -10,7 +10,7 @@ import { groceryKey, parseGroceryLine } from '@gather/core/groceries'
 
 /** A change as the server takes it (`convex/groceryChanges.ts`). */
 export type GroceryChangeBody =
-  | { kind: 'check'; taskId: string; withSubtasks?: true }
+  | { kind: 'check'; taskId: string; withSubtasks?: true; occurrence?: string | null }
   | { kind: 'uncheck'; taskId: string }
   | { kind: 'putBack'; taskId: string; listId: string }
   | { kind: 'add'; listId: string; text: string }

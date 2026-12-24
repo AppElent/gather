@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import {
   alice,
   bob,
@@ -284,6 +284,34 @@ describe('account and Group by id', () => {
       await s.apply('c1', { kind: 'check', taskId: s.melk, withSubtasks: true }),
     ).toEqual({ ok: true })
     expect((await s.t.run((ctx) => ctx.db.get(penne)))!.done).toBe(true)
+  })
+
+  test('a queued check of a repeating item completes only the occurrence it saw', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-20T12:00:00Z'))
+    try {
+      const s = await seed()
+      await s.t.run((ctx) =>
+        ctx.db.patch(s.melk, {
+          dueDate: '2026-11-20',
+          repeat: { mode: 'fixed', unit: 'week', every: 1 },
+        }),
+      )
+      // Someone else bought it this week while the phone was without signal.
+      await s.as.mutation(api.tasks.toggleDone, {
+        groupSlug: 'home-1255',
+        taskId: s.melk,
+        today: '2026-11-20',
+      })
+      expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.dueDate).toBe('2026-11-27')
+      // The phone's check of the 20 November occurrence arrives late: nothing moves.
+      expect(
+        await s.apply('c1', { kind: 'check', taskId: s.melk, occurrence: '2026-11-20' }),
+      ).toEqual({ ok: true })
+      expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.dueDate).toBe('2026-11-27')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test('an unknown Group id answers as not a Member', async () => {

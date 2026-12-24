@@ -42,6 +42,7 @@ type Row = {
   unit?: string
   category?: string
   repeat?: unknown
+  dueDate?: string
 }
 
 export function OfflineGroceries({
@@ -89,6 +90,7 @@ export function OfflineGroceries({
               kind: 'check',
               taskId: row._id,
               ...(withSubtasks ? { withSubtasks: true as const } : {}),
+              ...(row.repeat ? { occurrence: row.dueDate ?? null } : {}),
             },
         ...(!row.done && row.repeat ? { repeats: true as const } : {}),
       })

@@ -359,9 +359,9 @@ export function withOfflineGroceries(
 
 /**
  * Whether a grocery write on `listId` goes into the outbox (APP-1255): every
- * one without signal on a list of the Current Group's copy, and while the
- * Group's outbox drains every one on a local grocery list, as Convex lists
- * them, or the copy until Convex has answered.
+ * one on a local grocery list without signal, and while the Group's outbox
+ * drains. Which lists those are is Convex's answer, the last one it gave
+ * while offline, or the copy's when Convex has none.
  */
 export function goesToOutbox(
   listId: string,
@@ -373,11 +373,11 @@ export function goesToOutbox(
     live: readonly { _id: string; provider: string; grocery: boolean }[] | undefined
   },
 ): boolean {
-  if (state.connected) {
-    if (!state.draining) return false
-    const live = state.live?.find((list) => list._id === listId)
-    if (live) return live.grocery && live.provider === 'local'
-  }
+  if (state.connected && !state.draining) return false
+  // Convex's own word on the list, also the last it gave before the signal
+  // went, so a list newer than the copy still goes to the outbox.
+  const live = state.live?.find((list) => list._id === listId)
+  if (live) return live.grocery && live.provider === 'local'
   return (
     state.copy?.groupId === state.groupId &&
     state.copy.lists.some((each) => each.list._id === listId)
@@ -961,7 +961,7 @@ export function useTaskActions() {
      * phone's own day goes along, so "after done" counts from it.
      */
     toggleTask: async (
-      task: TaskRef & Pick<Task, 'title'> & Partial<Pick<Task, 'done' | 'repeat'>>,
+      task: TaskRef & Pick<Task, 'title'> & Partial<Pick<Task, 'done' | 'repeat' | 'dueDate'>>,
       options: { withSubtasks?: boolean } = {},
     ) => {
       const linkedId = linkedListOf(task)
@@ -981,6 +981,8 @@ export function useTaskActions() {
                 kind: 'check',
                 taskId: task.id,
                 ...(options.withSubtasks ? { withSubtasks: true as const } : {}),
+                // The occurrence it ticks, so replay never ticks the next one.
+                ...(task.repeat ? { occurrence: task.dueDate ?? null } : {}),
               },
           ...(!task.done && task.repeat ? { repeats: true as const } : {}),
         })

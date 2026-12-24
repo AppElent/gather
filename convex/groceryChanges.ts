@@ -38,6 +38,11 @@ export const groceryChangeValidator = v.union(
     taskId: v.string(),
     /** "Complete all": its open subtasks with it, as `toggleDone` does. */
     withSubtasks: v.optional(v.literal(true)),
+    /**
+     * A repeating item's due date when it was checked: an occurrence someone
+     * completed meanwhile is not completed again (`tasks.update`'s own).
+     */
+    occurrence: v.optional(v.union(v.string(), v.null())),
   }),
   v.object({ kind: v.literal('uncheck'), taskId: v.string() }),
   v.object({
@@ -195,6 +200,9 @@ export const apply = mutation({
           ...(today ? { today } : {}),
           ...(change.kind === 'check' && change.withSubtasks
             ? { withSubtasks: true }
+            : {}),
+          ...(change.kind === 'check' && change.occurrence !== undefined
+            ? { occurrence: change.occurrence }
             : {}),
         },
       )

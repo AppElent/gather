@@ -46,8 +46,8 @@ anywhere else. The web stays connected-only.
   phone, before it first goes: from then on nothing cancels it, because the
   server may have applied it, and a later change goes after it. While a
   Group's outbox still drains, that Group's new grocery changes queue behind
-  it too, so none can pass a change made before it; which lists are grocery
-  lists is then Convex's answer, so a list newer than the copy queues too. A change the phone could
+  it too, so none can pass a change made before it; which grocery lists there are is
+  Convex's answer whenever it has one, so a list newer than the copy queues too. A change the phone could
   not keep is refused on the spot, never shown as queued. So is unchecking
   a repeating item whose check was sent: the server may have moved it on to
   its next date, which only Undo takes back, with a connection. An item with
@@ -62,6 +62,8 @@ anywhere else. The web stays connected-only.
   - it runs the same code as `tasks.toggleDone`, `tasks.putBack` and
     `tasks.add`, with the same ownership and access checks;
   - a check is a check, not a toggle, so sending it twice changes nothing;
+  - a check of a repeating item names the date it was checked for, so a
+    check that waited while someone else bought it completes nothing twice;
   - it names the Group by id, so a rename while changes wait changes nothing;
   - it names the account it was made under, and the server refuses it for
     any other, so another account signed in on the same phone, in the same
