@@ -444,6 +444,13 @@ export default defineSchema({
      */
     rotation: v.optional(v.array(v.id('users'))),
     /**
+     * How many times the task was given to someone by hand since turns
+     * (APP-1089). A completion keeps the count it saw; undo gives a turn
+     * back only while the count is the same, so it never takes back a hand
+     * assignment. Absent is none.
+     */
+    handAssignments: v.optional(v.number()),
+    /**
      * How the task comes back once completed (APP-303). Absent on a task that
      * does not repeat, which is every task from before repeats. A repeating
      * task stays open: completing it moves `dueDate` on and writes a
@@ -524,8 +531,9 @@ export default defineSchema({
      * The turn this completion passed on (APP-1089): from whom (`null` was
      * nobody, with the notice they had not opened yet) to whom, so undoing
      * it gives the turn back while nobody has given the chore to someone
-     * else since. Absent when the completion passed no turn, and on every
-     * completion from before turns.
+     * by hand since (`handAssignments`, the task's count when it was done).
+     * Absent when the completion passed no turn, and on every completion
+     * from before turns.
      */
     turn: v.optional(
       v.object({
@@ -534,6 +542,7 @@ export default defineSchema({
           v.object({ by: v.id('users'), at: v.number() }),
         ),
         to: v.id('users'),
+        handAssignments: v.optional(v.number()),
       }),
     ),
   })

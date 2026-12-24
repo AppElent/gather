@@ -50,10 +50,13 @@ who take turns at it, in order, in `tasks.rotation`.
 - **The new assignee is the only one told.** An update that completes a chore
   and gives it to someone in one write tells only whoever has it afterwards.
 - **Undo gives the turn back only while nobody changed it by hand.** Any
-  assignment by hand since the completion (`forgetTurn`) leaves the assignee
-  as it is, even one back to the same Member, and for every undo after it.
+  assignment by hand since the completion leaves the assignee as it is, even
+  one back to the same Member, and for every undo after it: the task counts
+  hand assignments (`handAssignments`) and a completion keeps the count it saw.
 - **A retried completion hands nothing on.** An update whose `occurrence` has
-  already moved on (a retry) changes neither the turn nor the assignee.
+  already moved on is a retry: its done, due date, repeat and assignee are
+  dropped before anything is applied (`withoutStaleCompletion`), also when the
+  repeat was stopped in between. Its other fields still apply.
 - **Turns are a repeating chore's on a chores list.** Setting Turns
   (`tasks.setRotation`) is refused outside a chores list (`not-chores-list`),
   on a chore that does not repeat (`turns-need-repeat`) and on a subtask;

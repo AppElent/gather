@@ -734,8 +734,10 @@ export const undoCompletion = mutation({
       dueDate: completion.previousDueDate,
       done: false,
       // The turn goes back to whose it was (APP-1089), unless someone has
-      // given the chore to another Member since.
-      ...(completion.turn && task.assigneeId === completion.turn.to
+      // given the chore to anyone by hand since.
+      ...(completion.turn &&
+      task.assigneeId === completion.turn.to &&
+      (completion.turn.handAssignments ?? 0) === (task.handAssignments ?? 0)
         ? completion.turn.from !== null &&
           (await isAssignableMember(ctx, group._id, completion.turn.from))
           ? {
@@ -862,8 +864,9 @@ type UpdateArgs = Omit<ObjectType<typeof updateArgs>, 'groupSlug'>
 export async function changeTask(
   ctx: MutationCtx,
   { user, group, list, task }: TaskListWriter & { task: Doc<'tasks'> },
-  args: UpdateArgs,
+  requested: UpdateArgs,
 ): Promise<Infer<typeof completionResult>> {
+  const args = withoutStaleCompletion(task, requested)
   const { taskId, title, dueDate, priority, labels, notes, done } = args
   const { expectedAmount } = args
   if (
@@ -892,16 +895,8 @@ export async function changeTask(
         ? null
         : checkedQuantity(args.quantity)
   const unit = onGroceryList ? args.unit : undefined
-  // A retry of a completion that already went through (its occurrence has
-  // moved on) changes nobody's turn: the first one handed it on (APP-1089).
-  const staleCompletion =
-    done === true &&
-    !task.done &&
-    willRepeat(task, args.repeat) &&
-    args.occurrence !== undefined &&
-    (args.occurrence ?? undefined) !== task.dueDate
   const assignee =
-    args.assigneeId === undefined || staleCompletion
+    args.assigneeId === undefined
       ? null
       : await assigneeChange(ctx, {
           groupId: group._id,
@@ -1197,6 +1192,36 @@ async function parentChange(
   if ((await subtasksOfTask(ctx, task._id)).length > 0)
     throw new ConvexError(taskRefusal('subtask-depth'))
   return { parentTaskId: parent._id, sectionId: parent.sectionId }
+}
+
+/**
+ * A completion naming an occurrence the task has moved on from is a retry of
+ * one that went through (APP-1089): what it would complete, date, hand on or
+ * re-anchor is dropped before anything is applied, so it neither completes
+ * twice nor gives the chore to someone after its turn passed. Its other
+ * fields still apply. Only callers that name `occurrence` are held to it.
+ */
+function withoutStaleCompletion(
+  task: Doc<'tasks'>,
+  args: UpdateArgs,
+): UpdateArgs {
+  if (
+    args.done !== true ||
+    task.done ||
+    args.occurrence === undefined ||
+    (args.occurrence ?? undefined) === task.dueDate
+  )
+    return args
+  return {
+    ...args,
+    done: undefined,
+    withSubtasks: undefined,
+    occurrence: undefined,
+    dueDate: undefined,
+    dueTime: undefined,
+    repeat: undefined,
+    assigneeId: undefined,
+  }
 }
 
 /** Whether the task repeats once this update's repeat change is applied. */

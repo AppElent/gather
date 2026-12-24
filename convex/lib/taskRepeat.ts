@@ -147,6 +147,9 @@ export async function completeOccurrence(
               ? { fromNotice: task.assignmentNotice }
               : {}),
             to: turn.assigneeId,
+            ...(task.handAssignments
+              ? { handAssignments: task.handAssignments }
+              : {}),
           },
         }
       : {}),

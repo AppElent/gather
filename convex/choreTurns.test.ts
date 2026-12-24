@@ -501,5 +501,69 @@ describe('retries and undo in a row', () => {
     ).rejects.toThrow()
     expect((await taskOf(t, w.bins))?.rotation).toBeUndefined()
   })
+
+  test('a retry that also sends the due date it saw completes nothing again', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const asA = t.withIdentity(asAlice)
+    await asA.mutation(api.tasks.setRotation, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      rotation: [w.alice, w.bob],
+    })
+    const write = {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      done: true,
+      assigneeId: w.bob,
+      occurrence: TODAY,
+      dueDate: TODAY,
+      today: TODAY,
+    }
+    const asC = t.withIdentity(asCarol)
+    await asC.mutation(api.tasks.update, write)
+    const after = await taskOf(t, w.bins)
+    expect(await asC.mutation(api.tasks.update, write)).toBeNull()
+
+    const task = await taskOf(t, w.bins)
+    expect(task?.assigneeId).toBe(after?.assigneeId)
+    expect(task?.dueDate).toBe(after?.dueDate)
+    const history = await t.run(async (ctx) =>
+      ctx.db
+        .query('taskCompletions')
+        .withIndex('by_task', (q) => q.eq('taskId', w.bins))
+        .collect(),
+    )
+    expect(history).toHaveLength(1)
+  })
+
+  test('a retry after the repeat was stopped neither closes nor reassigns it', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const asA = t.withIdentity(asAlice)
+    await asA.mutation(api.tasks.setRotation, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      rotation: [w.alice, w.bob],
+    })
+    const write = {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      done: true,
+      assigneeId: w.carol,
+      occurrence: TODAY,
+      today: TODAY,
+    }
+    await asA.mutation(api.tasks.update, write)
+    await asA.mutation(api.tasks.update, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      repeat: null,
+    })
+    await asA.mutation(api.tasks.update, write)
+    const task = await taskOf(t, w.bins)
+    expect(task?.done).toBe(false)
+    expect(task?.assigneeId).toBe(w.bob)
+  })
 })
 
