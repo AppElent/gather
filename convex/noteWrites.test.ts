@@ -98,11 +98,3 @@ describe('a note write sets searchText', () => {
     expect(writers.sort()).toEqual(['lib/noteSearch.ts'])
   })
 })
-
-test('the deprecated notes.list does not answer searchText', async () => {
-  const { me } = await seed()
-  await me.mutation(api.notes.create, { groupSlug: SLUG, title: 'a', body: 'b' })
-  const [note] = await me.query(api.notes.list, { groupSlug: SLUG })
-  expect(note).toMatchObject({ title: 'a', body: 'b' })
-  expect(note).not.toHaveProperty('searchText')
-})

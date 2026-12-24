@@ -175,19 +175,20 @@ describe('reads of a Group full of the longest notes', () => {
     ).rejects.toThrow(/Read too much data/)
   })
 
-  test('list, listPinned, picker and search', async () => {
+  test('picker and search', async () => {
     const { me } = await full({ pinned: () => true })
     for (const read of [
-      () => me.query(api.notes.list, { groupSlug }),
-      () => me.query(api.notes.listPinned, { groupSlug }),
       () => me.query(api.notes.picker, { groupSlug }),
       () => me.query(api.notes.searchNotes, { groupSlug, query: 'kaart' }),
       () => me.query(api.notes.searchNotes, { groupSlug, query: 'aart 語' }),
       () => me.query(api.search.group, { groupSlug, query: 'kaart' }),
     ])
       expect((await read()).length).toBeGreaterThan(0)
-    const newest = await me.query(api.notes.list, { groupSlug })
-    expect(newest[0].title).toBe(`Kaart ${NOTES - 1}`)
+    const newest = await me.query(api.notes.listPage, {
+      groupSlug,
+      paginationOpts: { numItems: 100, cursor: null },
+    })
+    expect(newest.page[0].title).toBe(`Kaart ${NOTES - 1}`)
   })
 
   test.each([
@@ -224,8 +225,6 @@ describe('reads of a Group full of the longest notes', () => {
     })
     expect(result.page.map((note) => note.title)).toEqual(['Kaart 1', 'Kaart 0'])
     expect(result.isDone).toBe(true)
-    const pinned = await me.query(api.notes.listPinned, { groupSlug })
-    expect(pinned.map((note) => note.title)).toEqual(['Kaart 1', 'Kaart 0'])
   })
 
   test('a client cannot raise the bound', async () => {
@@ -255,9 +254,12 @@ test('search reads notes of 1 MiB, from before the limit', async () => {
     expect(
       (await me.query(api.notes.searchNotes, { groupSlug, query })).length,
     ).toBeGreaterThan(0)
-  expect(
-    (await me.query(api.notes.listPinned, { groupSlug })).length,
-  ).toBe(0)
+  const pinned = await me.query(api.notes.listPage, {
+    groupSlug,
+    pinnedOnly: true,
+    paginationOpts: { numItems: 100, cursor: null },
+  })
+  expect(pinned.page).toHaveLength(0)
 })
 
 describe('deleting a Group full of notes (APP-826)', () => {

@@ -374,6 +374,11 @@ describe('the token Convex signs for the TV', () => {
   })
 })
 
+const firstPage = {
+  groupSlug: 'tv-home',
+  paginationOpts: { numItems: 50, cursor: null },
+}
+
 describe('a TV identity only reads', () => {
   // What Convex hands a function for a token tvAuth.mint signed. Even forged
   // claims (gather:write, no client_id) do not make it write.
@@ -395,8 +400,8 @@ describe('a TV identity only reads', () => {
   test('reads the household', async () => {
     const { t } = await seedTv()
     expect(
-      await t.withIdentity(tv()).query(api.notes.list, { groupSlug: 'tv-home' }),
-    ).toEqual([])
+      await t.withIdentity(tv()).query(api.notes.listPage, firstPage),
+    ).toMatchObject({ page: [] })
   })
 
   test('stands for nobody once the TV is signed out (APP-1006)', async () => {
@@ -407,7 +412,7 @@ describe('a TV identity only reads', () => {
     await t.run((ctx) => ctx.db.delete(grantId))
     expect(await t.withIdentity(tv()).query(api.users.me, {})).toBeNull()
     await expect(
-      t.withIdentity(tv()).query(api.notes.list, { groupSlug: 'tv-home' }),
+      t.withIdentity(tv()).query(api.notes.listPage, firstPage),
     ).rejects.toThrow('Not authenticated')
   })
 

@@ -96,11 +96,6 @@ describe('deleting a note', () => {
     expect(await page({})).toEqual([boiler])
     expect(await page({ pinnedOnly: true })).toEqual([])
     expect(await page({ unpinnedOnly: true })).toEqual([boiler])
-    // Installed phones' reads, from before `listPage`.
-    expect(
-      (await asAlice.query(api.notes.list, { groupSlug })).map((n) => n._id),
-    ).toEqual([boiler])
-    expect(await asAlice.query(api.notes.listPinned, { groupSlug })).toEqual([])
     expect(
       await asAlice.query(api.notes.get, { groupSlug, noteId: wifi }),
     ).toBeNull()

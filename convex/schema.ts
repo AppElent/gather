@@ -616,7 +616,7 @@ export default defineSchema({
     // Recently deleted, newest first, and the daily purge (APP-346).
     .index('by_group_and_deletedAt', ['groupId', 'deletedAt'])
     // The pinned notes that are not deleted, newest first (APP-761), so
-    // `notes.listPinned` and `listPage`'s `pinnedOnly` read only those.
+    // `listPage`'s `pinnedOnly` reads only those.
     .index('by_group_and_pinned_and_deletedAt_and_updatedAt', [
       'groupId',
       'pinned',

@@ -51,13 +51,18 @@ async function seed() {
   return { t, ...ids }
 }
 
+const firstPage = {
+  groupSlug: 'mcp-home',
+  paginationOpts: { numItems: 50, cursor: null },
+}
+
 describe('the connected-app gate', () => {
   test('a read grant reads but cannot write', async () => {
     const { t } = await seed()
     const reader = t.withIdentity(app('openid gather:read'))
-    expect(await reader.query(api.notes.list, { groupSlug: 'mcp-home' })).toEqual(
-      [],
-    )
+    expect(await reader.query(api.notes.listPage, firstPage)).toMatchObject({
+      page: [],
+    })
     await expect(
       reader.mutation(api.notes.create, {
         groupSlug: 'mcp-home',
@@ -91,16 +96,16 @@ describe('the connected-app gate', () => {
       client_id: 'client_claude',
       scp: ['gather:read'],
     })
-    expect(
-      await reader.query(api.notes.list, { groupSlug: 'mcp-home' }),
-    ).toEqual([])
+    expect(await reader.query(api.notes.listPage, firstPage)).toMatchObject({
+      page: [],
+    })
   })
 
   test('a grant without a Gather scope cannot even read', async () => {
     const { t } = await seed()
     const other = t.withIdentity(app('openid foundry:read foundry:write'))
     await expect(
-      other.query(api.notes.list, { groupSlug: 'mcp-home' }),
+      other.query(api.notes.listPage, firstPage),
     ).rejects.toThrow(CONNECTED_APP_NO_ACCESS)
   })
 
@@ -130,9 +135,9 @@ describe('the connected-app gate', () => {
       [...first.page, ...second.page].map((note) => note.title),
     ).toEqual(['Note 5', 'Note 4', 'Note 2', 'Note 1'])
     expect(
-      (await reader.query(api.notes.listPinned, { groupSlug: 'mcp-home' })).map(
-        (note) => note.title,
-      ),
+      (
+        await reader.query(api.notes.listPage, { ...firstPage, pinnedOnly: true })
+      ).page.map((note) => note.title),
     ).toEqual(['Note 3'])
     const other = t.withIdentity(app('openid foundry:read'))
     await expect(
@@ -153,7 +158,7 @@ describe('the connected-app gate', () => {
       idempotencyKey: KEY,
     })
     expect(
-      await writer.query(api.notes.list, { groupSlug: 'mcp-home' }),
+      (await writer.query(api.notes.listPage, firstPage)).page,
     ).toHaveLength(1)
   })
 
