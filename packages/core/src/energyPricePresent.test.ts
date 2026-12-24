@@ -4,6 +4,7 @@ import {
   type EnergyPriceDay,
   type EnergyPriceView,
   energyCheapestPushMessage,
+  energyHourTicks,
   energyNegativeCards,
   energyPriceBuildUp,
   energyPriceChart,
@@ -325,5 +326,76 @@ describe('Prices display preferences', () => {
     expect(shown?.menu).toBeNull()
     expect(shown?.note).toContain('vaste tarieven')
     expect(shown?.chart.current?.price).toBe(0.363)
+  })
+})
+
+describe('the axis under hour bars (APP-704)', () => {
+  const ticksOf = (date: string) =>
+    energyHourTicks(amsterdamDayHours(date).map((start) => ({ start })))
+
+  test('a day of 24 hours is a quarter apart', () => {
+    expect(ticksOf('2026-11-20')).toEqual([
+      { label: '00', at: 0 },
+      { label: '06', at: 6 / 24 },
+      { label: '12', at: 12 / 24 },
+      { label: '18', at: 18 / 24 },
+      { label: '24', at: 1 },
+    ])
+  })
+
+  test('the spring day of 23 hours puts 06 at its own bar', () => {
+    // 02:00 does not exist, so 06:00 is the sixth bar, not the seventh.
+    expect(ticksOf('2026-03-29').map((tick) => tick.at)).toEqual([
+      0,
+      5 / 23,
+      11 / 23,
+      17 / 23,
+      1,
+    ])
+  })
+
+  test('the autumn day of 25 hours puts 06 an hour further', () => {
+    expect(ticksOf('2026-10-25').map((tick) => tick.at)).toEqual([
+      0,
+      7 / 25,
+      13 / 25,
+      19 / 25,
+      1,
+    ])
+  })
+
+  test('the chart carries them', () => {
+    const chart = energyPriceChart(day('2026-03-29', () => 0.3), null, nl.energy, 'nl')
+    expect(chart?.ticks[1]).toEqual({ label: '06', at: 5 / 23 })
+  })
+})
+
+describe('a price under one cent (APP-704)', () => {
+  const cheap = (price: number) =>
+    day('2026-11-21', (hour) => (hour === 18 ? price : 0.3))
+
+  test('reads with a decimal instead of "0 cent"', () => {
+    const chart = energyPriceChart(
+      day('2026-11-21', (hour) => (hour < 3 ? 0.004 : 0.3)),
+      null,
+      nl.energy,
+      'nl',
+    )
+    expect(chart?.sentence).toContain('gemiddeld 0,4 cent')
+  })
+
+  test('keeps a small negative price negative', () => {
+    const chart = energyPriceChart(
+      day('2026-11-21', (hour) => (hour < 3 ? -0.003 : 0.3)),
+      null,
+      en.energy,
+      'en',
+    )
+    expect(chart?.sentence).toContain('on average -0.3 cents')
+  })
+
+  test('whole cents stay whole', () => {
+    const chart = energyPriceChart(cheap(0.3), null, nl.energy, 'nl')
+    expect(chart?.sentence).toContain('30 cent')
   })
 })

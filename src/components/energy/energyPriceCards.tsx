@@ -18,8 +18,6 @@ import { ChartFigure, NUMERAL, WASH } from './energyShared'
  * words come from `@gather/core/energy-present`, so the phone says the same.
  */
 
-export const PRICE_TICKS = ['00', '06', '12', '18', '24'] as const
-
 /**
  * One bar per hour. The cheapest three are `ink`, past hours `surface-2`, the
  * rest `hair-strong`; an `ink` outline marks now, or tomorrow's most
@@ -27,6 +25,7 @@ export const PRICE_TICKS = ['00', '06', '12', '18', '24'] as const
  */
 export function PriceBars({
   bars,
+  ticks,
   values,
   label,
   height,
@@ -34,6 +33,8 @@ export function PriceBars({
   testId,
 }: {
   bars: EnergyPriceChart['bars']
+  /** Where each hour stands, so a day of 23 or 25 hours is labelled right. */
+  ticks: EnergyPriceChart['ticks']
   values: EnergyChartValues
   label: string
   height: number
@@ -88,9 +89,26 @@ export function PriceBars({
             })}
           </div>
           <div className="h-px bg-[var(--hair)]" />
-          <div className="mt-1 flex justify-between text-xs text-[var(--muted)] tabular-nums">
-            {PRICE_TICKS.map((tick) => (
-              <span key={tick}>{tick}</span>
+          <div className="relative mt-1 h-4 text-xs text-[var(--muted)] tabular-nums">
+            {ticks.map((tick) => (
+              <span
+                key={tick.label}
+                data-tick={tick.label}
+                className={`absolute top-0 ${
+                  tick.at === 0
+                    ? 'left-0'
+                    : tick.at === 1
+                      ? 'right-0'
+                      : '-translate-x-1/2'
+                }`}
+                style={
+                  tick.at > 0 && tick.at < 1
+                    ? { left: `${tick.at * 100}%` }
+                    : undefined
+                }
+              >
+                {tick.label}
+              </span>
             ))}
           </div>
         </>
@@ -154,6 +172,7 @@ export function PriceTodayCard({
       <PriceBars
         testId="energy-home-prices"
         bars={chart.bars}
+        ticks={chart.ticks}
         values={energyPriceValues(prices, now, copy, locale)}
         label={chart.sentence}
         height={96}

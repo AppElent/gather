@@ -104,6 +104,7 @@ export function EnergyPriceTodayCard({
         <EnergyPriceBars
           testID="energy-home-prices"
           bars={chart.bars}
+          ticks={chart.ticks}
           values={energyPriceValues(prices, now, words, locale)}
           selection={selection}
           height={96}

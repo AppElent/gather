@@ -164,6 +164,16 @@ describe('EnergyZero', () => {
   ])('refuses an answer it does not know (%#)', (answer) => {
     expect(problemOf(() => readEnergyZeroPrices(answer))).toBe('badAnswer')
   })
+
+  test('one odd row on the day after leaves today whole', () => {
+    const rows = [...electricity.base]
+    const last = rows.length - 1
+    rows[last] = { ...rows[last], price: { value: 'veel' } } as (typeof rows)[number]
+    const slots = readEnergyZeroPrices({ ...electricity, base: rows })
+    expect(slots).toHaveLength(191)
+    expect(completeElectricityDay('2026-11-23', slots)).toHaveLength(96)
+    expect(completeElectricityDay('2026-11-24', slots)).toBeNull()
+  })
 })
 
 /** An A44 document, in the published format. */

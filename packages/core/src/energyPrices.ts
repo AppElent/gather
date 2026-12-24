@@ -209,20 +209,30 @@ const momentOf = (value: unknown): number => {
 
 /**
  * EnergyZero's public prices: `base` is the market price excl. VAT. One
- * answer holds the days around the one asked for too.
+ * answer holds the days around the one asked for too, so a row it cannot read
+ * is left out instead of refusing the whole answer (APP-704): the day it
+ * belongs to is then not whole, and only that day waits for the next try.
  */
 export function readEnergyZeroPrices(answer: unknown): EnergyPriceSlot[] {
   const rows = record(answer)?.base
   if (!Array.isArray(rows)) throw badAnswer()
-  return rows.map((row) => {
-    const start = momentOf(record(row)?.start)
-    const end = momentOf(record(row)?.end)
-    return {
-      start,
-      minutes: (end - start) / 60_000,
-      eurPerUnit: decimalOf(record(record(row)?.price)?.value),
+  const slots: EnergyPriceSlot[] = []
+  for (const row of rows) {
+    try {
+      const start = momentOf(record(row)?.start)
+      const end = momentOf(record(row)?.end)
+      slots.push({
+        start,
+        minutes: (end - start) / 60_000,
+        eurPerUnit: decimalOf(record(record(row)?.price)?.value),
+      })
+    } catch {
+      // Left out; see above.
     }
-  })
+  }
+  // Rows of which not one reads are another format, not one odd row.
+  if (rows.length > 0 && slots.length === 0) throw badAnswer()
+  return slots
 }
 
 const tag = (xml: string, name: string): string | null => {
