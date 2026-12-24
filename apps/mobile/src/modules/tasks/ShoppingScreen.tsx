@@ -66,7 +66,11 @@ export function ShoppingScreen({ listId }: { listId: string }) {
   const focused = useIsFocused()
   const [last, setLast] = useState<Task | null>(null)
   const [finishing, setFinishing] = useState(false)
-  const { connected } = useGroceryOffline()
+  const offline = useGroceryOffline()
+  const { connected } = offline
+  // Checks made without signal still on their way: clearing now would stamp
+  // the trip before they land, and they would come back as Checked.
+  const syncing = offline.changes.some((each) => each.listId === listId)
   // The trip is timed from the moment the mode opened.
   const [startedAt] = useState(() => Date.now())
 
@@ -169,7 +173,7 @@ export function ShoppingScreen({ listId }: { listId: string }) {
     const clearable = tasks.some((task) =>
       inCheckedSection(task, list?.checkedClearedAt ?? null),
     )
-    if (!clearable || !connected) {
+    if (!clearable || !connected || syncing) {
       leave()
       return
     }

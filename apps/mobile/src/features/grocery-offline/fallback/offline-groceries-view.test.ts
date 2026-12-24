@@ -98,4 +98,20 @@ describe('offlineListView', () => {
     expect(offlineListView(withRepeat, 'ah', [], TODAY)?.open).toBe(2)
     expect(offlineListView(withRepeat, 'ah', [], '2026-12-31')?.open).toBe(3)
   })
+
+  it('counts an item’s subtasks, with the outbox laid over them', () => {
+    expect(offlineListView(copy, 'ah', [], TODAY)?.subtasks.t1).toEqual({ done: 0, total: 1 })
+    const all = { ...check, change: { kind: 'check' as const, taskId: 't1', withSubtasks: true as const } }
+    expect(offlineListView(copy, 'ah', [all], TODAY)?.subtasks.t1).toEqual({ done: 1, total: 1 })
+  })
+
+  it('leaves out what Clear checked cleared', () => {
+    const cleared = {
+      ...copy,
+      lists: [{ ...copy.lists[1], list: { ...copy.lists[1].list, checkedClearedAt: 5 } }],
+    } as unknown as GroceryCopy
+    expect(offlineListView(cleared, 'ah', [], TODAY)?.checked).toEqual([])
+    // Checked after the clear: shown.
+    expect(offlineListView(cleared, 'ah', [check], TODAY)?.checked.map((row) => row._id)).toEqual(['t1'])
+  })
 })

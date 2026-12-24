@@ -38,6 +38,8 @@ export type OutboxChange = {
    * already, so a later change never cancels it out or folds into it.
    */
   sent?: true
+  /** A check of a repeating item: the server moves it on rather than ticking it. */
+  repeats?: true
 }
 
 /** The id of a row the outbox drew: an add or a put back still waiting. */
@@ -51,6 +53,24 @@ const sameItem = (a: OutboxChange, b: OutboxChange) =>
   'taskId' in a.change &&
   'taskId' in b.change &&
   a.change.taskId === b.change.taskId
+
+/**
+ * Whether the phone must refuse `next` without signal: unchecking a repeating
+ * item whose check was sent already. The server may have moved that item on
+ * to its next date, which an uncheck does not take back; that is Undo's, and
+ * needs a connection.
+ */
+export function refusedOffline(changes: readonly OutboxChange[], next: OutboxChange): boolean {
+  if (next.change.kind !== 'uncheck') return false
+  const last = [...changes]
+    .reverse()
+    .find(
+      (each) =>
+        sameItem(each, next) &&
+        (each.change.kind === 'check' || each.change.kind === 'uncheck'),
+    )
+  return last?.change.kind === 'check' && last.sent === true && last.repeats === true
+}
 
 /**
  * The queue with `next` added. A check and the uncheck of the same item still

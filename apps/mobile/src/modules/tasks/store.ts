@@ -961,7 +961,7 @@ export function useTaskActions() {
      * phone's own day goes along, so "after done" counts from it.
      */
     toggleTask: async (
-      task: TaskRef & Pick<Task, 'title'> & Partial<Pick<Task, 'done'>>,
+      task: TaskRef & Pick<Task, 'title'> & Partial<Pick<Task, 'done' | 'repeat'>>,
       options: { withSubtasks?: boolean } = {},
     ) => {
       const linkedId = linkedListOf(task)
@@ -982,6 +982,7 @@ export function useTaskActions() {
                 taskId: task.id,
                 ...(options.withSubtasks ? { withSubtasks: true as const } : {}),
               },
+          ...(!task.done && task.repeat ? { repeats: true as const } : {}),
         })
         return null
       }
@@ -1044,11 +1045,13 @@ export function useTaskActions() {
     setNotes: (id: string, notes: string) => patch(id, { notes }),
     /**
      * An item added without signal and not yet sent leaves the outbox
-     * (APP-1255); once sent, it is the server's, and stays until it syncs.
+     * (APP-1255). Once sent it is the server's and stays until it syncs, so
+     * the delete fails, as it does when the outbox cannot be written.
      */
     deleteTask: async (id: string) => {
       if (isOfflineId(id)) {
-        offline.cancel(id)
+        // Not taken back (sent already, or not written): Undo says it failed.
+        if (!offline.cancel(id)) throw new Error('The item could not be taken back')
         return null
       }
       return await remove({ taskId: id as Id<'tasks'>, groupSlug })

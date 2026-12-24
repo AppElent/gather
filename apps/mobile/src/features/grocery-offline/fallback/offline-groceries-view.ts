@@ -7,7 +7,7 @@
  * `offline-groceries.tsx`.
  */
 import { groceryKey, parseGroceryLine } from '@gather/core/groceries'
-import { aisleSections, onShoppingList } from '@gather/core/grocery-list'
+import { aisleSections, inCheckedSection, onShoppingList } from '@gather/core/grocery-list'
 
 import type {
   CopiedListRow,
@@ -28,6 +28,8 @@ export type OfflineListView = {
   checked: CopiedTaskRow[]
   recent: CopiedRecentRow[]
   open: number
+  /** Each item's subtasks, for "Complete all" (`docs/contracts/tasks.md`). */
+  subtasks: Record<string, { done: number; total: number }>
 }
 
 /** The copy's lists in the order Tasks draws them. */
@@ -44,16 +46,22 @@ export function offlineListView(
 ): OfflineListView | undefined {
   const entry = copy.lists.find((each) => each.list._id === listId)
   if (!entry) return undefined
-  const rows = overlayRows(
-    // Subtasks stay with their parent, as on the list itself.
-    entry.rows.filter((row) => !row.parentTaskId),
-    listId,
-    changesOf(changes, copy.groupId),
-  ).sort((a, b) => a.order - b.order)
+  const all = overlayRows(entry.rows, listId, changesOf(changes, copy.groupId))
+  // Subtasks stay with their parent, as on the list itself; they count there.
+  const subtasks: OfflineListView['subtasks'] = {}
+  for (const row of all) {
+    if (!row.parentTaskId) continue
+    const progress = subtasks[row.parentTaskId] ?? { done: 0, total: 0 }
+    subtasks[row.parentTaskId] = progress
+    progress.total += 1
+    if (row.done) progress.done += 1
+  }
+  const rows = all.filter((row) => !row.parentTaskId).sort((a, b) => a.order - b.order)
   const open = rows.filter((row) => onShoppingList(row, today))
   const openNames = new Set(open.map((row) => keyOf(row.title)))
   const checked = rows
-    .filter((row) => row.done)
+    // Not what Clear checked or Done shopping cleared.
+    .filter((row) => inCheckedSection(row, entry.list.checkedClearedAt ?? null))
     .sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
     .slice(0, CHECKED_SHOWN)
   const seen = new Set<string>()
@@ -71,5 +79,6 @@ export function offlineListView(
     checked,
     recent,
     open: open.length,
+    subtasks,
   }
 }

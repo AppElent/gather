@@ -8,6 +8,7 @@ import {
   type OutboxChange,
   type OverlayRow,
   overlayRows,
+  refusedOffline,
   withChange,
   withoutChange,
 } from './grocery-outbox'
@@ -143,5 +144,22 @@ describe('overlayRows', () => {
   it('ignores changes of another list', () => {
     const add = change({ kind: 'add', listId: 'other', text: 'kaas' }, { listId: 'other' })
     expect(overlayRows([row('t1', 'melk')], 'list', [add])).toEqual([row('t1', 'melk')])
+  })
+})
+
+describe('refusedOffline', () => {
+  const uncheck = () => change({ kind: 'uncheck', taskId: 't1' })
+
+  it('refuses unchecking a repeating item whose check was sent', () => {
+    const sent = change({ kind: 'check', taskId: 't1' }, { sent: true, repeats: true })
+    expect(refusedOffline([sent], uncheck())).toBe(true)
+  })
+
+  it('takes it while that check is unsent, or the item does not repeat', () => {
+    const unsent = change({ kind: 'check', taskId: 't1' }, { repeats: true })
+    const plain = change({ kind: 'check', taskId: 't1' }, { sent: true })
+    expect(refusedOffline([unsent], uncheck())).toBe(false)
+    expect(refusedOffline([plain], uncheck())).toBe(false)
+    expect(refusedOffline([], uncheck())).toBe(false)
   })
 })

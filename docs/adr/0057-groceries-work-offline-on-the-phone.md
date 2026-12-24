@@ -48,7 +48,12 @@ anywhere else. The web stays connected-only.
   Group's outbox still drains, that Group's new grocery changes queue behind
   it too, so none can pass a change made before it; which lists are grocery
   lists is then Convex's answer, so a list newer than the copy queues too. A change the phone could
-  not keep is refused on the spot, never shown as queued.
+  not keep is refused on the spot, never shown as queued. So is unchecking
+  a repeating item whose check was sent: the server may have moved it on to
+  its next date, which only Undo takes back, with a connection. An item with
+  open subtasks asks "Complete all" first, in the fallback too. Done shopping
+  does not clear Checked while that list's changes are still on their way;
+  it leaves the trip as it is.
 - **Replay.** When Convex is back, the outbox is sent oldest first, one change
   at a time, through `groceryChanges.apply`, modelled on `watchChanges.ts`:
   - each change is its own transaction, and is applied once per change id;

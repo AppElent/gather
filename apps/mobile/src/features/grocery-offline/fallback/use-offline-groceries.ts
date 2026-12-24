@@ -20,7 +20,7 @@ import type { AvailabilityMode } from '../../../availability/state'
 import { newSaveKey } from '../../../ui/composer-drafts'
 import type { NewChange } from '../sync/grocery-offline-context'
 import { type GroceryCopy, readCopy, readOutbox, writeOutbox } from '../sync/grocery-offline-store'
-import { type OutboxChange, withChange } from '../sync/grocery-outbox'
+import { type OutboxChange, refusedOffline, withChange } from '../sync/grocery-outbox'
 
 export type OfflineGroceries = {
   copy: GroceryCopy | undefined
@@ -62,13 +62,16 @@ export function useOfflineGroceries(
       if (!account || !shown.copy) return false
       const { groupId, timeZone } = shown.copy
       // The stored outbox, not the state: it is the one the app sends.
-      const next = withChange(readOutbox(account), {
+      const stored = readOutbox(account)
+      const made = {
         ...change,
         id: newSaveKey(),
         groupId,
         today: todayIn(timeZone),
         at: Date.now(),
-      })
+      }
+      if (refusedOffline(stored, made)) return false
+      const next = withChange(stored, made)
       if (!writeOutbox(account, next)) return false
       setShown((current) => ({ ...current, changes: next }))
       return true

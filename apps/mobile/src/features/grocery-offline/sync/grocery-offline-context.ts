@@ -20,6 +20,8 @@ export type NewChange = {
   quantity?: number
   unit?: string
   category?: string
+  /** A check of a repeating item (`OutboxChange.repeats`). */
+  repeats?: true
 }
 
 export type GroceryOfflineValue = {

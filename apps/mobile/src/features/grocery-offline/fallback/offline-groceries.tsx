@@ -10,6 +10,7 @@
  */
 import { todayIn } from '@gather/core/civil-date'
 import { formatGroceryAmount, type GroceryUnit } from '@gather/core/groceries'
+import { asksAboutSubtasks } from '@gather/core/subtasks'
 import { type ReactNode, useState } from 'react'
 import {
   Pressable,
@@ -23,6 +24,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { haptics } from '../../../feedback/haptics'
 import { fmt, useI18n } from '../../../i18n'
+import { askCompleteSubtasks } from '../../../modules/tasks/completeTask'
 import { UI_ICONS } from '../../../theme/icons'
 import { RADIUS, SIZE, SPACE, TABULAR, TYPE, useTokens } from '../../../theme/tokens'
 import { Button } from '../../../ui/button'
@@ -39,6 +41,7 @@ type Row = {
   quantity?: number
   unit?: string
   category?: string
+  repeat?: unknown
 }
 
 export function OfflineGroceries({
@@ -76,13 +79,27 @@ export function OfflineGroceries({
 
   const toggle = (row: Row) => {
     if (!listId || isOfflineId(row._id)) return
-    const kept = offline.enqueue({
-      listId,
-      title: row.title,
-      change: { kind: row.done ? 'uncheck' : 'check', taskId: row._id },
-    })
-    if (kept) haptics.selectionChanged()
-    else haptics.actionFailed()
+    const send = (withSubtasks: boolean) => {
+      const kept = offline.enqueue({
+        listId,
+        title: row.title,
+        change: row.done
+          ? { kind: 'uncheck', taskId: row._id }
+          : {
+              kind: 'check',
+              taskId: row._id,
+              ...(withSubtasks ? { withSubtasks: true as const } : {}),
+            },
+        ...(!row.done && row.repeat ? { repeats: true as const } : {}),
+      })
+      if (kept) haptics.selectionChanged()
+      else haptics.actionFailed()
+    }
+    // Open subtasks ask first, as on the list itself (`docs/contracts/tasks.md`).
+    const progress = view?.subtasks[row._id]
+    if (asksAboutSubtasks({ done: row.done, repeat: row.repeat ?? undefined }, progress))
+      askCompleteSubtasks({ title: row.title, subtasks: progress }, t, send)
+    else send(false)
   }
   const putBack = (row: Row) => {
     if (!listId) return

@@ -57,6 +57,7 @@ import {
   markedSent,
   OFFLINE_ID_PREFIX,
   type OutboxChange,
+  refusedOffline,
   withChange,
   withoutChange,
 } from './grocery-outbox'
@@ -88,6 +89,13 @@ type Outbox = {
 }
 
 const OutboxContext = createContext<Outbox | null>(null)
+
+/** Thrown for a change the outbox does not take without signal (`refusedOffline`). */
+export class OfflineRefusedError extends Error {
+  constructor() {
+    super('This change needs a connection')
+  }
+}
 
 /** Thrown when the outbox could not be written: the change is not kept. */
 export class OutboxWriteError extends Error {
@@ -208,6 +216,7 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
 
   const add = useCallback(
     (change: OutboxChange) => {
+      if (refusedOffline(changesRef.current, change)) throw new OfflineRefusedError()
       if (!setChanges(withChange(changesRef.current, change)))
         throw new OutboxWriteError()
     },
