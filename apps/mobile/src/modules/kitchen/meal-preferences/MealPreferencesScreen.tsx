@@ -29,7 +29,7 @@ import {
   MEAL_PREFERENCE_LIMITS,
   MEAL_SLOTS,
   type MealPreferencesListChange,
-  type MealPreferencesPatch,
+  type MealPreferencesValuesPatch,
   nextCookingMinutes,
   normalizeDislike,
   parseBudgetCents,
@@ -98,7 +98,7 @@ export function MealPreferencesScreen() {
             ...current,
             ...applyMealPreferencesPatch(
               current,
-              args.patch as MealPreferencesPatch,
+              args.patch,
             ),
           },
         )
@@ -216,7 +216,7 @@ export function MealPreferencesScreen() {
     setFailed(true)
   }
 
-  function save(patch: MealPreferencesPatch) {
+  function save(patch: MealPreferencesValuesPatch) {
     setFailed(false)
     update({ groupSlug, patch }).catch(failedToSave)
   }

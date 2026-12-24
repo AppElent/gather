@@ -3,7 +3,7 @@ import {
   applyMemberDefault,
   listChangePatch,
   type MealPreferencesListChange,
-  type MealPreferencesPatch,
+  type MealPreferencesValuesPatch,
 } from '@gather/core/meal-preferences'
 import type { OptimisticLocalStore } from 'convex/browser'
 import { useMutation, useQuery } from 'convex/react'
@@ -25,7 +25,7 @@ export function useMealPreferences(groupSlug: string) {
       if (!current) return
       const patch = applyMealPreferencesPatch(
         current,
-        args.patch as MealPreferencesPatch,
+        args.patch,
       )
       store.setQuery(query, { groupSlug }, { ...current, ...patch })
     },
@@ -136,7 +136,7 @@ export function useMealPreferences(groupSlug: string) {
 
   return {
     prefs,
-    update: (patch: MealPreferencesPatch): Promise<unknown> =>
+    update: (patch: MealPreferencesValuesPatch): Promise<unknown> =>
       update({ groupSlug, patch }),
     setItem,
     setEats: (userId: string, eatsByDefault: boolean): Promise<unknown> =>

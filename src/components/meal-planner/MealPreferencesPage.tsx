@@ -6,7 +6,7 @@ import {
   MEAL_PREFERENCE_LIMITS,
   MEAL_SLOTS,
   type MealPreferencesListChange,
-  type MealPreferencesPatch,
+  type MealPreferencesValuesPatch,
   nextCookingMinutes,
   normalizeDislike,
   parseBudgetCents,
@@ -226,7 +226,7 @@ function Preferences() {
     setFailed(false)
     return write.catch(() => setFailed(true))
   }
-  const save = (patch: MealPreferencesPatch) => void run(update(patch))
+  const save = (patch: MealPreferencesValuesPatch) => void run(update(patch))
   const saveItem = (change: MealPreferencesListChange) =>
     void run(setItem(change))
 
