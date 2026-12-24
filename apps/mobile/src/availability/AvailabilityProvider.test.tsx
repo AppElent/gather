@@ -11,13 +11,17 @@ import {
 
 const clerk = vi.hoisted(() => ({
   status: 'error' as 'error' | 'ready',
+  loaded: true,
   load: vi.fn(async () => {}),
   reloadInitialResources: vi.fn(async () => {}),
   sessionReload: vi.fn(async () => {}),
 }))
 
 vi.mock('@clerk/expo', () => ({
-  useAuth: () => ({ isLoaded: true, isSignedIn: true }),
+  useAuth: () => ({
+    isLoaded: clerk.loaded,
+    isSignedIn: clerk.loaded ? true : undefined,
+  }),
   useClerk: () => ({ status: clerk.status }),
   useSession: () => ({ session: { reload: clerk.sessionReload } }),
   getClerkInstance: () => ({
@@ -51,6 +55,7 @@ function Probe() {
 beforeEach(() => {
   reach.unreachable.mockReset()
   reach.unreachable.mockResolvedValue(false)
+  clerk.loaded = true
   clerk.load.mockClear()
   clerk.reloadInitialResources.mockClear()
   clerk.sessionReload.mockClear()
@@ -116,6 +121,30 @@ test('a start-up the phone knows is offline is unavailable at once', async () =>
   )
   await settle()
   expect(reach.unreachable).toHaveBeenCalledWith(SPLASH_TIMEOUT_MS)
+  expect(current?.mode).toBe('unavailable')
+})
+
+// The gate showed for a moment before the fallback: the phone knew it was
+// offline before Clerk had restored the account the fallback belongs to.
+test('a start-up known to be offline still waits for Clerk to restore the account', async () => {
+  clerk.status = 'error'
+  clerk.loaded = false
+  reach.unreachable.mockResolvedValue(true)
+  const { rerender } = mount(
+    <AvailabilityProvider>
+      <Probe />
+    </AvailabilityProvider>,
+  )
+  await settle()
+  expect(current?.mode).toBe('splash')
+
+  clerk.loaded = true
+  rerender(
+    <AvailabilityProvider>
+      <Probe />
+    </AvailabilityProvider>,
+  )
+  await settle()
   expect(current?.mode).toBe('unavailable')
 })
 

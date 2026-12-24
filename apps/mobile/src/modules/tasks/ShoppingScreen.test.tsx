@@ -19,6 +19,9 @@ const state = vi.hoisted(() => ({
   tasks: [] as Row[],
   toggled: [] as { id: string; done: boolean }[],
   unchecked: [] as string[][],
+  // The outbox: the add of the waiting row, and what answered rows became.
+  changes: [{ id: 'k1' }] as { id: string }[],
+  settled: new Map<string, string>(),
   rerender: () => {},
 }))
 
@@ -94,7 +97,12 @@ vi.mock('../../ui/inset-list', async () => {
   }
 })
 vi.mock('../../features/grocery-offline/sync/grocery-offline-context', () => ({
-  useGroceryOffline: () => ({ connected: false, offline: true, changes: [] }),
+  useGroceryOffline: () => ({
+    connected: false,
+    offline: true,
+    changes: state.changes,
+    settled: state.settled,
+  }),
 }))
 vi.mock('../../features/grocery-offline/sync/grocery-offline-notice', () => ({
   GroceryOfflineNotice: () => null,
@@ -165,6 +173,8 @@ beforeEach(() => {
   state.tasks = [item('melk'), waitingAdd]
   state.toggled = []
   state.unchecked = []
+  state.changes = [{ id: 'k1' }]
+  state.settled = new Map()
 })
 afterEach(() => {
   document.body.innerHTML = ''
@@ -199,4 +209,37 @@ test('Undo takes the check of a waiting add back, and the trip is open again', a
   press('shopping-undo-button')
   expect(state.unchecked).toEqual([['offline:k1']])
   expect(allDone()).toBeNull()
+})
+
+/** Melk and the waiting add checked off: the pill names the add's row. */
+function checkBoth() {
+  render()
+  press('shopping-row-melk')
+  press('shopping-row-offline:k1')
+  expect(document.querySelector('[data-testid="shopping-undo-button"]')).not.toBeNull()
+}
+const pill = () => document.querySelector('[data-testid="shopping-undo-button"]')
+
+test('once the add synced, unchecking the item it became takes the pill away (APP-2128)', async () => {
+  checkBoth()
+  // Synced: the row is now the item it became, still checked.
+  act(() => {
+    state.changes = []
+    state.settled = new Map([['offline:k1', 'brood']])
+    state.tasks = [item('melk', { done: true }), item('brood', { title: 'brood', done: true })]
+    state.rerender()
+  })
+  expect(pill()).not.toBeNull()
+  press('shopping-row-brood')
+  expect(pill()).toBeNull()
+})
+
+test('a refused add takes its pill away: there is nothing to undo', async () => {
+  checkBoth()
+  act(() => {
+    state.changes = []
+    state.tasks = [item('melk', { done: true })]
+    state.rerender()
+  })
+  expect(pill()).toBeNull()
 })
