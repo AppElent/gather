@@ -171,6 +171,7 @@ const TextInput = forwardRef<{ focus: () => void }, Props>(
         (props.onChangeText as ((text: string) => void) | undefined)?.(
           event.target.value,
         ),
+      onFocus: () => (props.onFocus as (() => void) | undefined)?.(),
       onBlur: () => (props.onBlur as (() => void) | undefined)?.(),
     })
   },
@@ -477,7 +478,6 @@ export const reactNativeMock = () => ({
       energyState.keyboardDismissals += 1
     },
   },
-  InputAccessoryView: View,
   AppState: { addEventListener: () => ({ remove: () => undefined }) },
   Switch,
   FlatList,
@@ -489,6 +489,17 @@ export const reactNativeMock = () => ({
   },
   useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1, scale: 3 }),
 })
+/** The keyboard Done bar's extender (APP-755): its children, while enabled. */
+export const keyboardControllerMock = () => ({
+  KeyboardExtender: ({
+    enabled,
+    children,
+  }: {
+    enabled?: boolean
+    children?: ReactNode
+  }) => (enabled ? children : null),
+})
+
 export const svgMock = () => ({
   default: Svg,
   Svg,

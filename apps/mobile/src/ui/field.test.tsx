@@ -18,6 +18,17 @@ const input = vi.hoisted(() => ({
   dismiss: vi.fn(),
 }))
 
+vi.mock('react-native-keyboard-controller', async () => {
+  const React = await import('react')
+  return {
+    KeyboardExtender: ({ enabled, children }: Props) =>
+      React.createElement(
+        'div',
+        { 'data-extender': enabled ? 'on' : 'off' },
+        children,
+      ),
+  }
+})
 vi.mock('react-native', async () => {
   const React = await import('react')
   const h = React.createElement
@@ -29,8 +40,6 @@ vi.mock('react-native', async () => {
       },
     },
     Keyboard: { dismiss: input.dismiss },
-    InputAccessoryView: ({ nativeID, children }: Props) =>
-      h('div', { 'data-accessory': nativeID }, children),
     Pressable: ({ testID, onPress, children }: Props) =>
       h(
         'button',
@@ -148,12 +157,15 @@ describe('Done bar', () => {
   test('an iOS number keypad has Done and, when given, Next', () => {
     const onNext = vi.fn()
     const { container } = render({ keyboardType: 'number-pad', onNext })
-    const id = input.props.inputAccessoryViewID as string
-    expect(container.querySelector(`[data-accessory="${id}"]`)).not.toBeNull()
+    const bar = () =>
+      container.querySelector('[data-extender]')?.getAttribute('data-extender')
+    expect(bar()).toBe('off')
+    act(() => (input.props.onFocus as (e: unknown) => void)({}))
+    expect(bar()).toBe('on')
     const press = (key: string) =>
       act(() =>
         container
-          .querySelector<HTMLButtonElement>(`[data-testid="${id}-${key}"]`)
+          .querySelector<HTMLButtonElement>(`[data-testid$="-${key}"]`)
           ?.click(),
       )
     press('next')
@@ -161,15 +173,15 @@ describe('Done bar', () => {
     expect(input.dismiss).not.toHaveBeenCalled()
     press('done')
     expect(input.dismiss).toHaveBeenCalledTimes(1)
+    act(() => (input.props.onBlur as (e: unknown) => void)({}))
+    expect(bar()).toBe('off')
   })
 
   test('Android and text keyboards have none', () => {
     const text = render({ keyboardType: 'default' })
-    expect(text.container.querySelector('[data-accessory]')).toBeNull()
-    expect(input.props.inputAccessoryViewID).toBeUndefined()
+    expect(text.container.querySelector('[data-extender]')).toBeNull()
     input.os = 'android'
     const android = render({ keyboardType: 'number-pad' })
-    expect(android.container.querySelector('[data-accessory]')).toBeNull()
-    expect(input.props.inputAccessoryViewID).toBeUndefined()
+    expect(android.container.querySelector('[data-extender]')).toBeNull()
   })
 })

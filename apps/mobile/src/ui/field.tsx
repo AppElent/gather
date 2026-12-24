@@ -84,7 +84,7 @@ export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
   const { t } = useI18n()
   const [focused, setFocused] = useState(false)
   const [revealed, setRevealed] = useState(false)
-  const { inputAccessoryViewID, accessory, inputKey } = useKeyboardDoneBar({
+  const doneBar = useKeyboardDoneBar({
     keyboardType: props.keyboardType,
     onNext,
   })
@@ -114,9 +114,9 @@ export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
           focused && styles.boxFocused,
         ]}
       >
-        {accessory}
+        {doneBar.accessory}
         <TextInput
-          key={inputKey}
+          key={doneBar.inputKey}
           ref={ref}
           style={[
             styles.input,
@@ -131,14 +131,15 @@ export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
               ? CLERK_PASSWORD_RULES
               : undefined)
           }
-          inputAccessoryViewID={inputAccessoryViewID}
           {...props}
           onFocus={(event) => {
             setFocused(true)
+            doneBar.onFocus()
             onFocus?.(event)
           }}
           onBlur={(event) => {
             setFocused(false)
+            doneBar.onBlur()
             onBlur?.(event)
           }}
           onEndEditing={(event) => {

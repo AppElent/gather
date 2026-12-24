@@ -18,6 +18,9 @@ import {
   typeInto,
 } from './energy-test-mocks'
 
+vi.mock('react-native-keyboard-controller', async () =>
+  (await import('./energy-test-mocks')).keyboardControllerMock(),
+)
 vi.mock('react-native', async () =>
   (await import('./energy-test-mocks')).reactNativeMock(),
 )

@@ -374,7 +374,7 @@ function NumberField({ field, value, onChange, disabled }: TastingFieldProps) {
   )
   const unit = unitLabel(t.tastings, field)
 
-  const { inputAccessoryViewID, accessory } = useKeyboardDoneBar({
+  const { accessory, onFocus, onBlur } = useKeyboardDoneBar({
     keyboardType: 'decimal-pad',
   })
   return (
@@ -393,7 +393,8 @@ function NumberField({ field, value, onChange, disabled }: TastingFieldProps) {
         }}
         editable={!disabled}
         keyboardType="decimal-pad"
-        inputAccessoryViewID={inputAccessoryViewID}
+        onFocus={onFocus}
+        onBlur={onBlur}
         placeholder={t.tastings.composer.none}
         placeholderTextColor={tokens.muted}
         accessibilityLabel={fieldLabel(t.tastings, field)}

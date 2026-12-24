@@ -309,16 +309,21 @@ function Input({
   ...props
 }: React.ComponentProps<typeof TextInput> & { minHeight?: number }) {
   const tokens = useTokens('kitchen')
-  const { inputAccessoryViewID, accessory, inputKey } = useKeyboardDoneBar({
-    keyboardType: props.keyboardType,
-  })
+  const doneBar = useKeyboardDoneBar({ keyboardType: props.keyboardType })
   return (
     <>
-      {accessory}
+      {doneBar.accessory}
       <TextInput
-        key={inputKey}
+        key={doneBar.inputKey}
         {...props}
-        inputAccessoryViewID={inputAccessoryViewID}
+        onFocus={(event) => {
+          doneBar.onFocus()
+          props.onFocus?.(event)
+        }}
+        onBlur={(event) => {
+          doneBar.onBlur()
+          props.onBlur?.(event)
+        }}
         multiline={multiline}
         textAlignVertical={multiline ? 'top' : 'center'}
         placeholderTextColor={tokens.muted}
