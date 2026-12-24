@@ -111,8 +111,11 @@ export function forgetCopiesOutside(account: string, groupIds: readonly string[]
   for (const name of durableNames(account, COPY_PREFIX)) {
     if (!kept.has(name.slice(COPY_PREFIX.length))) removeDurable(account, name)
   }
+  // By name too: a sweep that could not list the store still drops the
+  // current copy, and the pointer goes only once its copy has.
   const current = readDurable(account, CURRENT)
-  if (typeof current === 'string' && !kept.has(current)) removeDurable(account, CURRENT)
+  if (typeof current === 'string' && !kept.has(current) && removeDurable(account, copyName(current)))
+    removeDurable(account, CURRENT)
 }
 
 function isChange(value: unknown): value is OutboxChange {

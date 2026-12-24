@@ -126,6 +126,16 @@ describe('the grocery copy', () => {
     expect(readCopy('user_a', 'g-home')).toBeUndefined()
   })
 
+  it('still forgets the current copy when the store cannot be listed', () => {
+    saveCopy('user_a', copy('home'))
+    store.api.getAllKeysSync = () => {
+      throw new Error('disk')
+    }
+    forgetCopiesOutside('user_a', ['g-shed'])
+    expect(readCopy('user_a', 'g-home')).toBeUndefined()
+    expect(readCopy('user_a')).toBeUndefined()
+  })
+
   it('forgets an earlier Group’s copy too, not only the current one', () => {
     saveCopy('user_a', copy('home'))
     saveCopy('user_a', copy('shed'))

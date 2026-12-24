@@ -68,6 +68,13 @@ export const RETRY_MS = 5000
 export const SAVE_DELAY_MS = 1500
 const DROPPED = 'grocery-dropped'
 
+/**
+ * A refusal as kept on the phone. One dismissed while its change is still in
+ * the outbox (its removal failed) stays, hidden, so a retry cannot report it
+ * again.
+ */
+type KeptDrop = DroppedChange & { dismissed?: true }
+
 type Outbox = {
   account: string | null
   connected: boolean
@@ -103,15 +110,15 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
   // Read after the query cache confirmed the account (a layout effect above),
   // which a render or a child's layout effect would come before.
   const [changes, setChangesState] = useState<readonly OutboxChange[]>([])
-  const [dropped, setDroppedState] = useState<readonly DroppedChange[]>([])
+  const [kept, setDroppedState] = useState<readonly KeptDrop[]>([])
   const changesRef = useRef<readonly OutboxChange[]>([])
-  const droppedRef = useRef<readonly DroppedChange[]>([])
+  const droppedRef = useRef<readonly KeptDrop[]>([])
   useEffect(() => {
     if (!account) return
     changesRef.current = readOutbox(account)
     setChangesState(changesRef.current)
     const saved = readDurable(account, DROPPED)
-    droppedRef.current = Array.isArray(saved) ? (saved as DroppedChange[]) : []
+    droppedRef.current = Array.isArray(saved) ? (saved as KeptDrop[]) : []
     setDroppedState(droppedRef.current)
   }, [account])
 
@@ -126,7 +133,7 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
     [account],
   )
   const setDropped = useCallback(
-    (next: readonly DroppedChange[]) => {
+    (next: readonly KeptDrop[]) => {
       if (!account) return false
       if (next.length === 0 ? !removeDurable(account, DROPPED) : !writeDurable(account, DROPPED, next))
         return false
@@ -189,6 +196,16 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
     }
   }, [account, connected, waiting, attempt, apply, setChanges, setDropped])
 
+  const dropped = useMemo(() => kept.filter((each) => !each.dismissed), [kept])
+  const dismissDropped = useCallback(() => {
+    const waiting = new Set(changesRef.current.map((each) => each.id))
+    void setDropped(
+      droppedRef.current
+        .filter((each) => waiting.has(each.id))
+        .map((each) => ({ ...each, dismissed: true as const })),
+    )
+  }, [setDropped])
+
   const add = useCallback(
     (change: OutboxChange) => {
       if (!setChanges(withChange(changesRef.current, change)))
@@ -211,11 +228,11 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
       connected,
       changes,
       dropped,
-      dismissDropped: () => void setDropped([]),
+      dismissDropped,
       add,
       cancel,
     }),
-    [account, connected, changes, dropped, setDropped, add, cancel],
+    [account, connected, changes, dropped, dismissDropped, add, cancel],
   )
   return <OutboxContext value={value}>{children}</OutboxContext>
 }
