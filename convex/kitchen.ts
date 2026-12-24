@@ -1,3 +1,4 @@
+import { groceryAddFields } from '@gather/core/groceries'
 import { v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query } from './_generated/server'
@@ -134,21 +135,36 @@ export const setGroceryList = mutation({
         await ctx.db.patch(list._id, { kind: 'groceries' })
     }
     await ctx.db.patch(group._id, { groceryListId: args.listId ?? undefined })
-    // Its items come onto a grocery list: their meals' shares name them as
-    // they are now, as an item moved onto one does (APP-2025).
+    // Its items come onto a grocery list as an item moved onto one does:
+    // their meals' shares name them as they are now (APP-2025), and an item a
+    // meal asked for reads its amount back out of its title ("4 blik
+    // kikkererwten"), so a removed dinner can take its share off (APP-2035).
+    // A grocery list has no subtasks: a subtask of such an item becomes an
+    // item of its own, so a removed dinner taking its parent off leaves it.
     const now = joins && (await ctx.db.get(group._id))
     if (joins && now) {
       const items = await ctx.db
         .query('tasks')
         .withIndex('by_list_and_done', (q) => q.eq('listId', joins))
         .collect()
-      const shared = items.filter((task) => task.mealShares?.length || task.retiredShares?.length)
       const read = shareReads(ctx, now, true)
       const remapped: Pick<Doc<'tasks'>, 'mealShares'>[] = []
-      for (const task of shared) {
-        const shares = await currentSharesOf(ctx, now, task, read)
-        if (shares) await ctx.db.patch(task._id, shares)
-        remapped.push(shares ?? task)
+      const isShared = (task: Doc<'tasks'>) =>
+        Boolean(task.mealShares?.length || task.retiredShares?.length)
+      const mealItems = new Set<string>(items.filter(isShared).map((task) => task._id))
+      for (const task of items) {
+        const shared = mealItems.has(task._id)
+        const fields =
+          shared && task.quantity === undefined && task.unit === undefined
+            ? groceryAddFields(task.title)
+            : null
+        const amount = fields && fields.title !== task.title ? fields : null
+        const shares = shared ? await currentSharesOf(ctx, now, task, read) : null
+        const detach =
+          task.parentTaskId && mealItems.has(task.parentTaskId) ? { parentTaskId: undefined } : null
+        if (amount || shares || detach)
+          await ctx.db.patch(task._id, { ...amount, ...shares, ...detach })
+        if (shared) remapped.push(shares ?? task)
       }
       await retireSwappedShares(ctx, now, remapped, read)
     }
