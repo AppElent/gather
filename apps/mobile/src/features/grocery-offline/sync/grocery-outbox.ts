@@ -72,6 +72,18 @@ export function refusedOffline(changes: readonly OutboxChange[], next: OutboxCha
   return last?.change.kind === 'check' && last.sent === true && last.repeats === true
 }
 
+/** Whether the row `rowId` was last checked, not unchecked, in the queue. */
+function checkedSince(changes: readonly OutboxChange[], rowId: string) {
+  const last = [...changes]
+    .reverse()
+    .find(
+      (each) =>
+        (each.change.kind === 'check' || each.change.kind === 'uncheck') &&
+        each.change.taskId === rowId,
+    )
+  return last?.change.kind === 'check'
+}
+
 /**
  * The queue with `next` added. A check and the uncheck of the same item still
  * waiting cancel out (an Undo, or a tap back), so nothing is sent for either;
@@ -99,11 +111,14 @@ export function withChange(
     if (last?.change.kind === kind) return [...changes]
   }
   if (kind === 'putBack') {
+    // Twice only while the first copy is still open: one checked off since
+    // may be put back again.
     const twice = changes.some(
       (each) =>
         each.change.kind === 'putBack' &&
         sameItem(each, next) &&
-        each.listId === next.listId,
+        each.listId === next.listId &&
+        !checkedSince(changes, `${OFFLINE_ID_PREFIX}${each.id}`),
     )
     if (twice) return [...changes]
   }
@@ -111,11 +126,67 @@ export function withChange(
 }
 
 /**
- * The queue without the change `id`, as an Undo of an add takes it back.
- * Unchanged when it was sent already: the server may have it.
+ * The queue without the change `id`, as an Undo of an add takes it back,
+ * with the checks and unchecks of the row it drew (APP-2128). Unchanged when
+ * it was sent already: the server may have it.
  */
 export function withoutChange(changes: readonly OutboxChange[], id: string) {
-  return changes.filter((each) => each.id !== id || each.sent)
+  const change = changes.find((each) => each.id === id)
+  if (!change || change.sent) return [...changes]
+  const row = `${OFFLINE_ID_PREFIX}${id}`
+  return changes.filter(
+    (each) =>
+      each.id !== id &&
+      !(!each.sent && 'taskId' in each.change && each.change.taskId === row),
+  )
+}
+
+/**
+ * What the server answered for a change: applied, with the item it applied
+ * to (an older server names none), or not applied.
+ */
+export type Settlement = { applied: true; taskId?: string } | { applied: false }
+
+/**
+ * The queue once the server answered for change `id` (APP-2128). The checks
+ * and unchecks of the row it drew, `offline:<id>`, then name the item it
+ * became, so they find it on the live list and the server never guesses.
+ * Refused, they go with it: their row is gone. Applied with no item named,
+ * they stay as they are, and the server's answer to them is reported.
+ */
+export function withSettled(
+  changes: readonly OutboxChange[],
+  id: string,
+  settlement: Settlement,
+): OutboxChange[] {
+  const row = `${OFFLINE_ID_PREFIX}${id}`
+  return changes.flatMap((each) => {
+    if (each.id === id) return []
+    if (!('taskId' in each.change) || each.change.taskId !== row) return [each]
+    if (!settlement.applied) return []
+    if (!settlement.taskId) return [each]
+    return [{ ...each, change: { ...each.change, taskId: settlement.taskId } }]
+  })
+}
+
+/**
+ * `next` as the queue takes it: a check or uncheck of a row whose add was
+ * answered names the item it became (`settled`, row id to task id), as Undo
+ * of a waiting add checked off before it synced does. Null for a row whose
+ * add was refused: there is nothing left to change.
+ */
+export function renamedChange(
+  changes: readonly OutboxChange[],
+  settled: ReadonlyMap<string, string>,
+  next: OutboxChange,
+): OutboxChange | null {
+  const { change } = next
+  if (change.kind !== 'check' && change.kind !== 'uncheck') return next
+  if (!isOfflineId(change.taskId)) return next
+  const id = change.taskId.slice(OFFLINE_ID_PREFIX.length)
+  if (changes.some((each) => each.id === id)) return next
+  const taskId = settled.get(change.taskId)
+  return taskId ? { ...next, change: { ...change, taskId } } : null
 }
 
 /** The queue with `id` marked as sent. */
@@ -149,8 +220,9 @@ const keyOf = (title: string) => groceryKey(parseGroceryLine(title).name)
 /**
  * A grocery list's rows as this phone shows them while changes wait: checks
  * and unchecks applied, and an add or a put back as a row of its own at the
- * end, with an `offline:` id. A put back of a name already open on the list
- * adds nothing, as the server does. `rows` is untouched.
+ * end, with an `offline:` id, which a later check or uncheck names until the
+ * server answers with the item it became (`withSettled`, APP-2128). A put
+ * back of a name already open on the list adds nothing, as the server does. `rows` is untouched.
  */
 export function overlayRows<R extends OverlayRow>(
   rows: readonly R[],

@@ -24,15 +24,22 @@ type ShoppingTask = {
 /**
  * The ids shopping mode shows: those it already showed, and every item now
  * on the list (a repeating one waiting for its next due date is not).
- * Nothing leaves while the mode lasts, so a check never moves a row.
+ * Nothing leaves while the mode lasts, so a check never moves a row. A row
+ * drawn for a waiting add is followed to the item it became (`settled`, by
+ * row id), checked or not (APP-2128).
  */
 export function shoppingIds(
   shown: ReadonlySet<string>,
   tasks: readonly ShoppingTask[],
   today: string,
+  settled: ReadonlyMap<string, string> = new Map(),
 ): ReadonlySet<string> {
+  const became = new Set(
+    [...settled].filter(([row]) => shown.has(row)).map(([, taskId]) => taskId),
+  )
   const fresh = tasks.filter(
-    (task) => onShoppingList(task, today) && !shown.has(task.id),
+    (task) =>
+      !shown.has(task.id) && (onShoppingList(task, today) || became.has(task.id)),
   )
   if (fresh.length === 0) return shown
   return new Set([...shown, ...fresh.map((task) => task.id)])

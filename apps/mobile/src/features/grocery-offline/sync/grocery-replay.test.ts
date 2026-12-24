@@ -144,4 +144,26 @@ describe('replayOutbox', () => {
     expect(await q.run()).toBe('retry')
     expect(q.left()).toEqual(['a'])
   })
+
+  it('takes an applied change off with the item it became (APP-2128)', async () => {
+    let changes = [change('a1'), change('a2')]
+    const removed: [string, unknown][] = []
+    await replayOutbox({
+      alive: () => true,
+      read: () => changes,
+      sending: () => true,
+      remove: (id, settlement) => {
+        removed.push([id, settlement])
+        changes = changes.filter((each) => each.id !== id)
+        return true
+      },
+      apply: async (each) =>
+        each.id === 'a1' ? { ok: true, taskId: 'task-1' } : { ok: false, dropped: 'removed' },
+      dropped: () => true,
+    })
+    expect(removed).toEqual([
+      ['a1', { applied: true, taskId: 'task-1' }],
+      ['a2', { applied: false }],
+    ])
+  })
 })

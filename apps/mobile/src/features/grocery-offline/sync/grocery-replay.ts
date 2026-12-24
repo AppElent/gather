@@ -11,7 +11,7 @@
  */
 import { ConvexError } from 'convex/values'
 
-import type { OutboxChange } from './grocery-outbox'
+import type { OutboxChange, Settlement } from './grocery-outbox'
 
 /** Why the server did not apply a change; `failed` is any other refusal. */
 export type DropReason =
@@ -21,7 +21,13 @@ export type DropReason =
   | 'key-reused'
   | 'failed'
 
-export type ApplyAnswer = { ok: true } | { ok: false; dropped: Exclude<DropReason, 'failed'> }
+/**
+ * `taskId`: the item an applied change applied to, or an add became; an
+ * older server names none.
+ */
+export type ApplyAnswer =
+  | { ok: true; taskId?: string }
+  | { ok: false; dropped: Exclude<DropReason, 'failed'> }
 
 export type ReplayDeps = {
   /** False once the run's account or session is gone: nothing more is sent. */
@@ -33,12 +39,17 @@ export type ReplayDeps = {
    * when it could not be kept.
    */
   sending: (id: string) => boolean
-  /** Takes one change off the queue, by id; false when it could not. */
-  remove: (id: string) => boolean
+  /**
+   * Takes one change off the queue, by id, with what the server answered
+   * (`withSettled`); false when it could not.
+   */
+  remove: (id: string, settlement: Settlement) => boolean
   apply: (change: OutboxChange) => Promise<ApplyAnswer>
   /** Records a refusal, kept, before the change leaves the queue; false when not kept. */
   dropped: (change: OutboxChange, reason: DropReason) => boolean
 }
+
+const REFUSED: Settlement = { applied: false }
 
 /** Thrown when the caller is not, or no longer, the change's account. */
 const KEEP = new Set(['Not signed in', 'Wrong account'])
@@ -59,13 +70,16 @@ export async function replayOutbox(deps: ReplayDeps): Promise<'done' | 'retry'> 
       // when Convex knows this account again. Any other refusal it threw
       // will not change on a retry.
       if (error instanceof ConvexError && !KEEP.has(error.data as string)) {
-        if (!deps.dropped(first, 'failed') || !deps.remove(first.id)) return 'retry'
+        if (!deps.dropped(first, 'failed') || !deps.remove(first.id, REFUSED)) return 'retry'
         continue
       }
       return 'retry'
     }
     if (!deps.alive()) return 'done'
     if (!answer.ok && !deps.dropped(first, answer.dropped)) return 'retry'
-    if (!deps.remove(first.id)) return 'retry'
+    const settlement: Settlement = answer.ok
+      ? { applied: true, ...(answer.taskId ? { taskId: answer.taskId } : {}) }
+      : REFUSED
+    if (!deps.remove(first.id, settlement)) return 'retry'
   }
 }

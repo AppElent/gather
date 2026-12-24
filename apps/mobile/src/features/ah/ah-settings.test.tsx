@@ -34,7 +34,15 @@ vi.mock('expo-image', () => ({ Image: () => null }))
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }))
 vi.mock('expo-router', () => ({
   useRouter: () => ({ push: (href: unknown) => state.pushed.push(href) }),
+  useIsFocused: () => true,
 }))
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}))
+vi.mock('expo-router/react-navigation', async () => {
+  const { createContext } = await import('react')
+  return { HeaderHeightContext: createContext<number | undefined>(undefined) }
+})
 vi.mock('@expo/ui/community/menu', () => ({
   MenuView: ({
     actions,

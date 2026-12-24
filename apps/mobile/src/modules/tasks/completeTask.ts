@@ -51,7 +51,8 @@ export function useCompleteTask() {
   const writeFailed = useWriteFailed()
   /** Ticks or unticks `task`; `onResult` hears whether the server took it. */
   return (task: Task, onResult?: (ok: boolean) => void) => {
-    if (task.pending) return
+    // A waiting add is pending but checks off into the outbox (APP-2128).
+    if (task.pending && !task.waitingToSync) return
     const run = (withSubtasks: boolean) => {
       if (!task.done) haptics.itemCompleted()
       actions.toggleTask(task, { withSubtasks }).then(

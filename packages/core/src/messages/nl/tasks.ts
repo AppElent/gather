@@ -508,6 +508,7 @@ export const tasks = {
         'key-reused': '{name} kon niet worden bewaard',
         failed: '{name} kon niet worden bewaard',
       },
+      elsewhere: 'Boodschappen: {text}',
       dismiss: 'Sluiten',
       addPlaceholder: 'Item toevoegen',
       add: 'Toevoegen',

@@ -33,6 +33,7 @@ import {
   useState,
 } from 'react'
 
+import { OFFLINE_BANNER_DELAY_MS, useLostFor } from '../../../availability/useLostFor'
 import { api, type Id } from '../../../convex/api'
 import { readDurable, removeDurable, writeDurable } from '../../../convex/lastKnown'
 import { useLiveQueries, useLiveQuery } from '../../../convex/queries'
@@ -58,8 +59,10 @@ import {
   OFFLINE_ID_PREFIX,
   type OutboxChange,
   refusedOffline,
+  renamedChange,
   withChange,
   withoutChange,
+  withSettled,
 } from './grocery-outbox'
 import { replayOutbox } from './grocery-replay'
 
@@ -72,20 +75,29 @@ const DROPPED = 'grocery-dropped'
 /**
  * A refusal as kept on the phone. One dismissed while its change is still in
  * the outbox (its removal failed) stays, hidden, so a retry cannot report it
- * again.
+ * again. One `seen` was shown on a grocery list, so the notice over other
+ * screens no longer shows it (APP-2128); the list still does until dismissed.
  */
-type KeptDrop = DroppedChange & { dismissed?: true }
+type KeptDrop = DroppedChange & { dismissed?: true; seen?: true }
 
 type Outbox = {
   account: string | null
   connected: boolean
+  /** Not connected for `OFFLINE_BANNER_DELAY_MS` already. */
+  offline: boolean
   changes: readonly OutboxChange[]
   dropped: readonly DroppedChange[]
+  /** Refusals not yet shown on a grocery list: the notice elsewhere shows these. */
+  unseen: readonly DroppedChange[]
   dismissDropped: () => void
+  /** Marks every refusal shown as seen on a grocery list. */
+  seeDropped: () => void
   /** Queues a change; throws when the phone could not keep it. */
   add: (change: OutboxChange) => void
   /** Takes back a change not yet sent; false when it was sent already. */
   cancel: (id: string) => boolean
+  /** Rows of adds and put backs the server answered, by row id: the item each became. */
+  settled: ReadonlyMap<string, string>
 }
 
 const OutboxContext = createContext<Outbox | null>(null)
@@ -114,6 +126,7 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useConvexAuth()
   const { isWebSocketConnected } = useConvexConnectionState()
   const connected = isAuthenticated && isWebSocketConnected
+  const offline = useLostFor(connected, OFFLINE_BANNER_DELAY_MS)
 
   // Read after the query cache confirmed the account (a layout effect above),
   // which a render or a child's layout effect would come before.
@@ -158,6 +171,9 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
     if (account && groups) forgetCopiesOutside(account, groups.map((each) => each._id))
   }, [account, groups])
 
+  // This session's answered rows (`Outbox.settled`); a restart redraws them.
+  const settledRef = useRef<ReadonlyMap<string, string>>(new Map())
+  const [settled, setSettled] = useState<ReadonlyMap<string, string>>(settledRef.current)
   const apply = useMutation(api.groceryChanges.apply)
   const running = useRef(false)
   const [attempt, setAttempt] = useState(0)
@@ -172,7 +188,20 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
       alive: () => alive,
       read: () => changesRef.current,
       sending: (id) => setChanges(markedSent(changesRef.current, id)),
-      remove: (id) => setChanges(changesRef.current.filter((each) => each.id !== id)),
+      remove: (id, settlement) => {
+        const each = changesRef.current.find((change) => change.id === id)
+        if (!setChanges(withSettled(changesRef.current, id, settlement))) return false
+        // What a waiting row became, for an Undo or a trip still naming it.
+        const drewRow = each?.change.kind === 'add' || each?.change.kind === 'putBack'
+        if (settlement.applied && settlement.taskId && drewRow) {
+          settledRef.current = new Map(settledRef.current).set(
+            `${OFFLINE_ID_PREFIX}${id}`,
+            settlement.taskId,
+          )
+          setSettled(settledRef.current)
+        }
+        return true
+      },
       apply: (each) =>
         apply({
           groupId: each.groupId,
@@ -205,6 +234,15 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
   }, [account, connected, waiting, attempt, apply, setChanges, setDropped])
 
   const dropped = useMemo(() => kept.filter((each) => !each.dismissed), [kept])
+  const unseen = useMemo(() => dropped.filter((each) => !each.seen), [dropped])
+  const seeDropped = useCallback(() => {
+    if (!droppedRef.current.some((each) => !each.dismissed && !each.seen)) return
+    void setDropped(
+      droppedRef.current.map((each) =>
+        each.dismissed || each.seen ? each : { ...each, seen: true as const },
+      ),
+    )
+  }, [setDropped])
   const dismissDropped = useCallback(() => {
     const waiting = new Set(changesRef.current.map((each) => each.id))
     void setDropped(
@@ -216,8 +254,11 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
 
   const add = useCallback(
     (change: OutboxChange) => {
-      if (refusedOffline(changesRef.current, change)) throw new OfflineRefusedError()
-      if (!setChanges(withChange(changesRef.current, change)))
+      const next = renamedChange(changesRef.current, settledRef.current, change)
+      // A row whose add was refused: nothing is left to change.
+      if (!next) return
+      if (refusedOffline(changesRef.current, next)) throw new OfflineRefusedError()
+      if (!setChanges(withChange(changesRef.current, next)))
         throw new OutboxWriteError()
     },
     [setChanges],
@@ -235,16 +276,46 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
     () => ({
       account,
       connected,
+      offline,
       changes,
       dropped,
+      unseen,
       dismissDropped,
+      seeDropped,
       add,
       cancel,
+      settled,
     }),
-    [account, connected, changes, dropped, dismissDropped, add, cancel],
+    [
+      account,
+      connected,
+      offline,
+      changes,
+      dropped,
+      unseen,
+      dismissDropped,
+      seeDropped,
+      add,
+      cancel,
+      settled,
+    ],
   )
   return <OutboxContext value={value}>{children}</OutboxContext>
 }
+
+/**
+ * The refusals no grocery list has shown yet, for the notice over every other
+ * screen (APP-2128). Outside the provider: none.
+ */
+export function useDroppedElsewhere(): {
+  unseen: readonly DroppedChange[]
+  dismiss: () => void
+} {
+  const outbox = use(OutboxContext)
+  return { unseen: outbox?.unseen ?? NO_DROPS, dismiss: outbox?.dismissDropped ?? noop }
+}
+const NO_DROPS: readonly DroppedChange[] = []
+const noop = () => {}
 
 /**
  * The Current Group's side: its copy, and changes queued in it. Inside the
@@ -253,7 +324,19 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
 export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
   const outbox = use(OutboxContext)
   if (!outbox) throw new Error('GroceryOfflineProvider needs GroceryOutboxProvider')
-  const { account, connected, changes, dropped, dismissDropped, add, cancel } = outbox
+  const {
+    account,
+    connected,
+    offline,
+    changes,
+    dropped,
+    unseen,
+    dismissDropped,
+    seeDropped,
+    add,
+    cancel,
+    settled,
+  } = outbox
   const { group } = useGroup()
 
   const { copy, readFor } = useGroceryCopy(
@@ -288,20 +371,38 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
   const value = useMemo<GroceryOfflineValue>(
     () => ({
       connected,
+      offline,
       changes,
       copy: copy.current,
       dropped,
+      unseen: unseen.length,
       dismissDropped,
+      seeDropped,
       enqueue,
       cancel: takeBack,
+      settled,
     }),
     // `copy` is a ref: a new save does not re-render every list. The value is
     // read again when the connection changes, which is when it matters.
-    [connected, changes, dropped, dismissDropped, enqueue, takeBack, copy, readFor],
+    [
+      connected,
+      offline,
+      changes,
+      dropped,
+      unseen,
+      dismissDropped,
+      seeDropped,
+      enqueue,
+      takeBack,
+      settled,
+      copy,
+      readFor,
+    ],
   )
 
   return <GroceryOfflineContext value={value}>{children}</GroceryOfflineContext>
 }
+
 
 /**
  * The Current Group's copy, kept up to date while connected: every local

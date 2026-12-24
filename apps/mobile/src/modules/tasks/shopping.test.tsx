@@ -73,6 +73,20 @@ test('a repeating item checked off stays, drawn checked, until its date (APP-520
   expect([...shoppingIds(new Set(), [moved], TODAY)]).toEqual([])
 })
 
+test('a waiting add checked off is followed to the item it became (APP-2128)', () => {
+  const start = shoppingIds(new Set(), [{ id: 'offline:k1', done: false }], TODAY)
+  // Synced: its row is gone, and the item arrives already checked.
+  const settled = new Map([['offline:k1', 'brood']])
+  const later = shoppingIds(start, [{ id: 'brood', done: true }], TODAY, settled)
+  expect(shoppingRows(later, [{ id: 'brood', done: true }], TODAY)).toEqual([
+    { id: 'brood', done: true },
+  ])
+  // A checked item no shown row became stays out.
+  expect([...shoppingIds(start, [{ id: 'kaas', done: true }], TODAY, settled)]).toEqual([
+    'offline:k1',
+  ])
+})
+
 test('progress counts the checked rows of all rows shown', () => {
   expect(
     shoppingProgress([{ done: true }, { done: false }, { done: true }]),

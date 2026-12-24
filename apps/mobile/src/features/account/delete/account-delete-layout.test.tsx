@@ -118,6 +118,9 @@ vi.mock('../../grocery-offline/sync/grocery-offline-provider', () => ({
   GroceryOfflineProvider: ({ children }: { children: ReactNode }) => children,
   GroceryOutboxProvider: ({ children }: { children: ReactNode }) => children,
 }))
+vi.mock('../../grocery-offline/sync/grocery-dropped-notice', () => ({
+  GroceryDroppedNotice: () => null,
+}))
 vi.mock('../../../auth/ConvexSessionGate', () => ({
   ConvexSessionGate: ({ children }: { children: ReactNode }) => children,
 }))

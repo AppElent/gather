@@ -9,8 +9,10 @@ import {
   type OverlayRow,
   overlayRows,
   refusedOffline,
+  renamedChange,
   withChange,
   withoutChange,
+  withSettled,
 } from './grocery-outbox'
 
 let next = 0
@@ -55,6 +57,13 @@ describe('withChange', () => {
     expect(withChange([check], change({ kind: 'check', taskId: 't1' }))).toEqual([check])
   })
 
+  it('puts an item back again once its waiting copy was checked off', () => {
+    const back = change({ kind: 'putBack', taskId: 't9', listId: 'list' })
+    const bought = change({ kind: 'check', taskId: `offline:${back.id}` })
+    const again = change({ kind: 'putBack', taskId: 't9', listId: 'list' })
+    expect(withChange([back, bought], again)).toEqual([back, bought, again])
+  })
+
   it('takes the same put back twice as one change', () => {
     const back = change({ kind: 'putBack', taskId: 't9', listId: 'list' })
     const again = change({ kind: 'putBack', taskId: 't9', listId: 'list' })
@@ -78,6 +87,74 @@ describe('withoutChange', () => {
     expect(withoutChange([add], add.id)).toEqual([])
     const sent = markedSent([add], add.id)
     expect(withoutChange(sent, add.id)).toEqual(sent)
+  })
+
+  it('takes the checks of the waiting row with its add (APP-2128)', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'kaas' })
+    const other = change({ kind: 'check', taskId: 't1' })
+    const check = change({ kind: 'check', taskId: `offline:${add.id}` })
+    expect(withoutChange([add, other, check], add.id)).toEqual([other])
+  })
+})
+
+describe('withSettled (APP-2128)', () => {
+  it("puts the item an add became in place of its row's id", () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'brood' })
+    const check = change({ kind: 'check', taskId: `offline:${add.id}` })
+    const other = change({ kind: 'check', taskId: 't2' })
+    expect(withSettled([add, check, other], add.id, { applied: true, taskId: 'task-brood' })).toEqual([
+      { ...check, change: { kind: 'check', taskId: 'task-brood' } },
+      other,
+    ])
+  })
+
+  it('drops the checks of a refused add with it', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'brood' })
+    const check = change({ kind: 'check', taskId: `offline:${add.id}` })
+    const other = change({ kind: 'check', taskId: 't2' })
+    expect(withSettled([add, check, other], add.id, { applied: false })).toEqual([other])
+  })
+
+  it('keeps the checks as they are when the server names no item', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'brood' })
+    const check = change({ kind: 'check', taskId: `offline:${add.id}` })
+    expect(withSettled([add, check], add.id, { applied: true })).toEqual([check])
+  })
+
+  it('shows the check on the live row once the add is answered', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'brood' })
+    const check = change({ kind: 'check', taskId: `offline:${add.id}` })
+    // A second loss of signal after the add was taken: still checked.
+    const left = withSettled([add, check], add.id, { applied: true, taskId: 'task-brood' })
+    const live = [row('task-brood', 'brood')]
+    expect(overlayRows(live, 'list', left).map((each) => each.done)).toEqual([true])
+  })
+})
+
+describe('renamedChange (APP-2128)', () => {
+  it("names the item a settled row became, as Undo after a sync does", () => {
+    const undo = change({ kind: 'uncheck', taskId: 'offline:k1' })
+    const settled = new Map([['offline:k1', 'task-brood']])
+    expect(renamedChange([], settled, undo)).toEqual({
+      ...undo,
+      change: { kind: 'uncheck', taskId: 'task-brood' },
+    })
+  })
+
+  it('leaves a row whose add still waits as it is', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'brood' })
+    const check = change({ kind: 'check', taskId: `offline:${add.id}` })
+    expect(renamedChange([add], new Map(), check)).toBe(check)
+  })
+
+  it('takes nothing for a row whose add was refused', () => {
+    const check = change({ kind: 'check', taskId: 'offline:gone' })
+    expect(renamedChange([], new Map(), check)).toBeNull()
+  })
+
+  it('leaves other changes alone', () => {
+    const check = change({ kind: 'check', taskId: 't1' })
+    expect(renamedChange([], new Map(), check)).toBe(check)
   })
 })
 
@@ -113,6 +190,21 @@ describe('overlayRows', () => {
       order: 5,
     })
     expect(isOfflineId(result.at(-1)?._id ?? '')).toBe(true)
+  })
+
+  it('checks off a waiting add by its row id, and unchecks it again (APP-2128)', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'kaas' })
+    const rowId = `offline:${add.id}`
+    const checked = overlayRows([row('t1', 'brood')], 'list', [
+      add,
+      change({ kind: 'check', taskId: rowId }),
+    ])
+    expect(checked.at(-1)).toMatchObject({ _id: rowId, done: true })
+    const queue = withChange(
+      [add, change({ kind: 'check', taskId: rowId })],
+      change({ kind: 'uncheck', taskId: rowId }),
+    )
+    expect(queue).toEqual([add])
   })
 
   it('draws a put back with its amount and aisle, unless the name is open', () => {

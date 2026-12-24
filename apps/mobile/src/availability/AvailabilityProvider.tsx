@@ -11,6 +11,7 @@ import {
 } from 'react'
 
 import { publishableKey } from '../auth/config'
+import { backendUnreachable } from './reachability'
 import { type AvailabilityMode, resolveAvailability } from './state'
 
 export const SPLASH_TIMEOUT_MS = 4000
@@ -31,6 +32,7 @@ export function AvailabilityProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useConvexAuth()
   const connection = useConvexConnectionState()
   const [splashExpired, setSplashExpired] = useState(false)
+  const [unreachable, setUnreachable] = useState(false)
   const [retrying, setRetrying] = useState(false)
   const [retryAttempt, setRetryAttempt] = useState(0)
 
@@ -41,15 +43,27 @@ export function AvailabilityProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!waitingForStartup || startupAttempt < 0) return
 
+    let alive = true
     const timeout = setTimeout(() => setSplashExpired(true), SPLASH_TIMEOUT_MS)
-    return () => clearTimeout(timeout)
+    // Opened without signal (APP-2128): the phone knows at once that the
+    // backend cannot be reached, so the offline fallback need not wait for
+    // the timeout. With signal, start-up is unchanged. It still waits for
+    // Clerk to restore the account (below), or the gate would show before the
+    // fallback that belongs to that account.
+    void backendUnreachable(SPLASH_TIMEOUT_MS).then((down) => {
+      if (alive && down) setUnreachable(true)
+    })
+    return () => {
+      alive = false
+      clearTimeout(timeout)
+    }
   }, [startupAttempt, waitingForStartup])
 
   const mode = resolveAvailability({
     clerkLoaded: auth.isLoaded,
     clerkStatus: clerk.status,
     signedIn: auth.isSignedIn,
-    splashExpired,
+    splashExpired: splashExpired || (unreachable && auth.isLoaded),
     serviceConnected: connection.isWebSocketConnected && isAuthenticated,
     serviceEverConnected: connection.hasEverConnected,
   })
@@ -60,6 +74,7 @@ export function AvailabilityProvider({ children }: { children: ReactNode }) {
     if (retrying) return
     setRetrying(true)
     setSplashExpired(false)
+    setUnreachable(false)
     setRetryAttempt((attempt) => attempt + 1)
     // Not `load()`. The provider loaded this instance with the native options
     // (`standardBrowser: false`, the token cache, headless runtime); `load()`

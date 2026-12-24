@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Id } from '../../convex/api'
 import { useGroceryOffline } from '../../features/grocery-offline/sync/grocery-offline-context'
 import { GroceryOfflineNotice } from '../../features/grocery-offline/sync/grocery-offline-notice'
+import { isOfflineId, OFFLINE_ID_PREFIX } from '../../features/grocery-offline/sync/grocery-outbox'
 import { haptics } from '../../feedback/haptics'
 import { fmt, plural, useI18n } from '../../i18n'
 import { useHideTabBarWhile } from '../../shell/tabBarVisibility'
@@ -78,7 +79,7 @@ export function ShoppingScreen({ listId }: { listId: string }) {
   // only count once Convex has answered, as `useLingering` waits for.
   const ready = list?.sync === 'live' || list?.sync === 'synced'
   const shown = useRef<ReadonlySet<string>>(new Set())
-  if (ready) shown.current = shoppingIds(shown.current, tasks, today)
+  if (ready) shown.current = shoppingIds(shown.current, tasks, today, offline.settled)
   const rows = shoppingRows(shown.current, tasks, today)
   // A repeating item checked here moves on to its next due date and stays
   // open (APP-520); it is drawn checked, and taking the check back undoes
@@ -121,11 +122,24 @@ export function ShoppingScreen({ listId }: { listId: string }) {
   useHideTabBarWhile(focused)
   const touch = useIdleTimeout(focused, SHOPPING_IDLE_MS, leave)
 
+  // The pill's row, followed to the item a waiting add became (APP-2128).
+  const isLast = (task: Task) =>
+    last !== null && (last.id === task.id || offline.settled.get(last.id) === task.id)
+  // A waiting add the server refused is gone: its pill has nothing to undo.
+  const lastGone =
+    last !== null &&
+    isOfflineId(last.id) &&
+    !offline.settled.has(last.id) &&
+    !offline.changes.some((each) => `${OFFLINE_ID_PREFIX}${each.id}` === last.id)
+  useEffect(() => {
+    if (lastGone) setLast(null)
+  }, [lastGone])
+
   const toggle = (task: Task) => {
     touch()
     if (waiting(task)) {
       haptics.selectionChanged()
-      if (last?.id === task.id) setLast(null)
+      if (isLast(task)) setLast(null)
       uncomplete(task)
       return
     }
@@ -133,7 +147,7 @@ export function ShoppingScreen({ listId }: { listId: string }) {
       // Unchecking has no buzz of its own in `useCompleteTask`: a tick here
       // says the tap landed, the same as checking does.
       haptics.selectionChanged()
-      if (last?.id === task.id) setLast(null)
+      if (isLast(task)) setLast(null)
     } else {
       setLast(task)
     }

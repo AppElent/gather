@@ -42,6 +42,7 @@ import {
   AvailabilityProvider,
   useAvailability,
 } from '../src/availability/AvailabilityProvider'
+import { useLostFor } from '../src/availability/useLostFor'
 import { AuthUnavailable } from '../src/components/AuthUnavailable'
 import { ConnectionLostBanner } from '../src/components/ConnectionLostBanner'
 import { clearLastKnown } from '../src/convex/lastKnown'
@@ -185,6 +186,7 @@ function RootNavigator() {
   const groceries = useOfflineGroceries(mode, userId)
   const [offlineView, setOfflineView] = useState<OfflineView>('groceries')
   const holding = offline.retrying || groceries.retrying
+  const connectionLost = useLostFor(mode !== 'connection-lost')
 
   // Still behind the splash. Rendering nothing is the point.
   if (mode === 'splash' && !holding) return null
@@ -237,7 +239,8 @@ function RootNavigator() {
       <PushTapLinks />
       {/* A sign-out's push release that has not landed yet (APP-298). */}
       <PushReleaseRetry />
-      {mode === 'connection-lost' ? <ConnectionLostBanner /> : null}
+      {/* A blip of the socket shows nothing (APP-2128); writes route at once. */}
+      {connectionLost ? <ConnectionLostBanner /> : null}
     </View>
   )
 }
