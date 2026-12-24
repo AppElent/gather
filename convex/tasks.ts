@@ -892,8 +892,16 @@ export async function changeTask(
         ? null
         : checkedQuantity(args.quantity)
   const unit = onGroceryList ? args.unit : undefined
+  // A retry of a completion that already went through (its occurrence has
+  // moved on) changes nobody's turn: the first one handed it on (APP-1089).
+  const staleCompletion =
+    done === true &&
+    !task.done &&
+    willRepeat(task, args.repeat) &&
+    args.occurrence !== undefined &&
+    (args.occurrence ?? undefined) !== task.dueDate
   const assignee =
-    args.assigneeId === undefined
+    args.assigneeId === undefined || staleCompletion
       ? null
       : await assigneeChange(ctx, {
           groupId: group._id,

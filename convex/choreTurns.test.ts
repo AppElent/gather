@@ -413,3 +413,93 @@ describe('one completion, one assignment', () => {
   })
 })
 
+describe('retries and undo in a row', () => {
+  test('a retried completion of an occurrence already done changes nothing', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    await phone(t, asBob)
+    await phone(t, asCarol)
+    const asA = t.withIdentity(asAlice)
+    await asA.mutation(api.tasks.setRotation, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      rotation: [w.alice, w.bob],
+    })
+    const sent = stubExpo()
+    const write = {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      done: true,
+      assigneeId: w.carol,
+      occurrence: TODAY,
+      today: TODAY,
+    }
+    const first = await asA.mutation(api.tasks.update, write)
+    expect(await asA.mutation(api.tasks.update, write)).toBeNull()
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+
+    expect((await taskOf(t, w.bins))?.assigneeId).toBe(w.bob)
+    expect(sent).toEqual(['ExponentPushToken[Bob]'])
+    await asA.mutation(api.tasks.undoCompletion, {
+      completionId: first!.completionId,
+      groupSlug: HOUSE,
+    })
+    expect((await taskOf(t, w.bins))?.assigneeId).toBe(w.carol)
+  })
+
+  test('undoing two completions after a hand assignment keeps it', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const asA = t.withIdentity(asAlice)
+    await asA.mutation(api.tasks.setRotation, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      rotation: [w.alice, w.bob, w.carol],
+    })
+    const one = await asA.mutation(api.tasks.toggleDone, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      today: TODAY,
+    })
+    const two = await t.withIdentity(asBob).mutation(api.tasks.toggleDone, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      today: TODAY,
+    })
+    expect((await taskOf(t, w.bins))?.assigneeId).toBe(w.carol)
+    await asA.mutation(api.tasks.update, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      assigneeId: w.bob,
+    })
+    for (const done of [two, one])
+      await asA.mutation(api.tasks.undoCompletion, {
+        completionId: done!.completionId,
+        groupSlug: HOUSE,
+      })
+    expect((await taskOf(t, w.bins))?.assigneeId).toBe(w.bob)
+  })
+
+  test('someone outside the Group cannot set turns', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const outsider = { subject: 'clerk_dave', name: 'Dave', email: 'd@example.com' }
+    await t.withIdentity(outsider).mutation(api.users.ensureUser, {})
+    await expect(
+      t.withIdentity(outsider).mutation(api.tasks.setRotation, {
+        taskId: w.bins,
+        groupSlug: HOUSE,
+        rotation: [w.alice],
+      }),
+    ).rejects.toThrow()
+    await expect(
+      t.mutation(api.tasks.setRotation, {
+        taskId: w.bins,
+        groupSlug: HOUSE,
+        rotation: [w.alice],
+      }),
+    ).rejects.toThrow()
+    expect((await taskOf(t, w.bins))?.rotation).toBeUndefined()
+  })
+})
+

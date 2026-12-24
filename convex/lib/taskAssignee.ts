@@ -80,17 +80,17 @@ export async function turnChange(
 }
 
 /**
- * A chore given to someone by hand (APP-1089): the turn its last completion
- * passed is no longer the one an undo would take back, so undo leaves the
- * assignee alone from now on.
+ * A chore given to someone by hand (APP-1089): no turn a completion passed
+ * before it is one an undo may take back any more, so undo, however many
+ * times in a row, leaves the assignee alone from now on.
  */
 export async function forgetTurn(ctx: MutationCtx, taskId: Id<'tasks'>) {
-  const latest = await ctx.db
+  const completions = await ctx.db
     .query('taskCompletions')
     .withIndex('by_task', (q) => q.eq('taskId', taskId))
-    .order('desc')
-    .first()
-  if (latest?.turn) await ctx.db.patch(latest._id, { turn: undefined })
+    .collect()
+  for (const completion of completions)
+    if (completion.turn) await ctx.db.patch(completion._id, { turn: undefined })
 }
 
 /** The task fields a change of assignee writes. */
