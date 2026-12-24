@@ -603,6 +603,20 @@ describe('the panel', () => {
       ).toBeNull()
     })
 
+    test.each([
+      ['a private project', 'w-private', { shared: false, memberIds: [] }, /Only a shared Todoist project/],
+      ['people that did not load', 'w-unread', undefined, /Gather cannot do that right now/],
+    ])('shows Who off with its reason for %s (APP-875)', async (_, listId, assignable, reason) => {
+      shared(listId, {})
+      state.linked = { ...(state.linked as object), assignable }
+      renderTasks(<TaskListPage listId={listId} selectedTaskId="w1" />)
+      await waitFor(() => expect(within(panel()).getByText(reason)).toBeTruthy())
+      expect(within(panel()).getByText('Who')).toBeTruthy()
+      expect(
+        within(panel()).queryByRole('button', { name: /^Who/ }),
+      ).toBeNull()
+    })
+
     test('quick add gives a new task to a Member in the project (APP-875)', async () => {
       shared('w-add', {})
       renderTasks(<TaskListPage listId="w-add" />)

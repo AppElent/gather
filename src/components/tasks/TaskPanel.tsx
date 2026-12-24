@@ -451,24 +451,23 @@ function Fields({
           }
         />
       ) : null}
-      {local || list.assignable?.shared || chosenAssignee(task) !== null ? (
-        <FieldRow
-          icon={User}
-          label={words.who}
-          value={
-            chosenAssignee(task) === null
-              ? t.tasks.assignee.nobody
-              : (byId.get(task.assigneeId ?? '')?.name ??
-                (task.assigneeName || t.tasks.assignee.someone))
-          }
-          editor={
-            editable && canChooseAssignee(list, task)
-              ? (close) => <WhoEditor task={task} list={list} onClose={close} />
-              : undefined
-          }
-          note={whoNote}
-        />
-      ) : null}
+      {/* Always shown, as on the phone: when it is off, the note says why. */}
+      <FieldRow
+        icon={User}
+        label={words.who}
+        value={
+          chosenAssignee(task) === null
+            ? t.tasks.assignee.nobody
+            : (byId.get(task.assigneeId ?? '')?.name ??
+              (task.assigneeName || t.tasks.assignee.someone))
+        }
+        editor={
+          editable && canChooseAssignee(list, task)
+            ? (close) => <WhoEditor task={task} list={list} onClose={close} />
+            : undefined
+        }
+        note={whoNote}
+      />
       {local ? (
         <FieldRow
           icon={Bell}

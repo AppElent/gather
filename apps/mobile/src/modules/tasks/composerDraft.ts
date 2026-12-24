@@ -81,9 +81,12 @@ export interface TaskDraft {
 
 /**
  * The composed task as a linked list's provider can hold it: with its Member
- * only where the list can give tasks to Members (APP-875).
+ * only when the list can give tasks to that Member (APP-875).
  */
-export function linkedTask(task: ComposedTask, withAssignee = false): ComposedTask {
+export function linkedTask(
+  task: ComposedTask,
+  assignees: readonly { id: string }[] = [],
+): ComposedTask {
   const { title, dueDate, dueTime, labels, priority, assigneeId } = task
   return {
     title,
@@ -91,7 +94,9 @@ export function linkedTask(task: ComposedTask, withAssignee = false): ComposedTa
     ...(dueDate ? { dueDate } : {}),
     ...(dueDate && dueTime ? { dueTime } : {}),
     ...(priority ? { priority } : {}),
-    ...(withAssignee && assigneeId ? { assigneeId } : {}),
+    ...(assigneeId && assignees.some((each) => each.id === assigneeId)
+      ? { assigneeId }
+      : {}),
   }
 }
 

@@ -107,7 +107,9 @@ describe('the task a draft saves', () => {
   test('a linked list keeps its Member only where it can give tasks to Members (APP-875)', () => {
     const line = 'Bellen @Daan'
     const composed = composedTask(drafted(line), parse(line))
-    expect(linkedTask(composed, true)).toMatchObject({ assigneeId: 'daan' })
+    expect(linkedTask(composed, [{ id: 'daan' }])).toMatchObject({ assigneeId: 'daan' })
+    // Chosen on a Gather list, then switched to one whose project lacks them.
+    expect(linkedTask(composed, [{ id: 'sanne' }]).assigneeId).toBeUndefined()
     expect(linkedTask(composed).assigneeId).toBeUndefined()
   })
 

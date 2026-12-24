@@ -676,21 +676,21 @@ export const matchableMembers = internalQuery({
 export const PEOPLE_WAIT_MS = 5_000
 
 /**
- * A linked list's people, and which Members they are. With `waitMs`, asking
- * the provider is given up after that long, and the call throws.
+ * A linked list's people, and which Members they are. Asking the provider is
+ * given up after `waitMs`, and the call throws: neither a list nor a write
+ * waits on its people for longer.
  */
 async function peopleOf(
   ctx: ActionCtx,
   args: { listId: Id<'taskLists'>; groupSlug: string },
   conn: Doc<'integrationConnections'>,
   config: SourceConfig,
-  waitMs?: number,
+  waitMs: number,
 ): Promise<MatchedPeople | null> {
   const adapter = getAdapter(conn.provider)
   if (!adapter.fetchPeople) return null
   const controller = new AbortController()
-  const timer =
-    waitMs === undefined ? undefined : setTimeout(() => controller.abort(), waitMs)
+  const timer = setTimeout(() => controller.abort(), waitMs)
   let source: SourcePeople
   try {
     source = await adapter.fetchPeople(
@@ -700,6 +700,8 @@ async function peopleOf(
     )
   } finally {
     clearTimeout(timer)
+    // A sibling request still out when another failed is not waited for.
+    controller.abort()
   }
   const members = await ctx.runQuery(internal.taskLists.matchableMembers, {
     listId: args.listId,
@@ -950,7 +952,8 @@ export const writeTask = action({
       if (assigneeId !== undefined) {
         responsibleId = null
         if (assigneeId !== null) {
-          people = await peopleOf(ctx, args, conn, config)
+          // Unknown in time is refused before anything is sent.
+          people = await peopleOf(ctx, args, conn, config, PEOPLE_WAIT_MS)
           responsibleId = [...(people?.matched ?? [])].find(
             ([, memberId]) => memberId === assigneeId,
           )?.[0]
@@ -974,7 +977,7 @@ export const writeTask = action({
         !people
       ) {
         try {
-          people = await peopleOf(ctx, args, conn, config)
+          people = await peopleOf(ctx, args, conn, config, PEOPLE_WAIT_MS)
         } catch {
           // The write landed, so what fails from here only asks for a refresh.
           outcome.refresh = true

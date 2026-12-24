@@ -70,10 +70,12 @@ export function QuickAdd({
       dismissed,
     },
     scope.kinds,
+    scope.assignees,
   )
   // The page's own person ("Mine") goes along where the list can hold them.
   const presetAssignee =
-    !linked || scope.members.some((each) => each.id === preset.assigneeId)
+    !scope.assignees ||
+    scope.assignees.some((each) => each.id === preset.assigneeId)
       ? preset.assigneeId
       : undefined
 

@@ -17,6 +17,7 @@ describe('quickAddScope (APP-875)', () => {
     expect(quickAddScope({ provider: 'local', writable: true }, people)).toEqual({
       kinds: undefined,
       members: people,
+      assignees: undefined,
     })
     expect(quickAddScope(undefined, people).members).toBe(people)
   })
@@ -24,9 +25,9 @@ describe('quickAddScope (APP-875)', () => {
   it('reads @Member on a linked list only for whom its provider can give it to', () => {
     const scope = quickAddScope(todoist(['u2']), people)
     expect(scope.kinds).toContain('member')
-    expect(scope.members).toEqual([{ id: 'u2', name: 'Sanne' }])
+    expect(scope.assignees).toEqual([{ id: 'u2', name: 'Sanne' }])
     const read = (line: string) =>
-      parseOnly(line, { ...context, members: scope.members }, scope.kinds)
+      parseOnly(line, { ...context, members: scope.members }, scope.kinds, scope.assignees)
     expect(read('Call plumber @Sanne')).toMatchObject({
       title: 'Call plumber',
       assigneeId: 'u2',
@@ -40,7 +41,24 @@ describe('quickAddScope (APP-875)', () => {
       const scope = quickAddScope(list, people)
       expect(scope.kinds).not.toContain('member')
       expect(scope.members).toEqual([])
+      expect(scope.assignees).toEqual([])
     }
     expect(quickAddScope({ provider: 'notion', writable: true }, people).members).toEqual([])
+  })
+
+  it('never reads a name as another Member who shares the first name', () => {
+    const sams = [
+      { id: 'lee', name: 'Sam Lee' },
+      { id: 'jones', name: 'Sam Jones' },
+    ]
+    // Only Sam Jones is in the project.
+    const scope = quickAddScope(todoist(['jones']), sams)
+    const read = (line: string) =>
+      parseOnly(line, { ...context, members: scope.members }, scope.kinds, scope.assignees)
+    expect(read('Call @Sam Lee')).toMatchObject({ title: 'Call @Sam Lee' })
+    expect(read('Call @Sam Lee').assigneeId).toBeUndefined()
+    expect(read('Call @Sam Jones')).toMatchObject({ title: 'Call', assigneeId: 'jones' })
+    // "@Sam" alone is either of them, so neither.
+    expect(read('Call @Sam').assigneeId).toBeUndefined()
   })
 })

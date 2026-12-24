@@ -794,7 +794,7 @@ describe('who a linked task is given to (APP-405)', () => {
     ])
   })
 
-  test('a new task is not made for someone the project does not have (APP-875)', async () => {
+  test('a new task is not made for a project person who is no Member here (APP-875)', async () => {
     const seeded = await seed()
     const sent = sharedProject({ uid: null })
     expect(
@@ -804,6 +804,32 @@ describe('who a linked task is given to (APP-405)', () => {
         write: { ...create, assigneeId: seeded.carlaId },
       }),
     ).toEqual({ status: 'error', reason: 'not-assignable' })
+    expect(sent).toEqual([])
+  })
+
+  test('a new task is not made for a Member the project does not have (APP-875)', async () => {
+    const seeded = await seed()
+    const danaId = await seeded.t.run(async (ctx) => {
+      const id = await ctx.db.insert('users', {
+        clerkId: 'user_dana',
+        name: 'Dana',
+        email: 'dana@home.example',
+      })
+      await seedMember(ctx, seeded.home, id, 'member')
+      return id
+    })
+    const sent = sharedProject({ uid: null })
+    expect(
+      await seeded.t.withIdentity(alice).action(api.taskLists.writeTask, {
+        listId: seeded.todoist.listId,
+        groupSlug: HOME,
+        write: { ...create, assigneeId: danaId },
+      }),
+    ).toEqual({ status: 'error', reason: 'not-assignable' })
+    expect(await give(seeded, danaId)).toEqual({
+      status: 'error',
+      reason: 'not-assignable',
+    })
     expect(sent).toEqual([])
   })
 

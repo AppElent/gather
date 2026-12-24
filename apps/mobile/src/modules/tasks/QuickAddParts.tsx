@@ -52,7 +52,7 @@ export function useQuickAddLine(
   const provider = list?.provider
   const writable = list?.writable
   const assignable = list?.assignable
-  const { kinds, members: people } = useMemo(
+  const { kinds, members: people, assignees } = useMemo(
     () =>
       quickAddScope(
         provider === undefined
@@ -75,9 +75,14 @@ export function useQuickAddLine(
   const parsed = useMemo(
     (): QuickAdd =>
       recognise
-        ? parseOnly(line, { today, clockDay, now, members: people, dismissed }, kinds)
+        ? parseOnly(
+            line,
+            { today, clockDay, now, members: people, dismissed },
+            kinds,
+            assignees,
+          )
         : { title: line.trim(), parts: [], labels: [] },
-    [recognise, line, today, clockDay, now, people, dismissed, kinds],
+    [recognise, line, today, clockDay, now, people, dismissed, kinds, assignees],
   )
   return {
     line,

@@ -26,31 +26,54 @@ export const LINKED_KINDS: readonly QuickAddKind[] = ['date', 'label']
 const LINKED_KINDS_WITH_WHO: readonly QuickAddKind[] = [...LINKED_KINDS, 'member']
 
 /**
- * What a line typed for `list` reads, and which Members `@name` can be: all
- * of them on a Gather list; on a linked list, the Members its provider can
- * give a task to, and only while it can (APP-875).
+ * What a line typed for `list` reads: `kinds` and `members` for the parse, and
+ * `assignees` for whom a task on it can be given to (absent: anyone). On a
+ * linked list, those are the Members its provider can give a task to, and
+ * only while it can (APP-875).
  */
 export function quickAddScope<T extends { id: string }>(
   list: Parameters<typeof assigneeUnavailable>[0] | undefined,
   people: readonly T[],
-): { kinds: readonly QuickAddKind[] | undefined; members: readonly T[] } {
-  if (!list || list.provider === 'local') return { kinds: undefined, members: people }
-  if (assigneeUnavailable(list) !== null) return { kinds: LINKED_KINDS, members: [] }
-  return { kinds: LINKED_KINDS_WITH_WHO, members: assignablePeople(list, people) }
+): {
+  kinds: readonly QuickAddKind[] | undefined
+  members: readonly T[]
+  assignees: readonly T[] | undefined
+} {
+  if (!list || list.provider === 'local') {
+    return { kinds: undefined, members: people, assignees: undefined }
+  }
+  if (assigneeUnavailable(list) !== null) {
+    return { kinds: LINKED_KINDS, members: [], assignees: [] }
+  }
+  return {
+    kinds: LINKED_KINDS_WITH_WHO,
+    members: people,
+    assignees: assignablePeople(list, people),
+  }
 }
 
-/** A line read for only these details: the rest of it stays the title. */
+/**
+ * A line read for only these details: the rest of it stays the title. With
+ * `assignees`, an @Member who is not one of them is not read either: the
+ * name is matched against every Member first, so "@Sam Lee" never becomes
+ * another Sam who is (APP-875).
+ */
 export function parseOnly(
   line: string,
   context: QuickAddContext,
   kinds: readonly QuickAddKind[] | undefined,
+  assignees?: readonly { id: string }[],
 ): QuickAdd {
   let dismissed = context.dismissed ?? []
   for (;;) {
     const parsed = parseQuickAdd(line, { ...context, dismissed })
-    const left = kinds
-      ? parsed.parts.filter((part) => !kinds.includes(part.kind))
-      : []
+    const left = parsed.parts.filter(
+      (part) =>
+        (kinds !== undefined && !kinds.includes(part.kind)) ||
+        (assignees !== undefined &&
+          part.kind === 'member' &&
+          !assignees.some((each) => each.id === part.memberId)),
+    )
     if (left.length === 0) return parsed
     dismissed = [...dismissed, ...left.map((part) => part.key)]
   }

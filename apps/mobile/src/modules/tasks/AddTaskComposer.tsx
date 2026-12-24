@@ -352,7 +352,8 @@ function TaskComposerCard({
   }, [partKeys])
 
   const composed = composedTask(draft, parsed)
-  const task = linked ? linkedTask(composed, givesTo) : composed
+  // A Member chosen on another list stays only if this one can have them.
+  const task = linked ? linkedTask(composed, scope.assignees) : composed
   const canSave = Boolean(task.title && target)
   const anchor = task.dueDate ?? today
   const repeatRule = task.repeat
@@ -597,7 +598,7 @@ function TaskComposerCard({
   ]
 
   const whoMenu: MenuAction[] = [
-    ...scope.members.map((person) => ({
+    ...(scope.assignees ?? people).map((person) => ({
       id: `who:${person.id}`,
       title: person.name,
       state: task.assigneeId === person.id ? ('on' as const) : ('off' as const),
