@@ -177,6 +177,12 @@ describe('mealPreferences.update', () => {
   test('refuses a non-member before writing', async () => {
     const { t, home } = await seed()
     await expect(
+      t.withIdentity(carol).mutation(api.mealPreferences.update, {
+        groupSlug: 'home',
+        patch: { weeklyBudgetCents: 5000 },
+      }),
+    ).rejects.toThrow('Not a member of that group')
+    await expect(
       t.withIdentity(carol).mutation(api.mealPreferences.setDiet, {
         groupSlug: 'home',
         diet: 'vegan',

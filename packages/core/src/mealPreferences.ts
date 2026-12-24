@@ -454,9 +454,10 @@ const membersOf = <U extends string>(current: ResolvedMealPreferences<U>) =>
   current.memberDefaults.map(({ userId }) => ({ userId }))
 
 /**
- * What `mealPreferences.update` will answer once `patch` is through, for an
- * optimistic update. A patch the server would refuse changes nothing, so the
- * screen never shows a value that is about to bounce.
+ * What the server will answer once `patch` is through, for an optimistic
+ * update: a `mealPreferences.update` of the single values, or the patch
+ * `listChangePatch` resolves one per-item change to. A patch the server would
+ * refuse changes nothing, so the screen never shows a value about to bounce.
  */
 export function applyMealPreferencesPatch<U extends string>(
   current: ResolvedMealPreferences<U>,
