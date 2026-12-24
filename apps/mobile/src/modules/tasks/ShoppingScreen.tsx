@@ -78,7 +78,7 @@ export function ShoppingScreen({ listId }: { listId: string }) {
   // only count once Convex has answered, as `useLingering` waits for.
   const ready = list?.sync === 'live' || list?.sync === 'synced'
   const shown = useRef<ReadonlySet<string>>(new Set())
-  if (ready) shown.current = shoppingIds(shown.current, tasks, today)
+  if (ready) shown.current = shoppingIds(shown.current, tasks, today, offline.settled)
   const rows = shoppingRows(shown.current, tasks, today)
   // A repeating item checked here moves on to its next due date and stays
   // open (APP-520); it is drawn checked, and taking the check back undoes

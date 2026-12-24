@@ -142,23 +142,51 @@ export function withoutChange(changes: readonly OutboxChange[], id: string) {
 }
 
 /**
+ * What the server answered for a change: applied, with the item it applied
+ * to (an older server names none), or not applied.
+ */
+export type Settlement = { applied: true; taskId?: string } | { applied: false }
+
+/**
  * The queue once the server answered for change `id` (APP-2128). The checks
  * and unchecks of the row it drew, `offline:<id>`, then name the item it
- * became, `taskId`, so they find it on the live list and the server never
- * guesses; with no `taskId` (it was refused) they go with it.
+ * became, so they find it on the live list and the server never guesses.
+ * Refused, they go with it: their row is gone. Applied with no item named,
+ * they stay as they are, and the server's answer to them is reported.
  */
 export function withSettled(
   changes: readonly OutboxChange[],
   id: string,
-  taskId?: string,
+  settlement: Settlement,
 ): OutboxChange[] {
   const row = `${OFFLINE_ID_PREFIX}${id}`
   return changes.flatMap((each) => {
     if (each.id === id) return []
     if (!('taskId' in each.change) || each.change.taskId !== row) return [each]
-    if (!taskId) return []
-    return [{ ...each, change: { ...each.change, taskId } }]
+    if (!settlement.applied) return []
+    if (!settlement.taskId) return [each]
+    return [{ ...each, change: { ...each.change, taskId: settlement.taskId } }]
   })
+}
+
+/**
+ * `next` as the queue takes it: a check or uncheck of a row whose add was
+ * answered names the item it became (`settled`, row id to task id), as Undo
+ * of a waiting add checked off before it synced does. Null for a row whose
+ * add was refused: there is nothing left to change.
+ */
+export function renamedChange(
+  changes: readonly OutboxChange[],
+  settled: ReadonlyMap<string, string>,
+  next: OutboxChange,
+): OutboxChange | null {
+  const { change } = next
+  if (change.kind !== 'check' && change.kind !== 'uncheck') return next
+  if (!isOfflineId(change.taskId)) return next
+  const id = change.taskId.slice(OFFLINE_ID_PREFIX.length)
+  if (changes.some((each) => each.id === id)) return next
+  const taskId = settled.get(change.taskId)
+  return taskId ? { ...next, change: { ...change, taskId } } : null
 }
 
 /** The queue with `id` marked as sent. */

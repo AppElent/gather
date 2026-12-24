@@ -7,8 +7,10 @@
  * reconnect does not flash it (APP-2128).
  */
 import { useIsFocused } from 'expo-router'
-import { type ComponentRef, useEffect, useRef } from 'react'
+import { HeaderHeightContext } from 'expo-router/react-navigation'
+import { type ComponentRef, type Ref, use, useEffect, useRef } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useGroup } from '../../../group/GroupProvider'
 import { fmt, type Messages, plural, useI18n } from '../../../i18n'
 import { UI_ICONS } from '../../../theme/icons'
@@ -43,11 +45,14 @@ export function GroceryOfflineNoticeView({
   waiting,
   dropped,
   onDismiss,
+  droppedRef,
 }: {
   offline: boolean
   waiting: number
   dropped: readonly DroppedChange[]
   onDismiss: () => void
+  /** The refusal notice, which a list measures to know it was seen. */
+  droppedRef?: Ref<ComponentRef<typeof View>>
 }) {
   const tokens = useTokens('kitchen')
   const { t, locale } = useI18n()
@@ -74,6 +79,8 @@ export function GroceryOfflineNoticeView({
       ) : null}
       {dropped.length > 0 ? (
         <View
+          ref={droppedRef}
+          collapsable={false}
           testID="grocery-offline-dropped"
           accessibilityRole="alert"
           style={[styles.notice, { backgroundColor: tokens.surface2 }]}
@@ -101,39 +108,46 @@ export const SEEN_LOOK_MS = 500
 
 /**
  * The notice for the running app: the provider's state, this Group's count.
- * Refusals count as seen once the notice is on screen on a focused list, so
- * the notice over other screens (`GroceryDroppedNotice`) leaves them to it
- * (APP-2128). Both lists scroll it away: focus alone is not seeing it.
+ * Refusals count as seen once their notice shows on a focused list, below
+ * its header, so the notice over other screens (`GroceryDroppedNotice`)
+ * leaves them to it (APP-2128). Both lists scroll it away: focus alone is
+ * not seeing it.
  */
 export function GroceryOfflineNotice() {
   const offline = useGroceryOffline()
   const { group } = useGroup()
   const focused = useIsFocused()
   const { height } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
+  const header = use(HeaderHeightContext) ?? 0
   const ref = useRef<ComponentRef<typeof View>>(null)
   const { unseen, seeDropped } = offline
   useEffect(() => {
     if (!focused || unseen === 0) return
+    let alive = true
+    const top = Math.max(insets.top, header)
+    const bottom = height - insets.bottom
     const look = () =>
       ref.current?.measureInWindow((_x, y, _width, h) => {
-        if (onScreen(y, h, height)) seeDropped()
+        // An answer after the screen left, or newer refusals came: not seen.
+        if (alive && onScreen(y, h, top, bottom)) seeDropped()
       })
     look()
     // No scroll event reaches here: look again while it is unseen.
     const timer = setInterval(look, SEEN_LOOK_MS)
-    return () => clearInterval(timer)
-  }, [focused, unseen, height, seeDropped])
-  // No empty box: the lists space their rows with a gap.
-  if (!offline.offline && offline.dropped.length === 0) return null
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [focused, unseen, height, insets.top, insets.bottom, header, seeDropped])
   return (
-    <View ref={ref} collapsable={false}>
-      <GroceryOfflineNoticeView
-        offline={offline.offline}
-        waiting={changesOf(offline.changes, group._id).length}
-        dropped={offline.dropped}
-        onDismiss={offline.dismissDropped}
-      />
-    </View>
+    <GroceryOfflineNoticeView
+      offline={offline.offline}
+      waiting={changesOf(offline.changes, group._id).length}
+      dropped={offline.dropped}
+      onDismiss={offline.dismissDropped}
+      droppedRef={ref}
+    />
   )
 }
 

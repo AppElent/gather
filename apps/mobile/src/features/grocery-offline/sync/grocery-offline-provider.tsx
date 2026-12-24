@@ -59,6 +59,7 @@ import {
   OFFLINE_ID_PREFIX,
   type OutboxChange,
   refusedOffline,
+  renamedChange,
   withChange,
   withoutChange,
   withSettled,
@@ -95,6 +96,8 @@ type Outbox = {
   add: (change: OutboxChange) => void
   /** Takes back a change not yet sent; false when it was sent already. */
   cancel: (id: string) => boolean
+  /** Rows of adds and put backs the server answered, by row id: the item each became. */
+  settled: ReadonlyMap<string, string>
 }
 
 const OutboxContext = createContext<Outbox | null>(null)
@@ -168,6 +171,9 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
     if (account && groups) forgetCopiesOutside(account, groups.map((each) => each._id))
   }, [account, groups])
 
+  // This session's answered rows (`Outbox.settled`); a restart redraws them.
+  const settledRef = useRef<ReadonlyMap<string, string>>(new Map())
+  const [settled, setSettled] = useState<ReadonlyMap<string, string>>(settledRef.current)
   const apply = useMutation(api.groceryChanges.apply)
   const running = useRef(false)
   const [attempt, setAttempt] = useState(0)
@@ -182,7 +188,20 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
       alive: () => alive,
       read: () => changesRef.current,
       sending: (id) => setChanges(markedSent(changesRef.current, id)),
-      remove: (id, taskId) => setChanges(withSettled(changesRef.current, id, taskId)),
+      remove: (id, settlement) => {
+        const each = changesRef.current.find((change) => change.id === id)
+        if (!setChanges(withSettled(changesRef.current, id, settlement))) return false
+        // What a waiting row became, for an Undo or a trip still naming it.
+        const drewRow = each?.change.kind === 'add' || each?.change.kind === 'putBack'
+        if (settlement.applied && settlement.taskId && drewRow) {
+          settledRef.current = new Map(settledRef.current).set(
+            `${OFFLINE_ID_PREFIX}${id}`,
+            settlement.taskId,
+          )
+          setSettled(settledRef.current)
+        }
+        return true
+      },
       apply: (each) =>
         apply({
           groupId: each.groupId,
@@ -235,8 +254,11 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
 
   const add = useCallback(
     (change: OutboxChange) => {
-      if (refusedOffline(changesRef.current, change)) throw new OfflineRefusedError()
-      if (!setChanges(withChange(changesRef.current, change)))
+      const next = renamedChange(changesRef.current, settledRef.current, change)
+      // A row whose add was refused: nothing is left to change.
+      if (!next) return
+      if (refusedOffline(changesRef.current, next)) throw new OfflineRefusedError()
+      if (!setChanges(withChange(changesRef.current, next)))
         throw new OutboxWriteError()
     },
     [setChanges],
@@ -262,6 +284,7 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
       seeDropped,
       add,
       cancel,
+      settled,
     }),
     [
       account,
@@ -274,6 +297,7 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
       seeDropped,
       add,
       cancel,
+      settled,
     ],
   )
   return <OutboxContext value={value}>{children}</OutboxContext>
@@ -311,6 +335,7 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
     seeDropped,
     add,
     cancel,
+    settled,
   } = outbox
   const { group } = useGroup()
 
@@ -355,6 +380,7 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
       seeDropped,
       enqueue,
       cancel: takeBack,
+      settled,
     }),
     // `copy` is a ref: a new save does not re-render every list. The value is
     // read again when the connection changes, which is when it matters.
@@ -368,6 +394,7 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
       seeDropped,
       enqueue,
       takeBack,
+      settled,
       copy,
       readFor,
     ],

@@ -16,6 +16,8 @@ const state = vi.hoisted(() => ({
   answers: [] as unknown[],
   sent: [] as { changeId: string; change: unknown }[],
   key: 0,
+  /** A write the phone cannot keep, by its key and value. */
+  failWrite: undefined as undefined | ((key: string, value: string) => boolean),
   // One function, as Convex's `useMutation` keeps it across renders.
   apply: async (args: { changeId: string; change: unknown }) => {
     state.sent.push({ changeId: args.changeId, change: args.change })
@@ -60,7 +62,10 @@ function fakeStore() {
   const map = new Map<string, string>()
   return {
     getItemSync: (key: string) => map.get(key) ?? null,
-    setItemSync: (key: string, value: string) => void map.set(key, value),
+    setItemSync: (key: string, value: string) => {
+      if (state.failWrite?.(key, value)) throw new Error('disk full')
+      map.set(key, value)
+    },
     removeItemSync: (key: string) => void map.delete(key),
     getAllKeysSync: () => [...map.keys()],
   }
@@ -102,6 +107,7 @@ beforeEach(() => {
   state.answers = []
   state.sent = []
   state.key = 0
+  state.failWrite = undefined
 })
 
 afterEach(() => {
@@ -162,6 +168,95 @@ test('a waiting add checked off is sent after it, and Undo of the add takes both
   })
   expect(h.seen.current.offline.changes).toEqual([])
   expect(readOutbox('user_a')).toEqual([])
+})
+
+/** An add of brood and its check, queued without signal: the row's id. */
+function queueAddAndCheck(h: ReturnType<typeof harness>) {
+  let row = ''
+  act(() => {
+    row = h.seen.current.offline.enqueue({
+      listId: 'l1',
+      title: 'brood',
+      change: { kind: 'add', listId: 'l1', text: 'brood' },
+    })
+  })
+  act(() => {
+    h.seen.current.offline.enqueue({
+      listId: 'l1',
+      title: 'brood',
+      change: { kind: 'check', taskId: row },
+    })
+  })
+  return row
+}
+
+test('once its add is answered, the check is sent for the item it became (APP-2128)', async () => {
+  const h = harness()
+  await settle()
+  const row = queueAddAndCheck(h)
+  state.answers = [
+    { ok: true, taskId: 'task-brood' },
+    { ok: true, taskId: 'task-brood' },
+  ]
+  connect(h, true)
+  await until(() => h.seen.current.offline.changes.length === 0)
+  expect(state.sent).toEqual([
+    { changeId: 'k1', change: { kind: 'add', listId: 'l1', text: 'brood' } },
+    { changeId: 'k2', change: { kind: 'check', taskId: 'task-brood' } },
+  ])
+  expect(h.seen.current.offline.settled.get(row)).toBe('task-brood')
+
+  // Undo in Shopping after the sync still names the row: it reaches the item.
+  connect(h, false)
+  act(() => {
+    h.seen.current.offline.enqueue({
+      listId: 'l1',
+      title: 'brood',
+      change: { kind: 'uncheck', taskId: row },
+    })
+  })
+  expect(readOutbox('user_a').map((each) => each.change)).toEqual([
+    { kind: 'uncheck', taskId: 'task-brood' },
+  ])
+})
+
+test('a refused add takes its check with it, and only the add is reported', async () => {
+  const h = harness()
+  await settle()
+  const row = queueAddAndCheck(h)
+  state.answers = [{ ok: false, dropped: 'key-reused' }]
+  connect(h, true)
+  await until(() => h.seen.current.offline.changes.length === 0)
+  expect(state.sent.map((each) => each.changeId)).toEqual(['k1'])
+  expect(h.seen.current.offline.dropped.map((each) => each.id)).toEqual(['k1'])
+  // Its row is gone: a later tap on it queues nothing.
+  connect(h, false)
+  act(() => {
+    h.seen.current.offline.enqueue({
+      listId: 'l1',
+      title: 'brood',
+      change: { kind: 'uncheck', taskId: row },
+    })
+  })
+  expect(readOutbox('user_a')).toEqual([])
+})
+
+test('an answered add whose removal is not kept stays first, its check unchanged', async () => {
+  const h = harness()
+  await settle()
+  queueAddAndCheck(h)
+  // Every write that would take k1 off the queue fails.
+  state.failWrite = (_key, value) => value.includes('"k2"') && !value.includes('"k1"')
+  state.answers = [{ ok: true, taskId: 'task-brood' }]
+  connect(h, true)
+  await until(() => state.sent.length === 1)
+  // The run stopped, to try again later (`RETRY_MS`), not now.
+  await settle(50)
+  expect(state.sent.map((each) => each.changeId)).toEqual(['k1'])
+  expect(readOutbox('user_a').map((each) => each.change)).toEqual([
+    { kind: 'add', listId: 'l1', text: 'brood' },
+    { kind: 'check', taskId: 'offline:k1' },
+  ])
 })
 
 test('a refusal is reported over other screens until a grocery list has shown it', async () => {

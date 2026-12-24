@@ -86,15 +86,17 @@ describe('replay', () => {
   test('a check applies once per change id, and is a check, not a toggle', async () => {
     const s = await seed()
     const check = { kind: 'check' as const, taskId: s.melk }
-    expect(await s.apply('c1', check)).toMatchObject({ ok: true })
+    const applied = { ok: true, taskId: s.melk }
+    expect(await s.apply('c1', check)).toEqual(applied)
     expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(true)
     // Sent again after a lost answer: still checked, not toggled back.
-    expect(await s.apply('c1', check)).toMatchObject({ ok: true })
+    expect(await s.apply('c1', check)).toEqual(applied)
     // Another phone checked it too: a second check leaves it checked.
-    expect(await s.apply('c2', check)).toMatchObject({ ok: true })
+    expect(await s.apply('c2', check)).toEqual(applied)
     expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(true)
-    expect(await s.apply('u1', { kind: 'uncheck', taskId: s.melk })).toMatchObject({
+    expect(await s.apply('u1', { kind: 'uncheck', taskId: s.melk })).toEqual({
       ok: true,
+      taskId: s.melk,
     })
     expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(false)
   })
@@ -102,8 +104,8 @@ describe('replay', () => {
   test('an add gets its amount and aisle, once', async () => {
     const s = await seed()
     const add = { kind: 'add' as const, listId: s.groceries, text: '2 pakken melk' }
-    expect(await s.apply('a1', add)).toMatchObject({ ok: true })
-    expect(await s.apply('a1', add)).toMatchObject({ ok: true })
+    const first = await s.apply('a1', add)
+    expect(await s.apply('a1', add)).toEqual(first)
     const rows = await s.t.run((ctx) =>
       ctx.db
         .query('tasks')
@@ -112,6 +114,7 @@ describe('replay', () => {
     )
     const added = rows.filter((row) => row._id !== s.melk && row._id !== s.kaas)
     expect(added).toHaveLength(1)
+    expect(first).toEqual({ ok: true, taskId: added[0]!._id })
     expect(added[0]).toMatchObject({ title: 'melk', quantity: 2, unit: 'pak' })
     expect(added[0]!.category).toBeDefined()
   })
@@ -119,8 +122,9 @@ describe('replay', () => {
   test('a put back adds an open copy once, on another grocery list too', async () => {
     const s = await seed()
     const back = { kind: 'putBack' as const, taskId: s.kaas, listId: s.market }
-    expect(await s.apply('p1', back)).toMatchObject({ ok: true })
-    expect(await s.apply('p2', back)).toMatchObject({ ok: true })
+    const first = await s.apply('p1', back)
+    // Put back twice: the open copy is the one already there.
+    expect(await s.apply('p2', back)).toEqual(first)
     const open = await s.t.run((ctx) =>
       ctx.db
         .query('tasks')
@@ -130,6 +134,7 @@ describe('replay', () => {
         .collect(),
     )
     expect(open.map((row) => row.title)).toEqual(['kaas'])
+    expect(first).toEqual({ ok: true, taskId: open[0]!._id })
     // The checked one stays in the history.
     expect((await s.t.run((ctx) => ctx.db.get(s.kaas)))!.done).toBe(true)
   })
@@ -139,7 +144,7 @@ describe('replay', () => {
     const check = { kind: 'check' as const, taskId: s.melk }
     await s.apply('c1', check)
     await s.t.run((ctx) => ctx.db.delete(s.melk))
-    expect(await s.apply('c1', check)).toMatchObject({ ok: true })
+    expect(await s.apply('c1', check)).toEqual({ ok: true, taskId: s.melk })
   })
 
   test('a change id used for another item is refused', async () => {
@@ -156,7 +161,8 @@ describe('a replay compares what it records (APP-2128)', () => {
   test('an add sent again with other text under the same id is refused', async () => {
     const s = await seed()
     const add = { kind: 'add' as const, listId: s.groceries, text: 'brood' }
-    expect(await s.apply('a1', add)).toMatchObject({ ok: true })
+    const first = await s.apply('a1', add)
+    expect(first).toEqual({ ok: true, taskId: expect.any(String) })
     expect(await s.apply('a1', { ...add, text: 'boter' })).toEqual({
       ok: false,
       dropped: 'key-reused',
@@ -174,15 +180,16 @@ describe('a replay compares what it records (APP-2128)', () => {
       ).length,
     )
     expect(titles).toBe(0)
-    // The change it recorded still answers as applied.
-    expect(await s.apply('a1', add)).toMatchObject({ ok: true })
+    // The change it recorded still answers as applied, with its item.
+    expect(await s.apply('a1', add)).toEqual(first)
   })
 
   test('a put back sent again for another item or list is refused', async () => {
     const s = await seed()
     const back = { kind: 'putBack' as const, taskId: s.kaas, listId: s.groceries }
-    expect(await s.apply('p1', back)).toMatchObject({ ok: true })
-    expect(await s.apply('p1', back)).toMatchObject({ ok: true })
+    const first = await s.apply('p1', back)
+    expect(first).toEqual({ ok: true, taskId: expect.any(String) })
+    expect(await s.apply('p1', back)).toEqual(first)
     expect(await s.apply('p1', { ...back, listId: s.market })).toEqual({
       ok: false,
       dropped: 'key-reused',
@@ -206,7 +213,7 @@ describe('a replay compares what it records (APP-2128)', () => {
     const add = { kind: 'add' as const, listId: s.groceries, text: 'brood' }
     await s.apply('a1', add)
     // Alice's receipt is hers: Bob's own id applies.
-    expect(await bobApplies(s.home, add)).toMatchObject({ ok: true })
+    expect(await bobApplies(s.home, add)).toEqual({ ok: true, taskId: expect.any(String) })
     // Bob, a Member of both, sends that id again for the other Group.
     expect(
       await bobApplies(s.shed, { kind: 'add', listId: s.shedGroceries, text: 'brood' }),
@@ -218,10 +225,10 @@ describe('a replay compares what it records (APP-2128)', () => {
     const add = { kind: 'add' as const, listId: s.groceries, text: 'brood' }
     const back = { kind: 'putBack' as const, taskId: s.kaas, listId: s.groceries }
     const check = { kind: 'check' as const, taskId: s.melk }
-    expect(await s.apply('a1', add)).toMatchObject({ ok: true })
+    expect(await s.apply('a1', add)).toEqual({ ok: true, taskId: expect.any(String) })
     expect(await s.apply('a1', back)).toEqual({ ok: false, dropped: 'key-reused' })
     expect(await s.apply('a1', check)).toEqual({ ok: false, dropped: 'key-reused' })
-    expect(await s.apply('p1', back)).toMatchObject({ ok: true })
+    expect(await s.apply('p1', back)).toEqual({ ok: true, taskId: expect.any(String) })
     expect(await s.apply('p1', add)).toEqual({ ok: false, dropped: 'key-reused' })
     // Neither refused change happened.
     expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(false)
@@ -259,11 +266,19 @@ describe('a waiting add checked off offline (APP-2128)', () => {
     expect(first).toEqual({ ok: true, taskId: brood!._id })
     // The answer was lost: the receipt answers with the same item.
     expect(await s.apply('a1', add)).toEqual({ ok: true, taskId: brood!._id })
-    // The phone sends its check with that id in place of the row's.
-    expect(await s.apply('c1', { kind: 'check', taskId: brood!._id })).toMatchObject({
-      ok: true,
-    })
+    // The phone sends its check with that id in place of the row's, and
+    // sends it again after a lost answer: still checked.
+    const check = { kind: 'check' as const, taskId: brood!._id }
+    expect(await s.apply('c1', check)).toEqual({ ok: true, taskId: brood!._id })
     expect((await s.t.run((ctx) => ctx.db.get(brood!._id)))!.done).toBe(true)
+    expect(await s.apply('c1', check)).toEqual({ ok: true, taskId: brood!._id })
+    expect((await s.t.run((ctx) => ctx.db.get(brood!._id)))!.done).toBe(true)
+    // Undo after it synced: an uncheck of the same item.
+    expect(await s.apply('u1', { kind: 'uncheck', taskId: brood!._id })).toEqual({
+      ok: true,
+      taskId: brood!._id,
+    })
+    expect((await s.t.run((ctx) => ctx.db.get(brood!._id)))!.done).toBe(false)
   })
 
   test('a put back answers with the open copy', async () => {
@@ -276,6 +291,18 @@ describe('a waiting add checked off offline (APP-2128)', () => {
     const copies = await titled(s, 'kaas')
     const copy = copies.find((row) => row.listId === s.market)
     expect(answer).toEqual({ ok: true, taskId: copy!._id })
+    // Its check, sent with that id, checks the copy, not the one in history.
+    expect(await s.apply('c1', { kind: 'check', taskId: copy!._id })).toEqual({
+      ok: true,
+      taskId: copy!._id,
+    })
+    const market = await s.t.run((ctx) =>
+      ctx.db
+        .query('tasks')
+        .filter((q) => q.eq(q.field('listId'), s.market))
+        .collect(),
+    )
+    expect(market.map((row) => [row.title, row.done])).toEqual([['kaas', true]])
   })
 
   test("a check still naming a waiting add's row checks nothing", async () => {
@@ -386,7 +413,7 @@ describe('Group isolation', () => {
         changeId: 'c1',
         change: { kind: 'check', taskId: s.melk },
       })
-    expect(answer).toMatchObject({ ok: true })
+    expect(answer).toEqual({ ok: true, taskId: s.melk })
     expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(true)
   })
 })
@@ -408,7 +435,10 @@ describe('account and Group by id', () => {
   test('a Group renamed while changes waited still takes them', async () => {
     const s = await seed()
     await s.t.run((ctx) => ctx.db.patch(s.home, { name: 'Thuis', slug: 'thuis-1255' }))
-    expect(await s.apply('c1', { kind: 'check', taskId: s.melk })).toMatchObject({ ok: true })
+    expect(await s.apply('c1', { kind: 'check', taskId: s.melk })).toEqual({
+      ok: true,
+      taskId: s.melk,
+    })
     expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(true)
   })
 
@@ -426,7 +456,7 @@ describe('account and Group by id', () => {
     )
     expect(
       await s.apply('c1', { kind: 'check', taskId: s.melk, withSubtasks: true }),
-    ).toMatchObject({ ok: true })
+    ).toEqual({ ok: true, taskId: s.melk })
     expect((await s.t.run((ctx) => ctx.db.get(penne)))!.done).toBe(true)
   })
 
@@ -462,7 +492,7 @@ describe('account and Group by id', () => {
       // The phone's check of the 20 November occurrence arrives late: nothing moves.
       expect(
         await s.apply('c1', { kind: 'check', taskId: s.melk, occurrence: '2026-11-20' }),
-      ).toMatchObject({ ok: true })
+      ).toEqual({ ok: true, taskId: s.melk })
       expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.dueDate).toBe('2026-11-27')
       expect((await s.t.run((ctx) => ctx.db.get(staple)))!.low).toBe(true)
     } finally {

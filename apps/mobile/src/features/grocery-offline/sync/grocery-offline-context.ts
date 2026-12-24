@@ -49,6 +49,11 @@ export type GroceryOfflineValue = {
   enqueue: (change: NewChange) => string
   /** Takes back a queued add by its row id; false once it was sent. */
   cancel: (rowId: string) => boolean
+  /**
+   * The item each answered add or put back became, by its `offline:` row id
+   * (APP-2128): a screen still showing that row follows it to the live one.
+   */
+  settled: ReadonlyMap<string, string>
 }
 
 const INERT: GroceryOfflineValue = {
@@ -64,6 +69,7 @@ const INERT: GroceryOfflineValue = {
     throw new Error('No GroceryOfflineProvider')
   },
   cancel: () => false,
+  settled: new Map(),
 }
 
 export const GroceryOfflineContext = createContext<GroceryOfflineValue>(INERT)

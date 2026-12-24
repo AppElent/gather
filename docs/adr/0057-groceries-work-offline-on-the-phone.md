@@ -65,8 +65,9 @@ anywhere else. The web stays connected-only.
   - an applied change answers with the item it applied to. A check of a
     waiting add names the add's row until then; when the add is answered,
     the phone names the item it became in the check instead, and drops the
-    check with an add that was refused. The server never resolves a row's id
-    itself, so a reused id cannot point a check at another item;
+    check with an add that was refused. A later Undo or Shopping row still
+    naming the row follows it to that item. The server never resolves a
+    row's id itself, so a reused id cannot point a check at another item;
   - it runs the same code as `tasks.toggleDone`, `tasks.putBack` and
     `tasks.add`, with the same ownership and access checks;
   - a check is a check, not a toggle, so sending it twice changes nothing;
