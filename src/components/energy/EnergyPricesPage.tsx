@@ -154,6 +154,7 @@ function Prices({ view, now }: { view: EnergyPriceView; now: number }) {
                   key={`${tab}-${saved}`}
                   testId="energy-prices-chart"
                   bars={chart.bars}
+                  ticks={chart.ticks}
                   values={energyPriceValues(
                     display.prices,
                     tab === 'today' ? now : null,

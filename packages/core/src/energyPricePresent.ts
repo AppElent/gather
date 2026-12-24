@@ -80,18 +80,52 @@ export function formatEnergyPrice(
   }).format(rounded)
 }
 
-const cents = (eur: number, locale: string, detailed: boolean) =>
-  new Intl.NumberFormat(locale, {
-    maximumFractionDigits: detailed ? 1 : 0,
-  }).format(
-    detailed ? Number(eur.toFixed(3)) * 100 || 0 : Math.round(eur * 100) || 0,
-  )
+/**
+ * "21" or "21,4" cents. A price that rounds to no cents at all gets one more
+ * decimal, so 0.4 cent or a small negative price never reads as "0 cents"
+ * (APP-704).
+ */
+function cents(eur: number, locale: string, detailed: boolean): string {
+  const digits = detailed ? 1 : 0
+  const at = (decimals: number) =>
+    Number((eur * 100).toFixed(decimals)) || 0
+  const decimals = at(digits) === 0 ? digits + 1 : digits
+  return new Intl.NumberFormat(locale, {
+    maximumFractionDigits: decimals,
+  }).format(at(decimals))
+}
 
 /** An hour on a day's axis. The end of a day is 24:00, not 00:00. */
 export function energyHourLabel(at: number, day: string, locale: string): string {
   const label = formatEnergyHour(at, locale)
   if (label !== '00:00' && label !== '24:00') return label
   return at > amsterdamDayStart(day) ? '24:00' : '00:00'
+}
+
+/** A label under hour bars, and where it stands: 0 at the left, 1 at the right. */
+export interface EnergyHourTick {
+  label: string
+  at: number
+}
+
+/**
+ * The axis under a day's hour bars: 00, 06, 12 and 18 at the start of the bar
+ * of that hour, 24 at the end. On a day of 23 or 25 hours those bars are not a
+ * quarter of the width apart, so evenly spread labels would sit an hour off
+ * (APP-704).
+ */
+export function energyHourTicks(
+  hours: readonly { start: number }[],
+): EnergyHourTick[] {
+  const count = hours.length
+  if (count === 0) return []
+  const ticks = ['00', '06', '12', '18'].flatMap((label) => {
+    const index = hours.findIndex(
+      (hour) => formatEnergyHour(hour.start, 'nl').slice(0, 2) === label,
+    )
+    return index < 0 ? [] : [{ label, at: index / count }]
+  })
+  return [...ticks, { label: '24', at: 1 }]
 }
 
 const windowOf = (
@@ -116,6 +150,7 @@ export interface EnergyPriceBar {
 export interface EnergyPriceChart {
   scale: string[]
   bars: EnergyPriceBar[]
+  ticks: EnergyHourTick[]
   average: number
   cheapest: EnergyPriceBlock
   expensive: EnergyPriceHour
@@ -172,6 +207,7 @@ export function energyPriceChart(
       past: now !== null && hour.start + HOUR_MS <= now,
       marked: hour === marked,
     })),
+    ticks: energyHourTicks(hours),
     average,
     cheapest,
     expensive,

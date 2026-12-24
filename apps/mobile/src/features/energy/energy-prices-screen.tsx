@@ -216,6 +216,7 @@ function Prices({
                 <EnergyPriceBars
                   testID="energy-prices-chart"
                   bars={chart.bars}
+                  ticks={chart.ticks}
                   values={energyPriceValues(
                     display.prices,
                     tab === 'today' ? now : null,

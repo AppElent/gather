@@ -9,18 +9,17 @@ import type {
   EnergyChartValues,
   EnergyPriceChart,
 } from '@gather/core/energy-present'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 
-import { useTokens } from '../../../theme/tokens'
-import { HOUR_TICKS } from '../energy-chart-text'
+import { SPACE, TABULAR, TYPE, useTokens } from '../../../theme/tokens'
 import type { EnergyChartSelection } from './energy-chart-selection'
 import { EnergyChartTouch, energyBarOpacity } from './energy-chart-touch'
-import { EnergyChartTicks } from './energy-mirror-chart'
 
 const GAP = 3
 
 export function EnergyPriceBars({
   bars,
+  ticks,
   values,
   selection,
   height,
@@ -29,6 +28,8 @@ export function EnergyPriceBars({
   testID,
 }: {
   bars: EnergyPriceChart['bars']
+  /** Where each hour stands, so a day of 23 or 25 hours is labelled right. */
+  ticks: EnergyPriceChart['ticks']
   values: EnergyChartValues
   selection: EnergyChartSelection
   height: number
@@ -73,8 +74,40 @@ export function EnergyPriceBars({
           )
         })}
       </View>
-      <EnergyChartTicks ticks={HOUR_TICKS} />
+      <PriceTicks ticks={ticks} />
     </EnergyChartTouch>
+  )
+}
+
+const TICK_WIDTH = 48
+
+/**
+ * The hours under the bars, each at its own bar (APP-704). An unseen label
+ * keeps the row as tall as the text size makes it.
+ */
+function PriceTicks({ ticks }: { ticks: EnergyPriceChart['ticks'] }) {
+  const tokens = useTokens()
+  const text = [TYPE.footnote, TABULAR, { color: tokens.muted }]
+  return (
+    <View style={styles.ticks}>
+      <Text style={[text, styles.unseen]}>00</Text>
+      {ticks.map((tick) => (
+        <View
+          key={tick.label}
+          testID={`energy-price-tick-${tick.label}`}
+          style={[
+            styles.tick,
+            tick.at === 0
+              ? styles.tickStart
+              : tick.at === 1
+                ? styles.tickEnd
+                : { left: `${tick.at * 100}%`, marginLeft: -TICK_WIDTH / 2 },
+          ]}
+        >
+          <Text style={text}>{tick.label}</Text>
+        </View>
+      ))}
+    </View>
   )
 }
 
@@ -82,4 +115,14 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: GAP },
   bar: { flex: 1, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
   marked: { borderWidth: 2 },
+  ticks: { marginTop: SPACE[1] },
+  unseen: { opacity: 0 },
+  tick: {
+    position: 'absolute',
+    top: 0,
+    width: TICK_WIDTH,
+    alignItems: 'center',
+  },
+  tickStart: { left: 0, alignItems: 'flex-start' },
+  tickEnd: { right: 0, alignItems: 'flex-end' },
 })
