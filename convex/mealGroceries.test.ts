@@ -3755,6 +3755,101 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     })
 
 
+    // From the eighth review (APP-2034).
+    for (const timing of ['before Thursday goes','between Undos','between Undos and kept'] as const) {
+      for (const first of ['mon','thu'] as const) {
+        test('clear a note after Monday goes, add Wed '+timing+', undo '+first+' first', async()=>{
+          const {s,note} = await mixed()
+          tick()
+          const mon = await takeOne(s,s.mon)
+          expect((await chickpeas(s))[0].notes).toBeUndefined()
+          await note('Organic')
+          tick()
+          await note(null)
+          tick()
+          if(timing==='before Thursday goes') {
+            await addWed(s)
+            tick()
+            await takeOne(s,s.wed)
+            expect((await chickpeas(s))[0].notes).toBeUndefined()
+          }
+          const thu = await takeOne(s,s.thu)
+          expect(await chickpeas(s)).toHaveLength(0)
+          await (first==='mon'?mon:thu)()
+          const withWed=timing==='between Undos and kept'
+          if(timing!=='before Thursday goes') {
+            await addWed(s)
+            tick()
+            if(!withWed) await takeOne(s,s.wed)
+          }
+          await (first==='mon'?thu:mon)()
+          const [back] = await chickpeas(s)
+          expect(back.quantity).toBe(withWed?6:4)
+          expect(back.notes).toBe(withWed?'Curry · Wed':undefined)
+        })
+      }
+    }
+    test('existing personal note with pre-upgrade mixed shares, Wed comes and goes before Thursday',async()=>{
+      const {s,note} = await mixed()
+      const [row] = await chickpeas(s)
+      await s.t.run(ctx => ctx.db.patch(row._id, {
+        notes:'Organic',mealShares:row.mealShares!.map(({labeledAt,...share})=>share),
+      }))
+      tick()
+      const mon = await takeOne(s,s.mon)
+      expect((await chickpeas(s))[0].notes).toBe('Organic')
+      await note(null)
+      tick()
+      await addWed(s)
+      tick()
+      await takeOne(s,s.wed)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      const thu = await takeOne(s,s.thu)
+      await mon()
+      await thu()
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+    })
+
+    for (const withDish of [false,true]) {
+      test('top-up a cleared share, previous dish recorded '+withDish,async()=>{
+        const {s,note} = await mixed()
+        const [item] = await chickpeas(s)
+        await s.t.run(ctx=>ctx.db.patch(item._id,{
+          mealShares:item.mealShares!.map(({dish,labeledAt,...rest})=>withDish?{...rest,dish}:rest),
+        }))
+        tick()
+        await note(null)
+        tick()
+        const result=await s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list,source:'Week menu',lines:[
+          {title:'Kikkererwten',quantity:3,unit:'blik',topUp:true,source:'Curry · Mon',
+            meals:[{mealId:s.mon,quantity:3,unit:'blik',label:'Curry · Mon'}]},
+        ]})
+        expect(result.merged).toBe(1)
+        const [back]=await chickpeas(s)
+        expect(back.quantity).toBe(5)
+        expect(back.mealShares).toHaveLength(2)
+        expect(back.notes).toBeUndefined()
+      })
+    }
+
+    for(const cleared of [false,true]) test('Wednesday only joins after Monday note '+(cleared?'cleared':'untouched')+', then gets its first label',async()=>{
+      const {s,note} = await mixed()
+      tick()
+      if(cleared) await note(null)
+      tick()
+      const add=(quantity:number,label?:string)=>s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list,lines:[
+        {title:'Kikkererwten',quantity,unit:'blik',topUp:true,
+          meals:[{mealId:s.wed,quantity,unit:'blik',...(label?{label}:{})}]},
+      ]})
+      await add(2)
+      tick()
+      await add(3,'Curry · Wed')
+      const [back]=await chickpeas(s)
+      expect(back.quantity).toBe(7)
+      expect(back.mealShares).toHaveLength(3)
+      expect(back.notes).toBe(cleared?'Curry · Wed':'Curry · Mon, Curry · Wed')
+    })
+
     test('changing the amount by hand drops the cleared mark', async () => {
       const { s, note } = await mixed()
       await note(null)

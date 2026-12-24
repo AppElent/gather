@@ -1053,7 +1053,9 @@ type Shares = NonNullable<ItemFields['mealShares']>
 
 /**
  * `shares` without the labels a note the person wrote or cleared at `at`
- * took the place of (APP-2034): all but those a meal wrote since.
+ * took the place of (APP-2034): all but those a meal wrote since. A share
+ * keeps when it was added (`labeledAt`), so a label its meal brings later
+ * is still new.
  */
 export function unlabeled<T extends { label?: string; labeledAt?: number }>(
   shares: readonly T[],
@@ -1061,7 +1063,7 @@ export function unlabeled<T extends { label?: string; labeledAt?: number }>(
 ): T[] {
   return shares.map((share) => {
     if (share.labeledAt !== undefined && share.labeledAt >= at) return share
-    const { label: _, labeledAt: __, ...rest } = share
+    const { label: _, ...rest } = share
     return rest as T
   })
 }
@@ -1346,10 +1348,9 @@ export async function putBackGroceries(
     // Written or cleared by hand while its shares were on the row, the note
     // no longer carries their labels, so they never write it again. The last
     // note: every share on the row was there. An older one: its own shares.
-    // The row's last note was written or cleared by hand: no label from
-    // before it on any share.
-    if (lastByHand) mealShares = unlabeled(mealShares, handAt ?? times?.noteAt) as Shares
-    else if (muteAt !== undefined) mealShares = [...own, ...unlabeled(missing, muteAt)] as Shares
+    // No label from before the person's last note, on the row taken from or
+    // this one, on any share the item holds now.
+    if (muteAt !== undefined) mealShares = unlabeled(mealShares, muteAt) as Shares
     // Text the person wrote on what was taken outlasts a note meals wrote
     // since, not one they wrote or cleared on the item later.
     const handText =
@@ -1393,7 +1394,7 @@ export async function putBackGroceries(
       notes,
       // The row's last note decides whether it is one the person cleared.
       // Cleared by hand, then labeled by a meal since: the meals' note.
-      ...(lastByHand && handAt !== undefined && !(handAt <= (rowHandAt ?? 0)) ? { noteByHandAt: handAt } : {}),
+      ...(muteAt !== undefined && muteAt !== rowHandAt ? { noteByHandAt: muteAt } : {}),
       ...(lastNote
         ? { noteByHand: lastByHand && (taken?.notes || !notes) ? true : undefined }
         : handText

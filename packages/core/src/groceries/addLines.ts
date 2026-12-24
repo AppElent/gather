@@ -674,7 +674,7 @@ export function newShares(
  * its id, so its old dish's share and the new one's are two shares (APP-2021).
  * A share from before dishes were recorded matches either.
  */
-function sameMeal(a: GroceryMealShare, b: GroceryMealShare): boolean {
+export function sameMeal(a: GroceryMealShare, b: GroceryMealShare): boolean {
   return (
     a.mealId === b.mealId &&
     (a.dish === undefined || b.dish === undefined || a.dish === b.dish)

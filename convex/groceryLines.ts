@@ -22,6 +22,7 @@ import {
   pendingItemId,
   planGroceryAddsWithShares,
   roundGroceryQuantity,
+  sameMeal,
 } from '@gather/core/groceries'
 import { ConvexError, type Infer, v } from 'convex/values'
 import { internal } from './_generated/api'
@@ -307,7 +308,7 @@ export const add = mutation({
     for (const [id, given] of shares) {
       const item = before.get(id)
       if (!item) continue
-      const meals = labeledNow(given as MealShare[], item.mealShares, item.noteByHandAt !== undefined)
+      const meals = labeledNow(given as MealShare[], item.mealShares, item.noteByHandAt)
       if (args.sharesOnly && !coveredBy.has(id)) continue
       const task = await ctx.db.get(item._id)
       if (!task) continue
@@ -331,27 +332,35 @@ export const add = mutation({
 type MealShare = Infer<typeof groceryMealShareValidator>
 
 /**
- * `meals` with their labels' history (APP-2034). A label of a meal `had` has
- * no share of yet is written now, so a note the person wrote or cleared
- * before keeps it. A meal's share it had keeps its label as it was, also
- * when a new amount takes its place: one a hand note took off (`muted`)
- * stays off.
+ * `meals` with their labels' history (APP-2034). A share of a meal `had` has
+ * no share of yet is added now, and so is its label: a note the person wrote
+ * or cleared before keeps it. A meal's share it had keeps its history, also
+ * when a new amount takes its place. A label a hand note at `handAt` took
+ * off stays off; a meal added after that note may still bring its first one.
  */
-function labeledNow(meals: MealShare[], had?: readonly MealShare[], muted?: boolean): MealShare[]
+function labeledNow(meals: MealShare[], had?: readonly MealShare[], handAt?: number): MealShare[]
 function labeledNow(
   meals: MealShare[] | undefined,
   had?: readonly MealShare[],
-  muted?: boolean,
+  handAt?: number,
 ): MealShare[] | undefined
-function labeledNow(meals: MealShare[] | undefined, had: readonly MealShare[] = [], muted = false) {
-  const at = Date.now()
-  return meals?.map((share) => {
+function labeledNow(
+  meals: MealShare[] | undefined,
+  had: readonly MealShare[] = [],
+  handAt?: number,
+): MealShare[] | undefined {
+  const now = Date.now()
+  return meals?.map((share): MealShare => {
     const { label, labeledAt: _, ...rest } = share
-    const before = had.find((each) => each.mealId === share.mealId && each.dish === share.dish)
-    if (!before) return label ? { ...rest, label, labeledAt: at } : rest
-    if (before.label)
-      return label ? { ...rest, label, ...(before.labeledAt !== undefined ? { labeledAt: before.labeledAt } : {}) } : rest
-    return muted || !label ? rest : { ...rest, label, labeledAt: at }
+    const before = had.find((each) => sameMeal(each, share))
+    // A share without a label needs the time only on an item with a hand note.
+    const at = before ? before.labeledAt : label || handAt !== undefined ? now : undefined
+    const withAt = at !== undefined ? { labeledAt: at } : {}
+    if (!label) return { ...rest, ...withAt }
+    if (!before || before.label) return { ...rest, label, ...withAt }
+    // Unlabeled since before the person's note: the note took its label off.
+    const muted = handAt !== undefined && !(before.labeledAt !== undefined && before.labeledAt >= handAt)
+    return muted ? { ...rest, ...withAt } : { ...rest, label, labeledAt: now }
   })
 }
 
