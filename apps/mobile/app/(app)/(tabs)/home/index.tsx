@@ -62,6 +62,7 @@ import {
   TonightCard,
   TonightEmpty,
 } from '../../../../src/home/day-cards'
+import { railNow, STORE_CLOCK } from '../../../../src/home/store-clock'
 import { useToday } from '../../../../src/home/use-today'
 import { fmt, plural, useI18n } from '../../../../src/i18n'
 import { EVENT_ICONS } from '../../../../src/modules/baby/icons'
@@ -185,6 +186,8 @@ export default function Home() {
     )
 
   const events = splitDayEvents(home?.events ?? [])
+  // The timeline's Now; a store screenshot run pins it to 09:41 (APP-2133).
+  const railNowTime = railNow(today.now, group.timeZone, STORE_CLOCK)
   const railItems: RailItem[] = [
     ...(babyTile
       ? today.rail.map((entry) => {
@@ -352,10 +355,8 @@ export default function Home() {
             <TodayRail
               testID="home-rail"
               items={railItems}
-              nowMinutes={clockMinutes(clockTime(today.now, group.timeZone))}
-              now={fmt(words.now, {
-                time: clockTime(today.now, group.timeZone),
-              })}
+              nowMinutes={clockMinutes(railNowTime)}
+              now={fmt(words.now, { time: railNowTime })}
               allDay={events.allDay.map((event) => ({
                 id: event.id,
                 title: event.title,

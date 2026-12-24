@@ -71,3 +71,5 @@ Preview shows every Module, placeholders included; only the store build
 (`APP_VARIANT=production`) hides the ones whose `mobileStatus` is not `live`
 (`src/modules/moduleVisibility.ts`). To see what the store build shows on a
 development build, start Metro with `EXPO_PUBLIC_LIVE_MODULES_ONLY=1`.
+For store screenshots, `EXPO_PUBLIC_STORE_CLOCK=09:41` also pins Home's "Now"
+to the status bar's 9:41 ([store screenshots](../../docs/runbooks/mobile-verification.md#store-screenshots)).
