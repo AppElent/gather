@@ -2981,6 +2981,56 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
         expect(back.notes).toBeUndefined()
       })
 
+    for (const first of ['mon', 'thu'] as const)
+      test(`a note cleared on the remaining tin while it was on Chores stays empty (${first} first)`, async () => {
+        const { s } = await mixed()
+        await s.as.mutation(api.groceryLines.add, {
+          groupSlug: SLUG, listId: s.list, lines: [{ title: 'Kikkererwten', quantity: 1, unit: 'blik' }],
+        })
+        const { mon, mt, thu, tt } = await takeBoth(s)
+        const taskId = (await chickpeas(s))[0]._id
+        const chores = await s.t.run(async ctx => ctx.db.insert('taskLists', {
+          groupId: (await ctx.db.get(s.list))!.groupId, name: 'Chores', provider: 'local', order: 2,
+        }))
+        await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId, listId: chores })
+        await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId, notes: 'Organic' })
+        await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId, notes: null })
+        await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId, listId: s.list })
+        const undos = { mon: () => undo(s, mon, mt), thu: () => undo(s, thu, tt) }
+        await undos[first]()
+        await undos[first === 'mon' ? 'thu' : 'mon']()
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(5)
+        expect(back.notes).toBeUndefined()
+      })
+
+    test('an untouched label comes back after Monday is taken off a second time', async () => {
+      const { s } = await mixed()
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      const restored = await undo(s, mon, mt)
+      await undo(s, thu, tt)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Mon')
+      vi.setSystemTime(Date.now() + 1000)
+      const again = await remove(s, restored)
+      const taken = await takeAll(s, restored, again.dish)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, again, taken)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 4, notes: 'Curry · Mon' }])
+    })
+
+    test('a new dinner leaves a hand-typed note that reads as a label alone', async () => {
+      const { s, note } = await mixed()
+      await note('Draft')
+      await note('Curry · Mon')
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 2, unit: 'blik', topUp: true,
+          meals: [{ mealId: s.wed, quantity: 2, unit: 'blik', label: 'Curry · Wed' }] }],
+      })
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 6, notes: 'Curry · Mon' }])
+    })
+
     test('changing the amount by hand drops the cleared mark', async () => {
       const { s, note } = await mixed()
       await note(null)

@@ -13,6 +13,7 @@ import { rejectConnectedApps } from './lib/connectedApps'
 import { groceryUnitValidator } from './lib/groceryFields'
 import { requireGroupBySlug } from './lib/groupAccess'
 import {
+  followMadeNote,
   hasOwnNote,
   itemState,
   MEAL_GROCERIES_MAX,
@@ -195,6 +196,8 @@ export const takeOff = mutation({
         order: task.order,
         ...(task.category !== undefined ? { category: task.category } : {}),
       })
+      // After its Undo read the note a put-back gave the item, as it was.
+      if (!ownNote && patch.notes !== task.notes) await followMadeNote(ctx, group, task._id, patch.notes)
       reduced++
     }
     if (taken.length > 0) await pruneGroceryUndos(ctx, group)

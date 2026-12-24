@@ -305,7 +305,9 @@ export const add = mutation({
       if (args.sharesOnly && !coveredBy.has(id)) continue
       const task = await ctx.db.get(item._id)
       if (!task) continue
-      const ownNote = !item.notes || item.notes === mealSharesNote(item.mealShares)
+      // Text the person typed stays theirs, also reading as a label (APP-2034).
+      const ownNote =
+        !item.notes || (item.notes === mealSharesNote(item.mealShares) && !item.noteByHand)
       const notes = ownNote ? mealSharesNote(meals) : undefined
       await ctx.db.patch(task._id, {
         mealShares: meals as MealShare[],

@@ -565,6 +565,34 @@ export async function noteEditedByHand(
     if (link.made) await ctx.db.patch(link._id, { made: { ...link.made, noteAt } })
 }
 
+/**
+ * Taking groceries off wrote the note of item `taskId` its meals wrote anew
+ * (APP-2034): the note a put-back gave it follows, so a later Undo still
+ * reads it as the meals', not as one the person changed.
+ */
+export async function followMadeNote(
+  ctx: MutationCtx,
+  group: Doc<'groups'>,
+  taskId: Id<'tasks'>,
+  notes: string | undefined,
+) {
+  for (const link of await ctx.db
+    .query('groceryRestores')
+    .withIndex('by_group_to', (q) => q.eq('groupId', group._id).eq('to', taskId))
+    .collect())
+    if (link.made) await ctx.db.patch(link._id, { made: { ...link.made, notes } })
+}
+
+/** Whether an Undo of taking groceries off item `taskId` is still pending. */
+export async function hasGroceryUndo(ctx: QueryCtx, taskId: Id<'tasks'>) {
+  return (
+    (await ctx.db
+      .query('groceryUndos')
+      .withIndex('by_task', (q) => q.eq('taskId', taskId))
+      .first()) !== null
+  )
+}
+
 /** Prunes Undos of taking groceries off a week old, a few at a time. */
 export async function pruneGroceryUndos(ctx: MutationCtx, group: Doc<'groups'>) {
   await pruneLinks(ctx, group, 'groceryUndos')
