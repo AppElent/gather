@@ -52,6 +52,7 @@ import {
   readGroceryLinesWithAi,
 } from './lib/groceryLinesAi'
 import { requireInGroup } from './lib/groupAccess'
+import { followMadeNote, noteEditedByHand } from './lib/mealGroceries'
 import { requireIdentity } from './lib/sharing'
 
 const aiReadLineValidator = v.object({
@@ -259,11 +260,14 @@ export const add = mutation({
         const taskId = inserted.get(plan.into) ?? (plan.into as Id<'tasks'>)
         const task = await ctx.db.get(taskId)
         if (!task) continue
+        const writesNote = !line.meals?.length && !!note && !task.notes
+        // Newer than what any pending Undo of taking groceries off gives it (APP-2034).
+        if (writesNote) await noteEditedByHand(ctx, group._id, taskId)
         await ctx.db.patch(taskId, {
           quantity: plan.to.quantity,
           unit: plan.to.unit,
           // The item and its note stay the person's when no meal asked.
-          ...(!line.meals?.length && note && !task.notes ? { notes: note, noteByHand: undefined } : {}),
+          ...(writesNote ? { notes: note, noteByHand: undefined } : {}),
           // An amount no meal asked for: the item is partly the person's.
           ...(task.mealMade && !line.meals?.length ? { mealMade: undefined } : {}),
         })
@@ -309,9 +313,12 @@ export const add = mutation({
       const ownNote =
         !item.notes || (item.notes === mealSharesNote(item.mealShares) && !item.noteByHand)
       const notes = ownNote ? mealSharesNote(meals) : undefined
+      const writesNote = !!notes && notes !== task.notes
+      // The meals' note, written now: no pending Undo brings an older one over it (APP-2034).
+      if (writesNote) await followMadeNote(ctx, group, task._id, notes, true)
       await ctx.db.patch(task._id, {
         mealShares: meals as MealShare[],
-        ...(notes && notes !== task.notes ? { notes, noteByHand: undefined } : {}),
+        ...(writesNote ? { notes, noteByHand: undefined } : {}),
       })
     }
     return { added, merged, covered }

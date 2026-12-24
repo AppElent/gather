@@ -2820,13 +2820,13 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
   })
   describe('a note with mixed labeled and unlabeled shares (APP-2034)', () => {
     /** Four tins for Monday and Thursday; only one share has a label, Monday's unless said. */
-    const mixed = async (labeled: 'mon' | 'thu' = 'mon') => {
+    const mixed = async (labeled: 'mon' | 'thu' | 'both' = 'mon') => {
       const s = await seed()
       await s.as.mutation(api.groceryLines.add, {
         groupSlug: SLUG, listId: s.list,
         lines: [{ title: 'Kikkererwten', quantity: 4, unit: 'blik', topUp: true,
-          meals: [{ mealId: s.mon, quantity: 2, unit: 'blik', ...(labeled === 'mon' ? { label: 'Curry · Mon' } : {}) },
-            { mealId: s.thu, quantity: 2, unit: 'blik', ...(labeled === 'thu' ? { label: 'Curry · Thu' } : {}) }] }],
+          meals: [{ mealId: s.mon, quantity: 2, unit: 'blik', ...(labeled !== 'thu' ? { label: 'Curry · Mon' } : {}) },
+            { mealId: s.thu, quantity: 2, unit: 'blik', ...(labeled !== 'mon' ? { label: 'Curry · Thu' } : {}) }] }],
       })
       const note = async (notes: string | null) => s.as.mutation(api.tasks.update, {
         groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id, notes,
@@ -3030,6 +3030,55 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
       })
       expect(await chickpeas(s)).toMatchObject([{ quantity: 6, notes: 'Curry · Mon' }])
     })
+
+    test('a note cleared on a put-back while on Chores stays empty through an Undo that reaches it', async () => {
+      const { s } = await mixed('both')
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      const restored = await undo(s, mon, mt)
+      const taskId = (await chickpeas(s))[0]._id
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list, lines: [{ title: 'Kikkererwten', quantity: 1, unit: 'blik' }],
+      })
+      vi.setSystemTime(Date.now() + 1000)
+      const again = await remove(s, restored)
+      const taken = await takeAll(s, restored, again.dish)
+      const chores = await s.t.run(async ctx => ctx.db.insert('taskLists', {
+        groupId: (await ctx.db.get(s.list))!.groupId, name: 'Chores', provider: 'local', order: 2,
+      }))
+      await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId, listId: chores })
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, again, taken)
+      await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId, notes: 'Organic' })
+      await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId, notes: null })
+      await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId, listId: s.list })
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, thu, tt)
+      const back = await s.t.run(ctx => ctx.db.get(taskId))
+      expect(back?.quantity).toBe(3)
+      expect(back?.notes).toBeUndefined()
+    })
+
+    for (const first of ['mon', 'thu'] as const)
+      test(`a dinner added between Undos keeps its label (${first} first)`, async () => {
+        const { s, note } = await mixed()
+        await note(null)
+        const { mon, mt, thu, tt } = await takeBoth(s)
+        const undos = { mon: () => undo(s, mon, mt), thu: () => undo(s, thu, tt) }
+        vi.setSystemTime(Date.now() + 1000)
+        await undos[first]()
+        vi.setSystemTime(Date.now() + 1000)
+        await s.as.mutation(api.groceryLines.add, {
+          groupSlug: SLUG, listId: s.list,
+          lines: [{ title: 'Kikkererwten', quantity: 2, unit: 'blik', topUp: true,
+            meals: [{ mealId: s.wed, quantity: 2, unit: 'blik', label: 'Curry · Wed' }] }],
+        })
+        expect((await chickpeas(s))[0].notes).toContain('Curry · Wed')
+        vi.setSystemTime(Date.now() + 1000)
+        await undos[first === 'mon' ? 'thu' : 'mon']()
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(6)
+        expect(back.notes).toContain('Curry · Wed')
+      })
 
     test('changing the amount by hand drops the cleared mark', async () => {
       const { s, note } = await mixed()

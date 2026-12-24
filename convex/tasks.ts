@@ -56,7 +56,7 @@ import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
 import {
   currentSharesOf,
   forgetGroceryUndos,
-  hasGroceryUndo,
+  mayGetGroceriesBack,
   noteEditedByHand,
   retireSwappedShares,
 } from './lib/mealGroceries'
@@ -892,7 +892,7 @@ export async function changeTask(
     (onGroceryList ||
       !!task.mealShares?.length ||
       !!task.retiredShares?.length ||
-      (await hasGroceryUndo(ctx, taskId)))
+      (await mayGetGroceriesBack(ctx, group._id, taskId)))
   const noteByHand = groceryNote && !changedByHand
   // Newer than what any pending Undo of taking groceries off would give it.
   if (groceryNote) await noteEditedByHand(ctx, group._id, taskId)

@@ -575,22 +575,33 @@ export async function followMadeNote(
   group: Doc<'groups'>,
   taskId: Id<'tasks'>,
   notes: string | undefined,
+  /** Written now, as a meal adding to it writes it: newer than any pending Undo's. */
+  now = false,
 ) {
   for (const link of await ctx.db
     .query('groceryRestores')
     .withIndex('by_group_to', (q) => q.eq('groupId', group._id).eq('to', taskId))
     .collect())
-    if (link.made) await ctx.db.patch(link._id, { made: { ...link.made, notes } })
+    if (link.made)
+      await ctx.db.patch(link._id, { made: { ...link.made, notes, ...(now ? { noteAt: Date.now() } : {}) } })
 }
 
-/** Whether an Undo of taking groceries off item `taskId` is still pending. */
-export async function hasGroceryUndo(ctx: QueryCtx, taskId: Id<'tasks'>) {
-  return (
-    (await ctx.db
-      .query('groceryUndos')
-      .withIndex('by_task', (q) => q.eq('taskId', taskId))
-      .first()) !== null
-  )
+/**
+ * Whether an Undo of taking groceries off may still add to item `taskId`:
+ * one of it is pending, or a put-back made it, so a pending one of a row
+ * before it can land on it.
+ */
+export async function mayGetGroceriesBack(ctx: QueryCtx, groupId: Id<'groups'>, taskId: Id<'tasks'>) {
+  const undo = await ctx.db
+    .query('groceryUndos')
+    .withIndex('by_task', (q) => q.eq('taskId', taskId))
+    .first()
+  if (undo) return true
+  const link = await ctx.db
+    .query('groceryRestores')
+    .withIndex('by_group_to', (q) => q.eq('groupId', groupId).eq('to', taskId))
+    .first()
+  return link !== null
 }
 
 /** Prunes Undos of taking groceries off a week old, a few at a time. */
