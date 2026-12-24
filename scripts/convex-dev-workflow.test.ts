@@ -437,6 +437,9 @@ esac
     expect(result.status, result.stderr).toBe(0)
     expect(summary).toContain('| migrations:backfillExample | success | 3 |')
     expect(summary).toContain('| migrations:backfillExample | ambiguous | 2 |')
+    expect(result.stdout).toContain(
+      '| migrations:backfillExample | ambiguous | 2 |',
+    )
   })
 
   it.each([

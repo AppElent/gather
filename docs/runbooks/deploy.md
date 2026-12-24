@@ -84,7 +84,8 @@ resumes from its cursor and skips completed migrations.
 
 Once the series is complete the step adds the counts `migrations:report`
 answers, such as the saved splits that never added up, as a second table:
-counts and ids only, read straight after the migrations. A failed report
+counts and ids only, read straight after the migrations. The job log prints
+the same table, since the GitHub API serves logs but not run summaries. A failed report
 only warns; run the workflow again for the newest commit on main to publish
 it. A report that fails again reads too much for one query: narrow it in
 `convex/migrations.ts`.
