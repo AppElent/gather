@@ -15,7 +15,7 @@ export async function whenClerkLoaded<C extends ClerkLike>(
 ): Promise<C> {
   const deadline = Date.now() + timeoutMs
   while (clerk.status === 'loading') {
-    if (Date.now() > deadline) throw new Error('Clerk did not load')
+    if (Date.now() >= deadline) throw new Error('Clerk did not load')
     await new Promise((resolve) => setTimeout(resolve, pollMs))
   }
   return clerk

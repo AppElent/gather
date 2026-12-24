@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when building, running, or verifying the phone app on a device or emulator, including the simulator app on a local Convex backend, Naar AH on a mock of AH, a Release build on the simulator, the Apple Watch app, store screenshots, a Drop and the quick-actions entry points.
-version: 2.0.0
+version: 2.0.1
 ---
 
 # Mobile verification
@@ -522,12 +522,17 @@ gather preview-internal ios`) on a phone:
 5. The widget shows the change, with the run's "Updated" time.
 6. Open the app: it starts as usual, signed in. If that background process was
    still alive, Console also shows `A scene connects to the host started
-   without one`: the scene reuses the running JavaScript, so the app has one
-   React root. If iOS ended it in between, the app simply starts fresh.
+   without one`, then `The scene's surface runs on the host started without
+   one`: the scene reuses the running JavaScript, so the app has one React
+   root. `The scene started a second React host` is the failure. If iOS ended
+   the process in between, the app simply starts fresh.
 
 The handover itself also shows on the simulator, in a Release build ([A
 Release build on the iOS simulator](#a-release-build-on-the-ios-simulator)):
 `xcrun simctl launch <udid> com.appelent.gather.dev -GatherHeadlessStart`
 starts the host before the scene connects. The app must open on its usual
 screen, signed in, and `xcrun simctl spawn <udid> log show --last 1m
---predicate 'eventMessage CONTAINS "HeadlessReactNative"'` shows both lines.
+--predicate 'eventMessage CONTAINS "HeadlessReactNative"'` shows, from one
+process, `A scene connects to the host started without one` and then `The
+scene's surface runs on the host started without one`. The first line alone
+proves nothing: it comes before the scene's surface exists.

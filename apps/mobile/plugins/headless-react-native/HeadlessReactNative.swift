@@ -40,6 +40,7 @@ final class HeadlessReactNative: NSObject, AppControllerDelegate {
   private var startedUpdates = false
   private var waitingForUpdates = false
   private var waitingScenes: [() -> Void] = []
+  private var headlessHost: ObjectIdentifier?
 
   /// From `application(_:didFinishLaunchingWithOptions:)`, once the factory exists.
   func scheduleStart(_ application: UIApplication, factory: RCTReactNativeFactory) {
@@ -73,12 +74,19 @@ final class HeadlessReactNative: NSObject, AppControllerDelegate {
   func sceneDidConnect() {
     // A launch without an asset leaves the scene's handler waiting for a start this took; it
     // then falls back to the embedded bundle, as the host here did.
-    guard startedUpdates, AppController.sharedInstance.launchAssetUrl() == nil else { return }
-    startedUpdates = false
-    let handler = ExpoAppDelegateSubscriberRepository.reactDelegateHandlers
-      .compactMap { $0 as? ExpoUpdatesReactDelegateHandler }
-      .first
-    handler?.appController(AppController.sharedInstance, didStartWithSuccess: false)
+    if startedUpdates, AppController.sharedInstance.launchAssetUrl() == nil {
+      startedUpdates = false
+      let handler = ExpoAppDelegateSubscriberRepository.reactDelegateHandlers
+        .compactMap { $0 as? ExpoUpdatesReactDelegateHandler }
+        .first
+      handler?.appController(AppController.sharedInstance, didStartWithSuccess: false)
+    }
+    // The evidence for one React root (docs/runbooks/mobile-verification.md).
+    guard started, let headlessHost, let factory else { return }
+    let host = (factory.rootViewFactory.value(forKey: "reactHost") as AnyObject?).map(ObjectIdentifier.init)
+    NSLog(host == headlessHost
+      ? "[HeadlessReactNative] The scene's surface runs on the host started without one"
+      : "[HeadlessReactNative] The scene started a second React host")
   }
 
   private func start() {
@@ -140,5 +148,6 @@ final class HeadlessReactNative: NSObject, AppControllerDelegate {
       // there behind a non-optional Swift type. The host reads the value only with a dev menu.
       devMenuConfiguration: factory.devMenuConfiguration ?? RCTDevMenuConfiguration()
     )
+    headlessHost = (rootViewFactory.value(forKey: "reactHost") as AnyObject?).map(ObjectIdentifier.init)
   }
 }
