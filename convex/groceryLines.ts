@@ -333,7 +333,7 @@ type MealShare = Infer<typeof groceryMealShareValidator>
 
 /**
  * `meals` with their labels' history (APP-2034). A share of a meal `had` has
- * no share of yet is added now, and so is its label: a note the person wrote
+ * no share of yet is added now, and so is any label it has: a note the person wrote
  * or cleared before keeps it. A meal's share it had keeps its history, also
  * when a new amount takes its place. A label a hand note at `handAt` took
  * off stays off; a meal added after that note may still bring its first one.
@@ -353,8 +353,8 @@ function labeledNow(
   return meals?.map((share): MealShare => {
     const { label, labeledAt: _, ...rest } = share
     const before = had.find((each) => sameMeal(each, share))
-    // A share without a label needs the time only on an item with a hand note.
-    const at = before ? before.labeledAt : label || handAt !== undefined ? now : undefined
+    // When it joined, labeled or not: an Undo can bring a hand note's time later.
+    const at = before ? before.labeledAt : now
     const withAt = at !== undefined ? { labeledAt: at } : {}
     if (!label) return { ...rest, ...withAt }
     if (!before || before.label) return { ...rest, label, ...withAt }

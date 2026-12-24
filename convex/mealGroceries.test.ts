@@ -207,7 +207,9 @@ describe('groceries remember their meals (APP-1990)', () => {
     await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines })
     const [eggs] = await rows(t, list)
     expect(eggs.quantity).toBe(7)
-    expect(eggs.mealShares).toEqual([{ mealId: wed, dish: PUTTANESCA, quantity: 6 }])
+    expect(eggs.mealShares).toEqual([
+      { mealId: wed, dish: PUTTANESCA, quantity: 6, labeledAt: expect.any(Number) },
+    ])
     expect(
       await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines }),
     ).toEqual({ added: 0, merged: 0, covered: 2 })
@@ -225,7 +227,9 @@ describe('groceries remember their meals (APP-1990)', () => {
     await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines })
     const [eggs] = await rows(t, list)
     expect(eggs.quantity).toBe(6)
-    expect(eggs.mealShares).toEqual([{ mealId: wed, dish: PUTTANESCA, quantity: 6 }])
+    expect(eggs.mealShares).toEqual([
+      { mealId: wed, dish: PUTTANESCA, quantity: 6, labeledAt: expect.any(Number) },
+    ])
     expect(
       await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines }),
     ).toEqual({ added: 0, merged: 0, covered: 2 })
@@ -250,8 +254,8 @@ describe('groceries remember their meals (APP-1990)', () => {
     const [eggs] = await rows(t, list)
     expect(eggs.quantity).toBe(8)
     expect(eggs.mealShares).toEqual([
-      { mealId: wed, quantity: 6, dish: PUTTANESCA },
-      { mealId: thu, quantity: 2, dish: PUTTANESCA },
+      { mealId: wed, quantity: 6, dish: PUTTANESCA, labeledAt: expect.any(Number) },
+      { mealId: thu, quantity: 2, dish: PUTTANESCA, labeledAt: expect.any(Number) },
     ])
     expect(
       await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines }),
@@ -3849,6 +3853,69 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
       expect(back.mealShares).toHaveLength(3)
       expect(back.notes).toBe(cleared?'Curry · Wed':'Curry · Mon, Curry · Wed')
     })
+
+    // From the ninth review (APP-2034).
+    for (const first of ['mon', 'thu'] as const) {
+      for (const unlabeled of [true,false]) {
+        test('Wed joins between Undos, '+first+' first, initially unlabeled '+unlabeled, async()=>{
+          const {s,note} = await mixed('thu')
+          tick()
+          const mon = await takeOne(s,s.mon)
+          expect((await chickpeas(s))[0].notes).toBe('Curry · Thu')
+          await note(null)
+          tick()
+          const thu = await takeOne(s,s.thu)
+          expect(await chickpeas(s)).toHaveLength(0)
+          await (first==='mon'?mon:thu)()
+          const add=(quantity:number,label?:string)=>s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list,lines:[
+            {title:'Kikkererwten',quantity,unit:'blik',topUp:true,
+              meals:[{mealId:s.wed,quantity,unit:'blik',...(label?{label}:{})}]},
+          ]})
+          await add(2,unlabeled?undefined:'Curry · Wed')
+          tick()
+          await (first==='mon'?thu:mon)()
+          await add(3,'Curry · Wed')
+          const [back]=await chickpeas(s)
+          expect(back.quantity).toBe(7)
+          expect(back.mealShares).toHaveLength(3)
+          expect(back.notes).toBe('Curry · Wed')
+        })
+      }
+    }
+
+    for(const style of ['legacy','current','no prior personal'] as const) for (const first of ['mon', 'thu'] as const) {
+      for (const unlabeled of [true,false]) {
+        test(style+' Wed joins between Undos, '+first+' first, initially unlabeled '+unlabeled, async()=>{
+          const {s,note} = await mixed()
+          tick()
+          if(style==='legacy') {
+            const [item]=await chickpeas(s)
+            await s.t.run(ctx=>ctx.db.patch(item._id, {notes:'Organic',mealShares:item.mealShares!.map(({labeledAt,...rest})=>rest)}))
+          } else if(style==='current') await note('Organic')
+          tick()
+          const mon = await takeOne(s,s.mon)
+          if(style==='no prior personal') {await note('Organic');tick()}
+          expect((await chickpeas(s))[0].notes).toBe('Organic')
+          await note(null)
+          tick()
+          const thu = await takeOne(s,s.thu)
+          expect(await chickpeas(s)).toHaveLength(0)
+          await (first==='mon'?mon:thu)()
+          const add=(quantity:number,label?:string)=>s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list,lines:[
+            {title:'Kikkererwten',quantity,unit:'blik',topUp:true,
+              meals:[{mealId:s.wed,quantity,unit:'blik',...(label?{label}:{})}]},
+          ]})
+          await add(2,unlabeled?undefined:'Curry · Wed')
+          tick()
+          await (first==='mon'?thu:mon)()
+          await add(3,'Curry · Wed')
+          const [back]=await chickpeas(s)
+          expect(back.quantity).toBe(7)
+          expect(back.mealShares).toHaveLength(3)
+          expect(back.notes).toBe('Curry · Wed')
+        })
+      }
+    }
 
     test('changing the amount by hand drops the cleared mark', async () => {
       const { s, note } = await mixed()
