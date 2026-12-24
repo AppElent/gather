@@ -3121,6 +3121,10 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
         formula: await ctx.db.insert('tasks', { listId, createdBy, title: 'Formula 1', order: 11, done: false }),
       }
     })
+    const tickets = await s.t.run(async ctx => ctx.db.insert('tasks', {
+      listId, createdBy: (await ctx.db.query('users').first())!._id, title: 'Tickets', order: 12, done: false,
+      parentTaskId: formula,
+    }))
 
     await s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId })
     const items = await rows(s.t, listId)
@@ -3129,8 +3133,10 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     // Only what a meal asked for is read again; the list's own task keeps its title.
     const own = items.find(item => item._id === formula)
     expect([own?.title, own?.quantity]).toEqual(['Formula 1', undefined])
-    // A grocery list has no subtasks.
+    // A grocery list has no subtasks: one of a meal's item stands on its own.
     expect(items.find(item => item._id === sauce)?.parentTaskId).toBeUndefined()
+    // A task no meal asked for is not touched, nor are its subtasks.
+    expect(items.find(item => item._id === tickets)?.parentTaskId).toBe(formula)
 
     const dish = await dishOf(s, s.thu)
     const thu = await remove(s, s.thu)

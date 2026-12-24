@@ -139,8 +139,8 @@ export const setGroceryList = mutation({
     // their meals' shares name them as they are now (APP-2025), and an item a
     // meal asked for reads its amount back out of its title ("4 blik
     // kikkererwten"), so a removed dinner can take its share off (APP-2035).
-    // A grocery list has no subtasks: a subtask becomes an item of its own,
-    // so taking its parent off leaves it.
+    // A grocery list has no subtasks: a subtask of such an item becomes an
+    // item of its own, so a removed dinner taking its parent off leaves it.
     const now = joins && (await ctx.db.get(group._id))
     if (joins && now) {
       const items = await ctx.db
@@ -149,15 +149,19 @@ export const setGroceryList = mutation({
         .collect()
       const read = shareReads(ctx, now, true)
       const remapped: Pick<Doc<'tasks'>, 'mealShares'>[] = []
+      const isShared = (task: Doc<'tasks'>) =>
+        Boolean(task.mealShares?.length || task.retiredShares?.length)
+      const mealItems = new Set<string>(items.filter(isShared).map((task) => task._id))
       for (const task of items) {
-        const shared = Boolean(task.mealShares?.length || task.retiredShares?.length)
+        const shared = mealItems.has(task._id)
         const fields =
           shared && task.quantity === undefined && task.unit === undefined
             ? groceryAddFields(task.title)
             : null
         const amount = fields && fields.title !== task.title ? fields : null
         const shares = shared ? await currentSharesOf(ctx, now, task, read) : null
-        const detach = task.parentTaskId !== undefined ? { parentTaskId: undefined } : null
+        const detach =
+          task.parentTaskId && mealItems.has(task.parentTaskId) ? { parentTaskId: undefined } : null
         if (amount || shares || detach)
           await ctx.db.patch(task._id, { ...amount, ...shares, ...detach })
         if (shared) remapped.push(shares ?? task)
