@@ -3,13 +3,15 @@
  * The week's Boodschappen pill reads as "Boodschappen" only: an explicit label,
  * and the cart glyph hidden from VoiceOver so iOS does not read the SF Symbol's
  * name first (APP-461). A recipe without a photo shows its letter, a quick
- * meal its bolt (APP-1258).
+ * meal its bolt (APP-1258). A Member who eats along shows their photo; the
+ * first day's coins carry "Who eats" (APP-1260).
  */
 import { createElement, type ReactNode } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import { mount } from '../../../testing/dom'
-import { GroceriesPill, MealThumb } from './parts'
+import { GroceriesPill, MealThumb, MemberCoins } from './parts'
+import type { Member } from './week'
 
 type Props = Record<string, unknown> & { children?: ReactNode }
 
@@ -55,6 +57,13 @@ vi.mock('../../../theme/tokens', () => ({
   useTokens: () => ({ surface: '#fff', ink: '#000', tintOf: () => ({}) }),
 }))
 vi.mock('../../../feedback/haptics', () => ({ haptics: {} }))
+vi.mock('expo-image', async () => {
+  const React = await import('react')
+  return {
+    Image: ({ source, testID }: { source: { uri: string }; testID: string }) =>
+      React.createElement('img', { src: source.uri, 'data-testid': testID }),
+  }
+})
 vi.mock('../../../ui/record-thumb', () => ({ RecordThumb: () => null }))
 vi.mock('../../../ui/initial-tile', async () => {
   const React = await import('react')
@@ -98,4 +107,24 @@ test('a quick meal keeps its bolt, even with a title', () => {
   )
   expect(container.querySelector('[data-testid="initial"]')).toBeNull()
   expect(container.querySelector('[data-testid="bolt"]')).not.toBeNull()
+})
+
+test('a Member eating along shows their photo; one who is out keeps the struck initial', () => {
+  const { container } = mount(
+    createElement(MemberCoins, {
+      members: [
+        { userId: 'a', name: 'Sanne', imageUrl: 'https://img/sanne.jpg' },
+        { userId: 'b', name: 'Daan', imageUrl: 'https://img/daan.jpg' },
+        { userId: 'c', name: 'Noor', imageUrl: null },
+      ] as unknown as Member[],
+      eaters: ['a', 'c'],
+      label: '2 eating, without Daan',
+      caption: 'Who eats',
+    }),
+  )
+  const photos = [...container.querySelectorAll('img')].map((img) => img.getAttribute('src'))
+  expect(photos).toEqual(['https://img/sanne.jpg'])
+  expect(container.textContent).toContain('Who eats')
+  expect(container.textContent).toContain('D')
+  expect(container.textContent).toContain('N')
 })

@@ -1,5 +1,10 @@
 import { addDays } from '@gather/core/civil-date'
-import { weekRange } from '@gather/core/week-menu'
+import {
+  dinnersPlanned,
+  summaryLine,
+  weekIsPlanned,
+  weekRange,
+} from '@gather/core/week-menu'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
   ChevronLeft,
@@ -11,14 +16,15 @@ import {
 import { fmt, plural, useI18n } from '../../lib/i18n'
 import { linkTo } from '../../lib/links'
 import { buttonClass } from '../app/buttons'
+import { DoneCheck, useDoneMoment } from '../app/DoneState'
 import { ListDetailLayout, ListLoadingState } from '../app/ListDetailLayout'
+import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { WashHeader } from '../app/WashHeader'
 import { useCloseOnEscape } from '../tasks/useCloseOnEscape'
-import { type WeekSearch, weekLink, weekSummary } from './data'
+import { type WeekSearch, weekLink } from './data'
 import { MealPlannerWorkspace, useWorkspace } from './MealPlannerWorkspace'
 import { RecordPanel } from './RecordPanels'
 import { WeekGrid } from './WeekGrid'
-import { joinSlots } from './words'
 
 /** The week menu: the week's day cards, the proposal, and the open meal. */
 export function MealPlannerPage({ search }: { search: WeekSearch }) {
@@ -42,7 +48,11 @@ function WeekBody({ search }: { search: WeekSearch }) {
   const close = () =>
     void navigate({ ...weekLink(week), resetScroll: false })
   useCloseOnEscape(Boolean(selection), close)
-  const summary = data ? weekSummary(data, from) : undefined
+  const group = useRequiredCurrentGroup().slug
+  const count = data ? dinnersPlanned(data, from) : undefined
+  const planned = count ? weekIsPlanned(count) : false
+  // Filling the last open dinner while watching pops the check (APP-1260).
+  const pop = useDoneMoment(count ? planned : undefined, `${group}/${from}`)
 
   return (
     <ListDetailLayout
@@ -52,13 +62,17 @@ function WeekBody({ search }: { search: WeekSearch }) {
           icon="CalendarHeart"
           title={t.modules.byId['meal-planner'].label}
           summary={
-            summary
+            data && count
               ? {
-                  count: fmt(words.web.count, {
-                    count: summary.planned,
-                    total: summary.total,
-                  }),
-                  scope: joinSlots(summary.slots, words, locale) || undefined,
+                  count: summaryLine(count, words),
+                  scope: plural(locale, data.members.length, words.people),
+                  icon: planned ? (
+                    <DoneCheck
+                      group="kitchen"
+                      pop={pop}
+                      label={words.weekPlanned}
+                    />
+                  ) : undefined,
                 }
               : undefined
           }

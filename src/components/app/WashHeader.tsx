@@ -30,6 +30,8 @@ export interface WashSummary {
   count: string
   /** What the count is of, in `muted`: the Group, a list. */
   scope?: string
+  /** Before the count: the done state's check (`DoneState`, APP-1260). */
+  icon?: ReactNode
 }
 
 export interface WashAction {
@@ -205,6 +207,7 @@ export function WashHeader({
           data-testid="wash-summary"
           className="m-0 min-w-0 self-center text-subhead text-[var(--muted)] [grid-area:s] md:self-start"
         >
+          {summary.icon}
           <b className="font-bold text-[var(--ink)] tabular-nums">
             {summary.count}
           </b>

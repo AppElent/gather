@@ -7,12 +7,15 @@ import {
   defaultPlanSlots,
   draftReason,
   emptyTargets,
+  flippedFor,
+  openEvenings,
   planDays,
   planSlotChoices,
   planUses,
   slotChipLabel,
   storedWishes,
   swapReason,
+  weekEntries,
 } from './weekMenuPlan'
 
 const members = [
@@ -158,5 +161,60 @@ describe('storedWishes', () => {
   test('is nothing for no proposal or one planned without wishes', () => {
     expect(storedWishes([])).toBeUndefined()
     expect(storedWishes([draft({}), draft({ wishes: [] })])).toBeUndefined()
+  })
+})
+
+describe('open evenings (APP-1260)', () => {
+  const lunch = (date: string) =>
+    ({ _id: `l${date}`, date, slot: 'lunch', title: 'Soep', imageUrl: null }) as PlannedMeal
+  // Monday and Tuesday planned; lunch on Saturday; Thursday has a proposal.
+  const week = {
+    meals: [dinner('2026-11-23'), dinner('2026-11-24'), lunch('2026-11-28')],
+    preferences,
+  }
+  const drafts = [{ date: '2026-11-26', slot: 'dinner' as const }]
+
+  test('from today on, the dinners with neither a meal nor a proposal', () => {
+    expect(openEvenings(week, drafts, '2026-11-23', '2026-11-23')).toEqual([
+      '2026-11-25',
+      '2026-11-27',
+      '2026-11-28',
+      '2026-11-29',
+    ])
+    expect(openEvenings(week, drafts, '2026-11-23', '2026-11-28')).toEqual([
+      '2026-11-28',
+      '2026-11-29',
+    ])
+  })
+
+  test('two or more open days in a row fold; a planned lunch or an opened day stays a day', () => {
+    const entries = weekEntries(week, [], '2026-11-23', '2026-11-23')
+    expect(entries).toEqual([
+      { kind: 'day', date: '2026-11-23' },
+      { kind: 'day', date: '2026-11-24' },
+      { kind: 'open', dates: ['2026-11-25', '2026-11-26', '2026-11-27'] },
+      { kind: 'day', date: '2026-11-28' },
+      { kind: 'day', date: '2026-11-29' },
+    ])
+    const opened = weekEntries(week, [], '2026-11-23', '2026-11-23', new Set(['2026-11-26']))
+    expect(opened.map((entry) => entry.kind)).toEqual(['day', 'day', 'day', 'day', 'day', 'day', 'day'])
+    // A proposal on Thursday splits the run.
+    expect(weekEntries(week, drafts, '2026-11-23', '2026-11-23').some((e) => e.kind === 'open')).toBe(false)
+  })
+
+  test('a proposal for a slot since switched off still keeps its day out of the fold', () => {
+    const lunchDraft = [{ date: '2026-11-26', slot: 'lunch' as const }]
+    const entries = weekEntries(week, lunchDraft, '2026-11-23', '2026-11-23')
+    expect(entries.some((entry) => entry.kind === 'day' && entry.date === '2026-11-26')).toBe(true)
+    expect(entries.some((entry) => entry.kind === 'open' && entry.dates.includes('2026-11-26'))).toBe(false)
+  })
+
+  test('Plan these opens Plan mijn week on just those days', () => {
+    expect([...flippedFor('2026-11-23', ['2026-11-25', '2026-11-26'], '2026-11-24')].sort()).toEqual([
+      '2026-11-24',
+      '2026-11-27',
+      '2026-11-28',
+      '2026-11-29',
+    ])
   })
 })

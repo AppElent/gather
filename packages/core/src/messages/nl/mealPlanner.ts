@@ -7,10 +7,19 @@ export const mealPlanner = {
     lunch: 'Kies lunch',
     dinner: 'Kies avondeten',
   },
-  summary: {
-    one: '{count} van 7 avonden gepland',
-    other: '{count} van 7 avonden gepland',
+  summaryOf: {
+    one: '{count} van {total} avondeten gepland',
+    other: '{count} van {total} avondeten gepland',
   },
+  weekPlanned: 'Week gepland',
+  openEvenings: {
+    one: '{count} avond open',
+    other: '{count} avonden open',
+  },
+  planThese: 'Plan deze',
+  planTheseLabel: 'Plan de open avonden: {days}',
+  showDay: 'Toon {day}',
+  whoEats: 'Wie eet mee',
   people: { one: '{count} persoon', other: '{count} personen' },
   previousWeek: 'Vorige week',
   nextWeek: 'Volgende week',
@@ -253,7 +262,6 @@ export const mealPlanner = {
   },
   /** The web's week page (APP-322); everything else it says is above. */
   web: {
-    count: '{count} van {total} gepland',
     thisWeek: 'Deze week',
     today: 'vandaag',
     toGroceries: 'Naar boodschappen',

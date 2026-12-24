@@ -334,6 +334,7 @@ function MealSheetBody({
                   >
                     <Coin
                       name={member.name}
+                      imageUrl={member.imageUrl}
                       on={on}
                       size={22}
                       color={on ? tokens.ink : tokens.muted}

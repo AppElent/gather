@@ -4,6 +4,7 @@
  * the toggle chip, and the week's Boodschappen pill.
  */
 import { recipeInitial } from '@gather/core/recipe-look'
+import { Image } from 'expo-image'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { haptics } from '../../../feedback/haptics'
@@ -65,17 +66,24 @@ export function EmptyThumb() {
   )
 }
 
-/** One coin per Member; one who does not eat along is a dashed, struck ring. */
+/**
+ * One coin per Member, with their photo when they have one (APP-1260); one
+ * who does not eat along is a dashed, struck ring with their initial.
+ * `caption` ("Who eats") stands before the first day's coins; the group's
+ * label already says it to VoiceOver.
+ */
 export function MemberCoins({
   members,
   eaters,
   label,
+  caption,
   size = 22,
 }: {
   members: readonly Member[]
   eaters: readonly string[]
   /** The whole group's one accessibility label. */
   label: string
+  caption?: string
   size?: number
 }) {
   const tokens = useTokens()
@@ -87,12 +95,22 @@ export function MemberCoins({
       style={styles.coins}
       testID="meal-coins"
     >
+      {caption ? (
+        <Text
+          testID="meal-coins-caption"
+          numberOfLines={1}
+          style={[styles.caption, { color: tokens.muted }]}
+        >
+          {caption}
+        </Text>
+      ) : null}
       {members.map((member) => {
         const on = eating.has(member.userId)
         return (
           <Coin
             key={member.userId}
             name={member.name}
+            imageUrl={member.imageUrl}
             on={on}
             size={size}
             color={on ? tokens.ink : tokens.muted}
@@ -107,6 +125,7 @@ export function MemberCoins({
 
 export function Coin({
   name,
+  imageUrl,
   on,
   size,
   color,
@@ -114,6 +133,8 @@ export function Coin({
   border,
 }: {
   name: string
+  /** Shown while the Member eats along; off, the struck initial says who is out. */
+  imageUrl?: string | null
   on: boolean
   size: number
   color: string
@@ -136,6 +157,15 @@ export function Coin({
         },
       ]}
     >
+      {on && imageUrl ? (
+        <Image
+          testID="meal-coin-photo"
+          source={{ uri: imageUrl }}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          style={{ width: size, height: size, borderRadius: size / 2 }}
+        />
+      ) : (
       <Text
         maxFontSizeMultiplier={1.2}
         style={[
@@ -146,6 +176,7 @@ export function Coin({
       >
         {name.trim().charAt(0).toLocaleUpperCase() || '?'}
       </Text>
+      )}
     </View>
   )
 }
@@ -273,11 +304,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dashed: { borderWidth: 1.5, borderStyle: 'dashed' },
-  coins: { flexDirection: 'row', gap: 3 },
+  coins: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  caption: { ...TYPE.footnote, marginRight: SPACE[1], flexShrink: 1 },
   coin: {
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
+    overflow: 'hidden',
   },
   initial: { ...TYPE.footnoteStrong, lineHeight: undefined },
   initialLarge: { ...TYPE.bodyStrong, lineHeight: undefined },

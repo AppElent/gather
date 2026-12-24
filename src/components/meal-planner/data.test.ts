@@ -1,3 +1,4 @@
+import { dinnersPlanned } from '@gather/core/week-menu'
 import { expect, test } from 'vitest'
 import {
   canMoveTo,
@@ -9,7 +10,6 @@ import {
   validateWeekSearch,
   type WeekData,
   weekLink,
-  weekSummary,
 } from './data'
 
 const ALL = [0, 1, 2, 3, 4, 5, 6]
@@ -55,12 +55,8 @@ test('a row opens the panel on a desktop and its own page below', () => {
   expect(weekLink(undefined).search).toEqual({})
 })
 
-test('the summary counts the slots the Group plans', () => {
-  expect(weekSummary(data, '2026-11-23')).toEqual({
-    total: 8,
-    planned: 2,
-    slots: ['lunch', 'dinner'],
-  })
+test('the summary counts dinners only, as the phone does (APP-1260)', () => {
+  expect(dinnersPlanned(data, '2026-11-23')).toEqual({ planned: 1, total: 7 })
 })
 
 test('a draft gives a card its slot, and a filled slot hides its draft', () => {

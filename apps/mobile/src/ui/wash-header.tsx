@@ -37,6 +37,8 @@ export interface WashSummary {
    * from when that is not the screen itself ("From all lists" on a smart list).
    */
   sub?: string
+  /** Before the count: the done state's check (`ui/done-state`, APP-1260). */
+  icon?: ReactNode
 }
 
 export function WashHeader({
@@ -67,15 +69,18 @@ export function WashHeader({
         {tile ?? <ModuleTile group={group} glyph={glyph} size="l" />}
         <View style={styles.side}>
           <View style={styles.lines}>
-            <Text
-              testID="wash-summary"
-              style={[styles.summary, { color: tokens.ink }]}
-            >
-              <Text style={styles.count}>{summary.count}</Text>
-              {summary.scope ? (
-                <Text style={{ color: tokens.muted }}>{` · ${summary.scope}`}</Text>
-              ) : null}
-            </Text>
+            <View style={styles.summaryRow}>
+              {summary.icon}
+              <Text
+                testID="wash-summary"
+                style={[styles.summary, { color: tokens.ink }]}
+              >
+                <Text style={styles.count}>{summary.count}</Text>
+                {summary.scope ? (
+                  <Text style={{ color: tokens.muted }}>{` · ${summary.scope}`}</Text>
+                ) : null}
+              </Text>
+            </View>
             {summary.sub ? (
               <Text
                 testID="wash-sub"
@@ -111,7 +116,8 @@ const styles = StyleSheet.create({
   // The summary lines, then the accessory under them (APP-313's store pill).
   side: { flex: 1, gap: SPACE[1], alignItems: 'flex-start' },
   lines: { alignSelf: 'stretch' },
-  summary: { ...TYPE.subhead },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE[1] },
+  summary: { ...TYPE.subhead, flexShrink: 1 },
   sub: { ...TYPE.footnote },
   count: { ...TABULAR, fontWeight: '700' },
 })

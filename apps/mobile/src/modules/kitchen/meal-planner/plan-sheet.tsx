@@ -8,7 +8,7 @@
 import { todayIn } from '@gather/core/civil-date'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { weekRange } from '@gather/core/week-menu'
-import { defaultPlanSlots, emptyTargets, type PlanUse, planDays, planSlotChoices, planUses, slotChipLabel } from '@gather/core/week-menu-plan'
+import { defaultPlanSlots, emptyTargets, flippedFor, type PlanUse, planDays, planSlotChoices, planUses, slotChipLabel } from '@gather/core/week-menu-plan'
 import { WEEK_PLAN_WISHES, type WeekPlanWish, WISH_MAX } from '@gather/core/week-plan'
 import { useAction, useConvexConnectionState } from 'convex/react'
 import { useMemo, useState } from 'react'
@@ -52,6 +52,7 @@ export function PlanSheet({
   weekStart,
   data,
   stored,
+  only,
   onClose,
   onPlanned,
   onChooseYourself,
@@ -59,6 +60,8 @@ export function PlanSheet({
 }: {
   weekStart: string
   data: WeekData
+  /** "Plan these" on the folded open evenings: the sheet opens on just these days' dinners (APP-1260). */
+  only?: readonly string[]
   /** What the week's open proposal was planned with; the sheet opens on it (APP-778). */
   stored?: { wishes: WeekPlanWish[]; wish: string }
   onClose: () => void
@@ -87,12 +90,14 @@ export function PlanSheet({
     wish: string
     wishes: WeekPlanWish[]
   }>(`meal-planner:plan:${weekStart}`)
-  const kept = draft.kept
+  // "Plan these" asks for its own days, not for what a share kept.
+  const kept = only ? undefined : draft.kept
+  const today = todayIn(group.timeZone)
   const [slots, setSlots] = useState<MealSlot[]>(
     () => kept?.slots ?? defaultPlanSlots(choices),
   )
-  const [flipped, setFlipped] = useState<ReadonlySet<string>>(
-    () => new Set(kept?.flipped ?? []),
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(() =>
+    only ? flippedFor(weekStart, only, today) : new Set(kept?.flipped ?? []),
   )
   const [wish, setWish] = useState(kept?.wish ?? stored?.wish ?? '')
   const [wishes, setWishes] = useState<WeekPlanWish[]>(kept?.wishes ?? stored?.wishes ?? [])
@@ -104,7 +109,6 @@ export function PlanSheet({
   const [failed, setFailed] = useState<string | null>(null)
   const [overCap, setOverCap] = useState(false)
 
-  const today = todayIn(group.timeZone)
   const days = planDays(weekStart, data, choices, slots, flipped, today)
   const fillDates = days.filter((day) => day.state === 'fill').map((day) => day.date)
   const targets = emptyTargets(data, choices, slots, fillDates)
@@ -142,6 +146,8 @@ export function PlanSheet({
       locale,
       wishes,
       wish: wish.trim() ? wish.trim().slice(0, WISH_MAX) : undefined,
+      // "Plan these" keeps the proposals on other days.
+      keepOthers: only ? true : undefined,
     })
       .then((result) => {
         if (result.status === 'limit') {

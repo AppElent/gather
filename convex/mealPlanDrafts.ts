@@ -441,6 +441,11 @@ export const write = internalMutation({
     wish: v.optional(v.string()),
     replace: v.union(
       v.object({ kind: v.literal('week') }),
+      v.object({
+        kind: v.literal('asked'),
+        dates: v.array(v.string()),
+        slots: v.array(mealSlotValidator),
+      }),
       v.object({ kind: v.literal('draft'), id: v.id('mealPlanDrafts') }),
     ),
   },
@@ -463,6 +468,12 @@ export const write = internalMutation({
     if (args.replace.kind === 'week') {
       for (const draft of await draftsOfWeek(ctx, group._id, args.weekStart))
         await ctx.db.delete(draft._id)
+    } else if (args.replace.kind === 'asked') {
+      // "Plan these" (APP-1260): proposals outside the asked days stay.
+      const { dates, slots } = args.replace
+      for (const draft of await draftsOfWeek(ctx, group._id, args.weekStart))
+        if (dates.includes(draft.date) && slots.includes(draft.slot))
+          await ctx.db.delete(draft._id)
     } else {
       // A draft accepted or discarded while it was regenerated is not
       // brought back as a lone or second draft (APP-460).
@@ -534,7 +545,10 @@ type ProposeResult = Infer<typeof proposeResult>
 async function runPlan(
   ctx: ActionCtx,
   args: Infer<typeof planArgsObject>,
-  replace: { kind: 'week' } | { kind: 'draft'; id: Id<'mealPlanDrafts'> },
+  replace:
+    | { kind: 'week' }
+    | { kind: 'asked'; dates: string[]; slots: MealSlot[] }
+    | { kind: 'draft'; id: Id<'mealPlanDrafts'> },
 ): Promise<ProposeResult> {
   // The caller already refused connected apps (`propose`, `regenerate`).
   const identity = await requireIdentity(ctx)
@@ -599,7 +613,8 @@ const planArgsObject = v.object(planArgs)
 
 /**
  * Plan mijn week: a proposal for the chosen empty days and slots of one week,
- * replacing the week's open proposal.
+ * replacing the week's open proposal. With `keepOthers` ("Plan these",
+ * APP-1260) only the asked days and slots are replaced.
  */
 export const propose = action({
   args: {
@@ -610,6 +625,7 @@ export const propose = action({
     locale: localeValidator,
     wishes: v.optional(v.array(weekPlanWishValidator)),
     wish: v.optional(v.string()),
+    keepOthers: v.optional(v.boolean()),
   },
   returns: proposeResult,
   handler: async (ctx, args): Promise<ProposeResult> => {
@@ -626,7 +642,9 @@ export const propose = action({
         wishes: [],
         ...cleanWishes(args),
       },
-      { kind: 'week' },
+      args.keepOthers
+        ? { kind: 'asked', dates: args.dates, slots: args.slots }
+        : { kind: 'week' },
     )
   },
 })

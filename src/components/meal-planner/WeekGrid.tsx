@@ -1,4 +1,4 @@
-import type { MealSlot } from '@gather/core/meal-planner'
+import { type MealSlot, weekdayIndex } from '@gather/core/meal-planner'
 import {
   busyEvent,
   clock,
@@ -8,11 +8,19 @@ import {
   mealIn,
   weekdayName,
 } from '@gather/core/week-menu'
-import { draftIn } from '@gather/core/week-menu-plan'
+import {
+  draftIn,
+  openEvenings,
+  weekEntries,
+} from '@gather/core/week-menu-plan'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { Plus, Sparkles } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { fmt, plural, useI18n } from '../../lib/i18n'
+import { buttonClass } from '../app/buttons'
+import { ModuleTile } from '../app/ModuleTile'
 import { useIsDesktop } from '../app/useMediaQuery'
+import { RecipeThumbnail } from '../recipes/RecipeThumbnail'
 import {
   canMoveTo,
   cardSlots,
@@ -25,7 +33,12 @@ import { useWeekDays, useWorkspace } from './MealPlannerWorkspace'
 
 const DRAG_TYPE = 'application/x-gather-meal'
 
-/** Seven day cards. A meal drags onto another day's slot to move or swap. */
+/**
+ * Seven day cards. A meal drags onto another day's slot to move or swap.
+ * From `lg` one bar above the grid offers the open evenings to Plan my week;
+ * below it the week reads as on the phone, with two or more open evenings in
+ * a row folded into one card (APP-1260).
+ */
 export function WeekGrid({
   selectedId,
   panelOpen,
@@ -33,12 +46,73 @@ export function WeekGrid({
   selectedId?: string
   panelOpen: boolean
 }) {
-  const { data, actions } = useWorkspace()
+  const { data, actions, from, today, drafts = [], open } = useWorkspace()
   const days = useWeekDays()
+  const desktop = useIsDesktop()
   const [dragging, setDragging] = useState<PlannedMeal | null>(null)
+  // The folded days the reader opened, for this week only.
+  const [unfolded, setUnfolded] = useState<{ week: string; dates: string[] }>(
+    { week: from, dates: [] },
+  )
+  const entries = useMemo(
+    () =>
+      data
+        ? weekEntries(
+            data,
+            drafts,
+            from,
+            today,
+            new Set(unfolded.week === from ? unfolded.dates : []),
+          )
+        : [],
+    [data, drafts, from, today, unfolded],
+  )
   if (!data) return null
+  const openDays = openEvenings(data, drafts, from, today)
+  const planThese = (dates: string[]) => open({ kind: 'plan', only: dates })
+  const card = (date: string) => (
+    <DayCard
+      key={date}
+      date={date}
+      data={data}
+      selectedId={selectedId}
+      dragging={dragging}
+      onDragging={setDragging}
+      onDrop={(slot) => {
+        if (dragging) actions.move(data, dragging, date, slot)
+        setDragging(null)
+      }}
+    />
+  )
+
+  if (!desktop)
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3">
+        {entries.map((entry) =>
+          entry.kind === 'open' ? (
+            <OpenEvenings
+              key={`open-${entry.dates[0]}`}
+              dates={entry.dates}
+              onShow={(date) =>
+                setUnfolded((current) => ({
+                  week: from,
+                  dates: [...(current.week === from ? current.dates : []), date],
+                }))
+              }
+              onPlan={() => planThese(entry.dates)}
+            />
+          ) : (
+            card(entry.date)
+          ),
+        )}
+      </div>
+    )
 
   return (
+    <>
+    {openDays.length > 0 ? (
+      <OpenEveningsBar dates={openDays} onPlan={() => planThese(openDays)} />
+    ) : null}
     <div
       className={`grid grid-cols-[minmax(0,1fr)] items-start gap-3 ${
         // Beside the open panel two columns only fit from `xl`.
@@ -47,21 +121,104 @@ export function WeekGrid({
           : 'lg:grid-cols-[repeat(2,minmax(0,1fr))]'
       }`}
     >
-      {days.map((date) => (
-        <DayCard
-          key={date}
-          date={date}
-          data={data}
-          selectedId={selectedId}
-          dragging={dragging}
-          onDragging={setDragging}
-          onDrop={(slot) => {
-            if (dragging) actions.move(data, dragging, date, slot)
-            setDragging(null)
-          }}
-        />
-      ))}
+      {days.map(card)}
     </div>
+    </>
+  )
+}
+
+/** From `lg`: "3 evenings open · Wed, Thu, Fri" and Plan these, above the grid. */
+function OpenEveningsBar({
+  dates,
+  onPlan,
+}: {
+  dates: string[]
+  onPlan: () => void
+}) {
+  const { locale, messages: t } = useI18n()
+  const words = t.mealPlanner
+  const names = dates.map((date) => weekdayName(date, locale))
+  return (
+    <section
+      data-testid="open-evenings"
+      aria-label={plural(locale, dates.length, words.openEvenings)}
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[18px] border-[1.5px] border-dashed border-[var(--kitchen-text)] bg-[var(--surface)] px-4 py-2.5"
+    >
+      <Plus
+        className="size-5 shrink-0 text-[var(--kitchen-text)]"
+        aria-hidden="true"
+      />
+      <p className="m-0 min-w-[180px] flex-1 text-subhead">
+        <b>{plural(locale, dates.length, words.openEvenings)}</b>
+        {' · '}
+        <span className="text-[var(--muted)]">{names.join(', ')}</span>
+      </p>
+      <button
+        type="button"
+        onClick={onPlan}
+        aria-label={fmt(words.planTheseLabel, { days: names.join(', ') })}
+        className={`${buttonClass.primary} ml-auto min-h-9 text-subhead pointer-coarse:min-h-[var(--size-control-min)]`}
+      >
+        <Sparkles className="size-[18px]" aria-hidden="true" />
+        {words.planThese}
+      </button>
+    </section>
+  )
+}
+
+/** Below `lg`, as on the phone: open evenings folded into one card. */
+function OpenEvenings({
+  dates,
+  onShow,
+  onPlan,
+}: {
+  dates: string[]
+  onShow: (date: string) => void
+  onPlan: () => void
+}) {
+  const { locale, messages: t } = useI18n()
+  const words = t.mealPlanner
+  const names = dates.map((date) => weekdayName(date, locale))
+  return (
+    <section
+      data-testid="open-evenings"
+      aria-label={plural(locale, dates.length, words.openEvenings)}
+      className="flex flex-wrap items-center gap-3 rounded-[var(--radius-card)] border-[1.5px] border-dashed border-[var(--kitchen-text)] bg-[var(--surface)] px-4 py-3"
+    >
+      <div className="grid min-w-[160px] flex-1 gap-2">
+        <h2 className="m-0 text-body font-semibold">
+          {plural(locale, dates.length, words.openEvenings)}
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          {dates.map((date, index) => (
+            <button
+              key={date}
+              type="button"
+              aria-label={fmt(words.showDay, {
+                day: dayTitle(date, locale),
+              })}
+              onClick={() => onShow(date)}
+              className="min-h-8 cursor-pointer rounded-[var(--radius-pill)] border-0 bg-[var(--surface-2)] px-3 text-footnote font-semibold text-[var(--ink)] pointer-coarse:min-h-[var(--size-control-min)]"
+            >
+              <span aria-hidden="true">
+                {t.mealPreferences.dayShort[weekdayIndex(date)]}{' '}
+                {Number(date.slice(8))}
+              </span>
+              <span className="sr-only">{names[index]}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onPlan}
+        aria-label={fmt(words.planTheseLabel, { days: names.join(', ') })}
+        className={buttonClass.primary}
+      >
+        <Sparkles className="size-[18px]" aria-hidden="true" />
+        {words.planThese}
+      </button>
+    </section>
   )
 }
 
@@ -262,12 +419,32 @@ function SlotRow({
           className={rowClass}
         >
           {label}
-          <span
-            className={`min-w-0 flex-1 text-subhead break-words ${
-              selected ? 'font-semibold' : ''
-            } ${draft ? 'italic' : ''}`}
-          >
-            {record.title}
+          {meal ? (
+            meal.recipeId ? (
+              <RecipeThumbnail
+                src={meal.imageUrl}
+                title={meal.title}
+                className="size-9 shrink-0"
+              />
+            ) : (
+              <span aria-hidden="true" className="shrink-0">
+                <ModuleTile group="kitchen" icon="Utensils" size="s" />
+              </span>
+            )
+          ) : null}
+          <span className="grid min-w-0 flex-1">
+            <span
+              className={`text-subhead break-words ${
+                selected ? 'font-semibold' : ''
+              } ${draft ? 'italic' : ''}`}
+            >
+              {record.title}
+            </span>
+            {meal?.prepMinutes ? (
+              <span className="text-footnote text-[var(--muted)]">
+                {fmt(words.minutes, { minutes: meal.prepMinutes })}
+              </span>
+            ) : null}
           </span>
           {draft ? (
             <span className="shrink-0 rounded-[var(--radius-pill)] border border-dashed border-[var(--kitchen-text)] px-2 py-0.5 text-xs font-semibold text-[var(--kitchen-text)]">
