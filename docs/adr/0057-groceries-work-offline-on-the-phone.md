@@ -32,7 +32,12 @@ anywhere else. The web stays connected-only.
   Group's id, which a rename keeps. They survive an over-the-air update. They
   are deleted on confirmed sign-out (`clearLastKnown`), when Convex confirms
   another account on the phone, and when Convex says the account is no longer
-  a Member of the Group.
+  a Member of the Group, for every Group the phone kept, not only the
+  current one. The copy and the outbox carry a shape version; one of an
+  older shape is not read. The first shipped shape is version 2: version 1
+  only ever ran on development and preview builds before this decision
+  merged, so no
+  phone holds a version 1 outbox to migrate.
 - **The outbox.** Without signal, the four changes go into an ordered outbox
   that survives a restart. They show at once on the list. An add is queued as
   typed and shows "Waiting to sync"; it gets its amount and aisle when it
@@ -41,7 +46,8 @@ anywhere else. The web stays connected-only.
   phone, before it first goes: from then on nothing cancels it, because the
   server may have applied it, and a later change goes after it. While a
   Group's outbox still drains, that Group's new grocery changes queue behind
-  it too, so none can pass a change made before it. A change the phone could
+  it too, so none can pass a change made before it; which lists are grocery
+  lists is then Convex's answer, so a list newer than the copy queues too. A change the phone could
   not keep is refused on the spot, never shown as queued.
 - **Replay.** When Convex is back, the outbox is sent oldest first, one change
   at a time, through `groceryChanges.apply`, modelled on `watchChanges.ts`:
@@ -55,7 +61,11 @@ anywhere else. The web stays connected-only.
   - it names the account it was made under, and the server refuses it for
     any other, so another account signed in on the same phone, in the same
     Group even, never applies it. The phone stops a run when its account or
-    session goes.
+    session goes, and writes nothing for an answer that comes after: the
+    next run sends that change again, and its receipt answers;
+  - a change goes only once its sent mark is kept, and leaves only once its
+    removal and any refusal are kept; when the phone cannot write, the run
+    stops and tries again, rather than sending a change twice or losing it.
 - **Nothing is dropped silently.** A change the server cannot apply (the item
   was removed, the list is gone, the Member left the household) is reported
   on the list: "1 change not applied: melk was removed". The rest of the

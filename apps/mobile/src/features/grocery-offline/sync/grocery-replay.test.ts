@@ -17,17 +17,21 @@ const change = (id: string): OutboxChange => ({
 function queue(ids: string[], answer: (change: OutboxChange) => Promise<ApplyAnswer>) {
   let changes = ids.map(change)
   const sent: string[] = []
-  const dropped = vi.fn()
-  const state = { alive: true }
+  const state = { alive: true, failSending: false, failRemove: false, failDropped: false }
+  const dropped = vi.fn(() => !state.failDropped)
   const run = () =>
     replayOutbox({
       alive: () => state.alive,
       read: () => changes,
       sending: (id) => {
+        if (state.failSending) return false
         changes = changes.map((each) => (each.id === id ? { ...each, sent: true } : each))
+        return true
       },
       remove: (id) => {
+        if (state.failRemove) return false
         changes = changes.filter((each) => each.id !== id)
+        return true
       },
       apply: (each) => {
         sent.push(each.id)
@@ -114,6 +118,30 @@ describe('replayOutbox', () => {
     })
     expect(await q.run()).toBe('done')
     expect(q.sent).toEqual(['a'])
-    expect(q.left()).toEqual(['b', 'c'])
+    // Not even the answer still out is written: the next run sends `a` again.
+    expect(q.left()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('sends nothing when the sent mark could not be kept', async () => {
+    const q = queue(['a'], async () => ({ ok: true }))
+    q.state.failSending = true
+    expect(await q.run()).toBe('retry')
+    expect(q.sent).toEqual([])
+    expect(q.left()).toEqual(['a'])
+  })
+
+  it('stops, rather than sending again, when a removal could not be kept', async () => {
+    const q = queue(['a', 'b'], async () => ({ ok: true }))
+    q.state.failRemove = true
+    expect(await q.run()).toBe('retry')
+    expect(q.sent).toEqual(['a'])
+    expect(q.left()).toEqual(['a', 'b'])
+  })
+
+  it('keeps a refused change until its refusal is recorded', async () => {
+    const q = queue(['a'], async () => ({ ok: false, dropped: 'removed' }))
+    q.state.failDropped = true
+    expect(await q.run()).toBe('retry')
+    expect(q.left()).toEqual(['a'])
   })
 })

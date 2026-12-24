@@ -357,6 +357,33 @@ export function withOfflineGroceries(
   return result
 }
 
+/**
+ * Whether a grocery write on `listId` goes into the outbox (APP-1255): every
+ * one without signal on a list of the Current Group's copy, and while the
+ * Group's outbox drains every one on a local grocery list, as Convex lists
+ * them, or the copy until Convex has answered.
+ */
+export function goesToOutbox(
+  listId: string,
+  state: {
+    connected: boolean
+    draining: boolean
+    groupId: string
+    copy: { groupId: string; lists: { list: { _id: string } }[] } | undefined
+    live: readonly { _id: string; provider: string; grocery: boolean }[] | undefined
+  },
+): boolean {
+  if (state.connected) {
+    if (!state.draining) return false
+    const live = state.live?.find((list) => list._id === listId)
+    if (live) return live.grocery && live.provider === 'local'
+  }
+  return (
+    state.copy?.groupId === state.groupId &&
+    state.copy.lists.some((each) => each.list._id === listId)
+  )
+}
+
 /** An outbox row is drawn as waiting to sync, and cannot be tapped yet. */
 function markWaiting(tasks: Task[]): Task[] {
   if (!tasks.some((task) => isOfflineId(task.id))) return tasks
@@ -676,10 +703,12 @@ export function useTaskActions() {
    * Without signal, a check, uncheck, put back or add on a local grocery list
    * goes into the outbox instead (APP-1255, ADR-0057); nothing else does. So
    * does one made while the Group's outbox still drains, so it cannot pass a
-   * change made before it. The copy holds exactly the Current Group's local
-   * grocery lists.
+   * change made before it. Without signal the copy names the Current Group's
+   * local grocery lists; with it, Convex does, so a list newer than the copy
+   * cannot let a change pass the queue.
    */
   const draining = changesOf(offline.changes, group._id).length > 0
+  const liveLists = useQuery(api.taskLists.list, { groupSlug })
   /**
    * A grocery write the outbox does not take (a pick adding to an open item,
    * a repeat brought forward), refused without signal rather than left in the
@@ -690,9 +719,13 @@ export function useTaskActions() {
       ? undefined
       : Promise.reject(new Error('This change needs a connection'))
   const queued = (listId: string) =>
-    (!offline.connected || draining) &&
-    offline.copy?.groupId === group._id &&
-    offline.copy.lists.some((each) => each.list._id === listId)
+    goesToOutbox(listId, {
+      connected: offline.connected,
+      draining,
+      groupId: group._id,
+      copy: offline.copy,
+      live: liveLists,
+    })
   const add = useMutation(api.tasks.add)
   const toggle = useMutation(api.tasks.toggleDone).withOptimisticUpdate(
     toggleInPlace,

@@ -41,6 +41,8 @@ const copy = {
   ],
 } as unknown as GroceryCopy
 
+const TODAY = '2026-12-24'
+
 const check: OutboxChange = {
   id: 'c1',
   groupId: 'g-home',
@@ -57,28 +59,43 @@ describe('offlineListView', () => {
   })
 
   it('groups open items by aisle, without subtasks', () => {
-    const view = offlineListView(copy, 'ah', [])
+    const view = offlineListView(copy, 'ah', [], TODAY)
     expect(view?.sections.map((section) => section.aisle)).toEqual(['produce', 'dairy'])
     expect(view?.open).toBe(2)
     expect(view?.checked.map((each) => each._id)).toEqual(['t3'])
   })
 
   it('lays the outbox over the rows, the newest check first', () => {
-    const view = offlineListView(copy, 'ah', [check])
+    const view = offlineListView(copy, 'ah', [check], TODAY)
     expect(view?.open).toBe(1)
     expect(view?.checked.map((each) => each._id)).toEqual(['t1', 't3'])
   })
 
   it('ignores another Group’s changes', () => {
-    expect(offlineListView(copy, 'ah', [{ ...check, groupId: 'g-shed' }])?.open).toBe(2)
+    expect(offlineListView(copy, 'ah', [{ ...check, groupId: 'g-shed' }], TODAY)?.open).toBe(2)
   })
 
   it('leaves out of Recent what is open, once per name', () => {
-    const view = offlineListView(copy, 'ah', [])
+    const view = offlineListView(copy, 'ah', [], TODAY)
     expect(view?.recent.map((each) => each._id)).toEqual(['r2'])
   })
 
   it('has nothing for a list not in the copy', () => {
-    expect(offlineListView(copy, 'gone', [])).toBeUndefined()
+    expect(offlineListView(copy, 'gone', [], TODAY)).toBeUndefined()
+  })
+
+  it('keeps a repeating item off the open items until its next date', () => {
+    const waiting = row('t4', 'koffie', {
+      category: 'breakfast',
+      repeat: { every: 1, unit: 'week' },
+      dueDate: '2026-12-31',
+      everChecked: true,
+    })
+    const withRepeat = {
+      ...copy,
+      lists: [{ ...copy.lists[1], rows: [...copy.lists[1].rows, waiting] }],
+    } as unknown as GroceryCopy
+    expect(offlineListView(withRepeat, 'ah', [], TODAY)?.open).toBe(2)
+    expect(offlineListView(withRepeat, 'ah', [], '2026-12-31')?.open).toBe(3)
   })
 })

@@ -34,7 +34,7 @@ import {
 } from 'react'
 
 import { api, type Id } from '../../../convex/api'
-import { readDurable, writeDurable } from '../../../convex/lastKnown'
+import { readDurable, removeDurable, writeDurable } from '../../../convex/lastKnown'
 import { useLiveQueries, useLiveQuery } from '../../../convex/queries'
 import { useGroup } from '../../../group/GroupProvider'
 import { newSaveKey } from '../../../ui/composer-drafts'
@@ -127,10 +127,12 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
   )
   const setDropped = useCallback(
     (next: readonly DroppedChange[]) => {
-      if (!account) return
-      writeDurable(account, DROPPED, next)
+      if (!account) return false
+      if (next.length === 0 ? !removeDurable(account, DROPPED) : !writeDurable(account, DROPPED, next))
+        return false
       droppedRef.current = next
       setDroppedState(next)
+      return true
     },
     [account],
   )
@@ -154,9 +156,8 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
     void replayOutbox({
       alive: () => alive,
       read: () => changesRef.current,
-      sending: (id) => void setChanges(markedSent(changesRef.current, id)),
-      remove: (id) =>
-        void setChanges(changesRef.current.filter((each) => each.id !== id)),
+      sending: (id) => setChanges(markedSent(changesRef.current, id)),
+      remove: (id) => setChanges(changesRef.current.filter((each) => each.id !== id)),
       apply: (each) =>
         apply({
           groupId: each.groupId,
@@ -165,11 +166,11 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
           change: each.change as Parameters<typeof apply>[0]['change'],
           today: each.today,
         }),
+      // Once per change: a refusal recorded before a failed removal is not
+      // reported twice when the change is sent again.
       dropped: (each, reason) =>
-        setDropped([
-          ...droppedRef.current,
-          { id: each.id, title: each.title, reason },
-        ]),
+        droppedRef.current.some((known) => known.id === each.id) ||
+        setDropped([...droppedRef.current, { id: each.id, title: each.title, reason }]),
     })
       .then((outcome) => {
         if (outcome === 'retry' && alive)
@@ -210,7 +211,7 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
       connected,
       changes,
       dropped,
-      dismissDropped: () => setDropped([]),
+      dismissDropped: () => void setDropped([]),
       add,
       cancel,
     }),

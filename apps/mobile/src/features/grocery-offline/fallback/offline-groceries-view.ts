@@ -2,10 +2,12 @@
  * What the gate's offline groceries draw for one list (APP-1255): the copy's
  * rows with the outbox laid over them, open items in aisle sections in the
  * list's own order, the Checked rows newest first, and Recent without the
- * names already open. Pure; the screen is `offline-groceries.tsx`.
+ * names already open. A repeating item waiting for its next date stays off
+ * the open items, as on the list itself. Pure; the screen is
+ * `offline-groceries.tsx`.
  */
 import { groceryKey, parseGroceryLine } from '@gather/core/groceries'
-import { aisleSections } from '@gather/core/grocery-list'
+import { aisleSections, onShoppingList } from '@gather/core/grocery-list'
 
 import type {
   CopiedListRow,
@@ -37,6 +39,8 @@ export function offlineListView(
   copy: GroceryCopy,
   listId: string,
   changes: readonly OutboxChange[],
+  /** The Group's calendar day, `YYYY-MM-DD`. */
+  today: string,
 ): OfflineListView | undefined {
   const entry = copy.lists.find((each) => each.list._id === listId)
   if (!entry) return undefined
@@ -46,7 +50,7 @@ export function offlineListView(
     listId,
     changesOf(changes, copy.groupId),
   ).sort((a, b) => a.order - b.order)
-  const open = rows.filter((row) => !row.done)
+  const open = rows.filter((row) => onShoppingList(row, today))
   const openNames = new Set(open.map((row) => keyOf(row.title)))
   const checked = rows
     .filter((row) => row.done)

@@ -243,11 +243,27 @@ export function writeDurable(account: string, name: string, value: unknown): boo
   }
 }
 
-/** Deletes one durable value of an account. */
-export function removeDurable(account: string, name: string) {
+/** Deletes one durable value of an account; `false` on a storage failure. */
+export function removeDurable(account: string, name: string): boolean {
   try {
     store().removeItemSync(durableKey(account, name))
+    return true
   } catch {
-    // A miss next time, nothing worse.
+    return false
+  }
+}
+
+/**
+ * The names of an account's durable values that start with `prefix`; empty
+ * on any failure.
+ */
+export function durableNames(account: string, prefix: string): string[] {
+  try {
+    const scope = durableScope(account)
+    return cacheKeys()
+      .filter((key) => key.startsWith(`${scope}${prefix}`))
+      .map((key) => key.slice(scope.length))
+  } catch {
+    return []
   }
 }

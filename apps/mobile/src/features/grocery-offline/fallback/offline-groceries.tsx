@@ -8,6 +8,7 @@
  * authenticates, the gate replaces it with the normal screens, and the app
  * sends what waits.
  */
+import { todayIn } from '@gather/core/civil-date'
 import { formatGroceryAmount, type GroceryUnit } from '@gather/core/groceries'
 import { type ReactNode, useState } from 'react'
 import {
@@ -61,7 +62,8 @@ export function OfflineGroceries({
   const lists = copy ? offlineLists(copy) : []
   const [chosen, setChosen] = useState<string | null>(null)
   const listId = lists.find((list) => list._id === chosen)?._id ?? lists[0]?._id
-  const view = copy && listId ? offlineListView(copy, listId, offline.changes) : undefined
+  const view = copy && listId ? offlineListView(copy, listId, offline.changes, todayIn(copy.timeZone))
+      : undefined
   const [draft, setDraft] = useState('')
   const waiting = copy ? changesOf(offline.changes, copy.groupId).length : 0
   const amount = (row: Row) =>

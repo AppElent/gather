@@ -11,7 +11,12 @@
 import type { FunctionReturnType } from 'convex/server'
 
 import type { api } from '../../../convex/api'
-import { readDurable, removeDurable, writeDurable } from '../../../convex/lastKnown'
+import {
+  durableNames,
+  readDurable,
+  removeDurable,
+  writeDurable,
+} from '../../../convex/lastKnown'
 import type { OutboxChange } from './grocery-outbox'
 
 export type CopiedListRow = FunctionReturnType<typeof api.taskLists.list>[number]
@@ -39,7 +44,8 @@ export type GroceryCopy = {
 /** Checked rows kept per list: what the Checked row and Recent can show. */
 export const CHECKED_ROWS_KEPT = 100
 
-const copyName = (groupId: string) => `grocery-copy|${groupId}`
+const COPY_PREFIX = 'grocery-copy|'
+const copyName = (groupId: string) => `${COPY_PREFIX}${groupId}`
 const CURRENT = 'grocery-current'
 const OUTBOX = 'grocery-outbox'
 
@@ -95,15 +101,18 @@ export function readCopy(account: string, groupId?: string): GroceryCopy | undef
 }
 
 /**
- * Drops the current copy when Convex says the account is no longer a Member
- * of its Group (`groupIds` are the Groups it is in), so a launch without
- * signal never shows a Group the Member left or was removed from.
+ * Drops every copy of a Group Convex says the account is no longer a Member
+ * of (`groupIds` are the Groups it is in), and the pointer to one, so a
+ * launch without signal never shows a Group the Member left or was removed
+ * from.
  */
 export function forgetCopiesOutside(account: string, groupIds: readonly string[]) {
+  const kept = new Set(groupIds)
+  for (const name of durableNames(account, COPY_PREFIX)) {
+    if (!kept.has(name.slice(COPY_PREFIX.length))) removeDurable(account, name)
+  }
   const current = readDurable(account, CURRENT)
-  if (typeof current !== 'string' || groupIds.includes(current)) return
-  removeDurable(account, copyName(current))
-  removeDurable(account, CURRENT)
+  if (typeof current === 'string' && !kept.has(current)) removeDurable(account, CURRENT)
 }
 
 function isChange(value: unknown): value is OutboxChange {
@@ -130,9 +139,6 @@ export function readOutbox(account: string): OutboxChange[] {
 
 /** Replaces the account's outbox; `false` when it could not be written. */
 export function writeOutbox(account: string, changes: readonly OutboxChange[]) {
-  if (changes.length === 0) {
-    removeDurable(account, OUTBOX)
-    return true
-  }
+  if (changes.length === 0) return removeDurable(account, OUTBOX)
   return writeDurable(account, OUTBOX, { v: OUTBOX_VERSION, changes })
 }

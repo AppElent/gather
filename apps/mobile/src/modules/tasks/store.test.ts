@@ -25,6 +25,11 @@ vi.mock('../../features/grocery-offline/sync/grocery-offline-context', () => ({
     enqueue: () => 'unused',
   }),
 }))
+// The Group's lists, read for routing while the outbox drains (APP-1255).
+vi.mock('../../convex/queries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../convex/queries')>()),
+  useQuery: () => undefined,
+}))
 vi.mock('convex/react', () => ({
   useAction: vi.fn(),
   useConvex: () => ({
@@ -49,6 +54,7 @@ import {
   ensureExternalLists,
   externalEntry,
   externalSnapshot,
+  goesToOutbox,
   indexModel,
   LinkedWriteError,
   listFace,
@@ -1447,5 +1453,37 @@ describe('withOfflineGroceries (APP-1255)', () => {
   test('lays waiting changes over the live rows', () => {
     const result = withOfflineGroceries(lists, { g: [melk] }, { rows: undefined, changes: [check] })
     expect((result.g as (typeof melk)[])[0].done).toBe(true)
+  })
+})
+
+describe('goesToOutbox (APP-1255)', () => {
+  const copy = { groupId: 'g-home', lists: [{ list: { _id: 'ah' } }] }
+  const live = [
+    { _id: 'ah', provider: 'local', grocery: true },
+    { _id: 'new', provider: 'local', grocery: true },
+    { _id: 'todo', provider: 'local', grocery: false },
+  ] as const
+  const state = (over: Partial<Parameters<typeof goesToOutbox>[1]>) => ({
+    connected: true,
+    draining: false,
+    groupId: 'g-home',
+    copy,
+    live: [...live],
+    ...over,
+  })
+
+  test('connected with an empty outbox, nothing is queued', () => {
+    expect(goesToOutbox('ah', state({}))).toBe(false)
+  })
+
+  test('while the outbox drains, a grocery list newer than the copy is queued too', () => {
+    expect(goesToOutbox('new', state({ draining: true }))).toBe(true)
+    expect(goesToOutbox('todo', state({ draining: true }))).toBe(false)
+  })
+
+  test('without signal, only the copy’s lists of the Current Group', () => {
+    expect(goesToOutbox('ah', state({ connected: false }))).toBe(true)
+    expect(goesToOutbox('new', state({ connected: false }))).toBe(false)
+    expect(goesToOutbox('ah', state({ connected: false, groupId: 'g-shed' }))).toBe(false)
   })
 })

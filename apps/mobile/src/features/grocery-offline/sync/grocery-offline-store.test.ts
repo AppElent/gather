@@ -126,6 +126,14 @@ describe('the grocery copy', () => {
     expect(readCopy('user_a', 'g-home')).toBeUndefined()
   })
 
+  it('forgets an earlier Group’s copy too, not only the current one', () => {
+    saveCopy('user_a', copy('home'))
+    saveCopy('user_a', copy('shed'))
+    forgetCopiesOutside('user_a', ['g-shed'])
+    expect(readCopy('user_a', 'g-home')).toBeUndefined()
+    expect(readCopy('user_a')?.groupSlug).toBe('shed')
+  })
+
   it('keeps every open row and the newest checked ones', () => {
     const rows = [task('a', false), task('old', true, 1), task('new', true, 9)]
     expect(keptRows(rows, 1).map((row) => row._id)).toEqual(['a', 'new'])
