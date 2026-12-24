@@ -310,20 +310,14 @@ export const add = mutation({
       if (args.sharesOnly && !coveredBy.has(id)) continue
       const task = await ctx.db.get(item._id)
       if (!task) continue
-      // Text the person typed stays theirs, also reading as a label (APP-2034).
+      // Text the person typed stays theirs, also reading as a label, and
+      // so does a note a line of theirs wrote just now (APP-2034).
       const ownNote =
-        !item.notes || (item.notes === mealSharesNote(item.mealShares) && !item.noteByHand)
+        !task.notes || (task.notes === mealSharesNote(task.mealShares) && !task.noteByHand)
       const notes = ownNote ? mealSharesNote(meals) : undefined
       const writesNote = !!notes && notes !== task.notes
-      // The meals' note: an Undo of a note cleared before still brings the
-      // labels of meals added since (APP-2034).
-      if (writesNote) {
-        const had = new Set((item.mealShares ?? []).map((share) => share.mealId as string))
-        const labeled = (meals as MealShare[])
-          .filter((share) => share.label && !had.has(share.mealId))
-          .map((share) => share.mealId)
-        await followMadeNote(ctx, group, task._id, notes, labeled)
-      }
+      // The meals' note, written now: no pending Undo brings an older one over it.
+      if (writesNote) await followMadeNote(ctx, group, task._id, notes, true)
       await ctx.db.patch(task._id, {
         mealShares: meals as MealShare[],
         ...(writesNote ? { notes, noteByHand: undefined } : {}),

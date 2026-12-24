@@ -3372,6 +3372,92 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
       expect((await chickpeas(s))[0].notes).toBe('Curry · Mon')
     })
 
+    /** A note cleared after Monday went, Monday undone, then Wednesday's label on the item. */
+    const clearedThenWed = async () => {
+      const { s, note } = await mixed('thu')
+      const { mon, mt, thu, tt } = await takeBoth(s, () => note(null))
+      vi.setSystemTime(Date.now() + 1000)
+      const monBack = await undo(s, mon, mt)
+      vi.setSystemTime(Date.now() + 1000)
+      await addWed(s)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      vi.setSystemTime(Date.now() + 1000)
+      return { s, monBack, thu, tt }
+    }
+    /** Takes `id` off with its groceries; answers its Undo, which gives the restored dinner. */
+    const takeOne = async (s: Awaited<ReturnType<typeof mixed>>['s'], id: Id<'plannedDinners'>) => {
+      const meal = await remove(s, id)
+      const groceries = await takeAll(s, id, meal.dish)
+      vi.setSystemTime(Date.now() + 1000)
+      return async () => {
+        const back = await undo(s, meal, groceries)
+        vi.setSystemTime(Date.now() + 1000)
+        return back
+      }
+    }
+
+    test('Wednesday taken off after Thursday’s Undo takes its label along', async () => {
+      const { s, thu, tt } = await clearedThenWed()
+      await undo(s, thu, tt)
+      vi.setSystemTime(Date.now() + 1000)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      await takeOne(s, s.wed)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(4)
+      expect(back.notes).toBeUndefined()
+    })
+
+    test('Wednesday undone before Thursday’s Undo keeps its label', async () => {
+      const { s, thu, tt } = await clearedThenWed()
+      await (await takeOne(s, s.wed))()
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      await undo(s, thu, tt)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 6, notes: 'Curry · Wed' }])
+    })
+
+    test('Wednesday undone after Thursday’s Undo keeps its label', async () => {
+      const { s, thu, tt } = await clearedThenWed()
+      const wedBack = await takeOne(s, s.wed)
+      await undo(s, thu, tt)
+      vi.setSystemTime(Date.now() + 1000)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      await wedBack()
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 6, notes: 'Curry · Wed' }])
+    })
+
+    test('an item gone and made again keeps Wednesday’s label through Thursday’s Undo', async () => {
+      const { s, monBack, thu, tt } = await clearedThenWed()
+      const mon = await takeOne(s, monBack as Id<'plannedDinners'>)
+      const wed = await takeOne(s, s.wed)
+      expect(await chickpeas(s)).toHaveLength(0)
+      await wed()
+      await mon()
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      await undo(s, thu, tt)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 6, notes: 'Curry · Wed' }])
+    })
+
+    test('a line of the person’s added with a dinner in one go keeps its note', async () => {
+      const { s, note } = await mixed('both')
+      await note(null)
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, mon, mt)
+      vi.setSystemTime(Date.now() + 1000)
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [
+          { title: 'Kikkererwten', quantity: 1, unit: 'blik', source: 'Organic' },
+          { title: 'Kikkererwten', quantity: 2, unit: 'blik', topUp: true,
+            meals: [{ mealId: s.wed, quantity: 2, unit: 'blik', label: 'Curry · Wed' }] },
+        ],
+      })
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 5, notes: 'Organic' }])
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, thu, tt)
+      expect((await chickpeas(s))[0].notes).toBe('Organic')
+    })
+
     test('changing the amount by hand drops the cleared mark', async () => {
       const { s, note } = await mixed()
       await note(null)

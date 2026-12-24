@@ -704,12 +704,6 @@ export default defineSchema({
         /** When the row they came from had each set: its Undo's `aisleAt` and `noteAt`. */
         aisleAt: v.optional(v.number()),
         noteAt: v.optional(v.number()),
-        /**
-         * Meals that wrote their label in `to`'s note since, and when
-         * (APP-2034): a note the person cleared before then gets only theirs
-         * back from an older Undo.
-         */
-        labeledAt: v.optional(v.array(v.object({ mealId: v.id('plannedDinners'), at: v.number() }))),
       }),
     ),
   })
