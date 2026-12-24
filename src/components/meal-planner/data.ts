@@ -7,7 +7,6 @@ import {
   type WeekData as PureWeekData,
   servingsOf,
 } from '@gather/core/week-menu'
-import { draftIn } from '@gather/core/week-menu-plan'
 import type { FunctionReturnType } from 'convex/server'
 import { api } from '../../../convex/_generated/api'
 import { linkTo } from '../../lib/links'
@@ -108,17 +107,8 @@ export function openDrafts(
   return drafts.filter((draft) => !mealIn(data.meals, draft.date, draft.slot))
 }
 
-/** The slots a day card shows: the day's own, and any slot with a draft. */
-export function cardSlots(
-  data: PureWeekData,
-  drafts: readonly Draft[],
-  date: string,
-): MealSlot[] {
-  const own = daySlots(data.preferences, date, data.meals)
-  return (['breakfast', 'lunch', 'dinner'] as const).filter(
-    (slot) => own.includes(slot) || draftIn(drafts, date, slot),
-  )
-}
+/** The slots a day card shows (shared with the phone, APP-2174). */
+export { cardSlots } from '@gather/core/week-menu-plan'
 
 /** Whether a meal may be put in this slot on this day. */
 export function canMoveTo(

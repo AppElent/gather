@@ -13,7 +13,7 @@ import { addDays, mondayStart, parseIsoDate, todayIn } from '@gather/core/civil-
 import { offerAfterHandover, offerAfterReplace, type ReplacedMeal } from '@gather/core/groceries'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { busyEvent, clock, daySlots, dinnersPlanned, eatersOf, eatingLabel, mealIn, mealMeta, shareText, shortDate, summaryLine, weekdayName, weekIsPlanned, weekRange } from '@gather/core/week-menu'
-import { draftIn, storedWishes, weekEntries } from '@gather/core/week-menu-plan'
+import { cardSlots, draftIn, storedWishes, weekEntries } from '@gather/core/week-menu-plan'
 import { useAction, useMutation } from 'convex/react'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { useHeaderHeight } from 'expo-router/react-navigation'
@@ -1057,7 +1057,8 @@ function Day({
   // At the accessibility sizes the words need the whole row.
   const screenSize = useWindowDimensions()
   const bare = isAccessibilityTextSize(screenSize.fontScale)
-  const slots = daySlots(data.preferences, date, data.meals)
+  // A proposal shows even in a slot the day is off for (APP-2174).
+  const slots = cardSlots(data, drafts, date)
   // On a tight screen a day with one slot leaves out its name: the row's
   // title, or its "Choose" line, says enough (APP-2174).
   const slotLabel = !(isTight(screenSize) && slots.length === 1)

@@ -15,7 +15,7 @@ import type { WeekData } from './week'
 type Props = Record<string, unknown> & { children?: ReactNode; footer?: ReactNode; label?: ReactNode }
 
 const state = vi.hoisted(() => ({
-  propose: vi.fn((_: unknown) => Promise.resolve({ status: 'ai', count: 1 })),
+  propose: vi.fn((_: unknown): Promise<{ status: string; count?: number }> => Promise.resolve({ status: 'ai', count: 1 })),
 }))
 
 vi.mock('react-native', async () => {
@@ -133,4 +133,27 @@ test('dinner-off days: planned only with a dinner, skipped without, and can be t
       slots: ['dinner'],
     }),
   )
+})
+
+test('at the limit, choosing yourself opens the off day the person picked', async () => {
+  vi.useFakeTimers({ now: new Date('2026-11-23T10:00:00Z'), toFake: ['Date'] })
+  state.propose.mockResolvedValueOnce({ status: 'limit' })
+  const chooseYourself = vi.fn()
+  const { container } = mount(
+    createElement(PlanSheet, {
+      weekStart: '2026-11-23',
+      data,
+      onClose: () => {},
+      onPlanned: () => {},
+      onChooseYourself: chooseYourself,
+      onPreferences: () => {},
+    }),
+  )
+  const day = (date: string) => container.querySelector(`[data-testid="plan-day-${date}"]`) as HTMLButtonElement
+  // Only Wednesday, off for dinner, is asked for.
+  for (const date of ['2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28']) act(() => day(date).click())
+  await act(async () => (container.querySelector('[data-testid="plan-submit"]') as HTMLButtonElement).click())
+  expect(state.propose).toHaveBeenCalledWith(expect.objectContaining({ dates: ['2026-11-25'], offDates: ['2026-11-25'] }))
+  act(() => (container.querySelector('[data-testid="plan-limit-choose-yourself"]') as HTMLButtonElement).click())
+  expect(chooseYourself).toHaveBeenCalledWith('2026-11-25', 'dinner')
 })

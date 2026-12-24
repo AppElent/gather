@@ -3,11 +3,11 @@ import { resolveMealPreferences } from './mealPreferences'
 import { en, nl } from './messages'
 import type { PlannedMeal, WeekData } from './weekMenu'
 import {
+  choicesFor,
   type Draft,
   defaultPlanSlots,
   draftReason,
   emptyTargets,
-  flippedFor,
   openEvenings,
   planDates,
   planDays,
@@ -16,6 +16,7 @@ import {
   slotChipLabel,
   storedWishes,
   swapReason,
+  toggledChoice,
   weekEntries,
 } from './weekMenuPlan'
 
@@ -57,7 +58,7 @@ describe('the start sheet', () => {
   })
 
   test('planned days are locked, past days start skipped, a tap flips a day', () => {
-    const days = planDays('2026-11-23', data, choices, ['dinner'], new Set(['2026-11-29']), '2026-11-24')
+    const days = planDays('2026-11-23', data, choices, ['dinner'], new Map([['2026-11-29', false]]), '2026-11-24')
     expect(days.map((d) => d.state)).toEqual([
       'planned',
       'planned',
@@ -68,7 +69,7 @@ describe('the start sheet', () => {
       'skip',
     ])
     // With lunch chosen too, the weekend still has an empty slot.
-    const withLunch = planDays('2026-11-23', data, choices, ['lunch', 'dinner'], new Set(), '2026-11-20')
+    const withLunch = planDays('2026-11-23', data, choices, ['lunch', 'dinner'], new Map(), '2026-11-20')
     expect(withLunch[0].state).toBe('planned')
   })
 
@@ -83,7 +84,7 @@ describe('the start sheet', () => {
     }
     const offData = { ...data, meals: [...data.meals, dinner('2026-11-29')], preferences: offPrefs } as WeekData
     const offChoices = planSlotChoices(offPrefs)
-    const days = planDays('2026-11-23', offData, offChoices, ['dinner'], new Set(), '2026-11-23')
+    const days = planDays('2026-11-23', offData, offChoices, ['dinner'], new Map(), '2026-11-23')
     expect(days.map((d) => d.state)).toEqual(['planned', 'planned', 'skip', 'fill', 'fill', 'fill', 'planned'])
     expect(days.map((d) => d.off)).toEqual([false, false, true, false, false, false, false])
     expect(planDates(days)).toEqual({
@@ -91,7 +92,9 @@ describe('the start sheet', () => {
       offDates: [],
     })
 
-    const turnedOn = planDays('2026-11-23', offData, offChoices, ['dinner'], new Set(['2026-11-25']), '2026-11-23')
+    const turnedOnChoice = toggledChoice(new Map(), days, '2026-11-25')
+    expect(turnedOnChoice).toEqual(new Map([['2026-11-25', true]]))
+    const turnedOn = planDays('2026-11-23', offData, offChoices, ['dinner'], turnedOnChoice, '2026-11-23')
     expect(turnedOn[2].state).toBe('fill')
     const { dates, offDates } = planDates(turnedOn)
     expect(offDates).toEqual(['2026-11-25'])
@@ -103,9 +106,32 @@ describe('the start sheet', () => {
     expect(emptyTargets(offData, offChoices, ['dinner'], ['2026-11-25'])).toEqual([])
 
     // "Plan these" on Thursday alone leaves the off Wednesday skipped.
-    const only = flippedFor('2026-11-23', offData, offChoices, ['dinner'], ['2026-11-26'], '2026-11-23')
+    const only = choicesFor('2026-11-23', ['2026-11-26'])
     const onlyDays = planDays('2026-11-23', offData, offChoices, ['dinner'], only, '2026-11-23')
     expect(planDates(onlyDays)).toEqual({ dates: ['2026-11-26'], offDates: [] })
+    // Choosing weekend lunch too adds no day to "Plan these".
+    const onlyLunch = planDays('2026-11-23', offData, offChoices, ['lunch', 'dinner'], only, '2026-11-23')
+    expect(planDates(onlyLunch).dates).toEqual(['2026-11-26'])
+  })
+
+  test('a day the person set keeps its choice when the slots change (APP-2174)', () => {
+    // Dinner off on Sunday (6), which holds no meal; lunch on at the weekend.
+    const offPrefs = {
+      ...preferences,
+      slots: {
+        ...preferences.slots,
+        dinner: { enabled: true, days: preferences.slots.dinner.days.filter((day) => day !== 6) },
+      },
+    }
+    const offData = { ...data, preferences: offPrefs } as WeekData
+    const offChoices = planSlotChoices(offPrefs)
+    const dinnerOnly = planDays('2026-11-23', offData, offChoices, ['dinner'], new Map(), '2026-11-23')
+    expect(dinnerOnly[6]).toMatchObject({ state: 'skip', off: true })
+    const sundayOn = toggledChoice(new Map(), dinnerOnly, '2026-11-29')
+    const withLunch = planDays('2026-11-23', offData, offChoices, ['lunch', 'dinner'], sundayOn, '2026-11-23')
+    expect(withLunch[6]).toMatchObject({ state: 'fill', off: false })
+    // A planned day cannot be set.
+    expect(toggledChoice(new Map(), dinnerOnly, '2026-11-23')).toEqual(new Map())
   })
 
   test('only empty slots on the chosen days are targets', () => {
@@ -247,11 +273,8 @@ describe('open evenings (APP-1260)', () => {
   })
 
   test('Plan these opens Plan mijn week on just those days', () => {
-    expect([...flippedFor('2026-11-23', data, planSlotChoices(preferences), ['dinner'], ['2026-11-25', '2026-11-26'], '2026-11-24')].sort()).toEqual([
-      '2026-11-24',
-      '2026-11-27',
-      '2026-11-28',
-      '2026-11-29',
-    ])
+    const only = choicesFor('2026-11-23', ['2026-11-25', '2026-11-26'])
+    const days = planDays('2026-11-23', data, planSlotChoices(preferences), ['dinner'], only, '2026-11-24')
+    expect(planDates(days).dates).toEqual(['2026-11-25', '2026-11-26'])
   })
 })

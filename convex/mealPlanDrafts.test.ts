@@ -371,6 +371,68 @@ describe('mealPlanDrafts.propose', () => {
     ])
   })
 
+  test('an off-day override asks each slot once, and only while the day is off (APP-2174)', async () => {
+    const { t, as, aliceId, home } = await seed()
+    await t.run((ctx) =>
+      ctx.db.insert('mealPreferences', {
+        groupId: home,
+        updatedBy: aliceId,
+        updatedAt: Date.now(),
+        slots: {
+          breakfast: { enabled: false, days: [] },
+          // Lunch on Wednesday only; dinner off on Wednesday.
+          lunch: { enabled: true, days: [2] },
+          dinner: { enabled: true, days: [0, 1, 3, 4, 5, 6] },
+        },
+      }),
+    )
+    const targets = async (slots: ('lunch' | 'dinner')[]) =>
+      (
+        await as.query(internal.mealPlanDrafts.context, {
+          ...PLAN,
+          wishes: [],
+          dates: ['2026-11-25'],
+          offDates: ['2026-11-25'],
+          slots,
+        })
+      ).targets.map((target) => `${target.date}|${target.slot}`)
+    expect(await targets(['dinner', 'dinner'])).toEqual(['2026-11-25|dinner'])
+    // Lunch is on that day, so the stale override plans only lunch.
+    expect(await targets(['lunch', 'dinner'])).toEqual(['2026-11-25|lunch'])
+  })
+
+  test('another proposal for an off day the person turned on (APP-2174)', async () => {
+    const { t, as, aliceId, home } = await seed()
+    vi.stubEnv('ANTHROPIC_API_KEY', '')
+    await t.run((ctx) =>
+      ctx.db.insert('mealPreferences', {
+        groupId: home,
+        updatedBy: aliceId,
+        updatedAt: Date.now(),
+        slots: {
+          breakfast: { enabled: false, days: [] },
+          lunch: { enabled: false, days: [] },
+          dinner: { enabled: true, days: [0, 1, 3, 4, 5, 6] },
+        },
+      }),
+    )
+    await as.action(api.mealPlanDrafts.propose, {
+      ...PLAN,
+      dates: ['2026-11-25'],
+      offDates: ['2026-11-25'],
+    })
+    const [draft] = await as.query(api.mealPlanDrafts.list, WEEK)
+    const result = await as.action(api.mealPlanDrafts.regenerate, {
+      groupSlug: 'home',
+      id: draft._id,
+      locale: 'nl',
+    })
+    expect(result).toMatchObject({ status: 'fallback', count: 1 })
+    const [after] = await as.query(api.mealPlanDrafts.list, WEEK)
+    expect(after.date).toBe('2026-11-25')
+    expect(after.recipeId).not.toBe(draft.recipeId)
+  })
+
   test('nothing to fill costs nothing', async () => {
     const { t, as } = await seed()
     expect(

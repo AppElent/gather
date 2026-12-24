@@ -28,6 +28,7 @@ import {
   awayFromEvents,
   defaultEaters,
   eveningEvents,
+  MEAL_SLOTS,
   type MealSlot,
   weekdayIndex,
 } from '@gather/core/meal-planner'
@@ -248,9 +249,12 @@ export async function planContext(
     wish?: string
     /**
      * Asked days the Group plans none of the asked slots on, which the person
-     * turned on (APP-2174): every asked slot counts there.
+     * turned on (APP-2174): every asked slot counts there. A day that is no
+     * longer off (preferences or a meal changed since) keeps its own slots.
      */
     offDates?: string[]
+    /** Regenerate: the draft's own slot counts, even since switched off. */
+    regenerating?: boolean
     /** Regenerate: keep these recipes and quick meals out. */
     avoidRecipeIds?: string[]
     avoidMealEntryId?: string
@@ -273,7 +277,13 @@ export async function planContext(
   const prefs = week.preferences
   const filled = new Set(week.meals.map((meal) => `${meal.date}|${meal.slot}`))
   const wanted = new Set(args.dates)
+  // Each asked slot once, in day order.
+  const asked = MEAL_SLOTS.filter((slot) => args.slots.includes(slot))
   const off = new Set(args.offDates)
+  const isOff = (date: string, weekday: number) =>
+    off.has(date) &&
+    !enabledSlots(prefs, weekday).some((slot) => asked.includes(slot)) &&
+    !asked.some((slot) => filled.has(`${date}|${slot}`))
 
   const targets: WeekPlanTarget[] = []
   for (let index = 0; index < 7; index++) {
@@ -281,9 +291,11 @@ export async function planContext(
     if (!wanted.has(date)) continue
     const weekday = weekdayIndex(date)
     const slots =
-      args.swapping || off.has(date) ? args.slots : enabledSlots(prefs, weekday)
+      args.swapping || args.regenerating || isOff(date, weekday)
+        ? asked
+        : enabledSlots(prefs, weekday)
     for (const slot of slots) {
-      if (!args.slots.includes(slot)) continue
+      if (!asked.includes(slot)) continue
       if (!args.swapping && filled.has(`${date}|${slot}`)) continue
       const evening =
         slot === 'dinner' && prefs.smart.useCalendar
@@ -408,6 +420,7 @@ const planArgs = {
   wishes: v.array(weekPlanWishValidator),
   wish: v.optional(v.string()),
   offDates: v.optional(v.array(v.string())),
+  regenerating: v.optional(v.boolean()),
   avoidRecipeIds: v.optional(v.array(v.string())),
   avoidMealEntryId: v.optional(v.string()),
   avoidQuickMeals: v.optional(v.array(v.string())),
@@ -730,6 +743,8 @@ export const regenerate = action({
         avoidRecipeIds: draft.recipeIds,
         avoidMealEntryId: draft.mealEntryId,
         avoidQuickMeals: draft.quickMeals,
+        // An off day the person turned on keeps its slot (APP-2174).
+        regenerating: true,
       },
       { kind: 'draft', id: args.id },
     )
