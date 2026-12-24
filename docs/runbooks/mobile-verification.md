@@ -348,12 +348,16 @@ before a Release build, then read the watch's built plist:
 13" iPad against the development client. From the repository root:
 
 ```
-EXPO_PUBLIC_LIVE_MODULES_ONLY=1 node ~/Developer/developer-home/toolkit/scripts/store-screenshots.mjs \
+EXPO_PUBLIC_LIVE_MODULES_ONLY=1 EXPO_PUBLIC_STORE_CLOCK=09:41 \
+  node ~/Developer/developer-home/toolkit/scripts/store-screenshots.mjs \
   --issue APP-123 --name gather [--devices iphone,ipad] [--langs en,nl]
 ```
 
 `EXPO_PUBLIC_LIVE_MODULES_ONLY=1` makes the development client show only what
-the store build shows (`src/modules/moduleVisibility.ts`). The flow signs in
+the store build shows (`src/modules/moduleVisibility.ts`).
+`EXPO_PUBLIC_STORE_CLOCK=09:41` pins the "Now" on Home's day timeline to the
+9:41 the script puts in the status bar (`src/home/store-clock.ts`); the rest of
+the app keeps the real clock. Both are read by development builds only. The flow signs in
 with the dev shortcut, so the shots show the test account's Current Group.
 Run it on the worktree's own backend with the Sample household (APP-560), not
 on shared dev, whose Groups hold test names and may lag `main`:
@@ -372,7 +376,11 @@ on shared dev, whose Groups hold test names and may lag `main`:
 
 The flow closes the release notice and declines the daily-notification offer
 on Home, and skips Loyalty cards, whose logos and names are other companies'
-brands. Check every shot for an email address, a dev label, a LogBox toast or a
+brands. The Sample household's own names (its Group, lists and events, such as
+"House", "Groceries" and "Willow Street Dental") stay English in the nl-NL
+shots, beside Dutch UI: they are what a household typed, not app text, and
+localizing them would need a reseed per language between runs that the shared
+script cannot do (APP-2133). Check every shot for an email address, a dev label, a LogBox toast or a
 brand before anyone uploads it. Uploading is a separate, deliberate step.
 
 ## Watching query subscriptions

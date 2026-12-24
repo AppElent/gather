@@ -6,7 +6,8 @@
 #
 # Start the run with EXPO_PUBLIC_LIVE_MODULES_ONLY=1 so the dev client shows
 # what the store build shows: Modules live on the phone only
-# (src/modules/buildModules.ts). Only those Modules are visited here, and not
+# (src/modules/buildModules.ts), and EXPO_PUBLIC_STORE_CLOCK=09:41 so Home's
+# "Now" matches the 9:41 status bar (src/home/store-clock.ts, APP-2133). Only those Modules are visited here, and not
 # Loyalty cards: their logos and names are other companies' brands (APP-560).
 # The dev account signs in through the dev shortcut; a reinstall keeps the
 # Clerk session in the keychain, so the shortcut is tapped only when the
