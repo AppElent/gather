@@ -70,7 +70,8 @@ export const EnergyNumberRow = forwardRef<
   const stacked = fontScale >= 1.3 || width < 380
   const separator = useInsetSeparator()
   const {
-    inputAccessoryViewID: barId,
+    onFocus: onBarFocus,
+    onBlur: onBarBlur,
     accessory,
     inputKey,
   } = useKeyboardDoneBar({
@@ -96,10 +97,13 @@ export const EnergyNumberRow = forwardRef<
           testID={testID}
           value={value}
           onChangeText={onChangeText}
-          onBlur={onBlur}
+          onFocus={onBarFocus}
+          onBlur={() => {
+            onBarBlur()
+            onBlur?.()
+          }}
           onSubmitEditing={onSubmitEditing}
           returnKeyType={returnKeyType}
-          inputAccessoryViewID={barId}
           autoFocus={autoFocus}
           keyboardType={keyboardType}
           placeholder={placeholder}

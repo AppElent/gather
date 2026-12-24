@@ -1,25 +1,27 @@
 /**
  * The bar above the iOS decimal keypad, which has no key to leave it: Done,
- * and Next where there is a next field. React Native core, so it ships over
- * the air. Android has no such accessory and gets none.
+ * and Next where there is a next field. Android has no such accessory and gets
+ * none.
  *
- * This is the one file that touches `InputAccessoryView`, which React Native
- * 0.88 deprecates (APP-710); swapping it later changes only this file.
+ * The bar is a `KeyboardExtender` from `react-native-keyboard-controller`
+ * (APP-755), which React Native 0.88's deprecated `InputAccessoryView` gave way
+ * to. It is native: adding or changing it needs a new build, not an update over
+ * the air. On iOS 26 the keyboard draws the extender in a glass capsule, so
+ * the bar there is transparent; before that it keeps its own surface.
  *
- * Usage: render `accessory` before the `TextInput` (a field that focuses as it
- * mounts must already have its bar) and pass `inputAccessoryViewID` to it.
- * Each field mounts its own, because React Native gives a bar to the first
- * field that names it and to no other.
+ * Usage: render `accessory` next to the `TextInput` and call `onFocus` and
+ * `onBlur` from the field's own. An extender attaches to whichever field
+ * begins editing while it is enabled, so each field mounts its own and enables
+ * it only while that field has focus.
  *
- * Also pass `key={inputKey}` to the `TextInput`: iOS ties a bar to a field only
- * as it mounts, so a field whose `keyboardType` changes in place must remount
- * (APP-739). A remount drops focus; a field that is focused then re-focuses
- * through its `autoFocus`, and one without it has to be tapped again, which is
- * rare because the type changes with a sheet or step, not mid-typing.
+ * Also pass `key={inputKey}` to the `TextInput`, so a field whose
+ * `keyboardType` changes in place remounts with the new keyboard (APP-739).
+ * A remount drops focus; a field that is focused then re-focuses through its
+ * `autoFocus`, and one without it has to be tapped again, which is rare
+ * because the type changes with a sheet or step, not mid-typing.
  */
-import { type ReactNode, useId } from 'react'
+import { type ReactNode, useCallback, useId, useState } from 'react'
 import {
-  InputAccessoryView,
   Keyboard,
   Platform,
   Pressable,
@@ -28,25 +30,42 @@ import {
   type TextInputProps,
   View,
 } from 'react-native'
+import { KeyboardExtender } from 'react-native-keyboard-controller'
 
 import { useI18n } from '../i18n'
 import { SIZE, SPACE, TYPE, useTokens } from '../theme/tokens'
 
+/** iOS 26 draws an extender in the keyboard's own glass capsule. */
+function keyboardHasGlass() {
+  return Platform.OS === 'ios' && Number.parseInt(String(Platform.Version), 10) >= 26
+}
+
 function KeyboardDoneBar({
   nativeID,
+  enabled,
   onNext,
 }: {
   nativeID: string
+  enabled: boolean
   onNext?: () => void
 }) {
   const tokens = useTokens()
   const { t } = useI18n()
   return (
-    <InputAccessoryView nativeID={nativeID}>
+    // The extender is laid out where it is rendered, a screen wide, until it
+    // moves into the keyboard; out of the flow it leaves the field its width.
+    <View style={styles.holder} pointerEvents="box-none">
+    <KeyboardExtender enabled={enabled}>
       <View
         style={[
           styles.accessory,
-          { backgroundColor: tokens.surface, borderTopColor: tokens.hair },
+          keyboardHasGlass()
+            ? styles.inGlass
+            : {
+                backgroundColor: tokens.surface,
+                borderTopColor: tokens.hair,
+                borderTopWidth: StyleSheet.hairlineWidth,
+              },
         ]}
       >
         {onNext ? (
@@ -82,14 +101,16 @@ function KeyboardDoneBar({
           </Text>
         </Pressable>
       </View>
-    </InputAccessoryView>
+    </KeyboardExtender>
+    </View>
   )
 }
 
 /**
  * The Done accessory for one field. On iOS with a `decimal-pad` (or other
- * keypad named in `keyboardType` below) `accessory` is the bar and
- * `inputAccessoryViewID` ties the field to it; elsewhere both are undefined.
+ * keypad named in `keyboardType` below) `accessory` is the bar, shown while
+ * `onFocus` has been called and `onBlur` not since; elsewhere it is null and
+ * the two do nothing.
  */
 export function useKeyboardDoneBar({
   keyboardType,
@@ -101,8 +122,11 @@ export function useKeyboardDoneBar({
   id?: string
   onNext?: () => void
 }): {
-  inputAccessoryViewID: string | undefined
   accessory: ReactNode
+  /** Call from the field's `onFocus`. */
+  onFocus: () => void
+  /** Call from the field's `onBlur`. */
+  onBlur: () => void
   /** A `key` for the `TextInput` that follows `keyboardType`. */
   inputKey: string
 } {
@@ -111,25 +135,38 @@ export function useKeyboardDoneBar({
     Platform.OS === 'ios' &&
     (keyboardType === 'decimal-pad' || keyboardType === 'number-pad')
   const inputKey = `keyboard-${keyboardType ?? 'default'}`
+  // The key of the field that has focus. A remount for a new `keyboardType`
+  // may not report a blur, and an extender left enabled would attach to the
+  // next field anywhere on screen, so focus counts only for the current key.
+  const [focusedKey, setFocusedKey] = useState<string | null>(null)
+  const focused = focusedKey === inputKey
+  const onFocus = useCallback(() => setFocusedKey(inputKey), [inputKey])
+  const onBlur = useCallback(() => setFocusedKey(null), [])
   if (!needsBar) {
-    return { inputAccessoryViewID: undefined, accessory: null, inputKey }
+    return { accessory: null, onFocus, onBlur, inputKey }
   }
   const nativeID = id ?? `keyboard-done-${ownId}`
   return {
-    inputAccessoryViewID: nativeID,
-    accessory: <KeyboardDoneBar nativeID={nativeID} onNext={onNext} />,
+    accessory: (
+      <KeyboardDoneBar nativeID={nativeID} enabled={focused} onNext={onNext} />
+    ),
+    onFocus,
+    onBlur,
     inputKey,
   }
 }
 
 const styles = StyleSheet.create({
+  holder: { position: 'absolute', width: 0, height: 0 },
+  // The glass capsule is inset 20 pt from each side while the bar spans the
+  // screen beneath it, so the buttons keep their gutter inside the capsule.
+  inGlass: { paddingHorizontal: SPACE[4] + 20 },
   accessory: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     minHeight: SIZE.hitMin,
     paddingHorizontal: SPACE[4],
-    borderTopWidth: StyleSheet.hairlineWidth,
   },
   accessoryButton: {
     paddingVertical: SPACE[2],

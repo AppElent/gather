@@ -209,7 +209,11 @@ vi.mock('../../../i18n', async () => {
   return { fmt, useI18n: () => ({ t: en, locale: 'en' }) }
 })
 vi.mock('../../../ui/keyboard-done-bar', () => ({
-  useKeyboardDoneBar: () => ({ accessory: null }),
+  useKeyboardDoneBar: () => ({
+    accessory: null,
+    onFocus: () => {},
+    onBlur: () => {},
+  }),
 }))
 vi.mock('../../../theme/appearance', () => ({
   useAppearance: () => ({ scheme: 'light' }),
