@@ -8,7 +8,7 @@ import type { getClerkInstance } from '@clerk/expo'
 
 type ClerkLike = Pick<ReturnType<typeof getClerkInstance>, 'status' | 'session'>
 
-/** Waits while Clerk loads; the app's providers load it. */
+/** Waits while Clerk loads, by the app's providers or `headless-clerk.ts`. */
 export async function whenClerkLoaded<C extends ClerkLike>(
   clerk: C,
   { timeoutMs, pollMs = 250 }: { timeoutMs: number; pollMs?: number },
@@ -19,6 +19,32 @@ export async function whenClerkLoaded<C extends ClerkLike>(
     await new Promise((resolve) => setTimeout(resolve, pollMs))
   }
   return clerk
+}
+
+/**
+ * Lets `load` finish first, then waits while Clerk loads, all within
+ * `timeoutMs`. clerk-js keeps `status: 'error'` from a failed load while a
+ * retry runs, so waiting on the status alone would end at once (APP-1902).
+ * `load` must not reject.
+ */
+export async function loadThenWait<C extends ClerkLike>(
+  clerk: C,
+  load: () => Promise<void>,
+  { timeoutMs, pollMs }: { timeoutMs: number; pollMs?: number },
+): Promise<C> {
+  const deadline = Date.now() + timeoutMs
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    load(),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs)
+    }),
+  ])
+  clearTimeout(timer)
+  return whenClerkLoaded(clerk, {
+    timeoutMs: Math.max(0, deadline - Date.now()),
+    pollMs,
+  })
 }
 
 export async function convexTokenFrom(

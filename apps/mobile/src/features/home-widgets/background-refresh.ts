@@ -40,7 +40,7 @@ import {
   readPreference,
 } from '../../prefs/localPreference'
 import { appScheme } from './app-scheme'
-import { convexTokenFrom, whenClerkLoaded } from './clerk-convex-token'
+import { convexTokenFrom, loadThenWait } from './clerk-convex-token'
 import { forgetHomeWidgets } from './forget-home-widgets'
 import { headlessClerk } from './headless-clerk'
 import { refreshHomeWidgets } from './refresh-home-widgets'
@@ -85,9 +85,12 @@ function clerkInstance() {
 
 async function convexToken(): Promise<string | null> {
   const clerk = clerkInstance()
-  void headlessClerk.load(clerk, HEADLESS_LOAD_OPTIONS)
   return convexTokenFrom(
-    await whenClerkLoaded(clerk, { timeoutMs: CLERK_WAIT_MS }),
+    await loadThenWait(
+      clerk,
+      () => headlessClerk.load(clerk, HEADLESS_LOAD_OPTIONS),
+      { timeoutMs: CLERK_WAIT_MS },
+    ),
   )
 }
 

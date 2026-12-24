@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when building, running, or verifying the phone app on a device or emulator, including the simulator app on a local Convex backend, Naar AH on a mock of AH, a Release build on the simulator, the Apple Watch app, store screenshots, a Drop and the quick-actions entry points.
-version: 1.11.0
+version: 2.0.0
 ---
 
 # Mobile verification
@@ -505,20 +505,25 @@ To force a run on a phone with a development build, app suspended:
    run. Signed out in Clerk, or removed from the Group, the run puts the
    widgets back to "Open Gather" instead.
 
-With the app killed, on a Preview build (`pnpm builds build gather preview
-ios`) on a phone:
+After iOS evicted the app, on a `preview-internal` build (`pnpm builds build
+gather preview-internal ios`) on a phone:
 
-1. Open the app signed in with a Group until the widgets show it, then swipe
-   it away in the app switcher.
-2. Change something in that Group from another client.
-3. iOS cannot be made to launch a killed app for the task, so leave the phone
-   on its charger, locked, on Wi-Fi, until iOS runs it (usually overnight).
-   With the phone connected, Console.app filtered on the app's process shows
-   `[HeadlessReactNative] Starting React Native without a scene` when it does.
-4. The widget shows the change, with the run's "Updated" time.
-5. Open the app: it starts as usual, and Console shows `A scene connects to
-   the host started without one`. That scene reuses the running JavaScript, so
-   the app has one React root.
+1. Open the app signed in with a Group until the widgets show it, then go to
+   the Home Screen. **Do not swipe it away**: iOS then launches the app in the
+   background no more until somebody opens it again, so no task runs.
+2. Make iOS evict it: open several heavy apps (camera, games, Maps) for a few
+   minutes. With the phone connected, Console.app filtered on the app's
+   process shows the process ending; a new one starts later.
+3. Change something in that Group from another client.
+4. iOS cannot be made to launch the app for the task, so leave the phone on
+   its charger, locked, on Wi-Fi, until iOS runs it (usually overnight).
+   Console shows `[HeadlessReactNative] Starting React Native without a
+   scene` from a process with a new PID when it does.
+5. The widget shows the change, with the run's "Updated" time.
+6. Open the app: it starts as usual, signed in. If that background process was
+   still alive, Console also shows `A scene connects to the host started
+   without one`: the scene reuses the running JavaScript, so the app has one
+   React root. If iOS ended it in between, the app simply starts fresh.
 
 The handover itself also shows on the simulator, in a Release build ([A
 Release build on the iOS simulator](#a-release-build-on-the-ios-simulator)):

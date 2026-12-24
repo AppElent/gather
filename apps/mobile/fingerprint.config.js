@@ -1,6 +1,7 @@
 // The runtime fingerprint (ADR 0029): the toolkit's template
 // (docs/standards/mobile-baseline/templates/fingerprint.config.js), plus the
-// native code under `targets/` (APP-654).
+// native code under `targets/` (APP-654) and the Swift a plugin copies in
+// (`plugins/headless-react-native/`, APP-1902).
 const { SourceSkips } = require('expo/fingerprint')
 
 // Keep Expo's default `balanced` preset, and also ignore package.json scripts:
@@ -31,6 +32,8 @@ module.exports = {
     { type: 'dir', filePath: 'targets', reasons: ['apple-targets'] },
     // The Catalog logos the watch widget bundles (APP-1194, `plugins/with-watch-logos.js`).
     { type: 'dir', filePath: '../../packages/core/assets/retailer-logos', reasons: ['watch-logos'] },
+    // Swift the app target compiles, copied in at prebuild (APP-1902, `plugins/with-headless-react-native.js`).
+    { type: 'dir', filePath: 'plugins/headless-react-native', reasons: ['headless-react-native'] },
   ],
   ignorePaths: [
     'targets/Package.swift',

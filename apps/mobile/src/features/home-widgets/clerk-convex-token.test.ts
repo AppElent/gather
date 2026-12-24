@@ -4,7 +4,7 @@
  */
 import { expect, test, vi } from 'vitest'
 
-import { convexTokenFrom, whenClerkLoaded } from './clerk-convex-token'
+import { convexTokenFrom, loadThenWait, whenClerkLoaded } from './clerk-convex-token'
 
 type Clerk = Parameters<typeof convexTokenFrom>[0]
 
@@ -53,5 +53,30 @@ test('waits for Clerk to load, and gives up after the timeout', async () => {
 
   await expect(
     whenClerkLoaded({ status: 'loading', session: null }, { timeoutMs: 5, pollMs: 1 }),
+  ).rejects.toThrow('Clerk did not load')
+})
+
+test('a retry after a failed load is waited for, not the earlier error', async () => {
+  const getToken = vi.fn(async () => 'jwt')
+  const clerk: { status: Clerk['status']; session: Clerk['session'] } = {
+    status: 'error',
+    session: null,
+  }
+  const retry = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    clerk.status = 'ready'
+    clerk.session = {
+      getToken,
+      lastActiveToken: null,
+    } as unknown as NonNullable<Clerk['session']>
+  }
+  const loaded = await loadThenWait(clerk, retry, { timeoutMs: 1_000, pollMs: 5 })
+  expect(await convexTokenFrom(loaded)).toBe('jwt')
+})
+
+test('a load that outlasts the time leaves Clerk as it is', async () => {
+  const clerk = { status: 'loading' as Clerk['status'], session: null }
+  await expect(
+    loadThenWait(clerk, () => new Promise<void>(() => {}), { timeoutMs: 30, pollMs: 5 }),
   ).rejects.toThrow('Clerk did not load')
 })
