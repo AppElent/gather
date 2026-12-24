@@ -14,7 +14,8 @@ const row = (id: string, title: string, extra: Record<string, unknown> = {}) => 
 })
 
 const copy = {
-  v: 1,
+  v: 2,
+  groupId: 'g-home',
   groupSlug: 'home',
   groupName: 'Home',
   savedAt: 1,
@@ -42,7 +43,7 @@ const copy = {
 
 const check: OutboxChange = {
   id: 'c1',
-  groupSlug: 'home',
+  groupId: 'g-home',
   listId: 'ah',
   title: 'melk',
   today: '2026-12-24',
@@ -69,7 +70,7 @@ describe('offlineListView', () => {
   })
 
   it('ignores another Group’s changes', () => {
-    expect(offlineListView(copy, 'ah', [{ ...check, groupSlug: 'shed' }])?.open).toBe(2)
+    expect(offlineListView(copy, 'ah', [{ ...check, groupId: 'g-shed' }])?.open).toBe(2)
   })
 
   it('leaves out of Recent what is open, once per name', () => {

@@ -44,7 +44,7 @@ export function offlineListView(
     // Subtasks stay with their parent, as on the list itself.
     entry.rows.filter((row) => !row.parentTaskId),
     listId,
-    changesOf(changes, copy.groupSlug),
+    changesOf(changes, copy.groupId),
   ).sort((a, b) => a.order - b.order)
   const open = rows.filter((row) => !row.done)
   const openNames = new Set(open.map((row) => keyOf(row.title)))

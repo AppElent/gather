@@ -229,6 +229,9 @@ export function TaskList({
   // being linked and being read-only are separate facts that only coincide
   // while every provider is read-only.
   const linked = list.provider !== 'local'
+  // An item added without signal has no server row to order by yet
+  // (APP-1255): the list cannot be reordered until it syncs.
+  const waiting = tasks.some((task) => task.waitingToSync)
   const notice = linked ? syncNotice(list, refreshed, t) : null
 
   const confirmDeleteList = () => {
@@ -373,7 +376,7 @@ export function TaskList({
           task.waitingToSync
             ? undefined
             : {
-                reorder: !linked,
+                reorder: !linked && !waiting,
                 sections: sectioned,
                 onAction: (action) => taskSheets.onAction(task, action),
               }
@@ -453,7 +456,7 @@ export function TaskList({
                     id: 'reorder',
                     title: t.actions.reorder,
                     image: 'arrow.up.arrow.down',
-                    attributes: { disabled: !list.writable || linked },
+                    attributes: { disabled: !list.writable || linked || waiting },
                   },
                   {
                     id: 'rename',

@@ -21,8 +21,10 @@ import { groceryAddFields } from '@gather/core/groceries'
 import { ConvexError, type Infer, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { type MutationCtx, mutation } from './_generated/server'
+import { getGatedIdentity } from './lib/connectedApps'
 import { isGroceryList } from './lib/groceryCategories'
-import { resolveGroupBySlug } from './lib/groupAccess'
+import { getMembership } from './lib/groupAccess'
+import { getCurrentUser } from './lib/sharing'
 import { changeTask, prepareTask, putBackOnto } from './tasks'
 
 /** Longer change ids are refused: a phone makes UUIDs. */
@@ -31,7 +33,12 @@ export const MAX_CHANGE_ID_LENGTH = 100
 export const MAX_ADD_LENGTH = 500
 
 export const groceryChangeValidator = v.union(
-  v.object({ kind: v.literal('check'), taskId: v.string() }),
+  v.object({
+    kind: v.literal('check'),
+    taskId: v.string(),
+    /** "Complete all": its open subtasks with it, as `toggleDone` does. */
+    withSubtasks: v.optional(v.literal(true)),
+  }),
   v.object({ kind: v.literal('uncheck'), taskId: v.string() }),
   v.object({
     kind: v.literal('putBack'),
@@ -94,25 +101,36 @@ async function itemOf(
   return { task, list }
 }
 
+/** Thrown, not answered: the phone keeps the change for its own account. */
+export const WRONG_ACCOUNT = 'Wrong account'
+
 export const apply = mutation({
   args: {
-    groupSlug: v.string(),
+    /** The Group by id: a rename changes its slug while changes wait. */
+    groupId: v.string(),
+    /**
+     * The Clerk account the change was made under. Another account signed in
+     * on the same phone (in the same Group, even) never applies it.
+     */
+    account: v.string(),
     changeId: v.string(),
     change: groceryChangeValidator,
     /** The phone's day when the change was made, for a repeating item. */
     today: v.optional(v.string()),
   },
   returns: result,
-  handler: async (ctx, { groupSlug, changeId, change, today }) => {
+  handler: async (ctx, { groupId, account, changeId, change, today }) => {
     if (changeId.length === 0 || changeId.length > MAX_CHANGE_ID_LENGTH)
       throw new ConvexError('Invalid change id')
-    const resolved = await resolveGroupBySlug(ctx, groupSlug)
-    if (!resolved.ok) {
-      if (resolved.reason === 'not-signed-in')
-        throw new ConvexError('Not signed in')
+    const user = await getCurrentUser(ctx)
+    if (!user) throw new ConvexError('Not signed in')
+    const identity = await getGatedIdentity(ctx)
+    if (identity?.subject !== account) throw new ConvexError(WRONG_ACCOUNT)
+    const id = ctx.db.normalizeId('groups', groupId)
+    const group = id && (await ctx.db.get(id))
+    // Gone, or left: the same answer, as for a slug that does not resolve.
+    if (!group || !(await getMembership(ctx, group._id, user._id)))
       return dropped('not-a-member')
-    }
-    const { user, group } = resolved
 
     const receiptKey = `phone:grocery.${change.kind}:${changeId}`
     const receipt = await ctx.db
@@ -171,7 +189,14 @@ export const apply = mutation({
       await changeTask(
         ctx,
         { user, group, list, task },
-        { taskId: task._id, done, ...(today ? { today } : {}) },
+        {
+          taskId: task._id,
+          done,
+          ...(today ? { today } : {}),
+          ...(change.kind === 'check' && change.withSubtasks
+            ? { withSubtasks: true }
+            : {}),
+        },
       )
     }
     return await applied(task._id)

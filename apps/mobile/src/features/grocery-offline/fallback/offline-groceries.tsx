@@ -63,7 +63,7 @@ export function OfflineGroceries({
   const listId = lists.find((list) => list._id === chosen)?._id ?? lists[0]?._id
   const view = copy && listId ? offlineListView(copy, listId, offline.changes) : undefined
   const [draft, setDraft] = useState('')
-  const waiting = copy ? changesOf(offline.changes, copy.groupSlug).length : 0
+  const waiting = copy ? changesOf(offline.changes, copy.groupId).length : 0
   const amount = (row: Row) =>
     formatGroceryAmount(
       row.quantity,
@@ -74,17 +74,17 @@ export function OfflineGroceries({
 
   const toggle = (row: Row) => {
     if (!listId || isOfflineId(row._id)) return
-    haptics.selectionChanged()
-    offline.enqueue({
+    const kept = offline.enqueue({
       listId,
       title: row.title,
       change: { kind: row.done ? 'uncheck' : 'check', taskId: row._id },
     })
+    if (kept) haptics.selectionChanged()
+    else haptics.actionFailed()
   }
   const putBack = (row: Row) => {
     if (!listId) return
-    haptics.selectionChanged()
-    offline.enqueue({
+    const kept = offline.enqueue({
       listId,
       title: row.title,
       ...(row.quantity !== undefined ? { quantity: row.quantity } : {}),
@@ -92,12 +92,18 @@ export function OfflineGroceries({
       ...(row.category ? { category: row.category } : {}),
       change: { kind: 'putBack', taskId: row._id, listId },
     })
+    if (kept) haptics.selectionChanged()
+    else haptics.actionFailed()
   }
   const add = () => {
     const text = draft.trim().slice(0, MAX_ADD_LENGTH)
     if (!listId || !text) return
+    // Not kept on the phone: the line stays in the field.
+    if (!offline.enqueue({ listId, title: text, change: { kind: 'add', listId, text } })) {
+      haptics.actionFailed()
+      return
+    }
     haptics.itemSaved()
-    offline.enqueue({ listId, title: text, change: { kind: 'add', listId, text } })
     setDraft('')
   }
 

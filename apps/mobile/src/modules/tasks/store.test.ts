@@ -1424,7 +1424,7 @@ describe('withOfflineGroceries (APP-1255)', () => {
   const melk = { _id: 'm', listId: 'g', title: 'melk', done: false, order: 1 }
   const check = {
     id: 'c1',
-    groupSlug: 'home',
+    groupId: 'g-home',
     listId: 'g',
     title: 'melk',
     today: '2026-12-24',

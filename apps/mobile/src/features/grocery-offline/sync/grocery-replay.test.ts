@@ -6,7 +6,7 @@ import { type ApplyAnswer, replayOutbox } from './grocery-replay'
 
 const change = (id: string): OutboxChange => ({
   id,
-  groupSlug: 'home',
+  groupId: 'g-home',
   listId: 'list',
   title: id,
   today: '2026-12-24',
@@ -18,9 +18,14 @@ function queue(ids: string[], answer: (change: OutboxChange) => Promise<ApplyAns
   let changes = ids.map(change)
   const sent: string[] = []
   const dropped = vi.fn()
+  const state = { alive: true }
   const run = () =>
     replayOutbox({
+      alive: () => state.alive,
       read: () => changes,
+      sending: (id) => {
+        changes = changes.map((each) => (each.id === id ? { ...each, sent: true } : each))
+      },
       remove: (id) => {
         changes = changes.filter((each) => each.id !== id)
       },
@@ -30,7 +35,14 @@ function queue(ids: string[], answer: (change: OutboxChange) => Promise<ApplyAns
       },
       dropped,
     })
-  return { run, sent, dropped, left: () => changes.map((each) => each.id) }
+  return {
+    run,
+    sent,
+    dropped,
+    state,
+    left: () => changes.map((each) => each.id),
+    marked: () => changes.filter((each) => each.sent).map((each) => each.id),
+  }
 }
 
 describe('replayOutbox', () => {
@@ -76,5 +88,32 @@ describe('replayOutbox', () => {
     expect(await q.run()).toBe('done')
     expect(q.dropped).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), 'failed')
     expect(q.left()).toEqual([])
+  })
+
+  it('marks a change sent before it goes, and keeps the mark on a retry', async () => {
+    const q = queue(['a'], async () => {
+      throw new Error('socket closed')
+    })
+    expect(await q.run()).toBe('retry')
+    expect(q.marked()).toEqual(['a'])
+  })
+
+  it('keeps everything when the server says it is another account', async () => {
+    const q = queue(['a', 'b'], async () => {
+      throw new ConvexError('Wrong account')
+    })
+    expect(await q.run()).toBe('retry')
+    expect(q.left()).toEqual(['a', 'b'])
+    expect(q.dropped).not.toHaveBeenCalled()
+  })
+
+  it('sends nothing more once its account or session is gone', async () => {
+    const q = queue(['a', 'b', 'c'], async () => {
+      q.state.alive = false
+      return { ok: true }
+    })
+    expect(await q.run()).toBe('done')
+    expect(q.sent).toEqual(['a'])
+    expect(q.left()).toEqual(['b', 'c'])
   })
 })

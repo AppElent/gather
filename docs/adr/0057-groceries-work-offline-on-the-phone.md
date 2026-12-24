@@ -28,13 +28,21 @@ anywhere else. The web stays connected-only.
 - **The copy.** While connected, the phone keeps every local grocery list of
   the Current Group, with its open rows, its newest 100 checked rows and the
   Group's Recent. They are saved as durable entries in the last-known store
-  (`apps/mobile/src/convex/lastKnown.ts`), keyed by account. They survive an
-  over-the-air update. They are deleted on confirmed sign-out
-  (`clearLastKnown`) and when Convex confirms another account on the phone.
+  (`apps/mobile/src/convex/lastKnown.ts`), keyed by account and by the
+  Group's id, which a rename keeps. They survive an over-the-air update. They
+  are deleted on confirmed sign-out (`clearLastKnown`), when Convex confirms
+  another account on the phone, and when Convex says the account is no longer
+  a Member of the Group.
 - **The outbox.** Without signal, the four changes go into an ordered outbox
   that survives a restart. They show at once on the list. An add is queued as
   typed and shows "Waiting to sync"; it gets its amount and aisle when it
-  syncs. A check and its undo cancel out before anything is sent.
+  syncs. A check and its undo cancel out before anything is sent, and an add
+  taken back with Undo leaves the outbox. A change is marked as sent, on the
+  phone, before it first goes: from then on nothing cancels it, because the
+  server may have applied it, and a later change goes after it. While a
+  Group's outbox still drains, that Group's new grocery changes queue behind
+  it too, so none can pass a change made before it. A change the phone could
+  not keep is refused on the spot, never shown as queued.
 - **Replay.** When Convex is back, the outbox is sent oldest first, one change
   at a time, through `groceryChanges.apply`, modelled on `watchChanges.ts`:
   - each change is its own transaction, and is applied once per change id;
@@ -42,26 +50,37 @@ anywhere else. The web stays connected-only.
     kept apart from the Watch's `watch:` keys;
   - it runs the same code as `tasks.toggleDone`, `tasks.putBack` and
     `tasks.add`, with the same ownership and access checks;
-  - a check is a check, not a toggle, so sending it twice changes nothing.
+  - a check is a check, not a toggle, so sending it twice changes nothing;
+  - it names the Group by id, so a rename while changes wait changes nothing;
+  - it names the account it was made under, and the server refuses it for
+    any other, so another account signed in on the same phone, in the same
+    Group even, never applies it. The phone stops a run when its account or
+    session goes.
 - **Nothing is dropped silently.** A change the server cannot apply (the item
   was removed, the list is gone, the Member left the household) is reported
   on the list: "1 change not applied: melk was removed". The rest of the
-  outbox still applies.
+  outbox still applies. The refusal is kept on the phone before the change
+  leaves the outbox. The outbox is sent from above the Group gate, so a
+  Member removed from their last Group still has their changes answered.
 - **Groups stay apart.** Each change names its Group, and the server applies
   it there or not at all. A Group switch never moves a change into another
   Group.
 - **Opened without signal.** The auth gate's offline fallback shows the saved
   grocery lists beside the Loyalty cards, and writes to the same outbox. The
   running app sends that outbox once Convex authenticates.
+- **Session lost mid-trip.** When the connection takes the Convex session
+  with it while the app runs (a token it could not refresh), the session
+  gate closes, and the same fallback stands in for its wait.
 
 ## Consequences
 
 - Connected behaviour is unchanged. The outbox is used only while the Convex
-  socket is down.
+  socket is down, and until it has drained after that.
 - No Convex schema change. Receipts reuse `idempotencyKeys`.
 - Without signal, the other grocery actions still need the connection:
-  composed details (note, aisle, staple, repeat), Put back all, Clear checked
-  and Done shopping's clear. Done shopping just leaves.
+  composed details (note, aisle, staple, repeat; the composer keeps the draft
+  and offers Try again), Put back all, Clear checked, Reorder while an add
+  waits, and Done shopping's clear. Done shopping just leaves.
 - An app opened without signal waits for the gate's splash timeout before the
   fallback shows. A list already open when the signal goes shows at once.
 - The outbox is not shared with the Watch or Fairway.

@@ -31,8 +31,13 @@ export type GroceryOfflineValue = {
   copy: GroceryCopy | undefined
   dropped: readonly DroppedChange[]
   dismissDropped: () => void
-  /** Queues a change of the Current Group; answers its id. */
+  /**
+   * Queues a change of the Current Group; answers the `offline:` id of the row
+   * it draws. Throws when the phone could not keep it.
+   */
   enqueue: (change: NewChange) => string
+  /** Takes back a queued add by its row id; false once it was sent. */
+  cancel: (rowId: string) => boolean
 }
 
 const INERT: GroceryOfflineValue = {
@@ -44,6 +49,7 @@ const INERT: GroceryOfflineValue = {
   enqueue: () => {
     throw new Error('No GroceryOfflineProvider')
   },
+  cancel: () => false,
 }
 
 export const GroceryOfflineContext = createContext<GroceryOfflineValue>(INERT)
@@ -52,4 +58,3 @@ export const GroceryOfflineContext = createContext<GroceryOfflineValue>(INERT)
 export function useGroceryOffline(): GroceryOfflineValue {
   return use(GroceryOfflineContext)
 }
-

@@ -101,6 +101,12 @@ export interface ConvexSessionGateProps {
   pending: ReactNode
   /** The way out offered when the identity query fails. */
   onSignOut: () => void
+  /**
+   * Shown instead of the wait while the gate is closed, when given: the
+   * grocery lists kept on the phone, once the connection took the session
+   * with it mid-trip (APP-1255). Never in place of an account being deleted.
+   */
+  offline?: ReactNode
 }
 
 export function ConvexSessionGate({
@@ -130,6 +136,7 @@ export function ConvexSessionGate({
 function Gate({
   children,
   pending,
+  offline,
   provisioning,
   reauthenticate,
   onSignOut,
@@ -206,6 +213,7 @@ function Gate({
       accountDeleted: noRow && provisioning.deleted,
     })
     if (view === 'deleted') return <AccountBeingDeleted onSignOut={onSignOut} />
+    if (offline) return offline
     if (view === 'recover') {
       const retry = () => {
         reauthenticate()

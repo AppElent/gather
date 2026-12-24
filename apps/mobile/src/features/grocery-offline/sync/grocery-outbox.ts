@@ -10,7 +10,7 @@ import { groceryKey, parseGroceryLine } from '@gather/core/groceries'
 
 /** A change as the server takes it (`convex/groceryChanges.ts`). */
 export type GroceryChangeBody =
-  | { kind: 'check'; taskId: string }
+  | { kind: 'check'; taskId: string; withSubtasks?: true }
   | { kind: 'uncheck'; taskId: string }
   | { kind: 'putBack'; taskId: string; listId: string }
   | { kind: 'add'; listId: string; text: string }
@@ -19,7 +19,8 @@ export type GroceryChangeBody =
 export type OutboxChange = {
   /** Its change id: the server applies it once per id. */
   id: string
-  groupSlug: string
+  /** The Group's id: a rename changes its slug, never this. */
+  groupId: string
   /** The list it shows on: the item's own list, or where it is put or added. */
   listId: string
   /** The item's name, for the "not applied" notice. */
@@ -32,6 +33,11 @@ export type OutboxChange = {
   unit?: string
   category?: string
   change: GroceryChangeBody
+  /**
+   * Set before it is first sent, and kept: the server may have applied it
+   * already, so a later change never cancels it out or folds into it.
+   */
+  sent?: true
 }
 
 /** The id of a row the outbox drew: an add or a put back still waiting. */
@@ -49,7 +55,9 @@ const sameItem = (a: OutboxChange, b: OutboxChange) =>
 /**
  * The queue with `next` added. A check and the uncheck of the same item still
  * waiting cancel out (an Undo, or a tap back), so nothing is sent for either;
- * the same check twice, or the same put back twice, is one change.
+ * the same check twice, or the same put back twice, is one change. Only a
+ * change not yet sent folds: one that was sent may have been applied, so the
+ * next goes after it and the server applies both in order.
  */
 export function withChange(
   changes: readonly OutboxChange[],
@@ -64,8 +72,11 @@ export function withChange(
           sameItem(each, next) &&
           (each.change.kind === 'check' || each.change.kind === 'uncheck'),
       )
+    if (last && !last.sent) {
+      if (last.change.kind === kind) return [...changes]
+      return changes.filter((each) => each !== last)
+    }
     if (last?.change.kind === kind) return [...changes]
-    if (last) return changes.filter((each) => each !== last)
   }
   if (kind === 'putBack') {
     const twice = changes.some(
@@ -79,9 +90,24 @@ export function withChange(
   return [...changes, next]
 }
 
+/**
+ * The queue without the change `id`, as an Undo of an add takes it back.
+ * Unchanged when it was sent already: the server may have it.
+ */
+export function withoutChange(changes: readonly OutboxChange[], id: string) {
+  return changes.filter((each) => each.id !== id || each.sent)
+}
+
+/** The queue with `id` marked as sent. */
+export function markedSent(changes: readonly OutboxChange[], id: string) {
+  return changes.map((each) =>
+    each.id === id && !each.sent ? { ...each, sent: true as const } : each,
+  )
+}
+
 /** The changes of one Group, in their order. */
-export function changesOf(changes: readonly OutboxChange[], groupSlug: string) {
-  return changes.filter((each) => each.groupSlug === groupSlug)
+export function changesOf(changes: readonly OutboxChange[], groupId: string) {
+  return changes.filter((each) => each.groupId === groupId)
 }
 
 /** The fields of a task row the overlay reads and writes. */
@@ -119,8 +145,12 @@ export function overlayRows<R extends OverlayRow>(
     const { change } = each
     if (change.kind === 'check' || change.kind === 'uncheck') {
       const done = change.kind === 'check'
+      // "Complete all" checks the open subtasks with their parent.
+      const also = change.kind === 'check' && change.withSubtasks
       result = result.map((row) => {
-        if (row._id !== change.taskId || row.done === done) return row
+        const mine =
+          row._id === change.taskId || (also && row.parentTaskId === change.taskId)
+        if (!mine || row.done === done) return row
         const next = { ...row, done }
         if (done) next.doneAt = each.at
         else delete next.doneAt

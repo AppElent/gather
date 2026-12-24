@@ -21,11 +21,13 @@ export type CopiedRecentRow = FunctionReturnType<
 >[number]
 
 /** Bumped when the copy's shape changes; an older copy is no copy. */
-const COPY_VERSION = 1
-const OUTBOX_VERSION = 1
+const COPY_VERSION = 2
+const OUTBOX_VERSION = 2
 
 export type GroceryCopy = {
   v: typeof COPY_VERSION
+  /** The Group's id, which a rename keeps; the slug is what queries take. */
+  groupId: string
   groupSlug: string
   groupName: string
   timeZone?: string
@@ -37,7 +39,7 @@ export type GroceryCopy = {
 /** Checked rows kept per list: what the Checked row and Recent can show. */
 export const CHECKED_ROWS_KEPT = 100
 
-const copyName = (groupSlug: string) => `grocery-copy|${groupSlug}`
+const copyName = (groupId: string) => `grocery-copy|${groupId}`
 const CURRENT = 'grocery-current'
 const OUTBOX = 'grocery-outbox'
 
@@ -62,13 +64,13 @@ export function saveCopy(account: string, copy: Omit<GroceryCopy, 'v'>): boolean
     lists: copy.lists.map(({ list, rows }) => ({ list, rows: keptRows(rows) })),
   }
   const saved =
-    writeDurable(account, copyName(copy.groupSlug), full) ||
-    writeDurable(account, copyName(copy.groupSlug), {
+    writeDurable(account, copyName(copy.groupId), full) ||
+    writeDurable(account, copyName(copy.groupId), {
       ...full,
       recent: [],
       lists: full.lists.map(({ list, rows }) => ({ list, rows: keptRows(rows, 0) })),
     })
-  if (saved) writeDurable(account, CURRENT, copy.groupSlug)
+  if (saved) writeDurable(account, CURRENT, copy.groupId)
   return saved
 }
 
@@ -77,6 +79,7 @@ function isCopy(value: unknown): value is GroceryCopy {
   const copy = value as Partial<GroceryCopy>
   return (
     copy.v === COPY_VERSION &&
+    typeof copy.groupId === 'string' &&
     typeof copy.groupSlug === 'string' &&
     Array.isArray(copy.lists) &&
     Array.isArray(copy.recent)
@@ -84,11 +87,23 @@ function isCopy(value: unknown): value is GroceryCopy {
 }
 
 /** A Group's copy, or the current Group's when none is named. */
-export function readCopy(account: string, groupSlug?: string): GroceryCopy | undefined {
-  const slug = groupSlug ?? readDurable(account, CURRENT)
-  if (typeof slug !== 'string') return undefined
-  const value = readDurable(account, copyName(slug))
-  return isCopy(value) && value.groupSlug === slug ? value : undefined
+export function readCopy(account: string, groupId?: string): GroceryCopy | undefined {
+  const id = groupId ?? readDurable(account, CURRENT)
+  if (typeof id !== 'string') return undefined
+  const value = readDurable(account, copyName(id))
+  return isCopy(value) && value.groupId === id ? value : undefined
+}
+
+/**
+ * Drops the current copy when Convex says the account is no longer a Member
+ * of its Group (`groupIds` are the Groups it is in), so a launch without
+ * signal never shows a Group the Member left or was removed from.
+ */
+export function forgetCopiesOutside(account: string, groupIds: readonly string[]) {
+  const current = readDurable(account, CURRENT)
+  if (typeof current !== 'string' || groupIds.includes(current)) return
+  removeDurable(account, copyName(current))
+  removeDurable(account, CURRENT)
 }
 
 function isChange(value: unknown): value is OutboxChange {
@@ -96,7 +111,7 @@ function isChange(value: unknown): value is OutboxChange {
   const change = value as Partial<OutboxChange>
   return (
     typeof change.id === 'string' &&
-    typeof change.groupSlug === 'string' &&
+    typeof change.groupId === 'string' &&
     typeof change.listId === 'string' &&
     typeof change.change === 'object' &&
     change.change !== null

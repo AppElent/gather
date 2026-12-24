@@ -4,10 +4,12 @@ import {
   changesOf,
   type GroceryChangeBody,
   isOfflineId,
+  markedSent,
   type OutboxChange,
   type OverlayRow,
   overlayRows,
   withChange,
+  withoutChange,
 } from './grocery-outbox'
 
 let next = 0
@@ -15,7 +17,7 @@ function change(body: GroceryChangeBody, extra: Partial<OutboxChange> = {}): Out
   next += 1
   return {
     id: `c${next}`,
-    groupSlug: 'home',
+    groupId: 'g-home',
     listId: 'list',
     title: 'melk',
     today: '2026-12-24',
@@ -57,13 +59,32 @@ describe('withChange', () => {
     const again = change({ kind: 'putBack', taskId: 't9', listId: 'list' })
     expect(withChange([back], again)).toEqual([back])
   })
+
+  it('never folds into a change already sent: an Undo goes after it', () => {
+    const check = change({ kind: 'check', taskId: 't1' })
+    const sent = markedSent([check], check.id)
+    expect(sent[0].sent).toBe(true)
+    const undo = change({ kind: 'uncheck', taskId: 't1' })
+    expect(withChange(sent, undo)).toEqual([...sent, undo])
+    // The same check again still adds nothing.
+    expect(withChange(sent, change({ kind: 'check', taskId: 't1' }))).toEqual(sent)
+  })
+})
+
+describe('withoutChange', () => {
+  it('takes back a change not yet sent, and keeps one that was', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'kaas' })
+    expect(withoutChange([add], add.id)).toEqual([])
+    const sent = markedSent([add], add.id)
+    expect(withoutChange(sent, add.id)).toEqual(sent)
+  })
 })
 
 describe('changesOf', () => {
   it('keeps only one Group’s changes', () => {
     const home = change({ kind: 'check', taskId: 't1' })
-    const shed = change({ kind: 'check', taskId: 't2' }, { groupSlug: 'shed' })
-    expect(changesOf([home, shed], 'shed')).toEqual([shed])
+    const shed = change({ kind: 'check', taskId: 't2' }, { groupId: 'g-shed' })
+    expect(changesOf([home, shed], 'g-shed')).toEqual([shed])
   })
 })
 
@@ -105,6 +126,18 @@ describe('overlayRows', () => {
       category: 'dairy',
     })
     expect(overlayRows([row('t1', 'Kaas')], 'list', [back])).toHaveLength(1)
+  })
+
+  it('checks open subtasks with their parent for "Complete all"', () => {
+    const rows: OverlayRow[] = [
+      row('t1', 'pasta'),
+      { ...row('s1', 'penne'), parentTaskId: 't1' },
+      row('t2', 'kaas'),
+    ]
+    const result = overlayRows(rows, 'list', [
+      change({ kind: 'check', taskId: 't1', withSubtasks: true }),
+    ])
+    expect(result.map((each) => each.done)).toEqual([true, true, false])
   })
 
   it('ignores changes of another list', () => {

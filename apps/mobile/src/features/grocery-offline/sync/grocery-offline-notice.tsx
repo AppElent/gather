@@ -98,7 +98,7 @@ export function GroceryOfflineNotice() {
   return (
     <GroceryOfflineNoticeView
       offline={!offline.connected}
-      waiting={changesOf(offline.changes, group.slug).length}
+      waiting={changesOf(offline.changes, group._id).length}
       dropped={offline.dropped}
       onDismiss={offline.dismissDropped}
     />

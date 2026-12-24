@@ -41,7 +41,7 @@ import {
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
+import { isOfflineId } from '../../features/grocery-offline/sync/grocery-outbox'
 import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
 import { fmt, useI18n } from '../../i18n'
@@ -632,7 +632,8 @@ function GroceryComposerCard({
     if (!openAfter || !mounted.current) return
     setBusy(false)
     load(nextGroceryDraft(sent))
-    if (saved) onOpenItem(saved.taskId)
+    // An item added without signal has no server row to open yet (APP-1255).
+    if (saved && !isOfflineId(saved.taskId)) onOpenItem(saved.taskId)
   }
 
   const save = (openAfter = false) => {

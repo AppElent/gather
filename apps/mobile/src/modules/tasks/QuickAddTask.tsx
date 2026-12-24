@@ -30,7 +30,7 @@ import {
   Text,
   View,
 } from 'react-native'
-
+import { isOfflineId } from '../../features/grocery-offline/sync/grocery-outbox'
 import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
 import { fmt, useI18n } from '../../i18n'
@@ -137,7 +137,9 @@ function QuickAddTaskForm({ onSaved, onOpenTask }: QuickAddTaskProps) {
       if (saved.reminderFailed) showAlert(text.reminderFailed)
       onSaved(title, target.name)
       // Closed while it saved (a share's chooser may be up): no screen on top.
-      if (open && mounted.current) onOpenTask?.(saved.taskId)
+      // An item added without signal has no server row to open yet (APP-1255).
+      if (open && mounted.current && !isOfflineId(saved.taskId))
+        onOpenTask?.(saved.taskId)
     } catch {
       haptics.actionFailed()
       setNotice(text.failed)

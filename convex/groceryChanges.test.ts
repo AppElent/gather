@@ -58,6 +58,7 @@ async function seed() {
     return {
       a,
       home,
+      shed,
       groceries,
       market,
       chores,
@@ -70,8 +71,13 @@ async function seed() {
     }
   })
   const as = t.withIdentity(alice)
-  const apply = (changeId: string, change: GroceryChange, groupSlug = 'home-1255') =>
-    as.mutation(api.groceryChanges.apply, { groupSlug, changeId, change })
+  const apply = (changeId: string, change: GroceryChange, groupId: string = ids.home) =>
+    as.mutation(api.groceryChanges.apply, {
+      groupId,
+      account: alice.subject,
+      changeId,
+      change,
+    })
   return { t, as, apply, ...ids }
 }
 
@@ -198,7 +204,8 @@ describe('refusals are answered, never thrown', () => {
     const s = await seed()
     await expect(
       s.t.mutation(api.groceryChanges.apply, {
-        groupSlug: 'home-1255',
+        groupId: s.home,
+        account: alice.subject,
         changeId: 'c1',
         change: { kind: 'check', taskId: s.melk },
       }),
@@ -218,7 +225,7 @@ describe('Group isolation', () => {
     ).toEqual({ ok: false, dropped: 'list-gone' })
     // Alice is not in Shed at all.
     expect(
-      await s.apply('c2', { kind: 'check', taskId: s.hout }, 'shed-1255'),
+      await s.apply('c2', { kind: 'check', taskId: s.hout }, s.shed),
     ).toEqual({ ok: false, dropped: 'not-a-member' })
     expect((await s.t.run((ctx) => ctx.db.get(s.hout)))!.done).toBe(false)
   })
@@ -230,11 +237,60 @@ describe('Group isolation', () => {
     const answer = await s.t
       .withIdentity(bob)
       .mutation(api.groceryChanges.apply, {
-        groupSlug: 'home-1255',
+        groupId: s.home,
+        account: bob.subject,
         changeId: 'c1',
         change: { kind: 'check', taskId: s.melk },
       })
     expect(answer).toEqual({ ok: true })
     expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(true)
+  })
+})
+
+describe('account and Group by id', () => {
+  test("another account signed in never applies a change made under this one", async () => {
+    const s = await seed()
+    await expect(
+      s.t.withIdentity(bob).mutation(api.groceryChanges.apply, {
+        groupId: s.home,
+        account: alice.subject,
+        changeId: 'c1',
+        change: { kind: 'check', taskId: s.melk },
+      }),
+    ).rejects.toThrow('Wrong account')
+    expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(false)
+  })
+
+  test('a Group renamed while changes waited still takes them', async () => {
+    const s = await seed()
+    await s.t.run((ctx) => ctx.db.patch(s.home, { name: 'Thuis', slug: 'thuis-1255' }))
+    expect(await s.apply('c1', { kind: 'check', taskId: s.melk })).toEqual({ ok: true })
+    expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.done).toBe(true)
+  })
+
+  test('"Complete all" checks the open subtasks with their parent', async () => {
+    const s = await seed()
+    const penne = await s.t.run((ctx) =>
+      ctx.db.insert('tasks', {
+        listId: s.groceries,
+        title: 'penne',
+        done: false,
+        createdBy: s.a,
+        order: 1,
+        parentTaskId: s.melk,
+      }),
+    )
+    expect(
+      await s.apply('c1', { kind: 'check', taskId: s.melk, withSubtasks: true }),
+    ).toEqual({ ok: true })
+    expect((await s.t.run((ctx) => ctx.db.get(penne)))!.done).toBe(true)
+  })
+
+  test('an unknown Group id answers as not a Member', async () => {
+    const s = await seed()
+    expect(await s.apply('c1', { kind: 'check', taskId: s.melk }, 'nonsense')).toEqual({
+      ok: false,
+      dropped: 'not-a-member',
+    })
   })
 })

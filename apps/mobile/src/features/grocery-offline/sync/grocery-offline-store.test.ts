@@ -11,6 +11,7 @@ import {
 } from '../../../convex/lastKnown'
 import {
   type CopiedTaskRow,
+  forgetCopiesOutside,
   type GroceryCopy,
   keptRows,
   readCopy,
@@ -46,6 +47,7 @@ const task = (id: string, done: boolean, doneAt?: number) =>
 
 const copy = (groupSlug: string, rows: CopiedTaskRow[] = [task('melk', false)]) =>
   ({
+    groupId: `g-${groupSlug}`,
     groupSlug,
     groupName: groupSlug,
     savedAt: 1,
@@ -55,7 +57,7 @@ const copy = (groupSlug: string, rows: CopiedTaskRow[] = [task('melk', false)]) 
 
 const change: OutboxChange = {
   id: 'c1',
-  groupSlug: 'home',
+  groupId: 'g-home',
   listId: 'l1',
   title: 'melk',
   today: '2026-12-24',
@@ -105,8 +107,23 @@ describe('the grocery copy', () => {
     saveCopy('user_a', copy('home'))
     saveCopy('user_a', copy('shed'))
     expect(readCopy('user_a')?.groupSlug).toBe('shed')
-    expect(readCopy('user_a', 'home')?.groupSlug).toBe('home')
+    expect(readCopy('user_a', 'g-home')?.groupSlug).toBe('home')
     expect(readCopy('user_a', 'nowhere')).toBeUndefined()
+  })
+
+  it('is keyed by Group id, so a rename keeps it', () => {
+    saveCopy('user_a', copy('home'))
+    saveCopy('user_a', { ...copy('home'), groupSlug: 'home-renamed' })
+    expect(readCopy('user_a', 'g-home')?.groupSlug).toBe('home-renamed')
+  })
+
+  it('forgets the current copy once the account is not in its Group', () => {
+    saveCopy('user_a', copy('home'))
+    forgetCopiesOutside('user_a', ['g-home', 'g-shed'])
+    expect(readCopy('user_a')?.groupSlug).toBe('home')
+    forgetCopiesOutside('user_a', ['g-shed'])
+    expect(readCopy('user_a')).toBeUndefined()
+    expect(readCopy('user_a', 'g-home')).toBeUndefined()
   })
 
   it('keeps every open row and the newest checked ones', () => {
@@ -131,7 +148,7 @@ describe('the outbox', () => {
   })
 
   it('drops entries that are not changes', () => {
-    writeDurable('user_a', 'grocery-outbox', { v: 1, changes: [change, { id: 3 }] })
+    writeDurable('user_a', 'grocery-outbox', { v: 2, changes: [change, { id: 3 }] })
     expect(readOutbox('user_a')).toEqual([change])
   })
 })

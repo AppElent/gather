@@ -323,7 +323,7 @@ function useListsOf(lists: readonly ListRow[]) {
   const offline = useGroceryOffline()
   const local = withOfflineGroceries(lists, live, {
     rows: offline.connected ? undefined : offline.copy,
-    changes: changesOf(offline.changes, group.slug),
+    changes: changesOf(offline.changes, group._id),
   })
   const { linked, refresh } = useLinkedLists(lists)
   const merged = mergeTasks(lists, local, linked)
@@ -435,7 +435,7 @@ export function useTaskLists(): readonly ListRow[] | undefined {
   const { connected, copy } = useGroceryOffline()
   // Without signal, and nothing from Convex: the grocery lists kept on the
   // phone (APP-1255). Every other list waits for the connection.
-  if (live !== undefined || connected || copy?.groupSlug !== group.slug)
+  if (live !== undefined || connected || copy?.groupId !== group._id)
     return live
   return copy.lists.map((each) => each.list)
 }
@@ -674,12 +674,24 @@ export function useTaskActions() {
   const offline = useGroceryOffline()
   /**
    * Without signal, a check, uncheck, put back or add on a local grocery list
-   * goes into the outbox instead (APP-1255, ADR-0057); nothing else does. The
-   * copy holds exactly the Current Group's local grocery lists.
+   * goes into the outbox instead (APP-1255, ADR-0057); nothing else does. So
+   * does one made while the Group's outbox still drains, so it cannot pass a
+   * change made before it. The copy holds exactly the Current Group's local
+   * grocery lists.
    */
+  const draining = changesOf(offline.changes, group._id).length > 0
+  /**
+   * A grocery write the outbox does not take (a pick adding to an open item,
+   * a repeat brought forward), refused without signal rather than left in the
+   * Convex client, where nothing counts it and a restart loses it.
+   */
+  const offlineRefused = () =>
+    offline.connected
+      ? undefined
+      : Promise.reject(new Error('This change needs a connection'))
   const queued = (listId: string) =>
-    !offline.connected &&
-    offline.copy?.groupSlug === groupSlug &&
+    (!offline.connected || draining) &&
+    offline.copy?.groupId === group._id &&
     offline.copy.lists.some((each) => each.list._id === listId)
   const add = useMutation(api.tasks.add)
   const toggle = useMutation(api.tasks.toggleDone).withOptimisticUpdate(
@@ -930,7 +942,13 @@ export function useTaskActions() {
         offline.enqueue({
           listId: task.listId,
           title: task.title,
-          change: { kind: task.done ? 'uncheck' : 'check', taskId: task.id },
+          change: task.done
+            ? { kind: 'uncheck', taskId: task.id }
+            : {
+                kind: 'check',
+                taskId: task.id,
+                ...(options.withSubtasks ? { withSubtasks: true as const } : {}),
+              },
         })
         return null
       }
@@ -991,8 +1009,17 @@ export function useTaskActions() {
       edit(task, { priority: value ?? null }),
     setLabels: (task: TaskRef, labels: string[]) => edit(task, { labels }),
     setNotes: (id: string, notes: string) => patch(id, { notes }),
-    deleteTask: (id: string) =>
-      remove({ taskId: id as Id<'tasks'>, groupSlug }),
+    /**
+     * An item added without signal and not yet sent leaves the outbox
+     * (APP-1255); once sent, it is the server's, and stays until it syncs.
+     */
+    deleteTask: async (id: string) => {
+      if (isOfflineId(id)) {
+        offline.cancel(id)
+        return null
+      }
+      return await remove({ taskId: id as Id<'tasks'>, groupSlug })
+    },
     /** A linked task deleted in its provider, subtasks too (APP-753). */
     deleteLinkedTask: (task: Pick<Task, 'id' | 'listId'>) =>
       write(task.listId, { kind: 'delete', taskId: task.id }),
@@ -1127,6 +1154,7 @@ export function useTaskActions() {
       patch(id, { ...to, expectedAmount: expected }),
     /** More of an item, on top of what it has then (APP-671). */
     addAmount: (id: string, more: { quantity?: number; unit?: GroceryUnit }) =>
+      offlineRefused() ??
       addAmount({
         taskId: id as Id<'tasks'>,
         groupSlug,
@@ -1138,7 +1166,7 @@ export function useTaskActions() {
      * today (APP-1000). Answers whether it moved.
      */
     bringForward: (id: string) =>
-      bringForward({ taskId: id as Id<'tasks'>, groupSlug }),
+      offlineRefused() ?? bringForward({ taskId: id as Id<'tasks'>, groupSlug }),
     /**
      * A waiting grocery item's "Stop repeating" (APP-987): no rule and no
      * date, and checked, as it was before it waited. One write, so its undo
@@ -1291,7 +1319,11 @@ export function useTaskActions() {
     ): Promise<{ taskId: string } & GroceryDetails> => {
       if (queued(listId)) {
         // Without signal only the line goes into the outbox, as typed; the
-        // server reads its amount and aisle on sync (APP-1255).
+        // server reads its amount and aisle on sync (APP-1255). A note, an
+        // aisle, a staple or a repeat needs the connection: refused, so the
+        // composer keeps the draft and offers Try again, never drops them.
+        if (item.aisle || item.repeat || item.note?.trim() || item.staple)
+          throw new Error('Grocery details need a connection')
         const taskId = offline.enqueue({
           listId,
           title: item.title,
@@ -1385,7 +1417,7 @@ export function useRecentGroceries() {
   const { group } = useGroup()
   const live = useQuery(api.tasks.recentGroceries, { groupSlug: group.slug })
   const { connected, copy } = useGroceryOffline()
-  if (live !== undefined || connected || copy?.groupSlug !== group.slug)
+  if (live !== undefined || connected || copy?.groupId !== group._id)
     return live
   return copy.recent
 }

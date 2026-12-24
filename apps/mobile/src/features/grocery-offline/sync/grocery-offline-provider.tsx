@@ -2,7 +2,11 @@
  * Groceries without signal on the phone (APP-1255, ADR-0057), while the app
  * runs: the one exception to Connected-only.
  *
- * Mounted inside the Group gate. While connected it keeps a copy of every
+ * Two layers. `GroceryOutboxProvider` sits above the Group gate, inside the
+ * session gate: the account's outbox and its sending, so a change still goes
+ * (and a refusal is still recorded) when the account no longer has a Group.
+ * `GroceryOfflineProvider` sits inside the Group gate. While connected it
+ * keeps a copy of every
  * grocery list of the Current Group, with its rows and the Group's Recent, so
  * a list never opened this session still shows when the signal goes. Without
  * signal, the tasks store reads that copy where Convex has nothing, and sends
@@ -19,7 +23,9 @@ import { useAuth } from '@clerk/expo'
 import { todayIn } from '@gather/core/civil-date'
 import { useConvexAuth, useConvexConnectionState, useMutation } from 'convex/react'
 import {
+  createContext,
   type ReactNode,
+  use,
   useCallback,
   useEffect,
   useMemo,
@@ -40,13 +46,20 @@ import {
 } from './grocery-offline-context'
 import {
   type CopiedTaskRow,
+  forgetCopiesOutside,
   type GroceryCopy,
   readCopy,
   readOutbox,
   saveCopy,
   writeOutbox,
 } from './grocery-offline-store'
-import { type OutboxChange, withChange } from './grocery-outbox'
+import {
+  markedSent,
+  OFFLINE_ID_PREFIX,
+  type OutboxChange,
+  withChange,
+  withoutChange,
+} from './grocery-outbox'
 import { replayOutbox } from './grocery-replay'
 
 /** How long a run waits before sending a change again after a failure. */
@@ -55,10 +68,34 @@ export const RETRY_MS = 5000
 export const SAVE_DELAY_MS = 1500
 const DROPPED = 'grocery-dropped'
 
-export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
+type Outbox = {
+  account: string | null
+  connected: boolean
+  changes: readonly OutboxChange[]
+  dropped: readonly DroppedChange[]
+  dismissDropped: () => void
+  /** Queues a change; throws when the phone could not keep it. */
+  add: (change: OutboxChange) => void
+  /** Takes back a change not yet sent; false when it was sent already. */
+  cancel: (id: string) => boolean
+}
+
+const OutboxContext = createContext<Outbox | null>(null)
+
+/** Thrown when the outbox could not be written: the change is not kept. */
+export class OutboxWriteError extends Error {
+  constructor() {
+    super('The change could not be kept on this phone')
+  }
+}
+
+/**
+ * The account's outbox, and its sending once Convex is back. Inside the
+ * session gate, above the Group gate.
+ */
+export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
   const { userId } = useAuth()
   const account = userId ?? null
-  const { group } = useGroup()
   const { isAuthenticated } = useConvexAuth()
   const { isWebSocketConnected } = useConvexConnectionState()
   const connected = isAuthenticated && isWebSocketConnected
@@ -68,40 +105,41 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
   const [changes, setChangesState] = useState<readonly OutboxChange[]>([])
   const [dropped, setDroppedState] = useState<readonly DroppedChange[]>([])
   const changesRef = useRef<readonly OutboxChange[]>([])
+  const droppedRef = useRef<readonly DroppedChange[]>([])
   useEffect(() => {
     if (!account) return
     changesRef.current = readOutbox(account)
     setChangesState(changesRef.current)
     const saved = readDurable(account, DROPPED)
-    setDroppedState(Array.isArray(saved) ? (saved as DroppedChange[]) : [])
+    droppedRef.current = Array.isArray(saved) ? (saved as DroppedChange[]) : []
+    setDroppedState(droppedRef.current)
   }, [account])
 
+  /** Writes first: what the screen shows is what a restart finds. */
   const setChanges = useCallback(
     (next: readonly OutboxChange[]) => {
+      if (!account || !writeOutbox(account, next)) return false
       changesRef.current = next
-      if (account) writeOutbox(account, next)
       setChangesState(next)
+      return true
     },
     [account],
   )
   const setDropped = useCallback(
-    (update: (current: readonly DroppedChange[]) => readonly DroppedChange[]) => {
-      setDroppedState((current) => {
-        const next = update(current)
-        if (account) writeDurable(account, DROPPED, next)
-        return next
-      })
+    (next: readonly DroppedChange[]) => {
+      if (!account) return
+      writeDurable(account, DROPPED, next)
+      droppedRef.current = next
+      setDroppedState(next)
     },
     [account],
   )
 
-  const { copy, readFor } = useGroceryCopy(
-    account,
-    group.slug,
-    group.name,
-    group.timeZone,
-    connected,
-  )
+  // The Groups Convex says the account is in: a copy of any other goes.
+  const groups = useLiveQuery(api.groups.myGroups, connected ? {} : 'skip')
+  useEffect(() => {
+    if (account && groups) forgetCopiesOutside(account, groups.map((each) => each._id))
+  }, [account, groups])
 
   const apply = useMutation(api.groceryChanges.apply)
   const running = useRef(false)
@@ -109,52 +147,114 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
   const waiting = changes.length > 0
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` starts a run again after a failure
   useEffect(() => {
-    if (!connected || !waiting || running.current) return
+    if (!account || !connected || !waiting || running.current) return
     running.current = true
+    let alive = true
     let retry: ReturnType<typeof setTimeout> | undefined
     void replayOutbox({
+      alive: () => alive,
       read: () => changesRef.current,
-      remove: (id) => setChanges(changesRef.current.filter((each) => each.id !== id)),
+      sending: (id) => void setChanges(markedSent(changesRef.current, id)),
+      remove: (id) =>
+        void setChanges(changesRef.current.filter((each) => each.id !== id)),
       apply: (each) =>
         apply({
-          groupSlug: each.groupSlug,
+          groupId: each.groupId,
+          account,
           changeId: each.id,
           change: each.change as Parameters<typeof apply>[0]['change'],
           today: each.today,
         }),
       dropped: (each, reason) =>
-        setDropped((current) => [
-          ...current,
+        setDropped([
+          ...droppedRef.current,
           { id: each.id, title: each.title, reason },
         ]),
     })
       .then((outcome) => {
-        if (outcome === 'retry')
+        if (outcome === 'retry' && alive)
           retry = setTimeout(() => setAttempt((n) => n + 1), RETRY_MS)
       })
       .finally(() => {
         running.current = false
+        // Stopped by a change while a send was out: look again, so a
+        // connection back meanwhile is not missed.
+        if (!alive) setAttempt((n) => n + 1)
       })
+    // The account or the connection changed: this run sends nothing more.
     return () => {
+      alive = false
       if (retry) clearTimeout(retry)
     }
-  }, [connected, waiting, attempt, apply, setChanges, setDropped])
+  }, [account, connected, waiting, attempt, apply, setChanges, setDropped])
+
+  const add = useCallback(
+    (change: OutboxChange) => {
+      if (!setChanges(withChange(changesRef.current, change)))
+        throw new OutboxWriteError()
+    },
+    [setChanges],
+  )
+  const cancel = useCallback(
+    (id: string) => {
+      const next = withoutChange(changesRef.current, id)
+      if (next.length === changesRef.current.length) return false
+      return setChanges(next)
+    },
+    [setChanges],
+  )
+
+  const value = useMemo<Outbox>(
+    () => ({
+      account,
+      connected,
+      changes,
+      dropped,
+      dismissDropped: () => setDropped([]),
+      add,
+      cancel,
+    }),
+    [account, connected, changes, dropped, setDropped, add, cancel],
+  )
+  return <OutboxContext value={value}>{children}</OutboxContext>
+}
+
+/**
+ * The Current Group's side: its copy, and changes queued in it. Inside the
+ * Group gate, under `GroceryOutboxProvider`.
+ */
+export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
+  const outbox = use(OutboxContext)
+  if (!outbox) throw new Error('GroceryOfflineProvider needs GroceryOutboxProvider')
+  const { account, connected, changes, dropped, dismissDropped, add, cancel } = outbox
+  const { group } = useGroup()
+
+  const { copy, readFor } = useGroceryCopy(
+    account,
+    group._id,
+    group.slug,
+    group.name,
+    group.timeZone,
+    connected,
+  )
 
   const enqueue = useCallback(
     (change: NewChange) => {
       const id = newSaveKey()
-      setChanges(
-        withChange(changesRef.current, {
-          ...change,
-          id,
-          groupSlug: group.slug,
-          today: todayIn(group.timeZone),
-          at: Date.now(),
-        }),
-      )
-      return id
+      add({
+        ...change,
+        id,
+        groupId: group._id,
+        today: todayIn(group.timeZone),
+        at: Date.now(),
+      })
+      return `${OFFLINE_ID_PREFIX}${id}`
     },
-    [group.slug, group.timeZone, setChanges],
+    [group._id, group.timeZone, add],
+  )
+  const takeBack = useCallback(
+    (rowId: string) => cancel(rowId.slice(OFFLINE_ID_PREFIX.length)),
+    [cancel],
   )
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `readFor` marks a new read of the `copy` ref
@@ -164,12 +264,13 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
       changes,
       copy: copy.current,
       dropped,
-      dismissDropped: () => setDropped(() => []),
+      dismissDropped,
       enqueue,
+      cancel: takeBack,
     }),
     // `copy` is a ref: a new save does not re-render every list. The value is
     // read again when the connection changes, which is when it matters.
-    [connected, changes, dropped, enqueue, setDropped, copy, readFor],
+    [connected, changes, dropped, dismissDropped, enqueue, takeBack, copy, readFor],
   )
 
   return <GroceryOfflineContext value={value}>{children}</GroceryOfflineContext>
@@ -182,6 +283,7 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
  */
 function useGroceryCopy(
   account: string | null,
+  groupId: string,
   groupSlug: string,
   groupName: string,
   timeZone: string | undefined,
@@ -189,12 +291,12 @@ function useGroceryCopy(
 ) {
   const copy = useRef<GroceryCopy | undefined>(undefined)
   const [readFor, setReadFor] = useState<string | null>(null)
-  const scope = account ? `${account}|${groupSlug}` : null
+  const scope = account ? `${account}|${groupId}` : null
   useEffect(() => {
     if (!account) return
-    copy.current = readCopy(account, groupSlug)
-    setReadFor(`${account}|${groupSlug}`)
-  }, [account, groupSlug])
+    copy.current = readCopy(account, groupId)
+    setReadFor(`${account}|${groupId}`)
+  }, [account, groupId])
 
   const lists = useLiveQuery(api.taskLists.list, { groupSlug })
   const grocery = useMemo(
@@ -240,6 +342,7 @@ function useGroceryCopy(
     if (all.some((each) => !Array.isArray(each.rows))) return
     const timer = setTimeout(() => {
       const next = {
+        groupId,
         groupSlug,
         groupName,
         ...(timeZone ? { timeZone } : {}),
@@ -250,10 +353,10 @@ function useGroceryCopy(
         })),
         recent,
       }
-      if (saveCopy(account, next)) copy.current = readCopy(account, groupSlug)
+      if (saveCopy(account, next)) copy.current = readCopy(account, groupId)
     }, SAVE_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [account, connected, readFor, scope, changed, groupSlug, groupName, timeZone])
+  }, [account, connected, readFor, scope, changed, groupId, groupSlug, groupName, timeZone])
 
   return { copy, readFor }
 }

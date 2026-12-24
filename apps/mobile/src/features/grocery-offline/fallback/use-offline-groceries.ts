@@ -8,6 +8,10 @@
  * goes straight into the stored outbox, which the running app's provider
  * sends once Convex is back. While Try again sends the gate back to the
  * splash, the copy last shown stays, so the list does not blink away.
+ *
+ * `sessionLost` opens it too while the app runs: Convex lost the account's
+ * session with the connection (a token it could not refresh), so the session
+ * gate closed over the grocery screens mid-trip.
  */
 import { todayIn } from '@gather/core/civil-date'
 import { useCallback, useMemo, useState } from 'react'
@@ -22,7 +26,8 @@ export type OfflineGroceries = {
   copy: GroceryCopy | undefined
   changes: readonly OutboxChange[]
   retrying: boolean
-  enqueue: (change: NewChange) => void
+  /** Queues a change; false when the phone could not keep it. */
+  enqueue: (change: NewChange) => boolean
 }
 
 type Shown = {
@@ -36,8 +41,9 @@ const NONE: readonly OutboxChange[] = []
 export function useOfflineGroceries(
   mode: AvailabilityMode,
   account: string | null | undefined,
+  sessionLost = false,
 ): OfflineGroceries {
-  const unavailable = mode === 'unavailable'
+  const unavailable = mode === 'unavailable' || sessionLost
   const read = useMemo(
     () =>
       unavailable && account
@@ -53,17 +59,19 @@ export function useOfflineGroceries(
 
   const enqueue = useCallback(
     (change: NewChange) => {
-      if (!account || !shown.copy) return
-      const { groupSlug, timeZone } = shown.copy
+      if (!account || !shown.copy) return false
+      const { groupId, timeZone } = shown.copy
       // The stored outbox, not the state: it is the one the app sends.
       const next = withChange(readOutbox(account), {
         ...change,
         id: newSaveKey(),
-        groupSlug,
+        groupId,
         today: todayIn(timeZone),
         at: Date.now(),
       })
-      if (writeOutbox(account, next)) setShown((current) => ({ ...current, changes: next }))
+      if (!writeOutbox(account, next)) return false
+      setShown((current) => ({ ...current, changes: next }))
+      return true
     },
     [account, shown.copy],
   )
