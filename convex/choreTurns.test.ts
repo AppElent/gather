@@ -288,3 +288,128 @@ describe('completing a chore with turns', () => {
     expect((await taskOf(t, w.bins))?.assigneeId).toBe(w.bob)
   })
 })
+
+describe('turns stay with a chores list and a repeat', () => {
+  test('a chore moved off the chores list stops taking turns', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const asA = t.withIdentity(asAlice)
+    await asA.mutation(api.tasks.setRotation, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      rotation: [w.alice, w.bob],
+    })
+    const plain = await t.run(async (ctx) => {
+      const task = await ctx.db.get(w.errand)
+      return task!.listId
+    })
+    await asA.mutation(api.tasks.moveToList, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      listId: plain,
+    })
+    await asA.mutation(api.tasks.toggleDone, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      today: TODAY,
+    })
+    const task = await taskOf(t, w.bins)
+    expect(task?.rotation).toBeUndefined()
+    expect(task?.assigneeId).toBe(w.alice)
+  })
+
+  test('a one-off chore cannot take turns, and dropping the repeat ends them', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const asA = t.withIdentity(asAlice)
+    const oneOff = await t.run(async (ctx) =>
+      ctx.db.insert('tasks', {
+        listId: w.chores,
+        title: 'Defrost the freezer',
+        done: false,
+        createdBy: w.alice,
+        order: 1,
+      }),
+    )
+    await expect(
+      asA.mutation(api.tasks.setRotation, {
+        taskId: oneOff,
+        groupSlug: HOUSE,
+        rotation: [w.alice],
+      }),
+    ).rejects.toThrow(/turns-need-repeat/)
+
+    await asA.mutation(api.tasks.setRotation, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      rotation: [w.alice, w.bob],
+    })
+    await asA.mutation(api.tasks.update, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      repeat: null,
+    })
+    const task = await taskOf(t, w.bins)
+    expect(task?.repeat).toBeUndefined()
+    expect(task?.rotation).toBeUndefined()
+  })
+})
+
+describe('one completion, one assignment', () => {
+  test('completing and giving it to someone in one update tells only who has it after', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    await phone(t, asBob)
+    await phone(t, asCarol)
+    const asA = t.withIdentity(asAlice)
+    await asA.mutation(api.tasks.setRotation, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      rotation: [w.alice, w.bob],
+    })
+    const sent = stubExpo()
+
+    await asA.mutation(api.tasks.update, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      done: true,
+      assigneeId: w.carol,
+      today: TODAY,
+    })
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+
+    // Alice did it, so the turn goes after her: Bob, not Carol.
+    expect((await taskOf(t, w.bins))?.assigneeId).toBe(w.bob)
+    expect(sent).toEqual(['ExponentPushToken[Bob]'])
+  })
+
+  test('undo leaves a chore that was given away and back by hand', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const asA = t.withIdentity(asAlice)
+    await asA.mutation(api.tasks.setRotation, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      rotation: [w.alice, w.bob],
+    })
+    const done = await asA.mutation(api.tasks.toggleDone, {
+      taskId: w.bins,
+      groupSlug: HOUSE,
+      today: TODAY,
+    })
+    for (const assigneeId of [w.carol, w.bob])
+      await asA.mutation(api.tasks.update, {
+        taskId: w.bins,
+        groupSlug: HOUSE,
+        assigneeId,
+      })
+    await asA.mutation(api.tasks.undoCompletion, {
+      completionId: done!.completionId,
+      groupSlug: HOUSE,
+    })
+    const task = await taskOf(t, w.bins)
+    expect(task?.assigneeId).toBe(w.bob)
+    expect(task?.dueDate).toBe(TODAY)
+  })
+})
+

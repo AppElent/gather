@@ -75,6 +75,7 @@ import {
 } from './lib/subtasks'
 import {
   assigneeChange,
+  forgetTurn,
   isAssignableMember,
   notifyAssignee,
   requireAssignableMember,
@@ -672,9 +673,15 @@ export const setRotation = mutation({
       user,
       doc: list,
     } = await requireEditableTaskInGroup(ctx, args.groupSlug, args.taskId)
-    if (!isChoresList(list)) throw new ConvexError(taskRefusal('not-chores-list'))
+    // Stopping turns works anywhere, so a chore moved off a chores list
+    // before turns were cleared on a move can still be cleared.
+    if (args.rotation?.length && !isChoresList(list))
+      throw new ConvexError(taskRefusal('not-chores-list'))
     if (task.parentTaskId) throw new ConvexError(taskRefusal('subtask-repeat'))
     const rotation = normalizeRotation(args.rotation ?? [])
+    // A turn passes when an occurrence is done: a one-off chore has none.
+    if (rotation.length && !task.repeat)
+      throw new ConvexError(taskRefusal('turns-need-repeat'))
     for (const id of rotation)
       await requireAssignableMember(ctx, group._id, id)
     const first = rotation[0]
@@ -692,6 +699,7 @@ export const setRotation = mutation({
       rotation: rotation.length ? rotation : undefined,
       ...(assignee ?? {}),
     })
+    if (assignee) await forgetTurn(ctx, task._id)
     await notifyAssignee(ctx, group._id, task._id, assignee)
     return null
   },
@@ -1026,7 +1034,10 @@ export async function changeTask(
     ])
   if (done === true && !task.done && args.withSubtasks && !completes)
     await completeSubtasks(ctx, taskId, group._id)
-  await notifyAssignee(ctx, group._id, taskId, assignee)
+  if (assignee) await forgetTurn(ctx, taskId)
+  // Completing a chore with turns may give it to someone else straight away:
+  // only whoever has it once the update is done is told (APP-1089).
+  if (!completes) await notifyAssignee(ctx, group._id, taskId, assignee)
 
   const today = completionDay(args.today, group.timeZone)
   const repeatPatch = repeatChange(task, args.repeat, dueDate, today)
@@ -1036,15 +1047,22 @@ export async function changeTask(
   if (done === true && !task.done) {
     const current = await ctx.db.get(taskId)
     if (current && isRepeating(current)) {
-      return await completeOccurrence(ctx, {
+      const result = await completeOccurrence(ctx, {
         task: current,
         groupId: group._id,
         userId: user._id,
         today,
         occurrence: args.occurrence,
       })
+      if (assignee) {
+        const after = await ctx.db.get(taskId)
+        if (after?.assigneeId === assignee.assigneeId)
+          await notifyAssignee(ctx, group._id, taskId, assignee)
+      }
+      return result
     }
   }
+  if (completes) await notifyAssignee(ctx, group._id, taskId, assignee)
   return null
 }
 
@@ -1189,9 +1207,13 @@ function repeatChange(
   repeat: TaskRepeat | null | undefined,
   dueDate: string | null | undefined,
   today: string,
-): Partial<Pick<Doc<'tasks'>, 'repeat' | 'dueDate'>> | undefined {
+): Partial<Pick<Doc<'tasks'>, 'repeat' | 'dueDate' | 'rotation'>> | undefined {
   const due = dueDate === undefined ? task.dueDate : (dueDate ?? undefined)
-  if (repeat === null) return task.repeat ? { repeat: undefined } : undefined
+  // No repeat, no turns (APP-1089): they would come back with a new repeat.
+  if (repeat === null)
+    return task.repeat || task.rotation
+      ? { repeat: undefined, rotation: undefined }
+      : undefined
   if (repeat) {
     const rule = checkedRepeat(repeat, due ?? today)
     const first = firstDueDate(rule, due, today)
@@ -1501,6 +1523,8 @@ export const moveToList = mutation({
         : await leaveOf(ctx, group, task, from, to, once)),
       listId: args.listId,
       order: await endOfList(ctx, args.listId),
+      // Turns are a chores list's (APP-1089); the assignee stays.
+      ...(task.rotation && !isChoresList(list) ? { rotation: undefined } : {}),
       category: keptAisle ?? grocery?.aisle,
       title: fields.title,
       quantity: fields.quantity,

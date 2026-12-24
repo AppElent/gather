@@ -12,10 +12,11 @@
  * copy of them.
  */
 import { isChoresList } from '@gather/core/chores'
-import { Stack, useLocalSearchParams } from 'expo-router'
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { haptics } from '../../feedback/haptics'
 import { useGroup } from '../../group/GroupProvider'
 import { fmt, plural, useI18n } from '../../i18n'
@@ -47,6 +48,7 @@ export function ChoresScreen() {
   const lastKey = lastChoresListKey(group.slug)
   const [remembered, setRemembered] = useState(() => readPreference(lastKey))
   const [newList, setNewList] = useState(false)
+  const router = useRouter()
   const choresLists = useMemo(
     () => (lists ?? []).filter((list) => isChoresList(list)),
     [lists],
@@ -81,12 +83,28 @@ export function ChoresScreen() {
     <NewListSheet
       initialKind="chores"
       onClose={() => setNewList(false)}
-      onCreated={(list) => remember(list.id)}
+      onCreated={(list) =>
+        // The sheet lets the kind change: a list of another kind opens where
+        // that kind lives, not behind the chores lists.
+        list.kind === 'chores'
+          ? remember(list.id)
+          : router.push({
+              pathname: '/all/tasks/[listId]',
+              params: { listId: list.id },
+            })
+      }
     />
   ) : null
 
   if (lists === undefined)
-    return <View style={{ flex: 1, backgroundColor: tokens.ground }} />
+    return (
+      <View style={[styles.content, { flex: 1, backgroundColor: tokens.ground }]}>
+        <Stack.Screen
+          options={washScreenOptions(t.modules.byId.chores.label)}
+        />
+        <LoadingSkeleton label={t.modules.byId.chores.label} />
+      </View>
+    )
 
   if (selected)
     return (

@@ -93,7 +93,7 @@ vi.mock('./assignee', () => ({
   AssigneeRow: () => null,
   useTaskPeople: () => ({ byId: new Map() }),
 }))
-vi.mock('../chores/TurnsSheet', () => ({ TurnsSheet: () => null }))
+vi.mock('../chores/turns-sheet', () => ({ TurnsSheet: () => null }))
 vi.mock('./components', () => ({
   Checkbox: () => null,
   Chip: () => null,

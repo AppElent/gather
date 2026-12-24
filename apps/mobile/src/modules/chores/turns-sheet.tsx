@@ -5,12 +5,14 @@
  * the order they are ticked in, shown as a number beside each one, so the
  * person ticked first takes the next turn when nobody has it yet. Changes
  * are written as they are made, like the Labels sheet, because a set is
- * built in several taps.
+ * built in several taps. Only current Members are shown and sent: one who
+ * left drops out of the order with the next change.
  */
+import { ROTATION_LIMIT } from '@gather/core/chores'
 import { readTaskRefusal } from '@gather/core/refusals'
 import { useMutation } from 'convex/react'
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { NativeSheet } from '../../components/NativeSheet'
 import { api, type Id } from '../../convex/api'
 import { haptics } from '../../feedback/haptics'
@@ -21,6 +23,8 @@ import { UI_ICONS } from '../../theme/icons'
 import { SIZE, SPACE, TYPE, useTokens } from '../../theme/tokens'
 import { AssigneeCoin, useTaskPeople } from '../tasks/assignee'
 import type { Task } from '../tasks/types'
+import { useWriteFailed } from '../tasks/writeFailed'
+import { editableRotation } from './turns'
 
 export function TurnsSheet({
   task,
@@ -35,25 +39,31 @@ export function TurnsSheet({
   const { group } = useGroup()
   const { people } = useTaskPeople()
   const setRotation = useMutation(api.tasks.setRotation)
-  // Kept here so a quick second tap builds on the first before the server
-  // answers; the server's answer is the same list.
-  const [rotation, setLocal] = useState<readonly string[]>(task.rotation ?? [])
+  const writeFailed = useWriteFailed()
+  // The order being written, so a quick second tap builds on the first
+  // before the server answers. Without one, the chore's own saved order.
+  const [pending, setPending] = useState<readonly string[] | null>(null)
+  const rotation = editableRotation(pending ?? task.rotation ?? [], people)
+  const full = rotation.length >= ROTATION_LIMIT
 
   const write = (next: readonly string[]) => {
-    const before = rotation
-    setLocal(next)
+    setPending(next)
     haptics.selectionChanged()
+    const settle = () =>
+      setPending((current) => (current === next ? null : current))
     setRotation({
       taskId: task.id as Id<'tasks'>,
       groupSlug: group.slug,
       rotation: next.length ? (next as Id<'users'>[]) : null,
-    }).catch((error: unknown) => {
-      setLocal(before)
+    }).then(settle, (error: unknown) => {
+      // Back to what the server holds, not to an order it never took.
+      settle()
       const refused = readTaskRefusal(error)
       if (refused === 'assignee-not-member')
         showAlert(t.tasks.assignee.refusals[refused])
-      else if (refused === 'not-chores-list')
+      else if (refused === 'not-chores-list' || refused === 'turns-need-repeat')
         showAlert(t.chores.refusals[refused])
+      else writeFailed(error)
     })
   }
 
@@ -65,19 +75,27 @@ export function TurnsSheet({
     )
 
   return (
-    <NativeSheet title={words.sheetTitle} onClose={onClose}>
+    <NativeSheet
+      title={words.sheetTitle}
+      onClose={onClose}
+      maxHeight={0.9}
+      fill={people.length > SCROLL_FROM}
+    >
+      <ScrollView style={styles.scroll}>
       <Text style={[styles.explain, { color: tokens.muted }]}>
-        {words.explain}
+        {full ? fmt(words.full, { count: String(ROTATION_LIMIT) }) : words.explain}
       </Text>
       {people.map((person, index) => {
         const position = rotation.indexOf(person.id)
         const on = position >= 0
+        const blocked = !on && full
         return (
           <Pressable
             key={person.id}
             testID={`turns-${person.id}`}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: on }}
+            accessibilityState={{ checked: on, disabled: blocked }}
+            disabled={blocked}
             accessibilityLabel={
               on
                 ? `${person.name}, ${fmt(words.position, {
@@ -93,6 +111,7 @@ export function TurnsSheet({
                 borderBottomWidth: StyleSheet.hairlineWidth,
                 borderBottomColor: tokens.hair,
               },
+              blocked && styles.blocked,
               pressed && { backgroundColor: tokens.surface2 },
             ]}
           >
@@ -146,11 +165,14 @@ export function TurnsSheet({
           </Text>
         </Pressable>
       ) : null}
+      </ScrollView>
     </NativeSheet>
   )
 }
 
 const BADGE = 24
+/** More Members than fit the sheet's first height: the list scrolls. */
+const SCROLL_FROM = 7
 
 const styles = StyleSheet.create({
   explain: {
@@ -165,7 +187,9 @@ const styles = StyleSheet.create({
     minHeight: SIZE.rowMin,
     paddingHorizontal: SPACE[4],
   },
+  scroll: { flexGrow: 0 },
   stop: { marginTop: SPACE[3] },
+  blocked: { opacity: 0.4 },
   name: { ...TYPE.body, flex: 1 },
   badge: {
     width: BADGE,

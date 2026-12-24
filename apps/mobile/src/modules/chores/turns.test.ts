@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { turnsValue } from './turns'
+import { editableRotation, turnsValue } from './turns'
 
 const people = new Map([
   ['anna', { name: 'Anna' }],
@@ -33,5 +33,17 @@ describe('turnsValue', () => {
     expect(
       turnsValue({ rotation: ['anna'], assigneeId: 'anna' }, people, words),
     ).toBe('Next: Anna')
+  })
+})
+
+describe('editableRotation', () => {
+  it('leaves out a Member who left, keeping the order of the rest', () => {
+    expect(
+      editableRotation(['anna', 'ben', 'carla'], [{ id: 'carla' }, { id: 'anna' }]),
+    ).toEqual(['anna', 'carla'])
+  })
+
+  it('keeps the saved order while the Members are still loading', () => {
+    expect(editableRotation(['anna', 'ben'], [])).toEqual(['anna', 'ben'])
   })
 })

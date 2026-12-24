@@ -45,12 +45,19 @@ who take turns at it, in order, in `tasks.rotation`.
   who left the Group are skipped (`nextTurn` in `packages/core/src/chores.ts`).
 - **The new assignee is told**, as any assignment, unless they completed it
   themselves.
-- **Undo gives the turn back**, from `taskCompletions.turn`, unless the chore
-  was given to someone else since; a previous assignee who left is not restored.
-- **Setting Turns** (`tasks.setRotation`) is refused outside a chores list
-  (`not-chores-list`) and on a subtask. A chore with nobody on it, or with an
-  assignee who is not taking turns, goes to the first of them. Stopping keeps
-  the assignee.
+- **Undo gives the turn back**, from `taskCompletions.turn`; a previous
+  assignee who left is not restored.
+- **The new assignee is the only one told.** An update that completes a chore
+  and gives it to someone in one write tells only whoever has it afterwards.
+- **Undo gives the turn back only while nobody changed it by hand.** Any
+  assignment by hand since the completion (`forgetTurn`) leaves the assignee
+  as it is, even one back to the same Member.
+- **Turns are a repeating chore's on a chores list.** Setting Turns
+  (`tasks.setRotation`) is refused outside a chores list (`not-chores-list`),
+  on a chore that does not repeat (`turns-need-repeat`) and on a subtask;
+  stopping them works anywhere. Moving a chore off a chores list or dropping
+  its repeat ends its turns; the assignee stays. A chore with nobody on it, or
+  with an assignee who is not taking turns, goes to the first of them.
 
 ## Deleting a linked Todoist task
 
@@ -86,7 +93,9 @@ subtasks, on the web and the phone. The confirm says Todoist deletes it too.
 - `convex/subtasks.test.ts` ("a repeating parent"): each completion reopens the
   subtasks for the next occurrence, and undo restores them.
 - `convex/choreTurns.test.ts`: completing passes the turn after the completer,
-  skips a Member who left, and undo restores it unless reassigned since.
+  skips a Member who left, tells only the final assignee, and undo restores it
+  unless reassigned by hand since; a move off the list or a dropped repeat ends
+  turns.
 - `convex/linkedTasks.test.ts` ("a delete (APP-753)"): an older connection is
   refused with `reconnect-to-delete` and still writes; a granted one deletes in
   Todoist; a connected app is refused.

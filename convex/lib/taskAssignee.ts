@@ -9,7 +9,7 @@
  * when it sends and does nothing for a person with no phone registered.
  * Assigning yourself, or clearing, tells nobody.
  */
-import { nextTurn } from '@gather/core/chores'
+import { isChoresList, nextTurn } from '@gather/core/chores'
 import { taskRefusal } from '@gather/core/refusals'
 import { ConvexError } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
@@ -60,6 +60,9 @@ export async function turnChange(
   },
 ): Promise<AssigneeFields | null> {
   if (!task.rotation?.length) return null
+  // Turns are a chores list's: a chore moved elsewhere keeps its assignee.
+  const list = await ctx.db.get(task.listId)
+  if (!list || !isChoresList(list)) return null
   const members = new Set<Id<'users'>>()
   for (const id of new Set(task.rotation))
     if (await isAssignableMember(ctx, groupId, id)) members.add(id)
@@ -74,6 +77,20 @@ export async function turnChange(
     assignmentNotice:
       next === completedBy ? undefined : { by: completedBy, at: Date.now() },
   }
+}
+
+/**
+ * A chore given to someone by hand (APP-1089): the turn its last completion
+ * passed is no longer the one an undo would take back, so undo leaves the
+ * assignee alone from now on.
+ */
+export async function forgetTurn(ctx: MutationCtx, taskId: Id<'tasks'>) {
+  const latest = await ctx.db
+    .query('taskCompletions')
+    .withIndex('by_task', (q) => q.eq('taskId', taskId))
+    .order('desc')
+    .first()
+  if (latest?.turn) await ctx.db.patch(latest._id, { turn: undefined })
 }
 
 /** The task fields a change of assignee writes. */
