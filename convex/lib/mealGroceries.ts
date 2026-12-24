@@ -575,15 +575,24 @@ export async function followMadeNote(
   group: Doc<'groups'>,
   taskId: Id<'tasks'>,
   notes: string | undefined,
-  /** Written now, as a meal adding to it writes it: newer than any pending Undo's. */
-  now = false,
+  /** Meals whose label it writes now, as a meal added to the item does. */
+  labeled: readonly Id<'plannedDinners'>[] = [],
 ) {
+  const at = Date.now()
   for (const link of await ctx.db
     .query('groceryRestores')
     .withIndex('by_group_to', (q) => q.eq('groupId', group._id).eq('to', taskId))
     .collect())
     if (link.made)
-      await ctx.db.patch(link._id, { made: { ...link.made, notes, ...(now ? { noteAt: Date.now() } : {}) } })
+      await ctx.db.patch(link._id, {
+        made: {
+          ...link.made,
+          notes,
+          ...(labeled.length > 0
+            ? { labeledAt: [...(link.made.labeledAt ?? []), ...labeled.map((mealId) => ({ mealId, at }))] }
+            : {}),
+        },
+      })
 }
 
 /**
@@ -1228,9 +1237,15 @@ export async function putBackGroceries(
     const lastByHand = lastNote && taken?.noteByHand === true
     const lastOwn =
       lastNote && (lastByHand || (taken?.notes ?? '') !== (mealSharesNote(taken?.mealShares) ?? ''))
+    // Cleared by hand, it holds only the labels meals wrote in it since.
+    const labeledSince = (shares: Shares) =>
+      shares.filter((share) =>
+        made?.labeledAt?.some((each) => each.mealId === share.mealId && each.at > (times?.noteAt ?? 0)),
+      )
     const notes = lastNote
       ? lastOwn
-        ? taken?.notes || undefined
+        ? (taken?.notes || undefined) ??
+          (lastByHand ? mealSharesNote(labeledSince(mealShares)) : undefined)
         : mealSharesNote(mealShares)
       : ownNote
         ? task.notes
@@ -1241,6 +1256,7 @@ export async function putBackGroceries(
     // as of then; one the person changed stays theirs.
     if (made && times && (lastAisle || lastNote)) {
       const now = {
+        ...(made.labeledAt ? { labeledAt: made.labeledAt } : {}),
         category: lastAisle ? category : made.category,
         notes: lastNote ? notes : made.notes,
         aisleAt: lastAisle ? times.aisleAt : made.aisleAt,
@@ -1258,7 +1274,7 @@ export async function putBackGroceries(
       mealShares,
       notes,
       // The row's last note decides whether it is one the person cleared.
-      ...(lastNote ? { noteByHand: lastByHand ? true : undefined } : {}),
+      ...(lastNote ? { noteByHand: lastByHand && (taken?.notes || !notes) ? true : undefined } : {}),
       // An item no meal was left on is the person's: the meals' again when
       // it was theirs before.
       ...(own.length === 0 && mealMade ? { mealMade } : {}),

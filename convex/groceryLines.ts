@@ -267,7 +267,8 @@ export const add = mutation({
           quantity: plan.to.quantity,
           unit: plan.to.unit,
           // The item and its note stay the person's when no meal asked.
-          ...(writesNote ? { notes: note, noteByHand: undefined } : {}),
+          // The person's own line: their note.
+          ...(writesNote ? { notes: note, noteByHand: true } : {}),
           // An amount no meal asked for: the item is partly the person's.
           ...(task.mealMade && !line.meals?.length ? { mealMade: undefined } : {}),
         })
@@ -314,8 +315,15 @@ export const add = mutation({
         !item.notes || (item.notes === mealSharesNote(item.mealShares) && !item.noteByHand)
       const notes = ownNote ? mealSharesNote(meals) : undefined
       const writesNote = !!notes && notes !== task.notes
-      // The meals' note, written now: no pending Undo brings an older one over it (APP-2034).
-      if (writesNote) await followMadeNote(ctx, group, task._id, notes, true)
+      // The meals' note: an Undo of a note cleared before still brings the
+      // labels of meals added since (APP-2034).
+      if (writesNote) {
+        const had = new Set((item.mealShares ?? []).map((share) => share.mealId as string))
+        const labeled = (meals as MealShare[])
+          .filter((share) => share.label && !had.has(share.mealId))
+          .map((share) => share.mealId)
+        await followMadeNote(ctx, group, task._id, notes, labeled)
+      }
       await ctx.db.patch(task._id, {
         mealShares: meals as MealShare[],
         ...(writesNote ? { notes, noteByHand: undefined } : {}),
