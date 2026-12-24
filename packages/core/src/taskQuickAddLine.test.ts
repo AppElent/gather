@@ -81,4 +81,45 @@ describe('quickAddScope (APP-875)', () => {
       parseOnly('Call @Sam van Dijk today', { ...context, members: both.members }, both.kinds, both.assignees),
     ).toMatchObject({ title: 'Call', assigneeId: 'dijk' })
   })
+
+  it('takes no shorter name when a longer one is more than one Member', () => {
+    const smits = [
+      { id: 'dijk', name: 'Sam van Dijk' },
+      { id: 'smit', name: 'Sam van Dijk Smit' },
+      { id: 'smit2', name: 'Sám van Dijk Smit' },
+    ]
+    const scope = quickAddScope(todoist(['dijk']), smits)
+    const read = parseOnly(
+      'Call @Sam van Dijk Smit',
+      { ...context, members: scope.members },
+      scope.kinds,
+      scope.assignees,
+    )
+    expect(read).toMatchObject({ title: 'Call @Sam van Dijk Smit' })
+    expect(read.assigneeId).toBeUndefined()
+  })
+
+  it('reads a stored name whole, with its accents and its stops', () => {
+    const names = [
+      { id: 'ana', name: 'Ana de Leon' },
+      { id: 'garcia', name: 'Ana de Leon García' },
+      { id: 'jan', name: 'Jan van Dijk' },
+      { id: 'jr', name: 'Jan van Dijk Jr.' },
+      { id: 'oneil', name: "Ciara O'Neil" },
+    ]
+    const read = (line: string) =>
+      parseOnly(line, { ...context, members: names })
+    // A decomposed accent, as some keyboards type it.
+    expect(read('Call @Ana de Leon Garci\u0301a')).toMatchObject({
+      title: 'Call',
+      assigneeId: 'garcia',
+    })
+    expect(read('Call @Jan van Dijk Jr. today')).toMatchObject({
+      title: 'Call',
+      assigneeId: 'jr',
+    })
+    expect(read('Call @Jan van Dijk.')).toMatchObject({ assigneeId: 'jan' })
+    expect(read("Call @Ciara O'Neil")).toMatchObject({ title: 'Call', assigneeId: 'oneil' })
+    expect(read('Call @Ciara')).toMatchObject({ title: 'Call', assigneeId: 'oneil' })
+  })
 })

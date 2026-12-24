@@ -528,10 +528,20 @@ const MATCHERS: Matcher[] = [
   },
 ]
 
+/** A name as it is compared: folded, its spaces made single. */
+const nameKey = (value: string) => fold(value).split(/\s+/).join(' ')
+
+/** What may stand inside a typed name: letters with their accents, digits. */
+const NAME_CHAR = /[\p{L}\p{M}\p{N}]/u
+/** What may join its words: `van Dijk`, `O'Neil`, `Jean-Luc`, `Jr.`. */
+const NAME_JOIN = /[\s'’.-]/u
+
 /**
- * `@Name`, `@First Last` or a longer name: the longest run of words that is
- * one Member's whole name, so `@Sam van Dijk` is never `Sam` (APP-875).
- * Failing that, one word that is a single Member's name or first name.
+ * `@Name`, `@First Last` or a longer name: the longest typed run that is a
+ * Member's whole name as it is stored, so `@Sam van Dijk` is never `Sam`
+ * (APP-875). When that longest run is more than one Member's name, it is
+ * nobody's: no shorter name is taken in its place. With no whole name, one
+ * word that is a single Member's first name.
  */
 const memberMatches = (
   text: string,
@@ -540,44 +550,47 @@ const memberMatches = (
   if (members.length === 0) return []
   const named = members
     .filter((m) => m.name.trim())
-    .map((m) => ({
-      ...m,
-      full: fold(m.name).trim().split(/\s+/).join(' '),
-      first: fold(m.name).trim().split(/\s+/)[0],
-    }))
-  const longest = Math.max(...named.map((n) => n.full.split(' ').length), 1)
+    .map((m) => ({ ...m, full: nameKey(m.name), first: nameKey(m.name).split(' ')[0] }))
+  const byFull = new Map<string, (typeof named)[number][]>()
+  for (const n of named) byFull.set(n.full, [...(byFull.get(n.full) ?? []), n])
+  // Decomposed accents and spaces make a typed name longer than its key.
+  const reach = Math.max(...named.map((n) => n.full.length), 1) * 3 + 8
   const found: { start: number; end: number; value: Value }[] = []
-  const word = "[\\p{L}\\p{N}][\\p{L}\\p{N}'’-]*"
-  const at = new RegExp(
-    `(?<![\\p{L}\\p{N}_@])@(${word})((?:\\s+${word}){0,${longest - 1}})`,
-    'gu',
-  )
+  const at = /(?<![\p{L}\p{M}\p{N}_@])@(?=[\p{L}\p{N}])/gu
   for (const m of text.matchAll(at)) {
     const start = m.index
-    // Each word's end in `text`, so a match ends after its last word.
-    const words: { folded: string; end: number }[] = []
-    for (const w of m[0].slice(1).matchAll(new RegExp(word, 'gu'))) {
-      words.push({ folded: fold(w[0]), end: start + 1 + w.index + w[0].length })
+    const from = start + 1
+    // Every place a typed name could end: after a name character, before
+    // anything that is not one. The tail stops at what no name holds.
+    const ends: number[] = []
+    let i = from
+    while (i < text.length && i - from < reach) {
+      const char = text[i]
+      if (NAME_CHAR.test(char)) {
+        i++
+        if (i === text.length || !NAME_CHAR.test(text[i])) ends.push(i)
+      } else if (NAME_JOIN.test(char)) {
+        i++
+        if (char === '.' && i > from + 1) ends.push(i)
+      } else break
     }
     let hit: (typeof named)[number] | undefined
-    let end = words[0].end
-    for (let count = words.length; count >= 2 && !hit; count--) {
-      const typed = words
-        .slice(0, count)
-        .map((w) => w.folded)
-        .join(' ')
-      const byFull = named.filter((n) => n.full === typed)
-      if (byFull.length === 1) {
-        hit = byFull[0]
-        end = words[count - 1].end
+    // The first word, whole: `O'Neil` and `Jean-Luc` are one.
+    let end = ends.find((e) => e === text.length || !/['’-]/u.test(text[e]))
+    let whole = false
+    for (let k = ends.length - 1; k >= 0 && !whole; k--) {
+      const same = byFull.get(nameKey(text.slice(from, ends[k])))
+      if (same) {
+        whole = true
+        if (same.length === 1) {
+          hit = same[0]
+          end = ends[k]
+        }
       }
     }
-    if (!hit) {
-      const one = words[0].folded
-      const exact = named.filter((n) => n.full === one)
-      const first = named.filter((n) => n.first === one)
-      hit =
-        exact.length === 1 ? exact[0] : first.length === 1 ? first[0] : undefined
+    if (!whole && end !== undefined) {
+      const first = named.filter((n) => n.first === nameKey(text.slice(from, end)))
+      if (first.length === 1) hit = first[0]
     }
     if (hit) {
       found.push({
