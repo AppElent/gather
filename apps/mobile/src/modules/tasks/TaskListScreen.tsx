@@ -366,12 +366,18 @@ export function TaskList({
                 .join(', ')
             : undefined
         }
-        onOpen={() => openTask(task)}
-        menu={{
-          reorder: !linked,
-          sections: sectioned,
-          onAction: (action) => taskSheets.onAction(task, action),
-        }}
+        // An item added without signal has no server row yet (APP-1255):
+        // nothing to open, move or delete until it syncs.
+        onOpen={task.waitingToSync ? undefined : () => openTask(task)}
+        menu={
+          task.waitingToSync
+            ? undefined
+            : {
+                reorder: !linked,
+                sections: sectioned,
+                onAction: (action) => taskSheets.onAction(task, action),
+              }
+        }
       />
     )
   }
