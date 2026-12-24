@@ -592,7 +592,7 @@ const memberMatches = (
       const first = named.filter((n) => n.first === nameKey(text.slice(from, end)))
       if (first.length === 1) hit = first[0]
     }
-    if (hit) {
+    if (hit && end !== undefined) {
       found.push({
         start,
         end,

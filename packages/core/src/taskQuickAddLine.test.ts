@@ -108,7 +108,7 @@ describe('quickAddScope (APP-875)', () => {
       { id: 'oneil', name: "Ciara O'Neil" },
     ]
     const read = (line: string) =>
-      parseOnly(line, { ...context, members: names })
+      parseOnly(line, { ...context, members: names }, undefined)
     // A decomposed accent, as some keyboards type it.
     expect(read('Call @Ana de Leon Garci\u0301a')).toMatchObject({
       title: 'Call',
