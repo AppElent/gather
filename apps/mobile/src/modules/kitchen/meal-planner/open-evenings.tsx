@@ -47,7 +47,7 @@ export function OpenEvenings({
         {bare ? null : <EmptyThumb />}
         <Text
           accessibilityRole="header"
-          style={[styles.title, { color: tokens.ink }]}
+          style={[styles.title, bare && styles.titleWide, { color: tokens.ink }]}
         >
           {plural(locale, dates.length, words.openEvenings)}
         </Text>
@@ -118,7 +118,10 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE[3] },
   wrap: { flexWrap: 'wrap' },
-  title: { ...TYPE.bodyStrong, flex: 1, minWidth: 120 },
+  // The title wraps before "Plan these" may leave the card (iPhone SE).
+  title: { ...TYPE.bodyStrong, flex: 1, minWidth: 0 },
+  // At accessibility sizes the row wraps: a narrow title drops "Plan these" below.
+  titleWide: { minWidth: 120 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE[2] },
   chip: {
     minHeight: CHIP,
