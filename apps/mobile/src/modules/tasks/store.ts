@@ -1315,7 +1315,9 @@ export function useTaskActions() {
      * an autocomplete row (APP-311). The server picks its aisle as for any
      * typed line. One from Maybe needed says so (APP-569).
      */
-    addGrocery: (
+    // Async, so a refused enqueue rejects rather than throws (the suggestion
+    // row restores itself on a rejection).
+    addGrocery: async (
       listId: string,
       item: {
         title: string
@@ -1325,17 +1327,15 @@ export function useTaskActions() {
       },
     ): Promise<string> =>
       queued(listId)
-        ? Promise.resolve(
-            offline.enqueue({
+        ? offline.enqueue({
+            listId,
+            title: item.title,
+            change: {
+              kind: 'add',
               listId,
-              title: item.title,
-              change: {
-                kind: 'add',
-                listId,
-                text: groceryLineText(item.title, item.quantity, item.unit),
-              },
-            }),
-          )
+              text: groceryLineText(item.title, item.quantity, item.unit),
+            },
+          })
         : add({
         listId: listId as Id<'taskLists'>,
         groupSlug,

@@ -188,9 +188,17 @@ export const apply = mutation({
     const list = await groceryListOf(ctx, group, found.list._id)
     if (!list) return dropped('list-gone')
     const done = change.kind === 'check'
+    // A repeating item's check names the date it was checked for: once the
+    // item has moved on (another Member bought it meanwhile) it completes
+    // nothing, and restocks no staple either.
+    const stale =
+      change.kind === 'check' &&
+      change.occurrence !== undefined &&
+      task.repeat !== undefined &&
+      (change.occurrence ?? undefined) !== task.dueDate
     // A check, not a toggle: the item already as asked (another Member did
     // the same meanwhile) is left alone.
-    if (task.done !== done) {
+    if (task.done !== done && !stale) {
       await changeTask(
         ctx,
         { user, group, list, task },

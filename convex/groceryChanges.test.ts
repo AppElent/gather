@@ -9,6 +9,7 @@ import {
 import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import type { GroceryChange } from './groceryChanges'
+import { groceryTitleKey } from './lib/groceryCategories'
 
 /**
  * The phone's offline grocery replay (APP-1255), through the real function:
@@ -304,11 +305,23 @@ describe('account and Group by id', () => {
         today: '2026-11-20',
       })
       expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.dueDate).toBe('2026-11-27')
+      // And marked the staple running low again since.
+      const staple = await s.t.run((ctx) =>
+        ctx.db.insert('groceryStaples', {
+          groupId: s.home,
+          name: 'melk',
+          key: groceryTitleKey('melk'),
+          aisle: 'pasta_world',
+          low: true,
+          createdBy: s.a,
+        }),
+      )
       // The phone's check of the 20 November occurrence arrives late: nothing moves.
       expect(
         await s.apply('c1', { kind: 'check', taskId: s.melk, occurrence: '2026-11-20' }),
       ).toEqual({ ok: true })
       expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.dueDate).toBe('2026-11-27')
+      expect((await s.t.run((ctx) => ctx.db.get(staple)))!.low).toBe(true)
     } finally {
       vi.useRealTimers()
     }
