@@ -1,3 +1,4 @@
+import { isChoresList, normalizeRotation } from '@gather/core/chores'
 import { isIsoDate } from '@gather/core/civil-date'
 import {
   addGroceryAmounts,
@@ -72,7 +73,12 @@ import {
   shiftSubtaskDates,
   subtasksOfTask,
 } from './lib/subtasks'
-import { assigneeChange, notifyAssignee } from './lib/taskAssignee'
+import {
+  assigneeChange,
+  isAssignableMember,
+  notifyAssignee,
+  requireAssignableMember,
+} from './lib/taskAssignee'
 import {
   changedDueTime,
   dueTimeZone,
@@ -646,6 +652,52 @@ export const setReminder = mutation({
 })
 
 /**
+ * Set or clear the Members who take turns at a chore (APP-1089), in turn
+ * order. Only on a chores list; every one a current Member. A chore that
+ * nobody is doing, or whose assignee is not taking turns, goes to the first
+ * of them now; that is an ordinary assignment, with its notice.
+ */
+export const setRotation = mutation({
+  args: {
+    taskId: v.id('tasks'),
+    groupSlug: v.string(),
+    // Empty or null: the chore no longer rotates; its assignee stays.
+    rotation: v.union(v.array(v.id('users')), v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const {
+      task,
+      group,
+      user,
+      doc: list,
+    } = await requireEditableTaskInGroup(ctx, args.groupSlug, args.taskId)
+    if (!isChoresList(list)) throw new ConvexError(taskRefusal('not-chores-list'))
+    if (task.parentTaskId) throw new ConvexError(taskRefusal('subtask-repeat'))
+    const rotation = normalizeRotation(args.rotation ?? [])
+    for (const id of rotation)
+      await requireAssignableMember(ctx, group._id, id)
+    const first = rotation[0]
+    const assignee =
+      first !== undefined &&
+      (task.assigneeId === undefined || !rotation.includes(task.assigneeId))
+        ? await assigneeChange(ctx, {
+            groupId: group._id,
+            actorId: user._id,
+            current: task.assigneeId,
+            next: first,
+          })
+        : null
+    await ctx.db.patch(task._id, {
+      rotation: rotation.length ? rotation : undefined,
+      ...(assignee ?? {}),
+    })
+    await notifyAssignee(ctx, group._id, task._id, assignee)
+    return null
+  },
+})
+
+/**
  * Take back a repeating task's completion right after it: the due date goes
  * back to the one it was completed from, its dated subtasks move back the
  * same days, and the history row goes. Only the
@@ -673,6 +725,17 @@ export const undoCompletion = mutation({
     await ctx.db.patch(task._id, {
       dueDate: completion.previousDueDate,
       done: false,
+      // The turn goes back to whose it was (APP-1089), unless someone has
+      // given the chore to another Member since.
+      ...(completion.turn && task.assigneeId === completion.turn.to
+        ? completion.turn.from !== null &&
+          (await isAssignableMember(ctx, group._id, completion.turn.from))
+          ? {
+              assigneeId: completion.turn.from,
+              assignmentNotice: completion.turn.fromNotice,
+            }
+          : { assigneeId: undefined, assignmentNotice: undefined }
+        : {}),
     })
     await moveReminder(ctx, task, group._id, completion.previousDueDate)
     await shiftSubtaskDates(

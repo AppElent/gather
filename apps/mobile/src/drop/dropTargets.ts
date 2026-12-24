@@ -248,6 +248,8 @@ export const DROP_TARGETS = {
   // A meter reading is typed against the previous one (APP-494); a photo of
   // the meter is not a reading until somebody types it.
   emergencyKit: [],
+  // A shared link or text is no chore; chores lists take them in Tasks.
+  chores: [],
   energy: [],
   cheeses: [tastingPhoto('cheese-photo', 'cheeses', 'Grape', 'cheese')],
   wines: [tastingPhoto('wine-photo', 'wines', 'Wine', 'wine')],

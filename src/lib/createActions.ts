@@ -76,6 +76,7 @@ const CREATE: Record<ModuleId, CreateDef | null> = {
   calendar: (m) => ({ label: m.calendar.newEvent, link: onIndex('/calendar') }),
   // Readings arrive from the meter, not from a form.
   emergencyKit: null,
+  chores: null,
   energy: null,
   // A meal is chosen for a slot of the week, so its empty slots are the way in.
   'meal-planner': null,

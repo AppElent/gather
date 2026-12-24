@@ -105,6 +105,8 @@ const ACTIONS_BY_MODULE: Record<ModuleId, readonly QuickActionDef[]> = {
   notes: [],
   // Nothing to capture until meter readings land (APP-494).
   emergencyKit: [],
+  // A chore is added on its list, in its room (APP-1089).
+  chores: [],
   energy: [],
 }
 

@@ -96,6 +96,13 @@ export function lastGroceryListKey(groupSlug: string) {
 }
 
 /**
+ * The chores list last opened in Chores on this phone (APP-1089), per Group.
+ */
+export function lastChoresListKey(groupSlug: string) {
+  return `gather:chores:last-list:${groupSlug}` as const
+}
+
+/**
  * What the AI read in a recipe's ingredients, so opening the sheet again
  * costs no AI call (APP-312). Keyed by the recipe; the value names the
  * ingredients it was read from, so an edited recipe reads afresh.
@@ -109,6 +116,7 @@ export type PreferenceKey =
   | ReturnType<typeof babyChildKey>
   | ReturnType<typeof allArrangementKey>
   | ReturnType<typeof lastGroceryListKey>
+  | ReturnType<typeof lastChoresListKey>
   | ReturnType<typeof recipeGroceryLinesKey>
   /** A recipe's check-offs, servings and timers on this phone (APP-1257). */
   | ReturnType<typeof cookStateKey>

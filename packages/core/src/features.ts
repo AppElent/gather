@@ -492,6 +492,14 @@ export const FEATURES = defineFeatures([
     routes: { mobile: ['(app)/(tabs)/all/emergency-kit/**', '(app)/(tabs)/settings/emergency-kit'] },
   },
   {
+    id: 'chores',
+    kind: 'product',
+    status: 'exclusive',
+    platforms: ['mobile'],
+    reason: `Chores are ticked off where they are done, and the phone leads (${ADR}). On the web a chores list stays in Tasks, with whose turn it is as the assignee (APP-1089).`,
+    routes: { mobile: ['(app)/(tabs)/all/chores/**'] },
+  },
+  {
     id: 'recurring-costs',
     kind: 'product',
     status: 'exclusive',

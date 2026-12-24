@@ -34,6 +34,7 @@ export const nl = {
 
   baby: coreNl.baby,
   calendar: coreNl.calendar,
+  chores: coreNl.chores,
 
   recipes: coreNl.recipes,
 

@@ -1,7 +1,7 @@
 ---
 type: contract
-description: Read when changing what completing a task with subtasks does, when the apps ask "Complete all" or "Only this", or how a linked Todoist task is deleted.
-version: 1.1.0
+description: Read when changing what completing a task with subtasks does, when the apps ask "Complete all" or "Only this", how turns at a chore pass on, or how a linked Todoist task is deleted.
+version: 1.2.0
 status: current
 ---
 
@@ -31,6 +31,26 @@ repeating case below.
   the primary button on the web and the default alert button on the phone; red
   (`buttonClass.secondaryDanger`) is for destructive actions, and the tasks
   design gives `danger` only to Delete task.
+
+## Turns at a chore
+
+A repeating task on a chores list can have **Turns** (APP-1089): the Members
+who take turns at it, in order, in `tasks.rotation`.
+
+- **Completing an occurrence passes the turn.** `completeOccurrence` in
+  `convex/lib/taskRepeat.ts` is the one path every client and the MCP server
+  complete through, so the turn passes the same way everywhere. The next turn is
+  the Member after whoever completed it (so doing someone else's turn counts);
+  if the completer is not taking turns, the Member after the assignee. Members
+  who left the Group are skipped (`nextTurn` in `packages/core/src/chores.ts`).
+- **The new assignee is told**, as any assignment, unless they completed it
+  themselves.
+- **Undo gives the turn back**, from `taskCompletions.turn`, unless the chore
+  was given to someone else since; a previous assignee who left is not restored.
+- **Setting Turns** (`tasks.setRotation`) is refused outside a chores list
+  (`not-chores-list`) and on a subtask. A chore with nobody on it, or with an
+  assignee who is not taking turns, goes to the first of them. Stopping keeps
+  the assignee.
 
 ## Deleting a linked Todoist task
 
@@ -65,6 +85,8 @@ subtasks, on the web and the phone. The confirm says Todoist deletes it too.
   ask", and the linked-task cases.
 - `convex/subtasks.test.ts` ("a repeating parent"): each completion reopens the
   subtasks for the next occurrence, and undo restores them.
+- `convex/choreTurns.test.ts`: completing passes the turn after the completer,
+  skips a Member who left, and undo restores it unless reassigned since.
 - `convex/linkedTasks.test.ts` ("a delete (APP-753)"): an older connection is
   refused with `reconnect-to-delete` and still writes; a granted one deletes in
   Todoist; a connected app is refused.

@@ -312,6 +312,19 @@ capabilities; the selection gives it a purpose without creating a second
 checklist model.
 _Avoid_: Grocery item list, Shopping-list module
 
+**Chores** (Klusjes):
+The phone Module for a Group's household chores (APP-1089). It shows the Task
+lists of kind `chores`, the way Groceries shows grocery lists; a chore is an
+ordinary Task. On the web a chores list stays in Tasks.
+_Avoid_: Chore model, Chore table
+
+**Turns** (Om de beurt):
+The Members who take turns at a repeating chore, in order, stored as the
+chore's `rotation`. Completing an occurrence gives the chore to the next
+Member after whoever completed it, skipping anyone who left the Group; undo
+gives it back. The Member whose turn it is is simply the chore's assignee.
+_Avoid_: Rota, Schedule, Roster
+
 **Meal library**:
 A Group-owned, editable collection of dinners from which its Meal planner
 chooses. A library meal may be a quick name rather than a Recipe; Recipes are

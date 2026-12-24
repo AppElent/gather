@@ -1,6 +1,7 @@
 import { auth } from './auth'
 import { baby } from './baby'
 import { calendar } from './calendar'
+import { chores } from './chores'
 import { common } from './common'
 import { emergencyKit } from './emergencyKit'
 import { energy } from './energy'
@@ -39,6 +40,7 @@ export const en = {
   recipes,
   finances,
   tasks,
+  chores,
   baby,
   calendar,
   tastings,

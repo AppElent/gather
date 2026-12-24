@@ -1,4 +1,4 @@
-import { addDays, todayIn } from '@gather/core/civil-date'
+import { addDays, isoWeekday, todayIn } from '@gather/core/civil-date'
 import { declinedEventTypes } from '@gather/core/domain'
 import { amsterdamDayStart } from '@gather/core/energy'
 import { splitPotExpense } from '@gather/core/finance'
@@ -496,6 +496,22 @@ export async function applySample(
           category: task.aisle,
           createdBy: authors[task.author],
           order: taskOrder++,
+          ...(task.weekly && task.dueInDays !== undefined
+            ? {
+                repeat: {
+                  mode: 'fixed' as const,
+                  unit: 'week' as const,
+                  every: 1,
+                  weekdays: [isoWeekday(isoDate(now, -task.dueInDays))],
+                },
+              }
+            : {}),
+          ...(task.turns?.length
+            ? {
+                rotation: task.turns.map((author) => authors[author]),
+                assigneeId: authors[task.turns[0] as SampleAuthor],
+              }
+            : {}),
         }),
       )
     }

@@ -31,6 +31,7 @@ export const NATIVE_MODULES = [
   'wines',
   'beers',
   'tasks',
+  'chores',
   'notes',
   'meal-planner',
   'groceries',

@@ -435,6 +435,15 @@ export default defineSchema({
       v.object({ by: v.id('users'), at: v.number() }),
     ),
     /**
+     * The Members who take turns at a repeating chore (APP-1089), in turn
+     * order: completing an occurrence gives the task to the next of them
+     * (`nextTurn` in `@gather/core/chores`). Only on chores lists. Members
+     * who left the Group stay listed and are skipped. Absent is no turns,
+     * and on every task from before; an installed app from before never
+     * reads it and sees only the assignee change.
+     */
+    rotation: v.optional(v.array(v.id('users'))),
+    /**
      * How the task comes back once completed (APP-303). Absent on a task that
      * does not repeat, which is every task from before repeats. A repeating
      * task stays open: completing it moves `dueDate` on and writes a
@@ -511,6 +520,22 @@ export default defineSchema({
      * and on every completion from before subtasks.
      */
     reopenedSubtaskIds: v.optional(v.array(v.id('tasks'))),
+    /**
+     * The turn this completion passed on (APP-1089): from whom (`null` was
+     * nobody, with the notice they had not opened yet) to whom, so undoing
+     * it gives the turn back while nobody has given the chore to someone
+     * else since. Absent when the completion passed no turn, and on every
+     * completion from before turns.
+     */
+    turn: v.optional(
+      v.object({
+        from: v.union(v.id('users'), v.null()),
+        fromNotice: v.optional(
+          v.object({ by: v.id('users'), at: v.number() }),
+        ),
+        to: v.id('users'),
+      }),
+    ),
   })
     .index('by_task', ['taskId'])
     .index('by_group', ['groupId']),
