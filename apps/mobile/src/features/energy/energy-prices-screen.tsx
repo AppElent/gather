@@ -3,7 +3,7 @@
  * the hours, the cheapest three, what makes up the price now, and where it
  * comes from.
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import { addDays } from '@gather/core/civil-date'
 import { amsterdamDayOf } from '@gather/core/energy'
 import {
@@ -23,7 +23,6 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { LoadingSkeleton } from '../../components/LoadingSkeleton'
 import { Segmented } from '../../components/Segmented'
 import { api } from '../../convex/api'
@@ -41,6 +40,7 @@ import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, SPACE, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { Card } from '../../ui/card'
 import { InsetList, InsetRow } from '../../ui/inset-list'
+import { MenuView } from '../../ui/menu'
 import { moduleTile } from '../../ui/module-tile'
 import { washScreenOptions } from '../../ui/screen-header'
 import { WashHeader } from '../../ui/wash-header'

@@ -9,7 +9,6 @@
  * as it saved plain text.
  */
 
-import { MenuView } from '@expo/ui/community/menu'
 import {
   insertNoteImage,
   type NoteBlock,
@@ -41,7 +40,6 @@ import {
   type TextStyle,
   View,
 } from 'react-native'
-
 import { haptics } from '../../feedback/haptics'
 import { useI18n } from '../../i18n'
 import {
@@ -52,6 +50,7 @@ import {
 import type { PhotoSource } from '../../photo/pickPhoto'
 import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, type Tokens, TYPE } from '../../theme/tokens'
+import { MenuView } from '../../ui/menu'
 import {
   applyTextChange,
   type CharStyle,

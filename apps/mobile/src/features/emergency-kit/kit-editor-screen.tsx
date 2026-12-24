@@ -1,5 +1,4 @@
 import { useAuth } from '@clerk/expo'
-import { MenuView } from '@expo/ui/community/menu'
 import { localIsoDate, localMidnight } from '@gather/core/civil-date'
 import { kitStock } from '@gather/core/emergency-kit'
 import { GROCERY_QUANTITY_MAX } from '@gather/core/groceries'
@@ -33,6 +32,7 @@ import { Button } from '../../ui/button'
 import { Field } from '../../ui/field'
 import { HeaderIconButton } from '../../ui/header-icon-button'
 import { InsetList, InsetRow } from '../../ui/inset-list'
+import { MenuView } from '../../ui/menu'
 import { usePushPermission } from '../notifications/use-push-permission'
 import {
   type Context,

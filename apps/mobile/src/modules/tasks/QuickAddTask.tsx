@@ -21,7 +21,6 @@
  * from another app closes it to show the Drop chooser (APP-618).
  */
 import { useAuth } from '@clerk/expo'
-import { MenuView } from '@expo/ui/community/menu'
 import { useEffect, useRef, useState } from 'react'
 import {
   ActivityIndicator,
@@ -38,6 +37,7 @@ import { showAlert } from '../../observability/native-presentation'
 import { UI_ICONS } from '../../theme/icons'
 import { TYPE, useTokens } from '../../theme/tokens'
 import { draftKey, keepDraft, keptDraft } from '../../ui/composer-drafts'
+import { MenuView } from '../../ui/menu'
 import { ListTile } from './listFace'
 import { QuickAddChips, QuickAddInput, useQuickAddLine } from './QuickAddParts'
 import { quickAddLists, quickAddTarget } from './quickAdd'

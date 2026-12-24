@@ -1,14 +1,15 @@
 // biome-ignore-all lint/correctness/useReactNativePlatformComponents: the action sheet wrapper is iOS-only, like ActionSheetIOS itself.
 /**
  * The only place the app presents an OS alert, prompt, action sheet, image
- * picker or its permission prompt, or an in-app browser.
+ * picker or its permission prompt, or an in-app browser. The share sheet and
+ * other presentations a native module makes are held in `presented.ts`.
  *
  * Each is presented from the root view controller, the same one Sentry's
  * feedback form needs, so a shake while one is open strands the form's
  * backdrop. These wrappers hold shake-to-report for as long as the
  * presentation is up and release on every way out. `biome.json` bans
- * importing `Alert`, `ActionSheetIOS`, `expo-image-picker` and `expo-web-browser` anywhere
- * else.
+ * importing `Alert`, `ActionSheetIOS`, `expo-image-picker` and
+ * `expo-web-browser` anywhere else.
  * Copied from Foundry (APP-258); `usePrompt` is Gather's addition.
  */
 import * as ImagePicker from 'expo-image-picker'
@@ -25,6 +26,7 @@ import {
 } from 'react-native'
 
 import { openPrompt } from '../components/openSheets'
+import { whilePresented } from './presented'
 import { holdShakeToReport } from './shake-to-report'
 
 export type {
@@ -145,23 +147,14 @@ export function showActionSheet(
   }
 }
 
-async function whilePickerOpen<T>(open: () => Promise<T>): Promise<T> {
-  const release = holdShakeToReport()
-  try {
-    return await open()
-  } finally {
-    release()
-  }
-}
-
 export function launchImageLibraryAsync(
   options?: ImagePicker.ImagePickerOptions,
 ) {
-  return whilePickerOpen(() => ImagePicker.launchImageLibraryAsync(options))
+  return whilePresented(() => ImagePicker.launchImageLibraryAsync(options))
 }
 
 export function launchCameraAsync(options?: ImagePicker.ImagePickerOptions) {
-  return whilePickerOpen(() => ImagePicker.launchCameraAsync(options))
+  return whilePresented(() => ImagePicker.launchCameraAsync(options))
 }
 
 /**
@@ -169,13 +162,13 @@ export function launchCameraAsync(options?: ImagePicker.ImagePickerOptions) {
  * held like one (a shake there opened the form under it on the simulator).
  */
 export function requestMediaLibraryPermissionsAsync(writeOnly?: boolean) {
-  return whilePickerOpen(() =>
+  return whilePresented(() =>
     ImagePicker.requestMediaLibraryPermissionsAsync(writeOnly),
   )
 }
 
 export function requestCameraPermissionsAsync() {
-  return whilePickerOpen(() => ImagePicker.requestCameraPermissionsAsync())
+  return whilePresented(() => ImagePicker.requestCameraPermissionsAsync())
 }
 
 /** The in-app browser (SFSafariViewController), held until it closes. */
@@ -183,7 +176,7 @@ export function openBrowserAsync(
   url: string,
   options?: WebBrowser.WebBrowserOpenOptions,
 ) {
-  return whilePickerOpen(() => WebBrowser.openBrowserAsync(url, options))
+  return whilePresented(() => WebBrowser.openBrowserAsync(url, options))
 }
 
 /** A login in the system's own browser sheet that ends on `redirectUrl`. */
@@ -192,7 +185,7 @@ export function openAuthSessionAsync(
   redirectUrl: string,
   options?: WebBrowser.AuthSessionOpenOptions,
 ) {
-  return whilePickerOpen(() =>
+  return whilePresented(() =>
     WebBrowser.openAuthSessionAsync(url, redirectUrl, options),
   )
 }

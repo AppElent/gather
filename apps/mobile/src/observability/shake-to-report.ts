@@ -8,37 +8,46 @@
  * backdrop renders behind the sheet with no way to close it. So the shake
  * listener runs only while nothing is presented: every sheet and modal holds a
  * blocker for as long as it is visible, and a shake during that time does
- * nothing. Native presentations (`Alert`, `ActionSheetIOS`, the image pickers)
- * come from the same root view controller, so they hold one too, through
- * `native-presentation`.
+ * nothing. Native presentations (`Alert`, `ActionSheetIOS`, the image pickers,
+ * the share sheet, permission prompts) come from the same root view
+ * controller, so they hold one too, through `native-presentation`, and so do
+ * native menus, through `src/ui/menu`.
  *
  * Copied from Foundry (AppElent/workouts, APP-216 and APP-258), as APP-439
  * asked.
  */
-import * as Sentry from '@sentry/react-native'
 import { useEffect } from 'react'
 import { Platform } from 'react-native'
+
+/**
+ * Sentry's shake switch, handed in by `init.ts` so this module imports no SDK:
+ * menus and sheets everywhere import it (APP-456).
+ */
+export interface ShakeSwitch {
+  enableFeedbackOnShake(): void
+  disableFeedbackOnShake(): void
+}
 
 /** A sheet still animates out after it leaves state; shake waits for that. */
 export const DISMISS_SETTLE_MS = 600
 
 let blockers = 0
-let started = false
+let started: ShakeSwitch | undefined
 let listening = false
 
 function sync() {
-  const shouldListen = started && blockers === 0
+  const shouldListen = started !== undefined && blockers === 0
   if (shouldListen === listening) return
   listening = shouldListen
-  if (shouldListen) Sentry.enableFeedbackOnShake()
-  else Sentry.disableFeedbackOnShake()
+  if (shouldListen) started?.enableFeedbackOnShake()
+  else started?.disableFeedbackOnShake()
 }
 
-/** Turns shake-to-report on. Call once, after `Sentry.init`. */
-export function startShakeToReport() {
+/** Turns shake-to-report on. Call once, after `Sentry.init`, with `Sentry`. */
+export function startShakeToReport(sentry: ShakeSwitch) {
   // iOS only (APP-439): Android is paused and web has no shake.
   if (Platform.OS !== 'ios') return
-  started = true
+  started = sentry
   sync()
 }
 
@@ -62,6 +71,31 @@ export function holdShakeToReport(): () => void {
       sync()
     }, DISMISS_SETTLE_MS)
   }
+}
+
+/** Holds begun by a touch, each with the time of the touch that began it. */
+const touchHolds = new Map<() => void, number>()
+
+/**
+ * Pauses shake-to-report from a touch that may open a native menu until the
+ * next touch anywhere in the app (APP-456). On iOS a SwiftUI menu says neither
+ * that it opened nor that it closed, but while it is open it takes every touch,
+ * so the app's next touch means it is gone. `touchedAt` is the touch's
+ * `nativeEvent.timestamp`; release is idempotent.
+ */
+export function holdUntilNextTouch(touchedAt: number): () => void {
+  const release = holdShakeToReport()
+  const end = () => {
+    touchHolds.delete(end)
+    release()
+  }
+  touchHolds.set(end, touchedAt)
+  return end
+}
+
+/** Ends the holds an earlier touch began. The root view calls it on every touch. */
+export function releaseTouchHolds(touchedAt: number) {
+  for (const [end, at] of touchHolds) if (at < touchedAt) end()
 }
 
 /** Pauses shake-to-report while `active` is true, for a visible sheet or modal. */
@@ -100,6 +134,7 @@ export function hasPresentedRoute(
 /** Test-only: forget all state between tests. */
 export function resetShakeToReportForTests() {
   blockers = 0
-  started = false
+  started = undefined
   listening = false
+  touchHolds.clear()
 }

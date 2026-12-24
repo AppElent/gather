@@ -7,7 +7,7 @@
  * The stored token never comes back to the phone: left empty, the server
  * keeps it, and only for an unchanged address.
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import { haStatisticFits } from '@gather/core/energy'
 import { energyChannelName } from '@gather/core/energy-present'
 import { readEnergyRefusal } from '@gather/core/refusals'
@@ -31,6 +31,7 @@ import { Button } from '../../ui/button'
 import { Field } from '../../ui/field'
 import { FieldsScrollView } from '../../ui/fields-scroll-view'
 import { InsetList, InsetRow } from '../../ui/inset-list'
+import { MenuView } from '../../ui/menu'
 import { moduleTile } from '../../ui/module-tile'
 import { washScreenOptions } from '../../ui/screen-header'
 import { SectionLabel } from '../../ui/section-label'

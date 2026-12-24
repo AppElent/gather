@@ -149,7 +149,9 @@
         "!apps/mobile/src/convex/queries.ts",
         "!apps/mobile/src/auth/useViewer.ts",
         "!apps/mobile/src/convex/api.ts",
-        "!apps/mobile/src/observability/native-presentation.ts"
+        "!apps/mobile/src/observability/native-presentation.ts",
+        "!apps/mobile/src/ui/menu.tsx",
+        "!apps/mobile/src/observability/presented.ts"
       ],
       "linter": {
         "enabled": true,
@@ -174,11 +176,12 @@
                     "message": "Import query hooks from apps/mobile/src/convex/queries (docs/standards/convex-query-caching.md)."
                   },
                   "react-native": {
-                    "importNames": ["Modal", "Alert", "ActionSheetIOS"],
-                    "message": "Import Modal from src/ui/modal, and showAlert / usePrompt / showActionSheet from src/observability/native-presentation: they pause shake-to-report while visible (APP-439)."
+                    "importNames": ["Modal", "Alert", "ActionSheetIOS", "Share"],
+                    "message": "Import Modal from src/ui/modal, and showAlert / usePrompt / showActionSheet from src/observability/native-presentation, and shareSheet from src/observability/presented: they pause shake-to-report while visible (APP-439, APP-456)."
                   },
                   "expo-image-picker": "Import the pickers from src/observability/native-presentation: they pause shake-to-report while open (APP-439).",
-                  "expo-web-browser": "Import openBrowserAsync from src/observability/native-presentation: it pauses shake-to-report while the browser is open (APP-439)."
+                  "expo-web-browser": "Import openBrowserAsync from src/observability/native-presentation: it pauses shake-to-report while the browser is open (APP-439).",
+                  "@expo/ui/community/menu": "Import MenuView from src/ui/menu: it pauses shake-to-report while the menu may be open (APP-456)."
                 }
               }
             }

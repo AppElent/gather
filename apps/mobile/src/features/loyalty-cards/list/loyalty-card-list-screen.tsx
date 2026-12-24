@@ -13,7 +13,7 @@
  * shows it before Convex answers; a refused write puts the old order back and
  * says so.
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import { cardsInArrangement } from '@gather/core/loyalty-cards'
 import { useMutation } from 'convex/react'
 import { Stack, useRouter } from 'expo-router'
@@ -22,7 +22,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 // Gesture Handler's own ScrollView: the reorder grips name it to out-rank it.
 import { LegacyScrollView as ScrollView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-
 import { LoadingSkeleton } from '../../../components/LoadingSkeleton'
 import { api, type Id } from '../../../convex/api'
 import { useQuery } from '../../../convex/queries'
@@ -37,6 +36,7 @@ import { RADIUS, SPACE, TYPE, useTokens } from '../../../theme/tokens'
 import { Button } from '../../../ui/button'
 import { HeaderIconButton } from '../../../ui/header-icon-button'
 import { InsetList, InsetRow } from '../../../ui/inset-list'
+import { MenuView } from '../../../ui/menu'
 import { moduleTile } from '../../../ui/module-tile'
 import { washScreenOptions } from '../../../ui/screen-header'
 import { WashHeader } from '../../../ui/wash-header'

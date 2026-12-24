@@ -73,7 +73,7 @@ beforeEach(() => {
   vi.mocked(Alert.prompt).mockReset()
   vi.mocked(ActionSheetIOS.showActionSheetWithOptions).mockReset()
   resetShakeToReportForTests()
-  startShakeToReport()
+  startShakeToReport(Sentry)
   paused().mockClear()
   listening().mockClear()
 })

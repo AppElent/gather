@@ -8,7 +8,6 @@
  * calendar marks do).
  */
 
-import { MenuView } from '@expo/ui/community/menu'
 import { initialsForPeople } from '@gather/core/calendar'
 import { readTaskRefusal } from '@gather/core/refusals'
 import {
@@ -18,7 +17,6 @@ import {
 } from '@gather/core/task-lists'
 import { useMemo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-
 import { api } from '../../convex/api'
 import { useQuery } from '../../convex/queries'
 import { haptics } from '../../feedback/haptics'
@@ -27,6 +25,7 @@ import { fmt, useI18n } from '../../i18n'
 import { showAlert } from '../../observability/native-presentation'
 import { UI_ICONS } from '../../theme/icons'
 import { SIZE, SPACE, TYPE, useTokens } from '../../theme/tokens'
+import { MenuView } from '../../ui/menu'
 import { providerName } from './providerName'
 import { useTaskActions } from './store'
 import type { Task, TaskList } from './types'

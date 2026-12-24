@@ -80,5 +80,5 @@ if (dsn && sentryEnabled) {
   })
   // Feedback skips beforeSend; this gives a report the same scrubbing.
   Sentry.addEventProcessor(sanitizeFeedbackEvent)
-  startShakeToReport()
+  startShakeToReport(Sentry)
 }

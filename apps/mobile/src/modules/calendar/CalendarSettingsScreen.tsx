@@ -4,14 +4,13 @@
  * on their `memberships` row; they used to be the root's ⋯ menu, which the
  * gear replaced. Used by both doors.
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import type { CalendarPeopleFilter, CalendarView } from '@gather/core/calendar'
 import { CALENDAR_OVERLAYS_OFF } from '@gather/core/calendar-overlay'
 import { deviceTimeZone } from '@gather/core/time-zones'
 import { useMutation } from 'convex/react'
 import { useRef, useState } from 'react'
 import { StyleSheet, Switch, Text, View } from 'react-native'
-
 import { api, type Id } from '../../convex/api'
 import { usePaginatedQuery, useQuery } from '../../convex/queries'
 import { haptics } from '../../feedback/haptics'
@@ -19,6 +18,7 @@ import { useGroup } from '../../group/GroupProvider'
 import { fmt, type Messages, useI18n } from '../../i18n'
 import { TYPE, useTokens } from '../../theme/tokens'
 import { InsetRow } from '../../ui/inset-list'
+import { MenuView } from '../../ui/menu'
 import { SettingsGroup, SettingsPage } from '../../ui/settings-page'
 import { CalendarFilters } from './CalendarFilters'
 import { CalendarManagementSheet } from './CalendarManagementSheet'

@@ -21,7 +21,6 @@
  */
 import { useAuth } from '@clerk/expo'
 import { DateTimePicker } from '@expo/ui/community/datetime-picker'
-import type { MenuAction } from '@expo/ui/community/menu'
 import { localIsoDate } from '@gather/core/civil-date'
 import { presetClock, type ReminderPreset } from '@gather/core/task-reminders'
 import {
@@ -34,7 +33,6 @@ import { deviceTimeZone } from '@gather/core/time-zones'
 import { useRouter } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Platform } from 'react-native'
-
 import { DateTimeWheel } from '../../components/DateTimeField'
 import { usePushPermission } from '../../features/notifications/use-push-permission'
 import { haptics } from '../../feedback/haptics'
@@ -59,6 +57,7 @@ import {
   type ComposerMoreItem,
   KeyboardComposer,
 } from '../../ui/keyboard-composer'
+import type { MenuAction } from '../../ui/menu'
 import { useTaskPeople } from './assignee'
 import {
   afterLineChange,

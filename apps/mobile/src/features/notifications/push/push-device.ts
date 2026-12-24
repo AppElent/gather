@@ -12,6 +12,7 @@
 import Constants from 'expo-constants'
 import * as Notifications from 'expo-notifications'
 import { Platform } from 'react-native'
+import { whilePresented } from '../../../observability/presented'
 import {
   clearPreference,
   PREFERENCE_KEYS,
@@ -57,10 +58,13 @@ export async function readPushPermission(): Promise<PushPermission> {
 /** Show iOS's own sheet. Only ever after the person did something. */
 export async function requestPushPermission(): Promise<PushPermission> {
   if (Platform.OS !== 'ios') return 'unavailable'
+  // A system alert over the app, held like one (APP-456).
   return answerOf(
-    await Notifications.requestPermissionsAsync({
-      ios: { allowAlert: true, allowSound: true, allowBadge: false },
-    }),
+    await whilePresented(() =>
+      Notifications.requestPermissionsAsync({
+        ios: { allowAlert: true, allowSound: true, allowBadge: false },
+      }),
+    ),
   )
 }
 

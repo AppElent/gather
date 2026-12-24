@@ -8,9 +8,9 @@
  * where one of them is on screen.
  */
 import { inviteUrl } from '@gather/core/groups'
-import { Share } from 'react-native'
 import { fmt, useI18n } from '../i18n'
 import { APP_LINK_HOST } from '../lib/app-links'
+import { shareSheet } from '../observability/presented'
 import { useGroup } from './GroupProvider'
 import { useInviteCode } from './useInviteCode'
 
@@ -24,7 +24,7 @@ export function useShareInvite() {
     if (code === undefined) return
     // The sheet's own Cancel is not a failure, and there is nothing to retry
     // when the sheet cannot open, so neither is reported.
-    void Share.share({
+    void shareSheet({
       message: fmt(t.shell.groups.invite.shareMessage, {
         group: group.name,
         link: inviteUrl(`https://${APP_LINK_HOST}`, code),

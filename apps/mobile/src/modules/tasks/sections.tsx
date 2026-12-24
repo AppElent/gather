@@ -8,17 +8,17 @@
  * the last row adds one. Deleting asks first, because the section is gone for
  * everyone, but it never takes a task with it: they move to "No section".
  */
-import { MenuView } from '@expo/ui/community/menu'
+
 import { TASK_SECTION_NAME_MAX } from '@gather/core/task-lists'
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
-
 import { NativeSheet } from '../../components/NativeSheet'
 import { confirmDestructive } from '../../feedback/confirmDestructive'
 import { haptics } from '../../feedback/haptics'
 import { fmt, useI18n } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
 import { TYPE, useTokens } from '../../theme/tokens'
+import { MenuView } from '../../ui/menu'
 import { radioProps } from '../../ui/radio-props'
 import { SectionLabel } from '../../ui/section-label'
 import { useSheetDraft } from '../../ui/sheet-drafts'

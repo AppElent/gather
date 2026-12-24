@@ -16,7 +16,7 @@
  * one separator between each pair and none above the first. A custom row
  * reads the same through `useInsetRowFirst()`.
  */
-import type { MenuAction } from '@expo/ui/community/menu'
+
 import {
   Children,
   createContext,
@@ -34,7 +34,6 @@ import {
   View,
   type ViewStyle,
 } from 'react-native'
-
 import { NativeContextMenu } from '../components/NativeContextMenu'
 import { SwipeableRow } from '../components/SwipeableRow'
 import { UI_ICONS } from '../theme/icons'
@@ -46,6 +45,7 @@ import {
   TYPE,
   useTokens,
 } from '../theme/tokens'
+import type { MenuAction } from './menu'
 
 /** 56 pt: a row with a subtitle. */
 const ROW_WITH_SUBTITLE = 56

@@ -16,7 +16,6 @@
  * - **One size.** Nothing in an item needs the room, so there is no expand.
  */
 import { useAuth } from '@clerk/expo'
-import type { MenuAction } from '@expo/ui/community/menu'
 import {
   capitalise,
   GROCERY_AISLES,
@@ -62,6 +61,7 @@ import {
   type ComposerTitleField,
   KeyboardComposer,
 } from '../../ui/keyboard-composer'
+import type { MenuAction } from '../../ui/menu'
 import { ModuleTile } from '../../ui/module-tile'
 import { markFresh } from './freshTasks'
 import { OFFERED_UNITS, useGroceryAmountText, useTypedAisle } from './GroceryFields'
