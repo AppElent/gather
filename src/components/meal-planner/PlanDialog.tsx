@@ -6,6 +6,7 @@ import {
   emptyTargets,
   flippedFor,
   type PlanUse,
+  planDates,
   planDays,
   planSlotChoices,
   planUses,
@@ -86,7 +87,9 @@ export function PlanDialog({
   const today = todayIn(group.timeZone)
   const [slots, setSlots] = useState<MealSlot[]>(() => defaultPlanSlots(choices))
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(() =>
-    only ? flippedFor(weekStart, only, today) : new Set(),
+    only
+      ? flippedFor(weekStart, data, choices, defaultPlanSlots(choices), only, today)
+      : new Set(),
   )
   const [wish, setWish] = useState(stored?.wish ?? '')
   const [wishes, setWishes] = useState<WeekPlanWish[]>(stored?.wishes ?? [])
@@ -95,10 +98,8 @@ export function PlanDialog({
   const [overCap, setOverCap] = useState(false)
 
   const days = planDays(weekStart, data, choices, slots, flipped, today)
-  const fillDates = days
-    .filter((day) => day.state === 'fill')
-    .map((day) => day.date)
-  const targets = emptyTargets(data, choices, slots, fillDates)
+  const { dates: fillDates, offDates } = planDates(days)
+  const targets = emptyTargets(data, choices, slots, fillDates, offDates)
   const lowNames = (staples?.staples ?? [])
     .filter((staple) => staple.low)
     .map((staple) => staple.name)
@@ -133,6 +134,8 @@ export function PlanDialog({
       groupSlug: group.slug,
       weekStart,
       dates: fillDates,
+      // Off days the person turned on (APP-2174).
+      offDates: offDates.length > 0 ? offDates : undefined,
       slots,
       locale,
       wishes,

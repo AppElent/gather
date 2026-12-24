@@ -8,7 +8,7 @@
 import { todayIn } from '@gather/core/civil-date'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { weekRange } from '@gather/core/week-menu'
-import { defaultPlanSlots, emptyTargets, flippedFor, type PlanUse, planDays, planSlotChoices, planUses, slotChipLabel } from '@gather/core/week-menu-plan'
+import { defaultPlanSlots, emptyTargets, flippedFor, type PlanUse, planDates, planDays, planSlotChoices, planUses, slotChipLabel } from '@gather/core/week-menu-plan'
 import { WEEK_PLAN_WISHES, type WeekPlanWish, WISH_MAX } from '@gather/core/week-plan'
 import { useAction, useConvexConnectionState } from 'convex/react'
 import { useMemo, useState } from 'react'
@@ -97,7 +97,9 @@ export function PlanSheet({
     () => kept?.slots ?? defaultPlanSlots(choices),
   )
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(() =>
-    only ? flippedFor(weekStart, only, today) : new Set(kept?.flipped ?? []),
+    only
+      ? flippedFor(weekStart, data, choices, defaultPlanSlots(choices), only, today)
+      : new Set(kept?.flipped ?? []),
   )
   const [wish, setWish] = useState(kept?.wish ?? stored?.wish ?? '')
   const [wishes, setWishes] = useState<WeekPlanWish[]>(kept?.wishes ?? stored?.wishes ?? [])
@@ -110,8 +112,8 @@ export function PlanSheet({
   const [overCap, setOverCap] = useState(false)
 
   const days = planDays(weekStart, data, choices, slots, flipped, today)
-  const fillDates = days.filter((day) => day.state === 'fill').map((day) => day.date)
-  const targets = emptyTargets(data, choices, slots, fillDates)
+  const { dates: fillDates, offDates } = planDates(days)
+  const targets = emptyTargets(data, choices, slots, fillDates, offDates)
   const lowNames = (staples?.staples ?? []).filter((s) => s.low).map((s) => s.name)
   const stockNames = (staples?.staples ?? []).filter((s) => !s.low).map((s) => s.name)
   const uses = planUses({
@@ -142,6 +144,8 @@ export function PlanSheet({
       groupSlug: group.slug,
       weekStart,
       dates: fillDates,
+      // Off days the person turned on (APP-2174).
+      offDates: offDates.length > 0 ? offDates : undefined,
       slots,
       locale,
       wishes,

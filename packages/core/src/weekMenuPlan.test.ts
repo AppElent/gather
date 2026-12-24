@@ -9,6 +9,7 @@ import {
   emptyTargets,
   flippedFor,
   openEvenings,
+  planDates,
   planDays,
   planSlotChoices,
   planUses,
@@ -69,6 +70,42 @@ describe('the start sheet', () => {
     // With lunch chosen too, the weekend still has an empty slot.
     const withLunch = planDays('2026-11-23', data, choices, ['lunch', 'dinner'], new Set(), '2026-11-20')
     expect(withLunch[0].state).toBe('planned')
+  })
+
+  test('a dinner-off day starts skipped unless it holds a dinner, and turned on plans dinner (APP-2174)', () => {
+    // Dinner off on Wednesday (2) and Sunday (6); Sunday still holds one.
+    const offPrefs = {
+      ...preferences,
+      slots: {
+        ...preferences.slots,
+        dinner: { enabled: true, days: preferences.slots.dinner.days.filter((day) => day !== 2 && day !== 6) },
+      },
+    }
+    const offData = { ...data, meals: [...data.meals, dinner('2026-11-29')], preferences: offPrefs } as WeekData
+    const offChoices = planSlotChoices(offPrefs)
+    const days = planDays('2026-11-23', offData, offChoices, ['dinner'], new Set(), '2026-11-23')
+    expect(days.map((d) => d.state)).toEqual(['planned', 'planned', 'skip', 'fill', 'fill', 'fill', 'planned'])
+    expect(days.map((d) => d.off)).toEqual([false, false, true, false, false, false, false])
+    expect(planDates(days)).toEqual({
+      dates: ['2026-11-26', '2026-11-27', '2026-11-28'],
+      offDates: [],
+    })
+
+    const turnedOn = planDays('2026-11-23', offData, offChoices, ['dinner'], new Set(['2026-11-25']), '2026-11-23')
+    expect(turnedOn[2].state).toBe('fill')
+    const { dates, offDates } = planDates(turnedOn)
+    expect(offDates).toEqual(['2026-11-25'])
+    expect(emptyTargets(offData, offChoices, ['dinner'], dates, offDates)).toContainEqual({
+      date: '2026-11-25',
+      slot: 'dinner',
+    })
+    // Untold, an off day has nothing to fill.
+    expect(emptyTargets(offData, offChoices, ['dinner'], ['2026-11-25'])).toEqual([])
+
+    // "Plan these" on Thursday alone leaves the off Wednesday skipped.
+    const only = flippedFor('2026-11-23', offData, offChoices, ['dinner'], ['2026-11-26'], '2026-11-23')
+    const onlyDays = planDays('2026-11-23', offData, offChoices, ['dinner'], only, '2026-11-23')
+    expect(planDates(onlyDays)).toEqual({ dates: ['2026-11-26'], offDates: [] })
   })
 
   test('only empty slots on the chosen days are targets', () => {
@@ -210,7 +247,7 @@ describe('open evenings (APP-1260)', () => {
   })
 
   test('Plan these opens Plan mijn week on just those days', () => {
-    expect([...flippedFor('2026-11-23', ['2026-11-25', '2026-11-26'], '2026-11-24')].sort()).toEqual([
+    expect([...flippedFor('2026-11-23', data, planSlotChoices(preferences), ['dinner'], ['2026-11-25', '2026-11-26'], '2026-11-24')].sort()).toEqual([
       '2026-11-24',
       '2026-11-27',
       '2026-11-28',

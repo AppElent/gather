@@ -76,6 +76,9 @@ export function WashHeader({
               {summary.icon}
               <Text
                 testID="wash-summary"
+                // On a short phone the summary grows less with the text size,
+                // so the screen's own content keeps the room (APP-2174).
+                maxFontSizeMultiplier={compact ? COMPACT_SUMMARY_TEXT : undefined}
                 style={[styles.summary, { color: tokens.ink }]}
               >
                 <Text style={styles.count}>{summary.count}</Text>
@@ -99,6 +102,9 @@ export function WashHeader({
     </View>
   )
 }
+
+/** How far a compact summary grows with the text size. */
+const COMPACT_SUMMARY_TEXT = 1.15
 
 const styles = StyleSheet.create({
   wrap: {

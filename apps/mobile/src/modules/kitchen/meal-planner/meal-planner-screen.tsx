@@ -153,6 +153,9 @@ export function MealPlannerScreen() {
   // Plan my week, Groceries and Preferences in one row, so three days sit
   // above the fold (APP-2123).
   const short = screenSize.height < SHORT_SCREEN && !bare
+  // There at a larger text size too: tighter gaps and the controls' words
+  // grow less (APP-2174).
+  const tight = isTight(screenSize)
   const insets = useSafeAreaInsets()
   // iOS rests the content below the see-through header and its expanded large
   // title, at offset -restInset: offset 0 already hides the content's top
@@ -643,7 +646,11 @@ export function MealPlannerScreen() {
             />
           ) : null}
           <View
-            style={[styles.content, short && styles.contentShort]}
+            style={[
+              styles.content,
+              short && styles.contentShort,
+              tight && styles.contentTight,
+            ]}
             onLayout={(event) => {
               contentTop.current = event.nativeEvent.layout.y
             }}
@@ -670,7 +677,7 @@ export function MealPlannerScreen() {
               >
                 <Text
                   testID="meal-planner-week"
-                  maxFontSizeMultiplier={2}
+                  maxFontSizeMultiplier={short ? SHORT_CONTROL_TEXT : 2}
                   style={[styles.weekText, { color: tokens.ink }]}
                 >
                   {weekRange(weekStart, locale)}
@@ -709,7 +716,7 @@ export function MealPlannerScreen() {
                   strokeWidth={2}
                 />
                 <Text
-                  maxFontSizeMultiplier={2}
+                  maxFontSizeMultiplier={short ? SHORT_CONTROL_TEXT : 2}
                   style={[styles.pillLabel, { color: tokens.onAccent }]}
                 >
                   {words.plan.open}
@@ -1048,8 +1055,12 @@ function Day({
   const words = t.mealPlanner
   const tokens = useTokens('kitchen')
   // At the accessibility sizes the words need the whole row.
-  const bare = isAccessibilityTextSize(useWindowDimensions().fontScale)
+  const screenSize = useWindowDimensions()
+  const bare = isAccessibilityTextSize(screenSize.fontScale)
   const slots = daySlots(data.preferences, date, data.meals)
+  // On a tight screen a day with one slot leaves out its name: the row's
+  // title, or its "Choose" line, says enough (APP-2174).
+  const slotLabel = !(isTight(screenSize) && slots.length === 1)
   const dinner = mealIn(data.meals, date, 'dinner')
   const eaters = eatersOf(data, date, 'dinner', dinner?.eaterIds)
   const busy = busyEvent(data.events, date)
@@ -1132,9 +1143,11 @@ function Day({
                 accessibilityLabel={`${words.slots[slot]}, ${words.choose[slot]}`}
                 leading={bare ? undefined : <EmptyThumb />}
               >
-                <Text style={[styles.slotLabel, { color: tokens.muted }]}>
-                  {words.slots[slot]}
-                </Text>
+                {slotLabel ? (
+                  <Text style={[styles.slotLabel, { color: tokens.muted }]}>
+                    {words.slots[slot]}
+                  </Text>
+                ) : null}
                 <Text
                   style={[
                     styles.mealTitle,
@@ -1154,6 +1167,7 @@ function Day({
                   ? `${mealMeta(meal, data, words, locale)} · ${words.proposal.justAccepted}`
                   : mealMeta(meal, data, words, locale)
               }
+              slotLabel={slotLabel}
               lifted={dragging === meal._id}
               rowRef={rowRef}
               onDrag={onDrag}
@@ -1169,6 +1183,7 @@ function Day({
 function MealRow({
   meal,
   meta,
+  slotLabel,
   lifted,
   rowRef,
   onDrag,
@@ -1176,6 +1191,8 @@ function MealRow({
 }: {
   meal: PlannedMeal
   meta: string
+  /** Whether the row names its slot above the title. */
+  slotLabel: boolean
   lifted: boolean
   rowRef: (id: string, view: HostInstance | null) => void
   onDrag: React.RefObject<{
@@ -1228,9 +1245,11 @@ function MealRow({
           }
           chevron
         >
-          <Text style={[styles.slotLabel, { color: tokens.muted }]}>
-            {words.slots[meal.slot]}
-          </Text>
+          {slotLabel ? (
+            <Text style={[styles.slotLabel, { color: tokens.muted }]}>
+              {words.slots[meal.slot]}
+            </Text>
+          ) : null}
           <Text style={[styles.mealTitle, { color: tokens.ink }]}>
             {meal.title}
           </Text>
@@ -1287,10 +1306,26 @@ function RoundButton({
 /** Below this window height (an iPhone SE is 667 pt) the week's top tightens. */
 const SHORT_SCREEN = 700
 
+/**
+ * On a short screen the week pill's and Plan my week's words grow to at most
+ * this much, so a larger text size goes to the meals (APP-2174).
+ */
+const SHORT_CONTROL_TEXT = 1.15
+
+/**
+ * A short screen at a larger text size below the accessibility sizes (an
+ * iPhone SE at XL to XXXL): the week leaves out what it can spare, so three
+ * meals and their meta lines stay above the floating nav (APP-2174).
+ */
+function isTight({ height, fontScale }: { height: number; fontScale: number }) {
+  return height < SHORT_SCREEN && fontScale > 1 && !isAccessibilityTextSize(fontScale)
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingHorizontal: SPACE[4], gap: SPACE[4] },
   contentShort: { gap: SPACE[3] },
+  contentTight: { gap: SPACE[2] },
   stack: { gap: SPACE[4] },
   grow: { flexGrow: 1 },
   headerButton: { padding: 6 },

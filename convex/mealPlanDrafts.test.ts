@@ -330,6 +330,47 @@ describe('mealPlanDrafts.propose', () => {
     expect(titles.sort()).toEqual(['Curry', 'Soep'])
   })
 
+  test('an off day the person turned on is planned; untold, it stays off (APP-2174)', async () => {
+    const { t, as, aliceId, home } = await seed()
+    vi.stubEnv('ANTHROPIC_API_KEY', '')
+    await t.run((ctx) =>
+      ctx.db.insert('mealPreferences', {
+        groupId: home,
+        updatedBy: aliceId,
+        updatedAt: Date.now(),
+        slots: {
+          breakfast: { enabled: false, days: [] },
+          lunch: { enabled: false, days: [] },
+          // Dinner off on Wednesday.
+          dinner: { enabled: true, days: [0, 1, 3, 4, 5, 6] },
+        },
+      }),
+    )
+    expect(
+      await as.action(api.mealPlanDrafts.propose, { ...PLAN, dates: ['2026-11-25'] }),
+    ).toEqual({ status: 'empty' })
+    // An off date outside `dates` is not planned either.
+    expect(
+      await as.action(api.mealPlanDrafts.propose, {
+        ...PLAN,
+        dates: ['2026-11-24'],
+        offDates: ['2026-11-25'],
+      }),
+    ).toMatchObject({ status: 'fallback', count: 1 })
+    expect((await as.query(api.mealPlanDrafts.list, WEEK)).map((d) => d.date)).toEqual(['2026-11-24'])
+    expect(
+      await as.action(api.mealPlanDrafts.propose, {
+        ...PLAN,
+        dates: ['2026-11-24', '2026-11-25'],
+        offDates: ['2026-11-25'],
+      }),
+    ).toMatchObject({ status: 'fallback', count: 2 })
+    expect((await as.query(api.mealPlanDrafts.list, WEEK)).map((d) => d.date)).toEqual([
+      '2026-11-24',
+      '2026-11-25',
+    ])
+  })
+
   test('nothing to fill costs nothing', async () => {
     const { t, as } = await seed()
     expect(

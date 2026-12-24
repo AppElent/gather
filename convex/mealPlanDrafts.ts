@@ -246,6 +246,11 @@ export async function planContext(
     locale: 'nl' | 'en'
     wishes: WeekPlanInput['wishes']
     wish?: string
+    /**
+     * Asked days the Group plans none of the asked slots on, which the person
+     * turned on (APP-2174): every asked slot counts there.
+     */
+    offDates?: string[]
     /** Regenerate: keep these recipes and quick meals out. */
     avoidRecipeIds?: string[]
     avoidMealEntryId?: string
@@ -268,13 +273,15 @@ export async function planContext(
   const prefs = week.preferences
   const filled = new Set(week.meals.map((meal) => `${meal.date}|${meal.slot}`))
   const wanted = new Set(args.dates)
+  const off = new Set(args.offDates)
 
   const targets: WeekPlanTarget[] = []
   for (let index = 0; index < 7; index++) {
     const date = addDays(from, index)
     if (!wanted.has(date)) continue
     const weekday = weekdayIndex(date)
-    const slots = args.swapping ? args.slots : enabledSlots(prefs, weekday)
+    const slots =
+      args.swapping || off.has(date) ? args.slots : enabledSlots(prefs, weekday)
     for (const slot of slots) {
       if (!args.slots.includes(slot)) continue
       if (!args.swapping && filled.has(`${date}|${slot}`)) continue
@@ -400,6 +407,7 @@ const planArgs = {
   locale: localeValidator,
   wishes: v.array(weekPlanWishValidator),
   wish: v.optional(v.string()),
+  offDates: v.optional(v.array(v.string())),
   avoidRecipeIds: v.optional(v.array(v.string())),
   avoidMealEntryId: v.optional(v.string()),
   avoidQuickMeals: v.optional(v.array(v.string())),
@@ -621,6 +629,8 @@ export const propose = action({
     groupSlug: v.string(),
     weekStart: v.string(),
     dates: v.array(v.string()),
+    /** Of `dates`, the off days the person turned on (APP-2174). */
+    offDates: v.optional(v.array(v.string())),
     slots: v.array(mealSlotValidator),
     locale: localeValidator,
     wishes: v.optional(v.array(weekPlanWishValidator)),
@@ -637,6 +647,7 @@ export const propose = action({
         groupSlug: args.groupSlug,
         weekStart: args.weekStart,
         dates: args.dates,
+        offDates: args.offDates?.filter((date) => args.dates.includes(date)),
         slots: args.slots,
         locale: args.locale,
         wishes: [],
