@@ -111,11 +111,19 @@ export function withChange(
 }
 
 /**
- * The queue without the change `id`, as an Undo of an add takes it back.
- * Unchanged when it was sent already: the server may have it.
+ * The queue without the change `id`, as an Undo of an add takes it back,
+ * with the checks and unchecks of the row it drew (APP-2128). Unchanged when
+ * it was sent already: the server may have it.
  */
 export function withoutChange(changes: readonly OutboxChange[], id: string) {
-  return changes.filter((each) => each.id !== id || each.sent)
+  const change = changes.find((each) => each.id === id)
+  if (!change || change.sent) return [...changes]
+  const row = `${OFFLINE_ID_PREFIX}${id}`
+  return changes.filter(
+    (each) =>
+      each.id !== id &&
+      !(!each.sent && 'taskId' in each.change && each.change.taskId === row),
+  )
 }
 
 /** The queue with `id` marked as sent. */
@@ -149,7 +157,8 @@ const keyOf = (title: string) => groceryKey(parseGroceryLine(title).name)
 /**
  * A grocery list's rows as this phone shows them while changes wait: checks
  * and unchecks applied, and an add or a put back as a row of its own at the
- * end, with an `offline:` id. A put back of a name already open on the list
+ * end, with an `offline:` id, which a later check or uncheck names (the
+ * server resolves it through the add's receipt, APP-2128). A put back of a name already open on the list
  * adds nothing, as the server does. `rows` is untouched.
  */
 export function overlayRows<R extends OverlayRow>(

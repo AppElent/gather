@@ -1,7 +1,7 @@
 ---
 type: decision
 description: Read before changing what the phone does with Groceries without signal, the grocery outbox, `groceryChanges.apply`, or what else may work offline.
-version: 1.0.0
+version: 1.1.0
 status: accepted
 date: 2026-12-24
 ---
@@ -57,8 +57,11 @@ anywhere else. The web stays connected-only.
 - **Replay.** When Convex is back, the outbox is sent oldest first, one change
   at a time, through `groceryChanges.apply`, modelled on `watchChanges.ts`:
   - each change is its own transaction, and is applied once per change id;
-  - the receipt is an `idempotencyKeys` row named `phone:grocery.<kind>:<id>`,
-    kept apart from the Watch's `watch:` keys;
+  - the receipt is an `idempotencyKeys` row named
+    `phone:grocery.<kind>:<id>#<digest>`, kept apart from the Watch's
+    `watch:` keys; the digest is of the change and its Group, so the same id
+    sent with another change is refused as `key-reused` and reported, never
+    answered as applied;
   - it runs the same code as `tasks.toggleDone`, `tasks.putBack` and
     `tasks.add`, with the same ownership and access checks;
   - a check is a check, not a toggle, so sending it twice changes nothing;
@@ -75,7 +78,9 @@ anywhere else. The web stays connected-only.
     stops and tries again, rather than sending a change twice or losing it.
 - **Nothing is dropped silently.** A change the server cannot apply (the item
   was removed, the list is gone, the Member left the household) is reported
-  on the list: "1 change not applied: melk was removed". The rest of the
+  on the list: "1 change not applied: melk was removed", and over whatever
+  other screen is open ("Groceries: …") until it is dismissed or shown on a
+  grocery list. The rest of the
   outbox still applies. The refusal is kept on the phone before the change
   leaves the outbox. The outbox is sent from above the Group gate, so a
   Member removed from their last Group still has their changes answered.
@@ -98,8 +103,12 @@ anywhere else. The web stays connected-only.
   composed details (note, aisle, staple, repeat; the composer keeps the draft
   and offers Try again), Put back all, Clear checked, Reorder while an add
   waits, and Done shopping's clear. Done shopping just leaves.
-- An app opened without signal waits for the gate's splash timeout before the
-  fallback shows. A list already open when the signal goes shows at once.
+- An app opened without signal shows the fallback as soon as a request to the
+  backend fails without an answer, which it does at once without signal or in
+  aeroplane mode. A slow or captive network still waits for the gate's splash
+  timeout. A list already open when the signal goes shows at once; the offline
+  banner shows after the connection has been gone for a second, so a short
+  reconnect does not flash it.
 - The outbox is not shared with the Watch or Fairway.
 - This overrides the offline-readable rule of
   [Convex query caching](../standards/convex-query-caching.md) for Groceries

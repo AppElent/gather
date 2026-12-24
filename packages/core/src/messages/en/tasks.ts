@@ -650,6 +650,11 @@ export const tasks = {
         'key-reused': '{name} could not be saved',
         failed: '{name} could not be saved',
       },
+      /**
+       * The same, over any other phone screen when the outbox drains
+       * (APP-2128); `{text}` is the notApplied line with its reasons.
+       */
+      elsewhere: 'Groceries: {text}',
       dismiss: 'Dismiss',
       /** The offline fallback's add field. */
       addPlaceholder: 'Add an item',

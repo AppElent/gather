@@ -79,6 +79,13 @@ describe('withoutChange', () => {
     const sent = markedSent([add], add.id)
     expect(withoutChange(sent, add.id)).toEqual(sent)
   })
+
+  it('takes the checks of the waiting row with its add (APP-2128)', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'kaas' })
+    const other = change({ kind: 'check', taskId: 't1' })
+    const check = change({ kind: 'check', taskId: `offline:${add.id}` })
+    expect(withoutChange([add, other, check], add.id)).toEqual([other])
+  })
 })
 
 describe('changesOf', () => {
@@ -113,6 +120,21 @@ describe('overlayRows', () => {
       order: 5,
     })
     expect(isOfflineId(result.at(-1)?._id ?? '')).toBe(true)
+  })
+
+  it('checks off a waiting add by its row id, and unchecks it again (APP-2128)', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'kaas' })
+    const rowId = `offline:${add.id}`
+    const checked = overlayRows([row('t1', 'brood')], 'list', [
+      add,
+      change({ kind: 'check', taskId: rowId }),
+    ])
+    expect(checked.at(-1)).toMatchObject({ _id: rowId, done: true })
+    const queue = withChange(
+      [add, change({ kind: 'check', taskId: rowId })],
+      change({ kind: 'uncheck', taskId: rowId }),
+    )
+    expect(queue).toEqual([add])
   })
 
   it('draws a put back with its amount and aisle, unless the name is open', () => {

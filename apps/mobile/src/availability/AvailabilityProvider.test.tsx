@@ -3,7 +3,11 @@ import { act } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { mount, settle } from '../testing/dom'
-import { AvailabilityProvider, useAvailability } from './AvailabilityProvider'
+import {
+  AvailabilityProvider,
+  SPLASH_TIMEOUT_MS,
+  useAvailability,
+} from './AvailabilityProvider'
 
 const clerk = vi.hoisted(() => ({
   status: 'error' as 'error' | 'ready',
@@ -32,6 +36,11 @@ vi.mock('convex/react', () => ({
 
 vi.mock('../auth/config', () => ({ publishableKey: 'pk_test_x' }))
 
+const reach = vi.hoisted(() => ({
+  unreachable: vi.fn(async (_timeoutMs: number) => false),
+}))
+vi.mock('./reachability', () => ({ backendUnreachable: reach.unreachable }))
+
 let current: ReturnType<typeof useAvailability> | undefined
 
 function Probe() {
@@ -40,6 +49,8 @@ function Probe() {
 }
 
 beforeEach(() => {
+  reach.unreachable.mockReset()
+  reach.unreachable.mockResolvedValue(false)
   clerk.load.mockClear()
   clerk.reloadInitialResources.mockClear()
   clerk.sessionReload.mockClear()
@@ -91,4 +102,41 @@ test('a failed reload ends the retry, so Try again can be pressed again', async 
   act(() => current?.retry())
   await settle()
   expect(clerk.reloadInitialResources).toHaveBeenCalledTimes(2)
+})
+
+// APP-2128: opened without signal, the fallback shows as soon as the phone
+// knows the backend cannot be reached, not after the splash timeout.
+test('a start-up the phone knows is offline is unavailable at once', async () => {
+  clerk.status = 'error'
+  reach.unreachable.mockResolvedValue(true)
+  mount(
+    <AvailabilityProvider>
+      <Probe />
+    </AvailabilityProvider>,
+  )
+  await settle()
+  expect(reach.unreachable).toHaveBeenCalledWith(SPLASH_TIMEOUT_MS)
+  expect(current?.mode).toBe('unavailable')
+})
+
+test('a start-up that is not known to be offline waits for the splash timeout', async () => {
+  vi.useFakeTimers()
+  try {
+    clerk.status = 'error'
+    mount(
+      <AvailabilityProvider>
+        <Probe />
+      </AvailabilityProvider>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SPLASH_TIMEOUT_MS - 1)
+    })
+    expect(current?.mode).toBe('splash')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(current?.mode).toBe('unavailable')
+  } finally {
+    vi.useRealTimers()
+  }
 })

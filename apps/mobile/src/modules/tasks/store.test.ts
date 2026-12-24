@@ -14,17 +14,27 @@ const answers: Record<string, unknown> = {}
 const outbox: { listId: string }[] = []
 
 vi.mock('../../group/GroupProvider', () => ({
-  useGroup: () => ({ group: { slug: 'our-household', ...zone } }),
+  useGroup: () => ({ group: { _id: 'g1', slug: 'our-household', ...zone } }),
 }))
-// Connected, nothing waiting: the offline outbox (APP-1255) stays out of it.
+/**
+ * Connected, nothing waiting, by default: the offline outbox (APP-1255) stays
+ * out of it. A test that goes offline sets `offline` and puts it back.
+ */
+const offline: {
+  connected: boolean
+  copy: unknown
+  enqueue: (change: unknown) => string
+} = { connected: true, copy: undefined, enqueue: () => 'unused' }
 vi.mock('../../features/grocery-offline/sync/grocery-offline-context', () => ({
   useGroceryOffline: () => ({
-    connected: true,
+    connected: offline.connected,
+    offline: !offline.connected,
     changes: outbox,
-    copy: undefined,
+    copy: offline.copy,
     dropped: [],
     dismissDropped: () => {},
-    enqueue: () => 'unused',
+    seeDropped: () => {},
+    enqueue: (change: unknown) => offline.enqueue(change),
   }),
 }))
 // The Group's lists, read for routing while the outbox drains (APP-1255).
@@ -1507,5 +1517,55 @@ describe('goesToOutbox (APP-1255)', () => {
     expect(goesToOutbox('ah', state(none))).toBe(true)
     expect(goesToOutbox('new', state(none))).toBe(false)
     expect(goesToOutbox('ah', state({ ...none, groupId: 'g-shed' }))).toBe(false)
+  })
+})
+
+describe('addGrocery without signal (APP-1255, APP-2128)', () => {
+  const goOffline = (enqueue: (change: unknown) => string) => {
+    offline.connected = false
+    offline.copy = { groupId: 'g1', lists: [{ list: { _id: 'groceries' } }] }
+    offline.enqueue = enqueue
+  }
+  const back = () => {
+    offline.connected = true
+    offline.copy = undefined
+    offline.enqueue = () => 'unused'
+  }
+
+  test('queues the line as typed and answers its waiting row', async () => {
+    sent.length = 0
+    const queued: unknown[] = []
+    goOffline((change) => {
+      queued.push(change)
+      return 'offline:k1'
+    })
+    const actions = useTaskActions()
+    try {
+      expect(
+        await actions.addGrocery('groceries', { title: 'melk', quantity: 2, unit: 'pak' }),
+      ).toBe('offline:k1')
+    } finally {
+      back()
+    }
+    expect(queued).toMatchObject([
+      { listId: 'groceries', title: 'melk', change: { kind: 'add', listId: 'groceries' } },
+    ])
+    expect(sent).toEqual([])
+  })
+
+  test('rejects, and sends nothing, when the outbox refuses the add', async () => {
+    sent.length = 0
+    goOffline(() => {
+      throw new Error('The change could not be kept on this phone')
+    })
+    const actions = useTaskActions()
+    try {
+      await expect(
+        actions.addGrocery('groceries', { title: 'melk' }),
+      ).rejects.toThrow('could not be kept')
+    } finally {
+      back()
+    }
+    expect(sent).toEqual([])
   })
 })

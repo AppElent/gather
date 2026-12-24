@@ -2,8 +2,12 @@
  * The notice over a grocery list (APP-1255), in the offline fallback's notice
  * pattern: "Offline · 2 changes waiting" without signal, and once the signal
  * is back, what the server did not apply ("1 change not applied: melk was
- * removed") until it is dismissed. Nothing when there is neither.
+ * removed") until it is dismissed. Nothing when there is neither. The
+ * offline line waits a moment (`OFFLINE_BANNER_DELAY_MS`), so a short
+ * reconnect does not flash it (APP-2128).
  */
+import { useIsFocused } from 'expo-router'
+import { useEffect } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useGroup } from '../../../group/GroupProvider'
 import { fmt, type Messages, plural, useI18n } from '../../../i18n'
@@ -91,13 +95,22 @@ export function GroceryOfflineNoticeView({
   )
 }
 
-/** The notice for the running app: the provider's state, this Group's count. */
+/**
+ * The notice for the running app: the provider's state, this Group's count.
+ * Refusals it shows on a focused screen count as seen, so the notice over
+ * other screens (`GroceryDroppedNotice`) leaves them to it (APP-2128).
+ */
 export function GroceryOfflineNotice() {
   const offline = useGroceryOffline()
   const { group } = useGroup()
+  const focused = useIsFocused()
+  const { dropped, seeDropped } = offline
+  useEffect(() => {
+    if (focused && dropped.length > 0) seeDropped()
+  }, [focused, dropped, seeDropped])
   return (
     <GroceryOfflineNoticeView
-      offline={!offline.connected}
+      offline={offline.offline}
       waiting={changesOf(offline.changes, group._id).length}
       dropped={offline.dropped}
       onDismiss={offline.dismissDropped}

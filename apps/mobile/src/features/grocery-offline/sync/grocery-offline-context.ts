@@ -27,12 +27,19 @@ export type NewChange = {
 export type GroceryOfflineValue = {
   /** Convex is connected and knows the account: writes go straight there. */
   connected: boolean
+  /**
+   * Not connected for a moment already (`OFFLINE_BANNER_DELAY_MS`): what the
+   * offline banner shows on, so a short reconnect never flashes it (APP-2128).
+   */
+  offline: boolean
   /** Every change still waiting, oldest first, of every Group. */
   changes: readonly OutboxChange[]
   /** The Current Group's copy, for reads Convex cannot answer. */
   copy: GroceryCopy | undefined
   dropped: readonly DroppedChange[]
   dismissDropped: () => void
+  /** The refusals were shown on a grocery list (APP-2128). */
+  seeDropped: () => void
   /**
    * Queues a change of the Current Group; answers the `offline:` id of the row
    * it draws. Throws when the phone could not keep it.
@@ -44,10 +51,12 @@ export type GroceryOfflineValue = {
 
 const INERT: GroceryOfflineValue = {
   connected: true,
+  offline: false,
   changes: [],
   copy: undefined,
   dropped: [],
   dismissDropped: () => {},
+  seeDropped: () => {},
   enqueue: () => {
     throw new Error('No GroceryOfflineProvider')
   },

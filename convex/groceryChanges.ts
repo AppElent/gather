@@ -11,6 +11,13 @@
  * the answer sends it again. The receipt is an `idempotencyKeys` row in the
  * same transaction, under `phone:`, apart from the Watch's `watch:` keys. A
  * receipt whose row has since been deleted still counts, as for the Watch.
+ * The receipt carries a digest of the change and its Group (APP-2128): the
+ * same id sent with another change is refused as `key-reused`, never answered
+ * as applied.
+ *
+ * A check or uncheck of an item the phone added or put back without signal
+ * names it by its row id, `offline:<change id>` (APP-2128): it is queued after
+ * that add, and resolved here through the add's (or put back's) receipt.
  *
  * A change that cannot apply is answered, not thrown, so the phone can say
  * which one was dropped ("1 change not applied: melk was removed") and go on
@@ -25,6 +32,7 @@ import { getGatedIdentity } from './lib/connectedApps'
 import { isGroceryList } from './lib/groceryCategories'
 import { getMembership } from './lib/groupAccess'
 import { getCurrentUser } from './lib/sharing'
+import { stableDigest } from './lib/stableDigest'
 import { changeTask, prepareTask, putBackOnto } from './tasks'
 
 /** Longer change ids are refused: a phone makes UUIDs. */
@@ -106,6 +114,42 @@ async function itemOf(
   return { task, list }
 }
 
+/** The phone's id for a row it drew for a waiting add or put back. */
+export const OFFLINE_ID_PREFIX = 'offline:'
+
+/**
+ * The receipt of change `changeId` of `kind`, whatever change it recorded:
+ * its key is `phone:grocery.<kind>:<changeId>#<digest>`.
+ */
+async function receiptOf(
+  ctx: MutationCtx,
+  userId: Id<'users'>,
+  kind: GroceryChange['kind'],
+  changeId: string,
+) {
+  const prefix = `phone:grocery.${kind}:${changeId}#`
+  return await ctx.db
+    .query('idempotencyKeys')
+    .withIndex('by_user_and_key', (q) =>
+      // '$' follows '#': every key that starts with the prefix.
+      q.eq('userId', userId).gte('key', prefix).lt('key', `${prefix.slice(0, -1)}$`),
+    )
+    // `first`, not `unique`: merging duplicate accounts may leave two rows.
+    .first()
+}
+
+/**
+ * The task a waiting add or put back became, from its receipt: null when it
+ * has not been applied (it was dropped) or its row was not one.
+ */
+async function addedTask(ctx: MutationCtx, userId: Id<'users'>, rowId: string) {
+  const changeId = rowId.slice(OFFLINE_ID_PREFIX.length)
+  const receipt =
+    (await receiptOf(ctx, userId, 'add', changeId)) ??
+    (await receiptOf(ctx, userId, 'putBack', changeId))
+  return receipt?.docId ?? null
+}
+
 /** Thrown, not answered: the phone keeps the change for its own account. */
 export const WRONG_ACCOUNT = 'Wrong account'
 
@@ -125,7 +169,8 @@ export const apply = mutation({
   },
   returns: result,
   handler: async (ctx, { groupId, account, changeId, change, today }) => {
-    if (changeId.length === 0 || changeId.length > MAX_CHANGE_ID_LENGTH)
+    // No '#': it ends the id in the receipt's key.
+    if (changeId.length === 0 || changeId.length > MAX_CHANGE_ID_LENGTH || changeId.includes('#'))
       throw new ConvexError('Invalid change id')
     const user = await getCurrentUser(ctx)
     if (!user) throw new ConvexError('Not signed in')
@@ -137,20 +182,14 @@ export const apply = mutation({
     if (!group || !(await getMembership(ctx, group._id, user._id)))
       return dropped('not-a-member')
 
-    const receiptKey = `phone:grocery.${change.kind}:${changeId}`
-    const receipt = await ctx.db
-      .query('idempotencyKeys')
-      .withIndex('by_user_and_key', (q) =>
-        q.eq('userId', user._id).eq('key', receiptKey),
-      )
-      // `first`, not `unique`: merging duplicate accounts may leave two rows.
-      .first()
+    const digest = stableDigest({ groupId, change })
+    const receipt = await receiptOf(ctx, user._id, change.kind, changeId)
     if (receipt) {
-      if (change.kind !== 'add' && change.kind !== 'putBack') {
-        if (receipt.docId !== change.taskId) return dropped('key-reused')
-      }
+      // The same id with another change: never answered as applied.
+      if (!receipt.key.endsWith(`#${digest}`)) return dropped('key-reused')
       return { ok: true as const }
     }
+    const receiptKey = `phone:grocery.${change.kind}:${changeId}#${digest}`
     const applied = async (taskId: Id<'tasks'>): Promise<Result> => {
       await ctx.db.insert('idempotencyKeys', {
         userId: user._id,
@@ -174,7 +213,11 @@ export const apply = mutation({
       return await applied(await insert())
     }
 
-    const found = await itemOf(ctx, group, change.taskId)
+    // A waiting add checked off offline: the item its add became.
+    const taskId = change.taskId.startsWith(OFFLINE_ID_PREFIX)
+      ? await addedTask(ctx, user._id, change.taskId)
+      : change.taskId
+    const found = taskId ? await itemOf(ctx, group, taskId) : null
     if (!found) return dropped('removed')
 
     if (change.kind === 'putBack') {

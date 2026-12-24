@@ -63,6 +63,12 @@ import {
 } from './grocery-outbox'
 import { replayOutbox } from './grocery-replay'
 
+/**
+ * How long the connection must stay gone before the offline banner shows
+ * (APP-2128): a reconnect shorter than this does not flash it.
+ */
+export const OFFLINE_BANNER_DELAY_MS = 1000
+
 /** How long a run waits before sending a change again after a failure. */
 export const RETRY_MS = 5000
 /** How long the copy waits for the rows to settle before it is saved. */
@@ -72,16 +78,23 @@ const DROPPED = 'grocery-dropped'
 /**
  * A refusal as kept on the phone. One dismissed while its change is still in
  * the outbox (its removal failed) stays, hidden, so a retry cannot report it
- * again.
+ * again. One `seen` was shown on a grocery list, so the notice over other
+ * screens no longer shows it (APP-2128); the list still does until dismissed.
  */
-type KeptDrop = DroppedChange & { dismissed?: true }
+type KeptDrop = DroppedChange & { dismissed?: true; seen?: true }
 
 type Outbox = {
   account: string | null
   connected: boolean
+  /** Not connected for `OFFLINE_BANNER_DELAY_MS` already. */
+  offline: boolean
   changes: readonly OutboxChange[]
   dropped: readonly DroppedChange[]
+  /** Refusals not yet shown on a grocery list: the notice elsewhere shows these. */
+  unseen: readonly DroppedChange[]
   dismissDropped: () => void
+  /** Marks every refusal shown as seen on a grocery list. */
+  seeDropped: () => void
   /** Queues a change; throws when the phone could not keep it. */
   add: (change: OutboxChange) => void
   /** Takes back a change not yet sent; false when it was sent already. */
@@ -114,6 +127,7 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useConvexAuth()
   const { isWebSocketConnected } = useConvexConnectionState()
   const connected = isAuthenticated && isWebSocketConnected
+  const offline = useLostFor(connected, OFFLINE_BANNER_DELAY_MS)
 
   // Read after the query cache confirmed the account (a layout effect above),
   // which a render or a child's layout effect would come before.
@@ -205,6 +219,15 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
   }, [account, connected, waiting, attempt, apply, setChanges, setDropped])
 
   const dropped = useMemo(() => kept.filter((each) => !each.dismissed), [kept])
+  const unseen = useMemo(() => dropped.filter((each) => !each.seen), [dropped])
+  const seeDropped = useCallback(() => {
+    if (!droppedRef.current.some((each) => !each.dismissed && !each.seen)) return
+    void setDropped(
+      droppedRef.current.map((each) =>
+        each.dismissed || each.seen ? each : { ...each, seen: true as const },
+      ),
+    )
+  }, [setDropped])
   const dismissDropped = useCallback(() => {
     const waiting = new Set(changesRef.current.map((each) => each.id))
     void setDropped(
@@ -235,16 +258,44 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
     () => ({
       account,
       connected,
+      offline,
       changes,
       dropped,
+      unseen,
       dismissDropped,
+      seeDropped,
       add,
       cancel,
     }),
-    [account, connected, changes, dropped, dismissDropped, add, cancel],
+    [
+      account,
+      connected,
+      offline,
+      changes,
+      dropped,
+      unseen,
+      dismissDropped,
+      seeDropped,
+      add,
+      cancel,
+    ],
   )
   return <OutboxContext value={value}>{children}</OutboxContext>
 }
+
+/**
+ * The refusals no grocery list has shown yet, for the notice over every other
+ * screen (APP-2128). Outside the provider: none.
+ */
+export function useDroppedElsewhere(): {
+  unseen: readonly DroppedChange[]
+  dismiss: () => void
+} {
+  const outbox = use(OutboxContext)
+  return { unseen: outbox?.unseen ?? NO_DROPS, dismiss: outbox?.dismissDropped ?? noop }
+}
+const NO_DROPS: readonly DroppedChange[] = []
+const noop = () => {}
 
 /**
  * The Current Group's side: its copy, and changes queued in it. Inside the
@@ -253,7 +304,17 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
 export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
   const outbox = use(OutboxContext)
   if (!outbox) throw new Error('GroceryOfflineProvider needs GroceryOutboxProvider')
-  const { account, connected, changes, dropped, dismissDropped, add, cancel } = outbox
+  const {
+    account,
+    connected,
+    offline,
+    changes,
+    dropped,
+    dismissDropped,
+    seeDropped,
+    add,
+    cancel,
+  } = outbox
   const { group } = useGroup()
 
   const { copy, readFor } = useGroceryCopy(
@@ -288,19 +349,49 @@ export function GroceryOfflineProvider({ children }: { children: ReactNode }) {
   const value = useMemo<GroceryOfflineValue>(
     () => ({
       connected,
+      offline,
       changes,
       copy: copy.current,
       dropped,
       dismissDropped,
+      seeDropped,
       enqueue,
       cancel: takeBack,
     }),
     // `copy` is a ref: a new save does not re-render every list. The value is
     // read again when the connection changes, which is when it matters.
-    [connected, changes, dropped, dismissDropped, enqueue, takeBack, copy, readFor],
+    [
+      connected,
+      offline,
+      changes,
+      dropped,
+      dismissDropped,
+      seeDropped,
+      enqueue,
+      takeBack,
+      copy,
+      readFor,
+    ],
   )
 
   return <GroceryOfflineContext value={value}>{children}</GroceryOfflineContext>
+}
+
+/**
+ * True once `connected` has been false for `delay`, false again the moment
+ * it is back: a blip of the socket is not a lost signal (APP-2128).
+ */
+export function useLostFor(connected: boolean, delay: number): boolean {
+  const [lost, setLost] = useState(false)
+  useEffect(() => {
+    if (connected) {
+      setLost(false)
+      return
+    }
+    const timer = setTimeout(() => setLost(true), delay)
+    return () => clearTimeout(timer)
+  }, [connected, delay])
+  return lost && !connected
 }
 
 /**

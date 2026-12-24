@@ -79,7 +79,7 @@ export function OfflineGroceries({
     )
 
   const toggle = (row: Row) => {
-    if (!listId || isOfflineId(row._id)) return
+    if (!listId) return
     const send = (withSubtasks: boolean) => {
       const kept = offline.enqueue({
         listId,
@@ -353,9 +353,8 @@ function OfflineRow({
     <Pressable
       testID={`grocery-offline-row-${row._id}`}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: row.done, disabled: waiting }}
+      accessibilityState={{ checked: row.done }}
       accessibilityLabel={[row.title, amount].filter(Boolean).join(', ')}
-      disabled={waiting}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,

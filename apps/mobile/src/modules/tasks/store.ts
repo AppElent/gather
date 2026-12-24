@@ -384,7 +384,10 @@ export function goesToOutbox(
   )
 }
 
-/** An outbox row is drawn as waiting to sync, and cannot be tapped yet. */
+/**
+ * An outbox row is drawn as waiting to sync: it can be checked off (into the
+ * outbox, APP-2128), but not opened, moved or edited until it syncs.
+ */
 function markWaiting(tasks: Task[]): Task[] {
   if (!tasks.some((task) => isOfflineId(task.id))) return tasks
   return tasks.map((task) =>
@@ -969,8 +972,9 @@ export function useTaskActions() {
         !linkedId &&
         task.listId &&
         task.done !== undefined &&
-        queued(task.listId) &&
-        !isOfflineId(task.id)
+        // A waiting add is checked off in the outbox too, after its add
+        // (APP-2128): it has no server row yet.
+        (queued(task.listId) || isOfflineId(task.id))
       ) {
         offline.enqueue({
           listId: task.listId,
@@ -1163,9 +1167,8 @@ export function useTaskActions() {
       /** The items' names, for the outbox (APP-1255), in the order of `ids`. */
       titles?: string[],
     ) => {
-      if (ids && queued(listId)) {
+      if (ids && (queued(listId) || ids.some(isOfflineId))) {
         ids.forEach((taskId, i) => {
-          if (isOfflineId(taskId)) return
           offline.enqueue({
             listId,
             title: titles?.[i] ?? '',

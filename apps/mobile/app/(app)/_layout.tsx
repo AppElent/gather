@@ -31,6 +31,7 @@ import { AccountDeleteUnderwayScreen } from '../../src/features/account/delete/a
 import { NamePromptSheet } from '../../src/features/account/name-prompt/name-prompt-sheet'
 import { HomeWizardReader } from '../../src/features/energy/homewizard/homewizard-reader'
 import { useSessionLostGroceries } from '../../src/features/grocery-offline/fallback/use-session-lost-groceries'
+import { GroceryDroppedNotice } from '../../src/features/grocery-offline/sync/grocery-dropped-notice'
 import {
   GroceryOfflineProvider,
   GroceryOutboxProvider,
@@ -208,6 +209,8 @@ export default function AppLayout() {
           </GroceryOfflineProvider>
           </WatchPairingProvider>
         </GroupProvider>
+        {/* What the outbox could not apply, over any screen (APP-2128). */}
+        <GroceryDroppedNotice />
         </GroceryOutboxProvider>
         </PushPermissionProvider>
       </ConvexSessionGate>

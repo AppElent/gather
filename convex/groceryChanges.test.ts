@@ -152,6 +152,122 @@ describe('replay', () => {
   })
 })
 
+describe('a replay compares what it records (APP-2128)', () => {
+  test('an add sent again with other text under the same id is refused', async () => {
+    const s = await seed()
+    const add = { kind: 'add' as const, listId: s.groceries, text: 'brood' }
+    expect(await s.apply('a1', add)).toEqual({ ok: true })
+    expect(await s.apply('a1', { ...add, text: 'boter' })).toEqual({
+      ok: false,
+      dropped: 'key-reused',
+    })
+    expect(await s.apply('a1', { ...add, listId: s.market })).toEqual({
+      ok: false,
+      dropped: 'key-reused',
+    })
+    const titles = await s.t.run(async (ctx) =>
+      (
+        await ctx.db
+          .query('tasks')
+          .filter((q) => q.eq(q.field('title'), 'boter'))
+          .collect()
+      ).length,
+    )
+    expect(titles).toBe(0)
+    // The change it recorded still answers as applied.
+    expect(await s.apply('a1', add)).toEqual({ ok: true })
+  })
+
+  test('a put back sent again for another item or list is refused', async () => {
+    const s = await seed()
+    const back = { kind: 'putBack' as const, taskId: s.kaas, listId: s.groceries }
+    expect(await s.apply('p1', back)).toEqual({ ok: true })
+    expect(await s.apply('p1', back)).toEqual({ ok: true })
+    expect(await s.apply('p1', { ...back, listId: s.market })).toEqual({
+      ok: false,
+      dropped: 'key-reused',
+    })
+    expect(await s.apply('p1', { ...back, taskId: s.melk })).toEqual({
+      ok: false,
+      dropped: 'key-reused',
+    })
+  })
+
+  test('the same id in another Group is refused', async () => {
+    const s = await seed()
+    const add = { kind: 'add' as const, listId: s.groceries, text: 'brood' }
+    await s.apply('a1', add)
+    const asBob = s.t.withIdentity(bob)
+    // Bob's own receipt is apart: his id applies.
+    expect(
+      await asBob.mutation(api.groceryChanges.apply, {
+        groupId: s.home,
+        account: bob.subject,
+        changeId: 'a1',
+        change: add,
+      }),
+    ).toEqual({ ok: true })
+    expect(await s.apply('a1', add, s.shed)).toEqual({
+      ok: false,
+      dropped: 'not-a-member',
+    })
+  })
+
+  test("a change id with '#' is refused", async () => {
+    const s = await seed()
+    await expect(
+      s.apply('a#1', { kind: 'add', listId: s.groceries, text: 'brood' }),
+    ).rejects.toThrow('Invalid change id')
+  })
+})
+
+describe('a waiting add checked off offline (APP-2128)', () => {
+  test('its check, queued after the add, checks the item the add became', async () => {
+    const s = await seed()
+    await s.apply('a1', { kind: 'add', listId: s.groceries, text: 'brood' })
+    const check = { kind: 'check' as const, taskId: 'offline:a1' }
+    expect(await s.apply('c1', check)).toEqual({ ok: true })
+    const brood = await s.t.run((ctx) =>
+      ctx.db
+        .query('tasks')
+        .filter((q) => q.eq(q.field('title'), 'brood'))
+        .unique(),
+    )
+    expect(brood!.done).toBe(true)
+    expect(await s.apply('c1', check)).toEqual({ ok: true })
+    expect(await s.apply('u1', { kind: 'uncheck', taskId: 'offline:a1' })).toEqual({
+      ok: true,
+    })
+    expect((await s.t.run((ctx) => ctx.db.get(brood!._id)))!.done).toBe(false)
+  })
+
+  test('a waiting put back checked off checks the open copy', async () => {
+    const s = await seed()
+    await s.apply('p1', { kind: 'putBack', taskId: s.kaas, listId: s.market })
+    expect(await s.apply('c1', { kind: 'check', taskId: 'offline:p1' })).toEqual({
+      ok: true,
+    })
+    const copies = await s.t.run((ctx) =>
+      ctx.db
+        .query('tasks')
+        .filter((q) => q.eq(q.field('listId'), s.market))
+        .collect(),
+    )
+    expect(copies.map((row) => [row.title, row.done])).toEqual([['kaas', true]])
+  })
+
+  test('an add that was never applied leaves its check answered as removed', async () => {
+    const s = await seed()
+    expect(
+      await s.apply('a1', { kind: 'add', listId: s.chores, text: 'brood' }),
+    ).toEqual({ ok: false, dropped: 'list-gone' })
+    expect(await s.apply('c1', { kind: 'check', taskId: 'offline:a1' })).toEqual({
+      ok: false,
+      dropped: 'removed',
+    })
+  })
+})
+
 describe('refusals are answered, never thrown', () => {
   test('an item another Member removed', async () => {
     const s = await seed()

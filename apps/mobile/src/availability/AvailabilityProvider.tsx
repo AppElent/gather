@@ -11,6 +11,7 @@ import {
 } from 'react'
 
 import { publishableKey } from '../auth/config'
+import { backendUnreachable } from './reachability'
 import { type AvailabilityMode, resolveAvailability } from './state'
 
 export const SPLASH_TIMEOUT_MS = 4000
@@ -41,8 +42,18 @@ export function AvailabilityProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!waitingForStartup || startupAttempt < 0) return
 
+    let alive = true
     const timeout = setTimeout(() => setSplashExpired(true), SPLASH_TIMEOUT_MS)
-    return () => clearTimeout(timeout)
+    // Opened without signal (APP-2128): the phone knows at once that the
+    // backend cannot be reached, so the offline fallback need not wait for
+    // the timeout. With signal, start-up is unchanged.
+    void backendUnreachable(SPLASH_TIMEOUT_MS).then((unreachable) => {
+      if (alive && unreachable) setSplashExpired(true)
+    })
+    return () => {
+      alive = false
+      clearTimeout(timeout)
+    }
   }, [startupAttempt, waitingForStartup])
 
   const mode = resolveAvailability({

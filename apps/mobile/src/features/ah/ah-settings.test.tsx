@@ -34,6 +34,7 @@ vi.mock('expo-image', () => ({ Image: () => null }))
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid-1' }))
 vi.mock('expo-router', () => ({
   useRouter: () => ({ push: (href: unknown) => state.pushed.push(href) }),
+  useIsFocused: () => true,
 }))
 vi.mock('@expo/ui/community/menu', () => ({
   MenuView: ({
