@@ -15,7 +15,7 @@ import type {
   ModuleId,
 } from '@gather/core/modules'
 import { moduleById, moduleText } from '@gather/core/modules'
-import type { WhenFilter } from '@gather/core/search-filters'
+import type { StatusFilter, WhenFilter } from '@gather/core/search-filters'
 import type { FunctionReturnType } from 'convex/server'
 import type { api } from '../../convex/_generated/api'
 import { type AppLink, linkTo } from './links'
@@ -170,6 +170,8 @@ export type SearchPageFilters = {
   module?: SearchModuleId
   who?: string
   when?: WhenFilter
+  /** Open or done (APP-2119): only with the Tasks Module, as on the phone. */
+  status?: StatusFilter
 }
 
 /**

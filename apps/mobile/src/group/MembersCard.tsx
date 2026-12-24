@@ -23,8 +23,13 @@ import { SIZE, TYPE, useTokens } from '../theme/tokens'
 import { InsetList, InsetRow } from '../ui/inset-list'
 import { useGroup } from './GroupProvider'
 
-/** The web page where an admin changes roles. */
-export const MANAGE_MEMBERS_URL = `https://${APP_LINK_HOST}/group-settings`
+/**
+ * The web page where an admin changes roles, for this Group: the web makes it
+ * its Current Group on arrival, whichever Group it last had (APP-2119).
+ */
+export function manageMembersUrl(groupId: string): string {
+  return `https://${APP_LINK_HOST}/group-settings?group=${encodeURIComponent(groupId)}`
+}
 
 export function MembersCard() {
   const tokens = useTokens()
@@ -79,7 +84,7 @@ export function MembersCard() {
           title={text.manageOnWeb}
           accessibilityRole="link"
           onPress={() =>
-            void openWebPage(MANAGE_MEMBERS_URL, t.errors.openPageFailed)
+            void openWebPage(manageMembersUrl(group._id), t.errors.openPageFailed)
           }
           trailing={
             <UI_ICONS.ExternalLink

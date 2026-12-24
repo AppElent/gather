@@ -111,6 +111,7 @@ describe('SearchPage', () => {
       module: undefined,
       who: undefined,
       when: undefined,
+      status: undefined,
     })
   })
 
@@ -160,6 +161,85 @@ describe('SearchPage', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Searching…')
   })
 
+  describe('Status (APP-2119)', () => {
+    test('shows only with the Tasks Module', () => {
+      show({ q: 'soup' })
+      expect(screen.queryByLabelText('Status')).toBeNull()
+    })
+
+    test('asks the server with it, combined with Who and When', () => {
+      show({ q: 'soup', module: 'tasks', status: 'open', who: 'u_nora', when: 'week' })
+      expect(convex.asked.at(-1)).toMatchObject({
+        accepts: ['task'],
+        status: 'open',
+        createdBy: 'u_nora',
+        when: 'week',
+      })
+      expect(screen.getByLabelText('Status')).toHaveValue('open')
+    })
+
+    test('a Status goes into the URL', () => {
+      show({ q: 'soup', module: 'tasks' })
+      fireEvent.change(screen.getByLabelText('Status'), {
+        target: { value: 'done' },
+      })
+      const { search } = navigate.mock.calls.at(-1)?.[0]
+      expect(search({ q: 'soup', module: 'tasks' })).toEqual({
+        q: 'soup',
+        module: 'tasks',
+        status: 'done',
+      })
+    })
+
+    test('leaving Tasks drops the Status', () => {
+      show({ q: 'soup', module: 'tasks', status: 'done' })
+      fireEvent.change(screen.getByLabelText('Module'), {
+        target: { value: 'notes' },
+      })
+      const { search } = navigate.mock.calls.at(-1)?.[0]
+      expect(search({ q: 'soup', module: 'tasks', status: 'done' })).toEqual({
+        q: 'soup',
+        module: 'notes',
+        status: undefined,
+      })
+    })
+
+    test('reads in Dutch', () => {
+      renderInGroup(<SearchPage search={{ q: 'soep', module: 'tasks' }} />, {
+        locale: 'nl',
+      })
+      const status = screen.getByLabelText('Status')
+      expect(
+        Array.from(status.querySelectorAll('option')).map((o) => o.textContent),
+      ).toEqual(['Alle', 'Open', 'Gedaan'])
+    })
+  })
+
+  test('an edited search keeps the rows before it, faded and out of reach (APP-2119)', () => {
+    const { rerender } = renderInGroup(<SearchPage search={{ q: 'soup' }} />)
+    act(() => vi.advanceTimersByTime(200))
+    expect(screen.getByRole('link', { name: 'Pea soup' })).toBeInTheDocument()
+
+    convex.search = undefined
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: 'soup pot' },
+    })
+    act(() => vi.advanceTimersByTime(200))
+    rerender(<SearchPage search={{ q: 'soup' }} />)
+    const stale = document.querySelector('[data-stale]')
+    expect(stale).not.toBeNull()
+    expect(stale).toHaveAttribute('inert')
+    expect(stale?.textContent).toContain('Pea soup')
+    expect(screen.queryByText('Searching…', { selector: 'p[aria-hidden]' })).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('Searching…')
+
+    convex.search = [row('r2', 'Pot roast')]
+    act(() => vi.advanceTimersByTime(200))
+    rerender(<SearchPage search={{ q: 'soup pot' }} />)
+    expect(document.querySelector('[data-stale]')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Pot roast' })).toBeInTheDocument()
+  })
+
   test('below two letters, asks for more', () => {
     show({})
     expect(screen.getByText('Type at least two letters.')).toBeInTheDocument()
@@ -176,13 +256,32 @@ describe('validateSearchPage', () => {
       when: 'week',
       who: 3,
     })
-    expect(Object.keys(page).sort()).toEqual(['module', 'q', 'when', 'who'])
+    expect(Object.keys(page).sort()).toEqual([
+      'module',
+      'q',
+      'status',
+      'when',
+      'who',
+    ])
     expect(page).toEqual({
       q: undefined,
       module: undefined,
       who: undefined,
       when: 'week',
+      status: undefined,
     })
     expect(validateSearchPage({ module: 'groceries' }).module).toBe('groceries')
+  })
+
+  test('keeps a Status only beside the Tasks Module (APP-2119)', () => {
+    expect(validateSearchPage({ module: 'tasks', status: 'done' }).status).toBe(
+      'done',
+    )
+    expect(
+      validateSearchPage({ module: 'notes', status: 'done' }).status,
+    ).toBeUndefined()
+    expect(
+      validateSearchPage({ module: 'tasks', status: 'later' }).status,
+    ).toBeUndefined()
   })
 })

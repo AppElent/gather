@@ -1,8 +1,10 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useCallback } from 'react'
 import { useRequiredCurrentGroup } from '#/components/app/useCurrentGroup'
 import { ConnectionsSettings } from '../../components/settings/ConnectionsSettings'
 import { GroupIdentitySettings } from '../../components/settings/GroupIdentitySettings'
 import { GroupMembersSettings } from '../../components/settings/GroupMembersSettings'
+import { useLinkedGroup } from '../../components/settings/useLinkedGroup'
 import { fmt, useMessages } from '../../lib/i18n'
 
 /**
@@ -16,8 +18,24 @@ import { fmt, useMessages } from '../../lib/i18n'
  * above that — its name, its invite code, and the way out of it.
  */
 export const Route = createFileRoute('/_app/group-settings')({
-  component: GroupSettings,
+  // `?group=<id>` asks for a Group on arrival (APP-2119); see `useLinkedGroup`.
+  validateSearch: (search: Record<string, unknown>): { group?: string } => ({
+    group:
+      typeof search.group === 'string' && search.group ? search.group : undefined,
+  }),
+  component: GroupSettingsRoute,
 })
+
+function GroupSettingsRoute() {
+  const { group } = Route.useSearch()
+  const navigate = useNavigate()
+  const clear = useCallback(
+    () => void navigate({ to: '/group-settings', search: {}, replace: true }),
+    [navigate],
+  )
+  if (useLinkedGroup(group, clear)) return null
+  return <GroupSettings />
+}
 
 function GroupSettings() {
   const group = useRequiredCurrentGroup()
