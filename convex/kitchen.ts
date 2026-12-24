@@ -1,3 +1,4 @@
+import { groceryAddFields } from '@gather/core/groceries'
 import { v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import { mutation, query } from './_generated/server'
@@ -134,21 +135,28 @@ export const setGroceryList = mutation({
         await ctx.db.patch(list._id, { kind: 'groceries' })
     }
     await ctx.db.patch(group._id, { groceryListId: args.listId ?? undefined })
-    // Its items come onto a grocery list: their meals' shares name them as
-    // they are now, as an item moved onto one does (APP-2025).
+    // Its items come onto a grocery list as an item moved onto one does: an
+    // amount in the title ("4 blik kikkererwten") is read out of it again,
+    // so a removed dinner can take its share off (APP-2035), and their
+    // meals' shares name them as they are now (APP-2025).
     const now = joins && (await ctx.db.get(group._id))
     if (joins && now) {
       const items = await ctx.db
         .query('tasks')
         .withIndex('by_list_and_done', (q) => q.eq('listId', joins))
         .collect()
-      const shared = items.filter((task) => task.mealShares?.length || task.retiredShares?.length)
       const read = shareReads(ctx, now, true)
       const remapped: Pick<Doc<'tasks'>, 'mealShares'>[] = []
-      for (const task of shared) {
-        const shares = await currentSharesOf(ctx, now, task, read)
-        if (shares) await ctx.db.patch(task._id, shares)
-        remapped.push(shares ?? task)
+      for (const task of items) {
+        const fields =
+          task.quantity === undefined && task.unit === undefined
+            ? groceryAddFields(task.title)
+            : null
+        const parsed = fields && fields.title !== task.title ? fields : null
+        const shared = task.mealShares?.length || task.retiredShares?.length
+        const shares = shared ? await currentSharesOf(ctx, now, task, read) : null
+        if (parsed || shares) await ctx.db.patch(task._id, { ...(parsed ?? {}), ...(shares ?? {}) })
+        if (shared) remapped.push(shares ?? task)
       }
       await retireSwappedShares(ctx, now, remapped, read)
     }

@@ -3097,6 +3097,45 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     }
   })
 
+  test('converting a task list to groceries reads its amounts back, so a removed dinner offers its share (APP-2035)', async () => {
+    const s = await seed()
+    await addWeek(s)
+    const listId = await s.t.run(async ctx => ctx.db.insert('taskLists', {
+      groupId: (await ctx.db.get(s.list))!.groupId, name: 'Chores', provider: 'local', order: 2,
+    }))
+    for (const item of await rows(s.t, s.list))
+      await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId: item._id, listId })
+    // Off a grocery list the amount sits in the title.
+    expect((await rows(s.t, listId)).every(item => item.quantity === undefined)).toBe(true)
+    await s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId })
+    const items = await rows(s.t, listId)
+    expect(items.find(item => item.title === 'Kikkererwten')).toMatchObject({ quantity: 4, unit: 'blik' })
+    expect(items.find(item => item.title === 'Spaghetti')).toMatchObject({ quantity: 300, unit: 'g' })
+
+    const dish = await dishOf(s, s.thu)
+    const thu = await remove(s, s.thu)
+    const offer = await s.as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: s.thu, dish })
+    expect(offer.find(item => item.title === 'Kikkererwten')?.change).toEqual({
+      kind: 'less',
+      to: { quantity: 2, unit: 'blik' },
+    })
+    const taken = await takeAll(s, s.thu, dish)
+    const [left] = (await rows(s.t, listId)).filter(item => item.title === 'Kikkererwten')
+    expect(left.quantity).toBe(2)
+    expect(left.mealShares?.map(share => share.mealId)).toEqual([s.mon])
+
+    const thu2 = await undo(s, thu, taken)
+    const [back] = (await rows(s.t, listId)).filter(item => item.title === 'Kikkererwten')
+    expect(back.quantity).toBe(4)
+    expect(back.mealShares?.map(share => share.mealId).sort()).toEqual([s.mon, thu2].sort())
+
+    // The only dinner on an item: its prompt offers the item itself.
+    const wedDish = await dishOf(s, s.wed)
+    await remove(s, s.wed)
+    const wedOffer = await s.as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: s.wed, dish: wedDish })
+    expect(wedOffer.find(item => item.title === 'Spaghetti')?.change).toEqual({ kind: 'remove' })
+  })
+
   test('unchecking a hand-corrected put-back does not let another Undo overwrite it', async () => {
     const { seeded: s, mon, monTaken, thu, thuTaken } = await twoTakeOffs()
     await undo(s, mon, monTaken)
