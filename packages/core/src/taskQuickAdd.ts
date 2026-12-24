@@ -553,30 +553,35 @@ const memberMatches = (
     .map((m) => ({ ...m, full: nameKey(m.name), first: nameKey(m.name).split(' ')[0] }))
   const byFull = new Map<string, (typeof named)[number][]>()
   for (const n of named) byFull.set(n.full, [...(byFull.get(n.full) ?? []), n])
-  // Decomposed accents and spaces make a typed name longer than its key.
-  const reach = Math.max(...named.map((n) => n.full.length), 1) * 3 + 8
+  // No typed name runs past the most words any Member's name has.
+  const most = Math.max(...named.map((n) => n.full.split(' ').length), 1)
   const found: { start: number; end: number; value: Value }[] = []
-  const at = /(?<![\p{L}\p{M}\p{N}_@])@(?=[\p{L}\p{N}])/gu
+  const at = /(?<![\p{L}\p{N}_@])@(?=[\p{L}\p{N}])/gu
   for (const m of text.matchAll(at)) {
     const start = m.index
     const from = start + 1
-    // Every place a typed name could end: after a name character, before
-    // anything that is not one. The tail stops at what no name holds.
+    // Every place a typed name could end: after a word, or after a stop
+    // (`Jr.`), never inside `Jean-Luc` or `O'Neil`. Read by code point, so
+    // a letter outside the basic plane is one letter.
     const ends: number[] = []
+    let words = 0
+    let inWord = false
     let i = from
-    while (i < text.length && i - from < reach) {
-      const char = text[i]
+    while (i < text.length) {
+      const char = String.fromCodePoint(text.codePointAt(i) ?? 0)
       if (NAME_CHAR.test(char)) {
-        i++
-        if (i === text.length || !NAME_CHAR.test(text[i])) ends.push(i)
+        if (!inWord && ++words > most) break
+        inWord = true
       } else if (NAME_JOIN.test(char)) {
-        i++
-        if (char === '.' && i > from + 1) ends.push(i)
+        if (inWord && !/['’-]/u.test(char)) ends.push(i)
+        if (char === '.' && i > from) ends.push(i + 1)
+        inWord = /['’-]/u.test(char) && inWord
       } else break
+      i += char.length
     }
+    if (inWord) ends.push(i)
     let hit: (typeof named)[number] | undefined
-    // The first word, whole: `O'Neil` and `Jean-Luc` are one.
-    let end = ends.find((e) => e === text.length || !/['’-]/u.test(text[e]))
+    let end = ends[0]
     let whole = false
     for (let k = ends.length - 1; k >= 0 && !whole; k--) {
       const same = byFull.get(nameKey(text.slice(from, ends[k])))

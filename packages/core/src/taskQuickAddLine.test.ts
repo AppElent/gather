@@ -122,4 +122,21 @@ describe('quickAddScope (APP-875)', () => {
     expect(read("Call @Ciara O'Neil")).toMatchObject({ title: 'Call', assigneeId: 'oneil' })
     expect(read('Call @Ciara')).toMatchObject({ title: 'Call', assigneeId: 'oneil' })
   })
+
+  it('ends a name only between words, counted by letter, however spaced', () => {
+    const names = [
+      { id: 'jean', name: 'Jean' },
+      { id: 'luc', name: 'Jean-Luc Martin' },
+      { id: 'sam', name: 'Sam' },
+      { id: 'yoshida', name: 'Sam 𠮷田' },
+      { id: 'lee', name: 'Sam Lee' },
+    ]
+    const read = (line: string) =>
+      parseOnly(line, { ...context, members: names }, undefined)
+    expect(read('Call @Jean-Luc')).toMatchObject({ title: 'Call', assigneeId: 'luc' })
+    expect(read('Call @Jean')).toMatchObject({ title: 'Call', assigneeId: 'jean' })
+    expect(read('Call @Sam 𠮷田')).toMatchObject({ title: 'Call', assigneeId: 'yoshida' })
+    expect(read(`Call @Sam${' '.repeat(30)}Lee`)).toMatchObject({ assigneeId: 'lee' })
+    expect(read('Thanks ❤️@Jean')).toMatchObject({ assigneeId: 'jean' })
+  })
 })
