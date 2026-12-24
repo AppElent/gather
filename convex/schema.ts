@@ -399,6 +399,21 @@ export default defineSchema({
     // (APP-1990), so taking groceries off with a meal can tell them apart.
     mealMade: v.optional(v.boolean()),
     /**
+     * The person wrote or cleared a grocery item's note by hand (APP-2034):
+     * it is theirs, also empty or reading as its meals' own label, so no
+     * meal label is written in it, also through taking groceries off and
+     * their Undo. Absent everywhere else; a meal writing a note, or a hand
+     * edit of the item's name or amount, drops it.
+     */
+    noteByHand: v.optional(v.boolean()),
+    /**
+     * When the person last wrote or cleared that note by hand (APP-2034).
+     * Kept when a meal writes a note since: a label from before it, put back
+     * by an Undo, stays off the note, and so does text from an older Undo. A
+     * hand edit of the item's name or amount drops it.
+     */
+    noteByHandAt: v.optional(v.number()),
+    /**
      * When the task was last checked (APP-310); cleared when it is unchecked.
      * Absent on open tasks and on tasks checked before it existed. A grocery
      * list's Recent is its checked items, newest first, read through
@@ -718,6 +733,10 @@ export default defineSchema({
      */
     aisleAt: v.optional(v.number()),
     noteAt: v.optional(v.number()),
+    /** The item's note was the person's (`tasks.noteByHand`, APP-2034). */
+    noteByHand: v.optional(v.boolean()),
+    /** When the person last wrote or cleared it (`tasks.noteByHandAt`). */
+    noteByHandAt: v.optional(v.number()),
     /**
      * Rows the person edited by hand while this Undo landed on another row:
      * theirs, so it never lands on them, also once they are unchecked.

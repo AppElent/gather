@@ -1,5 +1,5 @@
 import { mealDish } from '@gather/core/groceries'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   alice,
   carol,
@@ -207,7 +207,9 @@ describe('groceries remember their meals (APP-1990)', () => {
     await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines })
     const [eggs] = await rows(t, list)
     expect(eggs.quantity).toBe(7)
-    expect(eggs.mealShares).toEqual([{ mealId: wed, dish: PUTTANESCA, quantity: 6 }])
+    expect(eggs.mealShares).toEqual([
+      { mealId: wed, dish: PUTTANESCA, quantity: 6, labeledAt: expect.any(Number) },
+    ])
     expect(
       await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines }),
     ).toEqual({ added: 0, merged: 0, covered: 2 })
@@ -225,7 +227,9 @@ describe('groceries remember their meals (APP-1990)', () => {
     await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines })
     const [eggs] = await rows(t, list)
     expect(eggs.quantity).toBe(6)
-    expect(eggs.mealShares).toEqual([{ mealId: wed, dish: PUTTANESCA, quantity: 6 }])
+    expect(eggs.mealShares).toEqual([
+      { mealId: wed, dish: PUTTANESCA, quantity: 6, labeledAt: expect.any(Number) },
+    ])
     expect(
       await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines }),
     ).toEqual({ added: 0, merged: 0, covered: 2 })
@@ -250,8 +254,8 @@ describe('groceries remember their meals (APP-1990)', () => {
     const [eggs] = await rows(t, list)
     expect(eggs.quantity).toBe(8)
     expect(eggs.mealShares).toEqual([
-      { mealId: wed, quantity: 6, dish: PUTTANESCA },
-      { mealId: thu, quantity: 2, dish: PUTTANESCA },
+      { mealId: wed, quantity: 6, dish: PUTTANESCA, labeledAt: expect.any(Number) },
+      { mealId: thu, quantity: 2, dish: PUTTANESCA, labeledAt: expect.any(Number) },
     ])
     expect(
       await as.mutation(api.groceryLines.add, { groupSlug: SLUG, listId: list, lines }),
@@ -280,7 +284,14 @@ describe('groceries remember their meals (APP-1990)', () => {
     ).toEqual({ added: 0, merged: 0, covered: 1 })
     const spaghetti = (await rows(t, list)).find((row) => row.title === 'Spaghetti')
     expect(spaghetti?.mealShares).toEqual([
-      { mealId: wed, dish: PUTTANESCA, quantity: 300, unit: 'g', label: 'Pasta puttanesca · Wed' },
+      {
+        mealId: wed,
+        dish: PUTTANESCA,
+        quantity: 300,
+        unit: 'g',
+        label: 'Pasta puttanesca · Wed',
+        labeledAt: expect.any(Number),
+      },
     ])
   })
 })
@@ -3057,6 +3068,875 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
       vi.useRealTimers()
     }
   })
+  describe('a note with mixed labeled and unlabeled shares (APP-2034)', () => {
+    /** Four tins for Monday and Thursday; only one share has a label, Monday's unless said. */
+    const mixed = async (labeled: 'mon' | 'thu' | 'both' = 'mon') => {
+      const s = await seed()
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 4, unit: 'blik', topUp: true,
+          meals: [{ mealId: s.mon, quantity: 2, unit: 'blik', ...(labeled !== 'thu' ? { label: 'Curry · Mon' } : {}) },
+            { mealId: s.thu, quantity: 2, unit: 'blik', ...(labeled !== 'mon' ? { label: 'Curry · Thu' } : {}) }] }],
+      })
+      const note = async (notes: string | null) => s.as.mutation(api.tasks.update, {
+        groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id, notes,
+      })
+      return { s, note }
+    }
+    /** Monday then Thursday taken off, with `between` done after Monday's. */
+    const takeBoth = async (
+      s: Awaited<ReturnType<typeof mixed>>['s'],
+      between: () => Promise<unknown> = async () => {},
+    ) => {
+      const mon = await remove(s, s.mon)
+      const mt = await takeAll(s, s.mon, mon.dish)
+      await between()
+      vi.setSystemTime(Date.now() + 1000)
+      const thu = await remove(s, s.thu)
+      const tt = await takeAll(s, s.thu, thu.dish)
+      return { mon, mt, thu, tt }
+    }
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    test('a cleared note returns with mixed labeled and unlabeled shares', async () => {
+      const { s, note } = await mixed()
+      await note('Organic')
+      const { mon, mt, thu, tt } = await takeBoth(s, () => note(null))
+      await undo(s, mon, mt)
+      await undo(s, thu, tt)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(4)
+      expect(back.notes).toBeUndefined()
+    })
+
+    test('a cleared note stays empty when Thursday is undone first', async () => {
+      const { s, note } = await mixed()
+      await note('Organic')
+      const { mon, mt, thu, tt } = await takeBoth(s, () => note(null))
+      await undo(s, thu, tt)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      await undo(s, mon, mt)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(4)
+      expect(back.notes).toBeUndefined()
+    })
+
+    test('a note the meals wrote and nobody touched gets Monday’s label back', async () => {
+      const { s } = await mixed()
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Mon')
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      await undo(s, mon, mt)
+      await undo(s, thu, tt)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 4, notes: 'Curry · Mon' }])
+    })
+
+    test('a meal label the person cleared stays cleared', async () => {
+      const { s, note } = await mixed()
+      await note(null)
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      await undo(s, mon, mt)
+      await undo(s, thu, tt)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(4)
+      expect(back.notes).toBeUndefined()
+    })
+
+    test('a note typed between Undos as Monday’s own label stays', async () => {
+      const { s, note } = await mixed()
+      await note('Organic')
+      const { mon, mt, thu, tt } = await takeBoth(s, () => note(null))
+      await undo(s, mon, mt)
+      expect((await chickpeas(s))[0].notes).toBe('Organic')
+      await note('Curry · Mon')
+      await undo(s, thu, tt)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 4, notes: 'Curry · Mon' }])
+    })
+
+    test('a note written and cleared between Undos stays empty', async () => {
+      const { s, note } = await mixed('thu')
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      await undo(s, mon, mt)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      await note('Organic')
+      await note(null)
+      await undo(s, thu, tt)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(4)
+      expect(back.notes).toBeUndefined()
+    })
+
+    test('a note written and cleared on the remaining tin stays empty', async () => {
+      const { s, note } = await mixed()
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list, lines: [{ title: 'Kikkererwten', quantity: 1, unit: 'blik' }],
+      })
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      expect((await chickpeas(s))[0].quantity).toBe(1)
+      await note('Organic')
+      await note(null)
+      await undo(s, mon, mt)
+      await undo(s, thu, tt)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(5)
+      expect(back.notes).toBeUndefined()
+    })
+
+    test('a hand-typed note reading as one dinner’s label stays when both have labels', async () => {
+      const s = await seed()
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 4, unit: 'blik', topUp: true,
+          meals: [{ mealId: s.mon, quantity: 2, unit: 'blik', label: 'Mon' },
+            { mealId: s.thu, quantity: 2, unit: 'blik', label: 'Thu' }] }],
+      })
+      const note = async (notes: string | null) => s.as.mutation(api.tasks.update, {
+        groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id, notes,
+      })
+      await note('Organic')
+      const { mon, mt, thu, tt } = await takeBoth(s, () => note(null))
+      await undo(s, mon, mt)
+      expect((await chickpeas(s))[0].notes).toBe('Organic')
+      vi.setSystemTime(Date.now() + 1000)
+      await note('Mon')
+      await undo(s, thu, tt)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 4, notes: 'Mon' }])
+    })
+
+    for (const first of ['mon', 'thu'] as const)
+      test(`a note cleared while the item was off the grocery lists stays empty (${first} first)`, async () => {
+        const { s, note } = await mixed()
+        await note('Organic')
+        const mon = await remove(s, s.mon)
+        const mt = await takeAll(s, s.mon, mon.dish)
+        const taskId = (await chickpeas(s))[0]._id
+        const chores = await s.t.run(async ctx => ctx.db.insert('taskLists', {
+          groupId: (await ctx.db.get(s.list))!.groupId, name: 'Chores', provider: 'local', order: 2,
+        }))
+        await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId, listId: chores })
+        await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId, notes: null })
+        await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId, listId: s.list })
+        vi.setSystemTime(Date.now() + 1000)
+        const thu = await remove(s, s.thu)
+        const tt = await takeAll(s, s.thu, thu.dish)
+        const undos = { mon: () => undo(s, mon, mt), thu: () => undo(s, thu, tt) }
+        await undos[first]()
+        await undos[first === 'mon' ? 'thu' : 'mon']()
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(4)
+        expect(back.notes).toBeUndefined()
+      })
+
+    for (const first of ['mon', 'thu'] as const)
+      test(`a note cleared on the remaining tin while it was on Chores stays empty (${first} first)`, async () => {
+        const { s } = await mixed()
+        await s.as.mutation(api.groceryLines.add, {
+          groupSlug: SLUG, listId: s.list, lines: [{ title: 'Kikkererwten', quantity: 1, unit: 'blik' }],
+        })
+        const { mon, mt, thu, tt } = await takeBoth(s)
+        const taskId = (await chickpeas(s))[0]._id
+        const chores = await s.t.run(async ctx => ctx.db.insert('taskLists', {
+          groupId: (await ctx.db.get(s.list))!.groupId, name: 'Chores', provider: 'local', order: 2,
+        }))
+        await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId, listId: chores })
+        await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId, notes: 'Organic' })
+        await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId, notes: null })
+        await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId, listId: s.list })
+        const undos = { mon: () => undo(s, mon, mt), thu: () => undo(s, thu, tt) }
+        await undos[first]()
+        await undos[first === 'mon' ? 'thu' : 'mon']()
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(5)
+        expect(back.notes).toBeUndefined()
+      })
+
+    test('an untouched label comes back after Monday is taken off a second time', async () => {
+      const { s } = await mixed()
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      const restored = await undo(s, mon, mt)
+      await undo(s, thu, tt)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Mon')
+      vi.setSystemTime(Date.now() + 1000)
+      const again = await remove(s, restored)
+      const taken = await takeAll(s, restored, again.dish)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, again, taken)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 4, notes: 'Curry · Mon' }])
+    })
+
+    test('a new dinner leaves a hand-typed note that reads as a label alone', async () => {
+      const { s, note } = await mixed()
+      await note('Draft')
+      await note('Curry · Mon')
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 2, unit: 'blik', topUp: true,
+          meals: [{ mealId: s.wed, quantity: 2, unit: 'blik', label: 'Curry · Wed' }] }],
+      })
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 6, notes: 'Curry · Mon' }])
+    })
+
+    test('a note cleared on a put-back while on Chores stays empty through an Undo that reaches it', async () => {
+      const { s } = await mixed('both')
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      const restored = await undo(s, mon, mt)
+      const taskId = (await chickpeas(s))[0]._id
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list, lines: [{ title: 'Kikkererwten', quantity: 1, unit: 'blik' }],
+      })
+      vi.setSystemTime(Date.now() + 1000)
+      const again = await remove(s, restored)
+      const taken = await takeAll(s, restored, again.dish)
+      const chores = await s.t.run(async ctx => ctx.db.insert('taskLists', {
+        groupId: (await ctx.db.get(s.list))!.groupId, name: 'Chores', provider: 'local', order: 2,
+      }))
+      await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId, listId: chores })
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, again, taken)
+      await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId, notes: 'Organic' })
+      await s.as.mutation(api.tasks.update, { groupSlug: SLUG, taskId, notes: null })
+      await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId, listId: s.list })
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, thu, tt)
+      const back = await s.t.run(ctx => ctx.db.get(taskId))
+      expect(back?.quantity).toBe(3)
+      expect(back?.notes).toBeUndefined()
+    })
+
+    for (const first of ['mon', 'thu'] as const)
+      test(`a dinner added between Undos keeps its label (${first} first)`, async () => {
+        const { s, note } = await mixed()
+        await note(null)
+        const { mon, mt, thu, tt } = await takeBoth(s)
+        const undos = { mon: () => undo(s, mon, mt), thu: () => undo(s, thu, tt) }
+        vi.setSystemTime(Date.now() + 1000)
+        await undos[first]()
+        vi.setSystemTime(Date.now() + 1000)
+        await s.as.mutation(api.groceryLines.add, {
+          groupSlug: SLUG, listId: s.list,
+          lines: [{ title: 'Kikkererwten', quantity: 2, unit: 'blik', topUp: true,
+            meals: [{ mealId: s.wed, quantity: 2, unit: 'blik', label: 'Curry · Wed' }] }],
+        })
+        expect((await chickpeas(s))[0].notes).toContain('Curry · Wed')
+        vi.setSystemTime(Date.now() + 1000)
+        await undos[first === 'mon' ? 'thu' : 'mon']()
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(6)
+        expect(back.notes).toContain('Curry · Wed')
+      })
+
+    /** Wednesday's two tins, with its label. */
+    const addWed = (s: Awaited<ReturnType<typeof mixed>>['s']) => s.as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG, listId: s.list,
+      lines: [{ title: 'Kikkererwten', quantity: 2, unit: 'blik', topUp: true,
+        meals: [{ mealId: s.wed, quantity: 2, unit: 'blik', label: 'Curry · Wed' }] }],
+    })
+
+    test('a cleared note stays empty after Wednesday comes and goes between Undos', async () => {
+      const { s, note } = await mixed('thu')
+      const { mon, mt, thu, tt } = await takeBoth(s, () => note(null))
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, mon, mt)
+      vi.setSystemTime(Date.now() + 1000)
+      await addWed(s)
+      vi.setSystemTime(Date.now() + 1000)
+      const wed = await remove(s, s.wed)
+      await takeAll(s, s.wed, wed.dish)
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, thu, tt)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(4)
+      expect(back.notes).toBeUndefined()
+    })
+
+    test('a note typed before Thursday went outlasts Wednesday’s label added between Undos', async () => {
+      const { s, note } = await mixed('thu')
+      const { mon, mt, thu, tt } = await takeBoth(s, () => note('No salt'))
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, mon, mt)
+      vi.setSystemTime(Date.now() + 1000)
+      await addWed(s)
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, thu, tt)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 6, notes: 'No salt' }])
+    })
+
+    test('a personal line’s note reading as a label stays through Undo', async () => {
+      const { s, note } = await mixed('both')
+      await note(null)
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, mon, mt)
+      vi.setSystemTime(Date.now() + 1000)
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 1, unit: 'blik', source: 'Curry · Mon' }],
+      })
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Mon')
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, thu, tt)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Mon')
+    })
+
+    /** A note cleared after Monday went, Monday undone, then Wednesday's label on the item. */
+    const clearedThenWed = async () => {
+      const { s, note } = await mixed('thu')
+      const { mon, mt, thu, tt } = await takeBoth(s, () => note(null))
+      vi.setSystemTime(Date.now() + 1000)
+      const monBack = await undo(s, mon, mt)
+      vi.setSystemTime(Date.now() + 1000)
+      await addWed(s)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      vi.setSystemTime(Date.now() + 1000)
+      return { s, monBack, thu, tt }
+    }
+    /** Takes `id` off with its groceries; answers its Undo, which gives the restored dinner. */
+    const takeOne = async (s: Awaited<ReturnType<typeof mixed>>['s'], id: Id<'plannedDinners'>) => {
+      const meal = await remove(s, id)
+      const groceries = await takeAll(s, id, meal.dish)
+      vi.setSystemTime(Date.now() + 1000)
+      return async () => {
+        const back = await undo(s, meal, groceries)
+        vi.setSystemTime(Date.now() + 1000)
+        return back
+      }
+    }
+
+    test('Wednesday taken off after Thursday’s Undo takes its label along', async () => {
+      const { s, thu, tt } = await clearedThenWed()
+      await undo(s, thu, tt)
+      vi.setSystemTime(Date.now() + 1000)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      await takeOne(s, s.wed)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(4)
+      expect(back.notes).toBeUndefined()
+    })
+
+    test('Wednesday undone before Thursday’s Undo keeps its label', async () => {
+      const { s, thu, tt } = await clearedThenWed()
+      await (await takeOne(s, s.wed))()
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      await undo(s, thu, tt)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 6, notes: 'Curry · Wed' }])
+    })
+
+    test('Wednesday undone after Thursday’s Undo keeps its label', async () => {
+      const { s, thu, tt } = await clearedThenWed()
+      const wedBack = await takeOne(s, s.wed)
+      await undo(s, thu, tt)
+      vi.setSystemTime(Date.now() + 1000)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      await wedBack()
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 6, notes: 'Curry · Wed' }])
+    })
+
+    test('an item gone and made again keeps Wednesday’s label through Thursday’s Undo', async () => {
+      const { s, monBack, thu, tt } = await clearedThenWed()
+      const mon = await takeOne(s, monBack as Id<'plannedDinners'>)
+      const wed = await takeOne(s, s.wed)
+      expect(await chickpeas(s)).toHaveLength(0)
+      await wed()
+      await mon()
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      await undo(s, thu, tt)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 6, notes: 'Curry · Wed' }])
+    })
+
+    test('a line of the person’s added with a dinner in one go keeps its note', async () => {
+      const { s, note } = await mixed('both')
+      await note(null)
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, mon, mt)
+      vi.setSystemTime(Date.now() + 1000)
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [
+          { title: 'Kikkererwten', quantity: 1, unit: 'blik', source: 'Organic' },
+          { title: 'Kikkererwten', quantity: 2, unit: 'blik', topUp: true,
+            meals: [{ mealId: s.wed, quantity: 2, unit: 'blik', label: 'Curry · Wed' }] },
+        ],
+      })
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 5, notes: 'Organic' }])
+      vi.setSystemTime(Date.now() + 1000)
+      await undo(s, thu, tt)
+      expect((await chickpeas(s))[0].notes).toBe('Organic')
+    })
+
+    // From the sixth review (APP-2034).
+    const tick = () => vi.setSystemTime(Date.now()+1000)
+    test('a cleared personal note must not return when a newer meal label comes and goes', async () => {
+      const s = await seed()
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list,
+        lines: [{ title: 'Kikkererwten', quantity: 4, unit: 'blik', topUp: true,
+          meals: [s.mon,s.thu].map(mealId => ({mealId,quantity:2,unit:'blik' as const})) }],
+      })
+      const note = async (notes: string|null) => s.as.mutation(api.tasks.update, {
+        groupSlug:SLUG,taskId:(await chickpeas(s))[0]._id,notes,
+      })
+      await note('Organic')
+      const {mon,mt,thu,tt} = await takeBoth(s,()=>note(null))
+      tick()
+      await undo(s,thu,tt)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      tick()
+      await addWed(s)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      tick()
+      await takeOne(s,s.wed)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      tick()
+      await undo(s,mon,mt)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(4)
+      expect(back.notes).toBeUndefined()
+    })
+    for (const first of ['thu','mon'] as const) {
+      test('personal note cleared between removals, add Wed between undos, '+first+' first', async () => {
+        const {s,note} = await mixed()
+        await note('Organic')
+        const {mon,mt,thu,tt} = await takeBoth(s,()=>note(null))
+        const undos = {mon:()=>undo(s,mon,mt),thu:()=>undo(s,thu,tt)}
+        tick()
+        await undos[first]()
+        tick()
+        await addWed(s)
+        expect((await chickpeas(s))[0].notes).toBe(first==='thu'?'Curry · Wed':'Organic')
+        tick()
+        await undos[first==='thu'?'mon':'thu']()
+        expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+        tick()
+        await takeOne(s,s.wed)
+        expect((await chickpeas(s))[0].notes).toBeUndefined()
+      })
+    }
+    test('clear a personal note on the restored row, add and take Wed, undo Thu', async () => {
+      const {s,note} = await mixed()
+      await note('Organic')
+      const {mon,mt,thu,tt} = await takeBoth(s)
+      tick()
+      await undo(s,mon,mt)
+      tick()
+      await note(null)
+      tick()
+      await addWed(s)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      tick()
+      await takeOne(s,s.wed)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      tick()
+      await undo(s,thu,tt)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+    })
+    test('a live share whose label was cleared stays muted after one reduction and Undo', async () => {
+      const {s,note} = await mixed('both')
+      await note(null)
+      const mon = await takeOne(s,s.mon)
+      await mon()
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      await addWed(s)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      await takeOne(s,s.wed)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+    })
+    for (const withWed of [false,true]) {
+      test('Organic cleared between removals, Thursday restored, '+(withWed?'Wednesday added and removed, ':'')+'Monday restored', async () => {
+        const {s,note} = await mixed()
+        await note('Organic')
+        const {mon,mt,thu,tt} = await takeBoth(s,()=>note(null))
+        tick()
+        await undo(s,thu,tt)
+        expect((await chickpeas(s))[0].notes).toBeUndefined()
+        if (withWed) {
+          tick()
+          await addWed(s)
+          expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+          tick()
+          await takeOne(s,s.wed)
+          expect((await chickpeas(s))[0].notes).toBeUndefined()
+        }
+        tick()
+        await undo(s,mon,mt)
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(4)
+        expect(back.notes).toBeUndefined()
+      })
+    }
+    test('clear Organic on original row after Monday goes, add Wednesday, undo Monday', async () => {
+      const {s,note} = await mixed()
+      await note('Organic')
+      const mon = await takeOne(s,s.mon)
+      await note(null)
+      tick()
+      await addWed(s)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      tick()
+      await mon()
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+    })
+    for (const first of ['thu','mon'] as const) {
+      test('clear while Thursday is left on the row, '+first+' first, add and remove Wednesday after both undos', async () => {
+        const {s,note} = await mixed('both')
+        const {mon,mt,thu,tt} = await takeBoth(s,()=>note(null))
+        const undos = {mon:()=>undo(s,mon,mt),thu:()=>undo(s,thu,tt)}
+        tick()
+        await undos[first]()
+        tick()
+        await undos[first==='thu'?'mon':'thu']()
+        expect((await chickpeas(s))[0].notes).toBeUndefined()
+        tick()
+        await addWed(s)
+        expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+        tick()
+        await takeOne(s,s.wed)
+        expect((await chickpeas(s))[0].notes).toBeUndefined()
+      })
+    }
+    for (const style of ['untouched','cleared'] as const) {
+      for (const order of ['monFirst','thuFirst','viaChores'] as const) {
+        test(style+' retired through '+order, async () => {
+          const s = await seed()
+          const add = async (meals: {mealId:Id<'plannedDinners'>, label:string}[]) => s.as.mutation(api.groceryLines.add,{
+            groupSlug:SLUG,listId:s.list, lines:[{title:'Kikkererwten',topUp:true,meals}]
+          })
+          await add([{mealId:s.mon,label:'Mon'},{mealId:s.thu,label:'Thu'}])
+          if(style==='cleared') await s.as.mutation(api.tasks.update,{groupSlug:SLUG,taskId:(await chickpeas(s))[0]._id,notes:null})
+          const mon = await remove(s,s.mon)
+          expect((await chickpeas(s))[0].retiredShares).toHaveLength(1)
+          tick()
+          const thu = await takeOne(s,s.thu)
+          expect(await chickpeas(s)).toHaveLength(0)
+          if(order==='monFirst') await undo(s,mon)
+          await thu()
+          if(order==='thuFirst') await undo(s,mon)
+          if(order==='viaChores') {
+            const chores = await s.t.run(async ctx => ctx.db.insert('taskLists', {
+              groupId: (await ctx.db.get(s.list))!.groupId, name: 'Chores', provider: 'local', order: 2,
+            }))
+            const taskId = (await chickpeas(s))[0]._id
+            const move = (listId:Id<'taskLists'>) => s.as.mutation(api.tasks.moveToList,{groupSlug:SLUG,taskId,listId})
+            await move(chores)
+            tick()
+            await undo(s,mon)
+            tick()
+            await move(s.list)
+          }
+          const [row] = await chickpeas(s)
+          expect(row.retiredShares).toBeUndefined()
+          expect(row.mealShares).toHaveLength(2)
+          expect(row.notes).toBe(style==='cleared'?undefined:'Thu, Mon')
+          tick()
+          await add([{mealId:s.wed,label:'Wed'}])
+          expect((await chickpeas(s))[0].notes).toBe(style==='cleared'?'Wed':'Thu, Mon, Wed')
+          await remove(s,s.wed)
+          expect((await chickpeas(s))[0].notes).toBe(style==='cleared'?undefined:'Thu, Mon')
+        })
+      }
+    }
+
+    // From the seventh review (APP-2034).
+
+    test('clear on original row, add Wednesday, undo Monday, remove Wednesday',async()=>{
+      const {s,note} = await mixed('both')
+      tick()
+      const mon = await takeOne(s,s.mon)
+      await note(null)
+      tick()
+      await addWed(s)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      tick()
+      await mon()
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      await takeOne(s,s.wed)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+    })
+    for (const original of ['Organic', 'Curry · Mon, Curry · Thu']) {
+      test('clear '+original+', add Wed on original row before taking Thu and Wed, undo Wed Thu Mon',async()=>{
+        const {s,note} = await mixed('both')
+        if(original==='Organic') await note(original)
+        tick()
+        const mon = await takeOne(s,s.mon)
+        await note(null)
+        tick()
+        await addWed(s)
+        expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+        tick()
+        const thu = await takeOne(s,s.thu)
+        const wed = await takeOne(s,s.wed)
+        expect(await chickpeas(s)).toHaveLength(0)
+        await wed()
+        await thu()
+        expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+        await mon()
+        expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+      })
+    }
+
+
+    for (const first of ['mon','thu'] as const) {
+      test('Organic cleared between removals, Wed comes and goes BEFORE Thursday removal, '+first+' first', async()=>{
+        const {s,note} = await mixed()
+        await note('Organic')
+        tick()
+        const mon = await takeOne(s,s.mon)
+        await note(null)
+        tick()
+        await addWed(s)
+        tick()
+        await takeOne(s,s.wed)
+        expect((await chickpeas(s))[0].notes).toBeUndefined()
+        const thu = await takeOne(s,s.thu)
+        expect(await chickpeas(s)).toHaveLength(0)
+        if(first==='mon') { await mon(); await thu() } else { await thu(); await mon() }
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(4)
+        expect(back.notes).toBeUndefined()
+      })
+    }
+    for (const qty of [2,3]) {
+      test('Wed top-up to '+qty+' between Monday and Thursday Undo must keep its label',async()=>{
+        const {s,note}=await mixed()
+        await note('Organic')
+        tick()
+        const {mon,mt,thu,tt}=await takeBoth(s,()=>note(null))
+        tick()
+        await undo(s,mon,mt)
+        tick()
+        await addWed(s)
+        const stamp=(await chickpeas(s))[0].mealShares?.find(x=>x.mealId===s.wed)?.labeledAt
+        expect(stamp).toEqual(expect.any(Number))
+        tick()
+        await s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list, lines:[{title:'Kikkererwten',quantity:qty,unit:'blik',topUp:true,meals:[{mealId:s.wed,quantity:qty,unit:'blik',label:'Curry · Wed'}]}]})
+        expect((await chickpeas(s))[0].mealShares?.find(x=>x.mealId===s.wed)?.labeledAt).toBe(stamp)
+        tick()
+        await undo(s,thu,tt)
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(4+qty)
+        expect(back.notes).toBe('Curry · Wed')
+      })
+    }
+
+
+
+    for(const qty of [2,3]) {
+      test('top-up Monday to '+qty+' after clearing note, then take both off and undo',async()=>{
+        const {s,note} = await mixed()
+        tick()
+        await note(null)
+        tick()
+        await s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list, lines:[{title:'Kikkererwten',quantity:qty,unit:'blik',topUp:true,meals:[{mealId:s.mon,quantity:qty,unit:'blik',label:'Curry · Mon'}]}]})
+        expect((await chickpeas(s))[0].notes).toBeUndefined()
+        tick()
+        const mon = await takeOne(s,s.mon)
+        const thu = await takeOne(s,s.thu)
+        await thu()
+        await mon()
+        const [back] = await chickpeas(s)
+        expect(back.quantity).toBe(2+qty)
+        expect(back.notes).toBeUndefined()
+      })
+    }
+    test('unmeasured Wednesday between Undos gets a stamp and survives',async()=>{
+      const {s,note} = await mixed()
+      await note('Organic')
+      tick()
+      const {mon,mt,thu,tt}=await takeBoth(s,()=>note(null))
+      tick()
+      await undo(s,mon,mt)
+      tick()
+      await s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list, sharesOnly:true,lines:[{title:'Kikkererwten',topUp:true,meals:[{mealId:s.wed,label:'Curry · Wed'}]}]})
+      expect((await chickpeas(s))[0].mealShares?.find(x=>x.mealId===s.wed)?.labeledAt).toEqual(expect.any(Number))
+      tick()
+      await undo(s,thu,tt)
+      expect((await chickpeas(s))[0].notes).toBe('Curry · Wed')
+    })
+
+
+    // From the eighth review (APP-2034).
+    for (const timing of ['before Thursday goes','between Undos','between Undos and kept'] as const) {
+      for (const first of ['mon','thu'] as const) {
+        test('clear a note after Monday goes, add Wed '+timing+', undo '+first+' first', async()=>{
+          const {s,note} = await mixed()
+          tick()
+          const mon = await takeOne(s,s.mon)
+          expect((await chickpeas(s))[0].notes).toBeUndefined()
+          await note('Organic')
+          tick()
+          await note(null)
+          tick()
+          if(timing==='before Thursday goes') {
+            await addWed(s)
+            tick()
+            await takeOne(s,s.wed)
+            expect((await chickpeas(s))[0].notes).toBeUndefined()
+          }
+          const thu = await takeOne(s,s.thu)
+          expect(await chickpeas(s)).toHaveLength(0)
+          await (first==='mon'?mon:thu)()
+          const withWed=timing==='between Undos and kept'
+          if(timing!=='before Thursday goes') {
+            await addWed(s)
+            tick()
+            if(!withWed) await takeOne(s,s.wed)
+          }
+          await (first==='mon'?thu:mon)()
+          const [back] = await chickpeas(s)
+          expect(back.quantity).toBe(withWed?6:4)
+          expect(back.notes).toBe(withWed?'Curry · Wed':undefined)
+        })
+      }
+    }
+    test('existing personal note with pre-upgrade mixed shares, Wed comes and goes before Thursday',async()=>{
+      const {s,note} = await mixed()
+      const [row] = await chickpeas(s)
+      await s.t.run(ctx => ctx.db.patch(row._id, {
+        notes:'Organic',mealShares:row.mealShares!.map(({labeledAt,...share})=>share),
+      }))
+      tick()
+      const mon = await takeOne(s,s.mon)
+      expect((await chickpeas(s))[0].notes).toBe('Organic')
+      await note(null)
+      tick()
+      await addWed(s)
+      tick()
+      await takeOne(s,s.wed)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      const thu = await takeOne(s,s.thu)
+      await mon()
+      await thu()
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+    })
+
+    for (const withDish of [false,true]) {
+      test('top-up a cleared share, previous dish recorded '+withDish,async()=>{
+        const {s,note} = await mixed()
+        const [item] = await chickpeas(s)
+        await s.t.run(ctx=>ctx.db.patch(item._id,{
+          mealShares:item.mealShares!.map(({dish,labeledAt,...rest})=>withDish?{...rest,dish}:rest),
+        }))
+        tick()
+        await note(null)
+        tick()
+        const result=await s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list,source:'Week menu',lines:[
+          {title:'Kikkererwten',quantity:3,unit:'blik',topUp:true,source:'Curry · Mon',
+            meals:[{mealId:s.mon,quantity:3,unit:'blik',label:'Curry · Mon'}]},
+        ]})
+        expect(result.merged).toBe(1)
+        const [back]=await chickpeas(s)
+        expect(back.quantity).toBe(5)
+        expect(back.mealShares).toHaveLength(2)
+        expect(back.notes).toBeUndefined()
+      })
+    }
+
+    for(const cleared of [false,true]) test('Wednesday only joins after Monday note '+(cleared?'cleared':'untouched')+', then gets its first label',async()=>{
+      const {s,note} = await mixed()
+      tick()
+      if(cleared) await note(null)
+      tick()
+      const add=(quantity:number,label?:string)=>s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list,lines:[
+        {title:'Kikkererwten',quantity,unit:'blik',topUp:true,
+          meals:[{mealId:s.wed,quantity,unit:'blik',...(label?{label}:{})}]},
+      ]})
+      await add(2)
+      tick()
+      await add(3,'Curry · Wed')
+      const [back]=await chickpeas(s)
+      expect(back.quantity).toBe(7)
+      expect(back.mealShares).toHaveLength(3)
+      expect(back.notes).toBe(cleared?'Curry · Wed':'Curry · Mon, Curry · Wed')
+    })
+
+    // From the ninth review (APP-2034).
+    for (const first of ['mon', 'thu'] as const) {
+      for (const unlabeled of [true,false]) {
+        test('Wed joins between Undos, '+first+' first, initially unlabeled '+unlabeled, async()=>{
+          const {s,note} = await mixed('thu')
+          tick()
+          const mon = await takeOne(s,s.mon)
+          expect((await chickpeas(s))[0].notes).toBe('Curry · Thu')
+          await note(null)
+          tick()
+          const thu = await takeOne(s,s.thu)
+          expect(await chickpeas(s)).toHaveLength(0)
+          await (first==='mon'?mon:thu)()
+          const add=(quantity:number,label?:string)=>s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list,lines:[
+            {title:'Kikkererwten',quantity,unit:'blik',topUp:true,
+              meals:[{mealId:s.wed,quantity,unit:'blik',...(label?{label}:{})}]},
+          ]})
+          await add(2,unlabeled?undefined:'Curry · Wed')
+          tick()
+          await (first==='mon'?thu:mon)()
+          await add(3,'Curry · Wed')
+          const [back]=await chickpeas(s)
+          expect(back.quantity).toBe(7)
+          expect(back.mealShares).toHaveLength(3)
+          expect(back.notes).toBe('Curry · Wed')
+        })
+      }
+    }
+
+    for(const style of ['legacy','current','no prior personal'] as const) for (const first of ['mon', 'thu'] as const) {
+      for (const unlabeled of [true,false]) {
+        test(style+' Wed joins between Undos, '+first+' first, initially unlabeled '+unlabeled, async()=>{
+          const {s,note} = await mixed()
+          tick()
+          if(style==='legacy') {
+            const [item]=await chickpeas(s)
+            await s.t.run(ctx=>ctx.db.patch(item._id, {notes:'Organic',mealShares:item.mealShares!.map(({labeledAt,...rest})=>rest)}))
+          } else if(style==='current') await note('Organic')
+          tick()
+          const mon = await takeOne(s,s.mon)
+          if(style==='no prior personal') {await note('Organic');tick()}
+          expect((await chickpeas(s))[0].notes).toBe('Organic')
+          await note(null)
+          tick()
+          const thu = await takeOne(s,s.thu)
+          expect(await chickpeas(s)).toHaveLength(0)
+          await (first==='mon'?mon:thu)()
+          const add=(quantity:number,label?:string)=>s.as.mutation(api.groceryLines.add,{groupSlug:SLUG,listId:s.list,lines:[
+            {title:'Kikkererwten',quantity,unit:'blik',topUp:true,
+              meals:[{mealId:s.wed,quantity,unit:'blik',...(label?{label}:{})}]},
+          ]})
+          await add(2,unlabeled?undefined:'Curry · Wed')
+          tick()
+          await (first==='mon'?thu:mon)()
+          await add(3,'Curry · Wed')
+          const [back]=await chickpeas(s)
+          expect(back.quantity).toBe(7)
+          expect(back.mealShares).toHaveLength(3)
+          expect(back.notes).toBe('Curry · Wed')
+        })
+      }
+    }
+
+    test('changing the amount by hand drops the cleared mark', async () => {
+      const { s, note } = await mixed()
+      await note(null)
+      expect((await chickpeas(s))[0].noteByHand).toBe(true)
+      await s.as.mutation(api.tasks.update, {
+        groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id, quantity: 10,
+      })
+      expect((await chickpeas(s))[0].noteByHand).toBeUndefined()
+    })
+
+    test('a note the person changed to other text keeps that text', async () => {
+      const { s, note } = await mixed()
+      await note('Organic')
+      const { mon, mt, thu, tt } = await takeBoth(s, () => note('No salt'))
+      await undo(s, mon, mt)
+      await undo(s, thu, tt)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 4, notes: 'No salt' }])
+    })
+  })
+
   test('two reductions stay together when the remaining tins move away', async () => {
     const s = await seed()
     await s.as.mutation(api.groceryLines.add, {

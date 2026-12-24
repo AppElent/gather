@@ -22,6 +22,7 @@ import {
   pendingItemId,
   planGroceryAddsWithShares,
   roundGroceryQuantity,
+  sameMeal,
 } from '@gather/core/groceries'
 import { ConvexError, type Infer, v } from 'convex/values'
 import { internal } from './_generated/api'
@@ -52,6 +53,7 @@ import {
   readGroceryLinesWithAi,
 } from './lib/groceryLinesAi'
 import { requireInGroup } from './lib/groupAccess'
+import { followMadeNote, noteEditedByHand } from './lib/mealGroceries'
 import { requireIdentity } from './lib/sharing'
 
 const aiReadLineValidator = v.object({
@@ -259,11 +261,15 @@ export const add = mutation({
         const taskId = inserted.get(plan.into) ?? (plan.into as Id<'tasks'>)
         const task = await ctx.db.get(taskId)
         if (!task) continue
+        const writesNote = !line.meals?.length && !!note && !task.notes
+        // Newer than what any pending Undo of taking groceries off gives it (APP-2034).
+        if (writesNote) await noteEditedByHand(ctx, group._id, taskId)
         await ctx.db.patch(taskId, {
           quantity: plan.to.quantity,
           unit: plan.to.unit,
           // The item and its note stay the person's when no meal asked.
-          ...(!line.meals?.length && note && !task.notes ? { notes: note } : {}),
+          // The person's own line: their note.
+          ...(writesNote ? { notes: note, noteByHand: true } : {}),
           // An amount no meal asked for: the item is partly the person's.
           ...(task.mealMade && !line.meals?.length ? { mealMade: undefined } : {}),
         })
@@ -276,7 +282,7 @@ export const add = mutation({
         groceryLineText(line.title, line.quantity, line.unit),
         recent,
       )
-      const meals = shares.get(pendingItemId(index)) as MealShare[] | undefined
+      const meals = labeledNow(shares.get(pendingItemId(index)) as MealShare[] | undefined)
       const notes = mealSharesNote(meals) ?? note
       const taskId = await ctx.db.insert('tasks', {
         listId: args.listId,
@@ -299,17 +305,24 @@ export const add = mutation({
     const before = new Map(items.map((item) => [item._id as string, item]))
     // Shares only: an item only covered lines name, never one a line would grow.
     const coveredBy = new Set(plans.flatMap((plan) => (plan.kind === 'covered' ? [plan.by] : [])))
-    for (const [id, meals] of shares) {
+    for (const [id, given] of shares) {
       const item = before.get(id)
       if (!item) continue
+      const meals = labeledNow(given as MealShare[], item.mealShares, item.noteByHandAt)
       if (args.sharesOnly && !coveredBy.has(id)) continue
       const task = await ctx.db.get(item._id)
       if (!task) continue
-      const ownNote = !item.notes || item.notes === mealSharesNote(item.mealShares)
+      // Text the person typed stays theirs, also reading as a label, and
+      // so does a note a line of theirs wrote just now (APP-2034).
+      const ownNote =
+        !task.notes || (task.notes === mealSharesNote(task.mealShares) && !task.noteByHand)
       const notes = ownNote ? mealSharesNote(meals) : undefined
+      const writesNote = !!notes && notes !== task.notes
+      // The meals' note, written now: no pending Undo brings an older one over it.
+      if (writesNote) await followMadeNote(ctx, group, task._id, notes, true)
       await ctx.db.patch(task._id, {
         mealShares: meals as MealShare[],
-        ...(notes && notes !== task.notes ? { notes } : {}),
+        ...(writesNote ? { notes, noteByHand: undefined } : {}),
       })
     }
     return { added, merged, covered }
@@ -317,6 +330,39 @@ export const add = mutation({
 })
 
 type MealShare = Infer<typeof groceryMealShareValidator>
+
+/**
+ * `meals` with their labels' history (APP-2034). A share of a meal `had` has
+ * no share of yet is added now, and so is any label it has: a note the person wrote
+ * or cleared before keeps it. A meal's share it had keeps its history, also
+ * when a new amount takes its place. A label a hand note at `handAt` took
+ * off stays off; a meal added after that note may still bring its first one.
+ */
+function labeledNow(meals: MealShare[], had?: readonly MealShare[], handAt?: number): MealShare[]
+function labeledNow(
+  meals: MealShare[] | undefined,
+  had?: readonly MealShare[],
+  handAt?: number,
+): MealShare[] | undefined
+function labeledNow(
+  meals: MealShare[] | undefined,
+  had: readonly MealShare[] = [],
+  handAt?: number,
+): MealShare[] | undefined {
+  const now = Date.now()
+  return meals?.map((share): MealShare => {
+    const { label, labeledAt: _, ...rest } = share
+    const before = had.find((each) => sameMeal(each, share))
+    // When it joined, labeled or not: an Undo can bring a hand note's time later.
+    const at = before ? before.labeledAt : now
+    const withAt = at !== undefined ? { labeledAt: at } : {}
+    if (!label) return { ...rest, ...withAt }
+    if (!before || before.label) return { ...rest, label, ...withAt }
+    // Unlabeled since before the person's note: the note took its label off.
+    const muted = handAt !== undefined && !(before.labeledAt !== undefined && before.labeledAt >= handAt)
+    return muted ? { ...rest, ...withAt } : { ...rest, label, labeledAt: now }
+  })
+}
 
 /** Shares on one line, at most a week of a Group's meals. */
 const LINE_MEALS_MAX = 21

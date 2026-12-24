@@ -59,7 +59,10 @@ import {
   leaveBoundary,
   leaveOf,
   leftGroceriesOf,
+  mayGetGroceriesBack,
+  noteEditedByHand,
   retireSwappedShares,
+  unlabeled,
 } from './lib/mealGroceries'
 import {
   completeSubtasks,
@@ -884,12 +887,37 @@ export async function changeTask(
       (quantity !== undefined && (quantity ?? undefined) !== task.quantity) ||
       (unit !== undefined && (unit ?? undefined) !== task.unit))
   const edited = task.mealShares !== undefined && changedByHand
+  // A grocery note written or cleared by hand is the person's: no meal
+  // label is written in it (APP-2034). Also on an item of a meal's that is
+  // off the grocery lists for now, or one an Undo may still add back to.
+  const noteChanged = notes !== undefined && (notes || undefined) !== (task.notes || undefined)
+  const groceryNote =
+    noteChanged &&
+    (onGroceryList ||
+      !!task.mealShares?.length ||
+      !!task.retiredShares?.length ||
+      (await mayGetGroceriesBack(ctx, group._id, taskId)))
+  const noteByHand = groceryNote && !changedByHand
+  // Newer than what any pending Undo of taking groceries off would give it.
+  if (groceryNote) await noteEditedByHand(ctx, group._id, taskId)
   // No Undo of a meal's prompt puts anything back on it either (APP-2025),
   // also when the prompt left only the person's own amount on it.
   if (changedByHand) await forgetGroceryUndos(ctx, group._id, taskId, task.listId)
   await ctx.db.patch(taskId, {
     ...(edited
       ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined, leftGroceries: undefined }
+      : {}),
+    ...(noteByHand
+      ? { noteByHand: true, noteByHandAt: Date.now() }
+      : changedByHand
+        ? { noteByHand: undefined, noteByHandAt: undefined }
+        : {}),
+    // The note takes the place of the labels of the meals on it now.
+    ...(noteByHand && task.mealShares?.some((share) => share.label)
+      ? { mealShares: unlabeled(task.mealShares) }
+      : {}),
+    ...(noteByHand && task.retiredShares?.some((share) => share.label)
+      ? { retiredShares: unlabeled(task.retiredShares) }
       : {}),
     ...(category !== undefined ? { category } : {}),
     ...(quantity !== undefined ? { quantity: quantity ?? undefined } : {}),
