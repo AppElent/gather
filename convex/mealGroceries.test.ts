@@ -3107,10 +3107,30 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
       await s.as.mutation(api.tasks.moveToList, { groupSlug: SLUG, taskId: item._id, listId })
     // Off a grocery list the amount sits in the title.
     expect((await rows(s.t, listId)).every(item => item.quantity === undefined)).toBe(true)
+    // Monday comes off and back while the tins are on the task list (recheck 14).
+    const mon2 = await undo(s, await remove(s, s.mon))
+    // A subtask of the spaghetti, and a task of the list's own that no meal asked for.
+    const { sauce, formula } = await s.t.run(async ctx => {
+      const createdBy = (await ctx.db.query('users').first())!._id
+      const [spaghetti] = (await ctx.db.query('tasks').withIndex('by_list', q => q.eq('listId', listId)).collect())
+        .filter(item => item.title.endsWith('Spaghetti'))
+      return {
+        sauce: await ctx.db.insert('tasks', {
+          listId, createdBy, title: 'Buy sauce', order: 10, done: false, parentTaskId: spaghetti._id,
+        }),
+        formula: await ctx.db.insert('tasks', { listId, createdBy, title: 'Formula 1', order: 11, done: false }),
+      }
+    })
+
     await s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId })
     const items = await rows(s.t, listId)
     expect(items.find(item => item.title === 'Kikkererwten')).toMatchObject({ quantity: 4, unit: 'blik' })
     expect(items.find(item => item.title === 'Spaghetti')).toMatchObject({ quantity: 300, unit: 'g' })
+    // Only what a meal asked for is read again; the list's own task keeps its title.
+    const own = items.find(item => item._id === formula)
+    expect([own?.title, own?.quantity]).toEqual(['Formula 1', undefined])
+    // A grocery list has no subtasks.
+    expect(items.find(item => item._id === sauce)?.parentTaskId).toBeUndefined()
 
     const dish = await dishOf(s, s.thu)
     const thu = await remove(s, s.thu)
@@ -3122,18 +3142,24 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     const taken = await takeAll(s, s.thu, dish)
     const [left] = (await rows(s.t, listId)).filter(item => item.title === 'Kikkererwten')
     expect(left.quantity).toBe(2)
-    expect(left.mealShares?.map(share => share.mealId)).toEqual([s.mon])
+    expect(left.mealShares?.map(share => share.mealId)).toEqual([mon2])
 
     const thu2 = await undo(s, thu, taken)
     const [back] = (await rows(s.t, listId)).filter(item => item.title === 'Kikkererwten')
     expect(back.quantity).toBe(4)
-    expect(back.mealShares?.map(share => share.mealId).sort()).toEqual([s.mon, thu2].sort())
+    expect(back.mealShares?.map(share => share.mealId).sort()).toEqual([mon2, thu2].sort())
+    expect(back.mealShares?.every(share => share.quantity === 2)).toBe(true)
 
-    // The only dinner on an item: its prompt offers the item itself.
+    // The only dinner on an item: its prompt offers the item itself, and
+    // taking it off leaves what was its subtask.
     const wedDish = await dishOf(s, s.wed)
     await remove(s, s.wed)
     const wedOffer = await s.as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: s.wed, dish: wedDish })
     expect(wedOffer.find(item => item.title === 'Spaghetti')?.change).toEqual({ kind: 'remove' })
+    await takeAll(s, s.wed, wedDish)
+    const after = await rows(s.t, listId)
+    expect(after.some(item => item.title === 'Spaghetti')).toBe(false)
+    expect(after.some(item => item._id === sauce)).toBe(true)
   })
 
   test('unchecking a hand-corrected put-back does not let another Undo overwrite it', async () => {

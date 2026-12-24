@@ -135,10 +135,12 @@ export const setGroceryList = mutation({
         await ctx.db.patch(list._id, { kind: 'groceries' })
     }
     await ctx.db.patch(group._id, { groceryListId: args.listId ?? undefined })
-    // Its items come onto a grocery list as an item moved onto one does: an
-    // amount in the title ("4 blik kikkererwten") is read out of it again,
-    // so a removed dinner can take its share off (APP-2035), and their
-    // meals' shares name them as they are now (APP-2025).
+    // Its items come onto a grocery list as an item moved onto one does:
+    // their meals' shares name them as they are now (APP-2025), and an item a
+    // meal asked for reads its amount back out of its title ("4 blik
+    // kikkererwten"), so a removed dinner can take its share off (APP-2035).
+    // A grocery list has no subtasks: a subtask becomes an item of its own,
+    // so taking its parent off leaves it.
     const now = joins && (await ctx.db.get(group._id))
     if (joins && now) {
       const items = await ctx.db
@@ -148,14 +150,16 @@ export const setGroceryList = mutation({
       const read = shareReads(ctx, now, true)
       const remapped: Pick<Doc<'tasks'>, 'mealShares'>[] = []
       for (const task of items) {
+        const shared = Boolean(task.mealShares?.length || task.retiredShares?.length)
         const fields =
-          task.quantity === undefined && task.unit === undefined
+          shared && task.quantity === undefined && task.unit === undefined
             ? groceryAddFields(task.title)
             : null
-        const parsed = fields && fields.title !== task.title ? fields : null
-        const shared = task.mealShares?.length || task.retiredShares?.length
+        const amount = fields && fields.title !== task.title ? fields : null
         const shares = shared ? await currentSharesOf(ctx, now, task, read) : null
-        if (parsed || shares) await ctx.db.patch(task._id, { ...(parsed ?? {}), ...(shares ?? {}) })
+        const detach = task.parentTaskId !== undefined ? { parentTaskId: undefined } : null
+        if (amount || shares || detach)
+          await ctx.db.patch(task._id, { ...amount, ...shares, ...detach })
         if (shared) remapped.push(shares ?? task)
       }
       await retireSwappedShares(ctx, now, remapped, read)
