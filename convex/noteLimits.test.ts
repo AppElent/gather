@@ -189,6 +189,15 @@ describe('reads of a Group full of the longest notes', () => {
       paginationOpts: { numItems: 100, cursor: null },
     })
     expect(newest.page[0].title).toBe(`Kaart ${NOTES - 1}`)
+    // Every note is pinned, so `pinnedOnly` meets the bound too.
+    const pinned = await me.query(api.notes.listPage, {
+      groupSlug,
+      pinnedOnly: true,
+      paginationOpts: { numItems: 100, cursor: null },
+    })
+    expect(pinned.page.length).toBeGreaterThan(0)
+    expect(pinned.page[0].title).toBe(`Kaart ${NOTES - 1}`)
+    expect(pinned.isDone).toBe(false)
   })
 
   test.each([
