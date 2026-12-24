@@ -546,6 +546,25 @@ function keepsMadeNote(task: Doc<'tasks'>, made: Made) {
   return (task.notes ?? '') === (made.notes ?? '') || (!!task.notes && task.notes === mealSharesNote(task.mealShares))
 }
 
+/**
+ * The person wrote or cleared item `taskId`'s note by hand (APP-2034): the
+ * note a put-back gave it counts as set now, so no Undo of taking groceries
+ * off from before brings an older note over it, also when the text they
+ * typed is the meals' own.
+ */
+export async function noteEditedByHand(
+  ctx: MutationCtx,
+  groupId: Id<'groups'>,
+  taskId: Id<'tasks'>,
+) {
+  const noteAt = Date.now()
+  for (const link of await ctx.db
+    .query('groceryRestores')
+    .withIndex('by_group_to', (q) => q.eq('groupId', groupId).eq('to', taskId))
+    .collect())
+    if (link.made) await ctx.db.patch(link._id, { made: { ...link.made, noteAt } })
+}
+
 /** Prunes Undos of taking groceries off a week old, a few at a time. */
 export async function pruneGroceryUndos(ctx: MutationCtx, group: Doc<'groups'>) {
   await pruneLinks(ctx, group, 'groceryUndos')

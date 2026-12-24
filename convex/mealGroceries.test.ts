@@ -2819,14 +2819,14 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
     }
   })
   describe('a note with mixed labeled and unlabeled shares (APP-2034)', () => {
-    /** Four tins for Monday and Thursday; only Monday's share has a label. */
-    const mixed = async () => {
+    /** Four tins for Monday and Thursday; only one share has a label, Monday's unless said. */
+    const mixed = async (labeled: 'mon' | 'thu' = 'mon') => {
       const s = await seed()
       await s.as.mutation(api.groceryLines.add, {
         groupSlug: SLUG, listId: s.list,
         lines: [{ title: 'Kikkererwten', quantity: 4, unit: 'blik', topUp: true,
-          meals: [{ mealId: s.mon, quantity: 2, unit: 'blik', label: 'Curry · Mon' },
-            { mealId: s.thu, quantity: 2, unit: 'blik' }] }],
+          meals: [{ mealId: s.mon, quantity: 2, unit: 'blik', ...(labeled === 'mon' ? { label: 'Curry · Mon' } : {}) },
+            { mealId: s.thu, quantity: 2, unit: 'blik', ...(labeled === 'thu' ? { label: 'Curry · Thu' } : {}) }] }],
       })
       const note = async (notes: string | null) => s.as.mutation(api.tasks.update, {
         groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id, notes,
@@ -2894,6 +2894,56 @@ describe('Undo of dinners that shared a grocery item, in any order (APP-2025)', 
       const [back] = await chickpeas(s)
       expect(back.quantity).toBe(4)
       expect(back.notes).toBeUndefined()
+    })
+
+    test('a note typed between Undos as Monday’s own label stays', async () => {
+      const { s, note } = await mixed()
+      await note('Organic')
+      const { mon, mt, thu, tt } = await takeBoth(s, () => note(null))
+      await undo(s, mon, mt)
+      expect((await chickpeas(s))[0].notes).toBe('Organic')
+      await note('Curry · Mon')
+      await undo(s, thu, tt)
+      expect(await chickpeas(s)).toMatchObject([{ quantity: 4, notes: 'Curry · Mon' }])
+    })
+
+    test('a note written and cleared between Undos stays empty', async () => {
+      const { s, note } = await mixed('thu')
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      await undo(s, mon, mt)
+      expect((await chickpeas(s))[0].notes).toBeUndefined()
+      await note('Organic')
+      await note(null)
+      await undo(s, thu, tt)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(4)
+      expect(back.notes).toBeUndefined()
+    })
+
+    test('a note written and cleared on the remaining tin stays empty', async () => {
+      const { s, note } = await mixed()
+      await s.as.mutation(api.groceryLines.add, {
+        groupSlug: SLUG, listId: s.list, lines: [{ title: 'Kikkererwten', quantity: 1, unit: 'blik' }],
+      })
+      const { mon, mt, thu, tt } = await takeBoth(s)
+      expect((await chickpeas(s))[0].quantity).toBe(1)
+      await note('Organic')
+      await note(null)
+      await undo(s, mon, mt)
+      await undo(s, thu, tt)
+      const [back] = await chickpeas(s)
+      expect(back.quantity).toBe(5)
+      expect(back.notes).toBeUndefined()
+    })
+
+    test('changing the amount by hand drops the cleared mark', async () => {
+      const { s, note } = await mixed()
+      await note(null)
+      expect((await chickpeas(s))[0].noteCleared).toBe(true)
+      await s.as.mutation(api.tasks.update, {
+        groupSlug: SLUG, taskId: (await chickpeas(s))[0]._id, quantity: 10,
+      })
+      expect((await chickpeas(s))[0].noteCleared).toBeUndefined()
     })
 
     test('a note the person changed to other text keeps that text', async () => {

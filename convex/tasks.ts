@@ -53,7 +53,12 @@ import {
   requireInGroup,
 } from './lib/groupAccess'
 import { createOnce, idempotencyKeyValidator } from './lib/idempotency'
-import { currentSharesOf, forgetGroceryUndos, retireSwappedShares } from './lib/mealGroceries'
+import {
+  currentSharesOf,
+  forgetGroceryUndos,
+  noteEditedByHand,
+  retireSwappedShares,
+} from './lib/mealGroceries'
 import {
   completeSubtasks,
   deleteSubtasks,
@@ -877,17 +882,18 @@ export async function changeTask(
       (quantity !== undefined && (quantity ?? undefined) !== task.quantity) ||
       (unit !== undefined && (unit ?? undefined) !== task.unit))
   const edited = task.mealShares !== undefined && changedByHand
-  // A note the meals' item had, cleared by hand, stays empty (APP-2034).
-  const noteCleared =
-    notes !== undefined && !notes && !!task.notes && !!task.mealShares?.length && !edited
+  // A grocery note cleared by hand stays empty: no meal label comes back
+  // in it (APP-2034).
+  const noteChanged = notes !== undefined && (notes || undefined) !== (task.notes || undefined)
+  const noteCleared = onGroceryList && noteChanged && !notes && !changedByHand
+  // Newer than what any pending Undo of taking groceries off would give it.
+  if (onGroceryList && noteChanged) await noteEditedByHand(ctx, group._id, taskId)
   // No Undo of a meal's prompt puts anything back on it either (APP-2025),
   // also when the prompt left only the person's own amount on it.
   if (changedByHand) await forgetGroceryUndos(ctx, group._id, taskId, task.listId)
   await ctx.db.patch(taskId, {
-    ...(edited
-      ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined, noteCleared: undefined }
-      : {}),
-    ...(noteCleared ? { noteCleared: true } : notes ? { noteCleared: undefined } : {}),
+    ...(edited ? { mealShares: undefined, retiredShares: undefined, mealMade: undefined } : {}),
+    ...(noteCleared ? { noteCleared: true } : notes || changedByHand ? { noteCleared: undefined } : {}),
     ...(category !== undefined ? { category } : {}),
     ...(quantity !== undefined ? { quantity: quantity ?? undefined } : {}),
     ...(unit !== undefined ? { unit: unit ?? undefined } : {}),
