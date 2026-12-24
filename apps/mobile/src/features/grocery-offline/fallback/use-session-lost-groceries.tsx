@@ -3,10 +3,12 @@
  * connection took the Convex session with it while the app ran (a token it
  * could not refresh), so the session gate closes over the grocery screens.
  * The lists kept on the phone stand in for the gate's wait, writing to the
- * same outbox; `undefined` when there is nothing to show.
+ * same outbox; `undefined` when there is nothing to show. Read again when
+ * the gate shows it: the grocery screens could still queue changes between
+ * the connection going and the session going with it.
  */
 import { useAuth } from '@clerk/expo'
-import type { ReactNode } from 'react'
+import { type ReactNode, useLayoutEffect } from 'react'
 
 import { useAvailability } from '../../../availability/AvailabilityProvider'
 import { GroupPending } from '../../../components/GroupPending'
@@ -22,7 +24,14 @@ export function useSessionLostGroceries(): ReactNode | undefined {
   if (!lost || (groceries.copy?.lists.length ?? 0) === 0) return undefined
   return (
     <OfflineCopyBoundary fallback={<GroupPending />}>
+      <ReadOnShow reload={groceries.reload} />
       <OfflineGroceries offline={groceries} onRetry={retry} retrying={retrying} />
     </OfflineCopyBoundary>
   )
+}
+
+/** Mounted only once the session gate draws the fallback. */
+function ReadOnShow({ reload }: { reload: () => void }) {
+  useLayoutEffect(() => reload(), [reload])
+  return null
 }

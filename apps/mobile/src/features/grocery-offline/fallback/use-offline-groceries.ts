@@ -11,7 +11,9 @@
  *
  * `sessionLost` opens it too while the app runs: Convex lost the account's
  * session with the connection (a token it could not refresh), so the session
- * gate closed over the grocery screens mid-trip.
+ * gate closed over the grocery screens mid-trip. The running app may still
+ * queue changes after `sessionLost` turns true and before the gate closes,
+ * so the fallback calls `reload` when it is actually shown.
  */
 import { todayIn } from '@gather/core/civil-date'
 import { useCallback, useMemo, useState } from 'react'
@@ -28,10 +30,14 @@ export type OfflineGroceries = {
   retrying: boolean
   /** Queues a change; false when the phone could not keep it. */
   enqueue: (change: NewChange) => boolean
+  /** Reads the copy and the outbox again, from the store. */
+  reload: () => void
 }
 
 type Shown = {
   account: string | null | undefined
+  /** The store read this state came from. */
+  read: object | undefined
   copy: GroceryCopy | undefined
   changes: readonly OutboxChange[]
 }
@@ -44,18 +50,26 @@ export function useOfflineGroceries(
   sessionLost = false,
 ): OfflineGroceries {
   const unavailable = mode === 'unavailable' || sessionLost
+  const [reads, setReads] = useState(0)
+  const reload = useCallback(() => setReads((count) => count + 1), [])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `reads` asks for a fresh read
   const read = useMemo(
     () =>
       unavailable && account
         ? { copy: readCopy(account), changes: readOutbox(account) }
         : undefined,
-    [unavailable, account],
+    [unavailable, account, reads],
   )
-  const [shown, setShown] = useState<Shown>({ account, copy: undefined, changes: NONE })
-  if (read && (shown.account !== account || shown.copy !== read.copy))
-    setShown({ account, copy: read.copy, changes: read.changes })
+  const [shown, setShown] = useState<Shown>({
+    account,
+    read: undefined,
+    copy: undefined,
+    changes: NONE,
+  })
+  if (read && (shown.account !== account || shown.read !== read))
+    setShown({ account, read, copy: read.copy, changes: read.changes })
   if (!unavailable && mode !== 'splash' && shown.copy)
-    setShown({ account, copy: undefined, changes: NONE })
+    setShown({ account, read: undefined, copy: undefined, changes: NONE })
 
   const enqueue = useCallback(
     (change: NewChange) => {
@@ -81,8 +95,14 @@ export function useOfflineGroceries(
 
   const held = shown.account === account ? shown : undefined
   if (unavailable)
-    return { copy: held?.copy, changes: held?.changes ?? NONE, retrying: false, enqueue }
+    return {
+      copy: held?.copy,
+      changes: held?.changes ?? NONE,
+      retrying: false,
+      enqueue,
+      reload,
+    }
   if (mode === 'splash' && held?.copy)
-    return { copy: held.copy, changes: held.changes, retrying: true, enqueue }
-  return { copy: undefined, changes: NONE, retrying: false, enqueue }
+    return { copy: held.copy, changes: held.changes, retrying: true, enqueue, reload }
+  return { copy: undefined, changes: NONE, retrying: false, enqueue, reload }
 }
