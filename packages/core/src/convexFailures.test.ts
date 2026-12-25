@@ -6,13 +6,13 @@ import {
   errorClass,
   reportConvexCallFailures,
   withholdConvexCallFailure,
-  withholdMessage,
 } from './convexFailures'
 
 const SERVER = '[CONVEX A(recipeNutrition:estimateNutrition)] [Request ID: 7f] Server Error'
 
 describe('errorClass', () => {
   it.each([
+    ['Uncaught RangeError: 42 jane', 'RangeError'],
     ['Uncaught TypeError: x of undefined', 'TypeError'],
     [`${SERVER}\nUncaught TypeError: jane@example.nl`, 'TypeError'],
     [`${SERVER}\nArgumentValidationError: Value: "Bel de tandarts"`, 'ArgumentValidationError'],
@@ -23,12 +23,6 @@ describe('errorClass', () => {
     ['', 'Error'],
   ])('reads %j as %s', (text, expected) => {
     expect(errorClass(text)).toBe(expected)
-  })
-
-  it('withholds the message', () => {
-    expect(withholdMessage('Uncaught RangeError: 42 jane')).toBe(
-      'RangeError (message withheld)',
-    )
   })
 })
 

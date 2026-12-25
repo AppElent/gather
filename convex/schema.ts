@@ -1821,16 +1821,6 @@ export default defineSchema({
     ),
   }).index('by_label', ['label']),
 
-  // convex/jobFailures.ts (APP-1032): how far `report` has read
-  // `_scheduled_functions`, one row.
-  jobFailureCursor: defineTable({
-    scannedThrough: v.number(),
-    // The first run's time: an older failure is not sent.
-    reportFailedAfter: v.number(),
-  }),
-  // Scheduled jobs that had not succeeded when `report` read them; each stays
-  // until it succeeds or its failure reaches Sentry.
-  jobFailureWatch: defineTable({ jobId: v.id('_scheduled_functions') }),
   // convex/photoAddressKeys.ts (APP-1039): the keys recipe photo addresses
   // are signed with, newest two kept. Nobody's; never exported.
   photoAddressKeys: defineTable({ secret: v.string() }),
