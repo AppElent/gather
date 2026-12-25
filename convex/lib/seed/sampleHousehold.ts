@@ -565,6 +565,13 @@ export interface SampleTask {
   /** The aisle of an item on the grocery list (APP-353), as recognition sets it. */
   aisle?: GroceryAisle
   author: SampleAuthor
+  /** Every week, counted from its due day (APP-303). */
+  weekly?: true
+  /**
+   * The Members who take turns at it (APP-1089), in turn order; the first
+   * has the turn now.
+   */
+  turns?: readonly SampleAuthor[]
 }
 
 export interface SampleTaskList {
@@ -625,6 +632,22 @@ export const SAMPLE_TASK_LISTS: SampleTaskList[] = [
     name: 'House',
     kind: 'chores',
     tasks: [
+      {
+        title: 'Take the bins out',
+        done: false,
+        dueInDays: 1,
+        weekly: true,
+        turns: ['nora', 'sam', 'owner'],
+        author: 'owner',
+      },
+      {
+        title: 'Clean the bathroom',
+        done: false,
+        dueInDays: -1,
+        weekly: true,
+        turns: ['owner', 'nora'],
+        author: 'nora',
+      },
       {
         title: 'Bleed the radiators',
         done: false,

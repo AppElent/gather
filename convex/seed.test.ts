@@ -471,6 +471,16 @@ const SAMPLE_CONTENT: Record<ModuleId, SampleContent> = {
   'shared-costs': inGroup('expensePots'),
   'savings-goals': inGroup('savingsGoals'),
   tasks: inGroup('taskLists'),
+  // Chores (APP-1089): a chores list with a chore that takes turns.
+  chores: async (ctx, sample) => {
+    const lists = (await inGroup('taskLists')(ctx, sample)) as Doc<'taskLists'>[]
+    const chores = new Set(
+      lists.filter((list) => list.kind === 'chores').map((list) => list._id),
+    )
+    return (await ctx.db.query('tasks').collect()).filter(
+      (task) => chores.has(task.listId) && (task.rotation?.length ?? 0) > 1,
+    )
+  },
   'baby-log': inGroup('babies'),
   calendar: inGroup('calendars'),
   notes: inGroup('notes'),

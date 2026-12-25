@@ -153,6 +153,11 @@ export interface Task {
   /** Set while the assignee has not opened a task someone else gave them. */
   assignmentNotice?: { by: string; at: number }
   /**
+   * The Members who take turns at a repeating chore (APP-1089), in turn
+   * order; absent when it does not rotate, and from a server before turns.
+   */
+  rotation?: readonly string[]
+  /**
    * The reminder somebody chose (APP-305): a wall clock in the zone it was
    * set in, and the Member it goes to. Only Gather's own lists have one.
    */
@@ -247,6 +252,7 @@ export interface TaskRow {
   everChecked?: boolean
   assigneeId?: string
   assignmentNotice?: { by: string; at: number }
+  rotation?: readonly string[]
   reminder?: TaskReminder
   sectionId?: string
   order: number
@@ -278,6 +284,7 @@ export function taskFromRow(row: TaskRow): Task {
     everChecked: row.everChecked,
     assigneeId: row.assigneeId,
     assignmentNotice: row.assignmentNotice,
+    ...(row.rotation?.length ? { rotation: row.rotation } : {}),
     reminder: row.reminder,
     sectionId: row.sectionId,
     order: row.order,

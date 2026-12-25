@@ -54,6 +54,7 @@ export const en = {
    */
   baby: coreEn.baby,
   calendar: coreEn.calendar,
+  chores: coreEn.chores,
 
   /**
    * Recipes, for the same reason and on the same terms as the Baby log above.

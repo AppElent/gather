@@ -119,6 +119,7 @@ export const MODULE_ICONS = {
   NotebookPen: glyph(NotebookPen, 'square.and.pencil'),
   Repeat: glyph(Repeat, 'repeat'),
   ShoppingCart: glyph(ShoppingCart, 'cart'),
+  Sparkles: glyph(Sparkles, 'sparkles'),
   Target: glyph(Target, 'target'),
   Users: glyph(Users, 'person.2.fill'),
   Wine: glyph(Wine, 'wineglass'),

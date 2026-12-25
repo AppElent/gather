@@ -261,6 +261,8 @@ export function readEnergyRefusal(error: unknown): EnergyRefusalCode | null {
  *   its parent.
  * - `not-due-time` (APP-1259): a due time that is not `HH:MM`.
  * - `due-time-without-date` (APP-1259): a due time on a task with no due date.
+ * - `not-chores-list` (APP-1089): turns between Members are for chores lists.
+ * - `turns-need-repeat` (APP-1089): turns are for a chore that repeats.
  */
 export const TASK_REFUSAL_CODES = [
   'assignee-not-member',
@@ -276,6 +278,8 @@ export const TASK_REFUSAL_CODES = [
   'subtask-grocery',
   'not-due-time',
   'due-time-without-date',
+  'not-chores-list',
+  'turns-need-repeat',
 ] as const
 export type TaskRefusalCode = (typeof TASK_REFUSAL_CODES)[number]
 

@@ -20,6 +20,7 @@ export type ModuleIconName =
   | 'Package'
   | 'Repeat'
   | 'ShoppingCart'
+  | 'Sparkles'
   | 'Target'
   | 'Users'
   | 'Wine'
@@ -95,6 +96,19 @@ export const MODULES = [
     icon: 'ListChecks',
     group: 'home',
     status: 'live',
+    mobileStatus: 'live',
+  },
+  /**
+   * Household chores (APP-1089): task lists of kind `chores` with turns
+   * between Members, the way Groceries is lists of kind `groceries`. The
+   * phone leads (ADR-0042); on the web chores lists stay in Tasks, which
+   * shows whose turn it is as the assignee.
+   */
+  {
+    id: 'chores',
+    icon: 'Sparkles',
+    group: 'home',
+    status: 'absent',
     mobileStatus: 'live',
   },
   {

@@ -25,6 +25,7 @@ import { ConvexError } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { reopenSubtasks, shiftSubtaskDates } from './subtasks'
+import { notifyAssignee, turnChange } from './taskAssignee'
 import { shiftedReminder, syncSend } from './taskReminders'
 
 /**
@@ -126,6 +127,9 @@ export async function completeOccurrence(
   await moveReminder(ctx, task, groupId, dueDate)
   const reopened = await reopenSubtasks(ctx, task._id, groupId)
   await shiftSubtaskDates(ctx, task._id, groupId, movedDays(task.dueDate, dueDate))
+  // A rotating chore passes to whoever is next (APP-1089).
+  const turn = await turnChange(ctx, { task, groupId, completedBy: userId })
+  if (turn) await ctx.db.patch(task._id, turn)
   const completionId = await ctx.db.insert('taskCompletions', {
     groupId,
     taskId: task._id,
@@ -135,7 +139,22 @@ export async function completeOccurrence(
     previousDueDate: task.dueDate,
     nextDueDate: dueDate,
     ...(reopened.length ? { reopenedSubtaskIds: reopened } : {}),
+    ...(turn?.assigneeId
+      ? {
+          turn: {
+            from: task.assigneeId ?? null,
+            ...(task.assignmentNotice
+              ? { fromNotice: task.assignmentNotice }
+              : {}),
+            to: turn.assigneeId,
+            ...(task.handAssignments
+              ? { handAssignments: task.handAssignments }
+              : {}),
+          },
+        }
+      : {}),
   })
+  await notifyAssignee(ctx, groupId, task._id, turn)
   return { completionId, dueDate }
 }
 

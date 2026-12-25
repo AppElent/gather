@@ -9,6 +9,7 @@
  * when it sends and does nothing for a person with no phone registered.
  * Assigning yourself, or clearing, tells nobody.
  */
+import { isChoresList, nextTurn } from '@gather/core/chores'
 import { taskRefusal } from '@gather/core/refusals'
 import { ConvexError } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
@@ -16,19 +17,78 @@ import type { MutationCtx, QueryCtx } from '../_generated/server'
 import { getMembership } from './groupAccess'
 import { notify } from './notifications'
 
+/** Is this person a current, live Member of the Group? */
+export async function isAssignableMember(
+  ctx: QueryCtx,
+  groupId: Id<'groups'>,
+  userId: Id<'users'>,
+): Promise<boolean> {
+  const [user, membership] = await Promise.all([
+    ctx.db.get(userId),
+    getMembership(ctx, groupId, userId),
+  ])
+  return Boolean(user && !user.deletedAt && membership)
+}
+
 /** Refuse anyone who is not a current, live Member of the Group. */
 export async function requireAssignableMember(
   ctx: QueryCtx,
   groupId: Id<'groups'>,
   userId: Id<'users'>,
 ): Promise<void> {
-  const [user, membership] = await Promise.all([
-    ctx.db.get(userId),
-    getMembership(ctx, groupId, userId),
-  ])
-  if (!user || user.deletedAt || !membership) {
+  if (!(await isAssignableMember(ctx, groupId, userId))) {
     throw new ConvexError(taskRefusal('assignee-not-member'))
   }
+}
+
+/**
+ * Who takes the next turn at a rotating chore (APP-1089) once `completedBy`
+ * completed an occurrence, and what that writes; null when the chore does
+ * not rotate, or the turn stays where it is. The new assignee gets the
+ * ordinary notice and push unless they completed it themselves.
+ */
+export async function turnChange(
+  ctx: QueryCtx,
+  {
+    task,
+    groupId,
+    completedBy,
+  }: {
+    task: Doc<'tasks'>
+    groupId: Id<'groups'>
+    completedBy: Id<'users'>
+  },
+): Promise<AssigneeFields | null> {
+  if (!task.rotation?.length) return null
+  // Turns are a chores list's: a chore moved elsewhere keeps its assignee.
+  const list = await ctx.db.get(task.listId)
+  if (!list || !isChoresList(list)) return null
+  const members = new Set<Id<'users'>>()
+  for (const id of new Set(task.rotation))
+    if (await isAssignableMember(ctx, groupId, id)) members.add(id)
+  const next = nextTurn(
+    task.rotation,
+    { completedBy, assigneeId: task.assigneeId },
+    (id) => members.has(id),
+  )
+  if (next === undefined || next === task.assigneeId) return null
+  return {
+    assigneeId: next,
+    assignmentNotice:
+      next === completedBy ? undefined : { by: completedBy, at: Date.now() },
+  }
+}
+
+/**
+ * A chore given to someone by hand (APP-1089): counted, so no undo of a
+ * completion from before it takes the turn back, however many in a row.
+ */
+export async function forgetTurn(ctx: MutationCtx, taskId: Id<'tasks'>) {
+  const task = await ctx.db.get(taskId)
+  if (task)
+    await ctx.db.patch(taskId, {
+      handAssignments: (task.handAssignments ?? 0) + 1,
+    })
 }
 
 /** The task fields a change of assignee writes. */

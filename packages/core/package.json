@@ -16,6 +16,7 @@
     "./calendar-overlay": "./src/calendarOverlay.ts",
     "./calendar-sources": "./src/calendarSources.ts",
     "./calendar-subscriptions": "./src/calendarSubscriptions.ts",
+    "./chores": "./src/chores.ts",
     "./civil-date": "./src/civilDate.ts",
     "./convex-failures": "./src/convexFailures.ts",
     "./daily-pushes": "./src/dailyPushes.ts",

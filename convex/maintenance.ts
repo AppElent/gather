@@ -435,8 +435,9 @@ const USER_REFERENCES: {
     assigneeId: 'repoint',
     assignmentNotice: 'repoint',
     reminder: 'repoint',
+    rotation: 'repoint',
   },
-  taskCompletions: { completedBy: 'repoint' },
+  taskCompletions: { completedBy: 'repoint', turn: 'repoint' },
   groceryCategoryOverrides: { updatedBy: 'repoint' },
   groceryRetailerProducts: { updatedBy: 'repoint' },
   notes: { createdBy: 'repoint', updatedBy: 'repoint', deletedBy: 'repoint' },
@@ -587,6 +588,10 @@ const FOLD_DUPLICATES: {
             : undefined,
         addCents,
       ),
+  },
+  // Two merged accounts taking turns at one chore take one turn (APP-1089).
+  tasks: {
+    rotation: (rotation) => rotation && [...new Set(rotation)],
   },
 }
 

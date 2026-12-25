@@ -321,10 +321,15 @@ export function TaskLists() {
                   pathname: '/all/groceries',
                   params: { listId: list.id },
                 })
-              : router.push({
-                  pathname: '/all/tasks/[listId]',
-                  params: { listId: list.id },
-                })
+              : list.kind === 'chores' && moduleShown('chores')
+                ? router.push({
+                    pathname: '/all/chores',
+                    params: { listId: list.id },
+                  })
+                : router.push({
+                    pathname: '/all/tasks/[listId]',
+                    params: { listId: list.id },
+                  })
           }
         />
       ) : null}
