@@ -220,6 +220,34 @@ test('once its add is answered, the check is sent for the item it became (APP-21
   ])
 })
 
+test('an older server that names no item keeps the check, and sends it as it was (APP-2178)', async () => {
+  const h = harness()
+  await settle()
+  const row = queueAddAndCheck(h)
+  // The check's answer is held, so the queue can be read while it is out.
+  let answerCheck = (_answer: unknown) => {}
+  const checkAnswered = new Promise((resolve) => {
+    answerCheck = resolve
+  })
+  state.answers = [{ ok: true }, checkAnswered]
+  connect(h, true)
+  await until(() => state.sent.length === 2)
+  expect(state.sent).toEqual([
+    { changeId: 'k1', change: { kind: 'add', listId: 'l1', text: 'brood' } },
+    { changeId: 'k2', change: { kind: 'check', taskId: row } },
+  ])
+  // The add is gone; its check is still kept on the phone, unchanged.
+  expect(readOutbox('user_a').map((each) => [each.id, each.change])).toEqual([
+    ['k2', { kind: 'check', taskId: row }],
+  ])
+  expect(h.seen.current.offline.settled.has(row)).toBe(false)
+
+  await act(async () => answerCheck({ ok: true }))
+  await until(() => h.seen.current.offline.changes.length === 0)
+  expect(readOutbox('user_a')).toEqual([])
+  expect(h.seen.current.offline.dropped).toEqual([])
+})
+
 test('a refused add takes its check with it, and only the add is reported', async () => {
   const h = harness()
   await settle()
