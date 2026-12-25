@@ -145,39 +145,6 @@ async function destroyNote(ctx: MutationCtx, note: Doc<'notes'>) {
 const DELETED_PAGE = 200
 
 /**
- * @deprecated Reads every note, up to `READ_BYTES` of the newest (APP-805). Kept
- * because installed phone builds from before APP-700 call it; nothing in this
- * repository does. Retire it once no supported build predates `listPage`.
- */
-export const list = query({
-  args: { groupSlug: v.string() },
-  handler: async (ctx, args) => {
-    const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
-    const notes = await takeNotes(newestNotes(ctx, group._id), {
-      live: true,
-      bytes: READ_BYTES,
-    })
-    // A note shows who last touched it, by name — never the id.
-    const names = new Map<Id<'users'>, string | null>()
-    const nameOf = async (id: Id<'users'>) => {
-      if (!names.has(id)) names.set(id, (await ctx.db.get(id))?.name ?? null)
-      return names.get(id) ?? null
-    }
-    return await Promise.all(
-      // `searchText` repeats title and body; those phones never read it.
-      notes.map(async ({ searchText: _, ...note }) => {
-        const editor = note.updatedBy ?? note.createdBy
-        return {
-          ...note,
-          updatedByName: await nameOf(editor),
-          updatedByMe: editor === user._id,
-        }
-      }),
-    )
-  },
-})
-
-/**
  * One page of a Group's notes, most recently changed first. `unpinnedOnly`
  * leaves out the pinned notes, so a page is full without them; `pinnedOnly`
  * answers those alone, read through their own index (APP-761). A page also
@@ -220,27 +187,6 @@ export const listPage = query({
       ...result,
       page: await Promise.all(result.page.map(withEditors(ctx, user._id))),
     }
-  },
-})
-
-/**
- * A Group's pinned notes, most recently changed first, up to `READ_BYTES` of
- * them (APP-805). It reads only the pinned notes (APP-761), so an old pinned
- * note is answered however many notes were changed since.
- *
- * @deprecated Installed phone builds from before APP-805 call it; nothing in
- * this repository does, because `listPage`'s `pinnedOnly` pages past the
- * bound. Retire it once no supported build predates `pinnedOnly`.
- */
-export const listPinned = query({
-  args: { groupSlug: v.string() },
-  returns: v.array(noteOutput),
-  handler: async (ctx, args) => {
-    const { group, user } = await requireGroupBySlug(ctx, args.groupSlug)
-    const notes = await takeNotes(pinnedNotes(ctx, group._id), {
-      bytes: READ_BYTES,
-    })
-    return await Promise.all(notes.map(withEditors(ctx, user._id)))
   },
 })
 

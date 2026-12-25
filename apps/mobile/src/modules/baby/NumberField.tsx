@@ -40,7 +40,7 @@ export function NumberField({
 }: NumberFieldProps) {
   const tokens = useTokens('home')
   const tint = tokens.tintOf('home')
-  const { inputAccessoryViewID, accessory } = useKeyboardDoneBar({
+  const { accessory, onFocus, onBlur } = useKeyboardDoneBar({
     keyboardType: 'decimal-pad',
   })
 
@@ -102,7 +102,8 @@ export function NumberField({
           value={value}
           onChangeText={onChange}
           keyboardType="decimal-pad"
-          inputAccessoryViewID={inputAccessoryViewID}
+          onFocus={onFocus}
+          onBlur={onBlur}
           selectTextOnFocus
           accessibilityLabel={label}
           placeholder={field.fallback || '—'}

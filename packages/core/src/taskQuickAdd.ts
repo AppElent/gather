@@ -528,21 +528,7 @@ const MATCHERS: Matcher[] = [
   },
 ]
 
-/** A name as it is compared: folded, its spaces made single. */
-const nameKey = (value: string) => fold(value).split(/\s+/).join(' ')
-
-/** What may stand inside a typed name: letters with their accents, digits. */
-const NAME_CHAR = /[\p{L}\p{M}\p{N}]/u
-/** What may join its words: `van Dijk`, `O'Neil`, `Jean-Luc`, `Jr.`. */
-const NAME_JOIN = /[\s'’.-]/u
-
-/**
- * `@Name`, `@First Last` or a longer name: the longest typed run that is a
- * Member's whole name as it is stored, so `@Sam van Dijk` is never `Sam`
- * (APP-875). When that longest run is more than one Member's name, it is
- * nobody's: no shorter name is taken in its place. With no whole name, one
- * word that is a single Member's first name.
- */
+/** `@Name` or `@First Last`: the longest that is a Member. */
 const memberMatches = (
   text: string,
   members: readonly QuickAddMember[],
@@ -550,54 +536,30 @@ const memberMatches = (
   if (members.length === 0) return []
   const named = members
     .filter((m) => m.name.trim())
-    .map((m) => ({ ...m, full: nameKey(m.name), first: nameKey(m.name).split(' ')[0] }))
-  const byFull = new Map<string, (typeof named)[number][]>()
-  for (const n of named) byFull.set(n.full, [...(byFull.get(n.full) ?? []), n])
-  // No typed name runs past the most words any Member's name has.
-  const most = Math.max(...named.map((n) => n.full.split(' ').length), 1)
+    .map((m) => ({
+      ...m,
+      full: fold(m.name),
+      first: fold(m.name).split(/\s+/)[0],
+    }))
   const found: { start: number; end: number; value: Value }[] = []
-  const at = /(?<![\p{L}\p{N}_@])@(?=[\p{L}\p{N}])/gu
+  const at = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}][\p{L}\p{N}'’-]*)(?:\s+([\p{L}\p{N}][\p{L}\p{N}'’-]*))?/gu
   for (const m of text.matchAll(at)) {
     const start = m.index
-    const from = start + 1
-    // Every place a typed name could end: after a word, or after a stop
-    // (`Jr.`), never inside `Jean-Luc` or `O'Neil`. Read by code point, so
-    // a letter outside the basic plane is one letter.
-    const ends: number[] = []
-    let words = 0
-    let inWord = false
-    let i = from
-    while (i < text.length) {
-      const char = String.fromCodePoint(text.codePointAt(i) ?? 0)
-      if (NAME_CHAR.test(char)) {
-        if (!inWord && ++words > most) break
-        inWord = true
-      } else if (NAME_JOIN.test(char)) {
-        if (inWord && !/['’-]/u.test(char)) ends.push(i)
-        if (char === '.' && i > from) ends.push(i + 1)
-        inWord = /['’-]/u.test(char) && inWord
-      } else break
-      i += char.length
-    }
-    if (inWord) ends.push(i)
+    const one = fold(m[1])
+    const two = m[2] === undefined ? null : `${one} ${fold(m[2])}`
+    const byFull = two ? named.filter((n) => n.full === two) : []
     let hit: (typeof named)[number] | undefined
-    let end = ends[0]
-    let whole = false
-    for (let k = ends.length - 1; k >= 0 && !whole; k--) {
-      const same = byFull.get(nameKey(text.slice(from, ends[k])))
-      if (same) {
-        whole = true
-        if (same.length === 1) {
-          hit = same[0]
-          end = ends[k]
-        }
-      }
+    let end = start + 1 + m[1].length
+    if (byFull.length === 1) {
+      hit = byFull[0]
+      end = start + m[0].length
+    } else {
+      const exact = named.filter((n) => n.full === one)
+      const first = named.filter((n) => n.first === one)
+      hit =
+        exact.length === 1 ? exact[0] : first.length === 1 ? first[0] : undefined
     }
-    if (!whole && end !== undefined) {
-      const first = named.filter((n) => n.first === nameKey(text.slice(from, end)))
-      if (first.length === 1) hit = first[0]
-    }
-    if (hit && end !== undefined) {
+    if (hit) {
       found.push({
         start,
         end,

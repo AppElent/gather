@@ -1,7 +1,7 @@
 ---
 type: contract
-description: Read when changing what completing a task with subtasks does, when the apps ask "Complete all" or "Only this", how a linked Todoist task is deleted, or who it is given to.
-version: 1.2.0
+description: Read when changing what completing a task with subtasks does, when the apps ask "Complete all" or "Only this", how turns at a chore pass on, or how a linked Todoist task is deleted or assigned.
+version: 1.3.0
 status: current
 ---
 
@@ -31,6 +31,38 @@ repeating case below.
   the primary button on the web and the default alert button on the phone; red
   (`buttonClass.secondaryDanger`) is for destructive actions, and the tasks
   design gives `danger` only to Delete task.
+
+## Turns at a chore
+
+A repeating task on a chores list can have **Turns** (APP-1089): the Members
+who take turns at it, in order, in `tasks.rotation`.
+
+- **Completing an occurrence passes the turn.** `completeOccurrence` in
+  `convex/lib/taskRepeat.ts` is the one path every client and the MCP server
+  complete through, so the turn passes the same way everywhere. The next turn is
+  the Member after whoever completed it (so doing someone else's turn counts);
+  if the completer is not taking turns, the Member after the assignee. Members
+  who left the Group are skipped (`nextTurn` in `packages/core/src/chores.ts`).
+- **The new assignee is told**, as any assignment, unless they completed it
+  themselves.
+- **Undo gives the turn back**, from `taskCompletions.turn`; a previous
+  assignee who left is not restored.
+- **The new assignee is the only one told.** An update that completes a chore
+  and gives it to someone in one write tells only whoever has it afterwards.
+- **Undo gives the turn back only while nobody changed it by hand.** Any
+  assignment by hand since the completion leaves the assignee as it is, even
+  one back to the same Member, and for every undo after it: the task counts
+  hand assignments (`handAssignments`) and a completion keeps the count it saw.
+- **A retried completion hands nothing on.** An update whose `occurrence` has
+  already moved on is a retry: its done, due date, repeat and assignee are
+  dropped before anything is applied (`withoutStaleCompletion`), also when the
+  repeat was stopped in between. Its other fields still apply.
+- **Turns are a repeating chore's on a chores list.** Setting Turns
+  (`tasks.setRotation`) is refused outside a chores list (`not-chores-list`),
+  on a chore that does not repeat (`turns-need-repeat`) and on a subtask;
+  stopping them works anywhere. Moving a chore off a chores list or dropping
+  its repeat ends its turns; the assignee stays. A chore with nobody on it, or
+  with an assignee who is not taking turns, goes to the first of them.
 
 ## Deleting a linked Todoist task
 
@@ -83,6 +115,10 @@ whose Todoist address matches theirs, or the account that connected it.
   ask", and the linked-task cases.
 - `convex/subtasks.test.ts` ("a repeating parent"): each completion reopens the
   subtasks for the next occurrence, and undo restores them.
+- `convex/choreTurns.test.ts`: completing passes the turn after the completer,
+  skips a Member who left, tells only the final assignee, and undo restores it
+  unless reassigned by hand since; a move off the list or a dropped repeat ends
+  turns.
 - `convex/linkedTasks.test.ts` ("a delete (APP-753)"): an older connection is
   refused with `reconnect-to-delete` and still writes; a granted one deletes in
   Todoist; a connected app is refused.

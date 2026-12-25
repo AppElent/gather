@@ -49,11 +49,7 @@ export function noteSearchText({ title, body }: NoteText): string {
  */
 export async function takeNotes(
   notes: AsyncIterable<Doc<'notes'>>,
-  {
-    count = Number.POSITIVE_INFINITY,
-    bytes,
-    live = false,
-  }: { count?: number; bytes: number; live?: boolean },
+  { count, bytes, live = false }: { count: number; bytes: number; live?: boolean },
 ): Promise<Doc<'notes'>[]> {
   const taken: Doc<'notes'>[] = []
   let read = 0

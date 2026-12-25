@@ -39,7 +39,8 @@ report() {
   } >> "$GITHUB_STEP_SUMMARY"
 }
 # The counts migrations:report adds under the table, which a batch cannot
-# write here. Only counts the series is done with, so a failure warns and
+# write here. Also printed to the job log, which the API serves and the step
+# summary is not (APP-976). Only counts the series is done with, so a failure warns and
 # leaves the deploy to go on.
 counts() {
   local file="$RUNNER_TEMP/migration-counts.json"
@@ -56,7 +57,7 @@ counts() {
       echo "| Migration | Count | Value |"
       echo "| --- | --- | --- |"
       jq -r '.[] | "| \(.migration) | \(.count) | \(.value) |"' "$file"
-    } >> "$GITHUB_STEP_SUMMARY"
+    } | tee -a "$GITHUB_STEP_SUMMARY"
   fi
 }
 # Each failed or canceled migration, as "name state", whose

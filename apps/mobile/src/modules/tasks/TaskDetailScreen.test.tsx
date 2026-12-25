@@ -89,7 +89,11 @@ vi.mock('../../features/ah/ah-products', () => ({
   ahProductLine: () => '',
   useAhProducts: () => ({ loaded: true, productOf: () => null }),
 }))
-vi.mock('./assignee', () => ({ AssigneeRow: () => null }))
+vi.mock('./assignee', () => ({
+  AssigneeRow: () => null,
+  useTaskPeople: () => ({ byId: new Map() }),
+}))
+vi.mock('../chores/turns-sheet', () => ({ TurnsSheet: () => null }))
 vi.mock('./components', () => ({
   Checkbox: () => null,
   Chip: () => null,

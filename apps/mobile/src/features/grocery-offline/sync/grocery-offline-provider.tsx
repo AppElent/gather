@@ -52,6 +52,7 @@ import {
   readCopy,
   readOutbox,
   saveCopy,
+  settleInCopy,
   writeOutbox,
 } from './grocery-offline-store'
 import {
@@ -171,7 +172,8 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
     if (account && groups) forgetCopiesOutside(account, groups.map((each) => each._id))
   }, [account, groups])
 
-  // This session's answered rows (`Outbox.settled`); a restart redraws them.
+  // This session's answered rows (`Outbox.settled`). A restart has none: by
+  // then the saved copy holds the item each became (`settleInCopy`).
   const settledRef = useRef<ReadonlyMap<string, string>>(new Map())
   const [settled, setSettled] = useState<ReadonlyMap<string, string>>(settledRef.current)
   const apply = useMutation(api.groceryChanges.apply)
@@ -190,6 +192,12 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
       sending: (id) => setChanges(markedSent(changesRef.current, id)),
       remove: (id, settlement) => {
         const each = changesRef.current.find((change) => change.id === id)
+        // Into the saved copy first: a restart without signal before the next
+        // copy is saved shows this, not the row as it was (APP-2177). Removed
+        // after, so a failed removal sends it again and settles it again. A
+        // copy that cannot be written does not hold the queue: the copy only
+        // shows, and the server's next copy has the change.
+        if (each) settleInCopy(account, each, settlement)
         if (!setChanges(withSettled(changesRef.current, id, settlement))) return false
         // What a waiting row became, for an Undo or a trip still naming it.
         const drewRow = each?.change.kind === 'add' || each?.change.kind === 'putBack'

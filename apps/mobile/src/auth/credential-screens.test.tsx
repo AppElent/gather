@@ -105,7 +105,11 @@ vi.mock('../theme/tokens', () => {
   return { RADIUS: any, TYPE: any, useTokens: () => ({}) }
 })
 vi.mock('../ui/keyboard-done-bar', () => ({
-  useKeyboardDoneBar: () => ({ accessory: null }),
+  useKeyboardDoneBar: () => ({
+    accessory: null,
+    onFocus: () => {},
+    onBlur: () => {},
+  }),
 }))
 vi.mock('../theme/icons', () => ({
   UI_ICONS: new Proxy({}, { get: () => () => null }),

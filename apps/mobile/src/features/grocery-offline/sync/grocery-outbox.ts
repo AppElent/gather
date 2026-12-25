@@ -189,6 +189,49 @@ export function renamedChange(
   return taskId ? { ...next, change: { ...change, taskId } } : null
 }
 
+/**
+ * A list's saved rows once the server applied `each` (APP-2177), so a restart
+ * without signal finds what this session showed: a check or uncheck applied,
+ * and an add or put back as the open item the server answered with. Unchanged
+ * for a refusal, an answer naming no item, and a check of a repeating item,
+ * which the server moved on rather than ticked: the next copy from the server
+ * tells.
+ */
+export function settledRows<R extends OverlayRow>(
+  rows: readonly R[],
+  each: OutboxChange,
+  settlement: Settlement,
+): readonly R[] {
+  if (!settlement.applied) return rows
+  const { change } = each
+  if (change.kind === 'check' && each.repeats) return rows
+  if (change.kind === 'add' || change.kind === 'putBack') {
+    const { taskId } = settlement
+    if (!taskId) return rows
+    // The server answers with an item open on the list (`putBackOnto`): one
+    // the copy has already is open now, though the copy may have it checked.
+    const known = rows.find((row) => row._id === taskId)
+    if (known) {
+      if (!known.done) return rows
+      return rows.map((one) => {
+        if (one !== known) return one
+        const { doneAt: _doneAt, ...open } = one
+        return { ...open, done: false } as R
+      })
+    }
+    // Drawn even when the copy has an open item of that name: the server
+    // made a new one, so the copy's is checked by now (`putBackOnto`).
+    const text = change.kind === 'add' ? change.text : each.title
+    const added: OutboxChange = { ...each, change: { kind: 'add', listId: each.listId, text } }
+    const row = `${OFFLINE_ID_PREFIX}${each.id}`
+    return overlayRows(rows, each.listId, [added]).map((one) =>
+      one._id === row ? { ...one, _id: taskId } : one,
+    )
+  }
+  if (isOfflineId(change.taskId)) return rows
+  return overlayRows(rows, each.listId, [each])
+}
+
 /** The queue with `id` marked as sent. */
 export function markedSent(changes: readonly OutboxChange[], id: string) {
   return changes.map((each) =>

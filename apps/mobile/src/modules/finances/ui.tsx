@@ -488,7 +488,7 @@ export function Field({
   suffix?: string
 }) {
   const tokens = useMoneyTokens()
-  const { inputAccessoryViewID, accessory, inputKey } = useKeyboardDoneBar({
+  const { accessory, onFocus, onBlur, inputKey } = useKeyboardDoneBar({
     keyboardType,
   })
   return (
@@ -510,7 +510,8 @@ export function Field({
           // A link is typed exactly as it is: no capitals, no corrections.
           autoCapitalize={keyboardType === 'url' ? 'none' : undefined}
           autoCorrect={keyboardType === 'url' ? false : undefined}
-          inputAccessoryViewID={inputAccessoryViewID}
+          onFocus={onFocus}
+          onBlur={onBlur}
           autoFocus={autoFocus}
           style={[styles.input, { color: tokens.ink }]}
         />

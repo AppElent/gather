@@ -57,15 +57,24 @@ async function seed() {
   return { t, ...ids }
 }
 
+/** The first page of a Group's notes, as `who` reads them. */
+async function notesOf(
+  t: Awaited<ReturnType<typeof seed>>['t'],
+  who: typeof alice,
+  groupSlug: string,
+) {
+  const result = await t.withIdentity(who).query(api.notes.listPage, {
+    groupSlug,
+    paginationOpts: { numItems: 50, cursor: null },
+  })
+  return result.page
+}
+
 describe('notes through a Group address', () => {
   test('a Member of both Groups sees each household only at its own address', async () => {
     const { t } = await seed()
-    const first = await t
-      .withIdentity(alice)
-      .query(api.notes.list, { groupSlug: 'notes-first' })
-    const second = await t
-      .withIdentity(alice)
-      .query(api.notes.list, { groupSlug: 'notes-second' })
+    const first = await notesOf(t, alice, 'notes-first')
+    const second = await notesOf(t, alice, 'notes-second')
     expect(first).toHaveLength(1)
     expect(first[0]).toMatchObject({ title: 'First note', pinned: true })
     expect(second).toHaveLength(1)
@@ -74,9 +83,7 @@ describe('notes through a Group address', () => {
 
   test('a non-member is refused', async () => {
     const { t } = await seed()
-    await expect(
-      t.withIdentity(bob).query(api.notes.list, { groupSlug: 'notes-first' }),
-    ).rejects.toThrow(/Not a member/)
+    await expect(notesOf(t, bob, 'notes-first')).rejects.toThrow(/Not a member/)
   })
 
   test('create takes pinned, and one idempotency key makes one note', async () => {
@@ -91,9 +98,7 @@ describe('notes through a Group address', () => {
     const first = await t.withIdentity(alice).mutation(api.notes.create, args)
     const again = await t.withIdentity(alice).mutation(api.notes.create, args)
     expect(again).toBe(first)
-    const notes = await t
-      .withIdentity(alice)
-      .query(api.notes.list, { groupSlug: 'notes-first' })
+    const notes = await notesOf(t, alice, 'notes-first')
     expect(notes.filter((note) => note.title === 'Wifi')).toEqual([
       expect.objectContaining({ _id: first, body: 'gather-gast', pinned: true }),
     ])
@@ -112,9 +117,7 @@ describe('notes through a Group address', () => {
       body: 'Changed',
       pinned: true,
     })
-    const notes = await t
-      .withIdentity(alice)
-      .query(api.notes.list, { groupSlug: 'notes-first' })
+    const notes = await notesOf(t, alice, 'notes-first')
     expect(notes.find((note) => note._id === created)).toMatchObject({
       body: 'Changed',
       pinned: true,
@@ -137,9 +140,7 @@ describe('an edit that started from an older version (APP-347)', () => {
   /** Bob's note in the Group he shares with Alice, at `updatedAt` 2. */
   async function shared() {
     const { t } = await seed()
-    const [note] = await t
-      .withIdentity(bob)
-      .query(api.notes.list, { groupSlug: 'notes-second' })
+    const [note] = await notesOf(t, bob, 'notes-second')
     return { t, noteId: note._id }
   }
   const read = (t: Awaited<ReturnType<typeof seed>>['t'], noteId: string) =>
@@ -910,8 +911,12 @@ describe('the paged notes list', () => {
       body: 'Body 1',
       pinned: true,
     })
-    const [pinnedNote] = await as(alice).query(api.notes.listPinned, {
+    const {
+      page: [pinnedNote],
+    } = await as(alice).query(api.notes.listPage, {
       groupSlug: 'notes-first',
+      pinnedOnly: true,
+      paginationOpts: { numItems: 5, cursor: null },
     })
     expect(pinnedNote).toMatchObject({ title: 'Note 1', updatedAt: 101 })
   })
@@ -919,10 +924,12 @@ describe('the paged notes list', () => {
   test('pinned notes are listed apart, however old, and leave full pages', async () => {
     const { t } = await seed()
     await addNotes(t, 4, [1, 3])
-    const pinned = await t
-      .withIdentity(alice)
-      .query(api.notes.listPinned, { groupSlug: 'notes-first' })
-    expect(pinned.map((note) => note.title)).toEqual([
+    const pinned = await t.withIdentity(alice).query(api.notes.listPage, {
+      groupSlug: 'notes-first',
+      pinnedOnly: true,
+      paginationOpts: { numItems: 50, cursor: null },
+    })
+    expect(pinned.page.map((note) => note.title)).toEqual([
       'Note 3',
       'Note 1',
       'First note',
@@ -1050,7 +1057,12 @@ describe('the paged notes list', () => {
     ] as const) {
       for (const read of [
         () => caller.query(api.notes.listPage, { ...args, paginationOpts }),
-        () => caller.query(api.notes.listPinned, args),
+        () =>
+          caller.query(api.notes.listPage, {
+            ...args,
+            pinnedOnly: true,
+            paginationOpts,
+          }),
         () => caller.query(api.notes.get, { ...args, noteId: firstNote }),
         () => caller.query(api.notes.get, { ...args, noteId: 'nonsense' }),
         () => caller.query(api.notes.picker, args),

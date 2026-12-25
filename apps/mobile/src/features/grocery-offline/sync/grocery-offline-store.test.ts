@@ -17,6 +17,7 @@ import {
   readCopy,
   readOutbox,
   saveCopy,
+  settleInCopy,
   writeOutbox,
 } from './grocery-offline-store'
 import type { OutboxChange } from './grocery-outbox'
@@ -168,5 +169,64 @@ describe('the outbox', () => {
   it('drops entries that are not changes', () => {
     writeDurable('user_a', 'grocery-outbox', { v: 2, changes: [change, { id: 3 }] })
     expect(readOutbox('user_a')).toEqual([change])
+  })
+})
+
+describe('settleInCopy', () => {
+  it('writes an applied add into its Group\'s copy under the item it became', () => {
+    saveCopy('user_a', copy('home'))
+    saveCopy('user_a', copy('club'))
+    const add: OutboxChange = {
+      ...change,
+      id: 'c2',
+      title: 'brood',
+      change: { kind: 'add', listId: 'l1', text: 'brood' },
+    }
+    expect(settleInCopy('user_a', add, { applied: true, taskId: 'task-brood' })).toBe(true)
+    expect(readCopy('user_a', 'g-home')?.lists[0]?.rows.map((row) => row._id)).toEqual([
+      'melk',
+      'task-brood',
+    ])
+    expect(readCopy('user_a', 'g-home')?.savedAt).toBe(1)
+    // The other Group's copy, and which one is current, stay.
+    expect(readCopy('user_a', 'g-club')?.lists[0]?.rows.map((row) => row._id)).toEqual(['melk'])
+    expect(readCopy('user_a')?.groupId).toBe('g-club')
+  })
+
+  it('writes an applied check, and nothing without a copy or for a refusal', () => {
+    expect(settleInCopy('user_a', change, { applied: true })).toBe(true)
+    expect(readCopy('user_a', 'g-home')).toBeUndefined()
+    saveCopy('user_a', copy('home'))
+    settleInCopy('user_a', change, { applied: false })
+    expect(readCopy('user_a', 'g-home')?.lists[0]?.rows[0]?.done).toBe(false)
+    settleInCopy('user_a', change, { applied: true })
+    expect(readCopy('user_a', 'g-home')?.lists[0]?.rows[0]).toMatchObject({
+      _id: 'melk',
+      done: true,
+    })
+  })
+
+  it('keeps open rows only when the settled row makes the copy too large', () => {
+    const long = (id: string) =>
+      ({ ...task(id, true, 2), title: 'x'.repeat(MAX_DURABLE_LENGTH / 4) }) as CopiedTaskRow
+    saveCopy('user_a', copy('home', [task('melk', false), long('a'), long('b'), long('c')]))
+    expect(readCopy('user_a', 'g-home')?.lists[0]?.rows).toHaveLength(4)
+    const add: OutboxChange = {
+      ...change,
+      id: 'c3',
+      change: { kind: 'add', listId: 'l1', text: 'y'.repeat(MAX_DURABLE_LENGTH / 4) },
+    }
+    expect(settleInCopy('user_a', add, { applied: true, taskId: 'task-y' })).toBe(true)
+    expect(readCopy('user_a', 'g-home')?.lists[0]?.rows.map((row) => row._id)).toEqual([
+      'melk',
+      'task-y',
+    ])
+  })
+
+  it('goes with the rest of the copy on sign-out', () => {
+    saveCopy('user_a', copy('home'))
+    settleInCopy('user_a', change, { applied: true })
+    clearLastKnown()
+    expect(readCopy('user_a', 'g-home')).toBeUndefined()
   })
 })

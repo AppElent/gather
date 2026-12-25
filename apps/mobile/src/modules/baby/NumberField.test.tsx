@@ -16,6 +16,17 @@ const input = vi.hoisted(() => ({
   dismiss: vi.fn(),
 }))
 
+vi.mock('react-native-keyboard-controller', async () => {
+  const React = await import('react')
+  return {
+    KeyboardExtender: ({ enabled, children }: Props) =>
+      React.createElement(
+        'div',
+        { 'data-extender': enabled ? 'on' : 'off' },
+        children,
+      ),
+  }
+})
 vi.mock('react-native', async () => {
   const React = await import('react')
   const h = React.createElement
@@ -23,8 +34,6 @@ vi.mock('react-native', async () => {
   return {
     Platform: { OS: 'ios' },
     Keyboard: { dismiss: input.dismiss },
-    InputAccessoryView: ({ nativeID, children }: Props) =>
-      h('div', { 'data-accessory': nativeID }, children),
     Pressable: ({ testID, onPress, children }: Props) =>
       h(
         'button',
@@ -78,13 +87,15 @@ test('the decimal field has a Done bar tied to it that dismisses the keyboard', 
     />,
   )
   unmount = m.unmount
-  const id = input.props.inputAccessoryViewID as string
-  expect(id).toBeTruthy()
-  expect(m.container.querySelector(`[data-accessory="${id}"]`)).not.toBeNull()
+  const bar = () =>
+    m.container.querySelector('[data-extender]')?.getAttribute('data-extender')
+  expect(bar()).toBe('off')
+  act(() => (input.props.onFocus as () => void)())
+  expect(bar()).toBe('on')
   expect(m.container.textContent).toContain('Done')
   act(() =>
     m.container
-      .querySelector<HTMLButtonElement>(`[data-testid="${id}-done"]`)
+      .querySelector<HTMLButtonElement>('[data-testid$="-done"]')
       ?.click(),
   )
   expect(input.dismiss).toHaveBeenCalledTimes(1)

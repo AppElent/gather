@@ -6,7 +6,7 @@
  * typed reading is deleted by swipe or hold, only after the alert (APP-714).
  */
 import { amsterdamIsoDate } from '@gather/core/civil-date'
-import { createElement } from 'react'
+import { act, createElement } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 import { en } from '../../i18n/messages/en'
@@ -21,6 +21,9 @@ import {
   typeInto,
 } from './energy-test-mocks'
 
+vi.mock('react-native-keyboard-controller', async () =>
+  (await import('./energy-test-mocks')).keyboardControllerMock(),
+)
 vi.mock('react-native', async () => (await import('./energy-test-mocks')).reactNativeMock())
 vi.mock('react-native-svg', async () => (await import('./energy-test-mocks')).svgMock())
 vi.mock('react-native-safe-area-context', async () =>
@@ -245,16 +248,23 @@ test('the bar above each decimal keypad moves on and puts the keyboard away', ()
     channels: [meter, { ...meter, _id: 'c2', tariff: 't2' }],
   }
   const view = mount(createElement(EnergyReadingsScreen))
-  for (const id of ['c1', 'c2']) {
-    const done = byTestId(`energy-reading-${id}-done`)
-    expect(done?.textContent).toBe(en.actions.done)
-    done?.click()
-  }
-  expect(energyState.keyboardDismissals).toBe(2)
+  // No bar until a field has focus, then only that field's.
+  expect(byTestId('energy-reading-c1-done')).toBeNull()
+  expect(byTestId('energy-reading-c2-done')).toBeNull()
+  act(() => (byTestId('energy-reading-c1') as HTMLInputElement).focus())
+  expect(byTestId('energy-reading-c1-done')?.textContent).toBe(en.actions.done)
   expect(byTestId('energy-reading-c1-next')?.textContent).toBe(en.actions.next)
-  byTestId('energy-reading-c1-next')?.click()
+  expect(byTestId('energy-reading-c2-done')).toBeNull()
+  act(() => byTestId('energy-reading-c1-done')?.click())
+  expect(energyState.keyboardDismissals).toBe(1)
+  // Next hands focus, and the bar, to the second field, which has no Next.
+  act(() => byTestId('energy-reading-c1-next')?.click())
   expect(document.activeElement).toBe(byTestId('energy-reading-c2'))
+  expect(byTestId('energy-reading-c1-done')).toBeNull()
+  expect(byTestId('energy-reading-c2-done')?.textContent).toBe(en.actions.done)
   expect(byTestId('energy-reading-c2-next')).toBeNull()
+  act(() => byTestId('energy-reading-c2-done')?.click())
+  expect(energyState.keyboardDismissals).toBe(2)
   expect(callsTo('energyReadings:save')).toEqual([])
   view.unmount()
 })

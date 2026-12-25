@@ -33,6 +33,10 @@ export const byId = {
     label: 'Taken',
     description: 'Gedeelde takenlijsten.',
   },
+  chores: {
+    label: 'Klusjes',
+    description: 'Huishoudelijke klusjes per ruimte, om de beurt.',
+  },
   'baby-log': {
     label: 'Babylogboek',
     description: 'Temperatuur, voeding, slaap, groei en meer.',

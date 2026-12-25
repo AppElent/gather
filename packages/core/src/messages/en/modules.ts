@@ -40,6 +40,10 @@ export const byId = {
     label: 'Tasks',
     description: 'Shared to-do lists.',
   },
+  chores: {
+    label: 'Chores',
+    description: 'Household chores, room by room, with turns.',
+  },
   'baby-log': {
     label: 'Baby log',
     description: 'Temperature, feeding, sleep, growth and more.',

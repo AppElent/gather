@@ -390,7 +390,7 @@ function QuickComposer({
   const { t } = useI18n()
   const pickWords = t.mealPlanner.pick
   const tokens = useTokens('kitchen')
-  const { inputAccessoryViewID, accessory } = useKeyboardDoneBar({
+  const { accessory, onFocus, onBlur } = useKeyboardDoneBar({
     keyboardType: 'number-pad',
   })
   return (
@@ -416,7 +416,8 @@ function QuickComposer({
           placeholderTextColor={tokens.muted}
           accessibilityLabel={pickWords.quickMinutes}
           keyboardType="number-pad"
-          inputAccessoryViewID={inputAccessoryViewID}
+          onFocus={onFocus}
+          onBlur={onBlur}
           style={[styles.input, styles.minutes, { color: tokens.ink }]}
         />
         <Pressable

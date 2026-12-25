@@ -14,6 +14,8 @@
  * Delete is at the bottom, in red, and asks first — deleting in Gather is
  * permanent today (`apps/mobile/DESIGN_SYSTEM.md`).
  */
+
+import { isChoresList } from '@gather/core/chores'
 import { localIsoDate } from '@gather/core/civil-date'
 import { ahQuantity } from '@gather/core/grocery-ah'
 import { hasLinkAndPrice } from '@gather/core/task-lists'
@@ -47,7 +49,9 @@ import { RADIUS, TABULAR, TYPE, useTokens } from '../../theme/tokens'
 import { Card } from '../../ui/card'
 import { fieldsScrollProps } from '../../ui/fields-scroll-view'
 import { useDebouncedText } from '../../ui/use-debounced-text'
-import { AssigneeRow } from './assignee'
+import { turnsValue } from '../chores/turns'
+import { TurnsSheet } from '../chores/turns-sheet'
+import { AssigneeRow, useTaskPeople } from './assignee'
 import { Checkbox, Chip, priorityColor } from './components'
 import { detailWords } from './detailWords'
 import { GroceryFields } from './GroceryFields'
@@ -94,6 +98,9 @@ export function TaskDetail({
   // What Naar AH sends for this item, on a list for Albert Heijn (APP-1185).
   const ahTitle = task && list && isAhList(list) ? task.title : null
   const [pickingProduct, setPickingProduct] = useState(false)
+  // Turns at a chore (APP-1089).
+  const [turnsOpen, setTurnsOpen] = useState(false)
+  const { byId } = useTaskPeople()
   const ahProducts = useAhProducts(ahTitle === null ? [] : [ahTitle])
   const ahProduct = ahTitle === null ? null : ahProducts.productOf(ahTitle)
 
@@ -325,6 +332,27 @@ export function TaskDetail({
             disabled={!canRepeat || subtask}
             onPress={() => open('repeat')}
           />
+          {list && isChoresList(list) && canRepeat && !subtask ? (
+            <PropertyRow
+              testID="detail-turns"
+              icon={
+                <UI_ICONS.Users
+                  size={18}
+                  color={tokens.muted}
+                  strokeWidth={2}
+                />
+              }
+              label={t.chores.turns.label}
+              value={turnsValue(task, byId, t.chores.turns)}
+              disabled={!task.repeat}
+              onPress={() => setTurnsOpen(true)}
+            />
+          ) : null}
+          {list && isChoresList(list) && canRepeat && !subtask && !task.repeat ? (
+            <Text style={[styles.turnsHint, { color: tokens.muted }]}>
+              {t.chores.turns.needsRepeat}
+            </Text>
+          ) : null}
           <PropertyRow
             testID="detail-priority"
             icon={
@@ -504,6 +532,9 @@ export function TaskDetail({
       </ScrollView>
 
       {taskSheets.sheets}
+      {turnsOpen && task ? (
+        <TurnsSheet task={task} onClose={() => setTurnsOpen(false)} />
+      ) : null}
       {pickingProduct && ahTitle !== null ? (
         <AhProductSheet
           item={{
@@ -646,6 +677,7 @@ function PropertyRow({
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 12, gap: 14 },
+  turnsHint: { ...TYPE.footnote, paddingVertical: 10 },
   head: {
     flexDirection: 'row',
     alignItems: 'flex-start',
