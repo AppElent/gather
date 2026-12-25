@@ -189,6 +189,33 @@ export function renamedChange(
   return taskId ? { ...next, change: { ...change, taskId } } : null
 }
 
+/**
+ * A list's saved rows once the server applied `each` (APP-2177): as the
+ * overlay drew it, with an add or put back's row under the item it became, so
+ * a restart without signal finds what this session showed. Unchanged for a
+ * refusal, an answer naming no item, and a check of a repeating item, which
+ * the server moved on rather than ticked: the next copy from the server tells.
+ */
+export function settledRows<R extends OverlayRow>(
+  rows: readonly R[],
+  each: OutboxChange,
+  settlement: Settlement,
+): readonly R[] {
+  if (!settlement.applied) return rows
+  const { change } = each
+  if (change.kind === 'check' && each.repeats) return rows
+  if (change.kind === 'add' || change.kind === 'putBack') {
+    const { taskId } = settlement
+    if (!taskId || rows.some((row) => row._id === taskId)) return rows
+    const row = `${OFFLINE_ID_PREFIX}${each.id}`
+    const drawn = overlayRows(rows, each.listId, [each])
+    if (!drawn.some((one) => one._id === row)) return rows
+    return drawn.map((one) => (one._id === row ? { ...one, _id: taskId } : one))
+  }
+  if (isOfflineId(change.taskId)) return rows
+  return overlayRows(rows, each.listId, [each])
+}
+
 /** The queue with `id` marked as sent. */
 export function markedSent(changes: readonly OutboxChange[], id: string) {
   return changes.map((each) =>

@@ -10,6 +10,7 @@ import {
   overlayRows,
   refusedOffline,
   renamedChange,
+  settledRows,
   withChange,
   withoutChange,
   withSettled,
@@ -253,5 +254,45 @@ describe('refusedOffline', () => {
     expect(refusedOffline([unsent], uncheck())).toBe(false)
     expect(refusedOffline([plain], uncheck())).toBe(false)
     expect(refusedOffline([], uncheck())).toBe(false)
+  })
+})
+
+describe('settledRows', () => {
+  const rows = [row('t1', 'melk'), row('t2', 'kaas', false, 2)]
+
+  it('draws an applied add under the item it became', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'brood' })
+    const next = settledRows(rows, add, { applied: true, taskId: 'task-brood' })
+    expect(next.map((each) => [each._id, each.title, each.done])).toEqual([
+      ['t1', 'melk', false],
+      ['t2', 'kaas', false],
+      ['task-brood', 'brood', false],
+    ])
+    expect(next.some((each) => isOfflineId(each._id))).toBe(false)
+  })
+
+  it('adds no second row when the copy already has the item', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'kaas' })
+    expect(settledRows(rows, add, { applied: true, taskId: 't2' })).toBe(rows)
+  })
+
+  it('applies a check and an uncheck', () => {
+    const checked = settledRows(rows, change({ kind: 'check', taskId: 't1' }), { applied: true })
+    expect(checked[0]).toMatchObject({ _id: 't1', done: true })
+    const back = settledRows(checked, change({ kind: 'uncheck', taskId: 't1' }), {
+      applied: true,
+    })
+    expect(back[0]).toMatchObject({ _id: 't1', done: false })
+    expect(back[0]).not.toHaveProperty('doneAt')
+  })
+
+  it('leaves the rows for a refusal, an answer naming no item, and a repeating check', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'brood' })
+    expect(settledRows(rows, add, { applied: false })).toBe(rows)
+    expect(settledRows(rows, add, { applied: true })).toBe(rows)
+    const repeating = change({ kind: 'check', taskId: 't1' }, { repeats: true })
+    expect(settledRows(rows, repeating, { applied: true })).toBe(rows)
+    const waiting = change({ kind: 'check', taskId: 'offline:c0' })
+    expect(settledRows(rows, waiting, { applied: true })).toBe(rows)
   })
 })
