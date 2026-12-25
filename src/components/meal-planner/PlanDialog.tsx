@@ -2,14 +2,17 @@ import { todayIn } from '@gather/core/civil-date'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { weekRange } from '@gather/core/week-menu'
 import {
+  choicesFor,
   defaultPlanSlots,
   emptyTargets,
-  flippedFor,
+  type PlanDayChoices,
   type PlanUse,
+  planDates,
   planDays,
   planSlotChoices,
   planUses,
   slotChipLabel,
+  toggledChoice,
 } from '@gather/core/week-menu-plan'
 import {
   WEEK_PLAN_WISHES,
@@ -85,8 +88,8 @@ export function PlanDialog({
   )
   const today = todayIn(group.timeZone)
   const [slots, setSlots] = useState<MealSlot[]>(() => defaultPlanSlots(choices))
-  const [flipped, setFlipped] = useState<ReadonlySet<string>>(() =>
-    only ? flippedFor(weekStart, only, today) : new Set(),
+  const [chosen, setChosen] = useState<PlanDayChoices>(() =>
+    only ? choicesFor(weekStart, only) : new Map(),
   )
   const [wish, setWish] = useState(stored?.wish ?? '')
   const [wishes, setWishes] = useState<WeekPlanWish[]>(stored?.wishes ?? [])
@@ -94,11 +97,9 @@ export function PlanDialog({
   const [failed, setFailed] = useState(false)
   const [overCap, setOverCap] = useState(false)
 
-  const days = planDays(weekStart, data, choices, slots, flipped, today)
-  const fillDates = days
-    .filter((day) => day.state === 'fill')
-    .map((day) => day.date)
-  const targets = emptyTargets(data, choices, slots, fillDates)
+  const days = planDays(weekStart, data, choices, slots, chosen, today)
+  const { dates: fillDates, offDates } = planDates(days)
+  const targets = emptyTargets(data, choices, slots, fillDates, offDates)
   const lowNames = (staples?.staples ?? [])
     .filter((staple) => staple.low)
     .map((staple) => staple.name)
@@ -119,11 +120,7 @@ export function PlanDialog({
   )
 
   const toggleDay = (date: string) =>
-    setFlipped((current) => {
-      const next = new Set(current)
-      if (!next.delete(date)) next.add(date)
-      return next
-    })
+    setChosen((current) => toggledChoice(current, days, date))
 
   const submit = () => {
     if (busy || targets.length === 0) return
@@ -133,6 +130,8 @@ export function PlanDialog({
       groupSlug: group.slug,
       weekStart,
       dates: fillDates,
+      // Off days the person turned on (APP-2174).
+      offDates: offDates.length > 0 ? offDates : undefined,
       slots,
       locale,
       wishes,
@@ -151,8 +150,9 @@ export function PlanDialog({
       .finally(() => setBusy(false))
   }
 
+  // The days the person picked first, then any empty slot from today on.
   const chooseYourself = () => {
-    const [first] = emptyTargets(
+    const [first] = targets.length > 0 ? targets : emptyTargets(
       data,
       choices,
       choices.map((choice) => choice.slot),

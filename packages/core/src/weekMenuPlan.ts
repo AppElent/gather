@@ -85,8 +85,27 @@ function slotsOn(
 }
 
 /**
+ * Whether a day is off for these slots (APP-2174): the Group plans none of
+ * them that weekday and none holds a meal. Such a day starts skipped; turned
+ * on, every chosen slot counts there.
+ */
+export function dayIsOff(
+  data: Pick<WeekData, 'meals'>,
+  choices: readonly PlanSlotChoice[],
+  slots: readonly MealSlot[],
+  date: string,
+) {
+  return (
+    slotsOn(choices, slots, date).length === 0 &&
+    !slots.some((slot) => mealIn(data.meals, date, slot))
+  )
+}
+
+/**
  * Whether a day has nothing left to fill for these slots: every chosen slot
- * the Group plans that day holds a meal, or none is planned that day at all.
+ * the Group plans that day holds a meal, or a chosen slot holds one on a day
+ * the Group no longer plans it. A meal that exists stays planned; removing it
+ * is the week's job.
  */
 export function dayIsPlanned(
   data: Pick<WeekData, 'meals'>,
@@ -94,39 +113,66 @@ export function dayIsPlanned(
   slots: readonly MealSlot[],
   date: string,
 ) {
-  return slotsOn(choices, slots, date).every((slot) => mealIn(data.meals, date, slot))
+  return (
+    !dayIsOff(data, choices, slots, date) &&
+    slotsOn(choices, slots, date).every((slot) => mealIn(data.meals, date, slot))
+  )
 }
 
-/** The empty slots the plan would fill on these days. */
+/**
+ * The empty slots the plan would fill on these days. On `offDates`, days off
+ * for these slots that the person turned on, every chosen slot counts.
+ */
 export function emptyTargets(
   data: Pick<WeekData, 'meals'>,
   choices: readonly PlanSlotChoice[],
   slots: readonly MealSlot[],
   dates: readonly string[],
+  offDates: readonly string[] = [],
 ) {
   return dates.flatMap((date) =>
-    slotsOn(choices, slots, date)
+    (offDates.includes(date) ? MEAL_SLOTS.filter((slot) => slots.includes(slot)) : slotsOn(choices, slots, date))
       .filter((slot) => !mealIn(data.meals, date, slot))
       .map((slot) => ({ date, slot })),
   )
 }
 
+/** A day starts as fill from today on, unless it is off for these slots. */
+function startsFilled(date: string, today: string, off: boolean) {
+  return date >= today && !off
+}
+
 /**
- * The days Plan mijn week fills when it opens on just `dates` ("Plan these",
- * APP-1260): the days whose default (fill from today on) must be flipped.
+ * The days the person set in Plan mijn week (APP-2174): `true` fills the day,
+ * `false` skips it. A day not in it keeps its default, which follows the
+ * chosen slots; a set day keeps its choice when the slots change.
  */
-export function flippedFor(
-  weekStart: string,
-  dates: readonly string[],
-  today: string,
-): Set<string> {
+export type PlanDayChoices = ReadonlyMap<string, boolean>
+
+/**
+ * Plan mijn week opening on just `dates` ("Plan these", APP-1260): every day
+ * of the week is set, so choosing other slots adds no day.
+ */
+export function choicesFor(weekStart: string, dates: readonly string[]): Map<string, boolean> {
   const wanted = new Set(dates)
-  const flipped = new Set<string>()
-  for (let index = 0; index < 7; index++) {
-    const date = addDays(weekStart, index)
-    if (date >= today !== wanted.has(date)) flipped.add(date)
-  }
-  return flipped
+  return new Map(
+    Array.from({ length: 7 }, (_, index) => {
+      const date = addDays(weekStart, index)
+      return [date, wanted.has(date)] as const
+    }),
+  )
+}
+
+/** The choices with one day turned the other way from how it shows now. */
+export function toggledChoice(
+  choices: PlanDayChoices,
+  days: readonly { date: string; state: PlanDayState }[],
+  date: string,
+): Map<string, boolean> {
+  const next = new Map(choices)
+  const day = days.find((entry) => entry.date === date)
+  if (day && day.state !== 'planned') next.set(date, day.state === 'skip')
+  return next
 }
 
 /**
@@ -197,24 +243,35 @@ export function weekEntries(
 
 /**
  * Each day of the week as the grid shows it: planned (locked), or fill or
- * skip. A day starts as fill from today on and as skip before it; `flipped`
- * holds the days the person turned the other way.
+ * skip. A day starts as fill from today on and as skip before it or when it
+ * is off for these slots (`off`, APP-2174); `chosen` holds the days the
+ * person set.
  */
 export function planDays(
   weekStart: string,
   data: Pick<WeekData, 'meals'>,
   choices: readonly PlanSlotChoice[],
   slots: readonly MealSlot[],
-  flipped: ReadonlySet<string>,
+  chosen: PlanDayChoices,
   today: string,
-): { date: string; state: PlanDayState }[] {
+): { date: string; state: PlanDayState; off: boolean }[] {
   return Array.from({ length: 7 }, (_, index) => {
     const date = addDays(weekStart, index)
-    if (dayIsPlanned(data, choices, slots, date))
-      return { date, state: 'planned' as const }
-    const fill = date >= today !== flipped.has(date)
-    return { date, state: fill ? ('fill' as const) : ('skip' as const) }
+    const off = dayIsOff(data, choices, slots, date)
+    if (!off && dayIsPlanned(data, choices, slots, date))
+      return { date, state: 'planned' as const, off }
+    const fill = chosen.get(date) ?? startsFilled(date, today, off)
+    return { date, state: fill ? ('fill' as const) : ('skip' as const), off }
   })
+}
+
+/** The days to fill and, of those, the ones off for these slots (`offDates`). */
+export function planDates(days: readonly { date: string; state: PlanDayState; off: boolean }[]) {
+  const fill = days.filter((day) => day.state === 'fill')
+  return {
+    dates: fill.map((day) => day.date),
+    offDates: fill.filter((day) => day.off).map((day) => day.date),
+  }
 }
 
 /** One "Gather houdt rekening met" row; a row with nothing to say is left out. */
@@ -355,6 +412,16 @@ export function swapReason(
     why?.fitsMinutes ? fmt(words.swap.reasonFits, { minutes: why.fitsMinutes }) : null,
   ].filter((part): part is string => Boolean(part))
   return parts.length > 0 ? parts.join(' · ') : words.proposal.byRules
+}
+
+/** The slots a day shows: the day's own, and any slot with a draft. */
+export function cardSlots(
+  data: Pick<WeekData, 'preferences' | 'meals'>,
+  drafts: readonly Pick<Draft, 'date' | 'slot'>[],
+  date: string,
+): MealSlot[] {
+  const own = daySlots(data.preferences, date, data.meals)
+  return MEAL_SLOTS.filter((slot) => own.includes(slot) || draftIn(drafts, date, slot))
 }
 
 /** The draft for one slot, if the open proposal has one. */

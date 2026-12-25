@@ -8,7 +8,7 @@
 import { todayIn } from '@gather/core/civil-date'
 import type { MealSlot } from '@gather/core/meal-planner'
 import { weekRange } from '@gather/core/week-menu'
-import { defaultPlanSlots, emptyTargets, flippedFor, type PlanUse, planDays, planSlotChoices, planUses, slotChipLabel } from '@gather/core/week-menu-plan'
+import { choicesFor, defaultPlanSlots, emptyTargets, type PlanDayChoices, type PlanUse, planDates, planDays, planSlotChoices, planUses, slotChipLabel, toggledChoice } from '@gather/core/week-menu-plan'
 import { WEEK_PLAN_WISHES, type WeekPlanWish, WISH_MAX } from '@gather/core/week-plan'
 import { useAction, useConvexConnectionState } from 'convex/react'
 import { useMemo, useState } from 'react'
@@ -86,7 +86,8 @@ export function PlanSheet({
   // A share keeps the week being asked for (APP-622).
   const draft = useSheetDraft<{
     slots: MealSlot[]
-    flipped: string[]
+    /** The days set to fill (true) or skip (false). */
+    chosen: [string, boolean][]
     wish: string
     wishes: WeekPlanWish[]
   }>(`meal-planner:plan:${weekStart}`)
@@ -96,22 +97,22 @@ export function PlanSheet({
   const [slots, setSlots] = useState<MealSlot[]>(
     () => kept?.slots ?? defaultPlanSlots(choices),
   )
-  const [flipped, setFlipped] = useState<ReadonlySet<string>>(() =>
-    only ? flippedFor(weekStart, only, today) : new Set(kept?.flipped ?? []),
+  const [chosen, setChosen] = useState<PlanDayChoices>(() =>
+    only ? choicesFor(weekStart, only) : new Map(kept?.chosen ?? []),
   )
   const [wish, setWish] = useState(kept?.wish ?? stored?.wish ?? '')
   const [wishes, setWishes] = useState<WeekPlanWish[]>(kept?.wishes ?? stored?.wishes ?? [])
   const [busy, setBusy] = useState(false)
   draft.track(
-    { slots, flipped: [...flipped].sort(), wish, wishes },
+    { slots, chosen: [...chosen].sort(([a], [b]) => a.localeCompare(b)), wish, wishes },
     { holding: busy },
   )
   const [failed, setFailed] = useState<string | null>(null)
   const [overCap, setOverCap] = useState(false)
 
-  const days = planDays(weekStart, data, choices, slots, flipped, today)
-  const fillDates = days.filter((day) => day.state === 'fill').map((day) => day.date)
-  const targets = emptyTargets(data, choices, slots, fillDates)
+  const days = planDays(weekStart, data, choices, slots, chosen, today)
+  const { dates: fillDates, offDates } = planDates(days)
+  const targets = emptyTargets(data, choices, slots, fillDates, offDates)
   const lowNames = (staples?.staples ?? []).filter((s) => s.low).map((s) => s.name)
   const stockNames = (staples?.staples ?? []).filter((s) => !s.low).map((s) => s.name)
   const uses = planUses({
@@ -126,13 +127,7 @@ export function PlanSheet({
   const limited = overCap || usage?.left === 0
   const wishChips = WEEK_PLAN_WISHES.filter((key) => key !== 'useLow' || lowNames.length > 0)
 
-  const toggleDay = (date: string) =>
-    setFlipped((current) => {
-      const next = new Set(current)
-      if (next.has(date)) next.delete(date)
-      else next.add(date)
-      return next
-    })
+  const toggleDay = (date: string) => setChosen((current) => toggledChoice(current, days, date))
 
   const submit = () => {
     if (busy || targets.length === 0) return
@@ -142,6 +137,8 @@ export function PlanSheet({
       groupSlug: group.slug,
       weekStart,
       dates: fillDates,
+      // Off days the person turned on (APP-2174).
+      offDates: offDates.length > 0 ? offDates : undefined,
       slots,
       locale,
       wishes,
@@ -169,8 +166,9 @@ export function PlanSheet({
       .finally(() => setBusy(false))
   }
 
+  // The days the person picked first, then any empty slot from today on.
   const firstEmpty = () => {
-    const [first] = emptyTargets(
+    const [first] = targets.length > 0 ? targets : emptyTargets(
       data,
       choices,
       choices.map((choice) => choice.slot),
