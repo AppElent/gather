@@ -251,7 +251,11 @@ describe('reads of a Group full of the longest notes', () => {
   })
 })
 
-test('search reads notes of 1 MiB, from before the limit', async () => {
+/**
+ * Thirty notes of 1 MiB are what push search past its 16 MiB read, so the seed
+ * stays this size; writing them is what takes the time (APP-2164).
+ */
+test('search reads notes of 1 MiB, from before the limit', { timeout: 60_000 }, async () => {
   const { me, add } = await seed()
   for (let index = 0; index < 30; index += 1)
     await add({
