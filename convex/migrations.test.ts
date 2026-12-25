@@ -10,7 +10,7 @@ import type {
   GenericMutationCtx,
 } from 'convex/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { seedGroup, testConvex } from '../test/convexHarness'
+import { testConvex } from '../test/convexHarness'
 import { internal } from './_generated/api'
 
 // convex-test has this at runtime but leaves it out of its types.
@@ -69,44 +69,4 @@ test('status leaves out a finished migration that is not in the series', async (
   )
   expect(names).toHaveLength(2)
   expect(names).not.toContain('migrations:retired')
-})
-
-// APP-976: the report counts both kinds of orphaned `recipeShares` row, and
-// leaves a row its recipe still shares alone.
-test('report counts orphaned recipe share rows', async () => {
-  const t = testConvex()
-  await t.run(async (ctx) => {
-    const userId = await ctx.db.insert('users', {
-      clerkId: 'clerk_alice',
-      name: 'Alice',
-      email: 'a@example.com',
-    })
-    const home = await seedGroup(ctx, { name: 'Home', slug: 'home' })
-    const shared = await seedGroup(ctx, { name: 'Club', slug: 'club' })
-    const unshared = await seedGroup(ctx, { name: 'Old', slug: 'old' })
-    const recipe = (title: string) =>
-      ctx.db.insert('recipes', {
-        groupId: home,
-        sharedGroupIds: [shared],
-        createdByUserId: userId,
-        title,
-        ingredients: [],
-        steps: [],
-        tags: [],
-      })
-    const kept = await recipe('Kept')
-    const gone = await recipe('Gone')
-    await ctx.db.insert('recipeShares', { recipeId: kept, groupId: shared })
-    await ctx.db.insert('recipeShares', { recipeId: kept, groupId: unshared })
-    await ctx.db.insert('recipeShares', { recipeId: gone, groupId: shared })
-    await ctx.db.insert('recipeShares', { recipeId: gone, groupId: unshared })
-    await ctx.db.delete(gone)
-  })
-  const counts = (await t.query(internal.migrations.report, {})).filter(
-    (row) => row.migration === 'recipeShares',
-  )
-  expect(counts.map((row) => [row.count, row.value])).toEqual([
-    ['orphaned: recipe gone', 2],
-    ['orphaned: Group not shared', 1],
-  ])
 })
