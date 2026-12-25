@@ -206,6 +206,23 @@ describe('settleInCopy', () => {
     })
   })
 
+  it('keeps open rows only when the settled row makes the copy too large', () => {
+    const long = (id: string) =>
+      ({ ...task(id, true, 2), title: 'x'.repeat(MAX_DURABLE_LENGTH / 4) }) as CopiedTaskRow
+    saveCopy('user_a', copy('home', [task('melk', false), long('a'), long('b'), long('c')]))
+    expect(readCopy('user_a', 'g-home')?.lists[0]?.rows).toHaveLength(4)
+    const add: OutboxChange = {
+      ...change,
+      id: 'c3',
+      change: { kind: 'add', listId: 'l1', text: 'y'.repeat(MAX_DURABLE_LENGTH / 4) },
+    }
+    expect(settleInCopy('user_a', add, { applied: true, taskId: 'task-y' })).toBe(true)
+    expect(readCopy('user_a', 'g-home')?.lists[0]?.rows.map((row) => row._id)).toEqual([
+      'melk',
+      'task-y',
+    ])
+  })
+
   it('goes with the rest of the copy on sign-out', () => {
     saveCopy('user_a', copy('home'))
     settleInCopy('user_a', change, { applied: true })

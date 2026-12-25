@@ -64,20 +64,25 @@ export function keptRows(rows: readonly CopiedTaskRow[], checked = CHECKED_ROWS_
  * it is saved with open rows only; `false` when not even that fits.
  */
 export function saveCopy(account: string, copy: Omit<GroceryCopy, 'v'>): boolean {
+  const saved = writeCopy(account, { ...copy, v: COPY_VERSION })
+  if (saved) writeDurable(account, CURRENT, copy.groupId)
+  return saved
+}
+
+/** Writes a Group's copy, with open rows only when it is too large otherwise. */
+function writeCopy(account: string, copy: GroceryCopy): boolean {
   const full: GroceryCopy = {
     ...copy,
-    v: COPY_VERSION,
     lists: copy.lists.map(({ list, rows }) => ({ list, rows: keptRows(rows) })),
   }
-  const saved =
+  return (
     writeDurable(account, copyName(copy.groupId), full) ||
     writeDurable(account, copyName(copy.groupId), {
       ...full,
       recent: [],
       lists: full.lists.map(({ list, rows }) => ({ list, rows: keptRows(rows, 0) })),
     })
-  if (saved) writeDurable(account, CURRENT, copy.groupId)
-  return saved
+  )
 }
 
 /**
@@ -103,7 +108,7 @@ export function settleInCopy(
     return { ...entry, rows: rows as CopiedTaskRow[] }
   })
   if (!changed) return true
-  return writeDurable(account, copyName(each.groupId), { ...copy, lists })
+  return writeCopy(account, { ...copy, lists })
 }
 
 function isCopy(value: unknown): value is GroceryCopy {

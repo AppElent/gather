@@ -190,12 +190,12 @@ export function renamedChange(
 }
 
 /**
- * A list's saved rows once the server applied `each` (APP-2177): as the
- * overlay drew it, with an add or put back's row under the item it became, so
- * a restart without signal finds what this session showed, and the item it
- * answers with open. Unchanged for a
- * refusal, an answer naming no item, and a check of a repeating item, which
- * the server moved on rather than ticked: the next copy from the server tells.
+ * A list's saved rows once the server applied `each` (APP-2177), so a restart
+ * without signal finds what this session showed: a check or uncheck applied,
+ * and an add or put back as the open item the server answered with. Unchanged
+ * for a refusal, an answer naming no item, and a check of a repeating item,
+ * which the server moved on rather than ticked: the next copy from the server
+ * tells.
  */
 export function settledRows<R extends OverlayRow>(
   rows: readonly R[],
@@ -219,10 +219,14 @@ export function settledRows<R extends OverlayRow>(
         return { ...open, done: false } as R
       })
     }
+    // Drawn even when the copy has an open item of that name: the server
+    // made a new one, so the copy's is checked by now (`putBackOnto`).
+    const text = change.kind === 'add' ? change.text : each.title
+    const added: OutboxChange = { ...each, change: { kind: 'add', listId: each.listId, text } }
     const row = `${OFFLINE_ID_PREFIX}${each.id}`
-    const drawn = overlayRows(rows, each.listId, [each])
-    if (!drawn.some((one) => one._id === row)) return rows
-    return drawn.map((one) => (one._id === row ? { ...one, _id: taskId } : one))
+    return overlayRows(rows, each.listId, [added]).map((one) =>
+      one._id === row ? { ...one, _id: taskId } : one,
+    )
   }
   if (isOfflineId(change.taskId)) return rows
   return overlayRows(rows, each.listId, [each])

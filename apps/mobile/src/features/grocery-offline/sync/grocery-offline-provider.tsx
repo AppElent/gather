@@ -192,10 +192,13 @@ export function GroceryOutboxProvider({ children }: { children: ReactNode }) {
       sending: (id) => setChanges(markedSent(changesRef.current, id)),
       remove: (id, settlement) => {
         const each = changesRef.current.find((change) => change.id === id)
-        if (!setChanges(withSettled(changesRef.current, id, settlement))) return false
-        // Into the saved copy too: a restart without signal before the next
-        // copy is saved shows this, not the row as it was (APP-2177).
+        // Into the saved copy first: a restart without signal before the next
+        // copy is saved shows this, not the row as it was (APP-2177). Removed
+        // after, so a failed removal sends it again and settles it again. A
+        // copy that cannot be written does not hold the queue: the copy only
+        // shows, and the server's next copy has the change.
         if (each) settleInCopy(account, each, settlement)
+        if (!setChanges(withSettled(changesRef.current, id, settlement))) return false
         // What a waiting row became, for an Undo or a trip still naming it.
         const drewRow = each?.change.kind === 'add' || each?.change.kind === 'putBack'
         if (settlement.applied && settlement.taskId && drewRow) {

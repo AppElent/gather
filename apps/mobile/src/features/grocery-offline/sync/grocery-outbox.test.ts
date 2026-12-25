@@ -290,6 +290,20 @@ describe('settledRows', () => {
     expect(next[1]).not.toHaveProperty('doneAt')
   })
 
+  it('draws the new item a put back answers with, though the copy has that name open', () => {
+    const putBack = change(
+      { kind: 'putBack', taskId: 't0', listId: 'list' },
+      { title: 'melk', quantity: 2 },
+    )
+    const next = settledRows(rows, putBack, { applied: true, taskId: 'task-melk' })
+    expect(next.map((each) => [each._id, each.title, each.done])).toEqual([
+      ['t1', 'melk', false],
+      ['t2', 'kaas', false],
+      ['task-melk', 'melk', false],
+    ])
+    expect(next[2]).toMatchObject({ quantity: 2 })
+  })
+
   it('applies a check and an uncheck', () => {
     const checked = settledRows(rows, change({ kind: 'check', taskId: 't1' }), { applied: true })
     expect(checked[0]).toMatchObject({ _id: 't1', done: true })
