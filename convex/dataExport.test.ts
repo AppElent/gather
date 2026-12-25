@@ -690,8 +690,6 @@ describe('what the file contains', () => {
       { table: 'retailerCatalog', reason: 'reference-data' },
       { table: 'energyPrices', reason: 'reference-data' },
       { table: 'seedRuns', reason: 'bookkeeping' },
-      { table: 'jobFailureCursor', reason: 'bookkeeping' },
-      { table: 'jobFailureWatch', reason: 'bookkeeping' },
       { table: 'photoAddressKeys', reason: 'bookkeeping' },
     ])
     expect(data.omittedFields.integrationConnections).toEqual(['accessToken'])

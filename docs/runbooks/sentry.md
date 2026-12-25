@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when changing web, phone or TV error reporting, the privacy scrubber, source-map upload, or the Sentry variables.
-version: 1.4.1
+version: 1.5.0
 ---
 
 # Sentry (web, phone and TV)
@@ -17,8 +17,8 @@ and the original export. Verify a symbolicated event and inspect the scrubbed
 payload on the first approved build.
 
 Implements [Sentry monitoring](../standards/sentry-monitoring.md) for the web app,
-the Expo phone app, and Convex: production reports its own failed crons and
-scheduled jobs ([Production](#production)); a log forwarder serves local runs
+the Expo phone app, and Convex. The incident inbox reads production logs
+([Production](#production)). A separate script serves local runs
 ([Convex forwarder](#convex-forwarder)).
 
 ## Project facts
@@ -35,7 +35,7 @@ scheduled jobs ([Production](#production)); a log forwarder serves local runs
 | Phone | `apps/mobile/src/observability/` (`init.ts` imported first by `index.ts`, the bundle's entry; `options.ts` is the policy as plain data). Initialises only with `EXPO_PUBLIC_SENTRY_DSN` in a release bundle (`__DEV__` is off unless `EXPO_PUBLIC_SENTRY_DEBUG=1`). Tag `app=gather-mobile`; environment is the update channel (`preview` / `production`), `development` otherwise. Release is the SDK default (`com.appelent.gather@<version>+<build>`) plus the OTA runtime version and update id; maps match by Metro debug ID (`apps/mobile/metro.config.js`), not by release |
 | Phone errors | The root `ErrorBoundary` in `app/_layout.tsx` renders Expo Router's own error screen and reports once (`report.ts`, once per error object); the Search tab's boundary reports the same way. Anything no boundary catches reaches the SDK's global handler. `Sentry.wrap` wraps the root layout only in a bundle that reports (`sentryEnabled`), because it mounts the report form's provider; its touch breadcrumbs never leave the phone, since `beforeBreadcrumb` drops every category but navigation and network |
 | Phone problem reports | Sentry's own feedback form (APP-439), opened by shaking the phone or by Settings > About > Report a problem (a localized "not available" alert in a bundle that does not report). `init.ts` configures it: no name or email fields, an optional screenshot the member takes (never one from the photo library), Gather's neutrals in light and dark, labels in the app's language. Shake is started by `shake-to-report.ts`, not the SDK, and pauses while a `NativeSheet`, a presented route, a React Native `Modal`, an alert, a prompt, an action sheet, an image picker (or its permission prompt), the in-app browser, the share sheet or the notification permission prompt is up, then for 600 ms after (APP-456); a native menu holds it from the touch that can open it (for a hold menu, once the touch outlasts 300 ms without moving 10 points, so a scroll holds nothing) until it runs an action or the app's next touch, since SwiftUI menus report neither opening nor closing; the share sheet also ends on the next touch, since a share whose follow-up dialog is cancelled never answers. The native back button's history menu is not held yet. The wrappers are `src/observability/native-presentation.ts`, `src/observability/presented.ts`, `src/ui/menu.tsx` and `src/ui/modal.tsx`, and `biome.json` bans the raw imports elsewhere. Date pickers on iOS are inline or wheels, never the compact popover, so they present nothing. A config plugin (`plugins/disable-shake-to-edit.js`) turns off iOS shake-to-undo, which would otherwise put its Undo Typing alert over the form |
-| Convex | Production: `convex/jobFailures.ts` reports failed crons and scheduled jobs (test `convex/jobFailures.test.ts`). Locally: `scripts/convex-sentry.mjs` (`pnpm sentry:convex`) forwards failed executions from `convex logs --jsonl` (test `scripts/convex-sentry.test.mjs`). Tag `app=gather-convex` |
+| Convex | Production uses the incident inbox in developer-home. For development use `scripts/convex-sentry.mjs` only. |
 | Variables | `VITE_SENTRY_DSN`, `VITE_SENTRY_ORG`, `VITE_SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN`, and for the phone `EXPO_PUBLIC_SENTRY_DSN` (EAS `preview`/`production`) plus `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` on EAS for native builds ([environment](environment.md), `env.manifest.ts`). The phone shares the web's Sentry project, told apart by the `app` tag |
 
 ## What is sent, and what never is
@@ -118,44 +118,33 @@ value as `VITE_SENTRY_DSN`) and `CONVEX_DEPLOYMENT`, which the script uses when 
 
 ### Production
 
-Since 30 Nov 2026 the deployment reports its own failed crons and scheduled
-jobs (APP-1032). The incident inbox on Eric's Mac (developer-home
-`services/incident-inbox`) also tails production `convex logs` with the
-toolkit forwarder's rules, the same `executionErrorEvent` as
-`scripts/convex-sentry.mjs`, and sends other failed executions under
-`app=gather-convex`. It leaves out a `ConvexError` a client received (any
-caller but `Scheduler` and `Cron`), for the same reason the clients do: it is
-a refusal the function meant to send, such as the `groups:not-signed-in`
-every mounted query answers while the phone restores a dropped session
-(APP-2100). A `ConvexError` in a scheduled job or cron, and every other
-throw, is still sent with its `func` tag. `convex/jobFailures.ts` runs every cron's target through
-`jobFailures.runCron`, which makes each run a scheduled job. Its hourly
-`report` cron reads the jobs created since its last run from
-`_scheduled_functions` and watches each one that has not succeeded
-(`jobFailureWatch`, cursor in `jobFailureCursor`) until it succeeds or its
-failure reaches this app's Sentry project, so a job scheduled weeks ahead or a
-delivery Sentry refused is still reported. Tag `app=gather-convex`, `func` = the
-function, `environment=production`, one Sentry issue per failing function. It
-sends the function name and a built-in error class (else `Error`): never the
-message or stack
-(Convex puts argument keys, IDs and values in it) or arguments; the full error
-stays in the Convex dashboard. The
-first run reads every retained job, so jobs queued before the change are
-watched too, but sends no failure older than itself. A failure
-of `runCron` or `report` itself shows only in the Convex dashboard's logs. The
-Maintainer's hourly incident check files new Sentry issues in Linear.
+The [incident inbox](https://github.com/AppElent/developer-home/tree/main/services/incident-inbox)
+on Eric's Mac is the sole production reader (APP-2201). It tails
+`eric-jansen:gather:prod` and uses `SENTRY_DSN_GATHER` to send final failures
+to the Gather project. Crons call their targets directly. There is no
+in-app poller or durable delivery retry. While the reader is down, failures
+outside the 100-entry replay window can be missed.
 
-- Variable: `SENTRY_DSN` on `limitless-bulldog-972` (production; staging runs
-  on it too), the same public value as `VITE_SENTRY_DSN`. Without it `report`
-  sends nothing. Set it alone with
-  `npx convex env set --prod SENTRY_DSN '<dsn>'`; `env.manifest.ts` routes
-  Infisical `sentry-dsn` there for `pnpm env:apply production --only convex`.
+To verify delivery, check the inbox log for `convex gather: reading` and
+subsequent reader or Sentry errors. Pick a failed scheduled job and a failed
+cron in the Convex dashboard. In Gather's Sentry events, filter by
+`environment:production app:gather-convex` and each `request_id`. Check for
+one event per final execution with the matching `func`, time and `caller`
+(`Scheduler` or `Cron`). Count events within the issue, since multiple runs
+can share a fingerprint. A development event from the local script proves
+only local delivery.
+
+The inbox skips a client-facing `ConvexError` but reports it for both
+unattended callers. Other thrown errors are forwarded with sanitized stacks.
+
+### Client reports
+
 - Failures of queries, mutations and actions a client calls are reported by
   the client (APP-1044), also when the UI catches and only shows them (a
   form's error state): both apps' `ConvexReactClient` runs through
   `reportConvexCallFailures` (`@gather/core/convex-failures`), which
-  `useMutation` and `useAction` call through. The event carries the same
-  shape as a scheduled job: type `ConvexCallFailed`, value
+  `useMutation` and `useAction` call through. The event carries
+  type `ConvexCallFailed`, value
   `<function>: <error class> (message withheld)`, tags `func` and `func_type`
   (`query`, `mutation`, `action`), one Sentry issue per function, plus the
   client-side stack. It is sent under the client's own tag (`gather-web`,

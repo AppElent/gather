@@ -366,8 +366,8 @@ describe('the daily purge', () => {
       crons: Record<string, { name: string; args: unknown[] }>
     }
     expect(crons.crons['purge deleted notes']).toMatchObject({
-      name: 'jobFailures:runCron',
-      args: [{ fn: 'notes:purgeExpired', args: {} }],
+      name: 'notes:purgeExpired',
+      args: [{}],
     })
   })
 })
