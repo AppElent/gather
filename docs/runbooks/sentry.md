@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when changing web, phone or TV error reporting, the privacy scrubber, source-map upload, or the Sentry variables.
-version: 1.5.0
+version: 2.0.0
 ---
 
 # Sentry (web, phone and TV)

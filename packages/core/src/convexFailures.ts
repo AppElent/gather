@@ -18,11 +18,7 @@ const KNOWN_ERRORS = new Set([
   'SyntaxError',
 ])
 
-/**
- * The class of an error's text when it is a known one, else `Error`. Reads a
- * scheduled job's `Uncaught TypeError: …` and a client's
- * `[CONVEX M(fn)] [Request ID: …] Server Error\nUncaught TypeError: …` alike.
- */
+/** Read a known error class with or without the Convex client prefix. */
 export function errorClass(text: string): string {
   const body = text
     .replace(/^\[CONVEX [^\]]*\]\s*/, '')
@@ -30,11 +26,6 @@ export function errorClass(text: string): string {
     .replace(/^Server Error\s*/, '')
   const name = /^(?:Uncaught )?([A-Za-z]+)\b/.exec(body)?.[1] ?? ''
   return KNOWN_ERRORS.has(name) ? name : 'Error'
-}
-
-/** The text a report carries in place of an error's message. */
-export function withholdMessage(text: string): string {
-  return `${errorClass(text)} (message withheld)`
 }
 
 export type ConvexCallKind = 'query' | 'mutation' | 'action'
