@@ -276,6 +276,20 @@ describe('settledRows', () => {
     expect(settledRows(rows, add, { applied: true, taskId: 't2' })).toBe(rows)
   })
 
+  it('opens the item a put back answers with when the copy has it checked', () => {
+    const checked = [row('t1', 'melk'), { ...row('t3', 'eieren', true, 3), doneAt: 5 }]
+    const putBack = change(
+      { kind: 'putBack', taskId: 't3', listId: 'list' },
+      { title: 'eieren' },
+    )
+    const next = settledRows(checked, putBack, { applied: true, taskId: 't3' })
+    expect(next.map((each) => [each._id, each.done])).toEqual([
+      ['t1', false],
+      ['t3', false],
+    ])
+    expect(next[1]).not.toHaveProperty('doneAt')
+  })
+
   it('applies a check and an uncheck', () => {
     const checked = settledRows(rows, change({ kind: 'check', taskId: 't1' }), { applied: true })
     expect(checked[0]).toMatchObject({ _id: 't1', done: true })
