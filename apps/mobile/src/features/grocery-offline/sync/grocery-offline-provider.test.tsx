@@ -56,7 +56,8 @@ const { GroceryOfflineProvider, GroceryOutboxProvider, useDroppedElsewhere } =
   await import('./grocery-offline-provider')
 const { useGroceryOffline } = await import('./grocery-offline-context')
 const { OFFLINE_BANNER_DELAY_MS } = await import('../../../availability/useLostFor')
-const { readOutbox } = await import('./grocery-offline-store')
+const { readOutbox, saveCopy } = await import('./grocery-offline-store')
+const { overlayRows } = await import('./grocery-outbox')
 
 function fakeStore() {
   const map = new Map<string, string>()
@@ -90,7 +91,7 @@ function harness() {
     </GroceryOutboxProvider>
   )
   const view = mount(app())
-  return { seen, rerender: () => view.rerender(app()) }
+  return { seen, rerender: () => view.rerender(app()), unmount: view.unmount }
 }
 
 const connect = (h: ReturnType<typeof harness>, on: boolean) => {
@@ -246,6 +247,61 @@ test('an older server that names no item keeps the check, and sends it as it was
   await until(() => h.seen.current.offline.changes.length === 0)
   expect(readOutbox('user_a')).toEqual([])
   expect(h.seen.current.offline.dropped).toEqual([])
+})
+
+test('a restart without signal shows an add settled before it, and still sends what did not (APP-2177)', async () => {
+  saveCopy('user_a', {
+    groupId: 'g1',
+    groupSlug: 'home',
+    groupName: 'Home',
+    savedAt: 1,
+    lists: [
+      {
+        list: { _id: 'l1' } as never,
+        rows: [{ _id: 't1', listId: 'l1', title: 'melk', done: false, order: 1 }] as never,
+      },
+    ],
+    recent: [],
+  })
+  const first = harness()
+  await settle()
+  act(() => {
+    first.seen.current.offline.enqueue({
+      listId: 'l1',
+      title: 'brood',
+      change: { kind: 'add', listId: 'l1', text: 'brood' },
+    })
+    first.seen.current.offline.enqueue({
+      listId: 'l1',
+      title: 'melk',
+      change: { kind: 'check', taskId: 't1' },
+    })
+  })
+  // The add is answered; the signal goes while the check is out.
+  state.answers = [{ ok: true, taskId: 'task-brood' }, new Promise(() => {})]
+  connect(first, true)
+  await until(() => state.sent.length === 2)
+  expect(first.seen.current.offline.changes.map((each) => each.id)).toEqual(['k2'])
+  first.unmount()
+
+  // The phone restarts without signal, before the server's next copy.
+  state.authenticated = false
+  state.socket = false
+  const second = harness()
+  await settle()
+  const { copy, changes } = second.seen.current.offline
+  expect(second.seen.current.offline.settled.size).toBe(0)
+  const shown = overlayRows(copy?.lists[0]?.rows ?? [], 'l1', changes)
+  expect(shown.map((row) => [row._id, row.title, row.done])).toEqual([
+    ['t1', 'melk', true],
+    ['task-brood', 'brood', false],
+  ])
+
+  // The unsettled check is sent again once Convex is back.
+  state.answers = [{ ok: true, taskId: 't1' }]
+  connect(second, true)
+  await until(() => second.seen.current.offline.changes.length === 0)
+  expect(state.sent.map((each) => each.changeId)).toEqual(['k1', 'k2', 'k2'])
 })
 
 test('a refused add takes its check with it, and only the add is reported', async () => {

@@ -10,6 +10,7 @@ import {
   overlayRows,
   refusedOffline,
   renamedChange,
+  settledRows,
   withChange,
   withoutChange,
   withSettled,
@@ -253,5 +254,73 @@ describe('refusedOffline', () => {
     expect(refusedOffline([unsent], uncheck())).toBe(false)
     expect(refusedOffline([plain], uncheck())).toBe(false)
     expect(refusedOffline([], uncheck())).toBe(false)
+  })
+})
+
+describe('settledRows', () => {
+  const rows = [row('t1', 'melk'), row('t2', 'kaas', false, 2)]
+
+  it('draws an applied add under the item it became', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'brood' })
+    const next = settledRows(rows, add, { applied: true, taskId: 'task-brood' })
+    expect(next.map((each) => [each._id, each.title, each.done])).toEqual([
+      ['t1', 'melk', false],
+      ['t2', 'kaas', false],
+      ['task-brood', 'brood', false],
+    ])
+    expect(next.some((each) => isOfflineId(each._id))).toBe(false)
+  })
+
+  it('adds no second row when the copy already has the item', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'kaas' })
+    expect(settledRows(rows, add, { applied: true, taskId: 't2' })).toBe(rows)
+  })
+
+  it('opens the item a put back answers with when the copy has it checked', () => {
+    const checked = [row('t1', 'melk'), { ...row('t3', 'eieren', true, 3), doneAt: 5 }]
+    const putBack = change(
+      { kind: 'putBack', taskId: 't3', listId: 'list' },
+      { title: 'eieren' },
+    )
+    const next = settledRows(checked, putBack, { applied: true, taskId: 't3' })
+    expect(next.map((each) => [each._id, each.done])).toEqual([
+      ['t1', false],
+      ['t3', false],
+    ])
+    expect(next[1]).not.toHaveProperty('doneAt')
+  })
+
+  it('draws the new item a put back answers with, though the copy has that name open', () => {
+    const putBack = change(
+      { kind: 'putBack', taskId: 't0', listId: 'list' },
+      { title: 'melk', quantity: 2 },
+    )
+    const next = settledRows(rows, putBack, { applied: true, taskId: 'task-melk' })
+    expect(next.map((each) => [each._id, each.title, each.done])).toEqual([
+      ['t1', 'melk', false],
+      ['t2', 'kaas', false],
+      ['task-melk', 'melk', false],
+    ])
+    expect(next[2]).toMatchObject({ quantity: 2 })
+  })
+
+  it('applies a check and an uncheck', () => {
+    const checked = settledRows(rows, change({ kind: 'check', taskId: 't1' }), { applied: true })
+    expect(checked[0]).toMatchObject({ _id: 't1', done: true })
+    const back = settledRows(checked, change({ kind: 'uncheck', taskId: 't1' }), {
+      applied: true,
+    })
+    expect(back[0]).toMatchObject({ _id: 't1', done: false })
+    expect(back[0]).not.toHaveProperty('doneAt')
+  })
+
+  it('leaves the rows for a refusal, an answer naming no item, and a repeating check', () => {
+    const add = change({ kind: 'add', listId: 'list', text: 'brood' })
+    expect(settledRows(rows, add, { applied: false })).toBe(rows)
+    expect(settledRows(rows, add, { applied: true })).toBe(rows)
+    const repeating = change({ kind: 'check', taskId: 't1' }, { repeats: true })
+    expect(settledRows(rows, repeating, { applied: true })).toBe(rows)
+    const waiting = change({ kind: 'check', taskId: 'offline:c0' })
+    expect(settledRows(rows, waiting, { applied: true })).toBe(rows)
   })
 })
