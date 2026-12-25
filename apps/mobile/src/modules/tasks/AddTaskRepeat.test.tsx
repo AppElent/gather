@@ -82,6 +82,7 @@ vi.mock('./RepeatSheet', () => ({
 vi.mock('./store', () => ({
   listFace: () => ({}),
   useLocalTaskState: () => ({ tasks: [] }),
+  useAssignable: () => undefined,
   useTaskActions: () => ({}),
   useTaskLists: () => [],
 }))

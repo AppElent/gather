@@ -109,6 +109,8 @@ export interface TaskUpdate extends TaskFieldChanges {
 export interface NewProviderTask extends TaskFieldChanges {
   title: string
   parentId?: string
+  /** Whose it is, by the provider's id (APP-875); absent is nobody's. */
+  responsibleId?: string
   /** The same key makes one task, however often it is sent. */
   requestKey?: string
 }

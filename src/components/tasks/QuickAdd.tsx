@@ -2,9 +2,9 @@ import { localIsoDate } from '@gather/core/civil-date'
 import type { TaskList } from '@gather/core/task-model'
 import type { QuickAdd as ParsedLine } from '@gather/core/task-quick-add'
 import {
-  LINKED_KINDS,
   parseOnly,
   quickAddChipLabel,
+  quickAddScope,
 } from '@gather/core/task-quick-add-line'
 import { Plus, X } from 'lucide-react'
 import { type FormEvent, type RefObject, useId, useRef, useState } from 'react'
@@ -57,6 +57,8 @@ export function QuickAdd({
   const list = lists.find((each) => each.id === chosen) ?? lists[0]
   if (!list) return null
   const linked = list.provider !== 'local'
+  // A linked list reads @Member only for those its provider can give it to.
+  const scope = quickAddScope(list, people)
   const at = new Date()
   const parsed = parseOnly(
     line,
@@ -64,11 +66,18 @@ export function QuickAdd({
       today,
       clockDay: localIsoDate(at),
       now: clock(at),
-      members: people,
+      members: scope.members,
       dismissed,
     },
-    linked ? LINKED_KINDS : undefined,
+    scope.kinds,
+    scope.assignees,
   )
+  // The page's own person ("Mine") goes along where the list can hold them.
+  const presetAssignee =
+    !scope.assignees ||
+    scope.assignees.some((each) => each.id === preset.assigneeId)
+      ? preset.assigneeId
+      : undefined
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -84,7 +93,7 @@ export function QuickAdd({
     setDismissed([])
     try {
       const { reminderFailed } = await actions.addParsed(list.id, sent, key, {
-        assigneeId: linked ? undefined : preset.assigneeId,
+        assigneeId: presetAssignee,
         sectionId: toLastSection ? list.sections.at(-1)?.id : undefined,
       })
       retry.current = null

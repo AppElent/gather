@@ -146,10 +146,13 @@ export function useTaskActions() {
       options: { assigneeId?: string; sectionId?: string } = {},
     ): Promise<{ reminderFailed: boolean }> => {
       if (externalSnapshot().has(listId)) {
+        // Only a list that can give it to someone read @Member (APP-875).
+        const assigneeId = parsed.assigneeId ?? options.assigneeId
         await write(listId, {
           kind: 'create',
           title: parsed.title,
           requestKey: saveKey,
+          ...(assigneeId ? { assigneeId } : {}),
           ...(parsed.dueDate ? { dueDate: parsed.dueDate } : {}),
           ...(parsed.dueTime ? { dueTime: parsed.dueTime } : {}),
           ...(parsed.labels.length > 0 ? { labels: parsed.labels } : {}),

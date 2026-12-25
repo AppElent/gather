@@ -531,6 +531,7 @@ describe('the panel', () => {
         assignable: { shared: true, memberIds },
         tasks: [{ externalId: 'w1', title: 'Call plumber', done: false, ...more }],
       }
+      state.written = { status: 'ok', tasks: [], refresh: false }
     }
     const who = () =>
       waitFor(() => within(panel()).getByRole('button', { name: /^Who/ }))
@@ -567,15 +568,67 @@ describe('the panel', () => {
       )
     })
 
-    test('is shown but not offered when no Member was recognised', async () => {
+    test('takes it back from someone who is no Member when no Member was recognised (APP-875)', async () => {
       shared('w-none', { assigneeName: '' }, [])
       renderTasks(<TaskListPage listId="w-none" selectedTaskId="w1" />)
+      const row = await who()
+      expect(row.textContent).toContain('Someone')
+      // It says why nobody else is offered, as the phone does.
+      expect(
+        within(panel()).getByText(/Nobody in this group is recognised in this Todoist project/),
+      ).toBeTruthy()
+      fireEvent.click(row)
+      const choices = within(
+        screen.getByRole('list', { name: 'Who' }),
+      ).getAllByRole('button')
+      expect(choices.map((each) => each.textContent)).toEqual(['Nobody'])
+      fireEvent.click(choices[0])
       await waitFor(() =>
-        expect(within(panel()).getByText('Someone')).toBeTruthy(),
+        expect(calls('taskLists:writeTask')[0]).toMatchObject({
+          write: { kind: 'update', taskId: 'w1', assigneeId: null },
+        }),
+      )
+    })
+
+    test('says why it is off when nobody has it and no Member was recognised (APP-875)', async () => {
+      shared('w-off', {}, [])
+      renderTasks(<TaskListPage listId="w-off" selectedTaskId="w1" />)
+      await waitFor(() =>
+        expect(
+          within(panel()).getByText(/Gather matches people by email address/),
+        ).toBeTruthy(),
       )
       expect(
         within(panel()).queryByRole('button', { name: /^Who/ }),
       ).toBeNull()
+    })
+
+    test.each([
+      ['a private project', 'w-private', { shared: false, memberIds: [] }, /Only a shared Todoist project/],
+      ['people that did not load', 'w-unread', undefined, /Gather cannot do that right now/],
+    ])('shows Who off with its reason for %s (APP-875)', async (_, listId, assignable, reason) => {
+      shared(listId, {})
+      state.linked = { ...(state.linked as object), assignable }
+      renderTasks(<TaskListPage listId={listId} selectedTaskId="w1" />)
+      await waitFor(() => expect(within(panel()).getByText(reason)).toBeTruthy())
+      expect(within(panel()).getByText('Who')).toBeTruthy()
+      expect(
+        within(panel()).queryByRole('button', { name: /^Who/ }),
+      ).toBeNull()
+    })
+
+    test('quick add gives a new task to a Member in the project (APP-875)', async () => {
+      shared('w-add', {})
+      renderTasks(<TaskListPage listId="w-add" />)
+      const field = await screen.findByRole('textbox', { name: 'New task' })
+      // Eva is a Member, but not in the project: she stays in the title.
+      fireEvent.change(field, { target: { value: 'Fix tap @Sam @Eva' } })
+      fireEvent.submit(field.closest('form') as HTMLFormElement)
+      await waitFor(() =>
+        expect(calls('taskLists:writeTask')[0]).toMatchObject({
+          write: { kind: 'create', title: 'Fix tap @Eva', assigneeId: 'u2' },
+        }),
+      )
     })
   })
 })

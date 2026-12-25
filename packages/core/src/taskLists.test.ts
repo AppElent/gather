@@ -4,6 +4,7 @@ import {
   assignablePeople,
   assigneeUnavailable,
   asTaskListKind,
+  canChooseAssignee,
   chosenAssignee,
   groupBySection,
   iconChoices,
@@ -180,6 +181,28 @@ describe('who a task can be given to (APP-302, ADR-0021 capabilities)', () => {
     expect(chosenAssignee({ assigneeId: 'u1' })).toBe('u1')
     expect(chosenAssignee({})).toBeNull()
     expect(chosenAssignee({ assigneeName: '' })).toBeUndefined()
+  })
+
+  it('takes a task back from someone who is no Member where no Member is recognised (APP-875)', () => {
+    const list = (memberIds: string[]) => ({
+      provider: 'todoist' as const,
+      writable: true,
+      assignable: { shared: true, memberIds },
+    })
+    expect(canChooseAssignee(list([]), { assigneeName: 'Bob' })).toBe(true)
+    expect(canChooseAssignee(list([]), { assigneeName: '' })).toBe(true)
+    // Nobody has it, so there is nothing to choose.
+    expect(canChooseAssignee(list([]), {})).toBe(false)
+    expect(canChooseAssignee(list(['u1']), {})).toBe(true)
+    expect(
+      canChooseAssignee({ ...list([]), writable: false }, { assigneeName: 'Bob' }),
+    ).toBe(false)
+    expect(
+      canChooseAssignee(
+        { provider: 'todoist', writable: true, assignable: { shared: false, memberIds: [] } },
+        { assigneeName: 'Bob' },
+      ),
+    ).toBe(false)
   })
 
   it('never offers it on Notion, writable or not', () => {

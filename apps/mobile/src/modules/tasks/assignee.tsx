@@ -13,6 +13,7 @@ import { readTaskRefusal } from '@gather/core/refusals'
 import {
   assignablePeople,
   assigneeUnavailable,
+  canChooseAssignee,
   chosenAssignee,
 } from '@gather/core/task-lists'
 import { useMemo } from 'react'
@@ -91,6 +92,8 @@ export function AssigneeRow({ task, list }: { task: Task; list?: TaskList }) {
   const { people, byId } = useTaskPeople()
   const writeFailed = useWriteFailed()
   const unavailable = list ? assigneeUnavailable(list) : 'readOnly'
+  // Off, but someone who is no Member can still be taken off it (APP-875).
+  const opens = list ? canChooseAssignee(list, task) : false
   const current = chosenAssignee(task)
   const assignee = task.assigneeId ? byId.get(task.assigneeId) : undefined
   const value =
@@ -114,7 +117,7 @@ export function AssigneeRow({ task, list }: { task: Task; list?: TaskList }) {
       accessible
       accessibilityRole="button"
       accessibilityLabel={`${words.who}, ${value}`}
-      accessibilityState={{ disabled: unavailable !== null }}
+      accessibilityState={{ disabled: !opens }}
       style={styles.row}
     >
       <UI_ICONS.User
@@ -129,7 +132,7 @@ export function AssigneeRow({ task, list }: { task: Task; list?: TaskList }) {
       <Text numberOfLines={1} style={[styles.value, { color: tokens.muted }]}>
         {value}
       </Text>
-      {unavailable === null ? (
+      {opens ? (
         <UI_ICONS.ChevronDown
           size={16}
           color={tokens.muted}
@@ -141,22 +144,27 @@ export function AssigneeRow({ task, list }: { task: Task; list?: TaskList }) {
     </View>
   )
 
-  if (unavailable !== null) {
+  const reason =
+    unavailable === null ? null : (
+      <Text style={[styles.reason, { color: tokens.muted }]}>
+        {fmt(words.unavailable[unavailable], {
+          provider: providerName(list?.provider ?? 'local'),
+        })}
+      </Text>
+    )
+
+  if (!opens) {
     return (
       <View style={edge}>
         {row}
-        <Text style={[styles.reason, { color: tokens.muted }]}>
-          {fmt(words.unavailable[unavailable], {
-            provider: providerName(list?.provider ?? 'local'),
-          })}
-        </Text>
+        {reason}
       </View>
     )
   }
 
-  return (
+  const menu = (
     <MenuView
-      style={edge}
+      style={reason ? undefined : edge}
       actions={[
         ...(list ? assignablePeople(list, people) : []).map((person) => ({
           id: person.id,
@@ -189,6 +197,15 @@ export function AssigneeRow({ task, list }: { task: Task; list?: TaskList }) {
     >
       {row}
     </MenuView>
+  )
+  // Its reason stays under it while only Nobody can be chosen.
+  return reason ? (
+    <View style={edge}>
+      {menu}
+      {reason}
+    </View>
+  ) : (
+    menu
   )
 }
 

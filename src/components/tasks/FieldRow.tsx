@@ -77,9 +77,18 @@ interface FieldRowProps {
   tone?: 'danger' | 'muted'
   /** Its choices; without any the row only says its value. */
   editor?: (close: () => void) => ReactNode
+  /** A line under it: why it cannot be changed, as the phone says (APP-875). */
+  note?: string
 }
 
-export function FieldRow({ icon, label, value, tone, editor }: FieldRowProps) {
+export function FieldRow({
+  icon,
+  label,
+  value,
+  tone,
+  editor,
+  note,
+}: FieldRowProps) {
   const words = useMessages().tasks.web.panel
   const desktop = useIsDesktop()
   const button = useRef<HTMLButtonElement>(null)
@@ -119,6 +128,11 @@ export function FieldRow({ icon, label, value, tone, editor }: FieldRowProps) {
             {editor(close)}
           </Dialog>
         )
+      ) : null}
+      {note ? (
+        <p className="m-0 -mt-1 px-3.5 pb-2.5 text-footnote text-[var(--muted)]">
+          {note}
+        </p>
       ) : null}
     </li>
   )

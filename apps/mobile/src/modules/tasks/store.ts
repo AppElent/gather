@@ -39,6 +39,7 @@ import {
   taskOverdue,
 } from '@gather/core/task-dates'
 import type {
+  Assignable,
   TaskListColor,
   TaskListIcon,
   TaskListKind,
@@ -470,6 +471,15 @@ export function useTaskLists(): readonly ListRow[] | undefined {
   return copy.lists.map((each) => each.list)
 }
 
+/**
+ * Whom a linked list's tasks can be given to, from its last answer
+ * (APP-875). Asks the provider for nothing.
+ */
+export function useAssignable(listId: string | undefined): Assignable | undefined {
+  const linked = useSyncExternalStore(subscribeExternal, externalSnapshot)
+  return listId ? linked.get(listId)?.assignable : undefined
+}
+
 /** Every list in the Current Group, and every task on them. */
 export function useTaskState() {
   const today = useGroupToday()
@@ -849,6 +859,8 @@ export function useTaskActions() {
         ...(task.dueDate && task.dueTime ? { dueTime: task.dueTime } : {}),
         ...(task.labels.length > 0 ? { labels: task.labels } : {}),
         ...(task.priority ? { priority: task.priority } : {}),
+        // Set only where its provider can give it to that Member (APP-875).
+        ...(task.assigneeId ? { assigneeId: task.assigneeId } : {}),
       })
       return {
         taskId: taskId ?? '',

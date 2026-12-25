@@ -1,7 +1,7 @@
 ---
 type: contract
-description: Read when changing what completing a task with subtasks does, when the apps ask "Complete all" or "Only this", how turns at a chore pass on, or how a linked Todoist task is deleted.
-version: 1.2.0
+description: Read when changing what completing a task with subtasks does, when the apps ask "Complete all" or "Only this", how turns at a chore pass on, or how a linked Todoist task is deleted or assigned.
+version: 1.3.0
 status: current
 ---
 
@@ -84,6 +84,24 @@ subtasks, on the web and the phone. The confirm says Todoist deletes it too.
 - **It stays in the app.** A connected app may not delete a linked task
   (ADR-0046).
 
+## Who a linked Todoist task is given to
+
+APP-405, APP-875. On a shared Todoist project a task can be given to a Member
+whose Todoist address matches theirs, or the account that connected it.
+
+- **It can be chosen when the task is made.** The phone's composer and both
+  apps' quick add read `@Member` on a linked list only for the Members in its
+  project (`quickAddScope`); the composer's Who chip offers the same Members.
+- **Someone who is no Member can always be taken off.** Where no Member is
+  recognised, the Who row still opens for a task someone has, with Nobody as
+  its one choice (`canChooseAssignee`).
+- **Both apps say why the Who row is off,** under the row
+  (`tasks.assignee.unavailable`).
+- **The people never hold the list back.** `getTasks` gives up on them after
+  `PEOPLE_WAIT_MS` and loads the tasks without them; a failed read of the
+  connection's own account keeps the project's people.
+
+## Not done
 
 - Asking "Only this" on a repeating Gather task. It would need a Convex change
   so the subtasks could stay checked across occurrences (APP-940 triage, 27
