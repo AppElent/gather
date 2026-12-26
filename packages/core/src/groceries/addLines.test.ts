@@ -346,6 +346,53 @@ describe('week menu shares across open rows (APP-2039)', () => {
     }
   })
 
+  test('a line without a usable amount does not copy a meal from the other row', () => {
+    const meals = [{ mealId: 'mon' }, { mealId: 'thu' }]
+    for (const amount of [{}, { quantity: 400, unit: 'g' as const }]) {
+      const line = { title, topUp: true, meals, ...amount }
+      expect(planGroceryAddsWithShares([monday, thursday], [line]).shares.size).toBe(0)
+    }
+  })
+
+  test('a measured line naming dinners without amounts uses the pick sheet split', () => {
+    const partial = row('thu', 1)
+    const line = { ...week[0], meals: [{ mealId: 'mon' }, { mealId: 'thu' }] }
+    const { plans, shares } = planGroceryAddsWithShares([partial, monday], [line])
+    expect(plans[0]).toMatchObject({ kind: 'merge', into: 'thu', to: { quantity: 2, unit } })
+    expect(shares).toEqual(new Map([['thu', thursday.meals]]))
+    const after = [{ ...partial, quantity: 2, meals: shares.get('thu') }, monday]
+    const again = planGroceryAddsWithShares(after, [line])
+    expect(again.plans[0]).toMatchObject({ kind: 'covered', have: { quantity: 4, unit } })
+    expect(again.shares.size).toBe(0)
+  })
+
+  test('a split count stays unitless and does not count the previous dish', () => {
+    const eggs = { title: 'Eieren', done: false, quantity: 1 }
+    const meal = { mealId: 'thu', dish: 'new', quantity: 1 }
+    const items = [
+      { ...eggs, id: 'a', meals: [{ ...meal, dish: 'old' }] },
+      { ...eggs, id: 'b', meals: [meal] },
+    ]
+    const line = { title: eggs.title, topUp: true, quantity: 2, meals: [{ ...meal, quantity: 2 }] }
+    const { plans, shares } = planGroceryAddsWithShares(items, [line])
+    expect(plans[0]).toMatchObject({ kind: 'merge', into: 'a', to: { quantity: 2 } })
+    expect(shares.get('a')).toStrictEqual([...items[0].meals, meal])
+  })
+
+  test('the covered amount includes both kilograms and grams', () => {
+    const items = [
+      { id: 'a', title, done: false, quantity: 500, unit: 'g' as const,
+        meals: [{ mealId: 'mon', quantity: 500, unit: 'g' as const }] },
+      { id: 'b', title, done: false, quantity: 0.5, unit: 'kg' as const,
+        meals: [{ mealId: 'mon', quantity: 0.5, unit: 'kg' as const }] },
+    ]
+    const line = { title, topUp: true, quantity: 1, unit: 'kg' as const,
+      meals: [{ mealId: 'mon', quantity: 1, unit: 'kg' as const }] }
+    expect(planGroceryAdds(items, [line])[0]).toMatchObject({
+      kind: 'covered', have: { quantity: 1000, unit: 'g' },
+    })
+  })
+
   test('only the missing tin belongs on the first row and a repeat adds nothing', () => {
     const partial = row('thu', 1)
     const items = [monday, partial, { ...thursday, done: true }, row('other', 3),
@@ -354,7 +401,9 @@ describe('week menu shares across open rows (APP-2039)', () => {
     expect(plans[0]).toMatchObject({ kind: 'merge', into: 'mon', to: { quantity: 3, unit } })
     expect(shares).toEqual(new Map([['mon', [...monday.meals, ...partial.meals]]]))
     const after = [{ ...monday, quantity: 3, meals: shares.get('mon') }, partial]
-    expect(planGroceryAdds(after, week)[0].kind).toBe('covered')
+    const repeat = planGroceryAddsWithShares(after, week)
+    expect(repeat.plans[0].kind).toBe('covered')
+    expect(repeat.shares.size).toBe(0)
   })
 })
 

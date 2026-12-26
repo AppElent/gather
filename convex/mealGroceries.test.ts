@@ -139,6 +139,34 @@ describe('groceries remember their meals (APP-1990)', () => {
     expect(await addWeek(seeded)).toEqual({ added: 0, merged: 0, covered: 2 })
   })
 
+  test('only shares on the chosen list cover the week across rows (APP-2039)', async () => {
+    const seeded = await seed()
+    const { t, list, thu } = seeded
+    await addWeek(seeded)
+    const [, chickpeas] = await rows(t, list)
+    const [monShare, thuShare] = chickpeas.mealShares ?? []
+    await t.run(async (ctx) => {
+      const { _id, _creationTime, ...item } = chickpeas
+      const group = await ctx.db.get(list)
+      if (!group) throw new Error('Missing grocery list')
+      const other = await ctx.db.insert('taskLists', {
+        groupId: group.groupId, name: 'Other', provider: 'local', order: 2,
+      })
+      await ctx.db.insert('tasks', { ...item, listId: other })
+      await ctx.db.patch(_id, { quantity: 2, mealShares: [monShare] })
+      await ctx.db.insert('tasks', {
+        ...item, order: 3, quantity: 1, mealShares: [{ ...thuShare, quantity: 1 }],
+      })
+    })
+    expect((await addWeek(seeded)).merged).toBe(1)
+    expect((await addWeek(seeded)).merged).toBe(0)
+    const tins = (await rows(t, list)).filter((row) => row.title === chickpeas.title)
+    expect(tins.reduce((sum, row) => sum + (row.quantity ?? 0), 0)).toBe(4)
+    const shares = tins.flatMap((row) => row.mealShares ?? [])
+    expect(shares.filter((share) => share.mealId === thu)
+      .reduce((sum, share) => sum + (share.quantity ?? 0), 0)).toBe(2)
+  })
+
   test("a second week's groceries add up with the first week's", async () => {
     const seeded = await seed()
     await addWeek(seeded)

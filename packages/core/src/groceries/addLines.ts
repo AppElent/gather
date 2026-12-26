@@ -270,6 +270,80 @@ function unitOf(unit: GroceryUnit | undefined) {
   return unit === undefined ? {} : { unit }
 }
 
+/**
+ * A line's meal shares as it goes on the list, adding up to the row's amount:
+ * one meal's share is the row's amount, so a retyped amount is what that meal
+ * put there; several meals split a retyped amount as they split the original
+ * (evenly when their amounts add up with nothing), the last taking what
+ * rounding leaves. A row without an amount names the meals without one.
+ */
+export function sharesOf(
+  meals: readonly GroceryMealShare[],
+  amount: GroceryAmount,
+): GroceryMealShare[] {
+  const share = (meal: GroceryMealShare, part: GroceryAmount) => ({
+    mealId: meal.mealId,
+    ...(meal.dish !== undefined ? { dish: meal.dish } : {}),
+    ...(meal.label !== undefined ? { label: meal.label } : {}),
+    ...(part.quantity !== undefined ? { quantity: part.quantity } : {}),
+    ...(part.unit !== undefined ? { unit: part.unit } : {}),
+  })
+  if (meals.length === 1) return [share(meals[0], amount)]
+  if (amount.quantity === undefined && amount.unit === undefined)
+    return meals.map((meal) => share(meal, {}))
+  const wanted = amount.quantity ?? 1
+  // Each meal's part, in the row's unit when they add up with it, else in
+  // the unit of the meals' own first amount: only the proportions count.
+  const measured = (meal: GroceryMealShare) =>
+    meal.quantity !== undefined || meal.unit !== undefined
+  const partsIn = (unit: GroceryAmount['unit']) =>
+    meals.map((meal) =>
+      measured(meal)
+        ? (addGroceryAmounts({ quantity: 0, ...unitOf(unit) }, meal)?.quantity ??
+          null)
+        : 0,
+    )
+  const sum = (parts: (number | null)[]) =>
+    parts.reduce<number | null>(
+      (total, part) => (total === null || part === null ? null : total + part),
+      0,
+    )
+  const inRow = partsIn(amount.unit)
+  const rowTotal = sum(inRow)
+  if (
+    rowTotal !== null &&
+    roundGroceryQuantity(rowTotal) === roundGroceryQuantity(wanted)
+  )
+    return [...meals]
+  const first = meals.find(measured)
+  let parts = rowTotal !== null ? inRow : partsIn(first?.unit)
+  let total = sum(parts)
+  // Amounts that add up with nothing: an even split.
+  if (total === null || !(total > 0)) {
+    parts = meals.map(() => 1)
+    total = meals.length
+  }
+  const portion = (part: number) => roundGroceryQuantity((part * wanted) / (total as number))
+  const last = parts.reduce<number>((at, part, index) => (part ? index : at), -1)
+  const given = parts.reduce<number>(
+    (done, part, index) => (part && index !== last ? done + portion(part) : done),
+    0,
+  )
+  // The last share takes what rounding left, so the shares add up exactly.
+  // A part too small to show names its meal without an amount.
+  return meals.map((meal, index) => {
+    const part = parts[index] ?? 0
+    const quantity = !part
+      ? 0
+      : index === last
+        ? roundGroceryQuantity(wanted - given)
+        : portion(part)
+    return quantity > 0
+      ? share(meal, { quantity, ...unitOf(amount.unit) })
+      : share(meal, {})
+  })
+}
+
 /** An item already on the list, as the merge sees it. */
 export interface GroceryListItem extends GroceryAddLine {
   id: string
@@ -357,6 +431,13 @@ function planAdds(
     for (const item of same) {
       const plan =
         line.topUp && item.listed ? topUpPlan(item, line, same) : mergePlan(item, line)
+      if (plan?.kind === 'covered' && line.meals?.length) {
+        // The pick sheet shows how much is on the list across compatible rows.
+        for (const other of same) {
+          if (other !== item && other.listed)
+            plan.have = addGroceryAmounts(plan.have, other) ?? plan.have
+        }
+      }
       if (plan) return plan
     }
     const listed = line.topUp && same.find((item) => item.listed)
@@ -366,7 +447,7 @@ function planAdds(
       // no part of its amount.
       listed.meals = sharesOnto(
         listed.meals,
-        newShares(listed.meals, unmeasured(line.meals)),
+        newShares(same.flatMap((row) => row.meals ?? []), unmeasured(line.meals)),
         'add',
       )
       return { kind: 'covered', by: listed.id, have: amountOf(listed) }
@@ -438,7 +519,7 @@ function topUpPlan(
   // Its meals still want it (APP-2020): a meal new to an item that meals put
   // there is recorded, so taking another meal off does not take it away.
   if (line.quantity === undefined && line.unit === undefined) {
-    item.meals = sharesOnto(item.meals, newShares(item.meals, unmeasured(line.meals)), 'add')
+    item.meals = sharesOnto(item.meals, newShares(same.flatMap((row) => row.meals ?? []), unmeasured(line.meals)), 'add')
     return { kind: 'covered', by: item.id, have }
   }
   // The line's amount in the item's unit: added to nothing.
@@ -452,7 +533,12 @@ function topUpPlan(
         ? other.before.filter((share) => amountIn(item.unit, share) !== null)
         : [],
     )
-    const plan = mealTopUp(item, line, line.meals, have, beside)
+    // A caller can name dinners without splitting the quantity. Use the
+    // pick sheet's proportions so the next add can count each share again.
+    const meals = line.meals.some((meal) => meal.quantity === undefined && meal.unit === undefined)
+      ? sharesOf(line.meals, line)
+      : line.meals
+    const plan = mealTopUp(item, meals, have, beside)
     if (plan) return plan
   }
   item.need = Math.min(
@@ -480,7 +566,6 @@ function topUpPlan(
  */
 function mealTopUp(
   item: OpenItem,
-  line: GroceryAddLine,
   meals: readonly GroceryMealShare[],
   have: GroceryAmount,
   beside: readonly GroceryMealShare[],
@@ -496,36 +581,8 @@ function mealTopUp(
   }))
   const hasAmount = (meal: GroceryMealShare) =>
     meal.quantity !== undefined || meal.unit !== undefined
-  // A meal without an amount asks nothing of its own when the meals with one
-  // add up to the line's amount, as the pick sheet splits a row: those then
-  // count per meal like any other row, and the rest are named.
   const counted = parts.filter(({ meal }) => hasAmount(meal))
-  const lineAsked = amountIn(item.unit, line)
-  const measured =
-    counted.length > 0 &&
-    counted.every(({ asked, before }) => asked !== null && before !== null) &&
-    (counted.length === parts.length ||
-      (lineAsked !== null &&
-        roundGroceryQuantity(
-          counted.reduce((total, { asked }) => total + (asked ?? 0), 0),
-        ) === roundGroceryQuantity(lineAsked)))
-  if (!measured) {
-    // Shares without an amount: the line's own amount against what these
-    // meals had before, as one.
-    const asked = amountIn(item.unit, line)
-    const theirs = sharesIn(
-      item.unit,
-      [...(item.before ?? []), ...beside].filter((each) => meals.some((meal) => sameMeal(each, meal))),
-    )
-    if (asked === null || theirs === null) return null
-    const extra = roundGroceryQuantity(asked - theirs)
-    if (!(extra > 0)) {
-      item.meals = sharesOnto(item.meals, newShares([...(item.meals ?? []), ...beside], meals), 'add')
-      return { kind: 'covered', by: item.id, have }
-    }
-    item.meals = sharesOnto(item.meals, withAdded(item, meals), 'replace')
-    return grow(item, extra, have)
-  }
+  if (counted.some(({ asked, before }) => asked === null || before === null)) return null
   let extra = 0
   const grown: GroceryMealShare[] = []
   const named = parts.filter(({ meal }) => !hasAmount(meal)).map(({ meal }) => meal)
@@ -544,9 +601,10 @@ function mealTopUp(
     extra += Math.max(0, now - held) - Math.max(0, was - held)
     if (now > held) {
       // Replace only this row's part. The other rows keep their shares.
-      grown.push(elsewhere > 0
-        ? { ...share, quantity: roundGroceryQuantity(now - elsewhere), unit: item.unit }
-        : share)
+      if (elsewhere > 0) {
+        const { unit: _unit, ...rest } = share
+        grown.push({ ...rest, quantity: roundGroceryQuantity(now - elsewhere), ...unitOf(item.unit) })
+      } else grown.push(share)
     }
   }
   // A meal asking more than it had says how much it wants now; a share the
