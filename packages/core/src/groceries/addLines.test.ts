@@ -393,6 +393,34 @@ describe('week menu shares across open rows (APP-2039)', () => {
     })
   })
 
+  test('fractional grams add up before conversion to a rounded kilogram total', () => {
+    const rows = [0.001, 0.4, 0.4, 0.2].map((quantity, index) => {
+      const amount = { quantity, unit: index === 0 ? 'kg' as const : 'g' as const }
+      return { title, id: String(index), done: false, ...amount, meals: [{ mealId: 'mon', ...amount }] }
+    })
+    const amount = { quantity: 0.002, unit: 'kg' as const }
+    const line = { title, ...amount, topUp: true, meals: [{ mealId: 'mon', ...amount }] }
+    expect(planGroceryAdds(rows, [line])[0]).toMatchObject({ kind: 'covered', have: amount })
+    expect(planGroceryAdds([...rows].reverse(), [line])[0]).toMatchObject({
+      kind: 'covered', have: { quantity: 2, unit: 'g' },
+    })
+  })
+
+  test('a meal already named on a tin does not get tagged again on grams', () => {
+    const amount = { quantity: 2, unit: 'g' as const }
+    const grams = { ...monday, ...amount, meals: [{ mealId: 'mon', ...amount }] }
+    const line = { ...amount, title, topUp: true, meals: [...grams.meals, { mealId: 'thu' }] }
+    expect(planGroceryAddsWithShares([grams, thursday], [line]).shares.size).toBe(0)
+  })
+
+  test('new rows remember the split when the week names meals without amounts', () => {
+    const line = { ...week[0], meals: [{ mealId: 'mon' }, { mealId: 'thu' }] }
+    const { shares } = planGroceryAddsWithShares([], [line])
+    expect(shares.get('pending:0')).toEqual(week[0].meals)
+    const after = { ...monday, quantity: 4, meals: shares.get('pending:0') }
+    expect(planGroceryAdds([after], [line])[0].kind).toBe('covered')
+  })
+
   test('only the missing tin belongs on the first row and a repeat adds nothing', () => {
     const partial = row('thu', 1)
     const items = [monday, partial, { ...thursday, done: true }, row('other', 3),
