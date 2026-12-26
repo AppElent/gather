@@ -421,6 +421,25 @@ describe('week menu shares across open rows (APP-2039)', () => {
     expect(planGroceryAdds([after], [line])[0].kind).toBe('covered')
   })
 
+  test('the target row and the other rows round together, in either order', () => {
+    const grams = (quantity: number) => ({ mealId: 'mon', quantity, unit: 'g' as const })
+    const kg = { id: 'kg', title, done: false, quantity: 0.003, unit: 'kg' as const, meals: [grams(1.5)] }
+    const g = { id: 'g', title, done: false, quantity: 0.5, unit: 'g' as const, meals: [grams(0.5)] }
+    const line = { title, quantity: 3, unit: 'g' as const, topUp: true, meals: [grams(3)] }
+    for (const [first, second] of [[kg, g], [g, kg]]) {
+      const { plans, shares } = planGroceryAddsWithShares([first, second], [line])
+      const [plan] = plans
+      expect(plan.kind).toBe('merge')
+      if (plan.kind !== 'merge') throw new Error('Expected the missing gram')
+      expect(plan.to.quantity).toBe(first === kg ? 0.004 : 1.5)
+      expect(shares.get(first.id)).toEqual([grams(first === kg ? 2.5 : 1.5)])
+      const after = [{ ...first, ...plan.to, meals: shares.get(first.id) }, second]
+      const again = planGroceryAddsWithShares(after, [line])
+      expect(again.plans[0].kind).toBe('covered')
+      expect(again.shares.size).toBe(0)
+    }
+  })
+
   test('only the missing tin belongs on the first row and a repeat adds nothing', () => {
     const partial = row('thu', 1)
     const items = [monday, partial, { ...thursday, done: true }, row('other', 3),

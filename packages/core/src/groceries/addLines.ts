@@ -575,26 +575,30 @@ function mealTopUp(
   beside: readonly GroceryMealShare[],
   same: readonly OpenItem[],
 ): GroceryAddPlan | null {
-  const parts = meals.map((meal) => ({
-    meal,
-    asked: amountIn(item.unit, meal),
-    elsewhere: roundGroceryQuantity(beside.reduce((total, share) =>
-      sameMeal(share, meal) ? total + (convertedQuantity(item.unit, share) ?? 0) : total, 0)),
-    before: sharesIn(
-      item.unit,
-      (item.before ?? []).filter((each) => sameMeal(each, meal)),
-    ),
-  }))
   const hasAmount = (meal: GroceryMealShare) =>
     meal.quantity !== undefined || meal.unit !== undefined
+  const parts = meals.map((meal) => {
+    // A half gram on each side is one gram, even on a kilogram row.
+    // Keep both subtotals exact until we compare their sum to the request.
+    const elsewhere = beside.reduce((total, share) =>
+      sameMeal(share, meal) ? total + (convertedQuantity(item.unit, share) ?? 0) : total, 0)
+    let held = elsewhere
+    for (const share of item.before ?? []) {
+      if (!sameMeal(share, meal) || !hasAmount(share)) continue
+      const value = convertedQuantity(item.unit, share)
+      if (value === null) return { meal, asked: null, elsewhere, held }
+      held += value
+    }
+    return { meal, asked: amountIn(item.unit, meal), elsewhere, held: roundGroceryQuantity(held) }
+  })
   const counted = parts.filter(({ meal }) => hasAmount(meal))
-  if (counted.some(({ asked, before }) => asked === null || before === null)) return null
+  if (counted.some(({ asked }) => asked === null)) return null
   let extra = 0
   const grown: GroceryMealShare[] = []
   const named = parts.filter(({ meal }) => !hasAmount(meal)).map(({ meal }) => meal)
   if (named.length > 0)
     item.meals = sharesOnto(item.meals, newShares(same.flatMap((row) => row.meals ?? []), named), 'add')
-  for (const { meal, asked, before, elsewhere } of counted) {
+  for (const { meal, asked, held, elsewhere } of counted) {
     const key = shareKey(meal)
     const earlier = item.asked.get(key)
     const was = earlier?.amount ?? 0
@@ -603,13 +607,20 @@ function mealTopUp(
       ? (mergeMealShares([earlier.share], [meal], 'add')?.[0] ?? meal)
       : meal
     item.asked.set(key, { amount: now, share })
-    const held = roundGroceryQuantity((before ?? 0) + elsewhere)
     extra += Math.max(0, now - held) - Math.max(0, was - held)
     if (now > held) {
       // Replace only this row's part. The other rows keep their shares.
       if (elsewhere > 0) {
         const { unit: _unit, ...rest } = share
-        grown.push({ ...rest, quantity: roundGroceryQuantity(now - elsewhere), ...unitOf(item.unit) })
+        // Preserve fractional grams or millilitres that would round away
+        // in the row's unit when saving this meal's part.
+        const part = now - elsewhere
+        const fine = item.unit === 'kg' ? 'g' : 'ml'
+        const precise = convertedQuantity(fine, { quantity: part, ...unitOf(item.unit) })
+        if (precise !== null && precise <= GROCERY_QUANTITY_MAX &&
+            Math.abs(roundGroceryQuantity(part) - part) > 1e-9)
+          grown.push({ ...rest, quantity: roundGroceryQuantity(precise), unit: fine })
+        else grown.push({ ...rest, quantity: roundGroceryQuantity(part), ...unitOf(item.unit) })
       } else grown.push(share)
     }
   }
