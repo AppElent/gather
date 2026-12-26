@@ -31,6 +31,7 @@ jobs:
       # project.
       # Running the same script keeps "green locally" and "green in CI" the same thing.
       - run: pnpm verify
+      - run: node apps/mobile/scripts/fingerprint.mjs check
       # Build catches bundling/plugin/SSR-compile breakage that typecheck + tests
       # miss. preview.yml builds only for labelled PRs, so this keeps the build
       # signal on every PR. No SENTRY_AUTH_TOKEN: a check build uploads no maps.
