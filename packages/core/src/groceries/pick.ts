@@ -10,7 +10,6 @@
  * `planGroceryAdds`, the same plan Convex runs when the lines are added.
  */
 import {
-  addGroceryAmounts,
   capitalise,
   GROCERY_ADD_LINES_MAX,
   GROCERY_AISLES,
@@ -23,6 +22,7 @@ import {
   planGroceryAdds,
   roundGroceryQuantity,
   scaleGroceryQuantity,
+  sharesOf,
 } from './index'
 
 /** How a source line was read. */
@@ -383,84 +383,6 @@ export function sharesOnClose(pick: {
   for (let at = 0; at < pick.send.length; at += GROCERY_ADD_LINES_MAX)
     batches.push(pick.send.slice(at, at + GROCERY_ADD_LINES_MAX))
   return batches
-}
-
-/**
- * A line's meal shares as it goes on the list, adding up to the row's amount:
- * one meal's share is the row's amount, so a retyped amount is what that meal
- * put there; several meals split a retyped amount as they split the original
- * (evenly when their amounts add up with nothing), the last taking what
- * rounding leaves. A row without an amount names the meals without one.
- */
-function sharesOf(
-  meals: readonly GroceryMealShare[],
-  amount: GroceryAmount,
-): GroceryMealShare[] {
-  const share = (meal: GroceryMealShare, part: GroceryAmount) => ({
-    mealId: meal.mealId,
-    ...(meal.dish !== undefined ? { dish: meal.dish } : {}),
-    ...(meal.label !== undefined ? { label: meal.label } : {}),
-    ...(part.quantity !== undefined ? { quantity: part.quantity } : {}),
-    ...(part.unit !== undefined ? { unit: part.unit } : {}),
-  })
-  if (meals.length === 1) return [share(meals[0], amount)]
-  if (amount.quantity === undefined && amount.unit === undefined)
-    return meals.map((meal) => share(meal, {}))
-  const wanted = amount.quantity ?? 1
-  // Each meal's part, in the row's unit when they add up with it, else in
-  // the unit of the meals' own first amount: only the proportions count.
-  const measured = (meal: GroceryMealShare) =>
-    meal.quantity !== undefined || meal.unit !== undefined
-  const partsIn = (unit: GroceryAmount['unit']) =>
-    meals.map((meal) =>
-      measured(meal)
-        ? (addGroceryAmounts({ quantity: 0, ...unitOf(unit) }, meal)?.quantity ??
-          null)
-        : 0,
-    )
-  const sum = (parts: (number | null)[]) =>
-    parts.reduce<number | null>(
-      (total, part) => (total === null || part === null ? null : total + part),
-      0,
-    )
-  const inRow = partsIn(amount.unit)
-  const rowTotal = sum(inRow)
-  if (
-    rowTotal !== null &&
-    roundGroceryQuantity(rowTotal) === roundGroceryQuantity(wanted)
-  )
-    return [...meals]
-  const first = meals.find(measured)
-  let parts = rowTotal !== null ? inRow : partsIn(first?.unit)
-  let total = sum(parts)
-  // Amounts that add up with nothing: an even split.
-  if (total === null || !(total > 0)) {
-    parts = meals.map(() => 1)
-    total = meals.length
-  }
-  const portion = (part: number) => roundGroceryQuantity((part * wanted) / (total as number))
-  const last = parts.reduce<number>((at, part, index) => (part ? index : at), -1)
-  const given = parts.reduce<number>(
-    (done, part, index) => (part && index !== last ? done + portion(part) : done),
-    0,
-  )
-  // The last share takes what rounding left, so the shares add up exactly.
-  // A part too small to show names its meal without an amount.
-  return meals.map((meal, index) => {
-    const part = parts[index] ?? 0
-    const quantity = !part
-      ? 0
-      : index === last
-        ? roundGroceryQuantity(wanted - given)
-        : portion(part)
-    return quantity > 0
-      ? share(meal, { quantity, ...unitOf(amount.unit) })
-      : share(meal, {})
-  })
-}
-
-function unitOf(unit: GroceryAmount['unit']) {
-  return unit === undefined ? {} : { unit }
 }
 
 /** What a top-up merge adds: `to` less `from`, both in the item's unit. */
