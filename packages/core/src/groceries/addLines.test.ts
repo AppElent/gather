@@ -328,6 +328,36 @@ describe('combineGroceryLines', () => {
   })
 })
 
+describe('week menu shares across open rows (APP-2039)', () => {
+  const title = 'Kikkererwten'
+  const unit = 'blik' as const
+  const row = (mealId: string, quantity: number) => ({
+    id: mealId, title, quantity, unit, done: false, meals: [{ mealId, quantity, unit }],
+  })
+  const monday = row('mon', 2)
+  const thursday = row('thu', 2)
+  const week = [{ title, quantity: 4, unit, topUp: true, meals: [...monday.meals, ...thursday.meals] }]
+
+  test('both dinners are covered in either order, even with excess', () => {
+    for (const items of [[monday, thursday], [thursday, monday], [row('mon', 3), thursday]]) {
+      const { plans, shares } = planGroceryAddsWithShares(items, week)
+      expect(plans[0].kind).toBe('covered')
+      expect(shares.size).toBe(0)
+    }
+  })
+
+  test('only the missing tin belongs on the first row and a repeat adds nothing', () => {
+    const partial = row('thu', 1)
+    const items = [monday, partial, { ...thursday, done: true }, row('other', 3),
+      { ...row('grams', 400), unit: 'g' as const, meals: [{ mealId: 'thu', quantity: 400, unit: 'g' as const }] }]
+    const { plans, shares } = planGroceryAddsWithShares(items, week)
+    expect(plans[0]).toMatchObject({ kind: 'merge', into: 'mon', to: { quantity: 3, unit } })
+    expect(shares).toEqual(new Map([['mon', [...monday.meals, ...partial.meals]]]))
+    const after = [{ ...monday, quantity: 3, meals: shares.get('mon') }, partial]
+    expect(planGroceryAdds(after, week)[0].kind).toBe('covered')
+  })
+})
+
 describe('meals on the list (APP-1990)', () => {
   const salmon = (meals?: GroceryListItem['meals']): GroceryListItem => ({
     id: 'a',

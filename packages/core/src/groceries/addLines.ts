@@ -356,7 +356,7 @@ function planAdds(
     const same = key ? open.filter((item) => item.key === key) : []
     for (const item of same) {
       const plan =
-        line.topUp && item.listed ? topUpPlan(item, line) : mergePlan(item, line)
+        line.topUp && item.listed ? topUpPlan(item, line, same) : mergePlan(item, line)
       if (plan) return plan
     }
     const listed = line.topUp && same.find((item) => item.listed)
@@ -428,7 +428,11 @@ function mergePlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null 
   return { kind: 'merge', into: item.id, from, to }
 }
 
-function topUpPlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null {
+function topUpPlan(
+  item: OpenItem,
+  line: GroceryAddLine,
+  same: readonly OpenItem[],
+): GroceryAddPlan | null {
   const have = amountOf(item)
   // A line without an amount ("olijfolie") is covered by the item itself.
   // Its meals still want it (APP-2020): a meal new to an item that meals put
@@ -441,7 +445,14 @@ function topUpPlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null 
   const asked = amountIn(item.unit, line)
   if (asked === null) return null
   if (line.meals && line.meals.length > 0) {
-    const plan = mealTopUp(item, line, line.meals, have)
+    // A previous add can leave one dinner's groceries on several rows.
+    // Count only pre-existing shares in units that add up (APP-2039).
+    const beside = same.flatMap((other) =>
+      other !== item && other.before && amountIn(item.unit, other) !== null
+        ? other.before.filter((share) => amountIn(item.unit, share) !== null)
+        : [],
+    )
+    const plan = mealTopUp(item, line, line.meals, have, beside)
     if (plan) return plan
   }
   item.need = Math.min(
@@ -460,8 +471,8 @@ function topUpPlan(item: OpenItem, line: GroceryAddLine): GroceryAddPlan | null 
 }
 
 /**
- * A top-up line for planned meals (APP-1990). Only what each meal put on the
- * item before this add covers it: the rest of its amount is another week's,
+ * A top-up line for planned meals (APP-1990). Only what each meal put on
+ * compatible items before this add covers it: the rest of its amount is another week's,
  * or typed by hand, and stays as it is. Rows of this add for the same meal
  * add up per meal, so a recipe naming eggs twice asks for both, and a week
  * asked again adds nothing. Null when a share does not add up with the
@@ -472,10 +483,12 @@ function mealTopUp(
   line: GroceryAddLine,
   meals: readonly GroceryMealShare[],
   have: GroceryAmount,
+  beside: readonly GroceryMealShare[],
 ): GroceryAddPlan | null {
   const parts = meals.map((meal) => ({
     meal,
     asked: amountIn(item.unit, meal),
+    elsewhere: sharesIn(item.unit, beside.filter((each) => sameMeal(each, meal))) ?? 0,
     before: sharesIn(
       item.unit,
       (item.before ?? []).filter((each) => sameMeal(each, meal)),
@@ -502,12 +515,12 @@ function mealTopUp(
     const asked = amountIn(item.unit, line)
     const theirs = sharesIn(
       item.unit,
-      (item.before ?? []).filter((each) => meals.some((meal) => sameMeal(each, meal))),
+      [...(item.before ?? []), ...beside].filter((each) => meals.some((meal) => sameMeal(each, meal))),
     )
     if (asked === null || theirs === null) return null
     const extra = roundGroceryQuantity(asked - theirs)
     if (!(extra > 0)) {
-      item.meals = sharesOnto(item.meals, newShares(item.meals, meals), 'add')
+      item.meals = sharesOnto(item.meals, newShares([...(item.meals ?? []), ...beside], meals), 'add')
       return { kind: 'covered', by: item.id, have }
     }
     item.meals = sharesOnto(item.meals, withAdded(item, meals), 'replace')
@@ -517,8 +530,8 @@ function mealTopUp(
   const grown: GroceryMealShare[] = []
   const named = parts.filter(({ meal }) => !hasAmount(meal)).map(({ meal }) => meal)
   if (named.length > 0)
-    item.meals = sharesOnto(item.meals, newShares(item.meals, named), 'add')
-  for (const { meal, asked, before } of counted) {
+    item.meals = sharesOnto(item.meals, newShares([...(item.meals ?? []), ...beside], named), 'add')
+  for (const { meal, asked, before, elsewhere } of counted) {
     const key = shareKey(meal)
     const earlier = item.asked.get(key)
     const was = earlier?.amount ?? 0
@@ -527,8 +540,14 @@ function mealTopUp(
       ? (mergeMealShares([earlier.share], [meal], 'add')?.[0] ?? meal)
       : meal
     item.asked.set(key, { amount: now, share })
-    extra += Math.max(0, now - (before ?? 0)) - Math.max(0, was - (before ?? 0))
-    if (now > (before ?? 0)) grown.push(share)
+    const held = roundGroceryQuantity((before ?? 0) + elsewhere)
+    extra += Math.max(0, now - held) - Math.max(0, was - held)
+    if (now > held) {
+      // Replace only this row's part. The other rows keep their shares.
+      grown.push(elsewhere > 0
+        ? { ...share, quantity: roundGroceryQuantity(now - elsewhere), unit: item.unit }
+        : share)
+    }
   }
   // A meal asking more than it had says how much it wants now; a share the
   // item has stays, so asking for less never leaves an amount nobody wants.
