@@ -225,7 +225,7 @@ export function ConnectedCalendarScreen() {
               today,
               withSubtasks,
               // The occurrence it ticks (APP-2204).
-              ...(task.occurrence !== undefined
+              ...(task.occurrence !== undefined && !task.done
                 ? { occurrence: task.occurrence }
                 : {}),
             })

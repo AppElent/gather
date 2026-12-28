@@ -1268,12 +1268,20 @@ function repeatChange(
   repeat: TaskRepeat | null | undefined,
   dueDate: string | null | undefined,
   today: string,
-): Partial<Pick<Doc<'tasks'>, 'repeat' | 'dueDate' | 'rotation'>> | undefined {
+):
+  | Partial<Pick<Doc<'tasks'>, 'repeat' | 'dueDate' | 'rotation' | 'round'>>
+  | undefined {
   const due = dueDate === undefined ? task.dueDate : (dueDate ?? undefined)
   // No repeat, no turns (APP-1089): they would come back with a new repeat.
+  // A new round too (APP-2204): the open occurrence is gone, so a tick that
+  // names it, sent before the repeat stopped, closes nothing.
   if (repeat === null)
     return task.repeat || task.rotation
-      ? { repeat: undefined, rotation: undefined }
+      ? {
+          repeat: undefined,
+          rotation: undefined,
+          ...(task.repeat ? { round: (task.round ?? 0) + 1 } : {}),
+        }
       : undefined
   if (repeat) {
     const rule = checkedRepeat(repeat, due ?? today)

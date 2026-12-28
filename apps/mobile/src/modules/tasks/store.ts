@@ -1026,7 +1026,8 @@ export function useTaskActions() {
         ...(options.withSubtasks ? { withSubtasks: true } : {}),
         // The occurrence it ticks, so a tick after another Member's
         // completion of it completes nothing twice (APP-2204).
-        ...(task.repeat ? { occurrence: occurrenceOf(task) } : {}),
+        // Only a tick that completes: an uncheck names none.
+        ...(task.repeat && !task.done ? { occurrence: occurrenceOf(task) } : {}),
       })
       if (completion) {
         announceCompletion({ taskId: task.id, title: task.title, ...completion })

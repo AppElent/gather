@@ -241,7 +241,7 @@ export function useTaskActions() {
     },
     /** Ticks a task, or completes a repeating one's open occurrence. */
     toggleTask: async (
-      task: TaskRef & Partial<Pick<Task, 'repeat' | 'dueDate' | 'round'>>,
+      task: TaskRef & Partial<Pick<Task, 'repeat' | 'dueDate' | 'round' | 'done'>>,
       options: { withSubtasks?: boolean } = {},
     ) => {
       const linkedId = linkedListOf(task)
@@ -272,7 +272,8 @@ export function useTaskActions() {
         ...withSubtasks,
         // The occurrence it ticks, so a tick after another Member's
         // completion of it completes nothing twice (APP-2204).
-        ...(task.repeat ? { occurrence: occurrenceOf(task) } : {}),
+        // Only a tick that completes: an uncheck names none.
+        ...(task.repeat && !task.done ? { occurrence: occurrenceOf(task) } : {}),
       })
     },
     undoCompletion: (completionId: Id<'taskCompletions'>) =>

@@ -2,7 +2,7 @@
 name: manage-tasks
 description: Use when the user wants to add, check off, reschedule, assign or review tasks and task lists in Gather.
 metadata:
-  version: "2"
+  version: "3"
   access: write
 ---
 
@@ -20,7 +20,8 @@ metadata:
      amount in `quantity` and `unit` and only the product in `title`.
    - `update_task` to rename, reschedule, assign, or mark a task done
      (`done: true` sets it; it does not toggle). On a repeating task, pass
-     `occurrence`, the `dueDate` you read, so a retry does not complete it
+     `occurrence` exactly as `list_tasks` gave it (not the `dueDate`), so a
+     retry, or a completion someone else made first, does not complete it
      twice.
 
 ## Rules

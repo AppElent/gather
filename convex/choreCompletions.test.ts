@@ -386,6 +386,36 @@ describe('two phones tick the same occurrence', () => {
     expect(await taskOf(t, id)).toEqual(closed)
   })
 
+  test('a tick from before the repeat stopped neither closes the task nor brings the repeat back', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const id = await newChore(t, w, FIXED)
+    const seen = occurrenceOf((await taskOf(t, id))!)
+    // Alice stops the repeat without completing it.
+    await t.withIdentity(asAlice).mutation(api.tasks.update, {
+      taskId: id,
+      groupSlug: HOUSE,
+      repeat: null,
+    })
+    const stopped = await taskOf(t, id)
+    await t.withIdentity(asBob).mutation(api.tasks.toggleDone, {
+      taskId: id,
+      groupSlug: HOUSE,
+      today: TODAY,
+      occurrence: seen,
+    })
+    await t.withIdentity(asBob).mutation(api.tasks.update, {
+      taskId: id,
+      groupSlug: HOUSE,
+      done: true,
+      today: TODAY,
+      occurrence: seen,
+      repeat: { ...FIXED, weekdays: [...FIXED.weekdays] },
+    })
+    expect(await taskOf(t, id)).toEqual(stopped)
+    expect(await completionsOf(t, id)).toHaveLength(0)
+  })
+
   test('a completion that also moves the date completes the occurrence seen', async () => {
     const t = testConvex()
     const w = await world(t)

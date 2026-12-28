@@ -1091,20 +1091,21 @@ describe('Gather MCP endpoint', () => {
       listId: 'list_1',
     })
     expect(listed.structuredContent).toMatchObject({
-      tasks: [{ id: 'task_1', repeat: rule }],
+      // The occurrence to echo back when it is done (APP-2204).
+      tasks: [{ id: 'task_1', repeat: rule, occurrence: '2026-11-21#0' }],
     })
 
     const done = await callTool(backend, 'update_task', {
       groupId: 'group_home',
       taskId: 'task_1',
       done: true,
-      occurrence: '2026-11-21',
+      occurrence: '2026-11-21#0',
     })
     expect(backend.calls.at(-1)?.args).toEqual({
       groupSlug: 'home',
       taskId: 'task_1',
       done: true,
-      occurrence: '2026-11-21',
+      occurrence: '2026-11-21#0',
     })
     expect(done.structuredContent).toEqual({
       taskId: 'task_1',
