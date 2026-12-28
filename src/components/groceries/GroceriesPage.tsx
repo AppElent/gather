@@ -772,6 +772,11 @@ export function GroceriesPage({
                               void toggleDone({
                                 taskId: row._id,
                                 groupSlug,
+                                // A repeating item: the occurrence it ticks
+                                // (APP-2204).
+                                ...(row.repeat
+                                  ? { occurrence: row.dueDate ?? null }
+                                  : {}),
                               }).catch((caught) =>
                                 setActionError(
                                   errorText(

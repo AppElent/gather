@@ -323,7 +323,14 @@ The Members who take turns at a repeating chore, in order, stored as the
 chore's `rotation`. Completing an occurrence gives the chore to the next
 Member after whoever completed it, skipping anyone who left the Group; undo
 gives it back. The Member whose turn it is is simply the chore's assignee.
+Set on the phone and in web Tasks (APP-2204).
 _Avoid_: Rota, Schedule, Roster
+
+**Who did what** (Wie deed wat):
+How many occurrences of a chores list's repeating chores each Member completed
+in the last four weeks, counted for whoever did them (APP-2204). On the phone,
+in Chores.
+_Avoid_: Fair share, Leaderboard, Score
 
 **Meal library**:
 A Group-owned, editable collection of dinners from which its Meal planner

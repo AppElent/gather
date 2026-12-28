@@ -5,6 +5,8 @@ import {
   normalizeRotation,
   ROTATION_LIMIT,
   rotationOrder,
+  tallyShares,
+  upcomingTurn,
 } from './chores'
 
 const everyone = () => true
@@ -97,5 +99,49 @@ describe('isChoresList', () => {
     expect(isChoresList({ kind: 'chores' })).toBe(true)
     expect(isChoresList({ kind: 'groceries' })).toBe(false)
     expect(isChoresList({})).toBe(false)
+  })
+})
+
+describe('upcomingTurn (APP-2204)', () => {
+  const rotation = ['anna', 'ben', 'carla']
+
+  it('is the Member after the assignee', () => {
+    expect(upcomingTurn(rotation, 'anna', everyone)).toBe('ben')
+    expect(upcomingTurn(rotation, 'carla', everyone)).toBe('anna')
+  })
+
+  it('is the first of the rotation when the assignee is not taking turns', () => {
+    expect(upcomingTurn(rotation, 'dirk', everyone)).toBe('anna')
+    expect(upcomingTurn(rotation, undefined, everyone)).toBe('anna')
+  })
+
+  it('skips a Member who left, and is nobody when all have', () => {
+    expect(upcomingTurn(rotation, 'anna', (id) => id !== 'ben')).toBe('carla')
+    expect(upcomingTurn(rotation, 'anna', () => false)).toBeUndefined()
+  })
+
+  it('is the assignee again when they take turns alone', () => {
+    expect(upcomingTurn(['anna'], 'anna', everyone)).toBe('anna')
+  })
+})
+
+describe('tallyShares (APP-2204)', () => {
+  it('counts each completion once, most first', () => {
+    expect(tallyShares(['ben', 'anna', 'ben', 'carla', 'ben', 'anna'])).toEqual([
+      { userId: 'ben', count: 3 },
+      { userId: 'anna', count: 2 },
+      { userId: 'carla', count: 1 },
+    ])
+  })
+
+  it('keeps first-come order for equal counts', () => {
+    expect(tallyShares(['carla', 'anna'])).toEqual([
+      { userId: 'carla', count: 1 },
+      { userId: 'anna', count: 1 },
+    ])
+  })
+
+  it('is empty for a period without completions', () => {
+    expect(tallyShares([])).toEqual([])
   })
 })

@@ -1,7 +1,7 @@
 ---
 type: contract
-description: Read when changing what completing a task with subtasks does, when the apps ask "Complete all" or "Only this", how turns at a chore pass on, or how a linked Todoist task is deleted or assigned.
-version: 1.3.0
+description: Read when changing what completing a task with subtasks does, when the apps ask "Complete all" or "Only this", how turns at a chore pass on or are counted, how a repeating task is completed only once, or how a linked Todoist task is deleted or assigned.
+version: 1.4.0
 status: current
 ---
 
@@ -57,12 +57,44 @@ who take turns at it, in order, in `tasks.rotation`.
   already moved on is a retry: its done, due date, repeat and assignee are
   dropped before anything is applied (`withoutStaleCompletion`), also when the
   repeat was stopped in between. Its other fields still apply.
+- **Turns are set in both apps** (APP-2204): the phone's Turns sheet and the
+  web task panel's Turns row, on a chores list only. Both say who takes the
+  next turn with one helper, `turnsValue` in `packages/core/src/chores.ts`.
 - **Turns are a repeating chore's on a chores list.** Setting Turns
   (`tasks.setRotation`) is refused outside a chores list (`not-chores-list`),
   on a chore that does not repeat (`turns-need-repeat`) and on a subtask;
   stopping them works anywhere. Moving a chore off a chores list or dropping
   its repeat ends its turns; the assignee stays. A chore with nobody on it, or
   with an assignee who is not taking turns, goes to the first of them.
+
+## One occurrence, one completion
+
+APP-2204. Every repeating task, chore or not, with or without turns.
+
+- **Each client names the occurrence it completes.** A tick (`toggleDone`)
+  and a completing `update` carry `occurrence`, the due date the client saw
+  (null for none). The web, the phone (Tasks, Chores, Calendar, the grocery
+  outbox), the watch and the MCP server send it.
+- **A tick for an occurrence that has moved on does nothing.** Two phones
+  that tick before either sees the other's change write one completion, move
+  the due date once and pass the turn at most once; the second gets `null`
+  and its screen catches up. The next occurrence stays open to complete.
+- **An installed app from before sends no occurrence** and completes whatever
+  occurrence is open, as before.
+
+## Who did what
+
+APP-2204. The phone's Chores Module opens **Who did what** from a pill beside
+the list pill: for the list on screen, how many occurrences of its repeating
+chores each Member completed in the last four weeks (`SHARE_PERIOD_DAYS`),
+most first, with the dates counted (`chores.shares`).
+
+- **A completion counts for whoever did it**, also when it was someone else's
+  turn. It reads `taskCompletions`, so an undone completion no longer counts
+  and a one-off chore, which records no completer, is not counted.
+- **Only that list in that Group.** Other lists and other Groups are not read;
+  a list that is no chores list answers nothing.
+- **No completions says so** rather than showing an empty list.
 
 ## Deleting a linked Todoist task
 
@@ -119,6 +151,13 @@ whose Todoist address matches theirs, or the account that connected it.
   skips a Member who left, tells only the final assignee, and undo restores it
   unless reassigned by hand since; a move off the list or a dropped repeat ends
   turns.
+- `convex/choreCompletions.test.ts`: two phones ticking one occurrence of a
+  fixed and an after-done repeat, with and without turns, write one
+  completion, move once, pass the turn once, leave the next occurrence open
+  and count once in Who did what; Who did what leaves out other lists, other
+  Groups and days outside the period.
+- `src/components/tasks/TasksPages.test.tsx` ("turns at a chore"): the web sets,
+  changes and stops turns and ticks with the occurrence.
 - `convex/linkedTasks.test.ts` ("a delete (APP-753)"): an older connection is
   refused with `reconnect-to-delete` and still writes; a granted one deletes in
   Todoist; a connected app is refused.

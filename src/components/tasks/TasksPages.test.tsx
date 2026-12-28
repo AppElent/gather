@@ -633,6 +633,99 @@ describe('the panel', () => {
   })
 })
 
+describe('turns at a chore (APP-2204)', () => {
+  const WEEKLY = { mode: 'fixed', unit: 'week', every: 1, weekdays: [5] }
+  const chores = (tasks: unknown[]) => {
+    state.queries['taskLists:list'] = [list('l1', 'House', { kind: 'chores' })]
+    state.queries['tasks:listByList'] = tasks
+  }
+  const turnsRow = () =>
+    within(panel()).queryByRole('button', { name: /^Turns/ })
+
+  test('says who takes the next turn, by the rule the phone reads', () => {
+    chores([
+      task('t1', 'Wash up', {
+        repeat: WEEKLY,
+        dueDate: '2030-05-03',
+        rotation: ['u1', 'u2'],
+        assigneeId: 'u1',
+      }),
+    ])
+    renderTasks(<TaskListPage listId="l1" selectedTaskId="t1" />)
+    expect(turnsRow()?.textContent).toContain('Next: Sam')
+  })
+
+  test('sets turns as they are ticked', async () => {
+    chores([
+      task('t1', 'Wash up', { repeat: WEEKLY, dueDate: '2030-05-03' }),
+    ])
+    renderTasks(<TaskListPage listId="l1" selectedTaskId="t1" />)
+    fireEvent.click(turnsRow() as HTMLElement)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sam' }))
+    await waitFor(() =>
+      expect(calls('tasks:setRotation')).toEqual([
+        expect.objectContaining({ taskId: 't1', rotation: ['u2'] }),
+      ]),
+    )
+  })
+
+  test('changes the order and stops turns', async () => {
+    chores([
+      task('t1', 'Wash up', {
+        repeat: WEEKLY,
+        dueDate: '2030-05-03',
+        rotation: ['u2'],
+        assigneeId: 'u2',
+      }),
+    ])
+    renderTasks(<TaskListPage listId="l1" selectedTaskId="t1" />)
+    fireEvent.click(turnsRow() as HTMLElement)
+    expect(
+      screen.getByRole('checkbox', { name: 'Sam, Turn 1 of 1' }),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Eva' }))
+    await waitFor(() =>
+      expect(calls('tasks:setRotation')[0]).toMatchObject({
+        rotation: ['u2', 'u1'],
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Stop taking turns' }))
+    await waitFor(() =>
+      expect(calls('tasks:setRotation')[1]).toMatchObject({ rotation: null }),
+    )
+  })
+
+  test('a chore that does not repeat says why it cannot take turns', () => {
+    chores([task('t1', 'Wash up')])
+    renderTasks(<TaskListPage listId="l1" selectedTaskId="t1" />)
+    expect(turnsRow()).toBeNull()
+    expect(
+      within(panel()).getByText('Make the chore repeat to take turns at it.'),
+    ).toBeTruthy()
+  })
+
+  test('a list of another kind has no Turns', () => {
+    renderTasks(<TaskListPage listId="l1" selectedTaskId="t1" />)
+    expect(within(panel()).queryByText('Turns')).toBeNull()
+  })
+
+  test('a tick names the occurrence it completes', async () => {
+    chores([
+      task('t1', 'Wash up', { repeat: WEEKLY, dueDate: '2030-05-03' }),
+      BINS,
+    ])
+    renderTasks(<TaskListPage listId="l1" />)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Complete Wash up' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Complete Bins out' }))
+    await waitFor(() => expect(calls('tasks:toggleDone')).toHaveLength(2))
+    expect(calls('tasks:toggleDone')[0]).toMatchObject({
+      taskId: 't1',
+      occurrence: '2030-05-03',
+    })
+    expect(calls('tasks:toggleDone')[1]).not.toHaveProperty('occurrence')
+  })
+})
+
 describe('what a review found (APP-308)', () => {
   const smart = (...tasks: object[]) => {
     state.queries['tasks:smartLists'] = {

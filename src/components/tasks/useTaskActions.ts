@@ -85,6 +85,7 @@ export function useTaskActions() {
   const markSeen = useMutation(api.tasks.markAssignmentSeen)
   const reorderSubtasks = useMutation(api.tasks.reorderSubtasks)
   const setReminder = useMutation(api.tasks.setReminder)
+  const setRotation = useMutation(api.tasks.setRotation)
   const setSection = useMutation(api.tasks.setSection)
   const renameLabel = useMutation(api.tasks.renameLabel)
   const removeLabel = useMutation(api.tasks.removeLabel)
@@ -240,7 +241,7 @@ export function useTaskActions() {
     },
     /** Ticks a task, or completes a repeating one's open occurrence. */
     toggleTask: async (
-      task: TaskRef,
+      task: TaskRef & Partial<Pick<Task, 'repeat' | 'dueDate'>>,
       options: { withSubtasks?: boolean } = {},
     ) => {
       const linkedId = linkedListOf(task)
@@ -269,6 +270,9 @@ export function useTaskActions() {
         groupSlug,
         today: todayIn(timeZone),
         ...withSubtasks,
+        // The occurrence it ticks, so a tick after another Member's
+        // completion of it completes nothing twice (APP-2204).
+        ...(task.repeat ? { occurrence: task.dueDate ?? null } : {}),
       })
     },
     undoCompletion: (completionId: Id<'taskCompletions'>) =>
@@ -296,6 +300,16 @@ export function useTaskActions() {
         ? write(listId, { kind: 'update', taskId: task.id, assigneeId })
         : patch(task.id, { assigneeId })
     },
+    /**
+     * The Members who take turns at a chore, in order; empty stops turns
+     * (APP-2204). A chore nobody has goes to the first of them.
+     */
+    setRotation: (id: string, rotation: readonly string[]) =>
+      setRotation({
+        taskId: id as Id<'tasks'>,
+        groupSlug,
+        rotation: rotation.length ? (rotation as Id<'users'>[]) : null,
+      }),
     /** A reminder for the caller at this wall clock, or none (APP-305). */
     setReminder: (id: string, clock: ReminderClock | null) =>
       setReminder({ taskId: id as Id<'tasks'>, groupSlug, reminder: clock }),

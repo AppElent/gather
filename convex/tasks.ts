@@ -586,6 +586,12 @@ export const toggleDone = mutation({
     // too. Absent — "Only this", and every app from before subtasks —
     // leaves them as they are.
     withSubtasks: v.optional(v.boolean()),
+    // On a repeating task: the due date the caller saw (null for none), as
+    // `update` takes it (APP-2204). A tick from a phone that has not yet seen
+    // another Member's completion of the same occurrence then completes
+    // nothing, passes no turn and changes nothing else. Absent, as installed
+    // apps from before send it, completes whatever occurrence is open.
+    occurrence: v.optional(v.union(v.string(), v.null())),
   },
   returns: completionResult,
   handler: async (ctx, args) => {
@@ -595,6 +601,13 @@ export const toggleDone = mutation({
       user,
       doc: list,
     } = await requireEditableTaskInGroup(ctx, args.groupSlug, args.taskId)
+    if (
+      !task.done &&
+      isRepeating(task) &&
+      args.occurrence !== undefined &&
+      (args.occurrence ?? undefined) !== task.dueDate
+    )
+      return null
     // A staple bought is back in stock (APP-314), once per tick, whether the
     // task closes or a repeating one moves on to its next occurrence.
     if (!task.done) await restockCheckedStaples(ctx, group, list, [task])
@@ -604,6 +617,7 @@ export const toggleDone = mutation({
         groupId: group._id,
         userId: user._id,
         today: completionDay(args.today, group.timeZone),
+        occurrence: args.occurrence,
       })
     }
     await ctx.db.patch(args.taskId, doneFields(!task.done))

@@ -89,7 +89,13 @@ export function BabyChecklistCard({
               <TaskRow
                 key={t._id}
                 task={{ externalId: t._id, title: t.title, done: t.done }}
-                onToggle={() => void toggleDone({ taskId: t._id, groupSlug })}
+                onToggle={() =>
+                  void toggleDone({
+                    taskId: t._id,
+                    groupSlug,
+                    ...(t.repeat ? { occurrence: t.dueDate ?? null } : {}),
+                  })
+                }
                 actions={
                   <button
                     type="button"

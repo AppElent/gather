@@ -1024,6 +1024,9 @@ export function useTaskActions() {
         today: todayIn(group.timeZone),
         // Only "Complete all" sends it (APP-304).
         ...(options.withSubtasks ? { withSubtasks: true } : {}),
+        // The occurrence it ticks, so a tick after another Member's
+        // completion of it completes nothing twice (APP-2204).
+        ...(task.repeat ? { occurrence: task.dueDate ?? null } : {}),
       })
       if (completion) {
         announceCompletion({ taskId: task.id, title: task.title, ...completion })

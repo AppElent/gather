@@ -10,6 +10,7 @@
  *
  * No display strings live here (i18n standard).
  */
+import { fmt } from './i18n'
 import type { TaskListKind } from './taskLists'
 
 /** The kind of list the Chores Module shows. */
@@ -78,4 +79,66 @@ export function rotationOrder<T extends string>(
   const start = assigneeId === undefined ? -1 : members.indexOf(assigneeId)
   if (start <= 0) return members
   return [...members.slice(start), ...members.slice(0, start)]
+}
+
+/**
+ * Who takes the turn after the current one, as both apps' Turns row says it
+ * (APP-2204): the Member after the assignee when the assignee is taking
+ * turns, otherwise the first of the rotation, because that is who a
+ * completion or a new rotation hands the chore to. Undefined when nobody in
+ * the rotation is a Member any more.
+ */
+export function upcomingTurn<T extends string>(
+  rotation: readonly T[],
+  assigneeId: T | undefined,
+  isMember: (id: T) => boolean,
+): T | undefined {
+  const order = rotationOrder(rotation, assigneeId, isMember)
+  if (assigneeId !== undefined && order[0] === assigneeId)
+    return order[1] ?? order[0]
+  return order[0]
+}
+
+/**
+ * What both apps' Turns row says (APP-2204): who takes the next turn, by
+ * name, or Off without turns or with nobody left in them. The words come
+ * from the caller's message tree.
+ */
+export function turnsValue(
+  task: { rotation?: readonly string[]; assigneeId?: string },
+  people: ReadonlyMap<string, { name: string }>,
+  words: { off: string; next: string },
+): string {
+  const next = upcomingTurn(task.rotation ?? [], task.assigneeId, (id) =>
+    people.has(id),
+  )
+  const name = next === undefined ? undefined : people.get(next)?.name
+  return name ? fmt(words.next, { name }) : words.off
+}
+
+/**
+ * How many days "who did what" looks back over, today included (APP-2204):
+ * four weeks, so a weekly chore has come round four times.
+ */
+export const SHARE_PERIOD_DAYS = 28
+
+/** One Member's share of a period: how many occurrences they completed. */
+export interface ChoreShare<T extends string = string> {
+  userId: T
+  count: number
+}
+
+/**
+ * Completions counted by who completed them, most first; equal counts keep
+ * the order their first completion came in. Each completion counts once,
+ * whatever turn it was.
+ */
+export function tallyShares<T extends string>(
+  completedBy: readonly T[],
+): ChoreShare<T>[] {
+  const counts = new Map<T, number>()
+  for (const id of completedBy) counts.set(id, (counts.get(id) ?? 0) + 1)
+  return [...counts]
+    .map(([userId, count]) => ({ userId, count }))
+    .sort((a, b) => b.count - a.count)
 }

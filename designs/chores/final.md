@@ -35,6 +35,16 @@ als boodschappen een specifiekere implementatie." This is that slice.
 
 ## Left for later
 
-- Setting turns on the web, and a web Chores view.
-- A "fair share" view (who did how many) from `taskCompletions`.
+- A web Chores view (APP-2204 kept web chores in Tasks).
 - Turns on a chore that does not repeat.
+
+## The second slice (APP-2204)
+
+- **Turns on the web**: a Turns row in a chore's panel in web Tasks, with the
+  phone sheet's Members, numbers and Stop taking turns. Both apps say who is
+  next with the same helper.
+- **Who did what** on the phone: a pill beside the list pill opens a sheet
+  with each Member's completions of the list's repeating chores in the last
+  four weeks, the dates named, covering counted for whoever covered.
+- **One completion per occurrence**: a tick names the occurrence it
+  completes, so two phones ticking the same chore complete it once.

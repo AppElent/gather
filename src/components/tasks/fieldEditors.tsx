@@ -1,4 +1,5 @@
 /** What each row of a task's Details opens: the phone's own choices. */
+import { ROTATION_LIMIT } from '@gather/core/chores'
 import { addDays, localIsoDate } from '@gather/core/civil-date'
 import { isDueTime, weekendFrom } from '@gather/core/task-dates'
 import { assignablePeople, chosenAssignee } from '@gather/core/task-lists'
@@ -206,6 +207,109 @@ export function WhoEditor({
         if (id !== current) actions.setAssignee(task, id).catch(fail)
       }}
     />
+  )
+}
+
+/**
+ * Turns at a chore (APP-2204), as the phone's Turns sheet: the Group's
+ * Members, ticked in turn order, the number showing each one's place. Each
+ * tick is written as it is made, so a set built in several clicks is never
+ * lost; the next click builds on the one still on its way.
+ */
+export function TurnsEditor({ task, onClose }: EditorProps) {
+  const { messages: t } = useI18n()
+  const words = t.chores.turns
+  const { actions, fail } = useWorkspace()
+  const { people } = useTaskPeople()
+  const [pending, setPending] = useState<readonly string[] | null>(null)
+  // Only current Members take a number or are sent, as on the phone.
+  const members = new Set(people.map((person) => person.id))
+  const rotation = (pending ?? task.rotation ?? []).filter((id) =>
+    people.length ? members.has(id) : true,
+  )
+  const full = rotation.length >= ROTATION_LIMIT
+  const write = (next: readonly string[]) => {
+    setPending(next)
+    const settle = () =>
+      setPending((current) => (current === next ? null : current))
+    actions.setRotation(task.id, next).then(settle, (error: unknown) => {
+      // Back to what the server holds, not an order it never took.
+      settle()
+      fail(error)
+    })
+  }
+  return (
+    <>
+      <p className={NOTE}>
+        {full ? fmt(words.full, { count: String(ROTATION_LIMIT) }) : words.explain}
+      </p>
+      <ul
+        aria-label={words.sheetTitle}
+        className="m-0 list-none overflow-hidden rounded-[var(--radius-control)] bg-[var(--ground)] p-0"
+      >
+        {people.map((person) => {
+          const position = rotation.indexOf(person.id)
+          const on = position >= 0
+          return (
+            <li
+              key={person.id}
+              className="[&+&]:border-t-[0.5px] [&+&]:border-[var(--hair)]"
+            >
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={on}
+                disabled={!on && full}
+                aria-label={
+                  on
+                    ? `${person.name}, ${fmt(words.position, {
+                        position: String(position + 1),
+                        count: String(rotation.length),
+                      })}`
+                    : person.name
+                }
+                onClick={() =>
+                  write(
+                    on
+                      ? rotation.filter((id) => id !== person.id)
+                      : [...rotation, person.id],
+                  )
+                }
+                className="flex min-h-[var(--size-control-min)] w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3.5 py-2 text-left font-[inherit] text-body text-[var(--ink)] enabled:hover:bg-[var(--surface-2)] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Coin initial={person.initial} />
+                <span className="min-w-0 flex-1 truncate">{person.name}</span>
+                {on ? (
+                  <span
+                    aria-hidden="true"
+                    className="grid size-6 shrink-0 place-items-center rounded-full bg-[var(--ink)] text-footnote font-semibold text-[var(--on-ink)]"
+                  >
+                    {position + 1}
+                  </span>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="size-6 shrink-0 rounded-full border-2 border-[var(--hair-strong)]"
+                  />
+                )}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {rotation.length > 0 ? (
+        <button
+          type="button"
+          onClick={() => {
+            write([])
+            onClose()
+          }}
+          className={`${buttonClass.secondaryDanger} justify-self-start`}
+        >
+          {words.stop}
+        </button>
+      ) : null}
+    </>
   )
 }
 
