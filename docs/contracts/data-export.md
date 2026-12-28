@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when adding a Convex table, changing what "Export your data" contains, or changing who may see a row or column.
-version: 2.9.0
+version: 2.10.0
 status: current
 ---
 
@@ -41,7 +41,10 @@ everything user-owned belongs to a Group or to a person
   `groceryRestores` record which row an Undo put back for which, so a later
   Undo finds it, and `groceryUndos` marks an Undo of taking groceries off
   that is not used yet. They hold only ids and dish keys, and the rows they
-  name go out as themselves. An item's links and unused Undos a week old are
+  name go out as themselves. One exception: an unused Undo of an item it
+  deleted keeps that item's reminder (APP-2131) until the Undo is used or
+  pruned. It stays out too: it is a copy of a reminder the Member chose and
+  had in the item, kept for at most a week, and cleared when they leave. An item's links and unused Undos a week old are
   pruned as new ones are made, a dinner's links stay, and all go with the
   Group.
 - **Emergency kit** (APP-1625). A Group's items, batches and review lead
