@@ -1,9 +1,19 @@
-import { groceryAddFields } from '@gather/core/groceries'
+import { groceryAddFields, groceryLineText } from '@gather/core/groceries'
 import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { mutation, query } from './_generated/server'
 import * as calendar from './calendar'
-import { isGroceryList } from './lib/groceryCategories'
+import {
+  askAiOnce,
+  CONVERSION_CACHE_READS,
+  GROCERY_AI_GROUP_DAILY_BUDGET,
+  type GroceryRecognition,
+  groceryLookups,
+  isGroceryList,
+  recentHistory,
+  recentListItems,
+  recogniseGroceryTitle,
+} from './lib/groceryCategories'
 import { requireGroupBySlug, requireInGroup } from './lib/groupAccess'
 import {
   currentSharesOf,
@@ -163,6 +173,17 @@ export const setGroceryList = mutation({
       const isShared = (task: Doc<'tasks'>) =>
         Boolean(task.mealShares?.length || task.retiredShares?.length)
       const mealItems = new Set<string>(items.filter(isShared).map((task) => task._id))
+      // An open item without an aisle gets one, as an item moved onto a
+      // grocery list does (APP-2132). The list's history and the Group's own
+      // choices are read once, the shared cache once per name, for the
+      // first thousand names: past those, a name gets the dictionary's
+      // aisle, its history's or `other`.
+      const history = recentHistory(await recentListItems(ctx, joins._id))
+      const lookups = await groceryLookups(ctx, group._id, CONVERSION_CACHE_READS)
+      const asked = new Set<string>()
+      let questions = 0
+      let tries = 0
+      let spent = false
       for (const task of items) {
         const shared = mealItems.has(task._id)
         const fields =
@@ -177,9 +198,34 @@ export const setGroceryList = mutation({
           : null
         const detach =
           task.parentTaskId && mealItems.has(task.parentTaskId) ? { parentTaskId: undefined } : null
-        if (amount || shares || detach)
-          await ctx.db.patch(task._id, { ...amount, ...shares, ...detach })
+        let grocery: GroceryRecognition | null = null
+        if (!task.done && !task.category) {
+          // The line as it stood, as a move reads it: "1/2 doenjang" is not
+          // sent to the model, "0.5 doenjang" would be.
+          const line = groceryLineText(task.title, task.quantity, task.unit)
+          grocery = await recogniseGroceryTitle(ctx, group._id, line, history, undefined, lookups)
+        }
+        const aisle = grocery ? { category: grocery.aisle } : null
+        // A grocery item has no due time (APP-1259); its due date stays.
+        const untimed = task.dueTime !== undefined ? { dueTime: undefined } : null
+        if (amount || shares || detach || aisle || untimed)
+          await ctx.db.patch(task._id, { ...amount, ...shares, ...detach, ...aisle, ...untimed })
         if (shared) remapped.push(shares ?? task)
+        // A name nothing knew is asked of the model once; another item of
+        // the same name, or of a name already asked, waits for that answer.
+        // A conversion asks no more new names than a Group may ask in a day,
+        // none once today's questions are spent, and none about a name whose
+        // cache it did not read; it tries at most as often as it reads it.
+        if (grocery?.askAi && lookups.cache.has(grocery.key) && tries < CONVERSION_CACHE_READS) {
+          const mayAsk = !spent && questions < GROCERY_AI_GROUP_DAILY_BUDGET
+          if (mayAsk || asked.has(grocery.key) || lookups.cache.get(grocery.key)) {
+            tries++
+            const result = await askAiOnce(ctx, group._id, grocery, task._id, { mayAsk })
+            if (result === 'asked') questions++
+            if (result === 'spent') spent = true
+            asked.add(grocery.key)
+          }
+        }
       }
       await retireSwappedShares(ctx, now, remapped, read)
     }
