@@ -1518,7 +1518,8 @@ export async function putBackGroceries(
       handAt = undo.noteByHandAt ?? (noteByHand ? times.noteAt : undefined)
       since = undo._creationTime
       passOver = undo.passOver ?? []
-      kept = undo.reminder
+      // Only for the item this Undo was made for: never another item's reminder.
+      kept = undo.taskId === item.taskId && undo.listId === item.listId ? undo.reminder : undefined
       await ctx.db.delete(undo._id)
     }
     if (item.kind === 'removed') {

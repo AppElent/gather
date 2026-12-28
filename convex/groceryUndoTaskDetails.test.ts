@@ -226,6 +226,28 @@ describe('Undo of a take-off keeps task details (APP-2131)', () => {
     expect(await sends(seeded, back!._id, seeded.carolId)).toEqual([])
   })
 
+  test("an Undo row of another item does not hand its reminder over", async () => {
+    const seeded = await seed()
+    await withDetails(seeded, 'Spaghetti')
+    const takeOff = await removeAndTakeOff(seeded, seeded.wed)
+    const other = await item(seeded, 'Kikkererwten')
+    // Another item's unused Undo, with Carol's reminder on it.
+    const foreign = await seeded.t.run(async (ctx) =>
+      ctx.db.insert('groceryUndos', {
+        groupId: (await ctx.db.get(seeded.list))!.groupId,
+        taskId: other!._id,
+        listId: seeded.list,
+        reminder: { ...AHEAD, userId: seeded.carolId },
+      }),
+    )
+    const swapped = takeOff.taken.map((taken) => (taken.kind === 'removed' ? { ...taken, undoId: foreign } : taken))
+    await undo(seeded, { ...takeOff, taken: swapped })
+    const back = await item(seeded, 'Spaghetti')
+    expect(back).toMatchObject({ quantity: 300, dueDate: '2027-01-05', priority: 1 })
+    expect(back).not.toHaveProperty('reminder')
+    expect(await sends(seeded, back!._id, seeded.carolId)).toEqual([])
+  })
+
   test('a snapshot cannot name a reminder, and an invalid date does not come back', async () => {
     const seeded = await seed()
     await withDetails(seeded, 'Spaghetti')
