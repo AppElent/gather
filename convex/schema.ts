@@ -776,6 +776,12 @@ export default defineSchema({
      * theirs, so it never lands on them, also once they are unchecked.
      */
     passOver: v.optional(v.array(v.id('tasks'))),
+    /**
+     * The reminder an item it deleted had (APP-2131): kept here, not in the
+     * app's snapshot, so an Undo only ever queues the reminder its recipient
+     * chose. Cleared when that Member leaves the Group.
+     */
+    reminder: v.optional(taskReminderValidator),
   })
     .index('by_group', ['groupId'])
     .index('by_task', ['taskId']),

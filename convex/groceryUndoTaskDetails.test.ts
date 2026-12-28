@@ -1,5 +1,5 @@
 import { mealDish } from '@gather/core/groceries'
-import { taskReminderKey } from '@gather/core/task-reminders'
+import { clockMoment, taskReminderKey } from '@gather/core/task-reminders'
 import { describe, expect, test } from 'vitest'
 import { alice, carol, seedGroup, seedMember, testConvex } from '../test/convexHarness'
 import { api } from './_generated/api'
@@ -23,6 +23,7 @@ async function seed() {
     const carolId = await ctx.db.insert('users', { clerkId: carol.subject, name: carol.name, email: carol.email })
     const home = await seedGroup(ctx, { name: 'Home', slug: SLUG })
     await seedMember(ctx, home, aliceId, 'admin')
+    await seedMember(ctx, home, carolId, 'member')
     const list = await ctx.db.insert('taskLists', { groupId: home, name: 'Boodschappen', provider: 'local', order: 0 })
     await ctx.db.patch(home, { groceryListId: list })
     const recipe = (title: string) =>
@@ -88,22 +89,29 @@ async function item(seeded: Seeded, title: string) {
   return rows.find((row) => row.title === title)
 }
 
-/** Gives the item a due date, a priority and Alice's reminder, as a task list would have. */
-async function withDetails(seeded: Seeded, title: string, clock = AHEAD) {
+/**
+ * Gives the item a due date, a priority and a reminder (Alice's, or Carol's
+ * with `forCarol`), as a task list would have.
+ */
+async function withDetails(seeded: Seeded, title: string, clock = AHEAD, { forCarol = false } = {}) {
   const task = await item(seeded, title)
+  const userId = forCarol ? seeded.carolId : seeded.aliceId
   await seeded.t.run((ctx) =>
-    ctx.db.patch(task!._id, { dueDate: '2027-01-05', priority: 1, reminder: { ...clock, userId: seeded.aliceId } }),
+    ctx.db.patch(task!._id, { dueDate: '2027-01-05', priority: 1, reminder: { ...clock, userId } }),
   )
   if (clock === AHEAD)
-    await seeded.as.mutation(api.tasks.setReminder, { groupSlug: SLUG, taskId: task!._id, reminder: clock })
+    await seeded.t
+      .withIdentity(forCarol ? carol : alice)
+      .mutation(api.tasks.setReminder, { groupSlug: SLUG, taskId: task!._id, reminder: clock })
+  return task!._id
 }
 
-/** The queued reminder sends for `taskId`. */
-async function sends(seeded: Seeded, taskId: Id<'tasks'>) {
+/** The queued reminder sends for `taskId`, Alice's or another user's. */
+async function sends(seeded: Seeded, taskId: Id<'tasks'>, userId: Id<'users'> = seeded.aliceId) {
   return await seeded.t.run((ctx) =>
     ctx.db
       .query('scheduledNotifications')
-      .withIndex('by_user_and_key', (q) => q.eq('userId', seeded.aliceId).eq('dedupeKey', taskReminderKey(taskId)))
+      .withIndex('by_user_and_key', (q) => q.eq('userId', userId).eq('dedupeKey', taskReminderKey(taskId)))
       .collect(),
   )
 }
@@ -136,10 +144,14 @@ async function undo(seeded: Seeded, { removed, taken }: Awaited<ReturnType<typeo
 describe('Undo of a take-off keeps task details (APP-2131)', () => {
   test('a removed item comes back with its due date, priority and reminder, queued once', async () => {
     const seeded = await seed()
-    await withDetails(seeded, 'Spaghetti')
+    const original = await withDetails(seeded, 'Spaghetti')
+    expect(await sends(seeded, original)).toHaveLength(1)
     const takeOff = await removeAndTakeOff(seeded, seeded.wed)
     expect(takeOff.result).toMatchObject({ removed: 1, reduced: 0 })
     expect(await item(seeded, 'Spaghetti')).toBeUndefined()
+    // The snapshot the app holds names no person; the reminder stays on the server.
+    expect(takeOff.taken[0]).not.toHaveProperty('reminder')
+    expect(await sends(seeded, original)).toEqual([])
 
     await undo(seeded, takeOff)
     const back = await item(seeded, 'Spaghetti')
@@ -151,7 +163,7 @@ describe('Undo of a take-off keeps task details (APP-2131)', () => {
       reminder: { ...AHEAD, userId: seeded.aliceId },
     })
     const queued = await sends(seeded, back!._id)
-    expect(queued).toHaveLength(1)
+    expect(queued).toMatchObject([{ at: clockMoment(AHEAD) }])
     // Sent again, the Undo puts nothing back and queues nothing more.
     await seeded.as.mutation(api.mealGroceries.putBack, { groupSlug: SLUG, taken: takeOff.taken })
     expect(await sends(seeded, back!._id)).toHaveLength(1)
@@ -171,9 +183,13 @@ describe('Undo of a take-off keeps task details (APP-2131)', () => {
     const seeded = await seed()
     await withDetails(seeded, 'Spaghetti')
     const takeOff = await removeAndTakeOff(seeded, seeded.wed)
+    // An Undo from before kept no reminder on its row.
+    await seeded.t.run(async (ctx) => {
+      for (const undo of await ctx.db.query('groceryUndos').collect()) await ctx.db.patch(undo._id, { reminder: undefined })
+    })
     const old = takeOff.taken.map((taken) => {
       if (taken.kind !== 'removed') return taken
-      const { dueDate, priority, reminder, ...rest } = taken
+      const { dueDate, priority, ...rest } = taken
       return rest
     })
     await undo(seeded, { ...takeOff, taken: old })
@@ -184,20 +200,45 @@ describe('Undo of a take-off keeps task details (APP-2131)', () => {
     expect(back).not.toHaveProperty('reminder')
   })
 
-  test('a reminder for someone outside the Group, or an invalid date, does not come back', async () => {
+  test("Alice's Undo brings back Carol's reminder, for Carol", async () => {
+    const seeded = await seed()
+    await withDetails(seeded, 'Spaghetti', AHEAD, { forCarol: true })
+    const takeOff = await removeAndTakeOff(seeded, seeded.wed)
+    await undo(seeded, takeOff)
+    const back = await item(seeded, 'Spaghetti')
+    expect(back).toMatchObject({ reminder: { ...AHEAD, userId: seeded.carolId } })
+    expect(await sends(seeded, back!._id, seeded.carolId)).toHaveLength(1)
+    expect(await sends(seeded, back!._id)).toEqual([])
+  })
+
+  test('a reminder for a Member who left meanwhile does not come back, and their Undo row forgets it', async () => {
+    const seeded = await seed()
+    await withDetails(seeded, 'Spaghetti', AHEAD, { forCarol: true })
+    const takeOff = await removeAndTakeOff(seeded, seeded.wed)
+    const home = await seeded.t.run(async (ctx) => (await ctx.db.get(seeded.list))!.groupId)
+    await seeded.t.withIdentity(carol).mutation(api.groups.leaveGroup, { groupId: home })
+    const undos = await seeded.t.run((ctx) => ctx.db.query('groceryUndos').collect())
+    expect(undos.map((row) => row.reminder)).toEqual([undefined])
+    await undo(seeded, takeOff)
+    const back = await item(seeded, 'Spaghetti')
+    expect(back).toMatchObject({ dueDate: '2027-01-05', priority: 1 })
+    expect(back).not.toHaveProperty('reminder')
+    expect(await sends(seeded, back!._id, seeded.carolId)).toEqual([])
+  })
+
+  test('a snapshot cannot name a reminder, and an invalid date does not come back', async () => {
     const seeded = await seed()
     await withDetails(seeded, 'Spaghetti')
     const takeOff = await removeAndTakeOff(seeded, seeded.wed)
     const forged = takeOff.taken.map((taken) =>
-      taken.kind === 'removed'
-        ? { ...taken, dueDate: 'tomorrow', reminder: { ...AHEAD, userId: seeded.carolId } }
-        : taken,
+      taken.kind === 'removed' ? { ...taken, reminder: { ...AHEAD, userId: seeded.carolId } } : taken,
     )
-    await undo(seeded, { ...takeOff, taken: forged })
+    await expect(undo(seeded, { ...takeOff, taken: forged as never })).rejects.toThrow()
+    const badDate = takeOff.taken.map((taken) => (taken.kind === 'removed' ? { ...taken, dueDate: 'tomorrow' } : taken))
+    await undo(seeded, { ...takeOff, taken: badDate })
     const back = await item(seeded, 'Spaghetti')
-    expect(back).toMatchObject({ quantity: 300, priority: 1 })
+    expect(back).toMatchObject({ quantity: 300, priority: 1, reminder: { ...AHEAD, userId: seeded.aliceId } })
     expect(back).not.toHaveProperty('dueDate')
-    expect(back).not.toHaveProperty('reminder')
   })
 
   test('a reduced item keeps its due date, priority and reminder through take-off and Undo', async () => {

@@ -1122,6 +1122,7 @@ export const DETACH_PHASES = [
   'assignments',
   'events',
   'eventExceptions',
+  'groceryUndos',
 ] as const
 export type DetachPhase = (typeof DETACH_PHASES)[number]
 
@@ -1490,6 +1491,26 @@ async function detachPhase(
                 assigneeIds: override.assigneeIds.filter((id) => id !== userId),
               },
             })
+          },
+        ),
+      )
+
+    // A reminder for them an Undo of taking groceries off kept (APP-2131).
+    case 'groceryUndos':
+      return flat(
+        await walk(
+          page,
+          ctx.db
+            .query('groceryUndos')
+            .withIndex('by_group', (q) =>
+              after
+                ? q.eq('groupId', groupId).gte('_creationTime', after.at)
+                : q.eq('groupId', groupId),
+            ),
+          after,
+          async (undo) => {
+            if (undo.reminder?.userId !== userId) return
+            await ctx.db.patch(undo._id, { reminder: undefined })
           },
         ),
       )
