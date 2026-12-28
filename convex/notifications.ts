@@ -117,7 +117,11 @@ const pushMessageValidator = v.object({
   to: v.string(),
   title: v.string(),
   body: v.string(),
-  data: v.object({ url: v.string() }),
+  // A repeating task's reminder names its occurrence (APP-2204).
+  data: v.object({
+    url: v.string(),
+    occurrence: v.optional(v.union(v.string(), v.null())),
+  }),
   sound: v.literal('default'),
   categoryId: v.optional(v.string()),
 })

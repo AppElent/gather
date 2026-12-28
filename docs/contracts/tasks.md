@@ -85,8 +85,9 @@ APP-2204. Every repeating task, chore or not, with or without turns.
   the due date once and pass the turn at most once; the second gets `null`
   and its screen catches up. The next occurrence stays open to complete. It
   is checked first, against the task as it was: a stale tick does not close a
-  task whose repeat was stopped since, and an `update` that completes and
-  moves the date in one write completes the occurrence it named.
+  task whose repeat was stopped since, never opens one closed since, and an
+  `update` that completes and moves the date in one write completes the
+  occurrence it named. The grocery outbox replays a check the same way.
 - **A bare due date** (or null), as installed apps and the watch send, is
   checked against the due date alone, as before. **No occurrence**, as older
   apps send, completes whatever occurrence is open.
@@ -101,8 +102,8 @@ most first, with the dates counted (`chores.shares`).
 - **A completion counts for whoever did it**, also when it was someone else's
   turn. It reads `taskCompletions`, so an undone completion no longer counts
   and a one-off chore, which records no completer, is not counted.
-- **Only that list in that Group.** It reads the Group's completions in the
-  period (`by_group_and_completed_on`) and counts those of tasks on the list
+- **Only that list in that Group.** It reads all the Group's completions in
+  the period (`by_group_and_completed_on`), none left out, and counts those of tasks on the list
   now: a chore's history goes with it when it moves, as its completion
   history does. Other lists and other Groups are not counted; a list that is
   no chores list answers nothing.

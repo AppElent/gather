@@ -131,10 +131,16 @@ describe('two phones tick the same occurrence', () => {
       turns: true,
     },
   ] as const
+  // Each case as phones send it now (`occurrenceOf`) and as installed apps
+  // and the watch send it (the bare due date).
+  const sends = cases.flatMap((each) => [
+    { ...each, token: true, how: 'occurrenceOf' },
+    { ...each, token: false, how: 'a bare date' },
+  ])
 
-  test.each(cases)(
-    '$name: one completion, one move, one turn passed',
-    async ({ repeat, dueDate, turns }) => {
+  test.each(sends)(
+    '$name, sent as $how: one completion, one move, one turn passed',
+    async ({ repeat, dueDate, turns, token }) => {
       const t = testConvex()
       const w = await world(t)
       const id = await newChore(t, w, repeat, dueDate)
@@ -145,7 +151,7 @@ describe('two phones tick the same occurrence', () => {
           rotation: [w.alice, w.bob, w.carol],
         })
       }
-      const seen = dueDate
+      const seen = token ? occurrenceOf((await taskOf(t, id))!) : dueDate
 
       const first = await t.withIdentity(asAlice).mutation(api.tasks.toggleDone, {
         taskId: id,
@@ -336,6 +342,48 @@ describe('two phones tick the same occurrence', () => {
         })
       expect((await taskOf(t, id))?.done).toBe(false)
     }
+  })
+
+  test('a stale completion never opens a task closed since, nor brings its repeat back', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const id = await newChore(t, w, FIXED)
+    const seen = occurrenceOf((await taskOf(t, id))!)
+    await t.withIdentity(asAlice).mutation(api.tasks.toggleDone, {
+      taskId: id,
+      groupSlug: HOUSE,
+      today: TODAY,
+      occurrence: seen,
+    })
+    // Alice stops the repeat and closes it.
+    await t.withIdentity(asAlice).mutation(api.tasks.update, {
+      taskId: id,
+      groupSlug: HOUSE,
+      repeat: null,
+    })
+    await t.withIdentity(asAlice).mutation(api.tasks.toggleDone, {
+      taskId: id,
+      groupSlug: HOUSE,
+      today: TODAY,
+    })
+    const closed = await taskOf(t, id)
+    expect(closed?.done).toBe(true)
+    await t.withIdentity(asBob).mutation(api.tasks.toggleDone, {
+      taskId: id,
+      groupSlug: HOUSE,
+      today: TODAY,
+      occurrence: seen,
+    })
+    await t.withIdentity(asBob).mutation(api.tasks.update, {
+      taskId: id,
+      groupSlug: HOUSE,
+      done: true,
+      today: TODAY,
+      occurrence: seen,
+      repeat: { ...FIXED, weekdays: [...FIXED.weekdays] },
+      dueDate: TODAY,
+    })
+    expect(await taskOf(t, id)).toEqual(closed)
   })
 
   test('a completion that also moves the date completes the occurrence seen', async () => {

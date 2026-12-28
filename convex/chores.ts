@@ -17,12 +17,6 @@ import { query } from './_generated/server'
 import { findInGroup } from './lib/groupAccess'
 import { completionDay } from './lib/taskRepeat'
 
-/**
- * More completions than a household makes in a period; past it the counts
- * stop growing rather than the query failing.
- */
-const COMPLETIONS_READ = 4000
-
 export const shares = query({
   args: {
     groupSlug: v.string(),
@@ -54,8 +48,9 @@ export const shares = query({
     const { group } = found
     const until = completionDay(args.today, group.timeZone)
     const since = addDays(until, -(SHARE_PERIOD_DAYS - 1))
-    // The Group's completions in the period, by day: the cost follows what
-    // was done, not how many tasks or how much history the list has.
+    // Every one of the Group's completions in the period, by day: the cost
+    // follows what the household did in four weeks, not how many tasks or
+    // how much history the list has, and none is left out.
     const rows = await ctx.db
       .query('taskCompletions')
       .withIndex('by_group_and_completed_on', (q) =>
@@ -64,7 +59,7 @@ export const shares = query({
           .gte('completedOn', since)
           .lte('completedOn', until),
       )
-      .take(COMPLETIONS_READ)
+      .collect()
     // Counted on the list the chore is on now, as its history goes with it.
     const onList = new Map<Id<'tasks'>, boolean>()
     const completedBy: Id<'users'>[] = []

@@ -606,9 +606,15 @@ export const toggleDone = mutation({
       user,
       doc: list,
     } = await requireEditableTaskInGroup(ctx, args.groupSlug, args.taskId)
-    // Checked before the task's repeat: a stale tick still completes nothing
-    // once the repeat was stopped after the occurrence it names was done.
-    if (!task.done && isStaleOccurrence(task, args.occurrence)) return null
+    // A tick that names an occurrence asks to complete it. Checked before the
+    // task's repeat and its done: once that occurrence was done, or the task
+    // closed since (its repeat stopped), it changes nothing, and never opens
+    // the task again. An uncheck names none.
+    if (
+      args.occurrence !== undefined &&
+      (task.done || isStaleOccurrence(task, args.occurrence))
+    )
+      return null
     // A staple bought is back in stock (APP-314), once per tick, whether the
     // task closes or a repeating one moves on to its next occurrence.
     if (!task.done) await restockCheckedStaples(ctx, group, list, [task])
@@ -1220,6 +1226,9 @@ async function parentChange(
  * re-anchor is dropped before anything is applied, so it neither completes
  * twice nor gives the chore to someone after its turn passed. Its other
  * fields still apply. Only callers that name `occurrence` are held to it.
+ * A task closed since (its repeat stopped, then done) is past every
+ * occurrence too (APP-2204): the retry neither opens it nor brings its
+ * repeat back.
  */
 function withoutStaleCompletion(
   task: Doc<'tasks'>,
@@ -1227,8 +1236,8 @@ function withoutStaleCompletion(
 ): UpdateArgs {
   if (
     args.done !== true ||
-    task.done ||
-    !isStaleOccurrence(task, args.occurrence)
+    args.occurrence === undefined ||
+    (!task.done && !isStaleOccurrence(task, args.occurrence))
   )
     return args
   return {

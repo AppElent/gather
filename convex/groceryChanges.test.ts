@@ -1,3 +1,4 @@
+import { occurrenceOf } from '@gather/core/task-repeat'
 import { describe, expect, test, vi } from 'vitest'
 import {
   alice,
@@ -495,6 +496,42 @@ describe('account and Group by id', () => {
       ).toEqual({ ok: true, taskId: s.melk })
       expect((await s.t.run((ctx) => ctx.db.get(s.melk)))!.dueDate).toBe('2026-11-27')
       expect((await s.t.run((ctx) => ctx.db.get(staple)))!.low).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('a queued check names its occurrence: fresh completes, one from before an undo does not (APP-2204)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-20T12:00:00Z'))
+    try {
+      const s = await seed()
+      await s.t.run((ctx) =>
+        ctx.db.patch(s.melk, {
+          dueDate: '2026-11-20',
+          repeat: { mode: 'fixed', unit: 'week', every: 1 },
+        }),
+      )
+      const melk = async () => (await s.t.run((ctx) => ctx.db.get(s.melk)))!
+      const seen = occurrenceOf(await melk())
+      // Checked without signal, replayed: it completes.
+      await s.apply('c1', { kind: 'check', taskId: s.melk, occurrence: seen })
+      expect((await melk()).dueDate).toBe('2026-11-27')
+      // Undone; the same check queued again from before the undo completes
+      // nothing, though the date it names is back.
+      const [done] = await s.t.run((ctx) =>
+        ctx.db
+          .query('taskCompletions')
+          .withIndex('by_task', (q) => q.eq('taskId', s.melk))
+          .collect(),
+      )
+      await s.as.mutation(api.tasks.undoCompletion, {
+        groupSlug: 'home-1255',
+        completionId: done!._id,
+      })
+      expect((await melk()).dueDate).toBe('2026-11-20')
+      await s.apply('c2', { kind: 'check', taskId: s.melk, occurrence: seen })
+      expect((await melk()).dueDate).toBe('2026-11-20')
     } finally {
       vi.useRealTimers()
     }

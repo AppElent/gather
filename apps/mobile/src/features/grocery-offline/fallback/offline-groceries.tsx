@@ -8,9 +8,11 @@
  * authenticates, the gate replaces it with the normal screens, and the app
  * sends what waits.
  */
+
 import { todayIn } from '@gather/core/civil-date'
 import { formatGroceryAmount, type GroceryUnit } from '@gather/core/groceries'
 import { asksAboutSubtasks } from '@gather/core/subtasks'
+import { occurrenceOf } from '@gather/core/task-repeat'
 import { type ReactNode, useState } from 'react'
 import {
   Pressable,
@@ -90,7 +92,7 @@ export function OfflineGroceries({
               kind: 'check',
               taskId: row._id,
               ...(withSubtasks ? { withSubtasks: true as const } : {}),
-              ...(row.repeat ? { occurrence: row.dueDate ?? null } : {}),
+              ...(row.repeat ? { occurrence: occurrenceOf(row) } : {}),
             },
         ...(!row.done && row.repeat ? { repeats: true as const } : {}),
       })
