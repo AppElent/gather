@@ -309,6 +309,12 @@ export async function recogniseGroceryTitle(
 }
 
 /**
+ * What `askAiOnce` did: asked a new question, joined one already out, found
+ * today's questions spent, or nothing (known name, no key, not askable).
+ */
+export type AskResult = 'asked' | 'joined' | 'spent' | 'none'
+
+/**
  * Ask the model about a name once: the first item claims the question and
  * schedules it; an item added while it is out joins the question's waiting
  * items and moves when the answer comes in, however late. The claim is a row
@@ -321,22 +327,22 @@ export async function askAiOnce(
   recognition: GroceryRecognition,
   taskId: Id<'tasks'>,
   { mayAsk = true }: { mayAsk?: boolean } = {},
-): Promise<boolean> {
-  if (!recognition.askAi) return false
-  if (!process.env.ANTHROPIC_API_KEY) return false
+): Promise<AskResult> {
+  if (!recognition.askAi) return 'none'
+  if (!process.env.ANTHROPIC_API_KEY) return 'none'
   const { key: name, cleanName } = recognition
   const now = Date.now()
   const row = await findGroceryCache(ctx, name)
-  if (row?.aisle) return false
+  if (row?.aisle) return 'none'
   if (row && now - row.askedAt < PENDING_STALE_MS) {
     // Waiting costs no question, so it needs no budget.
     const waiting = row.waitingTaskIds ?? []
     if (waiting.length < MAX_WAITING_ITEMS && !waiting.includes(taskId))
       await ctx.db.patch(row._id, { waitingTaskIds: [...waiting, taskId] })
-    return false
+    return 'joined'
   }
   // A caller that has asked its share joins only a question already out.
-  if (!mayAsk) return false
+  if (!mayAsk) return 'none'
   // Today's questions are spent, globally or for this Group. `classify`
   // takes from both again; this only spares a scheduled run per item.
   const day = utcDay(now)
@@ -344,9 +350,9 @@ export async function askAiOnce(
     .query('groceryAiUsage')
     .withIndex('by_day', (q) => q.eq('day', day))
     .unique()
-  if (usage && usage.count >= GROCERY_AI_DAILY_BUDGET) return false
+  if (usage && usage.count >= GROCERY_AI_DAILY_BUDGET) return 'spent'
   const mine = await groupUsage(ctx, groupId, day)
-  if (mine && mine.count >= GROCERY_AI_GROUP_DAILY_BUDGET) return false
+  if (mine && mine.count >= GROCERY_AI_GROUP_DAILY_BUDGET) return 'spent'
   if (row) await ctx.db.patch(row._id, { askedAt: now })
   else
     await ctx.db.insert('groceryCategoryCache', {
@@ -360,7 +366,7 @@ export async function askAiOnce(
     taskId,
     groupId,
   })
-  return true
+  return 'asked'
 }
 
 /**

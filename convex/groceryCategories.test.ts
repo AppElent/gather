@@ -12,6 +12,7 @@ import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import {
   AI_ANSWER_RETENTION_MS,
+  CONVERSION_CACHE_READS,
   GROCERY_AI_DAILY_BUDGET,
   GROCERY_AI_GROUP_DAILY_BUDGET,
   GROCERY_HISTORY_WINDOW,
@@ -726,7 +727,8 @@ describe('aisle on converting a list (APP-2132)', () => {
     expect([task?.category, task?.dueTime]).toEqual([undefined, '18:00'])
   })
 
-  test('two thousand unknown names stay within limits and ask a day’s budget at most', async () => {
+  /** A Group whose chores list holds `titles`, under Convex's limits. */
+  async function longList(titles: string[], spentToday = false) {
     const t = testConvexWithLimits()
     const { listId } = await t.run(async (ctx) => {
       const createdBy = await ctx.db.insert('users', {
@@ -736,22 +738,20 @@ describe('aisle on converting a list (APP-2132)', () => {
       })
       const groupId = await seedGroup(ctx, { name: SLUGS[0], slug: SLUGS[0] })
       await seedMember(ctx, groupId, createdBy, 'admin')
+      if (spentToday)
+        await ctx.db.insert('groceryAiGroupUsage', {
+          groupId,
+          day: new Date().toISOString().slice(0, 10),
+          count: GROCERY_AI_GROUP_DAILY_BUDGET,
+        })
       const listId = await ctx.db.insert('taskLists', {
         groupId,
         name: 'Klusjes',
         provider: 'local',
         order: 0,
       })
-      for (let order = 0; order < 2048; order++)
-        await ctx.db.insert('tasks', {
-          listId,
-          createdBy,
-          order,
-          done: false,
-          // A number inside a word is no amount: each title is its own name.
-          title: `zorb${order}q`,
-          dueTime: '18:00',
-        })
+      for (const [order, title] of titles.entries())
+        await ctx.db.insert('tasks', { listId, createdBy, order, done: false, title, dueTime: '18:00' })
       return { listId }
     })
     vi.stubEnv('ANTHROPIC_API_KEY', 'test-key')
@@ -759,9 +759,32 @@ describe('aisle on converting a list (APP-2132)', () => {
     const items = await t.run((ctx) =>
       ctx.db.query('tasks').withIndex('by_list', (q) => q.eq('listId', listId)).collect(),
     )
-    expect(items.every((item) => item.category && item.dueTime === undefined)).toBe(true)
     const claims = await t.run((ctx) => ctx.db.query('groceryCategoryCache').collect())
+    return { items, claims }
+  }
+
+  // A number inside a word is no amount, and fewer than four digits in a row
+  // keep the name askable: each title is its own name the model may be asked.
+  const unknown = (count: number) =>
+    Array.from({ length: count }, (_, index) => `zorb${Math.floor(index / 100)}x${index % 100}q`)
+
+  test('two thousand unknown names stay within limits and ask a day’s budget at most', async () => {
+    const { items, claims } = await longList(unknown(2048))
+    expect(items.every((item) => item.category && item.dueTime === undefined)).toBe(true)
     expect(claims).toHaveLength(GROCERY_AI_GROUP_DAILY_BUDGET)
+  }, 60000)
+
+  test('two thousand unknown names stay within limits when today’s questions are spent', async () => {
+    const { items, claims } = await longList(unknown(2048), true)
+    expect(items.every((item) => item.category)).toBe(true)
+    expect(claims).toEqual([])
+  }, 60000)
+
+  test('a name past the cache reads a conversion makes is not asked', async () => {
+    // A slash keeps a name from the model, but its cache is still read.
+    const unaskable = unknown(CONVERSION_CACHE_READS).map((name) => `${name}/x`)
+    const { claims } = await longList([...unaskable, 'doenjang'])
+    expect(claims.map((row) => row.name)).not.toContain('doenjang')
   }, 60000)
 })
 

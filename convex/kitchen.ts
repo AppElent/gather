@@ -182,6 +182,8 @@ export const setGroceryList = mutation({
       const lookups = await groceryLookups(ctx, group._id, CONVERSION_CACHE_READS)
       const asked = new Set<string>()
       let questions = 0
+      let tries = 0
+      let spent = false
       for (const task of items) {
         const shared = mealItems.has(task._id)
         const fields =
@@ -198,11 +200,9 @@ export const setGroceryList = mutation({
           task.parentTaskId && mealItems.has(task.parentTaskId) ? { parentTaskId: undefined } : null
         let grocery: GroceryRecognition | null = null
         if (!task.done && !task.category) {
-          const line = groceryLineText(
-            amount?.title ?? task.title,
-            amount ? amount.quantity : task.quantity,
-            amount ? amount.unit : task.unit,
-          )
+          // The line as it stood, as a move reads it: "1/2 doenjang" is not
+          // sent to the model, "0.5 doenjang" would be.
+          const line = groceryLineText(task.title, task.quantity, task.unit)
           grocery = await recogniseGroceryTitle(ctx, group._id, line, history, undefined, lookups)
         }
         const aisle = grocery ? { category: grocery.aisle } : null
@@ -213,11 +213,16 @@ export const setGroceryList = mutation({
         if (shared) remapped.push(shares ?? task)
         // A name nothing knew is asked of the model once; another item of
         // the same name, or of a name already asked, waits for that answer.
-        // A conversion asks no more new names than a Group may ask in a day.
-        if (grocery?.askAi) {
-          const mayAsk = questions < GROCERY_AI_GROUP_DAILY_BUDGET
+        // A conversion asks no more new names than a Group may ask in a day,
+        // none once today's questions are spent, and none about a name whose
+        // cache it did not read; it tries at most as often as it reads it.
+        if (grocery?.askAi && lookups.cache.has(grocery.key) && tries < CONVERSION_CACHE_READS) {
+          const mayAsk = !spent && questions < GROCERY_AI_GROUP_DAILY_BUDGET
           if (mayAsk || asked.has(grocery.key) || lookups.cache.get(grocery.key)) {
-            if (await askAiOnce(ctx, group._id, grocery, task._id, { mayAsk })) questions++
+            tries++
+            const result = await askAiOnce(ctx, group._id, grocery, task._id, { mayAsk })
+            if (result === 'asked') questions++
+            if (result === 'spent') spent = true
             asked.add(grocery.key)
           }
         }
