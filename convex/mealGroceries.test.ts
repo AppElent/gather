@@ -5133,8 +5133,7 @@ describe('reselection and Undo at extreme dinner volumes stay within Convex limi
       })
   }
 
-  async function reselectAfterRestores(extraLinks: number) {
-    vi.useFakeTimers()
+  async function reselectAfterRestores(extraLinks: number, times = 1) {
     const s = await seed({ limits: true })
     const ids = await soups(s, 2100)
     await s.as.mutation(api.groceryLines.add, {
@@ -5148,10 +5147,13 @@ describe('reselection and Undo at extreme dinner volumes stay within Convex limi
       s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId })
     await select(null)
     // Every item keeps one dinner as it was; the other twenty were restored while away.
-    const restored = await restoreAll(s, ids.filter((_, i) => i % 21 !== 0))
+    let restored = await restoreAll(s, ids.filter((_, i) => i % 21 !== 0))
+    for (let again = 1; again < times; again++) {
+      const next = await restoreAll(s, [...restored.values()])
+      restored = new Map([...restored].map(([from, to]) => [from, next.get(to)!]))
+    }
     if (extraLinks > 0) await oldLinks(s, extraLinks)
     await select(s.list)
-    await s.t.finishAllScheduledFunctions(vi.runAllTimers)
     const items = await rows(s.t, s.list)
     expect(items).toHaveLength(100)
     const shares = items.flatMap((item) => item.mealShares ?? [])
@@ -5166,16 +5168,16 @@ describe('reselection and Undo at extreme dinner volumes stay within Convex limi
     expect(live).toBe(true)
   }
 
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
   test('reselecting 100 items with 21 distinct dinners each after 2,000 of them were restored', async () => {
     await reselectAfterRestores(0)
   }, 120000)
 
   test('the same reselection in a Group with more than 8,000 restore links', async () => {
     await reselectAfterRestores(8001)
+  }, 120000)
+
+  test('the same reselection after three restores in a row of each dinner and 6,000 other links', async () => {
+    await reselectAfterRestores(6000, 3)
   }, 120000)
 
   test('one Undo of 100 items with 12 distinct set-aside dinners each, all restored first', async () => {
@@ -5191,7 +5193,13 @@ describe('reselection and Undo at extreme dinner volumes stay within Convex limi
           mealShares: [{ mealId: s.mon, dish: mealDish({ recipeId: s.curry }), quantity: 2, unit: 'blik' }],
           retiredShares: ids.slice(i * 12, i * 12 + 12).map((mealId) => ({ mealId, dish: 'none' })),
         })
+      await ctx.db.insert('tasks', {
+        listId: s.list, createdBy, title: 'Melk', order: 100, done: false, quantity: 1, unit: 'l',
+        mealShares: [{ mealId: s.thu, dish: mealDish({ recipeId: s.curry }), quantity: 1, unit: 'l' }],
+      })
     })
+    const melk = async () => (await rows(s.t, s.list)).filter((row) => row.title === 'Melk')
+    const [before] = await melk()
     const { recipeId, ...removed } = await s.as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: s.mon })
     const offer = await s.as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: s.mon, dish: removed.dish })
     const { taken } = await s.as.mutation(api.mealGroceries.takeOff, {
@@ -5203,10 +5211,11 @@ describe('reselection and Undo at extreme dinner volumes stay within Convex limi
       ) as never,
     })
     expect(taken).toHaveLength(100)
-    expect(await rows(s.t, s.list)).toHaveLength(0)
+    expect(await rows(s.t, s.list)).toEqual([before])
     const restored = await restoreAll(s, ids)
     const mon2 = await s.as.mutation(api.mealPlan.restore, { groupSlug: SLUG, recipeId, ...removed, groceries: taken })
-    const items = await rows(s.t, s.list)
+    expect(await melk()).toEqual([before])
+    const items = (await rows(s.t, s.list)).filter((row) => row.title !== 'Melk')
     expect(items).toHaveLength(100)
     for (const item of items) {
       const i = Number(item.title.slice('Item '.length))
