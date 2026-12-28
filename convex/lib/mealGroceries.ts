@@ -6,6 +6,7 @@
  * comes off.
  */
 
+import { isIsoDate } from '@gather/core/civil-date'
 import {
   addGroceryAmounts,
   type GroceryMealRemoval,
@@ -19,6 +20,7 @@ import {
   roundGroceryQuantity,
   withoutMeal,
 } from '@gather/core/groceries'
+import { isReminderClock } from '@gather/core/task-reminders'
 import { ConvexError, type Infer, v } from 'convex/values'
 import type { Doc, Id } from '../_generated/dataModel'
 import type { MutationCtx, QueryCtx } from '../_generated/server'
@@ -28,6 +30,9 @@ import {
   groceryMealShareValidator,
   groceryUnitValidator,
 } from './groceryFields'
+import { getMembership } from './groupAccess'
+import { taskPriorityValidator, taskReminderValidator } from './taskFields'
+import { syncSend } from './taskReminders'
 
 /** At most this many items are offered, or taken off at once. */
 export const MEAL_GROCERIES_MAX = 100
@@ -329,6 +334,24 @@ const itemFields = {
   mealMade: v.optional(v.boolean()),
 }
 const itemObject = v.object(itemFields)
+
+/** A removed item's due date, priority and reminder (APP-2131); a grocery item has no due time. */
+const taskDetailFields = {
+  dueDate: v.optional(v.string()),
+  priority: v.optional(taskPriorityValidator),
+  reminder: v.optional(taskReminderValidator),
+}
+const taskDetailObject = v.object(taskDetailFields)
+type TaskDetails = Infer<typeof taskDetailObject>
+
+/** An item's task details `takeOff` keeps for its Undo, with only the fields it has. */
+export function taskDetails(task: Doc<'tasks'>): TaskDetails {
+  return {
+    ...(task.dueDate !== undefined ? { dueDate: task.dueDate } : {}),
+    ...(task.priority !== undefined ? { priority: task.priority } : {}),
+    ...(task.reminder !== undefined ? { reminder: task.reminder } : {}),
+  }
+}
 type ItemFields = Infer<typeof itemObject>
 
 /**
@@ -349,6 +372,11 @@ export const takenValidator = v.union(
     ...itemFields,
     /** Shares set aside on it (APP-2024): they come back with it. */
     retiredShares: v.optional(v.array(groceryMealShareValidator)),
+    /**
+     * Its task details (APP-2131), from a task list it was on: they come back
+     * with it. Absent on snapshots from before, which bring it back without.
+     */
+    ...taskDetailFields,
   }),
   v.object({
     kind: v.literal('reduced'),
@@ -1247,7 +1275,34 @@ export async function putBackGroceries(
         await ctx.db.patch(link._id, { to: id, made: undefined })
     }
     if (from.length > 0) await pruneLinks(ctx, group, 'groceryRestores')
-    return true
+    return id
+  }
+  /**
+   * A removed item's task details (APP-2131) back on the row it returns to,
+   * each only where that row has none: one the person set since is theirs.
+   * The snapshot comes from the app, so only a real date, and a reminder for
+   * a current Member, comes back; a reminder still ahead is queued again,
+   * one whose moment passed meanwhile is kept but not sent.
+   */
+  const restoreDetails = async (taskId: Id<'tasks'>, details: TaskDetails) => {
+    const task = await ctx.db.get(taskId)
+    if (!task) return
+    const reminder =
+      details.reminder &&
+      isReminderClock(details.reminder) &&
+      (await getMembership(ctx, group._id, details.reminder.userId))
+        ? details.reminder
+        : undefined
+    const patch = {
+      ...(task.dueDate === undefined && details.dueDate !== undefined && isIsoDate(details.dueDate)
+        ? { dueDate: details.dueDate }
+        : {}),
+      ...(task.priority === undefined && details.priority !== undefined ? { priority: details.priority } : {}),
+      ...(task.reminder === undefined && reminder ? { reminder } : {}),
+    }
+    if (Object.keys(patch).length === 0) return
+    await ctx.db.patch(task._id, patch)
+    if (patch.reminder) await syncSend(ctx, { ...task, ...patch }, group._id, undefined)
   }
   /**
    * `shares`, and the amount `added` that went with them, added back to
@@ -1484,14 +1539,20 @@ export async function putBackGroceries(
             retired,
             latest,
           )
-        )
+        ) {
+          await restoreDetails(target._id, item)
           back++
+        }
         continue
       }
       // A note the meals wrote names a share that is wanted again too.
       const notes =
         revived.length > 0 && !noteByHand && !personalNote(item) ? mealSharesNote(shares) : item.notes
-      if (await create(passed, { ...item, notes, times, noteByHand, handAt }, shares, retired)) back++
+      const created = await create(passed, { ...item, notes, times, noteByHand, handAt }, shares, retired)
+      if (created) {
+        await restoreDetails(created, item)
+        back++
+      }
       continue
     }
     const before = amount(item.before.quantity)

@@ -24,6 +24,7 @@ import {
   type removalOf,
   type Taken,
   takenValidator,
+  taskDetails,
 } from './lib/mealGroceries'
 import { deleteSubtasks } from './lib/subtasks'
 import { cancelSend } from './lib/taskReminders'
@@ -169,6 +170,8 @@ export const takeOff = mutation({
           ...(task.category !== undefined ? { category: task.category } : {}),
           ...itemState(task),
           ...(task.retiredShares !== undefined ? { retiredShares: task.retiredShares } : {}),
+          // Its Undo brings them back, the reminder queued again (APP-2131).
+          ...taskDetails(task),
         })
         removed++
         continue
