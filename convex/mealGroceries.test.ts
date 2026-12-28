@@ -5176,8 +5176,29 @@ describe('reselection and Undo at extreme dinner volumes stay within Convex limi
     await reselectAfterRestores(8001)
   }, 120000)
 
+  test('the same reselection with 16,000 restore links in the Group', async () => {
+    await reselectAfterRestores(14001)
+  }, 120000)
+
   test('the same reselection after three restores in a row of each dinner and 6,000 other links', async () => {
     await reselectAfterRestores(6000, 3)
+  }, 120000)
+
+  test('reselecting one item with 24,000 restore links and 8,001 dinners stays within the documents read', async () => {
+    const s = await seed({ limits: true })
+    const ids = await soups(s, 8001)
+    await oldLinks(s, 24000)
+    await s.as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG, listId: s.list,
+      lines: [{ title: 'Soepgroente', topUp: true, meals: [{ mealId: ids[0] }] }],
+    })
+    const select = (listId: Id<'taskLists'> | null) =>
+      s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId })
+    await select(null)
+    const [restored] = (await restoreAll(s, [ids[0]])).values()
+    await select(s.list)
+    const [item] = await rows(s.t, s.list)
+    expect(item.mealShares?.map((share) => share.mealId)).toEqual([restored])
   }, 120000)
 
   test('one Undo of 100 items with 12 distinct set-aside dinners each, all restored first', async () => {

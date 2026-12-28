@@ -40,13 +40,13 @@ export const MEAL_GROCERIES_MAX = 100
  */
 const LINKS_AT_ONCE = 8000
 /**
- * The most of a Group's dinner links, and of its dinners, a list becoming a
- * grocery list reads in bulk (APP-2036): a few queries in place of a few
- * per dinner, which for 100 items of 21 dinners each pass Convex's 4096.
- * Well within its 32,000 documents read.
+ * The most of a Group's dinner links a list becoming a grocery list reads
+ * in bulk (APP-2036): a few queries in place of one or two per dinner, which
+ * for 100 items of 21 dinners each pass Convex's 4096. Small rows, so well
+ * within its 32,000 documents and 16 MiB read, beside the dinners and items.
+ * Undo makes a link or two each time: decades of a household's.
  */
-const GROUP_LINKS = 16000
-const GROUP_DINNERS = 8000
+const GROUP_LINKS = 20000
 
 /** The Group's grocery lists Gather writes to. */
 export async function groceryLists(ctx: QueryCtx, group: Doc<'groups'>) {
@@ -723,8 +723,8 @@ export function shareReads(
   group: Doc<'groups'>,
   /**
    * For many items at once (APP-2036): read the Group's dinner links, up to
-   * GROUP_LINKS, and its dinners, up to GROUP_DINNERS, in a few queries.
-   * Past either, each dinner's are read on their own.
+   * GROUP_LINKS, in a few queries, and no row Undo replaced. Past that, each
+   * dinner's links are read on their own.
    */
   bulk = false,
 ): ShareReads {
@@ -735,29 +735,22 @@ export function shareReads(
       let read = 0
       let after: number | undefined
       for (;;) {
+        // No more than one row past GROUP_LINKS: enough to know there are too many.
+        const size = Math.min(LINKS_AT_ONCE, GROUP_LINKS + 1 - read)
         const page = await ctx.db
           .query('plannedDinnerRestores')
           .withIndex('by_group', (q) =>
             after === undefined ? q.eq('groupId', group._id) : q.eq('groupId', group._id).gt('_creationTime', after),
           )
-          .take(LINKS_AT_ONCE)
+          .take(size)
         read += page.length
         if (read > GROUP_LINKS) return null
         for (const row of page) map.set(row.from, [...(map.get(row.from) ?? []), row])
-        if (page.length < LINKS_AT_ONCE) return map
+        if (page.length < size) return map
         after = page[page.length - 1]._creationTime
       }
     })()
     return byFrom
-  }
-  let planned: Promise<Map<string, Doc<'plannedDinners'>> | null> | undefined
-  const groupDinners = () => {
-    planned ??= ctx.db
-      .query('plannedDinners')
-      .withIndex('by_group', (q) => q.eq('groupId', group._id))
-      .take(GROUP_DINNERS + 1)
-      .then((rows) => (rows.length > GROUP_DINNERS ? null : new Map(rows.map((row) => [row._id as string, row]))))
-    return planned
   }
   const dinners = new Map<string, Promise<Doc<'plannedDinners'> | null>>()
   const links = new Map<string, Promise<Doc<'plannedDinnerRestores'>[]>>()
@@ -781,15 +774,10 @@ export function shareReads(
   return {
     dinner: (id) =>
       once(dinners, id, async () => {
-        const map = bulk ? await groupDinners() : null
-        if (map) {
-          const row = map.get(id)
-          if (row) return row
-          // Not one of the Group's dinners now. Undo put it back as another
-          // row: it was the Group's and is gone, as a restore leaves the row
-          // it replaces. Anything else may be another Group's: read it.
-          if ((await linksFrom(id)).some((link) => link.to !== link.from)) return null
-        }
+        // Undo put it back as another row: it was the Group's and is gone,
+        // as a restore leaves only the row it replaces. No read for it: its
+        // links are read anyway, to follow them.
+        if (bulk && (await linksFrom(id)).some((link) => link.to !== link.from)) return null
         return ctx.db.get(id)
       }),
     linksFrom,
