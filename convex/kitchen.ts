@@ -1,13 +1,14 @@
 import { groceryAddFields } from '@gather/core/groceries'
 import { v } from 'convex/values'
-import type { Doc } from './_generated/dataModel'
-import { mutation, query } from './_generated/server'
+import { internal } from './_generated/api'
+import type { Doc, Id } from './_generated/dataModel'
+import { internalMutation, type MutationCtx, mutation, query } from './_generated/server'
 import * as calendar from './calendar'
 import { isGroceryList } from './lib/groceryCategories'
 import { requireGroupBySlug, requireInGroup } from './lib/groupAccess'
 import {
   currentSharesOf,
-  leftGroceriesOf,
+  leftGroceriesAt,
   listLeftGroceries,
   retireSwappedShares,
   shareReads,
@@ -146,45 +147,115 @@ export const setGroceryList = mutation({
     if (group.groceryListId && group.groceryListId !== args.listId)
       await listLeftGroceries(ctx, group, group.groceryListId)
     await ctx.db.patch(group._id, { groceryListId: args.listId ?? undefined })
-    // Its items come onto a grocery list as an item moved onto one does:
-    // their meals' shares name them as they are now (APP-2025), and an item a
-    // meal asked for reads its amount back out of its title ("4 blik
-    // kikkererwten"), so a removed dinner can take its share off (APP-2035).
-    // A grocery list has no subtasks: a subtask of such an item becomes an
-    // item of its own, so a removed dinner taking its parent off leaves it.
-    const now = joins && (await ctx.db.get(group._id))
-    if (joins && now) {
-      const items = await ctx.db
-        .query('tasks')
-        .withIndex('by_list_and_done', (q) => q.eq('listId', joins._id))
-        .collect()
-      const read = shareReads(ctx, now, true)
-      const remapped: Pick<Doc<'tasks'>, 'mealShares'>[] = []
-      const isShared = (task: Doc<'tasks'>) =>
-        Boolean(task.mealShares?.length || task.retiredShares?.length)
-      const mealItems = new Set<string>(items.filter(isShared).map((task) => task._id))
-      for (const task of items) {
-        const shared = mealItems.has(task._id)
-        const fields =
-          shared && task.quantity === undefined && task.unit === undefined
-            ? groceryAddFields(task.title)
-            : null
-        const amount = fields && fields.title !== task.title ? fields : null
-        // A record it keeps of leaving no longer holds once the list
-        // leaves again (`leftGroceriesOf`): nothing to clear (APP-2045).
-        const shares = shared
-          ? await currentSharesOf(ctx, now, task, read, leftGroceriesOf(group, task, joins))
-          : null
-        const detach =
-          task.parentTaskId && mealItems.has(task.parentTaskId) ? { parentTaskId: undefined } : null
-        if (amount || shares || detach)
-          await ctx.db.patch(task._id, { ...amount, ...shares, ...detach })
-        if (shared) remapped.push(shares ?? task)
-      }
-      await retireSwappedShares(ctx, now, remapped, read)
+    // Its items come onto a grocery list as an item moved onto one does
+    // (`remapJoinedItems`): the first page here, the rest after.
+    if (joins) {
+      const next = await remapJoinedItems(ctx, group._id, joins._id, joins.leftGroceriesAt)
+      if (next)
+        await ctx.scheduler.runAfter(0, internal.kitchen.remapGroceryList, {
+          groupId: group._id,
+          listId: joins._id,
+          listLeftAt: joins.leftGroceriesAt,
+          after: next,
+        })
     }
   },
 })
+
+const remapCursor = v.object({ at: v.number(), id: v.id('tasks') })
+
+/** The next page of a list's items `setGroceryList` brought onto the grocery lists (APP-2036). */
+export const remapGroceryList = internalMutation({
+  args: {
+    groupId: v.id('groups'),
+    listId: v.id('taskLists'),
+    listLeftAt: v.optional(v.number()),
+    after: remapCursor,
+  },
+  handler: async (ctx, args) => {
+    const next = await remapJoinedItems(ctx, args.groupId, args.listId, args.listLeftAt, args.after)
+    if (next) await ctx.scheduler.runAfter(0, internal.kitchen.remapGroceryList, { ...args, after: next })
+  },
+})
+
+/**
+ * The most distinct dinners one page of `remapJoinedItems` names (APP-2036).
+ * Each costs a few reads, a dinner row and its links, old and new: well
+ * under Convex's 4096 per transaction, even when the Group has too many
+ * links to read at once.
+ */
+const REMAP_DINNERS = 400
+
+/**
+ * Items of list `listId`, which just became a grocery list, come onto it as
+ * an item moved onto one does: their meals' shares name them as they are now
+ * (APP-2025), and an item a meal asked for reads its amount back out of its
+ * title ("4 blik kikkererwten"), so a removed dinner can take its share off
+ * (APP-2035). A grocery list has no subtasks: a subtask of such an item
+ * becomes an item of its own, so a removed dinner taking its parent off
+ * leaves it. Oldest first, from just after `after`, until the page names
+ * REMAP_DINNERS dinners; answers where the next page starts, or null when
+ * done. Running a page again changes nothing.
+ */
+async function remapJoinedItems(
+  ctx: MutationCtx,
+  groupId: Id<'groups'>,
+  listId: Id<'taskLists'>,
+  /** When the list left the grocery lists, before it became one again (APP-2045). */
+  listLeftAt: number | undefined,
+  after?: { at: number; id: Id<'tasks'> },
+) {
+  const group = await ctx.db.get(groupId)
+  if (!group) return null
+  const items = (
+    await ctx.db
+      .query('tasks')
+      .withIndex('by_list_and_done', (q) => q.eq('listId', listId))
+      .collect()
+  ).sort((a, b) => a._creationTime - b._creationTime || (a._id < b._id ? -1 : a._id > b._id ? 1 : 0))
+  const isShared = (task: Doc<'tasks'>) =>
+    Boolean(task.mealShares?.length || task.retiredShares?.length)
+  const mealItems = new Set<string>(items.filter(isShared).map((task) => task._id))
+  const read = shareReads(ctx, group, true)
+  const remapped: Pick<Doc<'tasks'>, 'mealShares'>[] = []
+  const dinners = new Set<string>()
+  let next: { at: number; id: Id<'tasks'> } | null = null
+  for (const task of items) {
+    if (
+      after &&
+      (task._creationTime < after.at || (task._creationTime === after.at && task._id <= after.id))
+    )
+      continue
+    const shared = mealItems.has(task._id)
+    if (shared) {
+      const named = new Set(
+        [...(task.mealShares ?? []), ...(task.retiredShares ?? [])]
+          .map((share) => share.mealId as string)
+          .filter((id) => !dinners.has(id)),
+      )
+      if (dinners.size > 0 && dinners.size + named.size > REMAP_DINNERS) break
+      for (const id of named) dinners.add(id)
+    }
+    const fields =
+      shared && task.quantity === undefined && task.unit === undefined
+        ? groceryAddFields(task.title)
+        : null
+    const amount = fields && fields.title !== task.title ? fields : null
+    // A record it keeps of leaving no longer holds once the list
+    // leaves again (`leftGroceriesOf`): nothing to clear (APP-2045).
+    const shares = shared
+      ? await currentSharesOf(ctx, group, task, read, leftGroceriesAt(task, listId, listLeftAt))
+      : null
+    const detach =
+      task.parentTaskId && mealItems.has(task.parentTaskId) ? { parentTaskId: undefined } : null
+    if (amount || shares || detach) await ctx.db.patch(task._id, { ...amount, ...shares, ...detach })
+    if (shared) remapped.push(shares ?? task)
+    next = { at: task._creationTime, id: task._id }
+  }
+  await retireSwappedShares(ctx, group, remapped, read)
+  const last = items.at(-1)
+  return next && last && next.id !== last._id ? next : null
+}
 
 // Installed phones call these by name until the next OTA has reached them
 // (docs/migrations/README.md).

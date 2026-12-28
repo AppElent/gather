@@ -32,9 +32,12 @@ import {
 /** At most this many items are offered, or taken off at once. */
 export const MEAL_GROCERIES_MAX = 100
 
-/** A put-back reads at most this many recent dinner links at once (APP-2025). */
-const RECENT_LINKS = 1000
-/** The most of a Group's dinner links read at once when a list becomes a grocery list. */
+/**
+ * The most dinner links read at once: a Group's when a list becomes a
+ * grocery list, or those since the first Undo a put-back holds (APP-2025).
+ * Each would otherwise cost a read per dinner, and a put-back of 100 items
+ * with a dozen dinners each can name over a thousand (APP-2036).
+ */
 const GROUP_LINKS = 8000
 
 /** The Group's grocery lists Gather writes to. */
@@ -823,9 +826,23 @@ export function leftGroceriesOf(
   list: Doc<'taskLists'> | null,
 ) {
   if (!list || isGroceryList(group, list)) return undefined
+  return leftGroceriesAt(task, list._id, list.leftGroceriesAt)
+}
+
+/**
+ * `leftGroceriesOf` for an item on list `listId`, no grocery list, that left
+ * the grocery lists at `listLeftAt`: kept apart, so a reselection remapping
+ * its items over several transactions reads the time the list had before it
+ * became one again (APP-2036).
+ */
+export function leftGroceriesAt(
+  task: Doc<'tasks'>,
+  listId: Id<'taskLists'>,
+  listLeftAt: number | undefined,
+) {
   const own = task.leftGroceries
-  if (own && own.listId === list._id && own.listAt === list.leftGroceriesAt) return own.at ?? undefined
-  return list.leftGroceriesAt
+  if (own && own.listId === listId && own.listAt === listLeftAt) return own.at ?? undefined
+  return listLeftAt
 }
 
 /**
@@ -1122,7 +1139,7 @@ export async function putBackGroceries(
       ? await ctx.db
           .query('plannedDinnerRestores')
           .withIndex('by_group', (q) => q.eq('groupId', group._id).gte('_creationTime', since))
-          .take(RECENT_LINKS + 1)
+          .take(GROUP_LINKS + 1)
       : null
   const byFrom = new Map<string, Doc<'plannedDinnerRestores'>[]>()
   for (const link of recent ?? []) byFrom.set(link.from, [...(byFrom.get(link.from) ?? []), link])
@@ -1130,7 +1147,7 @@ export async function putBackGroceries(
   // and snapshot time that asks.
   const fromEach = new Map<string, Promise<Doc<'plannedDinnerRestores'>[]>>()
   const linksFrom =
-    recent && recent.length <= RECENT_LINKS
+    recent && recent.length <= GROUP_LINKS
       ? async (id: Id<'plannedDinners'>) => byFrom.get(id) ?? []
       : (id: Id<'plannedDinners'>) => {
           let found = fromEach.get(id)
