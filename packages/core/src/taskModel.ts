@@ -158,6 +158,11 @@ export interface Task {
    */
   rotation?: readonly string[]
   /**
+   * How often an occurrence was completed or undone (APP-2204): with the due
+   * date it names the open occurrence a tick completes (`occurrenceOf`).
+   */
+  round?: number
+  /**
    * The reminder somebody chose (APP-305): a wall clock in the zone it was
    * set in, and the Member it goes to. Only Gather's own lists have one.
    */
@@ -253,6 +258,7 @@ export interface TaskRow {
   assigneeId?: string
   assignmentNotice?: { by: string; at: number }
   rotation?: readonly string[]
+  round?: number
   reminder?: TaskReminder
   sectionId?: string
   order: number
@@ -285,6 +291,7 @@ export function taskFromRow(row: TaskRow): Task {
     assigneeId: row.assigneeId,
     assignmentNotice: row.assignmentNotice,
     ...(row.rotation?.length ? { rotation: row.rotation } : {}),
+    ...(row.round ? { round: row.round } : {}),
     reminder: row.reminder,
     sectionId: row.sectionId,
     order: row.order,

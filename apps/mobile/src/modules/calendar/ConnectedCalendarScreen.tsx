@@ -224,9 +224,10 @@ export function ConnectedCalendarScreen() {
               taskId: task.id as Id<'tasks'>,
               today,
               withSubtasks,
-              // A task on the calendar has a date: the occurrence it ticks
-              // (APP-2204).
-              ...(task.repeats ? { occurrence: task.dueDate } : {}),
+              // The occurrence it ticks (APP-2204).
+              ...(task.occurrence !== undefined
+                ? { occurrence: task.occurrence }
+                : {}),
             })
               .then((done) => {
                 // A repeating task moved on: the same "Next: … · Undo" as

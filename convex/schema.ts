@@ -451,6 +451,13 @@ export default defineSchema({
      */
     handAssignments: v.optional(v.number()),
     /**
+     * How many times an occurrence of this repeating task was completed or
+     * undone (APP-2204). It only goes up, so `occurrenceOf` names the open
+     * occurrence even when an early completion or an undo brings back a due
+     * date seen before. Absent is none, as on every task from before.
+     */
+    round: v.optional(v.number()),
+    /**
      * How the task comes back once completed (APP-303). Absent on a task that
      * does not repeat, which is every task from before repeats. A repeating
      * task stays open: completing it moves `dueDate` on and writes a
@@ -547,7 +554,9 @@ export default defineSchema({
     ),
   })
     .index('by_task', ['taskId'])
-    .index('by_group', ['groupId']),
+    .index('by_group', ['groupId'])
+    // Who did what (APP-2204): a Group's completions in a period.
+    .index('by_group_and_completed_on', ['groupId', 'completedOn']),
 
   /**
    * A Group's own aisle for a grocery name: written when a Member moves an

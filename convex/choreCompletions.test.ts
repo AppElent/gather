@@ -1,4 +1,5 @@
 import { addDays } from '@gather/core/civil-date'
+import { occurrenceOf } from '@gather/core/task-repeat'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   alice as asAlice,
@@ -185,7 +186,7 @@ describe('two phones tick the same occurrence', () => {
         taskId: id,
         groupSlug: HOUSE,
         today: TODAY,
-        occurrence: afterAll?.dueDate ?? null,
+        occurrence: afterAll ? occurrenceOf(afterAll) : null,
       })
       expect(next).not.toBeNull()
       expect(await completionsOf(t, id)).toHaveLength(2)
@@ -225,6 +226,134 @@ describe('two phones tick the same occurrence', () => {
     expect(await taskOf(t, id)).toEqual(before)
   })
 
+  test('an early completion that keeps its due date is still done once', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    // Every three days after done, due in three days: done today, it is due
+    // on that same day again.
+    const due = addDays(TODAY, 3)
+    const id = await newChore(t, w, AFTER, due)
+    await t.withIdentity(asAlice).mutation(api.tasks.setRotation, {
+      taskId: id,
+      groupSlug: HOUSE,
+      rotation: [w.alice, w.bob, w.carol],
+    })
+    const seen = occurrenceOf((await taskOf(t, id))!)
+    const first = await t.withIdentity(asAlice).mutation(api.tasks.toggleDone, {
+      taskId: id,
+      groupSlug: HOUSE,
+      today: TODAY,
+      occurrence: seen,
+    })
+    expect(first?.dueDate).toBe(due)
+    const stale = await t.withIdentity(asBob).mutation(api.tasks.toggleDone, {
+      taskId: id,
+      groupSlug: HOUSE,
+      today: TODAY,
+      occurrence: seen,
+    })
+    expect(stale).toBeNull()
+    expect(await completionsOf(t, id)).toHaveLength(1)
+    expect((await taskOf(t, id))?.assigneeId).toBe(w.bob)
+
+    // Bob, having seen it, does the next one.
+    const fresh = await t.withIdentity(asBob).mutation(api.tasks.toggleDone, {
+      taskId: id,
+      groupSlug: HOUSE,
+      today: TODAY,
+      occurrence: occurrenceOf((await taskOf(t, id))!),
+    })
+    expect(fresh).not.toBeNull()
+    expect(await completionsOf(t, id)).toHaveLength(2)
+    expect((await taskOf(t, id))?.assigneeId).toBe(w.carol)
+  })
+
+  test('a tick from before an undo does not complete the occurrence it brings back', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const id = await newChore(t, w, FIXED)
+    const seen = occurrenceOf((await taskOf(t, id))!)
+    const done = await t.withIdentity(asAlice).mutation(api.tasks.toggleDone, {
+      taskId: id,
+      groupSlug: HOUSE,
+      today: TODAY,
+      occurrence: seen,
+    })
+    await t.withIdentity(asAlice).mutation(api.tasks.undoCompletion, {
+      completionId: done!.completionId,
+      groupSlug: HOUSE,
+    })
+    expect((await taskOf(t, id))?.dueDate).toBe(TODAY)
+    const replay = await t.withIdentity(asBob).mutation(api.tasks.toggleDone, {
+      taskId: id,
+      groupSlug: HOUSE,
+      today: TODAY,
+      occurrence: seen,
+    })
+    expect(replay).toBeNull()
+    expect(await completionsOf(t, id)).toHaveLength(0)
+    // Ticked as it is now, it completes.
+    const again = await t.withIdentity(asBob).mutation(api.tasks.toggleDone, {
+      taskId: id,
+      groupSlug: HOUSE,
+      today: TODAY,
+      occurrence: occurrenceOf((await taskOf(t, id))!),
+    })
+    expect(again).not.toBeNull()
+  })
+
+  test('a stale tick does not close a task whose repeat was stopped since', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const id = await newChore(t, w, FIXED)
+    const seen = occurrenceOf((await taskOf(t, id))!)
+    await t.withIdentity(asAlice).mutation(api.tasks.toggleDone, {
+      taskId: id,
+      groupSlug: HOUSE,
+      today: TODAY,
+      occurrence: seen,
+    })
+    await t.withIdentity(asAlice).mutation(api.tasks.update, {
+      taskId: id,
+      groupSlug: HOUSE,
+      repeat: null,
+    })
+    for (const send of ['tick', 'update'] as const) {
+      if (send === 'tick')
+        await t.withIdentity(asBob).mutation(api.tasks.toggleDone, {
+          taskId: id,
+          groupSlug: HOUSE,
+          today: TODAY,
+          occurrence: seen,
+        })
+      else
+        await t.withIdentity(asBob).mutation(api.tasks.update, {
+          taskId: id,
+          groupSlug: HOUSE,
+          done: true,
+          today: TODAY,
+          occurrence: seen,
+        })
+      expect((await taskOf(t, id))?.done).toBe(false)
+    }
+  })
+
+  test('a completion that also moves the date completes the occurrence seen', async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const id = await newChore(t, w, FIXED)
+    const result = await t.withIdentity(asAlice).mutation(api.tasks.update, {
+      taskId: id,
+      groupSlug: HOUSE,
+      done: true,
+      dueDate: addDays(TODAY, 1),
+      today: TODAY,
+      occurrence: occurrenceOf((await taskOf(t, id))!),
+    })
+    expect(result).not.toBeNull()
+    expect(await completionsOf(t, id)).toHaveLength(1)
+  })
+
   test('a tick without an occurrence, as installed apps send, still completes', async () => {
     const t = testConvex()
     const w = await world(t)
@@ -254,7 +383,7 @@ describe('who did what', () => {
         taskId: bins,
         groupSlug: HOUSE,
         today: TODAY,
-        occurrence: task?.dueDate ?? null,
+        occurrence: task ? occurrenceOf(task) : null,
       })
     }
     const shares = await t.withIdentity(asBob).query(api.chores.shares, {

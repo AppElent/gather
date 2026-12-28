@@ -13,6 +13,7 @@ import {
   splitRepeat,
 } from '@gather/core/event-repeat'
 import { calendarRefusal } from '@gather/core/refusals'
+import { occurrenceOf as occurrenceOfTask } from '@gather/core/task-repeat'
 import { paginationOptsValidator } from 'convex/server'
 import { ConvexError, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
@@ -213,6 +214,8 @@ export const overlay = query({
         dueTime: v.optional(v.string()), // HH:MM (APP-1259)
         done: v.boolean(),
         repeats: v.boolean(),
+        // A repeating task's open occurrence, sent back with a tick (APP-2204).
+        occurrence: v.optional(v.union(v.string(), v.null())),
         subtasks: v.optional(v.object({ done: v.number(), total: v.number() })),
       }),
     ),
@@ -251,6 +254,7 @@ export const overlay = query({
       dueTime?: string
       done: boolean
       repeats: boolean
+      occurrence?: string | null
       subtasks?: { done: number; total: number }
     }[] = []
     if (overlays.tasks) {
@@ -293,6 +297,7 @@ export const overlay = query({
           ...(task.dueTime ? { dueTime: task.dueTime } : {}),
           done: task.done,
           repeats,
+          ...(repeats ? { occurrence: occurrenceOfTask(task) } : {}),
           ...(children.length > 0
             ? {
                 subtasks: {

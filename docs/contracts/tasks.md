@@ -72,15 +72,24 @@ who take turns at it, in order, in `tasks.rotation`.
 APP-2204. Every repeating task, chore or not, with or without turns.
 
 - **Each client names the occurrence it completes.** A tick (`toggleDone`)
-  and a completing `update` carry `occurrence`, the due date the client saw
-  (null for none). The web, the phone (Tasks, Chores, Calendar, the grocery
-  outbox), the watch and the MCP server send it.
+  and a completing `update` carry `occurrence`: `occurrenceOf` in
+  `@gather/core/task-repeat`, the due date and the task's `round` (how many
+  times an occurrence was completed or undone, only ever up), as
+  `2026-11-20#3`. A due date alone is not enough: an early after-done
+  completion and an undo both bring back a date seen before. The web (Tasks,
+  Groceries, the baby checklist), the phone (Tasks, Chores, Calendar, the
+  grocery outbox), a reminder's Done button and the MCP server (`list_tasks`
+  gives it, `update_task` and the task list view send it) send it.
 - **A tick for an occurrence that has moved on does nothing.** Two phones
   that tick before either sees the other's change write one completion, move
   the due date once and pass the turn at most once; the second gets `null`
-  and its screen catches up. The next occurrence stays open to complete.
-- **An installed app from before sends no occurrence** and completes whatever
-  occurrence is open, as before.
+  and its screen catches up. The next occurrence stays open to complete. It
+  is checked first, against the task as it was: a stale tick does not close a
+  task whose repeat was stopped since, and an `update` that completes and
+  moves the date in one write completes the occurrence it named.
+- **A bare due date** (or null), as installed apps and the watch send, is
+  checked against the due date alone, as before. **No occurrence**, as older
+  apps send, completes whatever occurrence is open.
 
 ## Who did what
 
@@ -92,8 +101,11 @@ most first, with the dates counted (`chores.shares`).
 - **A completion counts for whoever did it**, also when it was someone else's
   turn. It reads `taskCompletions`, so an undone completion no longer counts
   and a one-off chore, which records no completer, is not counted.
-- **Only that list in that Group.** Other lists and other Groups are not read;
-  a list that is no chores list answers nothing.
+- **Only that list in that Group.** It reads the Group's completions in the
+  period (`by_group_and_completed_on`) and counts those of tasks on the list
+  now: a chore's history goes with it when it moves, as its completion
+  history does. Other lists and other Groups are not counted; a list that is
+  no chores list answers nothing.
 - **No completions says so** rather than showing an empty list.
 
 ## Deleting a linked Todoist task

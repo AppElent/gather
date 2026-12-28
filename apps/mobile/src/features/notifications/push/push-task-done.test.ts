@@ -10,11 +10,15 @@ const { doneTarget } = await import('./push-task-done')
 
 type Response = Parameters<typeof doneTarget>[0]
 
-function response(actionIdentifier: string, url: unknown): Response {
+function response(
+  actionIdentifier: string,
+  url: unknown,
+  extra: Record<string, unknown> = {},
+): Response {
   return {
     actionIdentifier,
     notification: {
-      request: { identifier: 'n1', content: { data: { url } } },
+      request: { identifier: 'n1', content: { data: { url, ...extra } } },
     },
   } as unknown as Response
 }
@@ -33,4 +37,19 @@ test('a tap, an event, or anything else is not a Done', () => {
   expect(doneTarget(response('done', '/g/house/calendar/abc123'))).toBeNull()
   expect(doneTarget(response('done', 'https://evil.example/g/x/tasks/task/a'))).toBeNull()
   expect(doneTarget(response('done', undefined))).toBeNull()
+})
+
+test("Done on a repeating task's reminder names the occurrence it is about", () => {
+  expect(
+    doneTarget(
+      response('done', '/g/house/tasks/task/abc123', {
+        occurrence: '2026-11-20#3',
+      }),
+    ),
+  ).toEqual({
+    groupSlug: 'house',
+    taskId: 'abc123',
+    id: 'n1',
+    occurrence: '2026-11-20#3',
+  })
 })

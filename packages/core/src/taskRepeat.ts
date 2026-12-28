@@ -356,3 +356,30 @@ export function weekdayName(
     timeZone: 'UTC',
   })
 }
+
+/**
+ * The open occurrence of a repeating task, as a tick names it (APP-2204):
+ * its due date and its `round`, as `2026-11-20#3`. The server completes an
+ * occurrence only while the task still has the one the caller saw. A bare
+ * date (or null), as installed apps and the watch send, is checked against
+ * the due date alone.
+ */
+export function occurrenceOf(task: {
+  dueDate?: string
+  round?: number
+}): string {
+  return `${task.dueDate ?? ''}#${task.round ?? 0}`
+}
+
+/**
+ * Whether a tick names an occurrence the task has moved on from. Absent
+ * names none, and is never stale.
+ */
+export function isStaleOccurrence(
+  task: { dueDate?: string; round?: number },
+  occurrence: string | null | undefined,
+): boolean {
+  if (occurrence === undefined) return false
+  if (occurrence?.includes('#')) return occurrence !== occurrenceOf(task)
+  return (occurrence ?? undefined) !== task.dueDate
+}

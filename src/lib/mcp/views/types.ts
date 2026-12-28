@@ -47,6 +47,8 @@ export type ListTask = {
   dueDate?: string
   priority?: 1 | 2 | 3 | 4
   labels?: string[]
+  /** A repeating task's open occurrence, sent back when it is ticked. */
+  occurrence?: string | null
 }
 
 export type TaskListResult = {

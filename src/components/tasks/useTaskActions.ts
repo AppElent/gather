@@ -22,7 +22,7 @@ import {
 } from '@gather/core/task-model'
 import type { QuickAdd } from '@gather/core/task-quick-add'
 import type { ReminderClock } from '@gather/core/task-reminders'
-import type { TaskRepeat } from '@gather/core/task-repeat'
+import { occurrenceOf, type TaskRepeat } from '@gather/core/task-repeat'
 import { deviceTimeZone } from '@gather/core/time-zones'
 import type { OptimisticLocalStore } from 'convex/browser'
 import { useAction, useConvex, useMutation } from 'convex/react'
@@ -241,7 +241,7 @@ export function useTaskActions() {
     },
     /** Ticks a task, or completes a repeating one's open occurrence. */
     toggleTask: async (
-      task: TaskRef & Partial<Pick<Task, 'repeat' | 'dueDate'>>,
+      task: TaskRef & Partial<Pick<Task, 'repeat' | 'dueDate' | 'round'>>,
       options: { withSubtasks?: boolean } = {},
     ) => {
       const linkedId = linkedListOf(task)
@@ -272,7 +272,7 @@ export function useTaskActions() {
         ...withSubtasks,
         // The occurrence it ticks, so a tick after another Member's
         // completion of it completes nothing twice (APP-2204).
-        ...(task.repeat ? { occurrence: task.dueDate ?? null } : {}),
+        ...(task.repeat ? { occurrence: occurrenceOf(task) } : {}),
       })
     },
     undoCompletion: (completionId: Id<'taskCompletions'>) =>

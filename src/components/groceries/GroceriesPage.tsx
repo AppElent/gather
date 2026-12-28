@@ -11,6 +11,7 @@ import {
   openGroceryList,
   waitingItems,
 } from '@gather/core/grocery-list'
+import { occurrenceOf } from '@gather/core/task-repeat'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery } from 'convex/react'
 import {
@@ -775,7 +776,7 @@ export function GroceriesPage({
                                 // A repeating item: the occurrence it ticks
                                 // (APP-2204).
                                 ...(row.repeat
-                                  ? { occurrence: row.dueDate ?? null }
+                                  ? { occurrence: occurrenceOf(row) }
                                   : {}),
                               }).catch((caught) =>
                                 setActionError(

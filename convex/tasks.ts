@@ -22,7 +22,11 @@ import {
   normalizeTaskUrl,
 } from '@gather/core/task-lists'
 import { clockMoment } from '@gather/core/task-reminders'
-import { reanchorRepeat, type TaskRepeat } from '@gather/core/task-repeat'
+import {
+  isStaleOccurrence,
+  reanchorRepeat,
+  type TaskRepeat,
+} from '@gather/core/task-repeat'
 import { ConvexError, type Infer, type ObjectType, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
@@ -586,8 +590,9 @@ export const toggleDone = mutation({
     // too. Absent — "Only this", and every app from before subtasks —
     // leaves them as they are.
     withSubtasks: v.optional(v.boolean()),
-    // On a repeating task: the due date the caller saw (null for none), as
-    // `update` takes it (APP-2204). A tick from a phone that has not yet seen
+    // On a repeating task: the occurrence the caller saw (`occurrenceOf` in
+    // `@gather/core/task-repeat`; a bare due date, or null for none, from
+    // older apps), as `update` takes it (APP-2204). A tick from a phone that has not yet seen
     // another Member's completion of the same occurrence then completes
     // nothing, passes no turn and changes nothing else. Absent, as installed
     // apps from before send it, completes whatever occurrence is open.
@@ -601,13 +606,9 @@ export const toggleDone = mutation({
       user,
       doc: list,
     } = await requireEditableTaskInGroup(ctx, args.groupSlug, args.taskId)
-    if (
-      !task.done &&
-      isRepeating(task) &&
-      args.occurrence !== undefined &&
-      (args.occurrence ?? undefined) !== task.dueDate
-    )
-      return null
+    // Checked before the task's repeat: a stale tick still completes nothing
+    // once the repeat was stopped after the occurrence it names was done.
+    if (!task.done && isStaleOccurrence(task, args.occurrence)) return null
     // A staple bought is back in stock (APP-314), once per tick, whether the
     // task closes or a repeating one moves on to its next occurrence.
     if (!task.done) await restockCheckedStaples(ctx, group, list, [task])
@@ -747,6 +748,9 @@ export const undoCompletion = mutation({
     await ctx.db.patch(task._id, {
       dueDate: completion.previousDueDate,
       done: false,
+      // A new round, so a tick from before the undo cannot match the date it
+      // brings back (APP-2204).
+      round: (task.round ?? 0) + 1,
       // The turn goes back to whose it was (APP-1089), unless someone has
       // given the chore to anyone by hand since.
       ...(completion.turn &&
@@ -855,8 +859,9 @@ const updateArgs = {
   // monthly, yearly or one-weekday rule along with it.
   repeat: v.optional(v.union(taskRepeatValidator, v.null())),
   today: todayArg,
-  // With done true on a repeating task: the due date the caller saw, so a
-  // retry after the task moved on completes nothing twice.
+  // With done true on a repeating task: the occurrence the caller saw
+  // (`occurrenceOf`; a bare due date from older apps), so a retry after the
+  // task moved on completes nothing twice.
   occurrence: v.optional(v.union(v.string(), v.null())),
   // The Member responsible (APP-302); null is nobody. Absent leaves it as
   // it is, which is what every client from before assignees sends.
@@ -1064,12 +1069,13 @@ export async function changeTask(
   if (done === true && !task.done) {
     const current = await ctx.db.get(taskId)
     if (current && isRepeating(current)) {
+      // The occurrence was checked against the task as it was, before this
+      // update moved its date (`withoutStaleCompletion`).
       const result = await completeOccurrence(ctx, {
         task: current,
         groupId: group._id,
         userId: user._id,
         today,
-        occurrence: args.occurrence,
       })
       if (assignee) {
         const after = await ctx.db.get(taskId)
@@ -1222,8 +1228,7 @@ function withoutStaleCompletion(
   if (
     args.done !== true ||
     task.done ||
-    args.occurrence === undefined ||
-    (args.occurrence ?? undefined) === task.dueDate
+    !isStaleOccurrence(task, args.occurrence)
   )
     return args
   return {

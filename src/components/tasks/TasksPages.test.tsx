@@ -720,7 +720,7 @@ describe('turns at a chore (APP-2204)', () => {
     await waitFor(() => expect(calls('tasks:toggleDone')).toHaveLength(2))
     expect(calls('tasks:toggleDone')[0]).toMatchObject({
       taskId: 't1',
-      occurrence: '2030-05-03',
+      occurrence: '2030-05-03#0',
     })
     expect(calls('tasks:toggleDone')[1]).not.toHaveProperty('occurrence')
   })

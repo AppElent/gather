@@ -10,21 +10,18 @@ import {
   SHARE_PERIOD_DAYS,
   tallyShares,
 } from '@gather/core/chores'
-import { addDays, compareIsoDates } from '@gather/core/civil-date'
+import { addDays } from '@gather/core/civil-date'
 import { v } from 'convex/values'
 import type { Id } from './_generated/dataModel'
 import { query } from './_generated/server'
 import { findInGroup } from './lib/groupAccess'
 import { completionDay } from './lib/taskRepeat'
 
-/** More chores than any household list holds; the rest are not read. */
-const CHORES_READ = 500
-
 /**
- * A completer's day may sit a day either side of the Group's (`completionDay`),
- * so the newest-first walk reads this far past the period before it stops.
+ * More completions than a household makes in a period; past it the counts
+ * stop growing rather than the query failing.
  */
-const DAY_SLACK = 2
+const COMPLETIONS_READ = 4000
 
 export const shares = query({
   args: {
@@ -57,26 +54,28 @@ export const shares = query({
     const { group } = found
     const until = completionDay(args.today, group.timeZone)
     const since = addDays(until, -(SHARE_PERIOD_DAYS - 1))
-    const stopBefore = addDays(since, -DAY_SLACK)
-    const chores = await ctx.db
-      .query('tasks')
-      .withIndex('by_list', (q) => q.eq('listId', args.listId))
-      .take(CHORES_READ)
+    // The Group's completions in the period, by day: the cost follows what
+    // was done, not how many tasks or how much history the list has.
+    const rows = await ctx.db
+      .query('taskCompletions')
+      .withIndex('by_group_and_completed_on', (q) =>
+        q
+          .eq('groupId', group._id)
+          .gte('completedOn', since)
+          .lte('completedOn', until),
+      )
+      .take(COMPLETIONS_READ)
+    // Counted on the list the chore is on now, as its history goes with it.
+    const onList = new Map<Id<'tasks'>, boolean>()
     const completedBy: Id<'users'>[] = []
-    for (const chore of chores) {
-      if (chore.parentTaskId) continue
-      for await (const row of ctx.db
-        .query('taskCompletions')
-        .withIndex('by_task', (q) => q.eq('taskId', chore._id))
-        .order('desc')) {
-        if (compareIsoDates(row.completedOn, stopBefore) < 0) break
-        if (row.groupId !== group._id) continue
-        if (
-          compareIsoDates(row.completedOn, since) >= 0 &&
-          compareIsoDates(row.completedOn, until) <= 0
-        )
-          completedBy.push(row.completedBy)
+    for (const row of rows) {
+      let counts = onList.get(row.taskId)
+      if (counts === undefined) {
+        const task = await ctx.db.get(row.taskId)
+        counts = task?.listId === args.listId && !task.parentTaskId
+        onList.set(row.taskId, counts)
       }
+      if (counts) completedBy.push(row.completedBy)
     }
     const result = []
     for (const share of tallyShares(completedBy)) {

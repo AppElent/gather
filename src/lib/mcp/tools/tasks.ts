@@ -4,6 +4,7 @@ import {
   GROCERY_UNITS,
 } from '@gather/core/groceries'
 import {
+  occurrenceOf,
   REPEAT_EVERY_MAX,
   REPEAT_MODES,
   REPEAT_UNITS,
@@ -209,6 +210,8 @@ export const taskTools = [
               unit: t.unit,
               category: t.category,
               repeat: t.repeat,
+              // Passed back as update_task's occurrence (APP-2204).
+              occurrence: t.repeat ? occurrenceOf(t) : undefined,
               assignee: t.assigneeId ? names.get(t.assigneeId) : undefined,
               parentTaskId: t.parentTaskId,
             }),
@@ -276,7 +279,7 @@ export const taskTools = [
     name: 'update_task',
     title: 'Update task',
     description:
-      'Change a task, or mark it done or open again. Only the fields you pass change; dueDate, dueTime, priority, labels, notes, quantity, unit, repeat or assignee set to null are cleared, and a cleared dueDate clears dueTime too. quantity, unit and category apply to grocery lists only and are ignored on other lists. On a repeating task, done true completes the open occurrence: dueDate moves to the next one and the task stays open. Pass occurrence, the dueDate you read, so a retry does not complete it twice. done true leaves the open subtasks of the task open unless withSubtasks is true. parentTaskId makes it a subtask of another task on the same list; null makes it a task of its own again.',
+      'Change a task, or mark it done or open again. Only the fields you pass change; dueDate, dueTime, priority, labels, notes, quantity, unit, repeat or assignee set to null are cleared, and a cleared dueDate clears dueTime too. quantity, unit and category apply to grocery lists only and are ignored on other lists. On a repeating task, done true completes the open occurrence: dueDate moves to the next one and the task stays open. Pass occurrence, as list_tasks gave it, so a retry or a completion someone else made first does not complete it twice. done true leaves the open subtasks of the task open unless withSubtasks is true. parentTaskId makes it a subtask of another task on the same list; null makes it a task of its own again.',
     access: 'write',
     // Not idempotent: done true on a repeating task without occurrence
     // completes it again on every retry.
@@ -295,11 +298,13 @@ export const taskTools = [
       unit: unit.nullable().optional(),
       category: category.optional(),
       repeat: repeat.nullable().optional(),
-      occurrence: day
+      occurrence: z
+        .string()
+        .max(40)
         .nullable()
         .optional()
         .describe(
-          'With done true on a repeating task: its dueDate as you read it (null if it had none). When the task has moved on since, nothing is completed again.',
+          "With done true on a repeating task: its occurrence as list_tasks gave it (or its dueDate, null if it had none). When the task has moved on since, nothing is completed again.",
         ),
       assignee: assignee.nullable().optional(),
       parentTaskId: parentTaskId.nullable().optional(),
