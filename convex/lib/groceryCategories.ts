@@ -220,6 +220,47 @@ export function recentHistory(recentItems: readonly Doc<'tasks'>[]): RecentHisto
   return history
 }
 
+/** How many names one conversion of a list reads in the shared cache. */
+export const CONVERSION_CACHE_READS = 1000
+
+/**
+ * What a run over many titles looks up once instead of per title (APP-2132):
+ * the Group's own choices in one read, and the shared cache once per name.
+ * Past `cacheReads` names the cache is not read for that run, so a run over
+ * thousands of names stays within one function's limits; those names fall
+ * back to the dictionary, history or `other`.
+ */
+export interface GroceryLookups {
+  overrides: ReadonlyMap<string, GroceryAisle>
+  /** A name's row in the shared cache, null when it has none. */
+  cache: Map<string, Doc<'groceryCategoryCache'> | null>
+  cacheReads: number
+}
+
+export async function groceryLookups(
+  ctx: QueryCtx,
+  groupId: Id<'groups'>,
+  cacheReads: number,
+): Promise<GroceryLookups> {
+  const overrides = await ctx.db
+    .query('groceryCategoryOverrides')
+    .withIndex('by_group_and_name', (q) => q.eq('groupId', groupId))
+    .collect()
+  return {
+    overrides: new Map(overrides.map((row) => [row.name, row.aisle])),
+    cache: new Map(),
+    cacheReads,
+  }
+}
+
+async function cachedAisle(ctx: QueryCtx, key: string, lookups: GroceryLookups) {
+  if (!lookups.cache.has(key)) {
+    if (lookups.cache.size >= lookups.cacheReads) return undefined
+    lookups.cache.set(key, await findGroceryCache(ctx, key))
+  }
+  return lookups.cache.get(key)?.aisle
+}
+
 /**
  * The aisle for a title on a Group's grocery list. `recentItems` are the
  * list's newest rows, newest first (`recentListItems`), or their
@@ -232,19 +273,28 @@ export async function recogniseGroceryTitle(
   title: string,
   recentItems: readonly Doc<'tasks'>[] | RecentHistory,
   exceptTaskId?: Id<'tasks'>,
+  lookups?: GroceryLookups,
 ): Promise<GroceryRecognition> {
   const key = groceryTitleKey(title)
-  const override = key ? await findOverride(ctx, groupId, key) : null
-  const cached = key ? await findGroceryCache(ctx, key) : null
+  const override = !key
+    ? undefined
+    : lookups
+      ? lookups.overrides.get(key)
+      : (await findOverride(ctx, groupId, key))?.aisle
+  const cached = !key
+    ? undefined
+    : lookups
+      ? await cachedAisle(ctx, key, lookups)
+      : (await findGroceryCache(ctx, key))?.aisle
   const history = Array.isArray(recentItems)
     ? recentHistory(recentItems)
     : (recentItems as RecentHistory)
   const known = history.get(key)?.find((entry) => entry.id !== exceptTaskId)?.aisle
 
   const result = recogniseGroceryLine(title, {
-    override: () => override?.aisle,
+    override: () => override,
     history: () => known,
-    cache: () => cached?.aisle,
+    cache: () => cached,
   })
   return {
     aisle: result.aisle,
@@ -270,20 +320,23 @@ export async function askAiOnce(
   groupId: Id<'groups'>,
   recognition: GroceryRecognition,
   taskId: Id<'tasks'>,
-) {
-  if (!recognition.askAi) return
-  if (!process.env.ANTHROPIC_API_KEY) return
+  { mayAsk = true }: { mayAsk?: boolean } = {},
+): Promise<boolean> {
+  if (!recognition.askAi) return false
+  if (!process.env.ANTHROPIC_API_KEY) return false
   const { key: name, cleanName } = recognition
   const now = Date.now()
   const row = await findGroceryCache(ctx, name)
-  if (row?.aisle) return
+  if (row?.aisle) return false
   if (row && now - row.askedAt < PENDING_STALE_MS) {
     // Waiting costs no question, so it needs no budget.
     const waiting = row.waitingTaskIds ?? []
     if (waiting.length < MAX_WAITING_ITEMS && !waiting.includes(taskId))
       await ctx.db.patch(row._id, { waitingTaskIds: [...waiting, taskId] })
-    return
+    return false
   }
+  // A caller that has asked its share joins only a question already out.
+  if (!mayAsk) return false
   // Today's questions are spent, globally or for this Group. `classify`
   // takes from both again; this only spares a scheduled run per item.
   const day = utcDay(now)
@@ -291,9 +344,9 @@ export async function askAiOnce(
     .query('groceryAiUsage')
     .withIndex('by_day', (q) => q.eq('day', day))
     .unique()
-  if (usage && usage.count >= GROCERY_AI_DAILY_BUDGET) return
+  if (usage && usage.count >= GROCERY_AI_DAILY_BUDGET) return false
   const mine = await groupUsage(ctx, groupId, day)
-  if (mine && mine.count >= GROCERY_AI_GROUP_DAILY_BUDGET) return
+  if (mine && mine.count >= GROCERY_AI_GROUP_DAILY_BUDGET) return false
   if (row) await ctx.db.patch(row._id, { askedAt: now })
   else
     await ctx.db.insert('groceryCategoryCache', {
@@ -307,6 +360,7 @@ export async function askAiOnce(
     taskId,
     groupId,
   })
+  return true
 }
 
 /**

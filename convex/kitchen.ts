@@ -5,9 +5,10 @@ import { mutation, query } from './_generated/server'
 import * as calendar from './calendar'
 import {
   askAiOnce,
+  CONVERSION_CACHE_READS,
   GROCERY_AI_GROUP_DAILY_BUDGET,
   type GroceryRecognition,
-  groceryTitleKey,
+  groceryLookups,
   isGroceryList,
   recentHistory,
   recentListItems,
@@ -173,11 +174,14 @@ export const setGroceryList = mutation({
         Boolean(task.mealShares?.length || task.retiredShares?.length)
       const mealItems = new Set<string>(items.filter(isShared).map((task) => task._id))
       // An open item without an aisle gets one, as an item moved onto a
-      // grocery list does (APP-2132): the list's history is read once, and
-      // each name is recognised once however often it is on the list.
+      // grocery list does (APP-2132). The list's history and the Group's own
+      // choices are read once, the shared cache once per name, for the
+      // first thousand names: past those, a name gets the dictionary's
+      // aisle, its history's or `other`.
       const history = recentHistory(await recentListItems(ctx, joins._id))
-      const recognised = new Map<string, GroceryRecognition>()
+      const lookups = await groceryLookups(ctx, group._id, CONVERSION_CACHE_READS)
       const asked = new Set<string>()
+      let questions = 0
       for (const task of items) {
         const shared = mealItems.has(task._id)
         const fields =
@@ -199,10 +203,7 @@ export const setGroceryList = mutation({
             amount ? amount.quantity : task.quantity,
             amount ? amount.unit : task.unit,
           )
-          const key = groceryTitleKey(line)
-          grocery =
-            recognised.get(key) ?? (await recogniseGroceryTitle(ctx, group._id, line, history))
-          recognised.set(key, grocery)
+          grocery = await recogniseGroceryTitle(ctx, group._id, line, history, undefined, lookups)
         }
         const aisle = grocery ? { category: grocery.aisle } : null
         // A grocery item has no due time (APP-1259); its due date stays.
@@ -210,12 +211,15 @@ export const setGroceryList = mutation({
         if (amount || shares || detach || aisle || untimed)
           await ctx.db.patch(task._id, { ...amount, ...shares, ...detach, ...aisle, ...untimed })
         if (shared) remapped.push(shares ?? task)
-        // A name nothing knew is asked of the model once; a second item of
-        // the same name waits for that answer. A conversion asks no more
-        // names than a Group may ask in a day.
-        if (grocery?.askAi && (asked.has(grocery.key) || asked.size < GROCERY_AI_GROUP_DAILY_BUDGET)) {
-          asked.add(grocery.key)
-          await askAiOnce(ctx, group._id, grocery, task._id)
+        // A name nothing knew is asked of the model once; another item of
+        // the same name, or of a name already asked, waits for that answer.
+        // A conversion asks no more new names than a Group may ask in a day.
+        if (grocery?.askAi) {
+          const mayAsk = questions < GROCERY_AI_GROUP_DAILY_BUDGET
+          if (mayAsk || asked.has(grocery.key) || lookups.cache.get(grocery.key)) {
+            if (await askAiOnce(ctx, group._id, grocery, task._id, { mayAsk })) questions++
+            asked.add(grocery.key)
+          }
         }
       }
       await retireSwappedShares(ctx, now, remapped, read)

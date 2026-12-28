@@ -613,7 +613,13 @@ describe('aisle on converting a list (APP-2132)', () => {
   async function chores(
     t: Awaited<ReturnType<typeof seed>>['t'],
     listId: Id<'taskLists'>,
-    items: { title: string; category?: 'drinks'; dueDate?: string; dueTime?: string; done?: boolean }[],
+    items: {
+      title: string
+      category?: 'drinks'
+      dueDate?: string
+      dueTime?: string
+      done?: boolean
+    }[],
   ) {
     return await t.run(async (ctx) => {
       const createdBy = (await ctx.db.query('users').first())!._id
@@ -646,6 +652,51 @@ describe('aisle on converting a list (APP-2132)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  test('each line is read on its own: an amount can change the aisle', async () => {
+    const { t, groups } = await seed()
+    const [fresh, tins] = await chores(t, groups[0].chores, [
+      { title: 'tomaten' },
+      { title: '2 blikken tomaten' },
+    ])
+    await convert(t, groups[0].chores)
+    expect(await categoryOf(t, fresh)).toBe('produce')
+    expect(await categoryOf(t, tins)).toBe('tins_sauces')
+  })
+
+  test('a name is asked once even when its first line may not be sent', async () => {
+    const { t, groups } = await seed()
+    const fetchMock = modelAnswers('pasta_world')
+    const [, plain] = await chores(t, groups[0].chores, [
+      { title: '1/2 doenjang' },
+      { title: 'doenjang' },
+    ])
+    await convert(t, groups[0].chores)
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(await categoryOf(t, plain)).toBe('pasta_world')
+  })
+
+  test('past the day’s new questions, an item still joins one already out', async () => {
+    const { t, groups } = await seed()
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-key')
+    const titles = Array.from(
+      { length: GROCERY_AI_GROUP_DAILY_BUDGET },
+      (_, index) => `zorb${String.fromCharCode(97 + (index % 26))}${String.fromCharCode(97 + Math.floor(index / 26))}`,
+    )
+    const ids = await chores(t, groups[0].chores, [
+      ...titles.map((title) => ({ title })),
+      { title: 'doenjang' },
+    ])
+    const pending = await t.run((ctx) =>
+      ctx.db.insert('groceryCategoryCache', { name: 'doenjang', source: 'ai', askedAt: Date.now() }),
+    )
+    await convert(t, groups[0].chores)
+    const row = await t.run((ctx) => ctx.db.get(pending))
+    expect(row?.waitingTaskIds).toEqual([ids.at(-1)])
+    const claims = await t.run((ctx) => ctx.db.query('groceryCategoryCache').collect())
+    expect(claims).toHaveLength(GROCERY_AI_GROUP_DAILY_BUDGET + 1)
+  })
+
   test('an item with an aisle keeps it, and a checked one gets none', async () => {
     const { t, groups } = await seed()
     const [kept, checked] = await chores(t, groups[0].chores, [
@@ -675,7 +726,7 @@ describe('aisle on converting a list (APP-2132)', () => {
     expect([task?.category, task?.dueTime]).toEqual([undefined, '18:00'])
   })
 
-  test('a thousand unknown names stay within limits and ask a day’s budget at most', async () => {
+  test('two thousand unknown names stay within limits and ask a day’s budget at most', async () => {
     const t = testConvexWithLimits()
     const { listId } = await t.run(async (ctx) => {
       const createdBy = await ctx.db.insert('users', {
@@ -691,14 +742,14 @@ describe('aisle on converting a list (APP-2132)', () => {
         provider: 'local',
         order: 0,
       })
-      for (let order = 0; order < 1000; order++)
+      for (let order = 0; order < 2048; order++)
         await ctx.db.insert('tasks', {
           listId,
           createdBy,
           order,
           done: false,
-          // Letters only: a number in a title reads as its amount.
-          title: `zorb${[...order.toString(26)].map((d) => String.fromCharCode(97 + Number.parseInt(d, 26))).join('')}`,
+          // A number inside a word is no amount: each title is its own name.
+          title: `zorb${order}q`,
           dueTime: '18:00',
         })
       return { listId }
