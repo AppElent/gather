@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { alice, bob, carol, seedGroup, seedMember, testConvex } from '../test/convexHarness'
+import {
+  alice,
+  bob,
+  carol,
+  seedGroup,
+  seedMember,
+  testConvex,
+  testConvexWithLimits,
+} from '../test/convexHarness'
 import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import {
@@ -598,6 +606,112 @@ describe('corrections', () => {
     })
     expect(await categoryOf(t, task)).toBe('produce')
   })
+})
+
+describe('aisle on converting a list (APP-2132)', () => {
+  /** Items straight on Group 0's chores list, as a task list holds them. */
+  async function chores(
+    t: Awaited<ReturnType<typeof seed>>['t'],
+    listId: Id<'taskLists'>,
+    items: { title: string; category?: 'drinks'; dueDate?: string; dueTime?: string; done?: boolean }[],
+  ) {
+    return await t.run(async (ctx) => {
+      const createdBy = (await ctx.db.query('users').first())!._id
+      const ids: Id<'tasks'>[] = []
+      for (const [order, item] of items.entries())
+        ids.push(await ctx.db.insert('tasks', { listId, createdBy, order, done: false, ...item }))
+      return ids
+    })
+  }
+
+  const convert = (t: Awaited<ReturnType<typeof seed>>['t'], listId: Id<'taskLists'>) =>
+    t.withIdentity(alice).mutation(api.kitchen.setGroceryList, { groupSlug: SLUGS[0], listId })
+
+  test('known names get their aisle, an unknown one is asked once', async () => {
+    const { t, groups } = await seed()
+    const fetchMock = modelAnswers('pasta_world')
+    const [milk, bread, doenjang, again] = await chores(t, groups[0].chores, [
+      { title: 'melk' },
+      { title: '2 brood' },
+      { title: 'doenjang' },
+      { title: 'Doenjang' },
+    ])
+    await convert(t, groups[0].chores)
+    expect(await categoryOf(t, milk)).toBe('dairy')
+    expect(await categoryOf(t, bread)).toBe('bakery')
+    expect(await categoryOf(t, doenjang)).toBe('other')
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    expect(await categoryOf(t, doenjang)).toBe('pasta_world')
+    expect(await categoryOf(t, again)).toBe('pasta_world')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('an item with an aisle keeps it, and a checked one gets none', async () => {
+    const { t, groups } = await seed()
+    const [kept, checked] = await chores(t, groups[0].chores, [
+      { title: 'melk', category: 'drinks' },
+      { title: 'brood', done: true },
+    ])
+    await convert(t, groups[0].chores)
+    expect(await categoryOf(t, kept)).toBe('drinks')
+    expect(await categoryOf(t, checked)).toBeUndefined()
+  })
+
+  test('an item loses its due time and keeps its due date', async () => {
+    const { t, groups } = await seed()
+    const [timed] = await chores(t, groups[0].chores, [
+      { title: 'melk', dueDate: '2027-01-06', dueTime: '18:00' },
+    ])
+    await convert(t, groups[0].chores)
+    const task = await t.run((ctx) => ctx.db.get(timed))
+    expect([task?.dueDate, task?.dueTime]).toEqual(['2027-01-06', undefined])
+  })
+
+  test('a list that already holds groceries is not read again', async () => {
+    const { t, groups } = await seed()
+    const [timed] = await chores(t, groups[0].groceries, [{ title: 'melk', dueTime: '18:00' }])
+    await convert(t, groups[0].groceries)
+    const task = await t.run((ctx) => ctx.db.get(timed))
+    expect([task?.category, task?.dueTime]).toEqual([undefined, '18:00'])
+  })
+
+  test('a thousand unknown names stay within limits and ask a day’s budget at most', async () => {
+    const t = testConvexWithLimits()
+    const { listId } = await t.run(async (ctx) => {
+      const createdBy = await ctx.db.insert('users', {
+        clerkId: alice.subject,
+        name: alice.name,
+        email: alice.email,
+      })
+      const groupId = await seedGroup(ctx, { name: SLUGS[0], slug: SLUGS[0] })
+      await seedMember(ctx, groupId, createdBy, 'admin')
+      const listId = await ctx.db.insert('taskLists', {
+        groupId,
+        name: 'Klusjes',
+        provider: 'local',
+        order: 0,
+      })
+      for (let order = 0; order < 1000; order++)
+        await ctx.db.insert('tasks', {
+          listId,
+          createdBy,
+          order,
+          done: false,
+          // Letters only: a number in a title reads as its amount.
+          title: `zorb${[...order.toString(26)].map((d) => String.fromCharCode(97 + Number.parseInt(d, 26))).join('')}`,
+          dueTime: '18:00',
+        })
+      return { listId }
+    })
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-key')
+    await t.withIdentity(alice).mutation(api.kitchen.setGroceryList, { groupSlug: SLUGS[0], listId })
+    const items = await t.run((ctx) =>
+      ctx.db.query('tasks').withIndex('by_list', (q) => q.eq('listId', listId)).collect(),
+    )
+    expect(items.every((item) => item.category && item.dueTime === undefined)).toBe(true)
+    const claims = await t.run((ctx) => ctx.db.query('groceryCategoryCache').collect())
+    expect(claims).toHaveLength(GROCERY_AI_GROUP_DAILY_BUDGET)
+  }, 60000)
 })
 
 describe('access', () => {
