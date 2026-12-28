@@ -717,14 +717,33 @@ type ShareReads = {
   linksFrom: (id: Id<'plannedDinners'>) => Promise<Doc<'plannedDinnerRestores'>[]>
 }
 
+/**
+ * Past this many dinners named on items coming onto a grocery list at once,
+ * `shareReads` reads the Group's links in bulk (APP-2036). Fewer read their
+ * own, a few queries each, so a long list naming few dinners reads no more
+ * than it must.
+ */
+const BULK_DINNERS = 500
+
+/** Whether `tasks` name enough dinners between them for `shareReads` to read in bulk. */
+export function namesManyDinners(tasks: ReadonlyArray<Pick<Doc<'tasks'>, 'mealShares' | 'retiredShares'>>) {
+  const named = new Set<string>()
+  for (const task of tasks)
+    for (const share of [...(task.mealShares ?? []), ...(task.retiredShares ?? [])]) {
+      named.add(share.mealId)
+      if (named.size > BULK_DINNERS) return true
+    }
+  return false
+}
+
 /** Reads of dinner rows and their links for `currentSharesOf`, each once. */
 export function shareReads(
   ctx: QueryCtx,
   group: Doc<'groups'>,
   /**
-   * For many items at once (APP-2036): read the Group's dinner links, up to
-   * GROUP_LINKS, in a few queries, and no row Undo replaced. Past that, each
-   * dinner's links are read on their own.
+   * For items naming many dinners (`namesManyDinners`, APP-2036): read the
+   * Group's dinner links, up to GROUP_LINKS, in a few queries, and no row
+   * Undo replaced. Past that, each dinner's links are read on their own.
    */
   bulk = false,
 ): ShareReads {

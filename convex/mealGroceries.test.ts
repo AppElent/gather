@@ -5201,6 +5201,32 @@ describe('reselection and Undo at extreme dinner volumes stay within Convex limi
     expect(item.mealShares?.map((share) => share.mealId)).toEqual([restored])
   }, 120000)
 
+  test('reselecting 12,001 items naming one dinner with 20,000 restore links stays within the documents read', async () => {
+    const s = await seed({ limits: true })
+    const [meal] = await soups(s, 1)
+    await oldLinks(s, 20000)
+    await s.t.run(async (ctx) => {
+      const createdBy = (await ctx.db.query('users').first())!._id
+      await ctx.db.insert('tasks', {
+        listId: s.list, createdBy, title: 'Soepgroente', order: 0, done: false,
+        mealShares: [{ mealId: meal, dish: 'none' }],
+      })
+    })
+    for (let start = 0; start < 12000; start += 3000)
+      await s.t.run(async (ctx) => {
+        const createdBy = (await ctx.db.query('users').first())!._id
+        for (let i = start; i < start + 3000; i++)
+          await ctx.db.insert('tasks', { listId: s.list, createdBy, title: 'Item ' + i, order: i + 1, done: false })
+      })
+    const select = (listId: Id<'taskLists'> | null) =>
+      s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId })
+    await select(null)
+    const [restored] = (await restoreAll(s, [meal])).values()
+    await select(s.list)
+    const item = (await rows(s.t, s.list)).find((row) => row.title === 'Soepgroente')
+    expect(item?.mealShares?.map((share) => share.mealId)).toEqual([restored])
+  }, 120000)
+
   test('one Undo of 100 items with 12 distinct set-aside dinners each, all restored first', async () => {
     const s = await seed({ limits: true })
     const ids = await soups(s, 1200)
