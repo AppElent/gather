@@ -21,8 +21,9 @@
  * - A time is a 24-hour clock unless it says am or pm. A time without a date
  *   is today while it is still ahead, otherwise tomorrow. It is the task's
  *   due time and its reminder (APP-1259).
- * - "@Name" is a Member whose first name or full name it is, ignoring case and
- *   accents. A first name two Members share needs the full name.
+ * - "@Name" is the longest Member's full name typed after the `@`, or a first
+ *   name only one Member has, ignoring case, accents and extra spaces. When
+ *   the longest name is two Members, it is nobody, never a shorter name.
  *
  * Every function is pure and takes dates as `YYYY-MM-DD` civil days.
  */
@@ -322,13 +323,6 @@ const meridiem = (hour: number, minute: number, suffix?: string) => {
   return clock((hour % 12) + (half === 'pm' ? 12 : 0), minute)
 }
 
-const fold = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .trim()
-
 const MATCHERS: Matcher[] = [
   // ---- repeats
   {
@@ -528,44 +522,107 @@ const MATCHERS: Matcher[] = [
   },
 ]
 
-/** `@Name` or `@First Last`: the longest that is a Member. */
+/** One character as names are compared: no accents, lower case, one apostrophe. */
+const foldChar = (char: string) =>
+  char.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/’/g, "'")
+
+/** A name folded character by character, so it lines up with `foldedFrom`. */
+const foldName = (name: string) => Array.from(name, foldChar).join('')
+
+/**
+ * The line from `from` on, folded, with where each folded unit ends in the
+ * line, so a match in the folded text maps back to the words as typed.
+ */
+const foldedFrom = (text: string, from: number) => {
+  let folded = ''
+  const ends: number[] = []
+  let at = from
+  for (const char of text.slice(from)) {
+    at += char.length
+    const f = foldChar(char)
+    folded += f
+    for (let i = 0; i < f.length; i++) ends.push(at)
+  }
+  return { folded, ends }
+}
+
+const SPACE = /\s/u
+const WORD = /[\p{L}\p{N}_]/u
+const JOINER = /['-]/u
+
+/** Whether a name may end at `at`: not inside a word, "Jean" in "Jean-Luc". */
+const endsWord = (folded: string, at: number) => {
+  const [next, after] = Array.from(folded.slice(at, at + 4))
+  if (next === undefined) return true
+  if (WORD.test(next)) return false
+  return !(JOINER.test(next) && after !== undefined && WORD.test(after))
+}
+
+/** How far the name's words reach at the start of `folded`, however spaced. */
+const reach = (folded: string, words: readonly string[]): number | null => {
+  let at = 0
+  for (const [i, each] of words.entries()) {
+    if (i > 0) {
+      if (!SPACE.test(folded[at] ?? '')) return null
+      while (SPACE.test(folded[at] ?? '')) at++
+    }
+    if (!folded.startsWith(each, at)) return null
+    at += each.length
+  }
+  return endsWord(folded, at) ? at : null
+}
+
+/**
+ * `@Name`: the longest stored name typed after the `@`, across every Member,
+ * or a first name only one Member has (APP-2231). A full name beats a first
+ * name of the same length. When the longest is more than one Member, the
+ * mention is nobody: a shorter name inside it is never taken instead, so
+ * "@Sam van Dijk" is never Sam.
+ */
 const memberMatches = (
   text: string,
   members: readonly QuickAddMember[],
 ): { start: number; end: number; value: Value }[] => {
-  if (members.length === 0) return []
-  const named = members
-    .filter((m) => m.name.trim())
-    .map((m) => ({
-      ...m,
-      full: fold(m.name),
-      first: fold(m.name).split(/\s+/)[0],
-    }))
+  const named = members.flatMap((m) => {
+    const words = foldName(m.name).split(/\s+/u).filter(Boolean)
+    return words.length > 0 ? [{ ...m, words }] : []
+  })
+  if (named.length === 0) return []
   const found: { start: number; end: number; value: Value }[] = []
-  const at = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}][\p{L}\p{N}'’-]*)(?:\s+([\p{L}\p{N}][\p{L}\p{N}'’-]*))?/gu
-  for (const m of text.matchAll(at)) {
+  for (const m of text.matchAll(/(?<![\p{L}\p{N}_@]\p{M}*)@/gu)) {
     const start = m.index
-    const one = fold(m[1])
-    const two = m[2] === undefined ? null : `${one} ${fold(m[2])}`
-    const byFull = two ? named.filter((n) => n.full === two) : []
-    let hit: (typeof named)[number] | undefined
-    let end = start + 1 + m[1].length
-    if (byFull.length === 1) {
-      hit = byFull[0]
-      end = start + m[0].length
-    } else {
-      const exact = named.filter((n) => n.full === one)
-      const first = named.filter((n) => n.first === one)
-      hit =
-        exact.length === 1 ? exact[0] : first.length === 1 ? first[0] : undefined
+    const { folded, ends } = foldedFrom(text, start + 1)
+    let best: { length: number; full: boolean; ids: Set<string> } | null = null
+    for (const each of named) {
+      for (const full of [true, false]) {
+        const length = reach(folded, full ? each.words : each.words.slice(0, 1))
+        if (length === null) continue
+        if (
+          !best ||
+          length > best.length ||
+          (length === best.length && full && !best.full)
+        ) {
+          best = { length, full, ids: new Set([each.id]) }
+        } else if (length === best.length && full === best.full) {
+          best.ids.add(each.id)
+        }
+      }
     }
-    if (hit) {
-      found.push({
-        start,
-        end,
-        value: { kind: 'member', memberId: hit.id, name: hit.name },
-      })
+    if (!best || best.ids.size !== 1) continue
+    const [id] = best.ids
+    const hit = named.find((each) => each.id === id)
+    if (!hit) continue
+    // Marks typed after the last letter belong to the name.
+    let end = ends[best.length - 1]
+    for (const char of text.slice(end)) {
+      if (foldChar(char) !== '') break
+      end += char.length
     }
+    found.push({
+      start,
+      end,
+      value: { kind: 'member', memberId: hit.id, name: hit.name },
+    })
   }
   return found
 }
