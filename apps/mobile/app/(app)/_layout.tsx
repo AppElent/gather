@@ -55,6 +55,7 @@ import {
   useShakeToReportBlocker,
 } from '../../src/observability/shake-to-report'
 import { useTokens } from '../../src/theme/tokens'
+import { stackBackButton } from '../../src/ui/stack-back-button'
 
 export const unstable_settings = { anchor: '(tabs)' }
 
@@ -197,7 +198,7 @@ export default function AppLayout() {
             )}
             screenOptions={{
               headerShown: false,
-              headerBackButtonDisplayMode: 'minimal',
+              ...stackBackButton,
               contentStyle: { backgroundColor: tokens.ground },
             }}
           >

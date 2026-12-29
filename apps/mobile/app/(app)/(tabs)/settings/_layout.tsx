@@ -2,6 +2,7 @@ import { Stack } from 'expo-router'
 
 import { useI18n } from '../../../../src/i18n'
 import { useTokens } from '../../../../src/theme/tokens'
+import { stackBackButton } from '../../../../src/ui/stack-back-button'
 
 /**
  * Settings owns utility pushes, so its tab remains available throughout them
@@ -18,7 +19,7 @@ export default function SettingsLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
-        headerBackButtonDisplayMode: 'minimal',
+        ...stackBackButton,
         // iOS-only, and paired with `contentInsetAdjustmentBehavior="automatic"`
         // on each screen.
         headerLargeTitle: true,

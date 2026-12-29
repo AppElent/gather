@@ -72,6 +72,7 @@ import { releaseTouchHolds } from '../src/observability/shake-to-report'
 import { HomeScreenActionLinks } from '../src/shell/HomeScreenActionLinks'
 import { AppearanceProvider } from '../src/theme/appearance'
 import { NativeChrome } from '../src/theme/NativeChrome'
+import { stackBackButton } from '../src/ui/stack-back-button'
 
 // Clerk and Convex own the grace period together. Appearance and language stay
 // outside both so the Unavailable gate remains locally usable.
@@ -234,7 +235,7 @@ function RootNavigator() {
 
   return (
     <View style={styles.root}>
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ headerShown: false, ...stackBackButton }}>
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(app)" />
       </Stack>
