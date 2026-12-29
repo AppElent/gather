@@ -614,8 +614,12 @@ const mentions = (
   if (named.length === 0 || !text.includes('@')) return []
   const { folded, ends, starts } = foldLine(text)
   const found: Mention[] = []
-  for (const m of text.matchAll(/(?<![\p{L}\p{N}_@])@/gu)) {
+  // Not after a letter, an accent typed on one, or a digit ("josé@x.nl"),
+  // but after an emoji, a keycap's enclosing mark included.
+  for (const m of text.matchAll(/(?<![\p{L}\p{N}_@][\p{Mn}\p{Mc}]*)@/gu)) {
     const start = m.index
+    // An @ inside an earlier name is part of that name.
+    if (start < (found.at(-1)?.end ?? 0)) continue
     const from = starts[start + 1]
     let best: { reach: number; full: boolean; hits: QuickAddMember[] } | null =
       null
@@ -660,18 +664,26 @@ const mentions = (
 export function parseQuickAdd(text: string, ctx: QuickAddContext): QuickAdd {
   const dismissed = new Set(ctx.dismissed ?? [])
   const candidates: { start: number; end: number; value: Value }[] = []
+  // A name is the name's, even when it is nobody's: the other parts are read
+  // around it, so "@Sam van Zondag" stays whole, its Sunday unread, and
+  // "@Sam On Monday" is still due Monday.
+  const named = mentions(text, ctx.members ?? [])
+  let around = ''
+  let kept = 0
+  for (const { start, end } of named) {
+    around += text.slice(kept, start) + '\u0000'.repeat(end - start)
+    kept = end
+  }
+  around += text.slice(kept)
   for (const matcher of MATCHERS) {
     matcher.pattern.lastIndex = 0
-    for (const m of text.matchAll(matcher.pattern)) {
+    for (const m of around.matchAll(matcher.pattern)) {
       const value = matcher.read(m as RegExpExecArray, ctx)
       if (value) {
         candidates.push({ start: m.index, end: m.index + m[0].length, value })
       }
     }
   }
-  // A name is the name's, even when it is nobody's: "@Sam van Zondag"
-  // stays whole, its Sunday unread.
-  const named = mentions(text, ctx.members ?? [])
   for (const mention of named) {
     if (!mention.member) continue
     const { id, name } = mention.member
@@ -693,12 +705,6 @@ export function parseQuickAdd(text: string, ctx: QuickAddContext): QuickAdd {
     const key = `${kind}:${raw.toLowerCase().replace(/\s+/g, ' ')}`
     if (dismissed.has(key)) continue
     if (parts.some((p) => c.start < p.end && p.start < c.end)) continue
-    if (
-      kind !== 'member' &&
-      named.some((n) => c.start < n.end && n.start < c.end)
-    ) {
-      continue
-    }
     if (
       c.value.kind === 'label' &&
       parts.some(

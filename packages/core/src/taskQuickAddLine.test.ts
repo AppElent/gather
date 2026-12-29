@@ -259,9 +259,67 @@ describe('quickAddScope (APP-875)', () => {
   })
 
   it('reads a long line of mentions quickly', () => {
-    const line = '@x '.repeat(4000)
-    const started = performance.now()
-    parseOnly(line, { ...context, members: people }, undefined)
-    expect(performance.now() - started).toBeLessThan(200)
+    const members = [
+      { id: 'a', name: 'A 9am' },
+      { id: 'b', name: 'A 9am' },
+      ...people,
+    ]
+    // Folding the line per @, or checking each part against every name, takes
+    // seconds here; once, milliseconds. The bound leaves room for a slow CI.
+    for (const line of ['@x '.repeat(4000), '@A 9am '.repeat(4000)]) {
+      const started = performance.now()
+      parseOnly(line, { ...context, members }, undefined)
+      expect(performance.now() - started).toBeLessThan(1000)
+    }
+  })
+
+  it('reads no @name inside a name nobody gets', () => {
+    const names = [
+      { id: 'sam', name: 'Sam' },
+      { id: 'jeanSam', name: 'Sam (@Jean)' },
+      { id: 'jean', name: 'Jean' },
+    ]
+    const read = parseOnly(
+      'Call @Sam (@Jean) tomorrow',
+      { ...context, members: names },
+      undefined,
+      [{ id: 'sam' }, { id: 'jean' }],
+    )
+    expect(read).toMatchObject({ title: 'Call @Sam (@Jean)', dueDate: '2026-12-25' })
+    expect(read.assigneeId).toBeUndefined()
+  })
+
+  it('reads an address with a decomposed accent as no mention', () => {
+    const read = parseOnly(
+      'Mail jose\u0301@Daan.nl',
+      { ...context, members: people },
+      undefined,
+    )
+    expect(read.title).toBe('Mail jose\u0301@Daan.nl')
+    expect(read.assigneeId).toBeUndefined()
+  })
+
+  it('reads the date and time beside a name nobody gets', () => {
+    const on = parseOnly(
+      'Call @Sam On Monday',
+      { ...context, members: [{ id: 'on', name: 'Sam On' }] },
+      undefined,
+      [],
+    )
+    expect(on).toMatchObject({ title: 'Call @Sam On', dueDate: '2026-12-28' })
+    expect(on.assigneeId).toBeUndefined()
+    const om = parseOnly(
+      'Call @Sam Om 9:30',
+      {
+        ...context,
+        members: [
+          { id: 'om1', name: 'Sam Om' },
+          { id: 'om2', name: 'Sam Om' },
+        ],
+      },
+      undefined,
+    )
+    expect(om).toMatchObject({ title: 'Call @Sam Om', time: '09:30' })
+    expect(om.assigneeId).toBeUndefined()
   })
 })
