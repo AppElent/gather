@@ -245,6 +245,10 @@ const AT = '(?:at|om)'
 // A part starts and ends at a word's edge; `@` and `#` belong to their word.
 const START = '(?<![\\p{L}\\p{N}_@#/.:-])'
 const END = '(?![\\p{L}\\p{N}_])'
+// What may not come right before a part, as `START` and the label say it,
+// for a part read right after a name.
+const GLUED = /[\p{L}\p{N}_@#/.:-]/u
+const GLUED_LABEL = /[\p{L}\p{N}_#]/u
 
 // ---------------------------------------------------------------- matchers
 
@@ -525,13 +529,13 @@ const MATCHERS: Matcher[] = [
 /**
  * One character as names are compared: lower case, no accents, one
  * apostrophe, and one sigma, because a single capital Σ cannot know it ends
- * a word.
+ * a word. An emoji's presentation and keycap marks stay, so "1️⃣" is no digit.
  */
 const foldChar = (char: string) =>
   char
     .toLowerCase()
     .normalize('NFD')
-    .replace(/\p{M}/gu, '')
+    .replace(/(?![\uFE0F\u20E3])\p{M}/gu, '')
     .replace(/ς/g, 'σ')
     .replace(/’/g, "'")
 
@@ -562,12 +566,16 @@ const foldLine = (text: string) => {
 const SPACE = /\s/u
 const WORD = /[\p{L}\p{N}_]/u
 const JOINER = /['-]/u
+const EMOJI_MARK = /[\uFE0F\u20E3]/u
 
-/** Whether a name may end at `at`: not inside a word, "Jean" in "Jean-Luc". */
+/**
+ * Whether a name may end at `at`: not inside a word, "Jean" in "Jean-Luc",
+ * but before an emoji, "1️⃣" and "ℹ️" included.
+ */
 const endsWord = (folded: string, at: number) => {
   const [next, after] = Array.from(folded.slice(at, at + 4))
   if (next === undefined) return true
-  if (WORD.test(next)) return false
+  if (WORD.test(next)) return after !== undefined && EMOJI_MARK.test(after)
   return !(JOINER.test(next) && after !== undefined && WORD.test(after))
 }
 
@@ -615,8 +623,10 @@ const mentions = (
   const { folded, ends, starts } = foldLine(text)
   const found: Mention[] = []
   // Not after a letter, an accent typed on one, or a digit ("josé@x.nl"),
-  // but after an emoji, a keycap's enclosing mark included.
-  for (const m of text.matchAll(/(?<![\p{L}\p{N}_@][\p{Mn}\p{Mc}]*)@/gu)) {
+  // but after an emoji: "ℹ️" and "1️⃣" end in an emoji mark.
+  for (const m of text.matchAll(
+    /(?<![\p{L}\p{N}_@](?:(?!\uFE0F)[\p{Mn}\p{Mc}])*)@/gu,
+  )) {
     const start = m.index
     // An @ inside an earlier name is part of that name.
     if (start < (found.at(-1)?.end ?? 0)) continue
@@ -705,6 +715,15 @@ export function parseQuickAdd(text: string, ctx: QuickAddContext): QuickAdd {
     const key = `${kind}:${raw.toLowerCase().replace(/\s+/g, ' ')}`
     if (dismissed.has(key)) continue
     if (parts.some((p) => c.start < p.end && p.start < c.end)) continue
+    // Read around a name, a part still needs its own edge: "@Sam#urgent"
+    // has no label.
+    if (
+      kind !== 'member' &&
+      named.some((n) => n.end === c.start) &&
+      (kind === 'label' ? GLUED_LABEL : GLUED).test(text[c.start - 1] ?? '')
+    ) {
+      continue
+    }
     if (
       c.value.kind === 'label' &&
       parts.some(

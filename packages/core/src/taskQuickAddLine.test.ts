@@ -265,12 +265,54 @@ describe('quickAddScope (APP-875)', () => {
       ...people,
     ]
     // Folding the line per @, or checking each part against every name, takes
-    // seconds here; once, milliseconds. The bound leaves room for a slow CI.
-    for (const line of ['@x '.repeat(4000), '@A 9am '.repeat(4000)]) {
+    // seconds at this length; once, tens of milliseconds. The bound leaves
+    // room for a slow CI.
+    for (const line of ['@x '.repeat(16000), '@A 9am '.repeat(16000)]) {
       const started = performance.now()
       parseOnly(line, { ...context, members }, undefined)
-      expect(performance.now() - started).toBeLessThan(1000)
+      expect(performance.now() - started).toBeLessThan(500)
     }
+  })
+
+  it('ends a name before an emoji typed against it', () => {
+    const sams = [
+      { id: 'sam', name: 'Sam' },
+      { id: 'dijk', name: 'Sam van Dijk' },
+    ]
+    for (const emoji of ['1️⃣', 'ℹ️']) {
+      const line = `Call @Sam van Dijk${emoji} tomorrow`
+      // Only Sam can be given it: nobody, never Sam.
+      const read = parseOnly(line, { ...context, members: sams }, undefined, [
+        { id: 'sam' },
+      ])
+      expect(read).toMatchObject({ title: `Call @Sam van Dijk${emoji}` })
+      expect(read.assigneeId).toBeUndefined()
+      expect(
+        parseOnly(line, { ...context, members: sams }, undefined),
+      ).toMatchObject({ title: `Call ${emoji}`, assigneeId: 'dijk' })
+    }
+    expect(
+      parseOnly('Call ℹ️@Daan', { ...context, members: people }, undefined),
+    ).toMatchObject({ title: 'Call ℹ️', assigneeId: 'u1' })
+  })
+
+  it('reads no label glued to a name', () => {
+    const glued = parseOnly(
+      'Call @Daan#urgent tomorrow',
+      { ...context, members: people },
+      undefined,
+    )
+    expect(glued).toMatchObject({ title: 'Call #urgent', assigneeId: 'u1', labels: [] })
+    const nobody = parseOnly(
+      'Call @Daan#urgent tomorrow',
+      { ...context, members: people },
+      undefined,
+      [],
+    )
+    expect(nobody).toMatchObject({ title: 'Call @Daan#urgent', labels: [] })
+    expect(
+      parseOnly('Call @Daan #urgent', { ...context, members: people }, undefined),
+    ).toMatchObject({ title: 'Call', labels: ['urgent'] })
   })
 
   it('reads no @name inside a name nobody gets', () => {
