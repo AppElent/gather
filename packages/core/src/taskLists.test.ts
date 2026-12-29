@@ -10,6 +10,7 @@ import {
   iconChoices,
   normalizeTaskUrl,
   plainListMark,
+  startersByDefault,
   TASK_LIST_KINDS,
   TASK_LIST_TEMPLATES,
   taskListFace,
@@ -248,5 +249,22 @@ describe('plainListMark (APP-1262)', () => {
     expect(plainListMark({ ...plain, icon: 'gift', name: 'A' })).toBeNull()
     expect(plainListMark({ ...plain, color: 'money', name: 'A' })).toBeNull()
     expect(plainListMark({ ...plain, name: ' ' })).toBeNull()
+  })
+})
+
+describe('startersByDefault (APP-2234)', () => {
+  it('gives the Group’s first list of a kind its starter items', () => {
+    expect(startersByDefault('chores', [])).toBe(true)
+    expect(startersByDefault('chores', [{ kind: 'plain' }, {}])).toBe(true)
+    expect(startersByDefault('packing', [{ kind: 'chores' }])).toBe(true)
+  })
+
+  it('starts another list of that kind empty', () => {
+    expect(startersByDefault('chores', [{ kind: 'chores' }])).toBe(false)
+  })
+
+  it('never offers starters for a kind without them', () => {
+    expect(startersByDefault('plain', [])).toBe(false)
+    expect(startersByDefault('groceries', [])).toBe(false)
   })
 })

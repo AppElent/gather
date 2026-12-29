@@ -1145,6 +1145,30 @@ describe('the other pages', () => {
     )
   })
 
+  test('a second packing list starts empty unless asked (APP-2234)', async () => {
+    state.queries['taskLists:list'] = [
+      list('l1', 'Household'),
+      list('p1', 'Summer', { kind: 'packing' }),
+    ]
+    renderTasks(<TasksIndexPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add list' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Packing list/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'List name' }), {
+      target: { value: 'Ski trip' },
+    })
+    const samples = screen.getByRole('checkbox', {
+      name: 'Start with sample items',
+    })
+    expect(samples).not.toBeChecked()
+    expect(screen.getByText('Ski trip starts empty.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(calls('taskLists:create')).toHaveLength(1))
+    expect(calls('taskLists:create')[0]).toMatchObject({
+      name: 'Ski trip',
+      starterSections: [],
+    })
+  })
+
   test('My tasks gives a new task to me', async () => {
     renderTasks(<SmartListPage smartList="mine" />)
     const field = screen.getByRole('textbox', { name: 'New task' })
