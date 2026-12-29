@@ -4,6 +4,7 @@ import type {
   TaskListIcon,
   TaskListKind,
   TaskStarterKey,
+  TaskStarterKind,
   TaskStarterSectionKey,
 } from '../../taskLists'
 
@@ -383,6 +384,16 @@ export const tasks = {
     /** The icon that comes with the chosen type, always first in the row. */
     kindIcon: 'Icon of the type',
     failed: 'That list could not be made. Try again.',
+    /**
+     * The switch under the name, for a type with sample items (APP-2234): on
+     * for the Group's first list of that type, off for another.
+     */
+    samples: {
+      chores: 'Start with sample chores',
+      packing: 'Start with sample items',
+    } satisfies Record<TaskStarterKind, string>,
+    /** Under that switch when it is off: what Create makes. */
+    startsEmpty: '{name} starts empty.',
   },
 
   /**

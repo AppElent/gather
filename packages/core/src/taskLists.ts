@@ -122,6 +122,34 @@ export const TASK_LIST_TEMPLATES: Record<TaskListKind, TaskListTemplate> = {
   wishlist: { icon: 'gift', color: 'tasting', sections: [] },
 }
 
+/** A kind whose template starts with starter items: chores and packing. */
+export type TaskStarterKind = keyof typeof TASK_STARTER_SECTIONS
+
+/** Does a new list of this kind offer starter items? */
+export function hasStarters(kind: TaskListKind): kind is TaskStarterKind {
+  return kind in TASK_STARTER_SECTIONS
+}
+
+/**
+ * Whether a new list of this kind starts with its starter items until
+ * somebody says otherwise (APP-2234). The Group's first list of the kind gets
+ * them, as a way in; another one, a Garden beside the House, starts empty,
+ * because the starters are chores for somewhere else. Lists not known yet
+ * (still loading, or only the phone's offline grocery copy) give none: a
+ * second list must never get them by mistake, and the switch still offers
+ * them.
+ */
+export function startersByDefault(
+  kind: TaskListKind,
+  lists: readonly { kind?: string | null }[] | undefined,
+): boolean {
+  return (
+    hasStarters(kind) &&
+    lists !== undefined &&
+    !lists.some((list) => list.kind === kind)
+  )
+}
+
 /** Every starter item of a template, in order, across its sections. */
 export function templateStarters(
   template: TaskListTemplate,
