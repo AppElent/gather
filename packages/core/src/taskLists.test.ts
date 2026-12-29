@@ -259,6 +259,10 @@ describe('startersByDefault (APP-2234)', () => {
     expect(startersByDefault('packing', [{ kind: 'chores' }])).toBe(true)
   })
 
+  it('gives none while the Group’s lists are not known', () => {
+    expect(startersByDefault('chores', undefined)).toBe(false)
+  })
+
   it('starts another list of that kind empty', () => {
     expect(startersByDefault('chores', [{ kind: 'chores' }])).toBe(false)
   })

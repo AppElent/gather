@@ -65,7 +65,7 @@ export function NewListDialog({
   const listName = name.trim().slice(0, LIST_NAME_MAX) || kindWords.defaultName
   const starters =
     hasStarters(kind) &&
-    (pickedStarters ?? startersByDefault(kind, lists ?? []))
+    (pickedStarters ?? startersByDefault(kind, lists))
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -165,9 +165,9 @@ export function NewListDialog({
                   type="button"
                   aria-pressed={each === kind}
                   onClick={() => {
+                    if (each !== kind) setPickedStarters(undefined)
                     setKind(each)
                     setIcon(null)
-                    setPickedStarters(undefined)
                   }}
                   className="flex min-h-14 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-3.5 py-2 text-left font-[inherit] text-[var(--ink)] hover:bg-[var(--surface-2)]"
                 >

@@ -50,6 +50,7 @@ import {
 import { NativeSheet } from '../../components/NativeSheet'
 import { NAAR_AH_OFFERED } from '../../features/ah/ah-list'
 import { StoreMenuRow } from '../../features/ah/store-menu-row'
+import { useGroceryOffline } from '../../features/grocery-offline/sync/grocery-offline-context'
 import { haptics } from '../../feedback/haptics'
 import { fmt, useI18n } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
@@ -108,6 +109,7 @@ export function NewListSheet({
   // Undefined follows the kind and the Group's lists (`startersByDefault`).
   const [pickedStarters, setPickedStarters] = useState(kept?.starters)
   const lists = useTaskLists()
+  const { connected } = useGroceryOffline()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   // One key per sheet: a retry after a dropped connection is the same list.
@@ -132,17 +134,22 @@ export function NewListSheet({
   const listName = name.trim().slice(0, NAME_MAX) || kindCopy.defaultName
   const starters =
     hasStarters(kind) &&
-    (pickedStarters ?? startersByDefault(kind, lists ?? []))
+    (pickedStarters ??
+      // Offline, the lists are only the grocery copy kept on the phone.
+      startersByDefault(kind, connected ? lists : undefined))
 
   const hasStore = NAAR_AH_OFFERED && kind === 'groceries'
   const store =
     pickedStore === undefined ? retailerForListName(name) : pickedStore
 
   const chooseKind = (next: TaskListKind) => {
-    if (next !== kind) haptics.selectionChanged()
+    if (next !== kind) {
+      haptics.selectionChanged()
+      // Another kind has its own starters, or none.
+      setPickedStarters(undefined)
+    }
     setKind(next)
     setIcon(null)
-    setPickedStarters(undefined)
   }
 
   const create = async () => {

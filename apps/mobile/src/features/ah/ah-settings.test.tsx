@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   refuse: false,
   /** More of the Group's lists, by kind, beside the AH list. */
   otherLists: [] as { _id: string; name: string; kind: string }[],
+  listsLoading: false,
 }))
 
 vi.mock('@clerk/expo', () => ({ useAuth: () => ({ userId: 'user_1' }) }))
@@ -192,7 +193,7 @@ vi.mock('../../modules/tasks/GroceryWaitingSection', () => ({
   GroceryWaitingSection: () => null,
 }))
 vi.mock('../../modules/tasks/store', () => ({
-  useTaskLists: () => [
+  useTaskLists: () => state.listsLoading ? undefined : [
     {
       _id: 'list-1',
       name: 'AH',
@@ -241,6 +242,7 @@ beforeEach(() => {
   state.pushed = []
   state.refuse = false
   state.otherLists = []
+  state.listsLoading = false
 })
 
 describe('Groceries settings', () => {
@@ -535,6 +537,25 @@ describe('New chores list (APP-2234)', () => {
     press(view, 'new-list-starters')
     expect(switchOn(view)).toBe('true')
     expect((await create(view)).starterSections).toHaveLength(3)
+    view.unmount()
+  })
+
+  test('lists not loaded yet give no sample chores until asked', async () => {
+    state.listsLoading = true
+    const view = open()
+    expect(switchOn(view)).toBe('false')
+    expect((await create(view)).starterSections).toEqual([])
+    view.unmount()
+  })
+
+  test('tapping the chosen type again keeps the switch as set', () => {
+    const view = open()
+    press(view, 'new-list-starters')
+    expect(switchOn(view)).toBe('false')
+    press(view, 'new-list-kind-chores')
+    expect(switchOn(view)).toBe('false')
+    press(view, 'new-list-kind-packing')
+    expect(switchOn(view)).toBe('true')
     view.unmount()
   })
 
