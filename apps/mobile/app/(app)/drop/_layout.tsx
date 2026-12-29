@@ -12,6 +12,7 @@
 import { Stack } from 'expo-router'
 
 import { useTokens } from '../../../src/theme/tokens'
+import { stackBackButton } from '../../../src/ui/stack-back-button'
 
 export default function DropLayout() {
   const tokens = useTokens()
@@ -19,7 +20,7 @@ export default function DropLayout() {
     <Stack
       screenOptions={{
         headerShown: true,
-        headerBackButtonDisplayMode: 'minimal',
+        ...stackBackButton,
         contentStyle: { backgroundColor: tokens.ground },
       }}
     >
