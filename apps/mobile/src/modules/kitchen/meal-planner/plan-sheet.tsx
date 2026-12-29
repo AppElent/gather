@@ -200,9 +200,11 @@ export function PlanSheet({
                   ? plan.offline
                   : busy
                     ? plan.working
-                    : fillDates.length === 0
-                      ? plan.ctaNothing
-                      : plural(locale, fillDates.length, plan.cta)
+                    : slots.length === 0
+                      ? plan.ctaNoSlot
+                      : fillDates.length === 0
+                        ? plan.ctaNothing
+                        : plural(locale, fillDates.length, plan.cta)
               }
               testID="plan-submit"
               spark
@@ -249,12 +251,14 @@ export function PlanSheet({
                     const short = t.mealPreferences.dayShort[index]
                     const planned = day.state === 'planned'
                     const on = day.state === 'fill'
+                    // No slot chosen: nothing to plan, so no day can be set (APP-2236).
+                    const locked = planned || slots.length === 0
                     return (
                       <Pressable
                         key={day.date}
                         testID={`plan-day-${day.date}`}
                         accessibilityRole="button"
-                        accessibilityState={{ selected: on, disabled: planned }}
+                        accessibilityState={{ selected: on, disabled: locked }}
                         accessibilityLabel={fmt(
                           planned
                             ? plan.dayPlannedLabel
@@ -263,7 +267,7 @@ export function PlanSheet({
                               : plan.daySkipLabel,
                           { day: short },
                         )}
-                        disabled={planned}
+                        disabled={locked}
                         onPress={() => {
                           haptics.selectionChanged()
                           toggleDay(day.date)

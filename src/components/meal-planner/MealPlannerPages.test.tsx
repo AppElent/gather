@@ -196,6 +196,32 @@ describe('the week', () => {
     expect(screen.getByRole('button', { name: 'Make a plan for 5 days' })).toBeTruthy()
   })
 
+  test('Plan these with no meal chosen plans nothing, and choosing one brings the days back (APP-2236)', () => {
+    state.queries['mealPlan:week'] = week([
+      meal('n1', day(7), 'Pasta'),
+      meal('n2', day(9), 'Tacos'),
+    ])
+    show(<MealPlannerPage search={{ week: day(7) }} />)
+    fireEvent.click(
+      within(screen.getByTestId('open-evenings')).getByRole('button', {
+        name: /Plan the open evenings/,
+      }),
+    )
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: /^Dinner/ }))
+    const cta = dialog.getByRole('button', { name: 'Choose a meal to plan' })
+    expect((cta as HTMLButtonElement).disabled).toBe(true)
+    // Every day shows skipped and none can be set.
+    const days = dialog.getAllByRole('button', { name: /day, / })
+    expect(days).toHaveLength(7)
+    for (const cell of days) {
+      expect(cell.getAttribute('aria-label')).toMatch(/will be skipped$/)
+      expect((cell as HTMLButtonElement).disabled).toBe(true)
+    }
+    fireEvent.click(dialog.getByRole('button', { name: /^Dinner/ }))
+    expect(dialog.getByRole('button', { name: 'Make a plan for 5 days' })).toBeTruthy()
+  })
+
   test('below lg, open evenings in a row fold into one card and a day unfolds', () => {
     window.matchMedia = ((media: string) => ({
       matches: false,

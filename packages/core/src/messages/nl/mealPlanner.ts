@@ -170,6 +170,7 @@ export const mealPlanner = {
     runningLow: '{name} bijna op',
     cta: { one: 'Maak voorstel voor {count} dag', other: 'Maak voorstel voor {count} dagen' },
     ctaNothing: 'Kies een dag om te vullen',
+    ctaNoSlot: 'Kies een maaltijd om te plannen',
     working: 'Voorstel maken…',
     cost: 'Kost 1 slimme actie · nog {left} van {limit} vandaag',
     offline: 'Offline, probeer het straks',

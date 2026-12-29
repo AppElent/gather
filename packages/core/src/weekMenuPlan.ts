@@ -245,7 +245,9 @@ export function weekEntries(
  * Each day of the week as the grid shows it: planned (locked), or fill or
  * skip. A day starts as fill from today on and as skip before it or when it
  * is off for these slots (`off`, APP-2174); `chosen` holds the days the
- * person set.
+ * person set. With no slot chosen nothing can be planned, so every day shows
+ * skipped (APP-2236); `chosen` is kept, so choosing a slot again brings the
+ * person's days back.
  */
 export function planDays(
   weekStart: string,
@@ -257,6 +259,7 @@ export function planDays(
 ): { date: string; state: PlanDayState; off: boolean }[] {
   return Array.from({ length: 7 }, (_, index) => {
     const date = addDays(weekStart, index)
+    if (slots.length === 0) return { date, state: 'skip' as const, off: true }
     const off = dayIsOff(data, choices, slots, date)
     if (!off && dayIsPlanned(data, choices, slots, date))
       return { date, state: 'planned' as const, off }
