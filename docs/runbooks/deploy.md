@@ -33,8 +33,9 @@ hand are in the [README](../../README.md#deploy-to-cloudflare-workers).
 
 "Re-run jobs" on a Deploy run keeps that run's commit. The first step of each
 web target, `Guard stale re-run`, fails a re-run (attempt 2 or later) when a newer
-commit on `main` has its own push run of `deploy.yml`, before anything is checked
-out or deployed. Re-run the newest run instead, or use **Run workflow** on `main`.
+commit on `main` has its own push run of `deploy.yml`, or when GitHub lists no
+such push runs or cannot list them, before anything is checked out or deployed.
+Re-run the newest run instead, or use **Run workflow** on `main`.
 A re-run of the newest run passes, also after commits that only touched
 `paths-ignore`, which start no run. `Guard against rollback` stays as a second
 check: it compares the target's `/version` with this commit, which also catches a

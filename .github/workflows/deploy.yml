@@ -22,8 +22,8 @@ on:
 # One Deploy run at a time, in the order they started, so an older merge can
 # never reach staging, production or the preview app after a newer one. A newer
 # run waiting behind another replaces the older waiting one; nothing in flight
-# is cancelled. deploy-web.yml also refuses to deploy over a newer commit, for
-# a re-run of an old run.
+# is cancelled. deploy-web.yml also fails a re-run of an old run once a newer
+# commit has its own run, or when GitHub's push-run listing is empty or fails.
 concurrency:
   group: deploy
   cancel-in-progress: false
