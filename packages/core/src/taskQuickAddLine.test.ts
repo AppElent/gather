@@ -191,4 +191,77 @@ describe('quickAddScope (APP-875)', () => {
     expect(read).toMatchObject({ title: 'Ask', assigneeId: 'zoe' })
     expect(read.parts.find((part) => part.kind === 'member')?.text).toBe('@Zoe\u0308')
   })
+  it('folds a capital final sigma as the stored name has it', () => {
+    const names = [
+      { id: 'sam', name: 'Sam' },
+      { id: 'pappas', name: 'Sam Παππάς' },
+    ]
+    expect(
+      parseOnly('Call @Sam ΠΑΠΠΑΣ tomorrow', { ...context, members: names }, undefined),
+    ).toMatchObject({ title: 'Call', assigneeId: 'pappas' })
+    const read = parseOnly(
+      'Call @Sam ΠΑΠΠΑΣ tomorrow',
+      { ...context, members: names },
+      undefined,
+      [{ id: 'sam' }],
+    )
+    expect(read).toMatchObject({ title: 'Call @Sam ΠΑΠΠΑΣ' })
+    expect(read.assigneeId).toBeUndefined()
+  })
+
+  it('keeps a name nobody gets whole: no date, time or label read inside it', () => {
+    const names = [
+      { id: 'sam', name: 'Sam' },
+      { id: 'zondag', name: 'Sam van Zondag' },
+      { id: 'zondag2', name: 'Sam van Zondag' },
+    ]
+    // Sam van Zondag cannot be given the task: the name stays, Sunday unread.
+    const ineligible = parseOnly(
+      'Call @Sam van Zondag tomorrow',
+      { ...context, members: names.slice(0, 2) },
+      undefined,
+      [{ id: 'sam' }],
+    )
+    expect(ineligible).toMatchObject({
+      title: 'Call @Sam van Zondag',
+      dueDate: '2026-12-25',
+    })
+    expect(ineligible.assigneeId).toBeUndefined()
+    // Two of them: nobody, and the same.
+    const ambiguous = parseOnly(
+      'Call @Sam van Zondag tomorrow',
+      { ...context, members: names },
+      undefined,
+    )
+    expect(ambiguous).toMatchObject({
+      title: 'Call @Sam van Zondag',
+      dueDate: '2026-12-25',
+    })
+    expect(ambiguous.assigneeId).toBeUndefined()
+    // A chip the person dismissed leaves its words as text too.
+    const dismissed = parseOnly(
+      'Call @Sam van Zondag',
+      {
+        ...context,
+        members: names.slice(0, 2),
+        dismissed: ['member:@sam van zondag'],
+      },
+      undefined,
+    )
+    expect(dismissed).toMatchObject({ title: 'Call @Sam van Zondag' })
+    expect(dismissed.dueDate).toBeUndefined()
+  })
+
+  it('reads a mention after a keycap emoji', () => {
+    expect(
+      parseOnly('Thanks 1️⃣@Daan', { ...context, members: people }, undefined),
+    ).toMatchObject({ title: 'Thanks 1️⃣', assigneeId: 'u1' })
+  })
+
+  it('reads a long line of mentions quickly', () => {
+    const line = '@x '.repeat(4000)
+    const started = performance.now()
+    parseOnly(line, { ...context, members: people }, undefined)
+    expect(performance.now() - started).toBeLessThan(200)
+  })
 })

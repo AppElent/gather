@@ -522,28 +522,41 @@ const MATCHERS: Matcher[] = [
   },
 ]
 
-/** One character as names are compared: no accents, lower case, one apostrophe. */
+/**
+ * One character as names are compared: lower case, no accents, one
+ * apostrophe, and one sigma, because a single capital Σ cannot know it ends
+ * a word.
+ */
 const foldChar = (char: string) =>
-  char.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/’/g, "'")
+  char
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/ς/g, 'σ')
+    .replace(/’/g, "'")
 
-/** A name folded character by character, so it lines up with `foldedFrom`. */
+/** A name folded character by character, so it lines up with `foldLine`. */
 const foldName = (name: string) => Array.from(name, foldChar).join('')
 
 /**
- * The line from `from` on, folded, with where each folded unit ends in the
- * line, so a match in the folded text maps back to the words as typed.
+ * The line folded, with where each folded unit ends in the line and where in
+ * the folded text each position of the line starts, so a match in the folded
+ * text maps back to the words as typed.
  */
-const foldedFrom = (text: string, from: number) => {
+const foldLine = (text: string) => {
   let folded = ''
   const ends: number[] = []
-  let at = from
-  for (const char of text.slice(from)) {
+  const starts = new Array<number>(text.length + 1).fill(0)
+  let at = 0
+  for (const char of text) {
+    starts[at] = folded.length
     at += char.length
     const f = foldChar(char)
     folded += f
     for (let i = 0; i < f.length; i++) ends.push(at)
   }
-  return { folded, ends }
+  starts[text.length] = folded.length
+  return { folded, ends, starts }
 }
 
 const SPACE = /\s/u
@@ -558,9 +571,13 @@ const endsWord = (folded: string, at: number) => {
   return !(JOINER.test(next) && after !== undefined && WORD.test(after))
 }
 
-/** How far the name's words reach at the start of `folded`, however spaced. */
-const reach = (folded: string, words: readonly string[]): number | null => {
-  let at = 0
+/** Where the name's words end when typed from `from`, however spaced. */
+const reach = (
+  folded: string,
+  from: number,
+  words: readonly string[],
+): number | null => {
+  let at = from
   for (const [i, each] of words.entries()) {
     if (i > 0) {
       if (!SPACE.test(folded[at] ?? '')) return null
@@ -572,6 +589,13 @@ const reach = (folded: string, words: readonly string[]): number | null => {
   return endsWord(folded, at) ? at : null
 }
 
+/** An `@` mention: its span, and the Member when the name is only one. */
+interface Mention {
+  start: number
+  end: number
+  member?: QuickAddMember
+}
+
 /**
  * `@Name`: the longest stored name typed after the `@`, across every Member,
  * or a first name only one Member has (APP-2231). A full name beats a first
@@ -579,41 +603,44 @@ const reach = (folded: string, words: readonly string[]): number | null => {
  * mention is nobody: a shorter name inside it is never taken instead, so
  * "@Sam van Dijk" is never Sam.
  */
-const memberMatches = (
+const mentions = (
   text: string,
   members: readonly QuickAddMember[],
-): { start: number; end: number; value: Value }[] => {
+): Mention[] => {
   const named = members.flatMap((m) => {
     const words = foldName(m.name).split(/\s+/u).filter(Boolean)
-    return words.length > 0 ? [{ ...m, words }] : []
+    return words.length > 0 ? [{ member: m, words }] : []
   })
-  if (named.length === 0) return []
-  const found: { start: number; end: number; value: Value }[] = []
-  for (const m of text.matchAll(/(?<![\p{L}\p{N}_@]\p{M}*)@/gu)) {
+  if (named.length === 0 || !text.includes('@')) return []
+  const { folded, ends, starts } = foldLine(text)
+  const found: Mention[] = []
+  for (const m of text.matchAll(/(?<![\p{L}\p{N}_@])@/gu)) {
     const start = m.index
-    const { folded, ends } = foldedFrom(text, start + 1)
-    let best: { length: number; full: boolean; ids: Set<string> } | null = null
+    const from = starts[start + 1]
+    let best: { reach: number; full: boolean; hits: QuickAddMember[] } | null =
+      null
     for (const each of named) {
       for (const full of [true, false]) {
-        const length = reach(folded, full ? each.words : each.words.slice(0, 1))
-        if (length === null) continue
+        const to = reach(folded, from, full ? each.words : each.words.slice(0, 1))
+        if (to === null) continue
         if (
           !best ||
-          length > best.length ||
-          (length === best.length && full && !best.full)
+          to > best.reach ||
+          (to === best.reach && full && !best.full)
         ) {
-          best = { length, full, ids: new Set([each.id]) }
-        } else if (length === best.length && full === best.full) {
-          best.ids.add(each.id)
+          best = { reach: to, full, hits: [each.member] }
+        } else if (
+          to === best.reach &&
+          full === best.full &&
+          !best.hits.includes(each.member)
+        ) {
+          best.hits.push(each.member)
         }
       }
     }
-    if (!best || best.ids.size !== 1) continue
-    const [id] = best.ids
-    const hit = named.find((each) => each.id === id)
-    if (!hit) continue
+    if (!best) continue
     // Marks typed after the last letter belong to the name.
-    let end = ends[best.length - 1]
+    let end = ends[best.reach - 1]
     for (const char of text.slice(end)) {
       if (foldChar(char) !== '') break
       end += char.length
@@ -621,7 +648,7 @@ const memberMatches = (
     found.push({
       start,
       end,
-      value: { kind: 'member', memberId: hit.id, name: hit.name },
+      ...(best.hits.length === 1 ? { member: best.hits[0] } : {}),
     })
   }
   return found
@@ -642,7 +669,18 @@ export function parseQuickAdd(text: string, ctx: QuickAddContext): QuickAdd {
       }
     }
   }
-  candidates.push(...memberMatches(text, ctx.members ?? []))
+  // A name is the name's, even when it is nobody's: "@Sam van Zondag"
+  // stays whole, its Sunday unread.
+  const named = mentions(text, ctx.members ?? [])
+  for (const mention of named) {
+    if (!mention.member) continue
+    const { id, name } = mention.member
+    candidates.push({
+      start: mention.start,
+      end: mention.end,
+      value: { kind: 'member', memberId: id, name },
+    })
+  }
   // Earlier first, then longer: "elke maandag" beats "maandag" inside it.
   candidates.sort((a, b) => a.start - b.start || b.end - a.end)
 
@@ -655,6 +693,12 @@ export function parseQuickAdd(text: string, ctx: QuickAddContext): QuickAdd {
     const key = `${kind}:${raw.toLowerCase().replace(/\s+/g, ' ')}`
     if (dismissed.has(key)) continue
     if (parts.some((p) => c.start < p.end && p.start < c.end)) continue
+    if (
+      kind !== 'member' &&
+      named.some((n) => c.start < n.end && n.start < c.end)
+    ) {
+      continue
+    }
     if (
       c.value.kind === 'label' &&
       parts.some(
