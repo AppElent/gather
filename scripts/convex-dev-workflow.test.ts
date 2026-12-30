@@ -74,7 +74,11 @@ describe('convex-dev.yml', () => {
   })
 
   it('has its own queue and never touches staging or production', () => {
-    expect(workflow).toMatch(/^concurrency:\n {2}group: deploy-dev\n {2}cancel-in-progress: false$/m)
+    // Main's queue only: a ref that is not main, or a `Main` branch that matches it
+    // case-insensitively but is not protected, gets a group of its own.
+    expect(workflow).toContain(
+      "concurrency:\n  group: ${{ github.ref == 'refs/heads/main' && github.ref_protected && 'deploy-dev' || format('dev-refused-{0}', github.run_id) }}\n  cancel-in-progress: false\n",
+    )
     expect(workflow).not.toMatch(/^\s+needs:/m)
     expect(code).not.toMatch(/production|staging|--prod|--cmd|workflow_call/)
     expect(workflow).toMatch(/^ {4}environment: dev$/m)
@@ -156,12 +160,16 @@ esac
   })
 
   it('refuses any ref but main', () => {
-    expect(workflow).toMatch(/- name: Guard ref\n\s+if: github\.ref != 'refs\/heads\/main'\n/)
+    // In the shell, not an `if:`: expressions compare strings ignoring case.
+    expect(workflow).toMatch(/- name: Guard ref\n\s+run: \|\n/)
     const result = run(stepScript('Guard ref'), { GITHUB_REF: 'refs/heads/feature' })
     expect(result.status).toBe(1)
     expect(result.stdout).toMatch(
       /^::error::Dev pushes run from main only \(got refs\/heads\/feature\)\.$/m,
     )
+    const upper = run(stepScript('Guard ref'), { GITHUB_REF: 'refs/heads/Main' })
+    expect(upper.status).toBe(1)
+    expect(run(stepScript('Guard ref'), { GITHUB_REF: 'refs/heads/main' }).status).toBe(0)
   })
 
   it('lists the functions on dev in the run summary', () => {

@@ -31,8 +31,17 @@ on:
 
 jobs:
   publish:
+    # One publish at a time, never cancelled. A manual run from another ref gets
+    # a group of its own, so it never replaces a waiting publish for main and
+    # then fails at Guard ref.
+    # Expressions compare strings ignoring case: `github.ref_protected` keeps a
+    # branch named `Main` out of main's group, since the `main` ruleset protects
+    # only the default branch. Two accepted exceptions (APP-2331): without that
+    # ruleset (a private GitHub Free repository) main runs stop queueing and can
+    # overlap, and a rule protecting a `Main` branch would let its run join
+    # main's group again, though it still fails at Guard ref.
     concurrency:
-      group: mobile-update-preview
+      group: ${{ github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update-preview' || format('mobile-update-preview-refused-{0}', github.run_id) }}
       cancel-in-progress: false
     # Preview builds call production Convex, which only main deploys.
     if: github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'
@@ -55,6 +64,17 @@ jobs:
       # (developer-home standards/releases.md, "Android pause").
       ANDROID_ENABLED: ${{ vars.ANDROID_ENABLED }}
     steps:
+      # Only main publishes, also from a manual run: a run from another ref
+      # would put that ref's JavaScript on `preview`, and the daily production
+      # update could carry it on. The job's `if:` on github.ref compares ignoring
+      # case, so a branch named `Main` passes it: check in the shell.
+      - name: Guard ref
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Mobile updates publish from main only (got ${GITHUB_REF})."
+            exit 1
+          fi
+
       # Web has already shipped by now, so a missing token warns rather than
       # turning the Deploy run red. The production update job never selects a
       # run whose Publish step did not run.

@@ -286,7 +286,9 @@ test('Deploy permits the TV backend lookup without granting it to either publish
 })
 
 test('a missing Expo token skips every phone step after the warning, including checkout', () => {
-  const [, token, ...steps] = phonePreview.split(/^      - /m)
+  const [, guard, token, ...steps] = phonePreview.split(/^      - /m)
+  // Guard ref comes first and has no `if:`, so even a run without a token refuses another ref.
+  expect(guard).toMatch(/^name: Guard ref\n\s+run: \|\n\s+if \[ "\$GITHUB_REF" != refs\/heads\/main \]/)
   expect(token).toContain('echo "ok=false"')
   expect(steps[0]).toContain('actions/checkout@')
   for (const step of steps) {
@@ -298,7 +300,9 @@ test('a missing Expo token skips every phone step after the warning, including c
 
 test('only an eligible TV job queues and checks the deployed main commit', () => {
   expect(previewWorkflow).not.toMatch(/^concurrency:/m)
-  expect(phonePreview).toContain('group: mobile-update-preview')
+  expect(phonePreview).toContain(
+    "group: ${{ github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update-preview' || format('mobile-update-preview-refused-{0}', github.run_id) }}",
+  )
   expect(tvPreview).toContain('group: tv-update-preview')
   expect(backend).not.toContain('workflow_run.conclusion')
   expect(backend).toContain("github.event.workflow_run.event == 'push'")
