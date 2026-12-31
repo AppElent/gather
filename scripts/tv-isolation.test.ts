@@ -280,7 +280,8 @@ test('TV provisioning uses the shared workspace and never writes phone or web se
 })
 
 const previewWorkflow = fs.readFileSync(path.join(repo, '.github/workflows/mobile-update.yml'), 'utf8')
-const [phonePreview, backend, tvPreview] = previewWorkflow.split(/\n  tv-(?:backend|publish):\n/)
+const [publishers, phoneTags, tvTags] = previewWorkflow.split(/\n  tag(?:-tv)?:\n/)
+const [phonePreview, backend, tvPreview] = publishers.split(/\n  tv-(?:backend|publish):\n/)
 
 test('Deploy permits the TV backend lookup without granting it to either publisher', () => {
   const deploy = fs.readFileSync(path.join(repo, '.github/workflows/deploy.yml'), 'utf8')
@@ -289,8 +290,16 @@ test('Deploy permits the TV backend lookup without granting it to either publish
   expect(caller).toMatch(/^      actions: read$/m)
   expect(caller).toMatch(/^      contents: write$/m)
   expect(backend).toContain('permissions: { actions: read }')
+  for (const writer of [phoneTags, tvTags]) {
+    expect(writer).toContain('contents: write')
+    expect(writer).toContain('github.run_attempt')
+    expect(writer).toContain('git push --force-with-lease')
+    expect(writer).not.toContain('pnpm install')
+  }
   for (const publisher of [phonePreview, tvPreview]) {
-    expect(publisher).toContain('contents: write')
+    expect(publisher).toContain('contents: read')
+    expect(publisher).toContain('persist-credentials: false')
+    expect(publisher).not.toContain('git push')
     expect(publisher).not.toContain('actions: read')
   }
 })
