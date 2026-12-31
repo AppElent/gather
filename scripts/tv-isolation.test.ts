@@ -280,7 +280,8 @@ test('TV provisioning uses the shared workspace and never writes phone or web se
 })
 
 const previewWorkflow = fs.readFileSync(path.join(repo, '.github/workflows/mobile-update.yml'), 'utf8')
-const [phonePreview, backend, tvPreview] = previewWorkflow.split(/\n  tv-(?:backend|publish):\n/)
+const [publishers, phoneTags, tvTags] = previewWorkflow.split(/\n  tag(?:-tv)?:\n/)
+const [phonePreview, backend, tvPreview] = publishers.split(/\n  tv-(?:backend|publish):\n/)
 
 test('Deploy permits the TV backend lookup without granting it to either publisher', () => {
   const deploy = fs.readFileSync(path.join(repo, '.github/workflows/deploy.yml'), 'utf8')
@@ -289,8 +290,16 @@ test('Deploy permits the TV backend lookup without granting it to either publish
   expect(caller).toMatch(/^      actions: read$/m)
   expect(caller).toMatch(/^      contents: write$/m)
   expect(backend).toContain('permissions: { actions: read }')
+  for (const writer of [phoneTags, tvTags]) {
+    expect(writer).toContain('contents: write')
+    expect(writer).toContain('github.run_attempt')
+    expect(writer).toContain('git push --force-with-lease')
+    expect(writer).not.toContain('pnpm install')
+  }
   for (const publisher of [phonePreview, tvPreview]) {
-    expect(publisher).toContain('contents: write')
+    expect(publisher).toContain('contents: read')
+    expect(publisher).toContain('persist-credentials: false')
+    expect(publisher).not.toContain('git push')
     expect(publisher).not.toContain('actions: read')
   }
 })
@@ -308,16 +317,22 @@ test('a missing Expo token skips every phone step after the warning, including c
   expect(phonePreview).not.toContain('apps/tv/')
 })
 
-test('only an eligible TV job queues and checks the deployed main commit', () => {
-  expect(previewWorkflow).not.toMatch(/^concurrency:/m)
-  expect(phonePreview).toContain(
-    "group: ${{ github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update-preview' || format('mobile-update-preview-refused-{0}', github.run_id) }}",
+test('phone and TV queue separately through their tag writers and TV checks the deployed main commit', () => {
+  // Workflow level, so a run holds its queue from the gate through the tag write (APP-2370).
+  const group = /^concurrency:\n  group: >-\n((?:    .*\n)+)  cancel-in-progress: false$/m.exec(previewWorkflow)![1].replace(/\s+/g, ' ')
+  expect(group).toContain("github.event_name == 'workflow_run' && (vars.TV_ENABLED == 'true'")
+  expect(group).toContain("github.event.workflow_run.event == 'push'")
+  expect(group).toContain("'tv-update-preview' || format('tv-update-preview-skipped-{0}', github.run_id))")
+  expect(group).toContain(
+    "(github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update-preview' || format('mobile-update-preview-refused-{0}', github.run_id))",
   )
-  expect(tvPreview).toContain('group: tv-update-preview')
+  expect(previewWorkflow.match(/concurrency:/g)).toHaveLength(1)
   expect(backend).not.toContain('workflow_run.conclusion')
   expect(backend).toContain("github.event.workflow_run.event == 'push'")
   expect(backend).toContain('actions/runs/$RUN_ID/jobs')
-  expect(tvPreview).toContain("if: needs.tv-backend.outputs.deployed == 'true'")
+  expect(tvPreview).toContain("needs.tv-backend.outputs.deployed == 'true' &&")
+  expect(tvPreview).toContain('needs.tv-backend.outputs.attempt == github.run_attempt')
+  expect(backend).toContain('echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"')
   expect(tvPreview).toContain('ref: ${{ github.event.workflow_run.head_sha }}')
   expect(tvPreview).toContain('git merge-base --is-ancestor HEAD origin/main')
   expect(tvPreview).toContain('test -f apps/tv/fingerprint.config.js')
