@@ -9,6 +9,12 @@
  * the air. On iOS 26 the keyboard draws the extender in a glass capsule, so
  * the bar there is transparent; before that it keeps its own surface.
  *
+ * `patches/react-native-keyboard-controller@*.patch` sizes the extender with
+ * React Native's own window width (APP-2198). The library's width only follows
+ * a window resize under a `KeyboardProvider`, which Gather does not mount, so
+ * after an iPad rotation or Split View resize Done ended up off-screen. Drop
+ * the patch once the library fixes this upstream.
+ *
  * Usage: render `accessory` next to the `TextInput` and call `onFocus` and
  * `onBlur` from the field's own. An extender attaches to whichever field
  * begins editing while it is enabled, so each field mounts its own and enables
