@@ -77,4 +77,17 @@ test.each([
   const run = spawnSync.mock.calls.filter(([cmd]) => cmd === 'pnpm').map(([, args]) => args[1])
   expect(run).toEqual(commands)
   for (const [, args] of spawnSync.mock.calls) expect(args).not.toContain('--defer-upload')
+  for (const [, args, options] of spawnSync.mock.calls.filter(([cmd]) => cmd === 'pnpm')) {
+    expect(options.env.SENTRY_AUTH_TOKEN).toBe(args[1] === 'eas' ? undefined : 'fixture')
+  }
+})
+
+test('a deferred production publish needs no Sentry token and passes none to eas', async () => {
+  process.argv = ['node', 'publish-update.mjs', 'production', '--defer-upload', '--platform', 'ios']
+  vi.stubEnv('SENTRY_AUTH_TOKEN', '')
+  spawnSync.mockReturnValue({ status: 0, stdout: '123abcd' })
+  await import('../apps/mobile/scripts/publish-update.mjs')
+  const calls = spawnSync.mock.calls.filter(([cmd]) => cmd === 'pnpm')
+  expect(calls.map(([, args]) => args[1])).toEqual(['eas'])
+  expect(calls[0][2].env.SENTRY_AUTH_TOKEN).toBeUndefined()
 })

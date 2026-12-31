@@ -47,11 +47,13 @@ function setup() {
   git('checkout', '-q', '--detach', b)
   git('push', '-q', 'origin', 'main')
   git('fetch', '-q', 'origin')
+  // Checkout pins origin/main to the run's own SHA (A); main is now at B.
+  git('update-ref', 'refs/remotes/origin/main', a)
   return { cwd, env, git, shas: { original, a, b, offMain, other } }
 }
 
-const receiptFor = (platform, commit, { attempt = '1', previous = '', tag = `ota-production-${platform}` } = {}) =>
-  `${REPO}:${RUN}:${attempt}:production:${platform}:${commit}:${tag}:${previous}\n`
+const receiptFor = (platform, commit, { attempt = '1', previous = '', channel = previous, tag = `ota-production-${platform}` } = {}) =>
+  `${REPO}:${RUN}:${attempt}:production:${platform}:${commit}:${tag}:${previous}:${platform === 'tvos' ? '' : channel}\n`
 
 // Runs one writer. `tags` sets the remote tags before the run (the checkout
 // sees them too); `receipts` maps a platform to its receipt text.
@@ -68,6 +70,7 @@ function run(ctx, options) {
     tags = {},
     receipts = {},
     pushFailures = 0,
+    selected = ctx.shas.b,
   } = options
   const { cwd, env, git } = ctx
   for (const [tag, sha] of Object.entries(tags)) git('push', '-q', '-f', 'origin', `${sha}:refs/tags/${tag}`)
@@ -131,6 +134,7 @@ function run(ctx, options) {
       GITHUB_RUN_ATTEMPT: attempt,
       GITHUB_STEP_SUMMARY: join(cwd, 'summary'),
       PUBLISH_JOB: publisher,
+      SELECTED: selected,
       PLATFORMS: platforms,
       GATES: writerEnv(writer, 'GATES'),
       FORCE: force,
@@ -203,6 +207,7 @@ describe('production OTA tag writer', () => {
     const { a, b } = ctx.shas
     const result = run(ctx, {
       platforms: 'ios',
+      selected: a,
       tags: all(b),
       receipts: { ios: receiptFor('ios', a, { previous: b }) },
     })
@@ -218,6 +223,7 @@ describe('production OTA tag writer', () => {
     const { a, b } = ctx.shas
     const result = run(ctx, {
       force: 'true',
+      selected: a,
       tags: all(b),
       receipts: { ios: receiptFor('ios', a, { previous: b }), android: receiptFor('android', a, { previous: b }) },
     })
@@ -303,23 +309,75 @@ describe('production OTA tag writer', () => {
 
   it('refuses a published commit that is not on main', () => {
     const { original, offMain } = ctx.shas
-    const result = run(ctx, { platforms: 'ios', force: 'true', tags: all(original), receipts: { ios: receiptFor('ios', offMain, { previous: original }) } })
+    const result = run(ctx, { platforms: 'ios', force: 'true', selected: offMain, tags: all(original), receipts: { ios: receiptFor('ios', offMain, { previous: original }) } })
     expect(result.status).toBe(1)
     expect(result.remote('ota-production-ios')).toBe(original)
     expect(result.summary).toContain('not on main')
     expect(result.calls).not.toContain('push')
   })
 
-  it('never moves the channel tag when the platforms published different commits', () => {
+  it('moves no tag at all when one receipt names another commit than the selected one', () => {
     const { original, a, b } = ctx.shas
     const result = run(ctx, {
       tags: all(original),
       receipts: { ios: receiptFor('ios', b, { previous: original }), android: receiptFor('android', a, { previous: original }) },
     })
     expect(result.status).toBe(1)
-    expect(result.remote('ota-production-android')).toBe(original)
-    expect(result.remote('ota-production')).toBe(original)
-    expect(result.summary).toContain('different commits')
+    for (const tag of ['ota-production-ios', 'ota-production-android', 'ota-production']) expect(result.remote(tag)).toBe(original)
+    expect(result.summary).toContain('not the selected')
+    expect(result.calls).not.toContain('push')
+  })
+
+  it('refuses a receipt for another main commit than the selected one', () => {
+    const { original, a } = ctx.shas
+    const result = run(ctx, { platforms: 'ios', tags: all(original), receipts: { ios: receiptFor('ios', a, { previous: original }) } })
+    expect(result.status).toBe(1)
+    expect(result.remote('ota-production-ios')).toBe(original)
+    expect(result.calls).not.toContain('push')
+  })
+
+  it('accepts an uppercase selected commit', () => {
+    const { original, b } = ctx.shas
+    const result = run(ctx, { platforms: 'ios', selected: b.toUpperCase(), tags: all(original), receipts: { ios: receiptFor('ios', b, { previous: original }) } })
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.remote('ota-production-ios')).toBe(b)
+  })
+
+  it('moves no platform tag when the channel tag would move back on an ordinary run', () => {
+    const { original, b, other } = ctx.shas
+    const result = run(ctx, {
+      platforms: 'ios',
+      tags: { ...all(original), 'ota-production': other },
+      receipts: { ios: receiptFor('ios', b, { previous: original, channel: other }) },
+    })
+    expect(result.status).toBe(1)
+    expect(result.remote('ota-production-ios')).toBe(original)
+    expect(result.remote('ota-production')).toBe(other)
+    expect(result.calls).not.toContain('push')
+  })
+
+  it('never overwrites a channel tag changed since publication', () => {
+    const { original, a, b } = ctx.shas
+    const result = run(ctx, {
+      platforms: 'ios',
+      force: 'true',
+      tags: { ...all(original), 'ota-production': a },
+      receipts: { ios: receiptFor('ios', b, { previous: original, channel: original }) },
+    })
+    expect(result.status).toBe(1)
+    expect(result.remote('ota-production-ios')).toBe(b)
+    expect(result.remote('ota-production')).toBe(a)
+    expect(result.summary).toContain('Do not republish')
+  })
+
+  it('refuses receipts that disagree on the channel lease', () => {
+    const { original, a, b } = ctx.shas
+    const result = run(ctx, {
+      tags: all(original),
+      receipts: { ios: receiptFor('ios', b, { previous: original }), android: receiptFor('android', b, { previous: original, channel: a }) },
+    })
+    expect(result.status).toBe(1)
+    expect(result.calls).not.toContain('push')
   })
 
   it('retries a rejected push with the receipt lease', () => {
@@ -359,7 +417,7 @@ describe('production OTA tag writer', () => {
 
   it('never moves the TV tag back', () => {
     const { a, b } = ctx.shas
-    const result = run(ctx, { writer: 'tag-tv', tags: { 'ota-production-tvos': b }, receipts: { tvos: receiptFor('tvos', a, { previous: b }) } })
+    const result = run(ctx, { writer: 'tag-tv', selected: a, tags: { 'ota-production-tvos': b }, receipts: { tvos: receiptFor('tvos', a, { previous: b }) } })
     expect(result.status).toBe(1)
     expect(result.remote('ota-production-tvos')).toBe(b)
   })
@@ -405,6 +463,29 @@ describe('production OTA workflow shape', () => {
     expect(text.slice(order[3])).toContain('--upload-only')
     expect(text).toContain(`name: ota-production-${platform}-\${{ github.run_id }}-\${{ github.run_attempt }}`)
     expect(text).toContain(`$GITHUB_REPOSITORY:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:production:${platform}:$(git rev-parse HEAD):ota-production-${platform}:$PREVIOUS`)
+  })
+
+  test.each([
+    ['publish', 'Publish ios'],
+    ['publish-tv', 'Publish TV'],
+  ])('%s publishes an older candidate with this workflow\'s wrapper and no Sentry token', (name, publish) => {
+    const text = job(name)
+    const restore = text.indexOf('- name: Take the publish script from this workflow\n')
+    expect(restore).toBeGreaterThan(text.indexOf('- name: Gate'))
+    expect(restore).toBeLessThan(text.indexOf(`- name: ${publish}\n`))
+    expect(text).toContain('run: git checkout "$GITHUB_SHA" -- apps/mobile/scripts/publish-update.mjs')
+    for (const step of text.split('      - name: ').filter((step) => step.startsWith('Publish '))) {
+      expect(step).not.toContain('SENTRY_AUTH_TOKEN')
+    }
+  })
+
+  test.each([
+    ['tag', 'select'],
+    ['tag-tv', 'select-tv'],
+  ])('%s checks receipts against the %s job, which an explicit ref resolves to a commit', (name, select) => {
+    expect(job(name)).toContain(`needs: [${select}, `)
+    expect(writerEnv(name, 'SELECTED')).toBe(`\${{ needs.${select}.outputs.sha }}`)
+    expect(job('select')).toContain('sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)')
   })
 
   test('only an authorized manual run forces the phone writer, never TV', () => {

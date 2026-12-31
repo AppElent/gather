@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when publishing an over-the-air update, making a store or internal build, or rolling an update back.
-version: 2.4.0
+version: 3.0.0
 ---
 
 # Mobile releases
@@ -52,20 +52,23 @@ disable the workflow (`gh workflow disable mobile-update-production.yml`) and
 enable it again afterwards.
 
 Production runs one at a time, through their tag writes, and never cancel each
-other. The `publish` and `publish-tv` jobs install dependencies with a
-read-only token and checkout credentials off; they never move a tag. After
-each platform publishes, the job records and preserves a receipt (run,
-attempt, platform, commit, tag and the tag's value before publishing) as the
-artifact `ota-production-<platform>-<run>-<attempt>`, and only then uploads
-source maps. Separate `tag` and `tag-tv` jobs without dependencies then move
-`ota-production-<platform>` only when GitHub's record of the same attempt
-shows every gate, the publish and the receipt upload succeeded, the receipt
-matches, and the commit is on `main`. A cancelled or lost publisher still gets
-its tags; a failed gate, skipped publish, stale attempt or mismatch leaves
-them unchanged. An ordinary run only moves a tag forward. A forced run (`force`,
-with or without `ref`) moves the tags of what it published, even to an older
-commit. `ota-production` moves only when every enabled phone platform
-published the same commit; a partial publication moves just its platform.
+other (while `main` stays a protected branch). The `publish` and `publish-tv`
+jobs install dependencies with a read-only token and checkout credentials off;
+they never move a tag, and `eas update` gets no Sentry token. They publish with
+this workflow's `publish-update.mjs`, also for an older candidate. After each
+platform publishes, the job records and preserves a receipt as the artifact
+`ota-production-<platform>-<run>-<attempt>`: run, attempt, platform, commit,
+tag, and the platform and channel tags' values before publishing. Only then
+does it upload source maps. Separate `tag` and `tag-tv` jobs without
+dependencies check every confirmed receipt before writing anything: GitHub's
+record of the same attempt must show every gate, the publish and the receipt
+upload succeeded, and the commit must be the one the `select` job chose and be
+on `main`. A cancelled or lost publisher still gets its tags; a failed gate,
+skipped publish, stale attempt or mismatch leaves every tag unchanged. An
+ordinary run only moves a tag forward. A forced run (`force`, with or without
+`ref`) moves the tags of what it published, even to an older commit.
+`ota-production` moves only when every enabled phone platform published; a
+partial publication moves just its platform.
 
 #### Recover a production publication
 
@@ -76,15 +79,21 @@ earlier attempt's receipt. Instead, with the owner's approval:
 
 1. Hold production: `gh workflow disable mobile-update-production.yml`, and
    let any queued or active run finish.
-2. Download the receipt from the run's artifacts and confirm in EAS that the
-   `production` branch's newest update for that platform has the receipt's
-   commit in its message.
-3. Move the tag with the receipt's lease, for example
-   `git push --force-with-lease=refs/tags/ota-production-ios:<previous> origin <commit>:refs/tags/ota-production-ios`,
-   and `ota-production` the same way once every enabled platform has that
-   commit.
-4. Retry a failed source-map upload as [Sentry](sentry.md#phone-source-maps-and-symbols)
-   describes, then enable the workflow again.
+2. Download the receipt from the run's artifacts. Confirm in EAS that the
+   `production` branch's newest update for that platform (project
+   `@appelent/gather-tv` for TV) carries the receipt's short commit in its
+   message, and that no later update replaced it.
+3. Move each published platform tag with the receipt's lease (the field after
+   its tag name), for example
+   `git push --force-with-lease=refs/tags/ota-production-ios:<previous> origin <commit>:refs/tags/ota-production-ios`.
+   Move `ota-production` with the receipt's last field as its lease, and only
+   once every enabled phone platform has that commit. An empty field means the
+   tag did not exist: lease it with an empty value. When there is no receipt,
+   lease each tag with its current value after checking that nothing else
+   moved it since the run started.
+4. Source maps upload only from the original export, which the runner
+   discarded. If the upload failed, record the release as unsymbolicated in
+   Sentry; do not republish to get maps. Then enable the workflow again.
 
 By hand, for example when CI is down, the same wrapper runs from the repo root:
 
