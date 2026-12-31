@@ -31,7 +31,10 @@ function entries(lock: string, section: string) {
   let dependencies: [string, string][] = []
   let inDependencies = false
   let name = ''
-  for (const line of body.split('\n')) {
+  // YAML writes a key past 1024 characters, such as a patched package's, as
+  // `? key` then `: value`: fold it back to `key:` and its value's first line.
+  const folded = body.replace(/^ {2}\? (.+)\n {2}: (.+)$/gm, '  $1:\n    $2')
+  for (const line of folded.split('\n')) {
     const [, indent, key, value] = /^( +)('[^']+'|\S+?):(?: (.+))?$/.exec(line) ?? []
     if (key === undefined) continue
     if (indent.length === 2) {
@@ -142,6 +145,13 @@ snapshots:
   expect(() =>
     forkPaths(leaked.replace('direct@1.0.0(0123abc):', 'direct@2.0.0:'), 'apps/mobile'),
   ).toThrow('cannot resolve apps/mobile > direct@1.0.0(0123abc)')
+  // A long snapshot key, as a patched package gets, is written as `? key` / `: value`.
+  const explicitKey = leaked.replace(
+    '  direct@1.0.0(0123abc):\n    dependencies:',
+    '  ? direct@1.0.0(0123abc)\n  : dependencies:',
+  )
+  expect(explicitKey).toContain('? direct@')
+  expect(forkPaths(explicitKey, 'apps/mobile')).toEqual(forkPaths(leaked, 'apps/mobile'))
 })
 
 test('the TV app resolves the tvOS fork', () => {
