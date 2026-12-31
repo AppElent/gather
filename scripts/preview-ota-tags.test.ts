@@ -43,6 +43,9 @@ test('the preview workflow keeps the markers the production selectors read', () 
   const [phoneJob, tvJob] = publishers.split(/\n  tv-publish:\n/)
   // Deploy names the job "mobile / publish"; the selector matches `publish$`.
   expect(phoneJob).toMatch(/\n {2}publish:\n/)
+  // A job-level `name:` would replace "publish" in the run's job names.
+  const publishJob = phoneJob.split(/\n {2}publish:\n/)[1].split(/\n {2}[a-z-]+:\n/)[0]
+  expect(publishJob).not.toMatch(/^ {4}name:/m)
   expect(phoneJob).toContain(
     "      - name: Publish\n        if: steps.token.outputs.ok == 'true' && (steps.ios.outcome == 'success' || steps.android.outcome == 'success')\n",
   )

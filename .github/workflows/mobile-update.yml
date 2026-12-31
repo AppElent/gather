@@ -165,6 +165,7 @@ jobs:
     permissions: { actions: read }
     outputs:
       deployed: ${{ steps.backend.outputs.deployed }}
+      attempt: ${{ steps.backend.outputs.attempt }}
     steps:
       - id: backend
         env:
@@ -175,6 +176,7 @@ jobs:
           deployed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" |
             jq -r --arg sha "$SHA" 'any(.jobs[]; .name == "production / deploy" and .head_sha == $sha and .conclusion == "success")')
           echo "deployed=$deployed" >> "$GITHUB_OUTPUT"
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
   # workflow_run's own SHA can be ahead of the deployed commit. Record the
   # exact checkout in the job name for the daily TV selector.
@@ -182,7 +184,11 @@ jobs:
     outputs:
       attempt: ${{ steps.published.outputs.attempt }}
     needs: tv-backend
-    if: needs.tv-backend.outputs.deployed == 'true'
+    # A failed-jobs re-run keeps the backend's earlier output: require this
+    # attempt's check, so re-run all jobs to retry a TV publish (APP-2370).
+    if: >-
+      needs.tv-backend.outputs.deployed == 'true' &&
+      needs.tv-backend.outputs.attempt == github.run_attempt
     name: TV preview ${{ github.event.workflow_run.head_sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
