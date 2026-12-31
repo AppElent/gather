@@ -479,6 +479,17 @@ describe('production OTA workflow shape', () => {
     }
   })
 
+  test.each(['publish', 'publish-tv'])('%s refuses to publish without Sentry configuration', (name) => {
+    const text = job(name)
+    const check = text.split('      - name: Check Sentry configuration\n')[1].split('\n      - ')[0]
+    for (const name of ['SENTRY_AUTH_TOKEN', 'VITE_SENTRY_ORG', 'VITE_SENTRY_PROJECT']) expect(check).toContain(`[ -n "$${name}" ]`)
+    expect(text.indexOf('- name: Check Sentry configuration')).toBeLessThan(text.indexOf('run: pnpm install'))
+    const run = (vars) => spawnSync('/bin/bash', ['-eo', 'pipefail', '-c', check.split('run: |\n')[1]], { env: { PATH: process.env.PATH, ...vars } }).status
+    const all = { SENTRY_AUTH_TOKEN: 'fixture', VITE_SENTRY_ORG: 'example', VITE_SENTRY_PROJECT: 'gather' }
+    expect(run(all)).toBe(0)
+    for (const key of Object.keys(all)) expect(run({ ...all, [key]: '' })).toBe(1)
+  })
+
   test.each([
     ['tag', 'select'],
     ['tag-tv', 'select-tv'],

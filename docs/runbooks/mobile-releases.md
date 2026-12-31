@@ -79,18 +79,24 @@ earlier attempt's receipt. Instead, with the owner's approval:
 
 1. Hold production: `gh workflow disable mobile-update-production.yml`, and
    let any queued or active run finish.
-2. Download the receipt from the run's artifacts. Confirm in EAS that the
-   `production` branch's newest update for that platform (project
-   `@appelent/gather-tv` for TV) carries the receipt's short commit in its
-   message, and that no later update replaced it.
+2. Establish what that exact run attempt published, from evidence outside
+   the receipt: the commit the `select` (or `select-tv`) job chose, in its
+   log and the run summary; the publisher's step results for that attempt
+   (every gate and **Publish <platform>** succeeded); and EAS, where
+   `pnpm exec eas update:list --branch production --json` (from `apps/tv`
+   with `EXPO_TV=1` for TV) shows the newest update group for the platform
+   with that full commit as `gitCommitHash`, created during the run, and no
+   later group. The receipt, from the run's artifacts, must agree with all of
+   it. Stop and ask the owner if anything disagrees.
 3. Move each published platform tag with the receipt's lease (the field after
    its tag name), for example
    `git push --force-with-lease=refs/tags/ota-production-ios:<previous> origin <commit>:refs/tags/ota-production-ios`.
    Move `ota-production` with the receipt's last field as its lease, and only
    once every enabled phone platform has that commit. An empty field means the
    tag did not exist: lease it with an empty value. When there is no receipt,
-   lease each tag with its current value after checking that nothing else
-   moved it since the run started.
+   use the commit from step 2, and lease each tag with its current value after
+   checking with `git ls-remote --tags origin` that it still points where it
+   did before the run.
 4. Source maps upload only from the original export, which the runner
    discarded. If the upload failed, record the release as unsymbolicated in
    Sentry; do not republish to get maps. Then enable the workflow again.
