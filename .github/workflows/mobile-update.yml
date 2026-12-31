@@ -29,23 +29,36 @@ on:
         type: boolean
         default: false
 
+# One publish at a time, never cancelled, held from the gate through the tag
+# writer (APP-2370): a job-level group would free the queue between publish
+# and tag, so the next run could gate against a tag not yet moved and skip a
+# revert. Phone and TV queue separately.
+# Phone: a manual run from another ref gets a group of its own, so it never
+# replaces a waiting publish for main and then fails at Guard ref.
+# Expressions compare strings ignoring case: `github.ref_protected` keeps a
+# branch named `Main` out of main's group, since the `main` ruleset protects
+# only the default branch. Two accepted exceptions (APP-2331): without that
+# ruleset (a private GitHub Free repository) main runs stop queueing and can
+# overlap, and a rule protecting a `Main` branch would let its run join
+# main's group again, though it still fails at Guard ref.
+# TV: only a push Deploy of this repository with TV enabled queues. Whether
+# its backend deployed is known only inside the run, so such a run can
+# replace a waiting one; the next deployed commit then publishes both.
+concurrency:
+  group: >-
+    ${{ github.event_name == 'workflow_run' && (vars.TV_ENABLED == 'true' &&
+    github.event.workflow_run.event == 'push' &&
+    github.event.workflow_run.head_repository.full_name == github.repository &&
+    'tv-update-preview' || format('tv-update-preview-skipped-{0}', github.run_id)) ||
+    (github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update-preview' ||
+    format('mobile-update-preview-refused-{0}', github.run_id)) }}
+  cancel-in-progress: false
+
 jobs:
   publish:
     outputs:
       ios: ${{ steps.ios.outputs.attempt }}
       android: ${{ steps.android.outputs.attempt }}
-    # One publish at a time, never cancelled. A manual run from another ref gets
-    # a group of its own, so it never replaces a waiting publish for main and
-    # then fails at Guard ref.
-    # Expressions compare strings ignoring case: `github.ref_protected` keeps a
-    # branch named `Main` out of main's group, since the `main` ruleset protects
-    # only the default branch. Two accepted exceptions (APP-2331): without that
-    # ruleset (a private GitHub Free repository) main runs stop queueing and can
-    # overlap, and a rule protecting a `Main` branch would let its run join
-    # main's group again, though it still fails at Guard ref.
-    concurrency:
-      group: ${{ github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update-preview' || format('mobile-update-preview-refused-{0}', github.run_id) }}
-      cancel-in-progress: false
     # Preview builds call production Convex, which only main deploys.
     if: github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -141,7 +154,7 @@ jobs:
         run: echo "Preview published"
 
   # Deploy also publishes the phone preview. Only the backend result matters
-  # for TV. Check it before joining the TV queue or accessing release secrets.
+  # for TV. Check it before accessing release secrets.
   tv-backend:
     if: >-
       github.event_name == 'workflow_run' && vars.TV_ENABLED == 'true' &&
@@ -170,9 +183,6 @@ jobs:
       attempt: ${{ steps.published.outputs.attempt }}
     needs: tv-backend
     if: needs.tv-backend.outputs.deployed == 'true'
-    concurrency:
-      group: tv-update-preview
-      cancel-in-progress: false
     name: TV preview ${{ github.event.workflow_run.head_sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 30

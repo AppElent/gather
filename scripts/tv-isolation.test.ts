@@ -317,12 +317,16 @@ test('a missing Expo token skips every phone step after the warning, including c
   expect(phonePreview).not.toContain('apps/tv/')
 })
 
-test('only an eligible TV job queues and checks the deployed main commit', () => {
-  expect(previewWorkflow).not.toMatch(/^concurrency:/m)
-  expect(phonePreview).toContain(
-    "group: ${{ github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update-preview' || format('mobile-update-preview-refused-{0}', github.run_id) }}",
+test('phone and TV queue separately through their tag writers and TV checks the deployed main commit', () => {
+  // Workflow level, so a run holds its queue from the gate through the tag write (APP-2370).
+  const group = /^concurrency:\n  group: >-\n((?:    .*\n)+)  cancel-in-progress: false$/m.exec(previewWorkflow)![1].replace(/\s+/g, ' ')
+  expect(group).toContain("github.event_name == 'workflow_run' && (vars.TV_ENABLED == 'true'")
+  expect(group).toContain("github.event.workflow_run.event == 'push'")
+  expect(group).toContain("'tv-update-preview' || format('tv-update-preview-skipped-{0}', github.run_id))")
+  expect(group).toContain(
+    "(github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update-preview' || format('mobile-update-preview-refused-{0}', github.run_id))",
   )
-  expect(tvPreview).toContain('group: tv-update-preview')
+  expect(previewWorkflow.match(/concurrency:/g)).toHaveLength(1)
   expect(backend).not.toContain('workflow_run.conclusion')
   expect(backend).toContain("github.event.workflow_run.event == 'push'")
   expect(backend).toContain('actions/runs/$RUN_ID/jobs')

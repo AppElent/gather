@@ -37,6 +37,23 @@ const phone = (steps: Steps) => [
   job('mobile / tag', { 'Push published tags': 'success' }),
 ]
 
+// The fixtures below use these names: the real preview workflow must keep them.
+test('the preview workflow keeps the markers the production selectors read', () => {
+  const [publishers] = preview.split(/\n  tag(?:-tv)?:\n/)
+  const [phoneJob, tvJob] = publishers.split(/\n  tv-publish:\n/)
+  // Deploy names the job "mobile / publish"; the selector matches `publish$`.
+  expect(phoneJob).toMatch(/\n {2}publish:\n/)
+  expect(phoneJob).toContain(
+    "      - name: Publish\n        if: steps.token.outputs.ok == 'true' && (steps.ios.outcome == 'success' || steps.android.outcome == 'success')\n",
+  )
+  expect(phoneSelector).toContain('select(.name | test("publish$"))')
+  expect(phoneSelector).toContain('.name == "Publish" and .conclusion == "success"')
+  expect(tvJob).toContain('    name: TV preview ${{ github.event.workflow_run.head_sha }}\n')
+  expect(tvJob).toMatch(/      - name: Gate TV\n/)
+  expect(tvJob).toMatch(/      - name: Publish TV\n/)
+  expect(tvSelector).toContain('.name == "Publish TV" and .conclusion == "success"')
+})
+
 test.each([
   ['iOS publication', { 'Publish ios': 'success', 'Publish android': 'skipped', Publish: 'success' }, '1'],
   ['skipped publication', { 'Publish ios': 'skipped', 'Publish android': 'skipped', Publish: 'skipped' }, '0'],
