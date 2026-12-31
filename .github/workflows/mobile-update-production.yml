@@ -20,6 +20,13 @@ name: Mobile update (production)
 # A manual run can name a `ref` (skips the soak selection) or `force` (skips the
 # change and fingerprint gates). Both are for a hotfix or a forced publish the
 # owner approved on a decision card; never use them otherwise.
+#
+# The publishers install dependencies with read-only tokens and no persisted
+# checkout credentials, and preserve a receipt per platform before uploading
+# source maps. Separate dependency-free `tag` and `tag-tv` jobs move the tags
+# from those receipts after GitHub's record of the same attempt confirms the
+# gates and publish (APP-2373). An ordinary run only moves a tag forward; a
+# forced run moves the tags of what it published, even to an older commit.
 on:
   schedule:
     # 06:17 UTC: 07:17 in Amsterdam in winter, 08:17 in summer.
@@ -34,6 +41,16 @@ on:
         description: Skip the change and fingerprint gates (owner-approved only)
         type: boolean
         default: false
+
+# One run at a time, through its tag writes, never cancelled, so a later run's
+# gate always sees the tags of the run before it. A manual run from another ref
+# gets a group of its own (APP-2331), and fails without publishing because the
+# production Environment allows main only. This relies on main staying a
+# protected branch: unprotected, each run gets its own group, and the leases
+# (and an ordinary run's forward-only rule) are what still keep a tag right.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update-production' || format('mobile-update-production-refused-{0}', github.run_id) }}
+  cancel-in-progress: false
 
 jobs:
   select:
@@ -52,8 +69,10 @@ jobs:
           REF: ${{ inputs.ref }}
         run: |
           if [ -n "$REF" ]; then
-            echo "Publishing \`$REF\` as asked; soak selection skipped." >> "$GITHUB_STEP_SUMMARY"
-            echo "sha=$REF" >> "$GITHUB_OUTPUT"
+            # The exact commit: the tag job moves tags only to the selected one.
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REF" --jq .sha)
+            echo "Publishing \`$REF\` (\`$sha\`) as asked; soak selection skipped." >> "$GITHUB_STEP_SUMMARY"
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           cutoff=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
@@ -71,7 +90,7 @@ jobs:
               published=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
                 --jq '[.jobs[] | select(.name | test("publish$")) | .steps[]? | select(.name == "Publish" and .conclusion == "success")] | length')
               if [ "${published:-0}" -gt 0 ]; then
-                echo "Newest preview publish older than 24 hours: \`${sha:0:7}\` (Deploy run $id)." >> "$GITHUB_STEP_SUMMARY"
+                echo "Newest preview publish older than 24 hours: \`$sha\` (Deploy run $id)." >> "$GITHUB_STEP_SUMMARY"
                 echo "sha=$sha" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
@@ -82,9 +101,6 @@ jobs:
           echo "sha=" >> "$GITHUB_OUTPUT"
 
   publish:
-    concurrency:
-      group: mobile-update-production
-      cancel-in-progress: false
     needs: select
     if: needs.select.outputs.sha != ''
     runs-on: ubuntu-latest
@@ -92,9 +108,10 @@ jobs:
     # The production Environment holds EXPO_TOKEN and the Sentry token; it only
     # allows main, and has no reviewers (the owner approves upstream).
     environment: production
+    # Read-only: this job installs dependencies, so it never holds a token that
+    # can move tags. The `tag` job does that.
     permissions:
-      # Moves the ota-production tags.
-      contents: write
+      contents: read
     # Secrets go on the steps that use them, not here, so checkout, setup
     # actions and install scripts cannot read them.
     env:
@@ -116,10 +133,35 @@ jobs:
             exit 1
           fi
 
+      # Production never publishes what nobody could symbolicate. Checked here,
+      # without installed code, because the publish step gets no Sentry token.
+      - name: Check Sentry configuration
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          missing=
+          [ -n "$SENTRY_AUTH_TOKEN" ] || missing="$missing SENTRY_AUTH_TOKEN"
+          [ -n "$VITE_SENTRY_ORG" ] || missing="$missing VITE_SENTRY_ORG"
+          [ -n "$VITE_SENTRY_PROJECT" ] || missing="$missing VITE_SENTRY_PROJECT"
+          if [ -n "$missing" ]; then
+            echo "::error::Cannot upload source maps:$missing not set in the production Environment. Refusing to publish."
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.select.outputs.sha }}
           fetch-depth: 0
+          persist-credentials: false
+      # The tags as checked out, before anything is published: the tag job
+      # moves a platform tag only if it still has this value.
+      - name: Capture production tag leases
+        id: lease
+        run: |
+          for platform in ios android; do
+            echo "$platform=$(git rev-parse -q --verify "refs/tags/ota-production-$platform" || true)" >> "$GITHUB_OUTPUT"
+          done
+          echo "channel=$(git rev-parse -q --verify refs/tags/ota-production || true)" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: pnpm }
@@ -127,7 +169,7 @@ jobs:
       # main deployed, and nothing else soaked anywhere.
       - name: Guard ref on main
         run: |
-          git fetch -q origin main
+          git fetch -q --no-tags origin main
           if ! git merge-base --is-ancestor HEAD origin/main; then
             echo "::error::$(git rev-parse --short HEAD) is not on main."
             exit 1
@@ -141,28 +183,213 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: node apps/mobile/scripts/ota-gate.mjs production "$FORCE"
 
-      - name: Publish
+      # A candidate from before APP-2373 has a wrapper without --defer-upload:
+      # publish with this workflow's. It is neither bundled nor fingerprinted.
+      - name: Take the publish script from this workflow
         if: steps.gate.outputs.platforms != ''
+        run: git checkout "$GITHUB_SHA" -- apps/mobile/scripts/publish-update.mjs
+
+      # Per platform: publish, record and preserve the receipt, then upload the
+      # maps, so a lost runner or a failed upload never loses the publication.
+      # A failure stops the platforms after it, as before.
+      - name: Publish ios
+        id: ios
+        if: contains(steps.gate.outputs.platforms, 'ios')
+        env:
+          # No Sentry token: eas runs installed code, and the maps upload later.
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: node apps/mobile/scripts/publish-update.mjs production --defer-upload --platform ios --non-interactive
+
+      - name: Record ios publication
+        id: receipt-ios
+        if: steps.ios.outcome == 'success'
+        env:
+          PREVIOUS: ${{ steps.lease.outputs.ios }}
+          CHANNEL_PREVIOUS: ${{ steps.lease.outputs.channel }}
+        run: |
+          printf '%s\n' "$GITHUB_REPOSITORY:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:production:ios:$(git rev-parse HEAD):ota-production-ios:$PREVIOUS:$CHANNEL_PREVIOUS" > "$RUNNER_TEMP/publication-ios.txt"
+
+      - name: Preserve ios publication
+        id: preserve-ios
+        timeout-minutes: 2
+        if: steps.receipt-ios.outcome == 'success'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ota-production-ios-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/publication-ios.txt
+          if-no-files-found: error
+
+      - name: Upload ios source maps
+        if: steps.preserve-ios.outcome == 'success'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: node apps/mobile/scripts/publish-update.mjs production --upload-only
+
+      - name: Publish android
+        id: android
+        if: contains(steps.gate.outputs.platforms, 'android')
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          # publish-update.mjs refuses production without it: a crash nobody
-          # can symbolicate is the one that costs a day.
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: node apps/mobile/scripts/publish-update.mjs production --defer-upload --platform android --non-interactive
+
+      - name: Record android publication
+        id: receipt-android
+        if: steps.android.outcome == 'success'
+        env:
+          PREVIOUS: ${{ steps.lease.outputs.android }}
+          CHANNEL_PREVIOUS: ${{ steps.lease.outputs.channel }}
         run: |
-          published=0
-          for platform in ${{ steps.gate.outputs.platforms }}; do
-            node apps/mobile/scripts/publish-update.mjs production \
-              --platform "$platform" --non-interactive
-            # Per platform, so publishing one never marks the other as current.
-            git tag -f "ota-production-$platform"
-            git push -f origin "refs/tags/ota-production-$platform"
-            published=$((published + 1))
-          done
-          # The channel tag means "every enabled platform runs at least this commit".
-          if [ "$published" -eq "$([ "$ANDROID_ENABLED" = true ] && echo 2 || echo 1)" ]; then
-            git tag -f ota-production
-            git push -f origin refs/tags/ota-production
+          printf '%s\n' "$GITHUB_REPOSITORY:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:production:android:$(git rev-parse HEAD):ota-production-android:$PREVIOUS:$CHANNEL_PREVIOUS" > "$RUNNER_TEMP/publication-android.txt"
+
+      - name: Preserve android publication
+        id: preserve-android
+        timeout-minutes: 2
+        if: steps.receipt-android.outcome == 'success'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ota-production-android-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/publication-android.txt
+          if-no-files-found: error
+
+      - name: Upload android source maps
+        if: steps.preserve-android.outcome == 'success'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: node apps/mobile/scripts/publish-update.mjs production --upload-only
+
+  # Moves the phone tags on a fresh runner without dependencies, only for this
+  # attempt's confirmed publications, from the receipts the publisher preserved
+  # before source maps: a lost or cancelled publisher still gets its tags.
+  # Failed gates, a skipped or failed publish, a stale attempt or any mismatch
+  # leave the tags unchanged. A partial publication moves only the platforms
+  # that published, never the channel tag.
+  tag:
+    needs: [select, publish]
+    if: always() && github.ref == 'refs/heads/main' && needs.publish.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      # Reads this attempt's job record and the publication receipts.
+      actions: read
+    steps:
+      # The job-level `if:` compares github.ref ignoring case: check in the shell (APP-2331).
+      - name: Guard ref
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Production tags move from main only (got $GITHUB_REF)."
+            exit 1
           fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Move production tags
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
+          PUBLISH_JOB: publish
+          # The select job's commit: independent of the publisher, which runs
+          # installed code.
+          SELECTED: ${{ needs.select.outputs.sha }}
+          PLATFORMS: ${{ vars.ANDROID_ENABLED == 'true' && 'ios android' || 'ios' }}
+          GATES: Check_Expo_token Check_Sentry_configuration Capture_production_tag_leases Guard_ref_on_main Gate Take_the_publish_script_from_this_workflow
+          FORCE: ${{ inputs.force && 'true' || 'false' }}
+          CHANNEL_TAG: ota-production
+        run: |
+          fail() {
+            error="EAS published, but $1. Do not republish. Recover the publication (docs/runbooks/mobile-releases.md) before the next daily run."
+            echo "::error::$error"
+            echo "$error" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          # Only GitHub's record of this attempt can confirm which steps succeeded.
+          steps=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            jq -sr --arg job "$PUBLISH_JOB" '
+              [.[].jobs[] | select(.name == $job)] |
+              if length > 1 then error("Expected one publisher") else
+                .[]?.steps[] | select(.conclusion == "success") | .name end')
+          succeeded() { grep -Fxq "$1" <<< "$steps"; }
+          selected=$(printf '%s' "$SELECTED" | tr '[:upper:]' '[:lower:]')
+          # Checkout pins origin/main to this run's own SHA, which a rerun keeps.
+          main_fetched=
+          # First check every confirmed publication, then write: a mismatch on
+          # one platform never leaves another platform's tag moved.
+          confirmed=
+          channel_lease=
+          for platform in $PLATFORMS; do
+            label=$platform
+            [ "$platform" != tvos ] || label=TV
+            if ! succeeded "Publish $label"; then
+              echo "No confirmed $platform publication in this attempt; \`ota-production-$platform\` unchanged." >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            for step in $GATES "Record $label publication" "Preserve $label publication"; do
+              succeeded "${step//_/ }" || fail "this attempt has no successful \"${step//_/ }\", so no tag was moved"
+            done
+            dir=$(mktemp -d)
+            gh run download "$GITHUB_RUN_ID" -n "ota-production-$platform-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -D "$dir" ||
+              fail "there is no $platform receipt for attempt $GITHUB_RUN_ATTEMPT"
+            file=$(echo "$dir"/*)
+            [ -f "$file" ] && [ "$(wc -l < "$file")" -eq 1 ] || fail "the $platform receipt is not one line"
+            receipt=$(cat "$file")
+            prefix="$GITHUB_REPOSITORY:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:production:$platform:"
+            [[ "$receipt" == "$prefix"* ]] || fail "the $platform receipt is for another run, attempt, channel or platform"
+            rest=${receipt#"$prefix"}
+            [[ "$rest" =~ ^([0-9a-f]{40}):ota-production-$platform:([0-9a-f]{40})?:([0-9a-f]{40})?$ ]] || fail "the $platform receipt is malformed"
+            commit=${BASH_REMATCH[1]}
+            printf -v "lease_$platform" '%s' "${BASH_REMATCH[2]}"
+            [ "$commit" = "$selected" ] || fail "the $platform receipt names ${commit:0:7}, not the selected ${selected:0:7}"
+            if [ -z "$main_fetched" ]; then
+              git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main || fail "main could not be fetched"
+              main_fetched=1
+            fi
+            # Publishers only ship main's commits (Guard ref on main).
+            git merge-base --is-ancestor "$commit" refs/remotes/origin/main || fail "$commit is not on main"
+            [ -z "$confirmed" ] || [ "$channel_lease" = "${BASH_REMATCH[3]}" ] || fail "the receipts disagree on $CHANNEL_TAG"
+            channel_lease=${BASH_REMATCH[3]}
+            confirmed="$confirmed $platform"
+          done
+          # A tag moves only to the selected commit, with the lease it had
+          # before publishing. An ordinary run never moves it back.
+          move() {
+            local tag=$1 previous=$2 attempt
+            for attempt in 1 2 3; do
+              if git push --force-with-lease="refs/tags/$tag:$previous" origin "$selected:refs/tags/$tag"; then
+                echo "Moved \`$tag\` to \`${selected:0:7}\`." >> "$GITHUB_STEP_SUMMARY"
+                return
+              fi
+              [ "$attempt" = 3 ] || sleep "$((attempt * 5))"
+            done
+            fail "$tag could not be confirmed at $selected (expected ${previous:-absent})"
+          }
+          [ -n "$confirmed" ] || exit 0
+          # The channel tag means "every enabled platform runs at least this
+          # commit": it moves only when every listed platform published.
+          leases=
+          for platform in $confirmed; do
+            lease="lease_$platform"
+            leases="$leases ota-production-$platform=${!lease}"
+          done
+          if [ -n "$CHANNEL_TAG" ] && [ "$(wc -w <<< "$confirmed")" -eq "$(wc -w <<< "$PLATFORMS")" ]; then
+            leases="$leases $CHANNEL_TAG=$channel_lease"
+          fi
+          # Forward-only checks before any write, for every tag this run moves.
+          if [ "$FORCE" != true ]; then
+            for pair in $leases; do
+              previous=${pair#*=}
+              [ -z "$previous" ] || git merge-base --is-ancestor "$previous" "$selected" ||
+                fail "${pair%%=*} (${previous:0:7}) is not behind ${selected:0:7}, and an ordinary run never moves a tag back"
+            done
+          fi
+          for pair in $leases; do
+            move "${pair%%=*}" "${pair#*=}"
+          done
           echo "Published. Check Sentry for the new release; roll back with \`eas update:republish\` or \`update:roll-back-to-embedded\` (docs/runbooks/mobile-releases.md)." >> "$GITHUB_STEP_SUMMARY"
 
   # Select TV independently. A failed, skipped or still-soaking TV preview
@@ -188,6 +415,7 @@ jobs:
             sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
               --jq '.jobs[] | select(.conclusion == "success" and any(.steps[]?; .name == "Publish TV" and .conclusion == "success")) | .name | capture("^TV preview (?<sha>[0-9a-f]{40})$").sha')
             if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "Newest TV preview publish older than 24 hours: \`$sha\` (Deploy run $id)." >> "$GITHUB_STEP_SUMMARY"
               echo "sha=$sha" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -195,9 +423,6 @@ jobs:
           echo "No eligible TV preview in the last 100 successful runs." >> "$GITHUB_STEP_SUMMARY"
 
   publish-tv:
-    concurrency:
-      group: tv-update-production
-      cancel-in-progress: false
     needs: select-tv
     if: needs.select-tv.outputs.sha != ''
     runs-on: ubuntu-latest
@@ -205,9 +430,9 @@ jobs:
     # The production Environment holds EXPO_TOKEN and the Sentry token; it only
     # allows main, and has no reviewers (the owner approves upstream).
     environment: production
+    # Read-only, as in publish: the `tag-tv` job moves the tag.
     permissions:
-      # Moves the ota-production tags.
-      contents: write
+      contents: read
     # Secrets go on the steps that use them, not here, so checkout, setup
     # actions and install scripts cannot read them.
     env:
@@ -225,16 +450,35 @@ jobs:
             exit 1
           fi
 
+      # Production never publishes what nobody could symbolicate. Checked here,
+      # without installed code, because the publish step gets no Sentry token.
+      - name: Check Sentry configuration
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          missing=
+          [ -n "$SENTRY_AUTH_TOKEN" ] || missing="$missing SENTRY_AUTH_TOKEN"
+          [ -n "$VITE_SENTRY_ORG" ] || missing="$missing VITE_SENTRY_ORG"
+          [ -n "$VITE_SENTRY_PROJECT" ] || missing="$missing VITE_SENTRY_PROJECT"
+          if [ -n "$missing" ]; then
+            echo "::error::Cannot upload source maps:$missing not set in the production Environment. Refusing to publish."
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.select-tv.outputs.sha }}
           fetch-depth: 0
+          persist-credentials: false
+      - name: Capture production tag lease
+        id: lease
+        run: echo "tvos=$(git rev-parse -q --verify refs/tags/ota-production-tvos || true)" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: pnpm }
       - name: Guard ref on main
         run: |
-          git fetch -q origin main
+          git fetch -q --no-tags origin main
           if ! git merge-base --is-ancestor HEAD origin/main; then
             echo "::error::$(git rev-parse --short HEAD) is not on main."
             exit 1
@@ -248,14 +492,170 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: node apps/mobile/scripts/ota-gate.mjs production --tv
 
+      # A candidate from before APP-2373 has a wrapper without --defer-upload:
+      # publish with this workflow's. It is neither bundled nor fingerprinted.
+      - name: Take the publish script from this workflow
+        if: steps.gate.outputs.platforms == 'tvos'
+        run: git checkout "$GITHUB_SHA" -- apps/mobile/scripts/publish-update.mjs
+
       - name: Publish TV
+        id: publish
         if: steps.gate.outputs.platforms == 'tvos'
         env:
+          # No Sentry token: eas runs installed code, and the maps upload later.
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          # publish-update.mjs refuses production without it: a crash nobody
-          # can symbolicate is the one that costs a day.
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: node apps/mobile/scripts/publish-update.mjs production --tv --defer-upload --platform ios --non-interactive
+
+      - name: Record TV publication
+        id: receipt
+        if: steps.publish.outcome == 'success'
+        env:
+          PREVIOUS: ${{ steps.lease.outputs.tvos }}
         run: |
-          node apps/mobile/scripts/publish-update.mjs production --tv --platform ios --non-interactive
-          git tag -f ota-production-tvos
-          git push -f origin refs/tags/ota-production-tvos
+          printf '%s\n' "$GITHUB_REPOSITORY:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:production:tvos:$(git rev-parse HEAD):ota-production-tvos:$PREVIOUS:" > "$RUNNER_TEMP/publication-tvos.txt"
+
+      - name: Preserve TV publication
+        id: preserve
+        timeout-minutes: 2
+        if: steps.receipt.outcome == 'success'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ota-production-tvos-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/publication-tvos.txt
+          if-no-files-found: error
+
+      - name: Upload TV source maps
+        if: steps.preserve.outcome == 'success'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: node apps/mobile/scripts/publish-update.mjs production --tv --upload-only
+
+  # Moves ota-production-tvos the same way. TV never runs forced.
+  tag-tv:
+    needs: [select-tv, publish-tv]
+    if: always() && github.ref == 'refs/heads/main' && needs.publish-tv.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      # Reads this attempt's job record and the publication receipts.
+      actions: read
+    steps:
+      # The job-level `if:` compares github.ref ignoring case: check in the shell (APP-2331).
+      - name: Guard ref
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Production tags move from main only (got $GITHUB_REF)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Move production tags
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
+          PUBLISH_JOB: publish-tv
+          # The select job's commit: independent of the publisher, which runs
+          # installed code.
+          SELECTED: ${{ needs.select-tv.outputs.sha }}
+          PLATFORMS: tvos
+          GATES: Check_Expo_token Check_Sentry_configuration Capture_production_tag_lease Guard_ref_on_main Gate_TV Take_the_publish_script_from_this_workflow
+          FORCE: 'false'
+          CHANNEL_TAG: ''
+        run: |
+          fail() {
+            error="EAS published, but $1. Do not republish. Recover the publication (docs/runbooks/mobile-releases.md) before the next daily run."
+            echo "::error::$error"
+            echo "$error" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          # Only GitHub's record of this attempt can confirm which steps succeeded.
+          steps=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            jq -sr --arg job "$PUBLISH_JOB" '
+              [.[].jobs[] | select(.name == $job)] |
+              if length > 1 then error("Expected one publisher") else
+                .[]?.steps[] | select(.conclusion == "success") | .name end')
+          succeeded() { grep -Fxq "$1" <<< "$steps"; }
+          selected=$(printf '%s' "$SELECTED" | tr '[:upper:]' '[:lower:]')
+          # Checkout pins origin/main to this run's own SHA, which a rerun keeps.
+          main_fetched=
+          # First check every confirmed publication, then write: a mismatch on
+          # one platform never leaves another platform's tag moved.
+          confirmed=
+          channel_lease=
+          for platform in $PLATFORMS; do
+            label=$platform
+            [ "$platform" != tvos ] || label=TV
+            if ! succeeded "Publish $label"; then
+              echo "No confirmed $platform publication in this attempt; \`ota-production-$platform\` unchanged." >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            for step in $GATES "Record $label publication" "Preserve $label publication"; do
+              succeeded "${step//_/ }" || fail "this attempt has no successful \"${step//_/ }\", so no tag was moved"
+            done
+            dir=$(mktemp -d)
+            gh run download "$GITHUB_RUN_ID" -n "ota-production-$platform-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -D "$dir" ||
+              fail "there is no $platform receipt for attempt $GITHUB_RUN_ATTEMPT"
+            file=$(echo "$dir"/*)
+            [ -f "$file" ] && [ "$(wc -l < "$file")" -eq 1 ] || fail "the $platform receipt is not one line"
+            receipt=$(cat "$file")
+            prefix="$GITHUB_REPOSITORY:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:production:$platform:"
+            [[ "$receipt" == "$prefix"* ]] || fail "the $platform receipt is for another run, attempt, channel or platform"
+            rest=${receipt#"$prefix"}
+            [[ "$rest" =~ ^([0-9a-f]{40}):ota-production-$platform:([0-9a-f]{40})?:([0-9a-f]{40})?$ ]] || fail "the $platform receipt is malformed"
+            commit=${BASH_REMATCH[1]}
+            printf -v "lease_$platform" '%s' "${BASH_REMATCH[2]}"
+            [ "$commit" = "$selected" ] || fail "the $platform receipt names ${commit:0:7}, not the selected ${selected:0:7}"
+            if [ -z "$main_fetched" ]; then
+              git fetch -q --no-tags origin +refs/heads/main:refs/remotes/origin/main || fail "main could not be fetched"
+              main_fetched=1
+            fi
+            # Publishers only ship main's commits (Guard ref on main).
+            git merge-base --is-ancestor "$commit" refs/remotes/origin/main || fail "$commit is not on main"
+            [ -z "$confirmed" ] || [ "$channel_lease" = "${BASH_REMATCH[3]}" ] || fail "the receipts disagree on $CHANNEL_TAG"
+            channel_lease=${BASH_REMATCH[3]}
+            confirmed="$confirmed $platform"
+          done
+          # A tag moves only to the selected commit, with the lease it had
+          # before publishing. An ordinary run never moves it back.
+          move() {
+            local tag=$1 previous=$2 attempt
+            for attempt in 1 2 3; do
+              if git push --force-with-lease="refs/tags/$tag:$previous" origin "$selected:refs/tags/$tag"; then
+                echo "Moved \`$tag\` to \`${selected:0:7}\`." >> "$GITHUB_STEP_SUMMARY"
+                return
+              fi
+              [ "$attempt" = 3 ] || sleep "$((attempt * 5))"
+            done
+            fail "$tag could not be confirmed at $selected (expected ${previous:-absent})"
+          }
+          [ -n "$confirmed" ] || exit 0
+          # The channel tag means "every enabled platform runs at least this
+          # commit": it moves only when every listed platform published.
+          leases=
+          for platform in $confirmed; do
+            lease="lease_$platform"
+            leases="$leases ota-production-$platform=${!lease}"
+          done
+          if [ -n "$CHANNEL_TAG" ] && [ "$(wc -w <<< "$confirmed")" -eq "$(wc -w <<< "$PLATFORMS")" ]; then
+            leases="$leases $CHANNEL_TAG=$channel_lease"
+          fi
+          # Forward-only checks before any write, for every tag this run moves.
+          if [ "$FORCE" != true ]; then
+            for pair in $leases; do
+              previous=${pair#*=}
+              [ -z "$previous" ] || git merge-base --is-ancestor "$previous" "$selected" ||
+                fail "${pair%%=*} (${previous:0:7}) is not behind ${selected:0:7}, and an ordinary run never moves a tag back"
+            done
+          fi
+          for pair in $leases; do
+            move "${pair%%=*}" "${pair#*=}"
+          done
+          echo "Published. Check Sentry for the new release; roll back with \`eas update:republish\` or \`update:roll-back-to-embedded\` (docs/runbooks/mobile-releases.md)." >> "$GITHUB_STEP_SUMMARY"
