@@ -51,6 +51,41 @@ never replaces newer code on phones. To hold production while a fix soaks,
 disable the workflow (`gh workflow disable mobile-update-production.yml`) and
 enable it again afterwards.
 
+Production runs one at a time, through their tag writes, and never cancel each
+other. The `publish` and `publish-tv` jobs install dependencies with a
+read-only token and checkout credentials off; they never move a tag. After
+each platform publishes, the job records and preserves a receipt (run,
+attempt, platform, commit, tag and the tag's value before publishing) as the
+artifact `ota-production-<platform>-<run>-<attempt>`, and only then uploads
+source maps. Separate `tag` and `tag-tv` jobs without dependencies then move
+`ota-production-<platform>` only when GitHub's record of the same attempt
+shows every gate, the publish and the receipt upload succeeded, the receipt
+matches, and the commit is on `main`. A cancelled or lost publisher still gets
+its tags; a failed gate, skipped publish, stale attempt or mismatch leaves
+them unchanged. An ordinary run only moves a tag forward. A forced run (`force`,
+with or without `ref`) moves the tags of what it published, even to an older
+commit. `ota-production` moves only when every enabled phone platform
+published the same commit; a partial publication moves just its platform.
+
+#### Recover a production publication
+
+When a `tag` job fails, or did not run, after a successful publish, the update
+is live but its tag is stale, and the next daily run could publish over it.
+**Do not rerun the publish, or only the tag job**: a new attempt refuses the
+earlier attempt's receipt. Instead, with the owner's approval:
+
+1. Hold production: `gh workflow disable mobile-update-production.yml`, and
+   let any queued or active run finish.
+2. Download the receipt from the run's artifacts and confirm in EAS that the
+   `production` branch's newest update for that platform has the receipt's
+   commit in its message.
+3. Move the tag with the receipt's lease, for example
+   `git push --force-with-lease=refs/tags/ota-production-ios:<previous> origin <commit>:refs/tags/ota-production-ios`,
+   and `ota-production` the same way once every enabled platform has that
+   commit.
+4. Retry a failed source-map upload as [Sentry](sentry.md#phone-source-maps-and-symbols)
+   describes, then enable the workflow again.
+
 By hand, for example when CI is down, the same wrapper runs from the repo root:
 
 ```

@@ -63,3 +63,18 @@ test('TV publishing and source maps use the same export in the TV project', asyn
     expect(call[2].env).toMatchObject({ APP_VARIANT: 'production', EXPO_TV: '1' })
   }
 })
+
+test.each([
+  [['--defer-upload'], ['eas']],
+  [['--upload-only'], ['sentry-expo-upload-sourcemaps']],
+])('production CI publishes with %s, so the receipt is preserved before the maps (APP-2373)', async (flags, commands) => {
+  process.argv = ['node', 'publish-update.mjs', 'production', ...flags, '--platform', 'ios']
+  vi.stubEnv('SENTRY_AUTH_TOKEN', 'fixture')
+  vi.stubEnv('SENTRY_ORG', 'example')
+  vi.stubEnv('SENTRY_PROJECT', 'gather')
+  spawnSync.mockReturnValue({ status: 0, stdout: '123abcd' })
+  await import('../apps/mobile/scripts/publish-update.mjs')
+  const run = spawnSync.mock.calls.filter(([cmd]) => cmd === 'pnpm').map(([, args]) => args[1])
+  expect(run).toEqual(commands)
+  for (const [, args] of spawnSync.mock.calls) expect(args).not.toContain('--defer-upload')
+})

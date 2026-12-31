@@ -6,6 +6,9 @@
 //   pnpm mobile:update:production --message "…"
 //   pnpm mobile:update:production --upload-only   (retry the upload for the last export)
 //
+// `--defer-upload` publishes without uploading the maps, so CI can record the
+// publication first and then run `--upload-only` (APP-2373).
+//
 // `eas update` always carries `--environment`: EXPO_PUBLIC_* values are inlined
 // at publish time, and a bare publish would bake in this machine's .env.local.
 // The update is named by its OTA label (`<version> · <d mmm> · <short sha>`, the
@@ -32,11 +35,12 @@ const channels = ['preview', 'production']
 
 const [channel, ...rest] = process.argv.slice(2)
 if (!channels.includes(channel)) {
-  console.error(`Usage: publish-update.mjs <${channels.join('|')}> [--upload-only] [eas update args]`)
+  console.error(`Usage: publish-update.mjs <${channels.join('|')}> [--upload-only | --defer-upload] [eas update args]`)
   process.exit(1)
 }
 const uploadOnly = rest.includes('--upload-only')
-const easArgs = rest.filter((arg) => arg !== '--upload-only' && arg !== '--tv')
+const deferUpload = rest.includes('--defer-upload')
+const easArgs = rest.filter((arg) => !['--upload-only', '--defer-upload', '--tv'].includes(arg))
 
 // env:exec supplies SENTRY_*; the repo-root .env.local (VITE_SENTRY_* names) is
 // a fallback for the org and project. A real environment variable wins.
@@ -117,4 +121,4 @@ function run(command, args) {
 }
 
 if (!uploadOnly) run('eas', ['update', '--channel', channel, '--environment', channel, ...easArgs])
-if (upload) run('sentry-expo-upload-sourcemaps', ['dist'])
+if (upload && (uploadOnly || !deferUpload)) run('sentry-expo-upload-sourcemaps', ['dist'])
