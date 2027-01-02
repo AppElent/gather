@@ -5075,3 +5075,206 @@ describe('a removed dinner’s unseen share comes off with it (APP-2024)', () =>
     expect(salt?.retiredShares).toEqual([{ mealId: wed, dish: 'none' }])
   })
 })
+
+describe('reselection and Undo at extreme dinner volumes stay within Convex limits (APP-2036)', () => {
+  type Seeded = Awaited<ReturnType<typeof seed>>
+  type Ctx = Parameters<Parameters<Seeded['t']['run']>[0]>[0]
+
+  /** Inserts `count` Soup dinners, a thousand per transaction. */
+  async function soups(s: Seeded, count: number) {
+    const ids: Id<'plannedDinners'>[] = []
+    for (let start = 0; start < count; start += 1000)
+      ids.push(
+        ...(await s.t.run(async (ctx) => {
+          const groupId = (await ctx.db.get(s.list))!.groupId
+          const made: Id<'plannedDinners'>[] = []
+          for (let i = start; i < Math.min(count, start + 1000); i++)
+            made.push(
+              await ctx.db.insert('plannedDinners', {
+                groupId, title: 'Soup', slot: 'dinner',
+                date: new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10),
+              }),
+            )
+          return made
+        })),
+      )
+    return ids
+  }
+
+  /** What an Undo of taking dinner `id` off the plan records: a new row, linked from the old. */
+  async function restoreRow(ctx: Ctx, id: Id<'plannedDinners'>) {
+    const { _id, _creationTime, ...row } = (await ctx.db.get(id))!
+    await ctx.db.delete(id)
+    const to = await ctx.db.insert('plannedDinners', row)
+    const dish = mealDish(row)
+    await ctx.db.insert('plannedDinnerRestores', { groupId: row.groupId, from: id, to, fromDish: dish, toDish: dish })
+    return to
+  }
+
+  /** Restores each of `ids`, a thousand per transaction, answering old row → new row. */
+  async function restoreAll(s: Seeded, ids: readonly Id<'plannedDinners'>[]) {
+    const now = new Map<string, Id<'plannedDinners'>>()
+    for (let start = 0; start < ids.length; start += 1000)
+      await s.t.run(async (ctx) => {
+        for (const id of ids.slice(start, start + 1000)) now.set(id, await restoreRow(ctx, id))
+      })
+    return now
+  }
+
+  /** `count` links of a long-gone dinner to itself: history no share names. */
+  async function oldLinks(s: Seeded, count: number) {
+    const [gone] = await soups(s, 1)
+    await s.t.run((ctx) => ctx.db.delete(gone))
+    for (let start = 0; start < count; start += 2000)
+      await s.t.run(async (ctx) => {
+        const groupId = (await ctx.db.get(s.list))!.groupId
+        for (let i = start; i < Math.min(count, start + 2000); i++)
+          await ctx.db.insert('plannedDinnerRestores', { groupId, from: gone, to: gone, fromDish: 'none', toDish: 'none' })
+      })
+  }
+
+  async function reselectAfterRestores(extraLinks: number, times = 1) {
+    const s = await seed({ limits: true })
+    const ids = await soups(s, 2100)
+    await s.as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG, listId: s.list,
+      lines: Array.from({ length: 100 }, (_, i) => ({
+        title: 'Item ' + i, topUp: true,
+        meals: ids.slice(i * 21, i * 21 + 21).map((mealId) => ({ mealId })),
+      })),
+    })
+    const select = (listId: Id<'taskLists'> | null) =>
+      s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId })
+    await select(null)
+    // Every item keeps one dinner as it was; the other twenty were restored while away.
+    let restored = await restoreAll(s, ids.filter((_, i) => i % 21 !== 0))
+    for (let again = 1; again < times; again++) {
+      const next = await restoreAll(s, [...restored.values()])
+      restored = new Map([...restored].map(([from, to]) => [from, next.get(to)!]))
+    }
+    if (extraLinks > 0) await oldLinks(s, extraLinks)
+    await select(s.list)
+    const items = await rows(s.t, s.list)
+    expect(items).toHaveLength(100)
+    const shares = items.flatMap((item) => item.mealShares ?? [])
+    expect(shares).toHaveLength(2100)
+    expect(items.every((item) => !item.retiredShares?.length)).toBe(true)
+    const expected = ids.map((id) => restored.get(id) ?? id).sort()
+    expect(shares.map((share) => share.mealId).sort()).toEqual(expected)
+    const live = await s.t.run(async (ctx) => {
+      const found = await Promise.all(shares.map((share) => ctx.db.get(share.mealId)))
+      return found.every((meal) => meal !== null)
+    })
+    expect(live).toBe(true)
+  }
+
+  test('reselecting 100 items with 21 distinct dinners each after 2,000 of them were restored', async () => {
+    await reselectAfterRestores(0)
+  }, 120000)
+
+  test('the same reselection in a Group with more than 8,000 restore links', async () => {
+    await reselectAfterRestores(8001)
+  }, 120000)
+
+  test('the same reselection with 16,000 restore links in the Group', async () => {
+    await reselectAfterRestores(14001)
+  }, 120000)
+
+  test('the same reselection after three restores in a row of each dinner and 6,000 other links', async () => {
+    await reselectAfterRestores(6000, 3)
+  }, 120000)
+
+  test('reselecting one item with 24,000 restore links and 8,001 dinners stays within the documents read', async () => {
+    const s = await seed({ limits: true })
+    const ids = await soups(s, 8001)
+    await oldLinks(s, 24000)
+    await s.as.mutation(api.groceryLines.add, {
+      groupSlug: SLUG, listId: s.list,
+      lines: [{ title: 'Soepgroente', topUp: true, meals: [{ mealId: ids[0] }] }],
+    })
+    const select = (listId: Id<'taskLists'> | null) =>
+      s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId })
+    await select(null)
+    const [restored] = (await restoreAll(s, [ids[0]])).values()
+    await select(s.list)
+    const [item] = await rows(s.t, s.list)
+    expect(item.mealShares?.map((share) => share.mealId)).toEqual([restored])
+  }, 120000)
+
+  test('reselecting 12,001 items naming one dinner with 20,000 restore links stays within the documents read', async () => {
+    const s = await seed({ limits: true })
+    const [meal] = await soups(s, 1)
+    await oldLinks(s, 20000)
+    await s.t.run(async (ctx) => {
+      const createdBy = (await ctx.db.query('users').first())!._id
+      await ctx.db.insert('tasks', {
+        listId: s.list, createdBy, title: 'Soepgroente', order: 0, done: false,
+        mealShares: [{ mealId: meal, dish: 'none' }],
+      })
+    })
+    for (let start = 0; start < 12000; start += 3000)
+      await s.t.run(async (ctx) => {
+        const createdBy = (await ctx.db.query('users').first())!._id
+        for (let i = start; i < start + 3000; i++)
+          await ctx.db.insert('tasks', { listId: s.list, createdBy, title: 'Item ' + i, order: i + 1, done: false })
+      })
+    const select = (listId: Id<'taskLists'> | null) =>
+      s.as.mutation(api.kitchen.setGroceryList, { groupSlug: SLUG, listId })
+    await select(null)
+    const [restored] = (await restoreAll(s, [meal])).values()
+    await select(s.list)
+    const item = (await rows(s.t, s.list)).find((row) => row.title === 'Soepgroente')
+    expect(item?.mealShares?.map((share) => share.mealId)).toEqual([restored])
+  }, 120000)
+
+  test('one Undo of 100 items with 12 distinct set-aside dinners each, all restored first', async () => {
+    const s = await seed({ limits: true })
+    const ids = await soups(s, 1200)
+    const dish = await s.t.run(async (ctx) => mealDish((await ctx.db.get(ids[0]))!))
+    await s.t.run(async (ctx) => {
+      const createdBy = (await ctx.db.query('users').first())!._id
+      for (let i = 0; i < 100; i++)
+        await ctx.db.insert('tasks', {
+          listId: s.list, createdBy, title: 'Item ' + i, order: i, done: false,
+          quantity: 2, unit: 'blik', mealMade: true,
+          mealShares: [{ mealId: s.mon, dish: mealDish({ recipeId: s.curry }), quantity: 2, unit: 'blik' }],
+          retiredShares: ids.slice(i * 12, i * 12 + 12).map((mealId) => ({ mealId, dish: 'none' })),
+        })
+      await ctx.db.insert('tasks', {
+        listId: s.list, createdBy, title: 'Melk', order: 100, done: false, quantity: 1, unit: 'l',
+        mealShares: [{ mealId: s.thu, dish: mealDish({ recipeId: s.curry }), quantity: 1, unit: 'l' }],
+      })
+    })
+    const melk = async () => (await rows(s.t, s.list)).filter((row) => row.title === 'Melk')
+    const [before] = await melk()
+    const { recipeId, ...removed } = await s.as.mutation(api.mealPlan.remove, { groupSlug: SLUG, id: s.mon })
+    const offer = await s.as.query(api.mealGroceries.offer, { groupSlug: SLUG, mealId: s.mon, dish: removed.dish })
+    const { taken } = await s.as.mutation(api.mealGroceries.takeOff, {
+      groupSlug: SLUG, mealId: s.mon, dish: removed.dish,
+      items: (offer as Array<{ taskId: Id<'tasks'>; listId: Id<'taskLists'>; quantity?: number; unit?: string; change: unknown }>).map(
+        ({ taskId, listId, quantity, unit, change }) => ({
+          taskId, listId, from: { quantity, unit }, change,
+        }),
+      ) as never,
+    })
+    expect(taken).toHaveLength(100)
+    expect(await rows(s.t, s.list)).toEqual([before])
+    const restored = await restoreAll(s, ids)
+    const mon2 = await s.as.mutation(api.mealPlan.restore, { groupSlug: SLUG, recipeId, ...removed, groceries: taken })
+    expect(await melk()).toEqual([before])
+    const items = (await rows(s.t, s.list)).filter((row) => row.title !== 'Melk')
+    expect(items).toHaveLength(100)
+    for (const item of items) {
+      const i = Number(item.title.slice('Item '.length))
+      expect(item.quantity).toBe(2)
+      expect(item.unit).toBe('blik')
+      // Each set-aside dinner holds its dish again: its share is wanted again, once.
+      expect(item.mealShares?.map((share) => share.mealId).sort()).toEqual(
+        [mon2, ...ids.slice(i * 12, i * 12 + 12).map((id) => restored.get(id)!)].sort(),
+      )
+      expect(item.mealShares?.slice(1).every((share) => share.dish === dish)).toBe(true)
+      expect(item.retiredShares).toBeUndefined()
+    }
+    expect(dish).toBe('none')
+  }, 120000)
+})

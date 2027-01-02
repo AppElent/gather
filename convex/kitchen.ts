@@ -19,6 +19,7 @@ import {
   currentSharesOf,
   leftGroceriesOf,
   listLeftGroceries,
+  namesManyDinners,
   retireSwappedShares,
   shareReads,
 } from './lib/mealGroceries'
@@ -168,7 +169,7 @@ export const setGroceryList = mutation({
         .query('tasks')
         .withIndex('by_list_and_done', (q) => q.eq('listId', joins._id))
         .collect()
-      const read = shareReads(ctx, now, true)
+      const read = shareReads(ctx, now, namesManyDinners(items))
       const remapped: Pick<Doc<'tasks'>, 'mealShares'>[] = []
       const isShared = (task: Doc<'tasks'>) =>
         Boolean(task.mealShares?.length || task.retiredShares?.length)

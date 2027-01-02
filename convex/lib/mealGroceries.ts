@@ -37,10 +37,21 @@ import { syncSend, type TaskReminder } from './taskReminders'
 /** At most this many items are offered, or taken off at once. */
 export const MEAL_GROCERIES_MAX = 100
 
-/** A put-back reads at most this many recent dinner links at once (APP-2025). */
-const RECENT_LINKS = 1000
-/** The most of a Group's dinner links read at once when a list becomes a grocery list. */
-const GROUP_LINKS = 8000
+/**
+ * The most dinner links read in one query: those since the first Undo a
+ * put-back holds (APP-2025), or one page of a Group's when a list becomes a
+ * grocery list. Each would otherwise cost a query per dinner, and a put-back
+ * of 100 items with a dozen dinners each can name over a thousand (APP-2036).
+ */
+const LINKS_AT_ONCE = 8000
+/**
+ * The most of a Group's dinner links a list becoming a grocery list reads
+ * in bulk (APP-2036): a few queries in place of one or two per dinner, which
+ * for 100 items of 21 dinners each pass Convex's 4096. Small rows, so well
+ * within its 32,000 documents and 16 MiB read, beside the dinners and items.
+ * Undo makes a link or two each time: decades of a household's.
+ */
+const GROUP_LINKS = 20000
 
 /** The Group's grocery lists Gather writes to. */
 export async function groceryLists(ctx: QueryCtx, group: Doc<'groups'>) {
@@ -743,28 +754,58 @@ type ShareReads = {
   linksFrom: (id: Id<'plannedDinners'>) => Promise<Doc<'plannedDinnerRestores'>[]>
 }
 
+/**
+ * Past this many dinners named on items coming onto a grocery list at once,
+ * `shareReads` reads the Group's links in bulk (APP-2036). Fewer read their
+ * own, a few queries each, so a long list naming few dinners reads no more
+ * than it must.
+ */
+const BULK_DINNERS = 500
+
+/** Whether `tasks` name enough dinners between them for `shareReads` to read in bulk. */
+export function namesManyDinners(tasks: ReadonlyArray<Pick<Doc<'tasks'>, 'mealShares' | 'retiredShares'>>) {
+  const named = new Set<string>()
+  for (const task of tasks)
+    for (const share of [...(task.mealShares ?? []), ...(task.retiredShares ?? [])]) {
+      named.add(share.mealId)
+      if (named.size > BULK_DINNERS) return true
+    }
+  return false
+}
+
 /** Reads of dinner rows and their links for `currentSharesOf`, each once. */
 export function shareReads(
   ctx: QueryCtx,
   group: Doc<'groups'>,
   /**
-   * Read the Group's dinner links in one go, for many items at once: up to
-   * GROUP_LINKS of them; past that, each dinner's on its own.
+   * For items naming many dinners (`namesManyDinners`, APP-2036): read the
+   * Group's dinner links, up to GROUP_LINKS, in a few queries, and no row
+   * Undo replaced. Past that, each dinner's links are read on their own.
    */
-  allLinks = false,
+  bulk = false,
 ): ShareReads {
   let byFrom: Promise<Map<string, Doc<'plannedDinnerRestores'>[]> | null> | undefined
   const grouped = () => {
-    byFrom ??= ctx.db
-      .query('plannedDinnerRestores')
-      .withIndex('by_group', (q) => q.eq('groupId', group._id))
-      .take(GROUP_LINKS + 1)
-      .then((rows) => {
-        if (rows.length > GROUP_LINKS) return null
-        const map = new Map<string, Doc<'plannedDinnerRestores'>[]>()
-        for (const row of rows) map.set(row.from, [...(map.get(row.from) ?? []), row])
-        return map
-      })
+    byFrom ??= (async () => {
+      const map = new Map<string, Doc<'plannedDinnerRestores'>[]>()
+      let read = 0
+      let after: number | undefined
+      for (;;) {
+        // No more than one row past GROUP_LINKS: enough to know there are too many.
+        const size = Math.min(LINKS_AT_ONCE, GROUP_LINKS + 1 - read)
+        const page = await ctx.db
+          .query('plannedDinnerRestores')
+          .withIndex('by_group', (q) =>
+            after === undefined ? q.eq('groupId', group._id) : q.eq('groupId', group._id).gt('_creationTime', after),
+          )
+          .take(size)
+        read += page.length
+        if (read > GROUP_LINKS) return null
+        for (const row of page) map.set(row.from, [...(map.get(row.from) ?? []), row])
+        if (page.length < size) return map
+        after = page[page.length - 1]._creationTime
+      }
+    })()
     return byFrom
   }
   const dinners = new Map<string, Promise<Doc<'plannedDinners'> | null>>()
@@ -777,17 +818,25 @@ export function shareReads(
     }
     return found
   }
+  const linksFrom = (id: Id<'plannedDinners'>) =>
+    once(links, id, async () => {
+      const map = bulk ? await grouped() : null
+      if (map) return map.get(id) ?? []
+      return ctx.db
+        .query('plannedDinnerRestores')
+        .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', id))
+        .collect()
+    })
   return {
-    dinner: (id) => once(dinners, id, () => ctx.db.get(id)),
-    linksFrom: (id) =>
-      once(links, id, async () => {
-        const map = allLinks ? await grouped() : null
-        if (map) return map.get(id) ?? []
-        return ctx.db
-          .query('plannedDinnerRestores')
-          .withIndex('by_group_from', (q) => q.eq('groupId', group._id).eq('from', id))
-          .collect()
+    dinner: (id) =>
+      once(dinners, id, async () => {
+        // Undo put it back as another row: it was the Group's and is gone,
+        // as a restore leaves only the row it replaces. No read for it: its
+        // links are read anyway, to follow them.
+        if (bulk && (await linksFrom(id)).some((link) => link.to !== link.from)) return null
+        return ctx.db.get(id)
       }),
+    linksFrom,
   }
 }
 
@@ -1159,7 +1208,7 @@ export async function putBackGroceries(
       ? await ctx.db
           .query('plannedDinnerRestores')
           .withIndex('by_group', (q) => q.eq('groupId', group._id).gte('_creationTime', since))
-          .take(RECENT_LINKS + 1)
+          .take(LINKS_AT_ONCE + 1)
       : null
   const byFrom = new Map<string, Doc<'plannedDinnerRestores'>[]>()
   for (const link of recent ?? []) byFrom.set(link.from, [...(byFrom.get(link.from) ?? []), link])
@@ -1167,7 +1216,7 @@ export async function putBackGroceries(
   // and snapshot time that asks.
   const fromEach = new Map<string, Promise<Doc<'plannedDinnerRestores'>[]>>()
   const linksFrom =
-    recent && recent.length <= RECENT_LINKS
+    recent && recent.length <= LINKS_AT_ONCE
       ? async (id: Id<'plannedDinners'>) => byFrom.get(id) ?? []
       : (id: Id<'plannedDinners'>) => {
           let found = fromEach.get(id)
