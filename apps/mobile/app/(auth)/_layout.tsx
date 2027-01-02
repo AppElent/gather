@@ -19,6 +19,7 @@ import { type Href, Redirect, Stack } from 'expo-router'
 import { pendingLink } from '../../src/lib/pending-link'
 import { pendingGroupLink } from '../../src/shell/pendingGroupLink'
 import { useTokens } from '../../src/theme/tokens'
+import { stackBackButton } from '../../src/ui/stack-back-button'
 
 export default function AuthLayout() {
   const { isSignedIn } = useAuth()
@@ -41,7 +42,7 @@ export default function AuthLayout() {
       screenOptions={{
         headerTitle: '',
         headerBackTitle: '',
-        headerBackButtonDisplayMode: 'minimal',
+        ...stackBackButton,
         headerShadowVisible: false,
         headerStyle: { backgroundColor: tokens.ground },
         headerTintColor: tokens.ink,

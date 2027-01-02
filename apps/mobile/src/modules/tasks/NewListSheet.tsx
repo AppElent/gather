@@ -13,6 +13,11 @@
  * items are resolved in the reader's language here, because the backend holds
  * no display strings; the list is then the Group's in that language.
  *
+ * A kind with starter items puts a switch for them right under the name, so
+ * what Create makes shows with the keyboard up on a small phone (APP-2234).
+ * It is on for the Group's first list of that kind and off for another: a
+ * Garden next to the House starts empty instead of with the kitchen's chores.
+ *
  * A share that closes the sheet keeps the form, with its idempotency key, as a
  * draft that the next New list opens on (APP-622, `ui/sheet-drafts.ts`).
  */
@@ -21,7 +26,9 @@ import {
   retailerForListName,
 } from '@gather/core/groceries'
 import {
+  hasStarters,
   iconChoices,
+  startersByDefault,
   TASK_LIST_KINDS,
   TASK_LIST_TEMPLATES,
   type TaskListColor,
@@ -30,23 +37,32 @@ import {
 } from '@gather/core/task-lists'
 import { randomUUID } from 'expo-crypto'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native'
 
 import { NativeSheet } from '../../components/NativeSheet'
 import { NAAR_AH_OFFERED } from '../../features/ah/ah-list'
 import { StoreMenuRow } from '../../features/ah/store-menu-row'
+import { useGroceryOffline } from '../../features/grocery-offline/sync/grocery-offline-context'
 import { haptics } from '../../feedback/haptics'
-import { useI18n } from '../../i18n'
+import { fmt, useI18n } from '../../i18n'
 import { UI_ICONS } from '../../theme/icons'
 import { RADIUS, SIZE, SPACE, TYPE, useTokens } from '../../theme/tokens'
-import { InsetList, useInsetSeparator } from '../../ui/inset-list'
+import { InsetList, InsetRow, useInsetSeparator } from '../../ui/inset-list'
 import { ModuleTile } from '../../ui/module-tile'
 import { radioProps } from '../../ui/radio-props'
 import { SectionLabel } from '../../ui/section-label'
 import { useSheetDraft } from '../../ui/sheet-drafts'
 import { TASK_LIST_GLYPHS } from './icons'
 import { ColorSwatches, IconChoices } from './listFace'
-import { useTaskActions } from './store'
+import { useTaskActions, useTaskLists } from './store'
 
 /** The longest name the sheet takes: more never fits a row. */
 const NAME_MAX = 100
@@ -59,6 +75,8 @@ interface NewListDraft {
   icon: TaskListIcon | null
   /** The store picked; absent while it still follows the name. */
   retailer?: GroceryRetailer | null
+  /** Starter items on or off; absent while it still follows the kind. */
+  starters?: boolean
   idempotencyKey: string
 }
 
@@ -88,26 +106,48 @@ export function NewListSheet({
   // Undefined follows the name: a list called "AH" is for Albert Heijn until
   // the Member says otherwise (APP-1185).
   const [pickedStore, setPickedStore] = useState(kept?.retailer)
+  // Undefined follows the kind and the Group's lists (`startersByDefault`).
+  const [pickedStarters, setPickedStarters] = useState(kept?.starters)
+  const lists = useTaskLists()
+  const { connected } = useGroceryOffline()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   // One key per sheet: a retry after a dropped connection is the same list.
   // A kept draft keeps its key, so it can never make the list twice.
   const [idempotencyKey] = useState(() => kept?.idempotencyKey ?? randomUUID())
   draft.track(
-    { name, kind, color, icon, retailer: pickedStore, idempotencyKey },
+    {
+      name,
+      kind,
+      color,
+      icon,
+      retailer: pickedStore,
+      starters: pickedStarters,
+      idempotencyKey,
+    },
     { holding: busy },
   )
 
   const template = TASK_LIST_TEMPLATES[kind]
   const kindCopy = t.tasks.kinds[kind]
   const face = { icon: icon ?? template.icon, color: color ?? template.color }
+  const listName = name.trim().slice(0, NAME_MAX) || kindCopy.defaultName
+  const starters =
+    hasStarters(kind) &&
+    (pickedStarters ??
+      // Offline, the lists are only the grocery copy kept on the phone.
+      startersByDefault(kind, connected ? lists : undefined))
 
   const hasStore = NAAR_AH_OFFERED && kind === 'groceries'
   const store =
     pickedStore === undefined ? retailerForListName(name) : pickedStore
 
   const chooseKind = (next: TaskListKind) => {
-    if (next !== kind) haptics.selectionChanged()
+    if (next !== kind) {
+      haptics.selectionChanged()
+      // Another kind has its own starters, or none.
+      setPickedStarters(undefined)
+    }
     setKind(next)
     setIcon(null)
   }
@@ -118,15 +158,17 @@ export function NewListSheet({
     setFailed(false)
     try {
       const listId = await actions.createList({
-        name: name.trim().slice(0, NAME_MAX) || kindCopy.defaultName,
+        name: listName,
         kind,
         icon: face.icon,
         color: face.color,
         // Packing and chores starters arrive in their sections (APP-357).
-        starterSections: template.sections.map(({ section, items }) => ({
-          name: t.tasks.starterSections[section],
-          tasks: items.map((key) => t.tasks.starters[key]),
-        })),
+        starterSections: starters
+          ? template.sections.map(({ section, items }) => ({
+              name: t.tasks.starterSections[section],
+              tasks: items.map((key) => t.tasks.starters[key]),
+            }))
+          : [],
         ...(hasStore && store ? { retailer: store } : {}),
         idempotencyKey,
       })
@@ -182,6 +224,35 @@ export function NewListSheet({
           />
         </View>
 
+        {hasStarters(kind) ? (
+          <View style={styles.group}>
+            <InsetList>
+              <InsetRow
+                title={t.tasks.newList.samples[kind]}
+                trailing={
+                  <Switch
+                    testID="new-list-starters"
+                    accessibilityLabel={t.tasks.newList.samples[kind]}
+                    value={starters}
+                    onValueChange={(next) => {
+                      haptics.selectionChanged()
+                      setPickedStarters(next)
+                    }}
+                  />
+                }
+              />
+            </InsetList>
+            <Text
+              testID="new-list-outcome"
+              style={[styles.footnote, { color: tokens.muted }]}
+            >
+              {starters
+                ? kindCopy.startsWith
+                : fmt(t.tasks.newList.startsEmpty, { name: listName })}
+            </Text>
+          </View>
+        ) : null}
+
         <View style={styles.group}>
           <SectionLabel>{t.tasks.newList.kind}</SectionLabel>
           <View
@@ -199,9 +270,11 @@ export function NewListSheet({
               ))}
             </InsetList>
           </View>
-          <Text style={[styles.footnote, { color: tokens.muted }]}>
-            {kindCopy.startsWith}
-          </Text>
+          {hasStarters(kind) ? null : (
+            <Text style={[styles.footnote, { color: tokens.muted }]}>
+              {kindCopy.startsWith}
+            </Text>
+          )}
         </View>
 
         {hasStore ? (

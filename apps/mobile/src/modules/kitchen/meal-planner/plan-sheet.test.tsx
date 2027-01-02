@@ -74,7 +74,12 @@ vi.mock('../../../ui/inset-list', async () => {
 vi.mock('../../../ui/sheet-drafts', () => ({
   useSheetDraft: () => ({ track: () => {}, failed: () => {}, gone: () => false }),
 }))
-vi.mock('./parts', () => ({ Chip: () => null }))
+vi.mock('./parts', async () => {
+  const h = (await import('react')).createElement
+  return {
+    Chip: ({ label, onPress, testID }: Props) => h('button', { 'data-testid': testID, onClick: onPress }, label),
+  }
+})
 vi.mock('../../../i18n', async () => {
   const i18n = await import('@gather/core/i18n')
   const { en } = await import('@gather/core/messages')
@@ -156,4 +161,40 @@ test('at the limit, choosing yourself opens the off day the person picked', asyn
   expect(state.propose).toHaveBeenCalledWith(expect.objectContaining({ dates: ['2026-11-25'], offDates: ['2026-11-25'] }))
   act(() => (container.querySelector('[data-testid="plan-limit-choose-yourself"]') as HTMLButtonElement).click())
   expect(chooseYourself).toHaveBeenCalledWith('2026-11-25', 'dinner')
+})
+
+test('Plan these with no meal chosen shows nothing to plan, and choosing one brings the days back (APP-2236)', async () => {
+  vi.useFakeTimers({ now: new Date('2026-11-23T10:00:00Z'), toFake: ['Date'] })
+  const { container } = mount(
+    createElement(PlanSheet, {
+      weekStart: '2026-11-23',
+      data,
+      only: ['2026-11-26', '2026-11-27'],
+      onClose: () => {},
+      onPlanned: () => {},
+      onChooseYourself: () => {},
+      onPreferences: () => {},
+    }),
+  )
+  const day = (date: string) => container.querySelector(`[data-testid="plan-day-${date}"]`) as HTMLButtonElement
+  const submit = () => container.querySelector('[data-testid="plan-submit"]') as HTMLButtonElement
+  const dinnerChip = () => container.querySelector('[data-testid="plan-slot-dinner"]') as HTMLButtonElement
+  expect(submit().textContent).toContain('Make a plan for 2 days')
+
+  act(() => dinnerChip().click())
+  expect(submit().textContent).toContain('Choose a meal to plan')
+  expect(submit().disabled).toBe(true)
+  for (const date of ['2026-11-23', '2026-11-26', '2026-11-27', '2026-11-29']) {
+    expect(day(date).textContent).toContain('skip')
+    expect(day(date).getAttribute('aria-selected')).toBe('false')
+    expect(day(date).disabled).toBe(true)
+  }
+  await act(async () => submit().click())
+  expect(state.propose).not.toHaveBeenCalled()
+
+  act(() => dinnerChip().click())
+  expect(day('2026-11-26').getAttribute('aria-selected')).toBe('true')
+  expect(day('2026-11-27').getAttribute('aria-selected')).toBe('true')
+  expect(day('2026-11-28').getAttribute('aria-selected')).toBe('false')
+  expect(submit().textContent).toContain('Make a plan for 2 days')
 })

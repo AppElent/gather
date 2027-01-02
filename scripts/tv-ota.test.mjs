@@ -63,3 +63,31 @@ test('TV publishing and source maps use the same export in the TV project', asyn
     expect(call[2].env).toMatchObject({ APP_VARIANT: 'production', EXPO_TV: '1' })
   }
 })
+
+test.each([
+  [['--defer-upload'], ['eas']],
+  [['--upload-only'], ['sentry-expo-upload-sourcemaps']],
+])('production CI publishes with %s, so the receipt is preserved before the maps (APP-2373)', async (flags, commands) => {
+  process.argv = ['node', 'publish-update.mjs', 'production', ...flags, '--platform', 'ios']
+  vi.stubEnv('SENTRY_AUTH_TOKEN', 'fixture')
+  vi.stubEnv('SENTRY_ORG', 'example')
+  vi.stubEnv('SENTRY_PROJECT', 'gather')
+  spawnSync.mockReturnValue({ status: 0, stdout: '123abcd' })
+  await import('../apps/mobile/scripts/publish-update.mjs')
+  const run = spawnSync.mock.calls.filter(([cmd]) => cmd === 'pnpm').map(([, args]) => args[1])
+  expect(run).toEqual(commands)
+  for (const [, args] of spawnSync.mock.calls) expect(args).not.toContain('--defer-upload')
+  for (const [, args, options] of spawnSync.mock.calls.filter(([cmd]) => cmd === 'pnpm')) {
+    expect(options.env.SENTRY_AUTH_TOKEN).toBe(args[1] === 'eas' ? undefined : 'fixture')
+  }
+})
+
+test('a deferred production publish needs no Sentry token and passes none to eas', async () => {
+  process.argv = ['node', 'publish-update.mjs', 'production', '--defer-upload', '--platform', 'ios']
+  vi.stubEnv('SENTRY_AUTH_TOKEN', '')
+  spawnSync.mockReturnValue({ status: 0, stdout: '123abcd' })
+  await import('../apps/mobile/scripts/publish-update.mjs')
+  const calls = spawnSync.mock.calls.filter(([cmd]) => cmd === 'pnpm')
+  expect(calls.map(([, args]) => args[1])).toEqual(['eas'])
+  expect(calls[0][2].env.SENTRY_AUTH_TOKEN).toBeUndefined()
+})

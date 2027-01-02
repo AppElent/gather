@@ -317,6 +317,11 @@ export const tasks = {
     icon: 'Icoon',
     kindIcon: 'Icoon van de soort',
     failed: 'Die lijst kon niet worden gemaakt. Probeer het opnieuw.',
+    samples: {
+      chores: 'Begin met voorbeeldklusjes',
+      packing: 'Begin met voorbeelditems',
+    },
+    startsEmpty: '{name} begint leeg.',
   },
 
   subtasks: {

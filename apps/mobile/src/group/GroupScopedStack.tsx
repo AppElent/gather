@@ -17,6 +17,7 @@ import { useEffect } from 'react'
 import { LIVE_MODULES_ONLY } from '../modules/buildModules'
 import { isRouteShown } from '../modules/moduleVisibility'
 import { TabSafeArea } from '../shell/TabSafeArea'
+import { stackBackButton } from '../ui/stack-back-button'
 import { GroupScoped } from './GroupProvider'
 
 export function GroupScopedStack() {
@@ -32,7 +33,7 @@ export function GroupScopedStack() {
         }
         screenOptions={{
           headerShown: false,
-          headerBackButtonDisplayMode: 'minimal',
+          ...stackBackButton,
           headerLargeTitle: true,
         }}
       >

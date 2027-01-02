@@ -134,6 +134,20 @@ describe('the start sheet', () => {
     expect(toggledChoice(new Map(), dinnerOnly, '2026-11-23')).toEqual(new Map())
   })
 
+  test('with no slot chosen every day is skipped, and the set days come back with a slot (APP-2236)', () => {
+    const only = choicesFor('2026-11-23', ['2026-11-25', '2026-11-26'])
+    const none = planDays('2026-11-23', data, choices, [], only, '2026-11-23')
+    expect(none.map((d) => d.state)).toEqual(Array(7).fill('skip'))
+    expect(planDates(none)).toEqual({ dates: [], offDates: [] })
+    expect(emptyTargets(data, choices, [], planDates(none).dates)).toEqual([])
+    // Untouched days that would start filled are skipped too.
+    expect(planDays('2026-11-23', data, choices, [], new Map(), '2026-11-23').map((d) => d.state)).toEqual(
+      Array(7).fill('skip'),
+    )
+    const back = planDays('2026-11-23', data, choices, ['dinner'], only, '2026-11-23')
+    expect(planDates(back).dates).toEqual(['2026-11-25', '2026-11-26'])
+  })
+
   test('only empty slots on the chosen days are targets', () => {
     expect(
       emptyTargets(data, choices, ['lunch', 'dinner'], ['2026-11-24', '2026-11-28']),
