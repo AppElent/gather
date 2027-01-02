@@ -21,8 +21,9 @@
  * - A time is a 24-hour clock unless it says am or pm. A time without a date
  *   is today while it is still ahead, otherwise tomorrow. It is the task's
  *   due time and its reminder (APP-1259).
- * - "@Name" is a Member whose first name or full name it is, ignoring case and
- *   accents. A first name two Members share needs the full name.
+ * - "@Name" is the longest Member's full name typed after the `@`, or a first
+ *   name only one Member has, ignoring case, accents and extra spaces. When
+ *   the longest name is two Members, it is nobody, never a shorter name.
  *
  * Every function is pure and takes dates as `YYYY-MM-DD` civil days.
  */
@@ -244,6 +245,10 @@ const AT = '(?:at|om)'
 // A part starts and ends at a word's edge; `@` and `#` belong to their word.
 const START = '(?<![\\p{L}\\p{N}_@#/.:-])'
 const END = '(?![\\p{L}\\p{N}_])'
+// What may not come right before a part, as `START` and the label say it,
+// for a part read right after a name.
+const GLUED = /[\p{L}\p{N}_@#/.:-]/u
+const GLUED_LABEL = /[\p{L}\p{N}_#]/u
 
 // ---------------------------------------------------------------- matchers
 
@@ -321,13 +326,6 @@ const meridiem = (hour: number, minute: number, suffix?: string) => {
   if (hour < 1 || hour > 12) return null
   return clock((hour % 12) + (half === 'pm' ? 12 : 0), minute)
 }
-
-const fold = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .trim()
 
 const MATCHERS: Matcher[] = [
   // ---- repeats
@@ -528,44 +526,144 @@ const MATCHERS: Matcher[] = [
   },
 ]
 
-/** `@Name` or `@First Last`: the longest that is a Member. */
-const memberMatches = (
+/**
+ * One character as names are compared: lower case, no accents, one
+ * apostrophe, and one sigma, because a single capital Σ cannot know it ends
+ * a word. An emoji's presentation and keycap marks stay, so "1️⃣" is no digit.
+ */
+const foldChar = (char: string) =>
+  char
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/(?![\uFE0F\u20E3])\p{M}/gu, '')
+    .replace(/ς/g, 'σ')
+    .replace(/’/g, "'")
+
+/** A name folded character by character, so it lines up with `foldLine`. */
+const foldName = (name: string) => Array.from(name, foldChar).join('')
+
+/**
+ * The line folded, with where each folded unit ends in the line and where in
+ * the folded text each position of the line starts, so a match in the folded
+ * text maps back to the words as typed.
+ */
+const foldLine = (text: string) => {
+  let folded = ''
+  const ends: number[] = []
+  const starts = new Array<number>(text.length + 1).fill(0)
+  let at = 0
+  for (const char of text) {
+    starts[at] = folded.length
+    at += char.length
+    const f = foldChar(char)
+    folded += f
+    for (let i = 0; i < f.length; i++) ends.push(at)
+  }
+  starts[text.length] = folded.length
+  return { folded, ends, starts }
+}
+
+const SPACE = /\s/u
+const WORD = /[\p{L}\p{N}_]/u
+const JOINER = /['-]/u
+const EMOJI_MARK = /[\uFE0F\u20E3]/u
+
+/**
+ * Whether a name may end at `at`: not inside a word, "Jean" in "Jean-Luc",
+ * but before an emoji, "1️⃣" and "ℹ️" included.
+ */
+const endsWord = (folded: string, at: number) => {
+  const [next, after] = Array.from(folded.slice(at, at + 4))
+  if (next === undefined) return true
+  if (WORD.test(next)) return after !== undefined && EMOJI_MARK.test(after)
+  return !(JOINER.test(next) && after !== undefined && WORD.test(after))
+}
+
+/** Where the name's words end when typed from `from`, however spaced. */
+const reach = (
+  folded: string,
+  from: number,
+  words: readonly string[],
+): number | null => {
+  let at = from
+  for (const [i, each] of words.entries()) {
+    if (i > 0) {
+      if (!SPACE.test(folded[at] ?? '')) return null
+      while (SPACE.test(folded[at] ?? '')) at++
+    }
+    if (!folded.startsWith(each, at)) return null
+    at += each.length
+  }
+  return endsWord(folded, at) ? at : null
+}
+
+/** An `@` mention: its span, and the Member when the name is only one. */
+interface Mention {
+  start: number
+  end: number
+  member?: QuickAddMember
+}
+
+/**
+ * `@Name`: the longest stored name typed after the `@`, across every Member,
+ * or a first name only one Member has (APP-2231). A full name beats a first
+ * name of the same length. When the longest is more than one Member, the
+ * mention is nobody: a shorter name inside it is never taken instead, so
+ * "@Sam van Dijk" is never Sam.
+ */
+const mentions = (
   text: string,
   members: readonly QuickAddMember[],
-): { start: number; end: number; value: Value }[] => {
-  if (members.length === 0) return []
-  const named = members
-    .filter((m) => m.name.trim())
-    .map((m) => ({
-      ...m,
-      full: fold(m.name),
-      first: fold(m.name).split(/\s+/)[0],
-    }))
-  const found: { start: number; end: number; value: Value }[] = []
-  const at = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}][\p{L}\p{N}'’-]*)(?:\s+([\p{L}\p{N}][\p{L}\p{N}'’-]*))?/gu
-  for (const m of text.matchAll(at)) {
+): Mention[] => {
+  const named = members.flatMap((m) => {
+    const words = foldName(m.name).split(/\s+/u).filter(Boolean)
+    return words.length > 0 ? [{ member: m, words }] : []
+  })
+  if (named.length === 0 || !text.includes('@')) return []
+  const { folded, ends, starts } = foldLine(text)
+  const found: Mention[] = []
+  // Not after a letter, an accent typed on one, or a digit ("josé@x.nl"),
+  // but after an emoji: "ℹ️" and "1️⃣" end in an emoji mark.
+  for (const m of text.matchAll(
+    /(?<![\p{L}\p{N}_@](?:(?!\uFE0F)[\p{Mn}\p{Mc}])*)@/gu,
+  )) {
     const start = m.index
-    const one = fold(m[1])
-    const two = m[2] === undefined ? null : `${one} ${fold(m[2])}`
-    const byFull = two ? named.filter((n) => n.full === two) : []
-    let hit: (typeof named)[number] | undefined
-    let end = start + 1 + m[1].length
-    if (byFull.length === 1) {
-      hit = byFull[0]
-      end = start + m[0].length
-    } else {
-      const exact = named.filter((n) => n.full === one)
-      const first = named.filter((n) => n.first === one)
-      hit =
-        exact.length === 1 ? exact[0] : first.length === 1 ? first[0] : undefined
+    // An @ inside an earlier name is part of that name.
+    if (start < (found.at(-1)?.end ?? 0)) continue
+    const from = starts[start + 1]
+    let best: { reach: number; full: boolean; hits: QuickAddMember[] } | null =
+      null
+    for (const each of named) {
+      for (const full of [true, false]) {
+        const to = reach(folded, from, full ? each.words : each.words.slice(0, 1))
+        if (to === null) continue
+        if (
+          !best ||
+          to > best.reach ||
+          (to === best.reach && full && !best.full)
+        ) {
+          best = { reach: to, full, hits: [each.member] }
+        } else if (
+          to === best.reach &&
+          full === best.full &&
+          !best.hits.includes(each.member)
+        ) {
+          best.hits.push(each.member)
+        }
+      }
     }
-    if (hit) {
-      found.push({
-        start,
-        end,
-        value: { kind: 'member', memberId: hit.id, name: hit.name },
-      })
+    if (!best) continue
+    // Marks typed after the last letter belong to the name.
+    let end = ends[best.reach - 1]
+    for (const char of text.slice(end)) {
+      if (foldChar(char) !== '') break
+      end += char.length
     }
+    found.push({
+      start,
+      end,
+      ...(best.hits.length === 1 ? { member: best.hits[0] } : {}),
+    })
   }
   return found
 }
@@ -576,16 +674,35 @@ const memberMatches = (
 export function parseQuickAdd(text: string, ctx: QuickAddContext): QuickAdd {
   const dismissed = new Set(ctx.dismissed ?? [])
   const candidates: { start: number; end: number; value: Value }[] = []
+  // A name is the name's, even when it is nobody's: the other parts are read
+  // around it, so "@Sam van Zondag" stays whole, its Sunday unread, and
+  // "@Sam On Monday" is still due Monday.
+  const named = mentions(text, ctx.members ?? [])
+  let around = ''
+  let kept = 0
+  for (const { start, end } of named) {
+    around += text.slice(kept, start) + '\u0000'.repeat(end - start)
+    kept = end
+  }
+  around += text.slice(kept)
   for (const matcher of MATCHERS) {
     matcher.pattern.lastIndex = 0
-    for (const m of text.matchAll(matcher.pattern)) {
+    for (const m of around.matchAll(matcher.pattern)) {
       const value = matcher.read(m as RegExpExecArray, ctx)
       if (value) {
         candidates.push({ start: m.index, end: m.index + m[0].length, value })
       }
     }
   }
-  candidates.push(...memberMatches(text, ctx.members ?? []))
+  for (const mention of named) {
+    if (!mention.member) continue
+    const { id, name } = mention.member
+    candidates.push({
+      start: mention.start,
+      end: mention.end,
+      value: { kind: 'member', memberId: id, name },
+    })
+  }
   // Earlier first, then longer: "elke maandag" beats "maandag" inside it.
   candidates.sort((a, b) => a.start - b.start || b.end - a.end)
 
@@ -598,6 +715,15 @@ export function parseQuickAdd(text: string, ctx: QuickAddContext): QuickAdd {
     const key = `${kind}:${raw.toLowerCase().replace(/\s+/g, ' ')}`
     if (dismissed.has(key)) continue
     if (parts.some((p) => c.start < p.end && p.start < c.end)) continue
+    // Read around a name, a part still needs its own edge: "@Sam#urgent"
+    // has no label.
+    if (
+      kind !== 'member' &&
+      named.some((n) => n.end === c.start) &&
+      (kind === 'label' ? GLUED_LABEL : GLUED).test(text[c.start - 1] ?? '')
+    ) {
+      continue
+    }
     if (
       c.value.kind === 'label' &&
       parts.some(
