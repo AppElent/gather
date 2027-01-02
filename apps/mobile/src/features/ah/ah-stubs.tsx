@@ -71,6 +71,25 @@ export const reactNativeStub = () => ({
   ScrollView: dom('div'),
   Text: dom('p'),
   Pressable: dom('button'),
+  Switch: ({
+    testID,
+    value,
+    onValueChange,
+    accessibilityLabel,
+  }: {
+    testID?: string
+    value?: boolean
+    onValueChange?: (next: boolean) => void
+    accessibilityLabel?: string
+  }) =>
+    h('button', {
+      'data-testid': testID,
+      type: 'button',
+      role: 'switch',
+      'aria-checked': Boolean(value),
+      'aria-label': accessibilityLabel,
+      onClick: () => onValueChange?.(!value),
+    }),
   StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 },
   useWindowDimensions: () => ({
     width: phone.width,

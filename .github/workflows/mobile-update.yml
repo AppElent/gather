@@ -29,18 +29,42 @@ on:
         type: boolean
         default: false
 
+# One publish at a time, never cancelled, held from the gate through the tag
+# writer (APP-2370): a job-level group would free the queue between publish
+# and tag, so the next run could gate against a tag not yet moved and skip a
+# revert. Phone and TV queue separately.
+# Phone: a manual run from another ref gets a group of its own, so it never
+# replaces a waiting publish for main and then fails at Guard ref.
+# Expressions compare strings ignoring case: `github.ref_protected` keeps a
+# branch named `Main` out of main's group, since the `main` ruleset protects
+# only the default branch. Two accepted exceptions (APP-2331): without that
+# ruleset (a private GitHub Free repository) main runs stop queueing and can
+# overlap, and a rule protecting a `Main` branch would let its run join
+# main's group again, though it still fails at Guard ref.
+# TV: only a push Deploy of this repository with TV enabled queues. Whether
+# its backend deployed is known only inside the run, so such a run can
+# replace a waiting one; the next deployed commit then publishes both.
+concurrency:
+  group: >-
+    ${{ github.event_name == 'workflow_run' && (vars.TV_ENABLED == 'true' &&
+    github.event.workflow_run.event == 'push' &&
+    github.event.workflow_run.head_repository.full_name == github.repository &&
+    'tv-update-preview' || format('tv-update-preview-skipped-{0}', github.run_id)) ||
+    (github.ref == 'refs/heads/main' && github.ref_protected && 'mobile-update-preview' ||
+    format('mobile-update-preview-refused-{0}', github.run_id)) }}
+  cancel-in-progress: false
+
 jobs:
   publish:
-    concurrency:
-      group: mobile-update-preview
-      cancel-in-progress: false
+    outputs:
+      ios: ${{ steps.ios.outputs.attempt }}
+      android: ${{ steps.android.outputs.attempt }}
     # Preview builds call production Convex, which only main deploys.
     if: github.event_name != 'workflow_run' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      # Moves the ota-preview tags.
-      contents: write
+      contents: read
     # An Expo token is account-wide: it could publish to any channel. It lives
     # only in the production Environment, which deploys from main only, never
     # in repository scope where any branch's workflow could read it.
@@ -55,6 +79,17 @@ jobs:
       # (developer-home standards/releases.md, "Android pause").
       ANDROID_ENABLED: ${{ vars.ANDROID_ENABLED }}
     steps:
+      # Only main publishes, also from a manual run: a run from another ref
+      # would put that ref's JavaScript on `preview`, and the daily production
+      # update could carry it on. The job's `if:` on github.ref compares ignoring
+      # case, so a branch named `Main` passes it: check in the shell.
+      - name: Guard ref
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Mobile updates publish from main only (got ${GITHUB_REF})."
+            exit 1
+          fi
+
       # Web has already shipped by now, so a missing token warns rather than
       # turning the Deploy run red. The production update job never selects a
       # run whose Publish step did not run.
@@ -73,7 +108,9 @@ jobs:
       # The gate diffs against the ota-preview tags, so it needs history and tags.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.token.outputs.ok == 'true'
-        with: { fetch-depth: 0 }
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.token.outputs.ok == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -91,29 +128,33 @@ jobs:
 
       # The wrapper pairs --channel with --environment (EXPO_PUBLIC_* come from
       # the EAS `preview` environment) and uploads the update's source maps.
-      - name: Publish
-        if: steps.token.outputs.ok == 'true' && steps.gate.outputs.platforms != ''
+      - name: Publish ios
+        id: ios
+        if: steps.token.outputs.ok == 'true' && contains(steps.gate.outputs.platforms, 'ios')
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
-          published=0
-          for platform in ${{ steps.gate.outputs.platforms }}; do
-            node apps/mobile/scripts/publish-update.mjs preview \
-              --platform "$platform" --non-interactive
-            # Per platform, so publishing one never marks the other as current.
-            git tag -f "ota-preview-$platform"
-            git push -f origin "refs/tags/ota-preview-$platform"
-            published=$((published + 1))
-          done
-          # The channel tag means "every enabled platform runs at least this commit".
-          if [ "$published" -eq "$([ "$ANDROID_ENABLED" = true ] && echo 2 || echo 1)" ]; then
-            git tag -f ota-preview
-            git push -f origin refs/tags/ota-preview
-          fi
+          node apps/mobile/scripts/publish-update.mjs preview --platform ios --non-interactive
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      - name: Publish android
+        id: android
+        if: steps.token.outputs.ok == 'true' && contains(steps.gate.outputs.platforms, 'android')
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          node apps/mobile/scripts/publish-update.mjs preview --platform android --non-interactive
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+      # The production selector looks for this successful step on a green Deploy.
+      - name: Publish
+        if: steps.token.outputs.ok == 'true' && (steps.ios.outcome == 'success' || steps.android.outcome == 'success')
+        run: echo "Preview published"
 
   # Deploy also publishes the phone preview. Only the backend result matters
-  # for TV. Check it before joining the TV queue or accessing release secrets.
+  # for TV. Check it before accessing release secrets.
   tv-backend:
     if: >-
       github.event_name == 'workflow_run' && vars.TV_ENABLED == 'true' &&
@@ -124,6 +165,7 @@ jobs:
     permissions: { actions: read }
     outputs:
       deployed: ${{ steps.backend.outputs.deployed }}
+      attempt: ${{ steps.backend.outputs.attempt }}
     steps:
       - id: backend
         env:
@@ -134,20 +176,24 @@ jobs:
           deployed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" |
             jq -r --arg sha "$SHA" 'any(.jobs[]; .name == "production / deploy" and .head_sha == $sha and .conclusion == "success")')
           echo "deployed=$deployed" >> "$GITHUB_OUTPUT"
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
   # workflow_run's own SHA can be ahead of the deployed commit. Record the
   # exact checkout in the job name for the daily TV selector.
   tv-publish:
+    outputs:
+      attempt: ${{ steps.published.outputs.attempt }}
     needs: tv-backend
-    if: needs.tv-backend.outputs.deployed == 'true'
-    concurrency:
-      group: tv-update-preview
-      cancel-in-progress: false
+    # A failed-jobs re-run keeps the backend's earlier output: require this
+    # attempt's check, so re-run all jobs to retry a TV publish (APP-2370).
+    if: >-
+      needs.tv-backend.outputs.deployed == 'true' &&
+      needs.tv-backend.outputs.attempt == github.run_attempt
     name: TV preview ${{ github.event.workflow_run.head_sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
     environment: production
     # Secrets go on the steps that use them, as in publish.
     env:
@@ -158,6 +204,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
+          persist-credentials: false
       - name: Require deployed main history and TV-aware tooling
         run: |
           git merge-base --is-ancestor HEAD origin/main
@@ -176,11 +223,135 @@ jobs:
           node apps/mobile/scripts/ota-gate.mjs preview --tv
 
       - name: Publish TV
+        id: published
         if: steps.tv.outputs.platforms == 'tvos'
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           node apps/mobile/scripts/publish-update.mjs preview --tv --platform ios --non-interactive
-          git tag -f ota-preview-tvos
-          git push -f origin refs/tags/ota-preview-tvos
+          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+  tag:
+    needs: publish
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.publish.outputs.ios == github.run_attempt || needs.publish.outputs.android == github.run_attempt)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      # The job-level `if:` compares github.ref ignoring case: check in the shell (APP-2331).
+      - name: Guard ref
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Preview tags move from main only (got ${GITHUB_REF})."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm release steps in this attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_JOB: "publish"
+          IOS: ${{ needs.publish.outputs.ios }}
+          ANDROID: ${{ needs.publish.outputs.android }}
+        shell: bash
+        run: |
+          # Only GitHub's record of this attempt can confirm which steps ran successfully.
+          steps=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            jq -sr --arg job "$PUBLISH_JOB" '
+              [.[].jobs[] | select((.name | split(" / ") | last) == $job)] |
+              if length != 1 then error("Expected one publisher") else
+                .[0].steps[] | select(.conclusion == "success") | .name end')
+          require_step() { grep -Fxq "$1" <<< "$steps" || { echo "::error::Unconfirmed release step: $1"; exit 1; }; }
+          require_step "Gate"
+          if [ "$IOS" = "$GITHUB_RUN_ATTEMPT" ]; then require_step "Publish ios"; fi
+          if [ "$ANDROID" = "$GITHUB_RUN_ATTEMPT" ]; then require_step "Publish android"; fi
+
+      - name: Push published tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
+          COMMIT: ${{ github.sha }}
+          IOS: ${{ needs.publish.outputs.ios }}
+          ANDROID: ${{ needs.publish.outputs.android }}
+          ANDROID_ENABLED: ${{ vars.ANDROID_ENABLED }}
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git merge-base --is-ancestor "$COMMIT" origin/main
+          # A newer publish can finish while this fresh runner starts.
+          advance() {
+            ref="refs/tags/$1"
+            old=$(git rev-parse -q --verify "$ref" || true)
+            if [ -n "$old" ] && git merge-base --is-ancestor "$COMMIT" "$old"; then return; fi
+            git push --force-with-lease="$ref:$old" origin "$COMMIT:$ref"
+          }
+          if [ "$IOS" = "$GITHUB_RUN_ATTEMPT" ]; then advance ota-preview-ios; fi
+          if [ "$ANDROID" = "$GITHUB_RUN_ATTEMPT" ]; then advance ota-preview-android; fi
+          if [ "$IOS" = "$GITHUB_RUN_ATTEMPT" ] && { [ "$ANDROID_ENABLED" != true ] || [ "$ANDROID" = "$GITHUB_RUN_ATTEMPT" ]; }; then
+            advance ota-preview
+          fi
+
+  tag-tv:
+    needs: tv-publish
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.tv-publish.result == 'success' && needs.tv-publish.outputs.attempt == github.run_attempt
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      # The job-level `if:` compares github.ref ignoring case: check in the shell (APP-2331).
+      - name: Guard ref
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Preview tags move from main only (got ${GITHUB_REF})."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm release steps in this attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_JOB: "TV preview ${{ github.event.workflow_run.head_sha }}"
+        shell: bash
+        run: |
+          # Only GitHub's record of this attempt can confirm which steps ran successfully.
+          steps=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+            jq -sr --arg job "$PUBLISH_JOB" '
+              [.[].jobs[] | select((.name | split(" / ") | last) == $job)] |
+              if length != 1 then error("Expected one publisher") else
+                .[0].steps[] | select(.conclusion == "success") | .name end')
+          require_step() { grep -Fxq "$1" <<< "$steps" || { echo "::error::Unconfirmed release step: $1"; exit 1; }; }
+          require_step "Gate TV"
+          require_step "Publish TV"
+
+      - name: Push published tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git merge-base --is-ancestor "$COMMIT" origin/main
+          # A newer publish can finish while this fresh runner starts.
+          advance() {
+            ref="refs/tags/$1"
+            old=$(git rev-parse -q --verify "$ref" || true)
+            if [ -n "$old" ] && git merge-base --is-ancestor "$COMMIT" "$old"; then return; fi
+            git push --force-with-lease="$ref:$old" origin "$COMMIT:$ref"
+          }
+          advance ota-preview-tvos

@@ -1,8 +1,12 @@
 /**
  * New list (APP-306): a name, a kind, a colour and an icon, or a list linked
- * from a provider. An empty name means the kind's own.
+ * from a provider. An empty name means the kind's own. A kind with starter
+ * items offers them under the name: on for the Group's first list of that
+ * kind, off for another (APP-2234, `startersByDefault`).
  */
 import {
+  hasStarters,
+  startersByDefault,
   TASK_LIST_KINDS,
   TASK_LIST_TEMPLATES,
   type TaskListColor,
@@ -14,13 +18,14 @@ import { Check } from 'lucide-react'
 import { type FormEvent, useId, useRef, useState } from 'react'
 import { api } from '../../../convex/_generated/api'
 import { useErrorMessage } from '../../lib/errorMessage'
-import { useI18n } from '../../lib/i18n'
+import { fmt, useI18n } from '../../lib/i18n'
 import { buttonClass } from '../app/buttons'
 import { Dialog } from '../app/Dialog'
 import { ModuleTile } from '../app/ModuleTile'
 import { useRequiredCurrentGroup } from '../app/useCurrentGroup'
 import { inputClass } from '../recipes/fields'
 import { AddListFlow } from './AddListFlow'
+import { useTaskLists } from './data'
 import { LIST_GLYPHS } from './ListTile'
 import { FaceChoices } from './listFace'
 
@@ -46,6 +51,9 @@ export function NewListDialog({
   // Null follows the kind, until somebody picks one.
   const [color, setColor] = useState<TaskListColor | null>(null)
   const [icon, setIcon] = useState<TaskListIcon | null>(null)
+  // Undefined follows the kind and the Group's lists.
+  const [pickedStarters, setPickedStarters] = useState<boolean>()
+  const lists = useTaskLists()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // One key per dialog: a retry after a dropped connection is the same list.
@@ -54,6 +62,10 @@ export function NewListDialog({
   const template = TASK_LIST_TEMPLATES[kind]
   const kindWords = t.tasks.kinds[kind]
   const face = { icon: icon ?? template.icon, color: color ?? template.color }
+  const listName = name.trim().slice(0, LIST_NAME_MAX) || kindWords.defaultName
+  const starters =
+    hasStarters(kind) &&
+    (pickedStarters ?? startersByDefault(kind, lists))
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -62,15 +74,17 @@ export function NewListDialog({
     setError(null)
     try {
       const id = await createList({
-        name: name.trim().slice(0, LIST_NAME_MAX) || kindWords.defaultName,
+        name: listName,
         provider: 'local',
         groupSlug,
         kind,
         ...face,
-        starterSections: template.sections.map(({ section, items }) => ({
-          name: t.tasks.starterSections[section],
-          tasks: items.map((key) => t.tasks.starters[key]),
-        })),
+        starterSections: starters
+          ? template.sections.map(({ section, items }) => ({
+              name: t.tasks.starterSections[section],
+              tasks: items.map((key) => t.tasks.starters[key]),
+            }))
+          : [],
         keepGroceryList: true,
         idempotencyKey,
       })
@@ -151,6 +165,7 @@ export function NewListDialog({
                   type="button"
                   aria-pressed={each === kind}
                   onClick={() => {
+                    if (each !== kind) setPickedStarters(undefined)
                     setKind(each)
                     setIcon(null)
                   }}
@@ -178,8 +193,21 @@ export function NewListDialog({
             ))}
           </ul>
           <p className="m-0 px-1 text-footnote text-[var(--muted)]">
-            {kindWords.startsWith}
+            {hasStarters(kind) && !starters
+              ? fmt(t.tasks.newList.startsEmpty, { name: listName })
+              : kindWords.startsWith}
           </p>
+          {hasStarters(kind) ? (
+            <label className="flex min-h-[var(--size-control-min)] cursor-pointer items-center gap-3 px-1 text-body text-[var(--ink)]">
+              <input
+                type="checkbox"
+                checked={starters}
+                onChange={(event) => setPickedStarters(event.target.checked)}
+                className="size-5 accent-[var(--accent-text)]"
+              />
+              {t.tasks.newList.samples[kind]}
+            </label>
+          ) : null}
         </div>
 
         <FaceChoices

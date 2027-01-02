@@ -24,6 +24,7 @@ import {
   type removalOf,
   type Taken,
   takenValidator,
+  taskDetails,
 } from './lib/mealGroceries'
 import { deleteSubtasks } from './lib/subtasks'
 import { cancelSend } from './lib/taskReminders'
@@ -161,7 +162,7 @@ export const takeOff = mutation({
         await ctx.db.delete(task._id)
         taken.push({
           kind: 'removed',
-          undoId: await newGroceryUndo(ctx, group, task),
+          undoId: await newGroceryUndo(ctx, group, task, { keepReminder: true }),
           taskId: task._id,
           listId: task.listId,
           title: task.title,
@@ -169,6 +170,8 @@ export const takeOff = mutation({
           ...(task.category !== undefined ? { category: task.category } : {}),
           ...itemState(task),
           ...(task.retiredShares !== undefined ? { retiredShares: task.retiredShares } : {}),
+          // Its Undo brings them back, with the reminder its Undo row keeps (APP-2131).
+          ...taskDetails(task),
         })
         removed++
         continue

@@ -1,7 +1,7 @@
 ---
 type: runbook
 description: Read when publishing an over-the-air update, making a store or internal build, or rolling an update back.
-version: 2.4.0
+version: 3.0.0
 ---
 
 # Mobile releases
@@ -50,6 +50,56 @@ so a re-run of an old Deploy run, or an older soaked commit after a hotfix,
 never replaces newer code on phones. To hold production while a fix soaks,
 disable the workflow (`gh workflow disable mobile-update-production.yml`) and
 enable it again afterwards.
+
+Production runs one at a time, through their tag writes, and never cancel each
+other (while `main` stays a protected branch). The `publish` and `publish-tv`
+jobs install dependencies with a read-only token and checkout credentials off;
+they never move a tag, and `eas update` gets no Sentry token. They publish with
+this workflow's `publish-update.mjs`, also for an older candidate. After each
+platform publishes, the job records and preserves a receipt as the artifact
+`ota-production-<platform>-<run>-<attempt>`: run, attempt, platform, commit,
+tag, and the platform and channel tags' values before publishing. Only then
+does it upload source maps. Separate `tag` and `tag-tv` jobs without
+dependencies check every confirmed receipt before writing anything: GitHub's
+record of the same attempt must show every gate, the publish and the receipt
+upload succeeded, and the commit must be the one the `select` job chose and be
+on `main`. A cancelled or lost publisher still gets its tags; a failed gate,
+skipped publish, stale attempt or mismatch leaves every tag unchanged. An
+ordinary run only moves a tag forward. A forced run (`force`, with or without
+`ref`) moves the tags of what it published, even to an older commit.
+`ota-production` moves only when every enabled phone platform published; a
+partial publication moves just its platform.
+
+#### Recover a production publication
+
+When a `tag` job fails, or did not run, after a successful publish, the update
+is live but its tag is stale, and the next daily run could publish over it.
+**Do not rerun the publish, or only the tag job**: a new attempt refuses the
+earlier attempt's receipt. Instead, with the owner's approval:
+
+1. Hold production: `gh workflow disable mobile-update-production.yml`, and
+   let any queued or active run finish.
+2. Establish what that exact run attempt published, from evidence outside
+   the receipt: the commit the `select` (or `select-tv`) job chose, in its
+   log and the run summary; the publisher's step results for that attempt
+   (every gate and **Publish <platform>** succeeded); and EAS, where
+   `pnpm exec eas update:list --branch production --json` (from `apps/tv`
+   with `EXPO_TV=1` for TV) shows the newest update group for the platform
+   with that full commit as `gitCommitHash`, created during the run, and no
+   later group. The receipt, from the run's artifacts, must agree with all of
+   it. Stop and ask the owner if anything disagrees.
+3. Move each published platform tag with the receipt's lease (the field after
+   its tag name), for example
+   `git push --force-with-lease=refs/tags/ota-production-ios:<previous> origin <commit>:refs/tags/ota-production-ios`.
+   Move `ota-production` with the receipt's last field as its lease, and only
+   once every enabled phone platform has that commit. An empty field means the
+   tag did not exist: lease it with an empty value. When there is no receipt,
+   use the commit from step 2, and lease each tag with its current value after
+   checking with `git ls-remote --tags origin` that it still points where it
+   did before the run.
+4. Source maps upload only from the original export, which the runner
+   discarded. If the upload failed, record the release as unsymbolicated in
+   Sentry; do not republish to get maps. Then enable the workflow again.
 
 By hand, for example when CI is down, the same wrapper runs from the repo root:
 

@@ -23,6 +23,9 @@ const state = vi.hoisted(() => ({
   created: [] as Record<string, unknown>[],
   pushed: [] as unknown[],
   refuse: false,
+  /** More of the Group's lists, by kind, beside the AH list. */
+  otherLists: [] as { _id: string; name: string; kind: string }[],
+  listsLoading: false,
 }))
 
 vi.mock('@clerk/expo', () => ({ useAuth: () => ({ userId: 'user_1' }) }))
@@ -190,7 +193,7 @@ vi.mock('../../modules/tasks/GroceryWaitingSection', () => ({
   GroceryWaitingSection: () => null,
 }))
 vi.mock('../../modules/tasks/store', () => ({
-  useTaskLists: () => [
+  useTaskLists: () => state.listsLoading ? undefined : [
     {
       _id: 'list-1',
       name: 'AH',
@@ -201,6 +204,7 @@ vi.mock('../../modules/tasks/store', () => ({
       suggestionsOff: false,
       retailer: state.retailer,
     },
+    ...state.otherLists,
   ],
   useTaskActions: () => ({
     setRetailer: async (...args: unknown[]) => {
@@ -237,6 +241,8 @@ beforeEach(() => {
   state.created = []
   state.pushed = []
   state.refuse = false
+  state.otherLists = []
+  state.listsLoading = false
 })
 
 describe('Groceries settings', () => {
@@ -479,5 +485,84 @@ describe('the list’s action row', () => {
     phone.width = 375
     expect(icon({ onNaarAh: () => {} })).toBe(false)
     expect(icon()).toBe(true)
+  })
+})
+
+describe('New chores list (APP-2234)', () => {
+  const open = () =>
+    mount(
+      <NewListSheet
+        initialKind="chores"
+        onClose={() => {}}
+        onCreated={() => {}}
+      />,
+    )
+  const switchOn = (view: ReturnType<typeof open>) =>
+    find(view, 'new-list-starters')?.getAttribute('aria-checked')
+  const create = async (view: ReturnType<typeof open>) => {
+    press(view, 'new-list-create')
+    await until(() => state.created.length === 1)
+    return state.created[0] as { starterSections: unknown[] }
+  }
+
+  test('the Group’s first chores list starts with the sample chores', async () => {
+    const view = open()
+    expect(switchOn(view)).toBe('true')
+    expect(find(view, 'new-list-outcome')?.textContent).toBe(
+      en.tasks.kinds.chores.startsWith,
+    )
+    expect((await create(view)).starterSections).toHaveLength(3)
+    view.unmount()
+  })
+
+  test('a second one, Garden, starts empty and says so', async () => {
+    state.otherLists = [{ _id: 'house', name: 'House', kind: 'chores' }]
+    const view = open()
+    typeIn(view, 'new-list-name', 'Garden')
+    expect(switchOn(view)).toBe('false')
+    expect(find(view, 'new-list-outcome')?.textContent).toBe(
+      'Garden starts empty.',
+    )
+    expect(await create(view)).toMatchObject({
+      name: 'Garden',
+      kind: 'chores',
+      starterSections: [],
+    })
+    view.unmount()
+  })
+
+  test('the sample chores stay a choice for a second list', async () => {
+    state.otherLists = [{ _id: 'house', name: 'House', kind: 'chores' }]
+    const view = open()
+    press(view, 'new-list-starters')
+    expect(switchOn(view)).toBe('true')
+    expect((await create(view)).starterSections).toHaveLength(3)
+    view.unmount()
+  })
+
+  test('lists not loaded yet give no sample chores until asked', async () => {
+    state.listsLoading = true
+    const view = open()
+    expect(switchOn(view)).toBe('false')
+    expect((await create(view)).starterSections).toEqual([])
+    view.unmount()
+  })
+
+  test('tapping the chosen type again keeps the switch as set', () => {
+    const view = open()
+    press(view, 'new-list-starters')
+    expect(switchOn(view)).toBe('false')
+    press(view, 'new-list-kind-chores')
+    expect(switchOn(view)).toBe('false')
+    press(view, 'new-list-kind-packing')
+    expect(switchOn(view)).toBe('true')
+    view.unmount()
+  })
+
+  test('a plain list offers no sample items', () => {
+    const view = open()
+    press(view, 'new-list-kind-plain')
+    expect(find(view, 'new-list-starters')).toBeNull()
+    view.unmount()
   })
 })

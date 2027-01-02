@@ -2,6 +2,7 @@ import { Redirect, Stack } from 'expo-router'
 
 import { useI18n } from '../../../../../src/i18n'
 import { useTokens } from '../../../../../src/theme/tokens'
+import { stackBackButton } from '../../../../../src/ui/stack-back-button'
 
 /**
  * Labs is a development build's alone, and this is the one place that says so.
@@ -18,7 +19,7 @@ export default function LabsLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
-        headerBackButtonDisplayMode: 'minimal',
+        ...stackBackButton,
         headerLargeTitle: true,
         contentStyle: { backgroundColor: tokens.ground },
       }}

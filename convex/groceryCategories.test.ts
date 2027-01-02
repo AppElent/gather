@@ -1,9 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { alice, bob, carol, seedGroup, seedMember, testConvex } from '../test/convexHarness'
+import {
+  alice,
+  bob,
+  carol,
+  seedGroup,
+  seedMember,
+  testConvex,
+  testConvexWithLimits,
+} from '../test/convexHarness'
 import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import {
   AI_ANSWER_RETENTION_MS,
+  CONVERSION_CACHE_READS,
   GROCERY_AI_DAILY_BUDGET,
   GROCERY_AI_GROUP_DAILY_BUDGET,
   GROCERY_HISTORY_WINDOW,
@@ -598,6 +607,185 @@ describe('corrections', () => {
     })
     expect(await categoryOf(t, task)).toBe('produce')
   })
+})
+
+describe('aisle on converting a list (APP-2132)', () => {
+  /** Items straight on Group 0's chores list, as a task list holds them. */
+  async function chores(
+    t: Awaited<ReturnType<typeof seed>>['t'],
+    listId: Id<'taskLists'>,
+    items: {
+      title: string
+      category?: 'drinks'
+      dueDate?: string
+      dueTime?: string
+      done?: boolean
+    }[],
+  ) {
+    return await t.run(async (ctx) => {
+      const createdBy = (await ctx.db.query('users').first())!._id
+      const ids: Id<'tasks'>[] = []
+      for (const [order, item] of items.entries())
+        ids.push(await ctx.db.insert('tasks', { listId, createdBy, order, done: false, ...item }))
+      return ids
+    })
+  }
+
+  const convert = (t: Awaited<ReturnType<typeof seed>>['t'], listId: Id<'taskLists'>) =>
+    t.withIdentity(alice).mutation(api.kitchen.setGroceryList, { groupSlug: SLUGS[0], listId })
+
+  test('known names get their aisle, an unknown one is asked once', async () => {
+    const { t, groups } = await seed()
+    const fetchMock = modelAnswers('pasta_world')
+    const [milk, bread, doenjang, again] = await chores(t, groups[0].chores, [
+      { title: 'melk' },
+      { title: '2 brood' },
+      { title: 'doenjang' },
+      { title: 'Doenjang' },
+    ])
+    await convert(t, groups[0].chores)
+    expect(await categoryOf(t, milk)).toBe('dairy')
+    expect(await categoryOf(t, bread)).toBe('bakery')
+    expect(await categoryOf(t, doenjang)).toBe('other')
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    expect(await categoryOf(t, doenjang)).toBe('pasta_world')
+    expect(await categoryOf(t, again)).toBe('pasta_world')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('each line is read on its own: an amount can change the aisle', async () => {
+    const { t, groups } = await seed()
+    const [fresh, tins] = await chores(t, groups[0].chores, [
+      { title: 'tomaten' },
+      { title: '2 blikken tomaten' },
+    ])
+    await convert(t, groups[0].chores)
+    expect(await categoryOf(t, fresh)).toBe('produce')
+    expect(await categoryOf(t, tins)).toBe('tins_sauces')
+  })
+
+  test('a name is asked once even when its first line may not be sent', async () => {
+    const { t, groups } = await seed()
+    const fetchMock = modelAnswers('pasta_world')
+    const [, plain] = await chores(t, groups[0].chores, [
+      { title: '1/2 doenjang' },
+      { title: 'doenjang' },
+    ])
+    await convert(t, groups[0].chores)
+    await t.finishAllScheduledFunctions(vi.runAllTimers)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(await categoryOf(t, plain)).toBe('pasta_world')
+  })
+
+  test('past the day’s new questions, an item still joins one already out', async () => {
+    const { t, groups } = await seed()
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-key')
+    const titles = Array.from(
+      { length: GROCERY_AI_GROUP_DAILY_BUDGET },
+      (_, index) => `zorb${String.fromCharCode(97 + (index % 26))}${String.fromCharCode(97 + Math.floor(index / 26))}`,
+    )
+    const ids = await chores(t, groups[0].chores, [
+      ...titles.map((title) => ({ title })),
+      { title: 'doenjang' },
+    ])
+    const pending = await t.run((ctx) =>
+      ctx.db.insert('groceryCategoryCache', { name: 'doenjang', source: 'ai', askedAt: Date.now() }),
+    )
+    await convert(t, groups[0].chores)
+    const row = await t.run((ctx) => ctx.db.get(pending))
+    expect(row?.waitingTaskIds).toEqual([ids.at(-1)])
+    const claims = await t.run((ctx) => ctx.db.query('groceryCategoryCache').collect())
+    expect(claims).toHaveLength(GROCERY_AI_GROUP_DAILY_BUDGET + 1)
+  })
+
+  test('an item with an aisle keeps it, and a checked one gets none', async () => {
+    const { t, groups } = await seed()
+    const [kept, checked] = await chores(t, groups[0].chores, [
+      { title: 'melk', category: 'drinks' },
+      { title: 'brood', done: true },
+    ])
+    await convert(t, groups[0].chores)
+    expect(await categoryOf(t, kept)).toBe('drinks')
+    expect(await categoryOf(t, checked)).toBeUndefined()
+  })
+
+  test('an item loses its due time and keeps its due date', async () => {
+    const { t, groups } = await seed()
+    const [timed] = await chores(t, groups[0].chores, [
+      { title: 'melk', dueDate: '2027-01-06', dueTime: '18:00' },
+    ])
+    await convert(t, groups[0].chores)
+    const task = await t.run((ctx) => ctx.db.get(timed))
+    expect([task?.dueDate, task?.dueTime]).toEqual(['2027-01-06', undefined])
+  })
+
+  test('a list that already holds groceries is not read again', async () => {
+    const { t, groups } = await seed()
+    const [timed] = await chores(t, groups[0].groceries, [{ title: 'melk', dueTime: '18:00' }])
+    await convert(t, groups[0].groceries)
+    const task = await t.run((ctx) => ctx.db.get(timed))
+    expect([task?.category, task?.dueTime]).toEqual([undefined, '18:00'])
+  })
+
+  /** A Group whose chores list holds `titles`, under Convex's limits. */
+  async function longList(titles: string[], spentToday = false) {
+    const t = testConvexWithLimits()
+    const { listId } = await t.run(async (ctx) => {
+      const createdBy = await ctx.db.insert('users', {
+        clerkId: alice.subject,
+        name: alice.name,
+        email: alice.email,
+      })
+      const groupId = await seedGroup(ctx, { name: SLUGS[0], slug: SLUGS[0] })
+      await seedMember(ctx, groupId, createdBy, 'admin')
+      if (spentToday)
+        await ctx.db.insert('groceryAiGroupUsage', {
+          groupId,
+          day: new Date().toISOString().slice(0, 10),
+          count: GROCERY_AI_GROUP_DAILY_BUDGET,
+        })
+      const listId = await ctx.db.insert('taskLists', {
+        groupId,
+        name: 'Klusjes',
+        provider: 'local',
+        order: 0,
+      })
+      for (const [order, title] of titles.entries())
+        await ctx.db.insert('tasks', { listId, createdBy, order, done: false, title, dueTime: '18:00' })
+      return { listId }
+    })
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-key')
+    await t.withIdentity(alice).mutation(api.kitchen.setGroceryList, { groupSlug: SLUGS[0], listId })
+    const items = await t.run((ctx) =>
+      ctx.db.query('tasks').withIndex('by_list', (q) => q.eq('listId', listId)).collect(),
+    )
+    const claims = await t.run((ctx) => ctx.db.query('groceryCategoryCache').collect())
+    return { items, claims }
+  }
+
+  // A number inside a word is no amount, and fewer than four digits in a row
+  // keep the name askable: each title is its own name the model may be asked.
+  const unknown = (count: number) =>
+    Array.from({ length: count }, (_, index) => `zorb${Math.floor(index / 100)}x${index % 100}q`)
+
+  test('two thousand unknown names stay within limits and ask a day’s budget at most', async () => {
+    const { items, claims } = await longList(unknown(2048))
+    expect(items.every((item) => item.category && item.dueTime === undefined)).toBe(true)
+    expect(claims).toHaveLength(GROCERY_AI_GROUP_DAILY_BUDGET)
+  }, 60000)
+
+  test('two thousand unknown names stay within limits when today’s questions are spent', async () => {
+    const { items, claims } = await longList(unknown(2048), true)
+    expect(items.every((item) => item.category)).toBe(true)
+    expect(claims).toEqual([])
+  }, 60000)
+
+  test('a name past the cache reads a conversion makes is not asked', async () => {
+    // A slash keeps a name from the model, but its cache is still read.
+    const unaskable = unknown(CONVERSION_CACHE_READS).map((name) => `${name}/x`)
+    const { claims } = await longList([...unaskable, 'doenjang'])
+    expect(claims.map((row) => row.name)).not.toContain('doenjang')
+  }, 60000)
 })
 
 describe('access', () => {

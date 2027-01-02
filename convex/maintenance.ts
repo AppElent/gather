@@ -440,6 +440,8 @@ const USER_REFERENCES: {
   taskCompletions: { completedBy: 'repoint', turn: 'repoint' },
   groceryCategoryOverrides: { updatedBy: 'repoint' },
   groceryRetailerProducts: { updatedBy: 'repoint' },
+  // The reminder an Undo of taking groceries off queues again (APP-2131).
+  groceryUndos: { reminder: 'repoint' },
   notes: { createdBy: 'repoint', updatedBy: 'repoint', deletedBy: 'repoint' },
   noteImages: { createdBy: 'repoint' },
   mealEntries: { createdBy: 'repoint' },

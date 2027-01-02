@@ -191,9 +191,11 @@ export function PlanDialog({
                 ? plan.offline
                 : busy
                   ? plan.working
-                  : fillDates.length === 0
-                    ? plan.ctaNothing
-                    : plural(locale, fillDates.length, plan.cta)}
+                  : slots.length === 0
+                    ? plan.ctaNoSlot
+                    : fillDates.length === 0
+                      ? plan.ctaNothing
+                      : plural(locale, fillDates.length, plan.cta)}
             </button>
             {usage ? (
               <p className="m-0 text-center text-footnote text-[var(--muted)]">
@@ -234,7 +236,8 @@ export function PlanDialog({
                     }
                     on={on}
                     locked={planned}
-                    disabled={planned || busy}
+                    // No slot chosen: nothing to plan, so no day can be set (APP-2236).
+                    disabled={planned || busy || slots.length === 0}
                     label={fmt(
                       planned
                         ? plan.dayPlannedLabel

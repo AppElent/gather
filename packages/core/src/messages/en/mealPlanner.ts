@@ -172,6 +172,7 @@ export const mealPlanner = {
     runningLow: '{name} running low',
     cta: { one: 'Make a plan for {count} day', other: 'Make a plan for {count} days' },
     ctaNothing: 'Choose a day to fill',
+    ctaNoSlot: 'Choose a meal to plan',
     working: 'Making a plan…',
     cost: 'Costs 1 smart action · {left} of {limit} left today',
     offline: 'Offline, try again later',

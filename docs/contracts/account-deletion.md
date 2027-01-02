@@ -1,7 +1,7 @@
 ---
 type: contract
 description: Read when changing Group deletion, account deletion, or any table a Group owns.
-version: 3.14.1
+version: 3.15.0
 status: current
 ---
 
@@ -152,6 +152,10 @@ the app ([ADR-0032](../adr/0032-an-account-is-deleted-in-the-app-and-takes-its-s
   `detachFromGroup` clears that Member's reminders in the Group and cancels
   their sends, so a Member who left or deleted their account is not reminded
   and the task shows no reminder for them. An account merge repoints it.
+  The reminder an Undo of taking groceries off keeps for a deleted item
+  (`groceryUndos.reminder`, APP-2131) is the same: `detachFromGroup` clears
+  it, a merge repoints it, and Undo puts it back only while it goes to a
+  Member.
 - **An event reminder belongs to the person who set it**
   (`calendarEventReminders`, APP-333). It is a personal table (`userId`, no
   `groupId`): `finishAccount` drains it by `by_user`, and an account merge
