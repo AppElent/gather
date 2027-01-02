@@ -52,6 +52,8 @@ export interface OverlayTask {
   done: boolean
   /** Whether it repeats; a repeating task's tick never asks about subtasks. */
   repeats?: boolean
+  /** A repeating task's open occurrence, sent back with a tick (APP-2204). */
+  occurrence?: string | null
   /** Its subtasks, when it has any, so a tick asks as it does in Tasks. */
   subtasks?: SubtaskProgress
 }

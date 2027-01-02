@@ -17,6 +17,7 @@ import {
 } from '@gather/core/civil-date'
 import {
   firstScheduledDate,
+  isStaleOccurrence,
   nextDueDate,
   normalizeRepeat,
   type TaskRepeat,
@@ -89,9 +90,10 @@ export interface Completion {
  * Complete the open occurrence of a repeating task: move its due date to the
  * next one and record the completion. The task stays open.
  *
- * `occurrence` is the due date the caller saw (null for none). When the task
- * has moved on since, this completion already happened, so a retry answers
- * `null` instead of skipping a second date.
+ * `occurrence` is the occurrence the caller saw (`occurrenceOf`; a bare due
+ * date from older apps). When the task has moved on since, this completion
+ * already happened, so a retry answers `null` instead of skipping a second
+ * date.
  *
  * A reminder (APP-305) moves with the due date, the same days on, so it is
  * about the next occurrence: completing early withdraws the one queued for
@@ -118,12 +120,15 @@ export async function completeOccurrence(
     occurrence?: string | null
   },
 ): Promise<Completion | null> {
-  if (occurrence !== undefined && (occurrence ?? undefined) !== task.dueDate) {
-    return null
-  }
+  if (isStaleOccurrence(task, occurrence)) return null
   const dueDate = nextDueDate(task.repeat, { dueDate: task.dueDate, today })
   // `doneAt` goes with `done`: an open task carries no check stamp (APP-516).
-  await ctx.db.patch(task._id, { dueDate, done: false, doneAt: undefined })
+  await ctx.db.patch(task._id, {
+    dueDate,
+    done: false,
+    doneAt: undefined,
+    round: (task.round ?? 0) + 1,
+  })
   await moveReminder(ctx, task, groupId, dueDate)
   const reopened = await reopenSubtasks(ctx, task._id, groupId)
   await shiftSubtaskDates(ctx, task._id, groupId, movedDays(task.dueDate, dueDate))

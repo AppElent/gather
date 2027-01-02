@@ -1,5 +1,6 @@
 import { eventCoversDate } from '@gather/core/calendar'
 import { todayIn } from '@gather/core/civil-date'
+import { occurrenceOf } from '@gather/core/task-repeat'
 import { z } from 'zod'
 import { api } from '../../../../convex/_generated/api'
 import { MCP_SCOPES } from '../auth'
@@ -167,6 +168,7 @@ export const viewTools = [
           dueDate: t.dueDate,
           priority: t.priority,
           labels: t.labels,
+          ...(t.repeat ? { occurrence: occurrenceOf(t) } : {}),
         })),
       }
     },

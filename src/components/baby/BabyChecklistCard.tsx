@@ -1,3 +1,4 @@
+import { occurrenceOf } from '@gather/core/task-repeat'
 import { useMutation, useQuery } from 'convex/react'
 import { ChevronDown, Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -89,7 +90,13 @@ export function BabyChecklistCard({
               <TaskRow
                 key={t._id}
                 task={{ externalId: t._id, title: t.title, done: t.done }}
-                onToggle={() => void toggleDone({ taskId: t._id, groupSlug })}
+                onToggle={() =>
+                  void toggleDone({
+                    taskId: t._id,
+                    groupSlug,
+                    ...(t.repeat ? { occurrence: occurrenceOf(t) } : {}),
+                  })
+                }
                 actions={
                   <button
                     type="button"

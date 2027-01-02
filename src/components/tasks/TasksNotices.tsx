@@ -57,7 +57,11 @@ export function TasksNotices({ children }: { children: ReactNode }) {
       failed: true,
       message:
         failureWords(error, lists, t) ??
-        errorText(error, fallback, t.tasks.assignee.refusals),
+        errorText(error, fallback, {
+          ...t.tasks.assignee.refusals,
+          // Turns at a chore (APP-2204).
+          ...t.chores.refusals,
+        }),
     })
   const failRef = useRef(fail)
   failRef.current = fail

@@ -17,6 +17,16 @@ export const chores = {
     stop: 'Niet meer om de beurt',
     position: 'Beurt {position} van {count}',
   },
+  shares: {
+    open: 'Wie deed wat',
+    title: 'Wie deed wat',
+    period: '{from} – {to}',
+    explain:
+      'Herhalende klusjes op deze lijst, geteld voor wie ze deed, ook als die voor een ander invalde.',
+    none: 'Niemand heeft in deze vier weken een herhalend klusje op deze lijst gedaan.',
+    count: { one: '{count} keer', other: '{count} keer' },
+    someone: 'Iemand',
+  },
   refusals: {
     'not-chores-list': 'Om de beurt kan alleen op een klusjeslijst.',
     'turns-need-repeat': 'Laat het klusje herhalen om het om de beurt te doen.',

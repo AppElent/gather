@@ -17,6 +17,7 @@ import type * as babyEvents from "../babyEvents.js";
 import type * as calendar from "../calendar.js";
 import type * as calendarSubscriptions from "../calendarSubscriptions.js";
 import type * as cascade from "../cascade.js";
+import type * as chores from "../chores.js";
 import type * as crons from "../crons.js";
 import type * as dataExport from "../dataExport.js";
 import type * as emergencyKit from "../emergencyKit.js";
@@ -207,6 +208,7 @@ declare const fullApi: ApiFromModules<{
   calendar: typeof calendar;
   calendarSubscriptions: typeof calendarSubscriptions;
   cascade: typeof cascade;
+  chores: typeof chores;
   crons: typeof crons;
   dataExport: typeof dataExport;
   emergencyKit: typeof emergencyKit;

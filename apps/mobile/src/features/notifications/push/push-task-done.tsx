@@ -38,15 +38,26 @@ const handled = new Set<string>()
 /** The task a Done press is about, or null for anything else. */
 export function doneTarget(
   response: Notifications.NotificationResponse,
-): { groupSlug: string; taskId: string; id: string } | null {
+): {
+  groupSlug: string
+  taskId: string
+  id: string
+  occurrence?: string | null
+} | null {
   if (response.actionIdentifier !== TASK_DONE_ACTION) return null
   const link = notificationLink(response.notification.request.content.data)
   const [first, second, taskId] = link?.segments ?? []
   if (!link || first !== 'tasks' || second !== 'task' || !taskId) return null
+  // The occurrence a repeating task's reminder is about (APP-2204); absent
+  // from servers before it, and then the open one is completed.
+  const occurrence = response.notification.request.content.data?.occurrence
   return {
     groupSlug: link.groupSlug,
     taskId,
     id: response.notification.request.identifier,
+    ...(typeof occurrence === 'string' || occurrence === null
+      ? { occurrence }
+      : {}),
   }
 }
 
@@ -83,6 +94,9 @@ export function PushTaskDone() {
           taskId: target.taskId as Id<'tasks'>,
           groupSlug: target.groupSlug,
           done: true,
+          ...(target.occurrence !== undefined
+            ? { occurrence: target.occurrence }
+            : {}),
         })
         .catch(() => {
           // Not a Member any more, or the task is gone: nothing to complete.

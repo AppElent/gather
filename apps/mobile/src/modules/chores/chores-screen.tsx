@@ -35,6 +35,7 @@ import { WashHeader } from '../../ui/wash-header'
 import { NewListSheet } from '../tasks/NewListSheet'
 import { useTaskLists } from '../tasks/store'
 import { TaskList } from '../tasks/TaskListScreen'
+import { SharesSheet } from './shares-sheet'
 
 const NEW_LIST = '__new__'
 
@@ -48,6 +49,7 @@ export function ChoresScreen() {
   const lastKey = lastChoresListKey(group.slug)
   const [remembered, setRemembered] = useState(() => readPreference(lastKey))
   const [newList, setNewList] = useState(false)
+  const [sharesOpen, setSharesOpen] = useState(false)
   const router = useRouter()
   const choresLists = useMemo(
     () => (lists ?? []).filter((list) => isChoresList(list)),
@@ -115,19 +117,28 @@ export function ChoresScreen() {
           listId={selected._id}
           moduleId="chores"
           washAccessory={
-            <ListPill
-              name={selected.name}
-              lists={choresLists}
-              selectedId={selected._id}
-              onChoose={(id) => {
-                haptics.selectionChanged()
-                remember(id)
-              }}
-              onNewList={() => setNewList(true)}
-            />
+            <View style={styles.pills}>
+              <ListPill
+                name={selected.name}
+                lists={choresLists}
+                selectedId={selected._id}
+                onChoose={(id) => {
+                  haptics.selectionChanged()
+                  remember(id)
+                }}
+                onNewList={() => setNewList(true)}
+              />
+              <SharesPill onPress={() => setSharesOpen(true)} />
+            </View>
           }
         />
         {newListSheet}
+        {sharesOpen ? (
+          <SharesSheet
+            listId={selected._id}
+            onClose={() => setSharesOpen(false)}
+          />
+        ) : null}
       </>
     )
 
@@ -233,7 +244,42 @@ function ListPill({
   )
 }
 
+/** Who did what on the list on screen (APP-2204), as a pill beside it. */
+function SharesPill({ onPress }: { onPress: () => void }) {
+  const tokens = useTokens()
+  const { t } = useI18n()
+  return (
+    <Pressable
+      testID="chores-shares-pill"
+      accessibilityRole="button"
+      hitSlop={{ top: 6, bottom: 6 }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.pill,
+        { backgroundColor: pressed ? tokens.surface2 : tokens.surface },
+      ]}
+    >
+      <UI_ICONS.Users
+        size={14}
+        color={tokens.muted}
+        strokeWidth={2.4}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      />
+      <Text numberOfLines={1} style={[styles.pillLabel, { color: tokens.ink }]}>
+        {t.chores.shares.open}
+      </Text>
+    </Pressable>
+  )
+}
+
 const styles = StyleSheet.create({
+  pills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACE[2],
+    alignItems: 'center',
+  },
   content: { paddingHorizontal: SPACE[4], gap: SPACE[3] },
   pill: {
     alignSelf: 'flex-start',

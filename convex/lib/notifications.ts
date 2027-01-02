@@ -51,6 +51,7 @@ import {
   shortDay,
 } from '@gather/core/notifications'
 import { TASK_REMINDER_CATEGORY } from '@gather/core/task-reminders'
+import { occurrenceOf as occurrenceOfTask } from '@gather/core/task-repeat'
 import type { Infer } from 'convex/values'
 import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
@@ -76,7 +77,9 @@ export interface PushMessage {
   to: string
   title: string
   body: string
-  data: { url: string }
+  // `occurrence`: a repeating task's reminder names the occurrence it is
+  // about, so its Done button completes nothing once that was done (APP-2204).
+  data: { url: string; occurrence?: string | null }
   sound: 'default'
   /** The iOS category, for a notification with actions (a task's Done). */
   categoryId?: string
@@ -359,7 +362,12 @@ export async function queueDelivery(
   const messages: PushMessage[] = devices.map((device) => ({
     to: device.token,
     ...messageOf(payload, device.locale, record, giverName),
-    data: { url },
+    data: {
+      url,
+      ...(payload.kind === 'taskReminder' && record.task?.repeat
+        ? { occurrence: occurrenceOfTask(record.task) }
+        : {}),
+    },
     sound: 'default',
     ...(payload.kind === 'taskReminder'
       ? { categoryId: TASK_REMINDER_CATEGORY }

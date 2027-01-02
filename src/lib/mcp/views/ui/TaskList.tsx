@@ -54,6 +54,11 @@ export function TaskList({
           groupId: result.groupId,
           taskId: task.id,
           done: !task.done,
+          // The occurrence it ticks, so a list open since another Member
+          // completed it completes nothing twice (APP-2204).
+          ...(!task.done && task.occurrence !== undefined
+            ? { occurrence: task.occurrence }
+            : {}),
         },
       })
       if (response.isError) throw new Error('update_task failed')

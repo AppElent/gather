@@ -22,7 +22,11 @@ import {
   normalizeTaskUrl,
 } from '@gather/core/task-lists'
 import { clockMoment } from '@gather/core/task-reminders'
-import { reanchorRepeat, type TaskRepeat } from '@gather/core/task-repeat'
+import {
+  isStaleOccurrence,
+  reanchorRepeat,
+  type TaskRepeat,
+} from '@gather/core/task-repeat'
 import { ConvexError, type Infer, type ObjectType, v } from 'convex/values'
 import type { Doc, Id } from './_generated/dataModel'
 import type { MutationCtx } from './_generated/server'
@@ -586,6 +590,13 @@ export const toggleDone = mutation({
     // too. Absent — "Only this", and every app from before subtasks —
     // leaves them as they are.
     withSubtasks: v.optional(v.boolean()),
+    // On a repeating task: the occurrence the caller saw (`occurrenceOf` in
+    // `@gather/core/task-repeat`; a bare due date, or null for none, from
+    // older apps), as `update` takes it (APP-2204). A tick from a phone that has not yet seen
+    // another Member's completion of the same occurrence then completes
+    // nothing, passes no turn and changes nothing else. Absent, as installed
+    // apps from before send it, completes whatever occurrence is open.
+    occurrence: v.optional(v.union(v.string(), v.null())),
   },
   returns: completionResult,
   handler: async (ctx, args) => {
@@ -595,6 +606,15 @@ export const toggleDone = mutation({
       user,
       doc: list,
     } = await requireEditableTaskInGroup(ctx, args.groupSlug, args.taskId)
+    // A tick that names an occurrence asks to complete it. Checked before the
+    // task's repeat and its done: once that occurrence was done, or the task
+    // closed since (its repeat stopped), it changes nothing, and never opens
+    // the task again. An uncheck names none.
+    if (
+      args.occurrence !== undefined &&
+      (task.done || isStaleOccurrence(task, args.occurrence))
+    )
+      return null
     // A staple bought is back in stock (APP-314), once per tick, whether the
     // task closes or a repeating one moves on to its next occurrence.
     if (!task.done) await restockCheckedStaples(ctx, group, list, [task])
@@ -604,6 +624,7 @@ export const toggleDone = mutation({
         groupId: group._id,
         userId: user._id,
         today: completionDay(args.today, group.timeZone),
+        occurrence: args.occurrence,
       })
     }
     await ctx.db.patch(args.taskId, doneFields(!task.done))
@@ -733,6 +754,9 @@ export const undoCompletion = mutation({
     await ctx.db.patch(task._id, {
       dueDate: completion.previousDueDate,
       done: false,
+      // A new round, so a tick from before the undo cannot match the date it
+      // brings back (APP-2204).
+      round: (task.round ?? 0) + 1,
       // The turn goes back to whose it was (APP-1089), unless someone has
       // given the chore to anyone by hand since.
       ...(completion.turn &&
@@ -841,8 +865,9 @@ const updateArgs = {
   // monthly, yearly or one-weekday rule along with it.
   repeat: v.optional(v.union(taskRepeatValidator, v.null())),
   today: todayArg,
-  // With done true on a repeating task: the due date the caller saw, so a
-  // retry after the task moved on completes nothing twice.
+  // With done true on a repeating task: the occurrence the caller saw
+  // (`occurrenceOf`; a bare due date from older apps), so a retry after the
+  // task moved on completes nothing twice.
   occurrence: v.optional(v.union(v.string(), v.null())),
   // The Member responsible (APP-302); null is nobody. Absent leaves it as
   // it is, which is what every client from before assignees sends.
@@ -1050,12 +1075,13 @@ export async function changeTask(
   if (done === true && !task.done) {
     const current = await ctx.db.get(taskId)
     if (current && isRepeating(current)) {
+      // The occurrence was checked against the task as it was, before this
+      // update moved its date (`withoutStaleCompletion`).
       const result = await completeOccurrence(ctx, {
         task: current,
         groupId: group._id,
         userId: user._id,
         today,
-        occurrence: args.occurrence,
       })
       if (assignee) {
         const after = await ctx.db.get(taskId)
@@ -1200,6 +1226,9 @@ async function parentChange(
  * re-anchor is dropped before anything is applied, so it neither completes
  * twice nor gives the chore to someone after its turn passed. Its other
  * fields still apply. Only callers that name `occurrence` are held to it.
+ * A task closed since (its repeat stopped, then done) is past every
+ * occurrence too (APP-2204): the retry neither opens it nor brings its
+ * repeat back.
  */
 function withoutStaleCompletion(
   task: Doc<'tasks'>,
@@ -1207,9 +1236,8 @@ function withoutStaleCompletion(
 ): UpdateArgs {
   if (
     args.done !== true ||
-    task.done ||
     args.occurrence === undefined ||
-    (args.occurrence ?? undefined) === task.dueDate
+    (!task.done && !isStaleOccurrence(task, args.occurrence))
   )
     return args
   return {
@@ -1240,12 +1268,20 @@ function repeatChange(
   repeat: TaskRepeat | null | undefined,
   dueDate: string | null | undefined,
   today: string,
-): Partial<Pick<Doc<'tasks'>, 'repeat' | 'dueDate' | 'rotation'>> | undefined {
+):
+  | Partial<Pick<Doc<'tasks'>, 'repeat' | 'dueDate' | 'rotation' | 'round'>>
+  | undefined {
   const due = dueDate === undefined ? task.dueDate : (dueDate ?? undefined)
   // No repeat, no turns (APP-1089): they would come back with a new repeat.
+  // A new round too (APP-2204): the open occurrence is gone, so a tick that
+  // names it, sent before the repeat stopped, closes nothing.
   if (repeat === null)
     return task.repeat || task.rotation
-      ? { repeat: undefined, rotation: undefined }
+      ? {
+          repeat: undefined,
+          rotation: undefined,
+          ...(task.repeat ? { round: (task.round ?? 0) + 1 } : {}),
+        }
       : undefined
   if (repeat) {
     const rule = checkedRepeat(repeat, due ?? today)

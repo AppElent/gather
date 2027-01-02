@@ -2,6 +2,7 @@
  * One task, opened (APP-308): its title in place, its details, subtasks and
  * note. In the panel beside a list from `lg`, on a page of its own below it.
  */
+import { isChoresList, turnsValue } from '@gather/core/chores'
 import { localIsoDate } from '@gather/core/civil-date'
 import { parseCents } from '@gather/core/finance'
 import { subtasksOf } from '@gather/core/subtasks'
@@ -29,6 +30,7 @@ import {
   Repeat,
   Tag,
   User,
+  Users,
   X,
 } from 'lucide-react'
 import {
@@ -59,6 +61,7 @@ import {
   PriorityEditor,
   ReminderEditor,
   TimeEditor,
+  TurnsEditor,
   WhenEditor,
   WhoEditor,
 } from './fieldEditors'
@@ -449,6 +452,21 @@ function Fields({
                 )
               : undefined
           }
+        />
+      ) : null}
+      {/* Turns at a chore (APP-2204), as on the phone: only a repeating
+          chore takes turns; stopping them stays open to any that has them. */}
+      {local && isChoresList(list) && !task.parentTaskId ? (
+        <FieldRow
+          icon={Users}
+          label={t.chores.turns.label}
+          value={turnsValue(task, byId, t.chores.turns)}
+          editor={
+            editable && (task.repeat || task.rotation?.length)
+              ? (close) => <TurnsEditor task={task} onClose={close} />
+              : undefined
+          }
+          note={task.repeat ? undefined : t.chores.turns.needsRepeat}
         />
       ) : null}
       {/* Always shown, as on the phone: when it is off, the note says why. */}

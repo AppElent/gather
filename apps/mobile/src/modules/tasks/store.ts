@@ -58,7 +58,7 @@ import {
 } from '@gather/core/task-model'
 import type { QuickAdd } from '@gather/core/task-quick-add'
 import type { ReminderClock } from '@gather/core/task-reminders'
-import type { TaskRepeat } from '@gather/core/task-repeat'
+import { occurrenceOf, type TaskRepeat } from '@gather/core/task-repeat'
 import { deviceTimeZone } from '@gather/core/time-zones'
 import type { OptimisticLocalStore } from 'convex/browser'
 import { useAction, useConvex, useMutation } from 'convex/react'
@@ -976,7 +976,7 @@ export function useTaskActions() {
      * phone's own day goes along, so "after done" counts from it.
      */
     toggleTask: async (
-      task: TaskRef & Pick<Task, 'title'> & Partial<Pick<Task, 'done' | 'repeat' | 'dueDate'>>,
+      task: TaskRef & Pick<Task, 'title'> & Partial<Pick<Task, 'done' | 'repeat' | 'dueDate' | 'round'>>,
       options: { withSubtasks?: boolean } = {},
     ) => {
       const linkedId = linkedListOf(task)
@@ -998,7 +998,7 @@ export function useTaskActions() {
                 taskId: task.id,
                 ...(options.withSubtasks ? { withSubtasks: true as const } : {}),
                 // The occurrence it ticks, so replay never ticks the next one.
-                ...(task.repeat ? { occurrence: task.dueDate ?? null } : {}),
+                ...(task.repeat ? { occurrence: occurrenceOf(task) } : {}),
               },
           ...(!task.done && task.repeat ? { repeats: true as const } : {}),
         })
@@ -1024,6 +1024,10 @@ export function useTaskActions() {
         today: todayIn(group.timeZone),
         // Only "Complete all" sends it (APP-304).
         ...(options.withSubtasks ? { withSubtasks: true } : {}),
+        // The occurrence it ticks, so a tick after another Member's
+        // completion of it completes nothing twice (APP-2204).
+        // Only a tick that completes: an uncheck names none.
+        ...(task.repeat && !task.done ? { occurrence: occurrenceOf(task) } : {}),
       })
       if (completion) {
         announceCompletion({ taskId: task.id, title: task.title, ...completion })

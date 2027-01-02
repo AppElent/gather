@@ -366,6 +366,28 @@ describe('notify', () => {
     )
   })
 
+  test("a repeating task's reminder names its occurrence for Done (APP-2204)", async () => {
+    const t = testConvex()
+    const w = await world(t)
+    const { sent } = stubExpo()
+    await register(t, asAlice, 'a')
+    await t.run((ctx) =>
+      ctx.db.patch(w.taskId, {
+        dueDate: '2026-11-20',
+        round: 2,
+        repeat: { mode: 'fixed', unit: 'week', every: 1 },
+      }),
+    )
+    await t.mutation(internal.notifications.notify, {
+      userIds: [w.alice],
+      payload: taskReminder(w),
+    })
+    await drain(t)
+    expect(sent.map((m) => m.data)).toEqual([
+      { url: `/g/house/tasks/task/${w.taskId}`, occurrence: '2026-11-20#2' },
+    ])
+  })
+
   test('an event opens the event', async () => {
     const t = testConvex()
     const w = await world(t)

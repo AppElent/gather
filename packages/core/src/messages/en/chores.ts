@@ -20,6 +20,23 @@ export const chores = {
     /** Said with a Member's row: where they come in the turn order. */
     position: 'Turn {position} of {count}',
   },
+  /**
+   * Who did what (APP-2204): the repeating chores of the list on screen each
+   * Member completed in the last four weeks.
+   */
+  shares: {
+    /** The pill under the summary that opens it. */
+    open: 'Who did what',
+    title: 'Who did what',
+    /** The sheet's subtitle: the four weeks counted, "Nov 23 – Dec 20". */
+    period: '{from} – {to}',
+    explain:
+      'Repeating chores done on this list, counted for whoever did them, also when they covered for someone.',
+    none: 'Nobody has done a repeating chore on this list in these four weeks.',
+    count: { one: '{count} time', other: '{count} times' },
+    /** A completer whose account is gone. */
+    someone: 'Someone',
+  },
   refusals: {
     'not-chores-list': 'Turns are for chores lists.',
     'turns-need-repeat': 'Make the chore repeat to take turns at it.',
